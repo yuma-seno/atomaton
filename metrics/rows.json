@@ -14093,6 +14093,62 @@
     "runs": []
   },
   {
+    "path": "sessions/issue-1158/atomaton.json",
+    "agent": "atomaton",
+    "messages": 67,
+    "calls": 33,
+    "failed": 0,
+    "refused": 0,
+    "skills": [
+      "conventions"
+    ],
+    "reported": true,
+    "tools": {
+      "get_issue": 1,
+      "bash": 2,
+      "get_issue_comments": 1,
+      "search_code": 3,
+      "load_skill": 1,
+      "grep": 6,
+      "read": 18,
+      "fetch": 1
+    },
+    "acts": {
+      "other": 2
+    },
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-09T17:29:04Z",
+        "ended_because": "completed",
+        "iterations": 30,
+        "loop_recoveries": 0,
+        "messages": 67,
+        "seconds": 369,
+        "server_calls": {
+          "files": {
+            "grep": 6,
+            "read": 18
+          },
+          "github": {
+            "get_issue": 1,
+            "get_issue_comments": 1
+          },
+          "search": {
+            "search_code": 3
+          },
+          "shell": {
+            "bash": 2
+          },
+          "web": {
+            "fetch": 1
+          }
+        },
+        "started": "2026-12-09T17:22:55Z"
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-1161/architect.json",
     "agent": "architect",
     "messages": 4,
