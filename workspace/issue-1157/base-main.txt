@@ -1,0 +1,91 @@
+(fail) a script the machinery is missing is measured against the pull request > a machinery root that has the script runs it, and measures nothing
+(fail) a script the machinery is missing is measured against the pull request > a permitted degrade reaches the verdict as a number, and an ordinary run counts zero
+(fail) a script the machinery is missing is measured against the pull request > a pull request that carries the script skips, and says so where the verdict can count it
+(fail) a script the machinery is missing is measured against the pull request > a pull request that does not carry the script fails with what did not run
+(fail) a script the machinery is missing is measured against the pull request > a run that cannot be measured fails closed
+(fail) a script the machinery is missing is measured against the pull request > the measurement is one commit's tree, read and never checked out
+(fail) atomaton-check reads the machinery, never the pull request > a check's credentials are the ones its own entry named
+(fail) atomaton-check reads the machinery, never the pull request > a credentialed check's commands resolve against the default branch, not the pull request
+(fail) atomaton-check reads the machinery, never the pull request > every job that works in the pull request has the machinery beside it
+(fail) atomaton-check reads the machinery, never the pull request > the job that plans the matrix checks out the default branch only
+(fail) atomaton-check reads the machinery, never the pull request > the verdict reads the job that planned the matrix, and the plan publishes one list per job
+(fail) config.yaml's recognised keys > the shipped config.yaml declares only recognised keys
+(fail) environment setup reaches every job that runs project commands > atomaton-check sets the environment up before "Run this check's commands"
+(fail) environment setup reaches every job that runs project commands > atomaton-deploy sets the environment up before "Run this deployment's commands"
+(fail) environment setup reaches every job that runs project commands > atomaton-runner sets the environment up before "Run agent"
+(fail) environment setup reaches every job that runs project commands > no step before the setup carries a secret's value
+(fail) environment setup reaches every job that runs project commands > setup runs before any secret enters the environment
+(fail) generated jobs > a job that calls a reusable workflow finds the bound there
+(fail) generated jobs > each one is bounded, by itself or by the workflow it calls
+(fail) generated workflows > PATH directories are closed after every installer and before the agent
+(fail) generated workflows > a command on a closed issue is refused, except the one that stops a run
+(fail) generated workflows > a deploy entry whose script is not on the default branch yet is green
+(fail) generated workflows > a green verdict with nobody dispatched moves the turn labels to a person
+(fail) generated workflows > a matrix check names itself by its entry, not by everything in it
+(fail) generated workflows > a person closing an issue stops the run on it, and an agent closing one does not
+(fail) generated workflows > a pr run is put on the pull request's head branch
+(fail) generated workflows > an agent failure the run reported does not have to turn the run red
+(fail) generated workflows > declared credentials reach a step by a computed key
+(fail) generated workflows > every environment variable a tool server reads is passed to the agent
+(fail) generated workflows > every job that runs a project's commands takes its runner from configuration
+(fail) generated workflows > every script a workflow runs is under the deployed scripts directory
+(fail) generated workflows > every step that posts a comment inline tags it for the next run
+(fail) generated workflows > every validation run checks the deliverable the pull request would merge
+(fail) generated workflows > no env: value expects a shell to expand it
+(fail) generated workflows > no job-level if: references steps., which a job cannot see
+(fail) generated workflows > no step tells a person that validation finished without starting an agent
+(fail) generated workflows > one step posts a run's ending, whatever the agent's step did
+(fail) generated workflows > one watched run's completion wakes one watch, grouped by its node
+(fail) generated workflows > only the job that runs nothing a project wrote may start a workflow, and it outlasts what it waits for
+(fail) generated workflows > the agent step carries no credentials, and the step that posts the ending carries one
+(fail) generated workflows > the credential declaration comes from the default branch, not the checkout
+(fail) generated workflows > the deploy matrix keeps the order and the stop the loop used to give
+(fail) generated workflows > the jobs that plan a matrix read the default branch
+(fail) generated workflows > the machinery is read from the default branch, outside the work tree
+(fail) generated workflows > the manual comment promises nothing validation will decide
+(fail) generated workflows > the manual comment routes a recover command and reports one it cannot read
+(fail) generated workflows > the merge the shipped tool asks for is the merge the shipped ruleset allows
+(fail) generated workflows > the repository is checked out before a workflow runs its scripts
+(fail) generated workflows > the reranker cache lies inside the cache root the tool servers are given
+(fail) generated workflows > the run's own files are written outside the work tree, in a directory made first
+(fail) generated workflows > the runner resumes a branch and never creates one
+(fail) generated workflows > the shipped ruleset is the build's output, written from the required check's name
+(fail) generated workflows > the shipped ruleset requires exactly the check the shipped workflow produces
+(fail) generated workflows > the shipped workflows cover the paths a project's pipeline needs
+(fail) generated workflows > the step that asks again carries the first turn's environment
+(fail) generated workflows > the stop step carries the comment's own text
+(fail) generated workflows > the stop watcher looks before the agent starts, at the same file
+(fail) generated workflows > the tool job ships nothing that belongs only to this repository
+(fail) generated workflows > the turn, the re-ask and the ending are one ordered chain
+(fail) generated workflows > the untrusted drop carries the environment by name and the preflight checks the carry
+(fail) generated workflows > tool hooks are executable before the agent runs
+(fail) generated workflows > validation takes the agent's name from the thread, not the body
+(fail) generated workflows > who a run may call is read in the one step that holds the token
+(fail) ops-log dispatch entries > no runner step greps the run's own log for a dispatch
+(fail) post-merge re-invocation > a closed pull request asks its run to stop, whichever way it closed
+(fail) post-merge re-invocation > does not wait on the resolved parent, but still only runs for a merge
+(fail) post-merge re-invocation > notify-rejected fires only for a pull request whose head branch is this repository's
+(fail) post-merge re-invocation > the close that merged nothing goes to notify-rejected, and only that close
+(fail) post-merge re-invocation > the jobs that use the parent still wait for it
+(fail) post-merge re-invocation > the merge-side jobs still test the merge themselves
+(fail) reserved names match the workflows they describe > the agent's step
+(fail) reserved names match the workflows they describe > the credentialed check step
+(fail) reserved names match the workflows they describe > the deploy step
+(fail) reserved names match the workflows they describe > the step for a check with no credentials carries none at all
+(fail) reserved names match the workflows they describe > the step that asks again
+(fail) the credentials step and RUN_CREDENTIALS > every credential the run declares is supplied to the step
+(fail) the credentials step and RUN_CREDENTIALS > the step supplies nothing that is not a declared credential or a secret slot
+(fail) the machinery layout is declared once > run_as_untrusted.sh exists and ships beside the servers
+(fail) the provider credential check > asks about presence, never about value
+(fail) the provider credential check > carries no `if:`, because the gate it would use is not computed yet
+(fail) the provider credential check > does not report a broken definition as a missing secret
+(fail) the provider credential check > names the credentials that exist, and asks about nothing else
+(fail) the provider credential check > passes ATOMA_PROVIDER through, promoted only when it is set
+(fail) the provider credential check > runs before the environment is built, and after the CLI it asks
+(fail) the provider credential check > says nothing when the provider's credential is there
+(fail) the provider credential check > stops on an undecidable auto-detection without inventing a missing secret
+(fail) the provider credential check > stops, names the missing secret, and says nothing was built
+(fail) the provider credential check > warns and continues when the binary does not know the flag
+(fail) the provider credential check > warns and continues when there is no binary to ask
+(fail) the workflows themselves > no generated workflow starts a run from its own bash
+(fail) workflow sources > every generated workflow names the source in this repository it came from

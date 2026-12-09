@@ -1,0 +1,11 @@
+--- src/entrypoints/tools/mcp/lib/github/issues.ts
++++ src/entrypoints/tools/mcp/lib/github/issues.ts
+@@ -338,7 +346,7 @@ function linkToExisting(number: number, title: string, body: string): string {
+     "",
+     "`create_root_issue` searched the open issues for this title, found this one, and opened",
+     "nothing new — a second issue would have been a second run on one report. The body the",
+-    "second filing would have carried is below, and the run on this issue will read it.",
++    "second filing would have carried is below.",
+     ...(body ? ["", "---", "", withoutTags(body)] : []),
+   ].join("\n");
+   const posted = commentOnWithId(REPO, number, comment);

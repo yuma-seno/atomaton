@@ -1,0 +1,65 @@
+--- src/entrypoints/machinery/stop-on-close.ts
++++ src/entrypoints/machinery/stop-on-close.ts
+@@ -58,25 +60,24 @@ export const ref = defineScript<StopOnCloseArgs>(import.meta.url);
+  * session, for the same reason `/stop`'s own notice is excluded — it is addressed to
+  * a person, and an agent reading it would take it as something it was told.
+  *
+- * The tag goes on only when the root itself is running (#449). A stop tag is a request
+- * to a job polling THIS node's thread; posted on a parent with no run of its own it
+- * requests nothing, and — with the merged-pull-request defect — it was posted on every
+- * close of a parent that had ever merged a pull request, saying `stop=requested` about
+- * work nobody was doing. The descendant that IS running gets its own tag on its own
+- * node, which is where its job is watching.
++ * The tag goes on only when a run holds the root, read when this is written (#449,
++ * #1051). A stop tag is a request to a job polling THIS node's thread; posted on a
++ * parent with no run of its own it requests nothing, and — with the merged-pull-request
++ * defect — it was posted on every close of a parent that had ever merged a pull request,
++ * saying `stop=requested` about work nobody was doing. The descendant that IS running
++ * gets its own tag on its own node, which is where its job is watching. An unreadable
++ * thread still gets the tag: the request is worth making when nobody can rule a run out.
++ *
++ * The prose is built from `facts` — what the close and the read at this moment actually
++ * did — so no sentence here names a run or a closed node the act had not produced.
+  */
+-export function stopOnCloseBody(args: {
+-  number: number;
+-  /** The root itself has a run in flight, as the tree read it. */
+-  rootRunning: boolean;
+-  /** The nodes under the root that were closed. */
+-  closed: readonly number[];
+-  /** The nodes under the root a stop was posted on. */
+-  stopped: readonly number[];
+-}): string {
++export function stopOnCloseBody(number: number, facts: StopFacts): string {
+   const lines = [LLM_CONTEXT_TAG.write("exclude")];
+-  if (args.rootRunning) lines.push(STOP_TAG.write("requested"));
+-  lines.push(stopOnCloseNotice(args.number, args.rootRunning), closedTheTreeNotice(args.closed, args.stopped));
++  if (facts.holding !== "idle") lines.push(STOP_TAG.write("requested"));
++  lines.push(
++    stopOnCloseNotice(number, facts.holding),
++    closedTheTreeNotice(facts.closed, facts.stopped, facts.failed),
++  );
+   return lines.join("\n");
+ }
+ 
+@@ -131,15 +131,12 @@ function main(): void {
+   }
+ 
+   const result = closeSubtreeUnder(repo, root, {
+-    receipt: stopOnCloseBody({
+-      number: root,
+-      rootRunning,
+-      closed: toClose.map((n) => n.number),
+-      // The descendants only: the root is what the notice's own sentence is about, and
+-      // listing it among "runs were going on" as well would say it twice.
+-      stopped: nodesToStop(under).map((n) => n.number),
+-    }),
++    // Built after the closes, from what they did and from a thread read taken at the
++    // post (#1044, #1051). The prewalk above decides only whether there is anything to
++    // do here; it is not what the person is told.
++    receipt: (facts) => stopOnCloseBody(root, facts),
+     actor: closer,
++    runHoldingRoot: () => runHoldingOn({ repo, number: root }),
+   });
+   result.problems.push(...readProblems);
+ 

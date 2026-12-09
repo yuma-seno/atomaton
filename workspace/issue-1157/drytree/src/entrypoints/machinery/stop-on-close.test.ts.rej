@@ -1,0 +1,10 @@
+--- src/entrypoints/machinery/stop-on-close.test.ts
++++ src/entrypoints/machinery/stop-on-close.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, expect, test } from "bun:test";
+ import { rmSync } from "node:fs";
+-import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { makeConfigDir, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+ 
+ /**
+  * Closing ends a line of work, not one node. What these assert is the reach: the right

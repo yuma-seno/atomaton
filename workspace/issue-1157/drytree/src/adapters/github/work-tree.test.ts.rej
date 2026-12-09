@@ -1,0 +1,131 @@
+--- src/adapters/github/work-tree.test.ts
++++ src/adapters/github/work-tree.test.ts
+@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
+ import { importable, runWithFakeGh } from "../../entrypoints/machinery/testing/harness.ts";
++import type { RunHolding } from "../../domain/work/work-tree.ts";
+ import { STOP_TAG } from "./tags.ts";
+ 
+ /**
+@@ -198,14 +199,18 @@ describe("requestStopAcross", () => {
+   }
+ 
+   /** `requestStopAcross("o/r", 9, ...)`, in a child process with the fake `gh` answering. */
+-  function stop(actor: string, rules: { match: string[]; stdout?: string; code?: number }[]): StopRun {
++  function stop(actor: string, rules: { match: string[]; stdout?: string; code?: number }[], holding: RunHolding = "run"): StopRun {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-stoptree-"));
+     try {
+       const script = join(dir, "call.ts");
+       writeFileSync(
+         script,
+         `const { requestStopAcross } = await import(${JSON.stringify(importable(SRC))});
+-const result = requestStopAcross("o/r", 9, { receipt: ${JSON.stringify(RECEIPT)}, actor: ${JSON.stringify(actor)} });
++const result = requestStopAcross("o/r", 9, {
++  receipt: () => ${JSON.stringify(RECEIPT)},
++  actor: ${JSON.stringify(actor)},
++  runHoldingRoot: () => ${JSON.stringify(holding)},
++});
+ process.stdout.write(JSON.stringify(result));
+ `,
+       );
+@@ -273,20 +282,25 @@ process.stdout.write(JSON.stringify(result));
+   /**
+    * The root is idle and two of its descendants run: one for the person who acted, one
+    * for somebody else. The root's receipt would only repeat what the first descendant's
+-   * report will say, so nothing is worth posting there; each descendant is decided by
+-   * its own requester.
++   * report will say, and with no run holding the root there is no tag for a tags-only
++   * comment to carry (#1051) — so nothing is posted there at all; each descendant is
++   * decided by its own requester.
+    */
+   test("a subtree is decided per node, by that node's own requester", () => {
+-    const { result, posts } = stop("octocat", [
+-      { match: ["api", "issues/9/comments"], stdout: IDLE },
+-      { match: ["api", "issues/9"], stdout: node("octocat") },
+-      { match: ["api", "issues/10/comments"], stdout: RUNNING },
+-      { match: ["api", "issues/10"], stdout: node("octocat") },
+-      { match: ["api", "issues/11/comments"], stdout: RUNNING },
+-      { match: ["api", "issues/11"], stdout: node("hubot") },
+-      NO_PRS,
+-      subIssues(10, 11),
+-    ]);
++    const { result, posts } = stop(
++      "octocat",
++      [
++        { match: ["api", "issues/9/comments"], stdout: IDLE },
++        { match: ["api", "issues/9"], stdout: node("octocat") },
++        { match: ["api", "issues/10/comments"], stdout: RUNNING },
++        { match: ["api", "issues/10"], stdout: node("octocat") },
++        { match: ["api", "issues/11/comments"], stdout: RUNNING },
++        { match: ["api", "issues/11"], stdout: node("hubot") },
++        NO_PRS,
++        subIssues(10, 11),
++      ],
++      "idle",
++    );
+     expect(result.root).toBe("suppressed");
+     expect(result.suppressed).toEqual([9, 10]);
+     expect(result.stopped).toEqual([10, 11]);
+@@ -298,6 +312,49 @@ process.stdout.write(JSON.stringify(result));
+     expect(posts[1]).toContain("reached this work");
+   });
+ 
++  /**
++   * What the receipt is allowed to say, from the two things only the post can know
++   * (#1051): the read taken at the moment of the write, and what the walk did.
++   *
++   * The sentinel receipt is the JSON of its own facts, so this is the adapter's answer
++   * and not a sentence that happened to be worded one way.
++   */
++  test("the receipt is built from the read at the write and the walk's own results", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-stoptree-"));
++    try {
++      const script = join(dir, "call.ts");
++      writeFileSync(
++        script,
++        `const { requestStopAcross } = await import(${JSON.stringify(importable(SRC))});
++const result = requestStopAcross("o/r", 9, {
++  receipt: (facts) => JSON.stringify(facts),
++  actor: "hubot",
++  runHoldingRoot: () => "unknown",
++});
++process.stdout.write(JSON.stringify(result));
++`,
++      );
++      const r = runWithFakeGh(script, [], {
++        env: { GITHUB_REPOSITORY: "o/r" },
++        rules: [
++          { match: ["api", "issues/9/comments"], stdout: IDLE },
++          { match: ["api", "issues/9"], stdout: node("octocat") },
++          { match: ["api", "issues/10/comments"], stdout: RUNNING },
++          { match: ["api", "issues/10"], stdout: node("hubot") },
++          NO_PRS,
++          subIssues(10),
++          POST,
++        ],
++      });
++      expect(r.status).toBe(0);
++      const call = r.ghCalls.find((c) => c[0] === "issue" && c[1] === "comment" && c[2] === "9");
++      const body = call?.[call.indexOf("--body") + 1] ?? "";
++      expect(JSON.parse(body)).toEqual({ holding: "unknown", stopped: [10], closed: [], failed: [] });
++    } finally {
++      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
++    }
++  });
++
+   // #297's shape: a `/stop` that also carried other commands. The deleted comment's text
+   // and the list of commands nobody acted on exist only on the receipt, so it is posted
+   // however it reads.
+@@ -309,9 +366,10 @@ process.stdout.write(JSON.stringify(result));
+         script,
+         `const { requestStopAcross } = await import(${JSON.stringify(importable(SRC))});
+ const result = requestStopAcross("o/r", 9, {
+-  receipt: ${JSON.stringify(RECEIPT)},
++  receipt: () => ${JSON.stringify(RECEIPT)},
+   actor: "octocat",
+   rootReceiptOnlyRepeats: false,
++  runHoldingRoot: () => "run",
+ });
+ process.stdout.write(JSON.stringify(result));
+ `,
