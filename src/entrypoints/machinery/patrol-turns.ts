@@ -95,7 +95,7 @@
  */
 import { parseArgs } from "node:util";
 import { ghPaginated } from "../../adapters/github/gh.ts";
-import { askingRunId, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import {
@@ -294,7 +294,7 @@ function escalate(args: {
 /** What the pass did about one node, for the log line at the end. */
 type Verdict = "skipped" | "redispatched" | "escalated" | "refused";
 
-function patrolNode(repo: string, node: OpenNode, ownRunId: number | undefined): Verdict {
+function patrolNode(repo: string, node: OpenNode): Verdict {
   const number = node.number;
   const type: "issue" | "pr" = node.pull_request === undefined ? "issue" : "pr";
 
@@ -326,7 +326,7 @@ function patrolNode(repo: string, node: OpenNode, ownRunId: number | undefined):
   // answered or settled ask is `fresh`, a live run is `fresh`, a claimed ask is `fresh`, a
   // machinery hold leaves no standing ask at all, and a run listing that failed is
   // `undetermined` rather than stale.
-  const judgement = standingAskVerdict(repo, number, ownRunId);
+  const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number)));
   if (judgement.standing === undefined || judgement.verdict !== "release") return "skipped";
   const ask = judgement.standing.ask;
 
@@ -395,11 +395,10 @@ function main(): void {
   }
 
   const nodes = openNodes(repo);
-  const ownRunId = askingRunId();
   const tally: Record<Verdict, number> = { skipped: 0, redispatched: 0, escalated: 0, refused: 0 };
   for (const node of nodes) {
     try {
-      tally[patrolNode(repo, node, ownRunId)] += 1;
+      tally[patrolNode(repo, node)] += 1;
     } catch (error) {
       // One node that could not be read is not the pass: the next node may be the one
       // that needed starting, and a patrol that stopped at the first flaky read would

@@ -47,6 +47,30 @@
  * person's comment, the dispatch hold keeps its refusal, and the claim path keeps its
  * back-off.
  *
+ * ## The gate, and the decision beside it (#1146)
+ *
+ * Two questions live in this file and they must not take each other's inputs.
+ *
+ * The GATE is "may the machinery act on this node now". It is a question about a run's
+ * life, and the only thing that answers it is `RunLiveness` — the canonical read's
+ * outside fact (`thread-standing.ts`), which carries `source: "run-infrastructure"` so a
+ * run's status can never be read as the thread's own word. This file sees the claim's
+ * half of it as `ClaimLiveness` (see that type for why it is re-spelled here), and
+ * `claimFreshness` and `lockVerdict` take that fact and nothing else about the run; no
+ * caller passes a status word it read for itself.
+ *
+ * The DECISION is what the machinery does once the gate is open: remove a person's
+ * comment or keep it, which ending to write, which label to move. That is the thread's,
+ * and it is derived from the thread's standing (`thread-standing.ts`) alone — never from
+ * a run's status and never from a clock. A decision that reads a timer is a decision made
+ * on something other than the thread, which is the defect #1122 exists to remove.
+ *
+ * So the elapsed-time constants below answer the abandonment judgement and nothing else.
+ * They cover the states `RunLiveness` cannot speak to — a claim naming no run, a park
+ * (whose run always finished before the park was written), a request no run has taken up
+ * — and they say when a lock nobody is coming for may be released. No decision reads
+ * them.
+ *
  * ## Why one rule
  *
  * The dispatch hold (`latestRequestOn`), the claim path (`claim-turn.ts`'s dead-claim
@@ -88,11 +112,29 @@ export type RunStatusRead =
   | { readonly read: false; readonly why: string };
 
 /**
+ * The gate's run input: the claim's half of the canonical `RunLiveness` (#1146).
+ *
+ * Re-spelled rather than imported, for the reason `thread-standing.ts`'s `CheckStanding`
+ * is: the arrow cannot turn back. `thread-standing.ts` imports the two shapes above from
+ * here, so importing its `RunLiveness` back would be a cycle between the two modules
+ * (`tests/contract/layering.test.ts`). The fields are that fact's own, so the canonical
+ * value passes here without a conversion, and `source` travels with them: a word that did
+ * not come from the run infrastructure cannot arrive as one of these.
+ */
+export interface ClaimLiveness {
+  /** Which question this answers: the run infrastructure's, not the thread's. */
+  readonly source: "run-infrastructure";
+  /** The claim's own run, or why it could not be read. Absent with no claim open. */
+  readonly claim?: RunStatusRead;
+}
+
+/**
  * How long a claim that names no run id is trusted before it is called stale.
  *
  * The fallback, and only that: a claim naming a run is judged by the run. Six hours,
  * because the longest a run may live is the runner job's own 240-minute bound and a
- * queued one can sit behind that a while longer.
+ * queued one can sit behind that a while longer. Abandonment only — see this module's
+ * "The gate, and the decision beside it".
  */
 export const CLAIM_WITHOUT_RUN_MINUTES = 360;
 
@@ -193,7 +235,10 @@ export interface StandingAsk {
   readonly answered: boolean;
   /** A `wrapped-up` handover record names it — the run that was to take it is over and took nothing. */
   readonly settled: boolean;
-  /** What GitHub says about a run for this node. */
+  /**
+   * What GitHub says about a run for this node — the `node` half of the canonical
+   * `RunLiveness` (`thread-standing.ts`), never a status read for this judgement's sake.
+   */
   readonly run: RunPresenceRead;
 }
 
@@ -213,12 +258,17 @@ function ageMinutes(at: string, nowMs: number): number | undefined {
  * but the one meaning "over" is unfinished by construction, and the one that means
  * "over" is named where the run is read.
  *
- * `run` is the read the caller made, and the caller decides whether to make it: a claim
- * whose `run` is 0 passes `{read:false}`, and lands on the timer.
+ * `liveness` is the canonical fact and the gate's only run input (#1146): the thread
+ * named the claim, and the run infrastructure answered about it. A claim naming no run
+ * has no answer to read — the canonical fact says so with its own `read: false` — and
+ * that is the one state the timer covers.
  */
-export function claimFreshness(claim: ClaimLock, run: RunStatusRead, nowMs: number): LockFreshness {
+export function claimFreshness(claim: ClaimLock, liveness: ClaimLiveness, nowMs: number): LockFreshness {
   if (claim.run > 0) {
-    if (!run.read) return "unknown";
+    const run = liveness.claim;
+    // The thread named a run and the canonical read reported nothing about it: a question
+    // nobody asked is not an answer, and it is certainly not "finished".
+    if (run === undefined || !run.read) return "unknown";
     return run.finished ? "stale" : "fresh";
   }
   const age = ageMinutes(claim.at, nowMs);
@@ -379,8 +429,12 @@ export function lockVerdict(args: {
    * theirs, and this ask has nothing holding the node.
    */
   readonly standing?: StandingAsk;
-  /** What GitHub says about the claim's run. Ignored when there is no claim. */
-  readonly run: RunStatusRead;
+  /**
+   * The canonical `runLiveness` fact (#1146) — the gate's only run input. The claim's own
+   * half answers a lock a claim or a park holds; the node's half is what the caller put on
+   * `standing.run` for an ask nothing has claimed. Ignored when neither is read.
+   */
+  readonly liveness: ClaimLiveness;
   readonly nowMs: number;
 }): LockVerdict {
   if (args.parked) {
@@ -392,7 +446,7 @@ export function lockVerdict(args: {
     // claims the parked ask first, so a claim made after the park is a live run holding
     // the ball and its own ending will answer — that is what this last check reads.
     if (args.claim === undefined) return "release";
-    const parkedClaim = claimFreshness(args.claim, args.run, args.nowMs);
+    const parkedClaim = claimFreshness(args.claim, args.liveness, args.nowMs);
     return parkedClaim === "fresh" ? "hold" : parkedClaim === "unknown" ? "undetermined" : "release";
   }
   // Nothing claims the turn. Two states wear that, and only one of them has a lock: the
@@ -403,7 +457,7 @@ export function lockVerdict(args: {
     const freshness = askFreshness(args.standing, args.nowMs);
     return freshness === "fresh" ? "hold" : freshness === "unknown" ? "undetermined" : "release";
   }
-  const freshness = claimFreshness(args.claim, args.run, args.nowMs);
+  const freshness = claimFreshness(args.claim, args.liveness, args.nowMs);
   if (freshness === "unknown") return "undetermined";
   return freshness === "fresh" ? "hold" : "release";
 }

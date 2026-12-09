@@ -35,7 +35,7 @@
  */
 import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
 import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, QUOTES_TAG, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG, withoutTags } from "./tags.ts";
-import { readRunStatus } from "./run-status.ts";
+import { runLivenessOn } from "./run-status.ts";
 import { openUnderOf } from "./issue-links.ts";
 import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "../../domain/work/addressee.ts";
 import { lockVerdict } from "../../domain/work/stale-lock.ts";
@@ -1016,10 +1016,9 @@ function holdHealed(
     parkedSince: lock.park?.at ?? "",
     awaitingChecks: lock.park?.awaitingChecks === true,
     openUnder: lock.park !== undefined ? openUnderOf(repo, number) : 0,
-    run:
-      lock.claim !== undefined && lock.claim.run > 0
-        ? readRunStatus(repo, lock.claim.run)
-        : { read: false, why: "the claim names no run" },
+    // The claim this walk left open, asked about by the canonical fact's own read (#1146):
+    // the pointer is the thread's, the answer never is.
+    liveness: runLivenessOn(repo, Number(number), lock.claim),
     nowMs: Date.now(),
   });
   // `undetermined` is not an answer, and the side that starts nothing stays.
