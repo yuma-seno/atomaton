@@ -6373,11 +6373,13 @@ describe("mcp/atomaton.ts", () => {
     expect(d, "with the issue left to the person who asked").toContain(
       "leaving the issue open for them",
     );
-    // The mechanism, which the rewrite was not allowed to lose.
-    expect(d, "the session ends on the call").toContain("your session ends when it returns");
-    expect(d, "the close is the tool's call, not the agent's").toContain(
-      "this tool's decision, not yours",
+    // The mechanism, which the rewrite was not allowed to lose. The ending is
+    // conditional since #1156: a refusal is an error and the run keeps its turn,
+    // so the sentence promises the ending on a conclusion, not on every return.
+    expect(d, "the session ends on a conclusion").toContain(
+      "ends the session when the call returns",
     );
+    expect(d, "a refusal is not the ending").toContain("a refusal keeps the turn");
     expect(d, "the summary is the comment it ends on").toContain(
       "posted as the comment this call ends on",
     );
@@ -6567,10 +6569,21 @@ describe("mcp/atomaton.ts", () => {
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
-            // The landing: merged, and the tip is the commit it delivered.
+            // A root issue aims at the repository's default branch, read from
+            // GitHub rather than the remote's symref so the fake can answer it.
+            { match: [".default_branch"], stdout: "main" },
+            // The landing: merged, aimed at the branch the work merges into, and
+            // the tip is the commit it delivered. The base is part of the
+            // verdict now (#1156): a merged pull request aimed elsewhere is
+            // undelivered work.
             {
               match: ["head=owner:atomaton/issue-5"],
-              stdout: JSON.stringify([{ merged_at: "2026-01-01T00:00:00Z", head: { sha: "abc123" }, merge_commit_sha: "def456" }]),
+              stdout: JSON.stringify([{
+                merged_at: "2026-01-01T00:00:00Z",
+                head: { sha: "abc123" },
+                merge_commit_sha: "def456",
+                base: { ref: "main" },
+              }]),
             },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
             { match: ["issue", "close"], stdout: "" },
@@ -6583,6 +6596,57 @@ describe("mcp/atomaton.ts", () => {
 
       const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
       expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(true);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
+   * The other half of the destination filter: a merged pull request from the
+   * branch that was aimed at some OTHER branch is the resume rule's "delivered"
+   * and the close gate's undelivered. The work reached a branch, not the branch
+   * this issue's work merges into — #1156 asks for the destination's actual
+   * state, and this is what reading it buys.
+   */
+  test("request_close_issue refuses when the landing was aimed at another branch", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-misaimed-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 51, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "It landed in #123." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "5",
+          ATOMATON_RUN_DIR: dir,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            { match: [".default_branch"], stdout: "main" },
+            {
+              match: ["head=owner:atomaton/issue-5"],
+              stdout: JSON.stringify([{
+                merged_at: "2026-01-01T00:00:00Z",
+                head: { sha: "abc123" },
+                merge_commit_sha: "def456",
+                base: { ref: "release/other" },
+              }]),
+            },
+          ]),
+        },
+      );
+      expect(r.result.isError).toBe(true);
+      const text = r.result.content[0].text;
+      expect(text).toContain("`atomaton/issue-5`");
+      expect(text).toContain("`main`");
+
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
     } finally {
       removeTemp(dir);
     }
@@ -6616,10 +6680,12 @@ describe("mcp/atomaton.ts", () => {
         },
       );
       expect(unreadList.result.isError).toBe(true);
-      expect(unreadList.result.content[0].text).toContain("Could not read the branches of issue #5");
+      expect(unreadList.result.content[0].text).toContain("Could not read the branch delivery of issue #5");
 
       // The list reads, one branch, but the pull requests that would answer
-      // whether its tip landed cannot be read.
+      // whether its tip landed cannot be read. The destination has to be
+      // readable to reach that far — the verdict is asked against it — so the
+      // fixture answers the parent and the default branch first.
       const unreadPulls = await sendRequest(
         "atomaton.ts",
         {
@@ -6634,6 +6700,8 @@ describe("mcp/atomaton.ts", () => {
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            { match: [".default_branch"], stdout: "main" },
           ]),
         },
       );

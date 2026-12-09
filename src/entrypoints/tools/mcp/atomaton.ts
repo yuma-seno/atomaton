@@ -576,12 +576,12 @@ const { tools: TOOLS, dispatch } = buildMcpTools([
       "Conclude work on YOUR CURRENT issue and end your session. Use it for an issue whose " +
       "work has been delivered -- a merged pull request, a published document, a child's " +
       "report on its way back to its parent. Not for a question a person asked or an " +
-      "investigation they are waiting on: those end by posting the report as your closing " +
+      "investigation they are waiting on: end those by posting the report as your closing " +
       "message, leaving the issue open for them. Your summary is posted " +
-      "as the comment this call ends on, and a sub-issue's close fires its parent's " +
-      "phase-gating. The branch is checked first: the close is refused while work is " +
-      "undelivered. Whether it closes or asks the author to is this tool's " +
-      "decision, not yours; your session ends when it returns. Refused on a pull request run, whose " +
+      "as the comment this call ends on; a sub-issue's close fires its parent's " +
+      "phase-gating. The branch is checked first: a close is refused while work is " +
+      "undelivered, and a refusal keeps the turn. A conclusion -- closed or author asked -- " +
+      "ends the session when the call returns. Refused on a pull request run, whose " +
       "outcome is merge_pr and the post-merge dispatch.",
     schema: REQUEST_CLOSE_ISSUE_SCHEMA,
     handler: handleRequestCloseIssue,

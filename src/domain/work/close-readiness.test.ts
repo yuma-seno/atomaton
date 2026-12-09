@@ -29,11 +29,6 @@ describe("close-readiness", () => {
       expect(message).toContain("branches");
       expect(message).toContain("hold");
     });
-
-    test("an unread destination does not cost the refusal its point", () => {
-      const message = blockedCloseMessage(1069, ["atomaton/issue-1069"], undefined);
-      expect(message).toContain("whose name could not be read");
-    });
   });
 
   describe("forceCloseComment", () => {
@@ -70,18 +65,6 @@ describe("close-readiness", () => {
       expect(comment).not.toContain("@");
       expect(comment).toContain("still not a close");
       expect(comment).toContain("Close the issue yourself");
-    });
-
-    test("a person who cannot be resolved is still asked, without a mention", () => {
-      const comment = forceCloseComment({
-        notify: "",
-        issue: 1069,
-        branches: ["atomaton/issue-1069"],
-        destination: undefined,
-        body,
-      });
-      expect(comment.startsWith("@")).toBe(false);
-      expect(comment).toContain("whose name could not be read");
     });
   });
 });

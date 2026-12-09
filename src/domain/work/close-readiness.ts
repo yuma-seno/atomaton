@@ -7,19 +7,18 @@
  * comment promising the parent the aggregation — while every commit the branch
  * held stayed off main. The read that decides lives in
  * `adapters/github/branch-delivery.ts`, which answers with the names of the
- * branches whose work has landed in no merged pull request; a non-empty answer
- * holds the close, however many other branches delivered. This module is the
- * wording, so the close paths cannot word the refusal differently or forget it.
+ * branches whose work has landed in no merged pull request aimed at the branch
+ * their work merges into; a non-empty answer holds the close, however many
+ * other branches delivered. This module is the wording, so the close paths
+ * cannot word the refusal differently or forget it.
  *
  * Pure: the caller reads the branch and the destination and passes what it read.
  */
 import { mentionPrefix } from "./mention.ts";
 
-/** The clause naming where an issue's work has to land, or why the name could not be read. */
-function destinationClause(destination: string | undefined): string {
-  return destination
-    ? `the branch its work merges into (\`${destination}\`)`
-    : "the branch its work merges into, whose name could not be read";
+/** The clause naming where an issue's work has to land. */
+function destinationClause(destination: string): string {
+  return `the branch its work merges into (\`${destination}\`)`;
 }
 
 /**
@@ -34,7 +33,7 @@ function destinationClause(destination: string | undefined): string {
 export function blockedCloseMessage(
   issue: number,
   branches: readonly string[],
-  destination?: string,
+  destination: string,
 ): string {
   const held = branches.map((name) => `\`${name}\``).join(", ");
   const plural = branches.length > 1;
@@ -62,7 +61,7 @@ export function forceCloseComment(request: {
   notify?: string;
   issue: number;
   branches: readonly string[];
-  destination?: string;
+  destination: string;
   /** The agent's conclusion, posted underneath the warning. */
   body: string;
 }): string {

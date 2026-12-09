@@ -12,8 +12,7 @@ import {
   forceCloseComment,
 } from "../../../domain/work/close-readiness.ts";
 import {
-  readDestinationBranch,
-  readUndeliveredBranches,
+  readBranchDelivery,
 } from "../../../adapters/github/branch-delivery.ts";
 import { actorOfIsBot } from "../../../adapters/github/actor.ts";
 import { commentIdFromUrl } from "../../../adapters/github/ending-comment.ts";
@@ -130,30 +129,28 @@ export async function concludeIssue(
   }
 
   // The delivery gate (#1156). An issue is closed as complete only when its own
-  // branch has been taken in — a merged pull request from it has landed its
-  // current tip into the branch its work merges into. #1069 closed without that
-  // check and left main without every commit its branch held, six children's
-  // pull requests having merged into it and none out of it. The gate lives on
-  // the bot-authored path only: this is the point the machinery itself closes,
-  // and the person-opened path never closes.
+  // branch has been taken in — a merged pull request from it, aimed at the
+  // branch its work merges into, has landed its current tip. #1069 closed
+  // without that check and left main without every commit its branch held, six
+  // children's pull requests having merged into it and none out of it. The gate
+  // lives on the bot-authored path only: this is the point the machinery itself
+  // closes, and the person-opened path never closes.
   //
-  // A read that failed stops the close rather than answering it: closing an
-  // issue on a guess about whether its work landed is the failure this exists
-  // for, in the one direction that loses work.
-  const delivery = readUndeliveredBranches(repo, issue);
+  // A read that failed stops the close rather than answering it, whichever read
+  // it was — the branches, the pull requests, or the destination the work has
+  // to reach. Closing an issue on a guess about whether its work landed is the
+  // failure this exists for, in the one direction that loses work.
+  const delivery = readBranchDelivery(repo, issue);
   if (!delivery.known) {
     throw new Error(
-      `Could not read the branches of issue #${issue}, so this cannot tell whether closing it ` +
-        `would leave undelivered work behind: ${delivery.why}`,
+      `Could not read the branch delivery of issue #${issue} — its branches, and where their work ` +
+        `has to land — so this cannot tell whether closing it would leave undelivered work behind: ` +
+        `${delivery.why}`,
     );
   }
-  const undelivered = delivery.branches;
+  const undelivered = delivery.undelivered;
   if (undelivered.length > 0) {
-    // The destination is read for the words, not for the verdict: the branch's
-    // own delivery read is the verdict, and an unread destination only costs the
-    // message its name.
-    const destination = readDestinationBranch(repo, issue);
-    const to = destination.known ? destination.branch : undefined;
+    const to = delivery.destination!;
     if (force) {
       // Force is not a close either (#1156): it asks a person. The comment is the
       // run's ending, as the person-opened path's is — the run is over, the issue
