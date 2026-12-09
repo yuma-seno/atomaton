@@ -2480,6 +2480,47 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     expect(r.stderr).toContain("stands down");
   });
 
+  /**
+   * #1139's real order, and the reason both halves of a run's ending went missing: the
+   * hand-off ending (the ask this run claims), the marker the hand-off's dispatch posted
+   * beside it, and the claim — a separate comment naming the ENDING as its ask. The
+   * newest turn event is then the marker that started this very run, and the newest-event
+   * rule read the run's own beginning as the thread having moved: the failed run's notice
+   * was never posted, the label release stopped on the same judgment, and the node wore
+   * `in-progress` for ten hours with nothing saying the run had died.
+   */
+  test("the dispatch marker that started the run does not stand its own ending down", () => {
+    const handoffAsk = {
+      id: 800,
+      body:
+        "<!-- atomaton:llm-context=include -->\n<!-- atomaton:ended=handoff answers=700 run=7 -->\n\n" +
+        "/engineer\n\nThe work in #700 is handed to you.",
+      created_at: minutesAt(0),
+      user: { type: "Bot" },
+    };
+    const r = run(PERSON_ARGS, [
+      listing([
+        handoffAsk,
+        {
+          id: 801,
+          body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
+          created_at: minutesAt(10),
+          user: { type: "Bot" },
+        },
+        {
+          id: 802,
+          body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:took=800 run=42 -->\nAtomaton: claimed this turn.",
+          created_at: minutesAt(11),
+          user: { type: "Bot" },
+        },
+      ]),
+      post,
+      openNode,
+    ]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.post, "the run's own start is not the thread moving past it").toHaveLength(1);
+  });
+
   test("a newer claim beside the ask stands the person's handover down", () => {
     const r = run(PERSON_ARGS, [
       listing([
