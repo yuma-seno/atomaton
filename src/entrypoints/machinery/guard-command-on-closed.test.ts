@@ -57,6 +57,31 @@ describe("guard-command-on-closed.ts", () => {
   });
 
   /**
+   * The read found `merged_at`; the reply used to report that as "closed", one word for
+   * an issue closed finished, a pull request closed unmerged and a pull request that
+   * landed (#1054). What the read established is what the refusal says.
+   */
+  test("a merged pull request is called merged, not merely closed", () => {
+    const r = run({ stdout: JSON.stringify({ state: "closed", pull_request: { merged_at: "2026-09-19T10:15:06Z" } }) });
+    const comment = r.ghCalls.find((c) => c.includes("comment"))?.join(" ") ?? "";
+    expect(comment).toContain("was merged");
+    expect(comment).not.toContain("is closed");
+  });
+
+  /**
+   * The reply names the step a person can take, not the run that step would start
+   * (#1054). "comment `/engineer` to run it" promised a run this path does not start and
+   * cannot vouch for — the reopened node's command still has to be read, and is still
+   * refusable there.
+   */
+  test("a closed issue is told how to get back, without promising the run", () => {
+    const r = run({ stdout: JSON.stringify({ state: "closed" }) });
+    const comment = r.ghCalls.find((c) => c.includes("comment"))?.join(" ") ?? "";
+    expect(comment).toContain("Reopen #803");
+    expect(comment).not.toContain("to run it");
+  });
+
+  /**
    * The permissive answer is the one that starts an agent on something somebody
    * closed, so an unreadable state does not get it.
    */
@@ -65,6 +90,21 @@ describe("guard-command-on-closed.ts", () => {
     expect(r.outputs.blocked).toBe("true");
     const comment = r.ghCalls.find((c) => c.includes("comment"))?.join(" ") ?? "";
     expect(comment).toContain("could not be read");
+  });
+
+  /**
+   * A failed read says it failed and stops there (#1054): not "this is closed", which
+   * nobody found out, and not "comment again once it can be read", which promises the
+   * next read will answer.
+   */
+  test("an unreadable state says nothing was started and predicts nothing", () => {
+    const r = run({ code: 1, stdout: "gh: not found" });
+    const comment = r.ghCalls.find((c) => c.includes("comment"))?.join(" ") ?? "";
+    expect(comment).toContain("Nothing was started");
+    expect(comment).toContain("this cannot say whether it is open");
+    expect(comment).not.toContain("is closed");
+    expect(comment).not.toContain("once it can be read");
+    expect(comment).not.toContain("to run it");
   });
 
   /**

@@ -1328,4 +1328,158 @@ describe("guard-comment-during-run.ts", () => {
       rmSync(configDir, { recursive: true, force: true });
     }
   });
+
+  // ## The turn the notice speaks of is the one it was posted into (#1050)
+  //
+  // The sentence a person reads about their own comment is in the present tense, and the
+  // DELETE sits between the read that removed the comment and the write that explains
+  // why. A run that finishes in that window hands the turn back, and the notice used to
+  // go on saying "a run has claimed the turn and has not handed it back yet" — false in
+  // the one sentence its reader came for.
+  //
+  // The two reads are told apart by `attempt`: the same comments endpoint answers twice,
+  // with a claim the first time and with that claim answered the second. What the notice
+  // says is then evidence of which answer it was built from, and the call log says the
+  // DELETE fell between them.
+  describe("the turn is read again immediately before the notice (#1050)", () => {
+    /** A thread whose newest turn event is an ending: the claim is answered, ball with a person. */
+    const HANDED_BACK = [
+      ["<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:took=55 run=7 -->\nAtomaton: claimed this turn.", false],
+      ["<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=done answers=55 run=7 -->\nAtomaton: done.", false],
+    ] as const;
+
+    /** The comment the guard removes, on the arrival read but not on the posting one. */
+    const REMOVED = "/engineer\n\nmy careful note";
+
+    const rules = (arrival: readonly (readonly [string, boolean, string?])[], posting: readonly (readonly [string, boolean, string?])[]) => [
+      ...threadAs(arrival).map((rule) => ({ ...rule, attempt: 1 })),
+      ...threadAs(posting).map((rule) => ({ ...rule, attempt: 2 })),
+      readBack(123, REMOVED),
+      { match: ["api", "DELETE"] },
+      // `--body` because the listing read is `.../issues/9/comments` and a rule matching
+      // plain "issue" + "comment" answers that read with an empty comment list: once the
+      // attempt-limited read rules above are spent, the fall-through would be this rule.
+      { match: ["issue", "comment", "--body"] },
+    ];
+
+    /** Where each of the three calls fell, so "read, delete, read, post" is checkable. */
+    const order = (calls: readonly (readonly string[])[]) => ({
+      deletes: calls.findIndex((call) => call.includes("DELETE")),
+      reads: calls.reduce(
+        (last, call, index) => (call.includes("--paginate") && call.some((a) => a.includes("/comments")) ? index : last),
+        -1,
+      ),
+      post: calls.findIndex((call) => call.includes("comment")),
+    });
+
+    test("says the turn came back when the run handed it back during the delete", () => {
+      const configDir = makeConfigDir({});
+      try {
+        const r = runWithFakeGh(
+          scriptPath("guard-comment-during-run.ts"),
+          ["--number", "9", "--comment-id", "123", "--commenter", "octocat"],
+          {
+            cwd: configDir,
+            env: { GITHUB_REPOSITORY: "owner/repo" },
+            rules: rules(
+              [
+                ["/engineer", true],
+                [OPEN_CLAIM, false],
+                [REMOVED, true],
+              ],
+              [
+                ["/engineer", true],
+                [HANDED_BACK[0][0], false],
+                [HANDED_BACK[1][0], false],
+              ],
+            ),
+          },
+        );
+        expect(r.status, r.stderr).toBe(0);
+        const notice = noticeOf(r.ghCalls);
+        // The thread rule did remove it — that decision stands, and the notice says so in
+        // the past tense of the moment it was made.
+        expect(notice).toContain("the turn was held when it arrived");
+        expect(notice).toContain("Nothing holds it now, so comment again.");
+        // The claim read at arrival is not what the person is told.
+        expect(notice).not.toContain("has not handed it back yet");
+      } finally {
+        rmSync(configDir, { recursive: true, force: true });
+      }
+    });
+
+    test("places the second read after the DELETE and before the notice", () => {
+      const configDir = makeConfigDir({});
+      try {
+        const r = runWithFakeGh(
+          scriptPath("guard-comment-during-run.ts"),
+          ["--number", "9", "--comment-id", "123", "--commenter", "octocat"],
+          {
+            cwd: configDir,
+            env: { GITHUB_REPOSITORY: "owner/repo" },
+            rules: rules(
+              [
+                ["/engineer", true],
+                [OPEN_CLAIM, false],
+                [REMOVED, true],
+              ],
+              [
+                ["/engineer", true],
+                [OPEN_CLAIM, false],
+                [REMOVED, false],
+              ],
+            ),
+          },
+        );
+        expect(r.status, r.stderr).toBe(0);
+        const at = order(r.ghCalls);
+        expect(at.deletes, r.ghCalls.map((c) => c.join(" ")).join("\n")).toBeGreaterThan(-1);
+        expect(at.reads).toBeGreaterThan(at.deletes);
+        expect(at.post).toBeGreaterThan(at.reads);
+      } finally {
+        rmSync(configDir, { recursive: true, force: true });
+      }
+    });
+
+    /**
+     * Neither answer is what a read that did not come back found. "Still held" would leave
+     * the author of a deleted comment waiting for nothing; "handed back" would announce a
+     * run ending nobody saw. This guard's rule everywhere else is that an unreadable answer
+     * is not the convenient one, and the notice says which fact it is short of.
+     */
+    test("says the turn could not be read again rather than picking a side", () => {
+      const configDir = makeConfigDir({});
+      try {
+        const r = runWithFakeGh(
+          scriptPath("guard-comment-during-run.ts"),
+          ["--number", "9", "--comment-id", "123", "--commenter", "octocat"],
+          {
+            cwd: configDir,
+            env: { GITHUB_REPOSITORY: "owner/repo" },
+            rules: [
+              ...threadAs([
+                ["/engineer", true],
+                [OPEN_CLAIM, false],
+                [REMOVED, true],
+              ]).map((rule) => ({ ...rule, attempt: 1 })),
+              // The second read fails outright. A non-5xx: nothing here is retried, and the
+              // guard is the thing under test rather than `ghRead`.
+              { match: ["api", "/issues/9/comments"], attempt: 2, code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
+              readBack(123, REMOVED),
+              { match: ["api", "DELETE"] },
+              { match: ["issue", "comment", "--body"] },
+            ],
+          },
+        );
+        expect(r.status, r.stderr).toBe(0);
+        expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(true);
+        const notice = noticeOf(r.ghCalls);
+        expect(notice).toContain("could not be read again before this notice was written");
+        expect(notice).not.toContain("has not handed it back yet");
+        expect(notice).not.toContain("Nothing holds it now");
+      } finally {
+        rmSync(configDir, { recursive: true, force: true });
+      }
+    });
+  });
 });

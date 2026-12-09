@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { COMMENT_READBACK_RULES, commentWrites, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import type { FakeGhRule } from "./testing/harness.ts";
 
 /**
  * Every comment write a run made, whichever spelling it used: the root's receipt goes
@@ -29,12 +30,14 @@ describe("stop-on-close.ts", () => {
   const CLOSED_ARGS = ["--number", "803", "--closer", "octocat", "--closer-type", "User"];
 
   /**
-   * A thread whose last turn-changing event is a request for an agent -- a run is in
-   * flight. `running` is read from the thread now, not the `atomaton/in-progress`
-   * label, so a fixture that wants a live node says so with a comment.
+   * A thread whose last turn-changing event is a request for an agent, with the claim
+   * the run wrote when it started -- a run is in flight. `running` is read from the
+   * thread now, not the `atomaton/in-progress` label, and the claim is what a receipt's
+   * sentence about a run is judged on (#1051).
    */
   const RUNNING_THREAD = JSON.stringify([
     { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } },
+    { id: 2, body: "<!-- atomaton:took=1 run=7 -->", user: { type: "Bot" } },
   ]);
   /** A thread with nothing asked for: no run is in flight. */
   const IDLE_THREAD = "[]";
@@ -91,7 +94,7 @@ describe("stop-on-close.ts", () => {
   });
   const NO_NATIVE_LINKS = subIssues();
 
-  function run(args: string[], rules: { match: string[]; stdout?: string; code?: number }[]) {
+  function run(args: string[], rules: FakeGhRule[]) {
     const configDir = makeConfigDir({});
     try {
       return runWithFakeGh(scriptPath("stop-on-close.ts"), args, {
@@ -151,6 +154,80 @@ describe("stop-on-close.ts", () => {
     ]);
     expect(r.status).toBe(0);
     expect(r.ghCalls.some((c) => c[0] === "issue" && c[1] === "close" && c.includes("807"))).toBe(true);
+  });
+
+  /**
+   * The receipt is what the close did, not what the walk expected it to do (#1044).
+   *
+   * Two things are asserted, and both were wrong before: the list of closed nodes comes
+   * from the closes' own results, and the receipt is written after them — so a node
+   * GitHub refuses is reported as still open rather than counted in a list nobody could
+   * check until later.
+   */
+  const closedUnder = (r: ReturnType<typeof run>, number: string) => bodyOn(r, number);
+
+  test("names the work it actually closed, after closing it", () => {
+    const r = run(CLOSED_ARGS, [
+      { match: ["api", "issues/803/comments"], stdout: IDLE_THREAD },
+      { match: ["api", "issues/807/comments"], stdout: IDLE_THREAD },
+      { match: ["api", "issues/803"], stdout: JSON.stringify({ state: "closed", labels: [] }) },
+      { match: ["pr", "list", "parent-issue="], stdout: "[]" },
+      subIssues({ number: 807 }),
+      { match: ["issue", "comment"] },
+      { match: ["issue", "close"] },
+    ]);
+    expect(r.status).toBe(0);
+    const close = r.ghCalls.findIndex((c) => c[0] === "issue" && c[1] === "close" && c.includes("807"));
+    const receipt = r.ghCalls.findIndex((c) => c[0] === "api" && c.includes("POST") && /\/issues\/803\/comments/.test(c.join(" ")));
+    expect(close).toBeGreaterThan(-1);
+    // Written after the close it reports: a sentence about a close cannot be true before
+    // the close was attempted.
+    expect(receipt).toBeGreaterThan(close);
+    const body = closedUnder(r, "803");
+    expect(body).toContain("The work under it is closed too: #807");
+    expect(body).not.toContain("Could not close");
+  });
+
+  test("a close GitHub refused is named as still open, not counted as closed", () => {
+    const r = run(CLOSED_ARGS, [
+      { match: ["api", "issues/803/comments"], stdout: IDLE_THREAD },
+      { match: ["api", "issues/807/comments"], stdout: IDLE_THREAD },
+      { match: ["api", "issues/803"], stdout: JSON.stringify({ state: "closed", labels: [] }) },
+      { match: ["pr", "list", "parent-issue="], stdout: "[]" },
+      subIssues({ number: 807 }),
+      { match: ["issue", "comment"] },
+      { match: ["issue", "close"], code: 1, stdout: "gh: HTTP 422" },
+    ]);
+    // The close attempt is reported, not swallowed: a warning in the log, and the
+    // receipt saying which node is still open.
+    expect(r.status).toBe(0);
+    const body = closedUnder(r, "803");
+    expect(body).not.toContain("closed too");
+    expect(body).toContain("Atomaton could not close #807, which is still open");
+    expect(r.stderr).toContain("could not close #807");
+  });
+
+  // A tree read that failed already fails the step (above). This is the OTHER read — the
+  // one taken at the write (#1051) — and its failure must not become either answer: the
+  // receipt says it could not tell, and the tag goes out anyway.
+  test("a thread nobody could read at the moment of the write says so, and still asks", () => {
+    const r = run(CLOSED_ARGS, [
+      // The walk's read answers; every read after it fails.
+      { match: ["api", "issues/803/comments"], attempt: 1, stdout: IDLE_THREAD },
+      { match: ["api", "issues/803/comments"], code: 1, stdout: "gh: HTTP 403" },
+      { match: ["api", "issues/807/comments"], stdout: IDLE_THREAD },
+      { match: ["api", "issues/803"], stdout: JSON.stringify({ state: "closed", labels: [] }) },
+      { match: ["pr", "list", "parent-issue="], stdout: "[]" },
+      subIssues({ number: 807 }),
+      { match: ["issue", "comment"] },
+      { match: ["issue", "close"] },
+    ]);
+    expect(r.status).toBe(0);
+    const body = closedUnder(r, "803");
+    expect(body).toContain("could not be read");
+    expect(body).not.toContain("Nothing was running on it");
+    expect(body).toContain("atomaton:stop=requested");
+    expect(r.stderr).toContain("could not read the thread on #803");
   });
 
   test("nothing running and nothing open under it is nothing to do", () => {
@@ -378,6 +455,7 @@ describe("stop-on-close.ts and the person who closed it", () => {
   });
   const RUNNING_THREAD = JSON.stringify([
     { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } },
+    { id: 2, body: "<!-- atomaton:took=1 run=7 -->", user: { type: "Bot" } },
   ]);
   const IDLE_THREAD = "[]";
   const NO_PRS = { match: ["pr", "list", "parent-issue="], stdout: "[]" };
@@ -399,7 +477,7 @@ describe("stop-on-close.ts and the person who closed it", () => {
   };
   const POST = { match: ["issue", "comment"] };
 
-  function run(args: string[], rules: { match: string[]; stdout?: string; code?: number }[]) {
+  function run(args: string[], rules: FakeGhRule[]) {
     const configDir = makeConfigDir({});
     try {
       return runWithFakeGh(scriptPath("stop-on-close.ts"), args, {

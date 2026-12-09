@@ -61,6 +61,7 @@ import {
   stopReachedNotice,
   subtree,
   type NodeState,
+  type RunHolding,
   type WorkNode,
 } from "../../domain/work/work-tree.ts";
 
@@ -304,11 +305,28 @@ export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; p
 }
 
 /**
+ * How the last run on `number` ended, or that the thread could not be read at all.
+ *
+ * Three answers, and they used to be two. `undefined` meant both "nothing on this
+ * thread says" — an issue whose runs all predate `ENDED_TAG`, or one that never ran —
+ * and "the read failed". `/resume` folded the second into the first: a node whose thread
+ * could not be read was reported as not interrupted, on the strength of a read that never
+ * happened (#1047). A union rather than an `undefined` with a flag beside it, so a caller
+ * cannot reach the ending without having answered whether there is one to read.
+ */
+export type LastEnding =
+  /** The thread was read: `ending` is the newest verb, or `undefined` when nothing says. */
+  | { readonly readable: true; readonly ending: string | undefined }
+  /** The thread was not read, so nothing follows about how the last run on it ended. */
+  | { readonly readable: false; readonly problem: string };
+
+/**
  * How the last run on `number` ended, from the most recent result comment that says.
  *
- * Read newest first, and `undefined` when nothing says — an issue whose runs all
- * predate `ENDED_TAG`, or one that has never run. `/resume` treats that as "nothing
- * interrupted here", which is the answer that starts no work it was not asked for.
+ * Read newest first, and `ending: undefined` when the thread was read and nothing says.
+ * `/resume` treats that as "nothing interrupted here", which is the answer that starts no
+ * work it was not asked for; a thread that could not be read is not that answer, and
+ * comes back as itself.
  *
  * The bodies are read as one JSON array rather than flattened into lines, because the
  * reader must know where a body ENDS: the notice quoting a removed comment carries
@@ -319,17 +337,15 @@ export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; p
  * With `--paginate`, `gh` writes one JSON document per page to the same stream, and
  * the splitting of those pages is `thread.ts`'s `listComments` — the one reader of
  * "every comment on this node" (it used to be nine). A thread past 100 comments must
- * still name its ending, and a read that failed answers `undefined` HERE, at the
- * caller: `/resume` reads that as "nothing was interrupted", so a stopped node is
- * left stopped rather than skipped silently. That policy is this function's, the I/O
- * is the reader's.
+ * still name its ending. The reader throws on a failed read and this function answers
+ * it as itself: that policy is this function's, the I/O is the reader's.
  */
-export function lastEnding(repo: string, number: number): string | undefined {
+export function lastEnding(repo: string, number: number): LastEnding {
   let bodies: string[];
   try {
     bodies = commentBodies(repo, number);
-  } catch {
-    return undefined;
+  } catch (e) {
+    return { readable: false, problem: `could not read the thread on #${number}: ${(e as Error).message}` };
   }
   for (let i = bodies.length - 1; i >= 0; i -= 1) {
     const body = bodies[i] ?? "";
@@ -337,9 +353,9 @@ export function lastEnding(repo: string, number: number): string | undefined {
     // `readProse`: a person quoting `atomaton:ended` in a fenced sample is writing
     // about endings, not ending anything (#304).
     const ended = ENDED_TAG.readProse(body);
-    if (ended) return ended.verb;
+    if (ended) return { readable: true, ending: ended.verb };
   }
-  return undefined;
+  return { readable: true, ending: undefined };
 }
 
 /**
@@ -389,6 +405,16 @@ export interface SubtreePropagation {
 }
 
 /**
+ * What is true when the root's receipt is written: the writes' own answers, and the run
+ * read taken at the write (#1051).
+ *
+ * Every past tense on the thread is one the writes answered, and the holding is the read
+ * this call made seconds before the comment went out — never the tree walk's `running`,
+ * which counts a request no run has picked up yet and is a claim this cannot keep.
+ */
+export type ReceiptFacts = SubtreePropagation & { readonly holding: RunHolding };
+
+/**
  * What a subtree-wide stop posts on the node the person named.
  *
  * The receipt is what a reader needs; the tag is what a running job needs. They are not
@@ -398,7 +424,7 @@ export interface SubtreePropagation {
  */
 export interface SubtreeStopRequest {
   /**
-   * The root's comment, built from what the propagation achieved.
+   * The root's comment, built from what the writes achieved and the run read.
    *
    * A function rather than a string, and that is the fix for the receipt that was written
    * before its own subjects: "it also reached #12" was composed from the tree the stop
@@ -406,7 +432,7 @@ export interface SubtreeStopRequest {
    * the only trace was a warning in the job log. The adapter has the answers by the time
    * it asks for the body.
    */
-  receipt: (propagation: SubtreePropagation) => string;
+  receipt: (facts: ReceiptFacts) => string;
   /** The login whose action this is. "" suppresses nothing, and resolves nobody. */
   actor: string;
   /**
@@ -419,15 +445,25 @@ export interface SubtreeStopRequest {
    * notice is one line about the stop reaching them, and its run says the rest.
    *
    * A receipt that DOES carry something no run will report — a descendant a stop could
-   * not reach, a node a close could not close — is posted whatever this says: the caller
-   * is describing its prose, and the propagation has the last word on its content.
+   * not reach, a node a close could not close, a run whose holding nobody could read —
+   * is posted whatever this says: the caller is describing its prose, and the facts have
+   * the last word on its content.
    */
   rootReceiptOnlyRepeats?: boolean;
+  /**
+   * Whether a run holds the root, asked by this call when the comment is about to be
+   * written (#1051).
+   *
+   * Required rather than defaulted to the tree walk's answer: a default would put the
+   * stale read silently back in place for the next caller, and the walk's `running` is
+   * not this question — it also counts a request no run has picked up yet.
+   */
+  runHoldingRoot: () => RunHolding;
 }
 
 /** What a subtree-wide stop did, in the words its caller reports with. */
 export interface SubtreeStop {
-  /** The nodes a stop request was posted on, the root included when it was running. */
+  /** The nodes a stop request was posted on, the root included when a run holds it. */
   stopped: number[];
   /**
    * The nodes whose receipt was left off, because the person who acted is the one the
@@ -493,7 +529,6 @@ function across(args: {
   const suppressed: number[] = [];
   const propagation: SubtreePropagation = { reached: [], unreached: [], closed: [], unclosed: [] };
   const requester = requesterLookup(repo, request.actor);
-  const rootRunning = all.find((node) => node.number === root)?.running === true;
 
   // Whether a run the root's receipt speaks for will report to the person the receipt
   // would. Only then is the receipt the second telling of one fact. Asked of the tree
@@ -552,12 +587,23 @@ function across(args: {
   //
   // Suppression is a claim about the receipt's CONTENT — that it says nothing the run's
   // report will not — and it stopped being true the moment the receipt started carrying
-  // what the propagation answered. A node a stop could not reach, or one a close could not
+  // what the writes answered. A node a stop could not reach, or one a close could not
   // close, is a fact no run will report, because no run there was told; dropping the
-  // receipt over it is how those failures got as far as a job log and no further.
-  const unreported = propagation.unreached.length > 0 || propagation.unclosed.length > 0;
+  // receipt over it is how those failures got as far as a job log and no further. The
+  // same holds for a holding nobody could read: the receipt's whole point then is the
+  // sentence that says so (#1051), and no run will say it.
+  //
+  // The holding is read here, at the write, and not taken from the walk above: the walk
+  // read the tree seconds ago, and the sentence is about now (#1051).
+  const holding = request.runHoldingRoot();
+  const unreported =
+    propagation.unreached.length > 0 || propagation.unclosed.length > 0 || holding === "unknown";
   const receiptLeftOff = rootRepeats && !unreported;
-  const rootBody = receiptLeftOff ? (rootRunning ? stopRequestTagsOnly() : "") : request.receipt(propagation);
+  const rootBody = receiptLeftOff
+    ? holding !== "idle"
+      ? stopRequestTagsOnly()
+      : ""
+    : request.receipt({ holding, ...propagation });
   let rootOutcome: ReceiptOutcome;
   if (rootBody === "") {
     suppressed.push(root);
@@ -573,7 +619,7 @@ function across(args: {
       rootOutcome = posted.id === null ? "failed" : "unverified";
     } else {
       if (receiptLeftOff) suppressed.push(root);
-      if (rootRunning) stopped.push(root);
+      if (holding !== "idle") stopped.push(root);
       rootOutcome = receiptLeftOff ? "suppressed" : "posted";
     }
   }
