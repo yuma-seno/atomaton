@@ -9,6 +9,7 @@ import {
   redispatchRecordBody,
 } from "./patrol-turns.ts";
 import { makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { addedLabels } from "./testing/label-writes.ts";
 
 const REPO = "acme/repo";
 
@@ -143,10 +144,11 @@ function rules(comments: unknown[], extra: FakeGhRule[] = []): FakeGhRule[] {
     { match: ["api", "issues/5/comments", "POST"], stdout: "1001" },
     { match: ["api", "issues/5/comments"], stdout: JSON.stringify(comments) },
     // The writes that are not reads of the thread: `comments.ts` posts with
-    // `gh issue comment`, and the label writes are `gh label create` / `gh issue edit`.
+    // `gh issue comment`, and the label writes are `gh label create` and the REST
+    // labels endpoints (`lib/turn-labels.ts`, #1154).
     { match: ["issue", "comment"], stdout: "" },
     { match: ["label", "create"], stdout: "" },
-    { match: ["issue", "edit"], stdout: "" },
+    { match: ["api", "labels"], stdout: "" },
     ...extra,
     { match: ["run", "list"], stdout: "[]" },
     // One answer for both readings of the node: `readTargetState` wants `state`, and
@@ -351,8 +353,7 @@ describe("patrol-turns.ts", () => {
     const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
     expect(notice, "the notice stands, anchored on the newest word the thread has").toBeDefined();
     expect(notice).toContain("@alice");
-    const labels = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit").map((call) => call.join(" "));
-    expect(labels.some((call) => call.includes("--add-label atomaton/waiting-for-person"))).toBe(true);
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
   });
 
   test("a run that is queued or running is a run that may still come", () => {
@@ -451,8 +452,7 @@ describe("patrol-turns.ts", () => {
     expect(notice).toContain("@alice");
     expect(notice).toContain(`${PATROL_ATTEMPT_LIMIT} times`);
     expect(r.stderr).not.toContain("could not record");
-    const labels = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit").map((call) => call.join(" "));
-    expect(labels.some((call) => call.includes("--add-label atomaton/waiting-for-person"))).toBe(true);
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
   });
 
   test("a node a person has already been told about is not told again", () => {

@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { endingWalkReaders } from "../../adapters/github/thread.ts";
 import { handoverOf } from "../../domain/work/handover.ts";
 import { makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
+import { addedLabels, isLabelAdd, removedLabels } from "./testing/label-writes.ts";
 
 /** The target's state, which `dispatchRunner` reads before starting anything. */
 // `labels` is answered because the label move reads the node back after its edit and
@@ -134,7 +135,7 @@ describe("dispatch-agent.ts", () => {
   test("a refused hand-off writes the refused ending and releases the node", () => {
     const r = run(
       [...HANDOFF, "--ask", "900", "--run-id", "42"],
-      [closed, { match: ["issue", "comment"] }, { match: ["issue", "edit"] }, { match: ["label"] }, { match: ["workflow", "run"] }],
+      [closed, { match: ["issue", "comment"] }, { match: ["api", "labels"] }, { match: ["label"] }, { match: ["workflow", "run"] }],
     );
 
     expect(r.status).toBe(0);
@@ -146,9 +147,8 @@ describe("dispatch-agent.ts", () => {
     // take the #352 branch: the in-progress the closed node still wore comes off,
     // and the waiting-for-person label does NOT go on. A closed node is not
     // waiting for anybody; stamping it was the defect #352 is about.
-    const labelEdits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit");
-    expect(labelEdits.some((c) => c.join(" ").includes("--remove-label") && c.join(" ").includes("atomaton/in-progress"))).toBe(true);
-    expect(labelEdits.some((c) => c.join(" ").includes("--add-label") && c.join(" ").includes("atomaton/waiting-for-person"))).toBe(false);
+    expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
+    expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
   });
 
   /** Nothing is running and nothing will retry, which is what a failing step is for. */
@@ -202,7 +202,9 @@ describe("dispatch-agent.ts", () => {
     // no turn was taken.
     expect(notice.join(" ")).not.toContain("tried");
     expect(notice.join(" ")).not.toContain("atomaton:ended=");
-    expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "edit")).toBe(true);
+    // The turn still moves back to a person: the labels are the one write the refused
+    // dispatch does not take back.
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
   });
 
   /**
@@ -423,10 +425,9 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
     // listing, the newer word in the test below would never be seen.
     const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
     expect(threadReads).toHaveLength(8);
-    expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "edit")).toBe(true);
-    const labelEdits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit");
-    expect(labelEdits.some((c) => c.join(" ").includes("--remove-label") && c.join(" ").includes("atomaton/in-progress"))).toBe(true);
-    expect(labelEdits.some((c) => c.join(" ").includes("--add-label") && c.join(" ").includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(threadReadPrecedes(r.ghCalls, isLabelAdd)).toBe(true);
+    expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
     },
     20_000,
   );

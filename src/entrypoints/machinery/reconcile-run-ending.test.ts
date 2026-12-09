@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
+import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 
 /**
  * The run watch's reconciliation, asked of the script the workflow actually runs,
@@ -144,7 +145,7 @@ function rulesFor(
     { match: [`repos/${REPO}/issues/${NUMBER}`, "--jq"], stdout: opts.labels ?? LABELS_ON },
     { match: ["issue", "comment"], ...(opts.postCode === undefined ? {} : { code: opts.postCode }) },
     { match: ["label"] },
-    { match: ["issue", "edit"] },
+    { match: ["api", "labels"] },
   );
   return rules;
 }
@@ -194,7 +195,7 @@ describe("reconcile-run-ending.ts", () => {
     expect(body).toContain("`/engineer recover`");
     expect(body).not.toMatch(/session was saved/i);
 
-    expect(r.ghCalls.some((argv) => argv.includes("--remove-label"))).toBe(true);
+    expect(removedLabels(r.ghCalls)).not.toEqual([]);
   });
 
   /**
@@ -281,9 +282,8 @@ describe("reconcile-run-ending.ts", () => {
     expect(r.status).toBe(0);
     expect(postedNotice(r)).toBeUndefined();
     expect(r.stderr).toContain("closed");
-    const edits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit").map((call) => call.join(" "));
-    expect(edits.some((call) => call.includes("--remove-label") && call.includes("atomaton/in-progress"))).toBe(true);
-    expect(edits.some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person"))).toBe(false);
+    expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
+    expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
   });
 
   test("the healed thread stays silent: a second watch for the same run posts nothing", () => {
@@ -330,7 +330,7 @@ describe("reconcile-run-ending.ts", () => {
     const r = run(argv(), rulesFor({ comments }));
     expect(r.status).toBe(0);
     expect(postedNotice(r)).toBeUndefined();
-    expect(r.ghCalls.some((argv) => argv.includes("--add-label") || argv.includes("--remove-label"))).toBe(false);
+    expect([...addedLabels(r.ghCalls), ...removedLabels(r.ghCalls)]).toEqual([]);
     expect(r.stderr).toContain("stands down");
   });
 
@@ -342,7 +342,7 @@ describe("reconcile-run-ending.ts", () => {
     const r = run(argv(), rulesFor({ comments }));
     expect(r.status).toBe(0);
     expect(postedNotice(r)).toBeUndefined();
-    expect(r.ghCalls.some((argv) => argv.includes("--add-label") || argv.includes("--remove-label"))).toBe(false);
+    expect([...addedLabels(r.ghCalls), ...removedLabels(r.ghCalls)]).toEqual([]);
     expect(r.stderr).toContain("stands down");
   });
 
@@ -355,7 +355,7 @@ describe("reconcile-run-ending.ts", () => {
     const r = run(argv(), rulesFor({ comments }));
     expect(r.status).toBe(0);
     expect(postedNotice(r)).toBeUndefined();
-    expect(r.ghCalls.some((argv) => argv.includes("--add-label") || argv.includes("--remove-label"))).toBe(false);
+    expect([...addedLabels(r.ghCalls), ...removedLabels(r.ghCalls)]).toEqual([]);
     expect(r.stderr).toContain("stands down");
   });
 
@@ -379,7 +379,7 @@ describe("reconcile-run-ending.ts", () => {
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     const body = postedNotice(r);
     expect(body).toContain(`atomaton:ended=done answers=${ASK} run=${RUN_ID}`);
-    expect(r.ghCalls.some((argv) => argv.includes("--remove-label"))).toBe(true);
+    expect(removedLabels(r.ghCalls)).not.toEqual([]);
   });
 
   test("the gates and the judgment are one reading, so no word can land between them", () => {
@@ -435,7 +435,7 @@ describe("reconcile-run-ending.ts", () => {
     expect(r.ghCalls.filter((argv) => argv.includes("comment"))).toEqual([]);
     // No label move either: the state step beside the inside writer already handed the
     // node back, and this watch has nothing to reconcile.
-    expect(r.ghCalls.some((argv) => argv.includes("--remove-label"))).toBe(false);
+    expect(removedLabels(r.ghCalls)).toEqual([]);
   });
 
   /** The same record for ANOTHER run settles nothing about the watched one. */
@@ -454,12 +454,12 @@ describe("reconcile-run-ending.ts", () => {
     const rWaiting = run(argv(), rulesFor({ comments: waiting }));
     expect(rWaiting.status).toBe(0);
     expect(postedNotice(rWaiting)).toBeDefined();
-    expect(rWaiting.ghCalls.some((argv) => argv.includes("--remove-label"))).toBe(true);
+    expect(removedLabels(rWaiting.ghCalls)).not.toEqual([]);
 
     const handoff = [apiComment(ending("handoff", 41, 9)), apiComment(claim())];
     const rHandoff = run(argv(), rulesFor({ comments: handoff }));
     expect(rHandoff.status).toBe(0);
-    expect(rHandoff.ghCalls.some((argv) => argv.includes("--remove-label"))).toBe(false);
+    expect(removedLabels(rHandoff.ghCalls)).toEqual([]);
   });
 
   // #223's review removed the hasLabel early return: a run that fell over BEFORE
@@ -471,9 +471,8 @@ describe("reconcile-run-ending.ts", () => {
     const comments = [apiComment(ending("done", 41, 9, "engineer")), apiComment(claim())];
     const r = run(argv(), rulesFor({ comments, labels: LABELS_OFF }));
     expect(r.status).toBe(0);
-    const edits = r.ghCalls.filter((argv) => argv[0] === "issue" && argv[1] === "edit").map((a) => a.join(" "));
-    expect(edits.some((c) => c.includes("--remove-label") && c.includes("atomaton/in-progress"))).toBe(true);
-    expect(edits.some((c) => c.includes("--add-label") && c.includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
   });
 
   // #352: the crash landed on a node that closed meanwhile — the pull request its
@@ -484,9 +483,8 @@ describe("reconcile-run-ending.ts", () => {
     const comments = [apiComment(ending("done", 41, 9, "engineer")), apiComment(claim())];
     const r = run(argv(), rulesFor({ comments, state: "closed" }));
     expect(r.status).toBe(0);
-    const edits = r.ghCalls.filter((argv) => argv[0] === "issue" && argv[1] === "edit").map((a) => a.join(" "));
-    expect(edits.some((c) => c.includes("--remove-label") && c.includes("atomaton/in-progress"))).toBe(true);
-    expect(edits.some((c) => c.includes("--add-label") && c.includes("atomaton/waiting-for-person"))).toBe(false);
+    expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
+    expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
     expect(r.stderr).toContain("is closed");
   });
 
@@ -497,9 +495,8 @@ describe("reconcile-run-ending.ts", () => {
     const comments = [apiComment(ending("done", 41, 9, "engineer")), apiComment(claim())];
     const r = run(argv(), rulesFor({ comments, state: "open", wearing: [] }));
     expect(r.status).toBe(0);
-    const edits = r.ghCalls.filter((argv) => argv[0] === "issue" && argv[1] === "edit").map((a) => a.join(" "));
-    expect(edits.some((c) => c.includes("--remove-label"))).toBe(false);
-    expect(edits.some((c) => c.includes("--add-label") && c.includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(removedLabels(r.ghCalls)).toEqual([]);
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
   });
 
   test("a thread past one page still names its ending", () => {
@@ -576,9 +573,8 @@ describe("reconcile-run-ending.ts", () => {
 
       // in-progress -> waiting-for-person: the phase every handback uses, and the one
       // the dead run's own label step never reached.
-      const edits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit").map((call) => call.join(" "));
-      expect(edits.some((call) => call.includes("--remove-label") && call.includes("atomaton/in-progress")), conclusion).toBe(true);
-      expect(edits.some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person")), conclusion).toBe(true);
+      expect(removedLabels(r.ghCalls).includes("atomaton/in-progress"), conclusion).toBe(true);
+      expect(addedLabels(r.ghCalls).includes("atomaton/waiting-for-person"), conclusion).toBe(true);
     }
   });
 
@@ -610,7 +606,7 @@ describe("reconcile-run-ending.ts", () => {
     );
     expect(r.status).toBe(0);
     expect(r.ghCalls.filter((call) => call.includes("comment"))).toEqual([]);
-    expect(r.ghCalls.some((call) => call.includes("--remove-label"))).toBe(false);
+    expect(removedLabels(r.ghCalls)).toEqual([]);
   });
 
   test("the machinery's own marker is a dispatched run's ask, not this entry run's", () => {
@@ -716,8 +712,7 @@ describe("reconcile-run-ending.ts", () => {
       expect(body, conclusion).toBeDefined();
       expect(body, conclusion).toContain(`atomaton:handover=wrapped-up ask=${ASK} run=${RUN_ID}`);
       expect(body, conclusion).toContain("stopped before it took the turn");
-      const edits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit").map((call) => call.join(" "));
-      expect(edits.some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person")), conclusion).toBe(true);
+      expect(addedLabels(r.ghCalls).includes("atomaton/waiting-for-person"), conclusion).toBe(true);
     }
   });
 
@@ -731,9 +726,8 @@ describe("reconcile-run-ending.ts", () => {
     );
     expect(r.status).toBe(0);
     expect(r.ghCalls.filter((call) => call.includes("comment"))).toEqual([]);
-    const edits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit").map((call) => call.join(" "));
-    expect(edits.some((call) => call.includes("--remove-label") && call.includes("atomaton/in-progress"))).toBe(true);
-    expect(edits.some((call) => call.includes("--add-label"))).toBe(false);
+    expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
+    expect(addedLabels(r.ghCalls)).toEqual([]);
   });
 
   test("a handover a newer request took over is not settled from outside", () => {
@@ -794,7 +788,7 @@ describe("reconcile-run-ending.ts", () => {
     const rules: FakeGhRules = [
       { match: ["api", `repos/${REPO}/issues/${NUMBER}/comments`], code: 1 },
       { match: ["issue", "comment"] },
-      { match: ["issue", "edit"] },
+      { match: ["api", "labels"] },
     ];
     const r = run(argv(), rules);
     expect(r.status).toBe(1);
@@ -804,6 +798,6 @@ describe("reconcile-run-ending.ts", () => {
   test("a comment GitHub refuses fails the watch: the red run is the signal", () => {
     const r = run(argv(), rulesFor({ comments: [apiComment(claim())], postCode: 1 }));
     expect(r.status).toBe(1);
-    expect(r.ghCalls.some((argv) => argv.includes("--remove-label"))).toBe(false);
+    expect(removedLabels(r.ghCalls)).toEqual([]);
   });
 });
