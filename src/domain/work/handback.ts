@@ -20,7 +20,8 @@
  *     that already has its answer;
  *   - the node is CLOSED — an issue closed, a pull request merged or dropped; a closed
  *     node is nobody's turn to take;
- *   - this handover's own word is no longer the thread's newest turn event.
+ *   - this handover's own word is no longer the thread's newest turn event — except the
+ *     dispatch marker that started this very run (see "The marker that started this run").
  *
  * Any of those: post nothing, move no labels. A held node a later event can still
  * reach costs less than a node handed to a person over a state nobody could read.
@@ -59,7 +60,9 @@
  *     an ending already on the thread (an expiry's parked `waiting` ending, a refusal
  *     record), or the ask a run claimed when the ending it is ABOUT to write does not
  *     exist yet (an inner writer posting its own ending — its claim's ask is its word,
- *     because the claim keeps the turn and nothing after it may have moved it).
+ *     because the claim keeps the turn and nothing after it may have moved it). The
+ *     dispatch marker that started the run is stepped over while the run's own claim
+ *     ties it to this handover (see "The marker that started this run").
  *   - `ask` and `run` — the ask whose claim must still name this handover's run: the
  *     turn's identity, `atomaton:took=<ask> run=<run>`. A run that ended the turn is
  *     handing over the turn IT claimed, and the ask it claimed must still be its: a
@@ -89,6 +92,26 @@
  * ask is how a run records taking it, and it sits after the ask by construction — so
  * the run comparison is what keeps a handover from standing down on its own identity.
  *
+ * ## The marker that started this run
+ *
+ * A hand-off does not give the next agent the marker: `runner/loop.ts`'s dispatch step
+ * passes the ENDING as the ask its successor claims (`ask = <ending id>`), and the
+ * dispatcher posts a marker of its own besides. So a run started that way leaves three
+ * words on the thread — the ending that asked (the ask it claims), that marker, and the
+ * claim — and the MARKER, not the ask, is the newest turn event. Read as the thread
+ * having moved, it stood the run's own ending down: a failed run's notice was never
+ * posted, the label release stopped on the same judgment, and #1122 wore `in-progress`
+ * for ten hours with nothing on the thread saying the run had died.
+ *
+ * A marker is not movement while the thread can tie it to this run, and the tie is the
+ * run's own claim: it names this handover's ask and run, and it sits AFTER the marker, so
+ * the marker was posted before this run took the turn it is now giving back. Nothing
+ * between the anchor's word and the marker, and nothing after it but that claim, may be
+ * another turn's word — a second marker, a request, an ending, a hold, or a claim naming
+ * another ask or run all leave the handover standing down exactly as it did. That is the
+ * asymmetry below applied to one more case: only a marker the thread ties to this run is
+ * stepped over, never an absence and never a guess.
+ *
  * ## Read lag, in the one direction the old behaviour went
  *
  * GitHub does not guarantee read-after-write: an anchor written seconds ago may be
@@ -104,6 +127,7 @@
  * label move moves nothing. This module answers one question — does the handover
  * still stand — and the writes around it stay with the paths.
  */
+import { eventOf, type IdentifiedComment, type TurnReaders } from "./thread.ts";
 import type { ThreadStanding } from "./thread-standing.ts";
 
 /** What a conclusion on the head's required checks does to the handover. */
@@ -176,7 +200,9 @@ const NEWER_CLAIM = "a newer claim holds the turn";
  *   5. An anchor named but absent from the listing stands — read lag, not movement.
  *   6. An anchor with a turn event after it stands down — a newer ask, dispatch,
  *      hand-off, return, or a newer turn's own ending. By position, so an ask that is
- *      not a turn event at all is not read as the thread having moved.
+ *      not a turn event at all is not read as the thread having moved. The dispatch
+ *      marker that started this handover's own run is not such an event: the run's claim
+ *      after it is what ties it to this handover (`ownStartMarker`).
  *   7. A newer claim stands down, in each of the three shapes it is written in.
  */
 export function handbackStands(state: HandbackState): Handback {
@@ -228,7 +254,11 @@ export function handbackStands(state: HandbackState): Handback {
   // carry.
   const newest = standing.newestTurnEvent;
   const newestAt = newest === undefined ? -1 : comments.findIndex((entry) => entry.id === newest.id);
-  if (newestAt > anchorIndex) {
+  // The dispatch marker that started this run is the run's own beginning, not the thread
+  // having moved past it (#1139) — see `ownStartMarker`.
+  const moved =
+    newest !== undefined && newestAt > anchorIndex && ownStartMarker(comments, readers, anchor, anchorIndex) !== newest.id;
+  if (moved) {
     return { stands: false, why: "the thread's newest turn event is newer than this handover's own word" };
   }
   if (anchor.ask !== undefined) {
@@ -256,4 +286,49 @@ export function handbackStands(state: HandbackState): Handback {
     if (claim !== undefined && claim.run !== anchor.run) return { stands: false, why: NEWER_CLAIM };
   }
   return { stands: true };
+}
+
+/**
+ * The dispatch marker this handover's run started from, when the thread carries proof of
+ * it (#1139). See "The marker that started this run" in the module comment.
+ *
+ * The proof is the run's own claim: it names `anchor.ask` and `anchor.run` and it sits
+ * after the marker, so the marker was posted before this run took the turn it is now
+ * giving back. Nothing before the marker but the anchor's own word, and nothing after it
+ * but that claim, may be another turn's word — a second marker, a request, an ending, a
+ * hold, or a claim naming another ask or run all answer `undefined`, which is rule 6
+ * standing the handover down exactly as it did: a marker the thread cannot tie to this
+ * run is a run on its way, and silence over it is the honest answer.
+ */
+function ownStartMarker(
+  comments: readonly IdentifiedComment[],
+  readers: TurnReaders,
+  anchor: HandoverAnchor,
+  from: number,
+): number | undefined {
+  // `0` is the sentinel `request-stop.ts` passes for an ask no run took up, and an ask
+  // without a run names no identity at all — neither is a run whose start can be tied.
+  if (anchor.ask === undefined || anchor.run === undefined || anchor.run <= 0) return undefined;
+  let marker: number | undefined;
+  let claimed = 0;
+  for (let index = from + 1; index < comments.length; index += 1) {
+    const entry = comments[index]!;
+    if (entry.quoted) continue;
+    const claim = readers.claim(entry.body);
+    if (claim !== undefined && (claim.ask !== anchor.ask || claim.run !== anchor.run)) return undefined;
+    // A hold is another turn's word, read the way `ownHold` reads one between the ask and
+    // the hold it adopts: the machinery holding the node for a verdict it dispatched.
+    if (readers.isMachineryHold(entry.body)) return undefined;
+    if (eventOf(entry, readers) === undefined) {
+      if (claim !== undefined && marker !== undefined) claimed += 1;
+      continue;
+    }
+    // One marker, and the first event after the anchor's word: a second dispatch is a
+    // newer run coming, and an ask or an ending is a turn that already moved.
+    if (marker !== undefined || !readers.isDispatchMarker(entry.body)) return undefined;
+    marker = entry.id;
+    // A claim on the marker itself is the same evidence as one beside it.
+    if (claim !== undefined) claimed += 1;
+  }
+  return marker !== undefined && claimed > 0 ? marker : undefined;
 }

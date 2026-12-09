@@ -150,14 +150,68 @@ describe("handbackStands", () => {
 
   describe("the newest-event rule", () => {
     /**
-     * The inner writer's shape (#998's newer dispatch): the run's ending does not
-     * exist yet, so its claim's ask is the word that must still be the newest event,
-     * and a dispatch marker newer than it means a run is on its way for the newer
-     * ask — the handover stands down rather than parking the turn over it.
+     * An ALIEN dispatch (#998's newer dispatch): the run's ending does not exist yet, so
+     * its claim's ask is the word that must still be the newest event, and a dispatch
+     * marker newer than it — with no claim of this run on or after it — means a run is on
+     * its way for the newer ask. The handover stands down rather than parking the turn
+     * over it. The marker that started THIS run reads differently: see the hand-off case
+     * below, where the run's own claim sits after the marker.
      */
     test("a newer dispatch after the run's ask stands the handover down", () => {
       const answer = handbackStands(state({
         thread: [entry(800, "/reviewer", true), entry(901, "DISPATCH reviewer")],
+        anchor: { newest: 800, ask: 800, run: 42 },
+      }));
+      expect(answer.stands).toBe(false);
+      expect(!answer.stands && answer.why).toContain("newer");
+    });
+
+    /**
+     * A hand-off's real order (#1139): the ending that asks (A), the dispatch marker the
+     * hand-off posts beside it (M), and the claim — a SECOND comment, naming the ending
+     * as its ask. So the newest turn event is the marker that started the very run now
+     * ending, and rule 6 read the run's own beginning as the thread moving: a failed
+     * run's notice was never posted and its node wore `in-progress` for ten hours.
+     */
+    test("the dispatch marker that started the run is not the thread having moved", () => {
+      const answer = handbackStands(state({
+        thread: [
+          entry(800, "HANDOFF ANSWERS 700 BY atomaton /engineer"),
+          entry(901, "DISPATCH engineer"),
+          entry(902, "CLAIM 800 RUN 42"),
+        ],
+        anchor: { newest: 800, ask: 800, run: 42 },
+      }));
+      expect(answer.stands).toBe(true);
+    });
+
+    /** The same start, with the claim written on the marker in place of a comment beside it. */
+    test("a marker carrying this run's own claim is this run's start too", () => {
+      const answer = handbackStands(state({
+        thread: [entry(800, "HANDOFF ANSWERS 700 BY atomaton /engineer"), entry(901, "DISPATCH engineer\nCLAIM 800 RUN 42")],
+        anchor: { newest: 800, ask: 800, run: 42 },
+      }));
+      expect(answer.stands).toBe(true);
+    });
+
+    /** Another run's claim on the marker: that marker started somebody else, so the thread moved. */
+    test("a marker whose claim names another run is not this run's start", () => {
+      const answer = handbackStands(state({
+        thread: [entry(800, "/engineer", true), entry(901, "DISPATCH engineer\nCLAIM 800 RUN 99")],
+        anchor: { newest: 800, ask: 800, run: 42 },
+      }));
+      expect(answer.stands).toBe(false);
+    });
+
+    /** This run's start, and then a newer dispatch: the newer run is on its way. */
+    test("a second dispatch marker after this run's start stands the handover down", () => {
+      const answer = handbackStands(state({
+        thread: [
+          entry(800, "/engineer", true),
+          entry(901, "DISPATCH engineer"),
+          entry(902, "CLAIM 800 RUN 42"),
+          entry(950, "DISPATCH reviewer"),
+        ],
         anchor: { newest: 800, ask: 800, run: 42 },
       }));
       expect(answer.stands).toBe(false);

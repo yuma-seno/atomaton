@@ -431,6 +431,40 @@ describe("manage-turn-labels.ts", () => {
     });
 
     /**
+     * #1139's order on the release move's own anchor, which is #1122's second half: the
+     * hand-off ending (the ask, comment 55), the marker the hand-off's dispatch posted
+     * beside it, and the claim naming the ENDING as its ask. The ending writer stood down
+     * over that marker, so no ending id ever reached this step and the anchor is the ask —
+     * and the same rule stood the release down too, leaving `in-progress` on a node whose
+     * run was over for ten hours.
+     */
+    test("the dispatch marker that started the run does not stand the release down", () => {
+      const r = runAnchor([], [
+        thread([
+          ask,
+          {
+            id: 901,
+            body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
+            created_at: "2024-01-01T00:01:00Z",
+            user: { type: "Bot" },
+          },
+          {
+            id: 902,
+            body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:took=55 run=4359 -->\nAtomaton: claimed this turn.",
+            created_at: "2024-01-01T00:02:00Z",
+            user: { type: "Bot" },
+          },
+        ]),
+        stateOpen,
+        ...labelRulesOnly,
+      ]);
+      expect(r.status).toBe(0);
+      expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
+      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+      expect(r.stderr).not.toContain("stands down");
+    });
+
+    /**
      * The ask a validation was started for is not always a turn event: `open_base_edit_pr`
      * posts it as a plain comment (`withLLMContext("exclude", …)` — no machinery hold, no
      * `/agent` line), so `eventOf` never reads it as one. The judgment used to ask "is the
