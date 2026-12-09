@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1123: スレッドへの書き込みが正常経路でも欠けたりずれたりする箇所を直す\n\n書き込み側の棚卸しをした。物差しは、機械が正常に動いている限り、そのノードのスレッドには、後の決定が読む状態が完全な形で書かれていることです。書かれない、欠ける、事実と違う内容が書かれる、という箇所をコードを読んで洗い出したところ、確定 37 件、疑い 13 件でした。疑いは別途確かめるので、ここでは確定を扱います。\n\n大きく 5 つの群があります。\n\n1つ目は、結果コメントと ending です。上限の通知は投稿の成否を見ず、そもそも発火しない場面があります。atoma の hard failure では要約のステップが走らず、atomaton:changed=no が事実に反して書かれます。結果コメントの ended の印は、loop limit と parked の信号を落とすため実状態とずれます。後段のステップがキャンセルされると、どの書き手も ending を書かない穴があります。\n\n2つ目は、ラベルの書き込みです。applyTurnLabels は全面的に best-effort で、編集が 1 回失敗しても警告だけでステップは緑になり、読み戻しの検証も再試行もありません。claim 本体の書き込みは失敗したら止まる堅い作りなのに、同じ機械の中で書き込みの堅さが揃っていません。観測例として、palm Issue #4 と atoma #25 で、turn が終わって人にボールが渡ったのに atomaton/in-progress が残りました。付け替え自体も原子的でなく、両方付く・両方付かないという部分適用がありえます。\n\n3つ目は、stop と guard です。receipt が実際の伝播より先に「到達した」「閉じた」と過去形で書き、子の stop や close の失敗は警告だけで訂正されません。元の stop コメントの削除が投稿より先に実行され、root への投稿が失敗すると、保存した文ごと失われます。guard の削除通知や拒否のコメントも、投稿の失敗が握り潰されます。\n\n4つ目は、作成の記録です。集約の失敗通知は、例外を投げない呼び出しを try/catch で包んでいるため失敗を検知できない構造で、再発防止として入った通知自体が無効化されえます。create_pr の通知や hold のコメントなども、書けたかを確認しない書き込みが並びます。create_sub_issue には重複チェックがありません。\n\n5つ目は、セッション側です。保存の失敗が警告だけで、スレッドには何も残りません。復元の取得失敗が「セッション無し」と同じに扱われ、既存のセッションを薄い内容で巻き戻します。一時的な取得失敗が「コメント削除」としてセッションに永続化され、実スレッドは無傷なのに後の run からは削除済みに見えます。\n\n直し方は読み側（#1122）と同じ考え方でお願いします。書き込みは、書けたことを読み戻して確かめる形に揃えてください。claim 本体の書き込みが、既にその形になっています。書けていないものを書けたことにする書き込みは、実状態と一致する形にしてください。",
+      "content": "Issue #1123: スレッドへの書き込みが正常経路でも欠けたりずれたりする箇所を直す\n**Labels:** atomaton/in-progress\n\n書き込み側の棚卸しをした。物差しは、機械が正常に動いている限り、そのノードのスレッドには、後の決定が読む状態が完全な形で書かれていることです。書かれない、欠ける、事実と違う内容が書かれる、という箇所をコードを読んで洗い出したところ、確定 37 件、疑い 13 件でした。疑いは別途確かめるので、ここでは確定を扱います。\n\n大きく 5 つの群があります。\n\n1つ目は、結果コメントと ending です。上限の通知は投稿の成否を見ず、そもそも発火しない場面があります。atoma の hard failure では要約のステップが走らず、atomaton:changed=no が事実に反して書かれます。結果コメントの ended の印は、loop limit と parked の信号を落とすため実状態とずれます。後段のステップがキャンセルされると、どの書き手も ending を書かない穴があります。\n\n2つ目は、ラベルの書き込みです。applyTurnLabels は全面的に best-effort で、編集が 1 回失敗しても警告だけでステップは緑になり、読み戻しの検証も再試行もありません。claim 本体の書き込みは失敗したら止まる堅い作りなのに、同じ機械の中で書き込みの堅さが揃っていません。観測例として、palm Issue #4 と atoma #25 で、turn が終わって人にボールが渡ったのに atomaton/in-progress が残りました。付け替え自体も原子的でなく、両方付く・両方付かないという部分適用がありえます。\n\n3つ目は、stop と guard です。receipt が実際の伝播より先に「到達した」「閉じた」と過去形で書き、子の stop や close の失敗は警告だけで訂正されません。元の stop コメントの削除が投稿より先に実行され、root への投稿が失敗すると、保存した文ごと失われます。guard の削除通知や拒否のコメントも、投稿の失敗が握り潰されます。\n\n4つ目は、作成の記録です。集約の失敗通知は、例外を投げない呼び出しを try/catch で包んでいるため失敗を検知できない構造で、再発防止として入った通知自体が無効化されえます。create_pr の通知や hold のコメントなども、書けたかを確認しない書き込みが並びます。create_sub_issue には重複チェックがありません。\n\n5つ目は、セッション側です。保存の失敗が警告だけで、スレッドには何も残りません。復元の取得失敗が「セッション無し」と同じに扱われ、既存のセッションを薄い内容で巻き戻します。一時的な取得失敗が「コメント削除」としてセッションに永続化され、実スレッドは無傷なのに後の run からは削除済みに見えます。\n\n直し方は読み側（#1122）と同じ考え方でお願いします。書き込みは、書けたことを読み戻して確かめる形に揃えてください。claim 本体の書き込みが、既にその形になっています。書けていないものを書けたことにする書き込みは、実状態と一致する形にしてください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-08T18:01:51Z",
@@ -276,13 +276,148 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#1124→engineer\",\"#1125→engineer\",\"#1126→engineer\",\"#1127→engineer\",\"#1128→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_61f3ba9b804b4a668483cdc6"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1125**\n\n#1125 の受け入れ基準は4つとも満たされています。マージ済み PR #1134 の head（`atomaton/issue-1123`、21e26e5）でコードとテストを確認したので、この子は閉じます。\n\n`applyTurnLabels` は警告で緑になる経路をなくしました。編集は `mustSucceed` を通り（`src/entrypoints/machinery/lib/turn-labels.ts:177`、`:179`）、そのあとノードを読み戻して、その位相のラベルだけを着ているかを見ます（`:192`、判定は `:186`）。両方付いている・どちらも付いていない・読み戻せないのどれもが `:219` の throw に届きます。再試行は claim と同じ形で、`VERIFY_DELAYS_MS = [1_000, 2_000, 4_000]` を `claim-turn.ts:147` と同じく `Bun.sleepSync` で待つループです。付け替えの原子性は GitHub に無いので、その境界は `turn-labels.ts:45-52` に書いてあります。テストは `manage-turn-labels.test.ts` の describe「the move is verified before the step is green (#1125)」に5本あり、編集失敗で赤、読み戻しが両方付き／どちらも付かずで失敗、途中状態を次の読みで直す、の4基準を覆っています。\n\n<details><summary>測ったこと、確かめられなかったこと</summary>\n\n測ったのは次の通りです。typecheck は exit 0。`bun run synth && bun run test` は 3607 pass / 0 fail（249ファイル）。そのあと `turn-labels.ts` の定数を1つ変数に畳み、テストのコメントを1行直したので、その時点のツリーで `bun test ./src/entrypoints/machinery` を測り直して 974 pass / 0 fail（変更前は 969、+5本）、`bun run test:e2e` は 11 pass / 0 fail でした。PR の CI（`atomaton-check`）も head で緑です。\n\n確かめられていないのは、実 GitHub に対する挙動です。テストは fake `gh` に対してのみで、読み戻しが一時的に古いまま返る実環境の窓は測っていません。\n\n挙動として知っておくべき点が2つあります。読み戻しが読めない場合も hard fail にしたので、「読めないまま成功」はもう緑になりません（既存の2本のテストは、読み戻しだけ回答する形に更新してあります）。また runner のループではラベルの削除ステップが次の dispatch より前に走るため、ラベル移動の失敗は次の dispatch を止めます。これは #1125 が求めた hard fail そのもので、不具合ではありません。\n\n</details>\n\nLinked pull requests:\n- #1134 Verify a turn-label move before its step goes green (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T18:59:44Z",
+        "event_type": "issue_comment",
+        "id": 7527774935,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1126**\n\n受け入れ基準4つとも満たされています。#1132 は `atomaton/issue-1123` にマージ済みで、その内容はマージされた差分（13ファイル、+948/−212、切り詰めなし）で確認しました。この Issue は閉じてよいと判断します。\n\n基準ごとの根拠です。伝播失敗の receipt は `work-tree.test.ts` の「a descendant the stop could not reach is not named as reached, and the receipt says so」が、`octocat` かつ root に run がある本来抑制される条件で、receipt 本文が `reached=[] unreached=[10]` になり `root` が `\"posted\"` になることを固定しています。root への投稿失敗は `request-stop.test.ts` の「a receipt that did not land leaves the comment where it is, and fails the step」が、DELETE 呼び出しゼロ・非ゼロ終了・`::error::` を要求しています。guard の通知失敗は `guard-comment-during-run.test.ts` の「a notice that could not be posted fails the step」が非ゼロ終了と `#123` を含むエラー行を確認しています。成功経路の読み戻しは「the receipt is posted, read back, and only then is the comment removed」が post → 読み戻し → DELETE の順序と、本文に stop タグと「is removed once this receipt is posted」が入ることを見ています。\n\n閉じる条件が言う「コードで経路が確認できること」も満たしています。receipt は `commentOnVerified`（差分中10箇所）で投稿と読み戻しを行い、抑制は `receiptLeftOff` で伝播の失敗時に解け、失敗は `failed`（何も投稿されていない）と `unverified`（id は返ったが本文が読めない）に分かれます。stop コメントの削除は `failed` / `unverified` のどちらでも止まり、削除失敗時は訂正が投稿されます。guard の通知は `commentOnDetailed` の結果を見て赤くなります。\n\n制約も守られています。`.github/atomaton-runtime/scripts/` と `.github/workflows/` を含む差分はなく、`dist/` も変更されていません。`guard-comment-during-run` の削除前読み戻しは残っており、この差分が消したのは `commentOn` の呼び出しと import だけです。\n\n<details><summary>確かめていないこと、`src/` 外の1ファイル</summary>\n\n- この run のチェックアウトは `1342907` で、base ブランチ head（`86bf93c5`）より前です。そのため head のファイルを直接は読んでおらず、判断は `get_pr_diff(1132)` の内容に基づきます。マージで中身が落ちることは通常ありませんが、head を開いて確認したわけではありません。\n- この run でテストは実行していません（シェルから `bun run test` を回していません）。直前の run が同じ head で `bun run test` 3616 pass / 0 fail、`tsc --noEmit` クリーンを報告しており、CI もマージ判定を通っていますが、マージ後の再実行結果は見ていません。\n- `src/` の外に1ファイルあります。`tests/contract/comment-read-sites.test.ts` で、`harness.ts` に増えた `commentWrites`（argv からコメント書き込み先を読む分類器）を例外リストに載せる変更です。この契約テストは例外が今も端点を綴っていることを逆方向に検査するので、載せ忘れると CI が落ちます。代替案として正規表現を分割して契約をすり抜けさせる手は捨てました（契約は一箇所で説明できることに価値があるため）。\n\n</details>\n\nLinked pull requests:\n- #1132 Make stop and guard writes prove themselves before the step trusts them (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T19:40:00Z",
+        "event_type": "issue_comment",
+        "id": 7528933875,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1124**\n\nマージされた PR #1133 の head は、#1124 の受け入れ基準4つをすべて満たしています。書き込みの成立確認は4つの書き手すべてが同じ read-back 検証を通っています。したがってこの sub-issue は完了です（配送は #1123 を運ぶ集約 PR で判定されます）。\n\n**受け入れ基準ごとの判定**\n\n1. **投稿失敗の stub で赤くなるテスト** — あります。`notify-limit-reached.test.ts` と `post-loop-limit-notice.test.ts` に「turns red when the notice cannot be posted」を追加し、`post-result-comment.ts` / `report-cancelled-run.ts` の既存の赤テストはそのまま残っています。以前は上限通知だけが `gh issue comment` の結果を捨てていて、拒否されても step が緑のままでした。\n2. **読み戻しが別本文を返す stub で hard fail するテスト** — 4箇所すべてにあります（`notify-limit-reached.test.ts`、`post-loop-limit-notice.test.ts`、`post-result-comment.test.ts`、`report-cancelled-run.test.ts`）。読みが一度も返らない場合も別テストで押さえています。\n3. **hard failure 経路で `atomaton:changed` が実状態と一致する** — `summarize-run.test.ts` が `--exit-code 1` で `changed=true`（commit 済み）と `directive=\"\"` を確認します。`tests/contract/limit-notice.test.ts` は生成 workflow の bash で `summarize-run` が `atoma_failed` の分岐より前にあることまで固定しています。\n4. **loop limit / parked / 後段キャンセルの ending がスレッドに載る** — loop limit は `post-loop-limit-notice.test.ts` が `ENDED_TAG.readProse` で `refused` を読み戻し、`tests/contract/refused-ending.test.ts` が配線を固定しています。parked は `--parked true` で `atomaton:ended=waiting` がコメント本文に載ること、および mention 文と #998 判定が走らないことを確認しています。後段キャンセルは `tests/contract/cancelled-run.test.ts` が `steps.finish.outcome == 'cancelled'` を report の gate に固定し、`report-cancelled-run.test.ts` がその書き込みを検証します。\n\n**クローズ条件**（結果コメント・ending の各書き込みが読み戻し検証を経由していること）は、`notify-limit-reached.ts`・`post-loop-limit-notice.ts`・`post-result-comment.ts`・`report-cancelled-run.ts` の4つが `machinery/lib/posted-comment.ts` の `postCommentVerified` を呼び、その中で `adapters/github/comments.ts` の `commentOnVerified`（投稿 → id → 読み戻し → 本文比較）を通ることで満たされています。\n\n<details><summary>検証の内訳と、確かめられなかったこと</summary>\n\n- マージ前の head で `bun run lint` はクリーン（typecheck + synth）、テストスイート全体は 3639 pass / 0 fail（251 files）。この head の内容がそのままマージされています（レビュアーのマージはファイルを変えません）。\n- 判定は PR #1133 のマージ済み diff（28 files、+1256/−235）とレビュアーの head 確認にもとづきます。この run のチェックアウトは `main` で、ブランチのファイルは手元に無いため、ファイルを直接開いての再確認はしていません。\n- 確かめていないこと: 実 GitHub API に対する読み戻しは、PR の CI に credential が無いため誰も実行できていません。マージ後に人が見るべきなのは、limit 通知・キャンセルされた run・chain-over 通知の3経路を1回ずつ動かし、コメントがスレッドから読み戻せることと step が緑のままであることです。\n- スコープの制約（決定ロジックは変えない）に対して、意図して踏み越えた箇所が1つあります。`shouldMentionOnCompletion` に park の沈黙を1行足しました。ending が park を `waiting` と書くようになった以上、隣の文が「次に自動で走るエージェントは無い」と言い続けることはできないためです。判断の理由は PR 本文の Review round に残しています。\n</details>\n\nLinked pull requests:\n- #1133 Verify every ending's write, and stop losing the endings (#1124) (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T20:19:10Z",
+        "event_type": "issue_comment",
+        "id": 7529983428,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1128**\n\n#1128 の受け入れ基準 4 件は、マージされた head のコードとテストで満たされています。close 条件（この Issue のブランチに載ったマージ済み PR の head で、保存・復元・削除記録の各書き込みの形をコードで確認できること）も満たしています。\n\n確認したのは PR #1129（base `atomaton/issue-1123`、state MERGED）の差分 16 ファイル・992 追加・88 削除です。この run の作業ツリーは `main`（1342907）で、この子の成果は親ブランチ側に載るため、判定はマージ済み PR の差分に対して行いました。\n\n受け入れ基準と、それを観測するテストの対応は次の 4 点です。\n\n- 保存失敗でスレッドに通知が書かれ、書けなければステップが赤くなる。`save-agent-session.test.ts` の「a save that did not land is written on the node's thread, and the step stays green」（通知の投稿と読み戻し）、「a notice that could not be posted turns the step red」、「a notice that never reads back turns the step red」、「a save that raises still writes the notice instead of dying on the stack trace」。\n- 取得失敗で既存セッションが巻き戻されず、ステップが赤くなる。`restore-agent-session.test.ts` の「a failed read stops the step and leaves the session it could not read alone」が、非 0 終了と `--out` の内容不変を同時に確かめています。\n- 一時的な取得失敗の後にセッションが「削除済み」にならない。`reconcile-github-session.test.ts` の「an event missing from a read that did not complete is not tombstoned」と「a read that did not complete leaves the comment alone」、`fetch-events.test.ts` の「a thread that could not be read is not a thread without comments」。\n- 本当に削除された場合のみ削除が記録される。`reconcile-github-session.test.ts` の「an event that disappeared from a COMPLETE read is tombstoned, not dropped」と「a complete read that no longer holds the comment records the deletion」。\n\nコード側は、保存が `saveOrWhy`（`src/entrypoints/machinery/save-agent-session.ts:90`）で例外も理由に変えたうえで `postNotice` が投稿と読み戻しを行い、復元が `StoredSession` の found / absent / failed（`src/entrypoints/machinery/lib/atomaton-data.ts:53`）で「読めなかった」を「無かった」から分け、削除記録が `complete` のときだけ tombstone を書き（`src/entrypoints/machinery/reconcile-github-session.ts`）、`fetch-events.ts` が `context_complete` を出して runner が `--context-complete` で渡しています。この Issue が関連ファイルとして挙げていた `src/entrypoints/machinery/lib/session-append.ts:48` の読み戻しも入っています。\n\n<details><summary>測ったこと・測れなかったこと</summary>\n\n- マージされた head と同じ内容のツリーで `bun run test` を実行し、3620 pass / 0 fail（251 ファイル）、`bun run typecheck` も通っています。\n- マージ済み PR の差分が `src/` の 16 ファイルのみで、`.github/` と生成物を含まないことをファイル一覧で確認しました。\n- この run では CI を再実行していません。head の `atomaton-check` が green だったことはレビューの記録によるもので、私が測った値ではありません。\n- `atomaton/issue-1123` の作業ツリーをローカルに取得できない（fetch は shell から行わない）ため、マージ後に親ブランチを直接 checkout して読むことはしていません。判定は PR の差分（マージされた内容そのもの）に対してです。\n\n</details>\n\nLinked pull requests:\n- #1129 Write a session loss and a comment deletion only where each is true (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-09T00:49:45Z",
+        "event_type": "issue_comment",
+        "id": 7536303321,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1127**\n\nAll three acceptance criteria are met on `atomaton/issue-1123` at the merged head `0e00ad6`, read there rather than inferred from the PR.\n\n**1. A failure carried by a return value is detected, not swallowed.** `gh` answers with a `RunResult` and never throws, so the `try { … } catch {}` around the two notices could not run. Both now read the exit code (`src/adapters/aggregation.ts:553` for the \"could not aggregate\" notice, `:642` for the \"the dispatch failed\" one) and log that the thread is missing it, and the `undetermined`/`dispatch-failed` answers are unchanged. Tests: `src/adapters/aggregation.test.ts:546` \"a failure notice whose own post is refused is detected, not swallowed\" (a stub answering `code: 1` with no exception, the answer still `undetermined`, the log naming the missing notice) and `:655` for the dispatch-failed notice.\n\n**2. A failed hold or notice turns the step red.** All four writes go through `commentOnVerified`, which posts, reads the body back by the id the POST answered with, retries through GitHub's read-after-write window, and reports `ok: false` with the reason. `create_pr` carries the failure to the end and fails the call only after the park and the ending are recorded (`src/entrypoints/tools/mcp/lib/github/pr-write.ts:426`, `:507`, failing at `:542`); `open_base_edit_pr` fails after `logOp(\"open_base_edit_pr\", …)` (`:781`, `:796`); `check_merge_readiness` writes its `merge-readiness` entry with `dispatched: true`, the blockers and the hold's own words, and fails after it (`src/entrypoints/tools/mcp/lib/github/pr-read.ts:280-330`) — that last ordering is the review's finding, and it is why the turn still ends on `awaiting-checks`. Tests: `mcp.test.ts` \"create_pr answers red when the validation hold cannot be posted\", \"…when the unattended notice cannot be posted\", \"a hold that cannot be posted fails the call, and still records the readiness answer\", and `tests/contract/base-edit.test.ts:399`.\n\n**3. A same-title open sub-issue is not filed twice.** `create_sub_issue` asks `findOpenIssueWithTitle` before creating anything and, on a hit, posts the second body on the existing issue through `linkToExisting` with `{ filedBy: \"create_sub_issue\", start: false }` — no new issue, no agent started on the found one, and no `root`/`parent` claimed about a node it did not create (`src/entrypoints/tools/mcp/lib/github/issues.ts:162-165`). Test: `mcp.test.ts` \"create_sub_issue does not file a second issue under a title an open one carries\": no `issue create` in the argv, `created: false, duplicate_of: 12`, the body on the existing issue.\n\n**Verification.** `npm test` from a clean tree on this branch: 3645 pass, 0 fail across 251 files, with `pretest` synth; `bun run typecheck` clean. The branch's tip was the base brought in and merged, so that run covered the same content that merged, and the PR's required check `atomaton-check` was `success` on its head.\n\n**Not measured.** `get_check_runs` returns no runs for the merged head `0e00ad6` itself, so CI has not reported on that commit; the green check I have is the PR head's, and the parent branch's own CI is what will judge the aggregate. Nothing under `.github/atomaton-runtime/` or `.github/workflows/` was touched.\n\n**The trade-off is on the thread, accepted.** The duplicate search is repo-wide rather than scoped to this parent's children — the #653/#1066 convention #1127 asked to align with — so a child title colliding with an unrelated open issue has its work order posted there and no child filed. Narrowing it is a redesign of that convention, not this issue's behaviour, and the reviewer let it stand for the same reason.\n\nLinked pull requests:\n- #1131 Verify the writes the thread is read for: notices, holds, and a duplicate sub-issue (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-09T01:21:24Z",
+        "event_type": "issue_comment",
+        "id": 7536931443,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1127). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-09T01:21:26Z",
+        "event_type": "issue_comment",
+        "id": 7536932152,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "5つの子すべてが完了し、それぞれの PR が `atomaton/issue-1123` にマージ済みです。親の集約として、このブランチの PR を開きます。",
+      "tool_calls": [
+        {
+          "id": "call_495d06459c404820b5af6961",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git status --short && git log --oneline -8 && git branch --show-current\"}"
+          }
+        }
+      ],
+      "reasoning_content": "All five children are done and merged into `atomaton/issue-1123`. Now aggregate: deliver the parent's work. Per re-entry policy: inspect children, then call `create_pr` for this issue's branch (or /engineer if work needed first). Children all merged into the parent branch. So create PR for #1123's branch with reviewer. Reviewer value: \"reviewer\" agent name.\n\nLet me check the branch state and any pending work. All 5 children closed, each verified against `atomaton/issue-1123`. Create the PR.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"0e00ad6d Merge pull request #1131 from yuma-seno/atomaton/issue-1127\\nc7a52bcc Bring the parent branch in, and keep its verified-post writer over this one\\n647e5aac Merge pull request #1129 from yuma-seno/atomaton/issue-1128\\n416f58c0 Merge pull request #1133 from yuma-seno/atomaton/issue-1124\\n951efcef Delete the read helper the consolidation left behind (#1124)\\nb54cc349 Take the base in, and let the read-back be one thing instead of three\\na6f01f55 Take the base branch in, keeping both new flags on the fake gh's rule\\n86bf93c5 Merge pull request #1132 from yuma-seno/atomaton/issue-1126\\natomaton/issue-1123\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":323}",
+      "tool_call_id": "call_495d06459c404820b5af6961"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_2bd7f118e92e463e974ad2e5",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git status --porcelain | head -5; echo \\\"---clean check done---\\\"\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"---clean check done---\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":160}",
+      "tool_call_id": "call_2bd7f118e92e463e974ad2e5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_b30eefefb6e4472cb25cd137",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\":\"#1123 の書き込み側 5 群（確定 37 件）を、claim 本体と同じ「書けたことを読み戻して確かめる」形に揃えた 5 つの子 PR を集約したものです。\\n\\n- #1133（#1124）結果コメントと ending: 上限通知・loop limit・parked・後段キャンセルの各書き込みが `postCommentVerified` を通る。hard failure 経路でも要約が走り、`atomaton:changed` が実状態を反映する。\\n- #1134（#1125）ラベル: `applyTurnLabels` が編集→読み戻し検証→hard fail になり、両方付く・両方付かないの部分適用を検出する。palm #4 / atoma #25 型の in-progress 残りをテストで固定。\\n- #1132（#1126）stop と guard: receipt が伝播の結果と一致する過去形のみを書き、root への投稿が読み戻しで成立してから stop コメントを削除する。guard 通知の失敗がステップを赤くする。\\n- #1131（#1127）作成の記録: 戻り値で失敗を返す呼び出しを try/catch で包んでいた箇所を成否の読みで検知する形に。create_pr / open_base_edit_pr / check_merge_readiness の hold・通知が `commentOnVerified` を通る。create_sub_issue に同タイトルの open issue の重複チェック。\\n- #1129（#1128）セッション: 保存失敗がスレッドに通知として残り、復元の取得失敗が「セッション無し」と区別され巻き戻さない。削除の tombstone は完全な読みのときだけ書かれる。\\n\\n各子の検証（テスト件数、確かめられなかったこと）は各子 Issue の報告にあります。共通の未確認点は実 GitHub API に対する読み戻し挙動で、CI に credential が無いため誰も実測していません。\",\"reviewer\":\"reviewer\",\"title\":\"スレッド書き込みの正常経路の欠けを直す (#1123)\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1137,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1137\",\"base\":\"\",\"validation_dispatched\":true}",
+      "tool_call_id": "call_b30eefefb6e4472cb25cd137"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "1987ecdac5c2104ed129d15c504afb9083c0537224422a72d78c4201f3cb03dc",
+      "event_count": 8,
+      "snapshot_hash": "e1f0390ac6f4fca120eddcf9bb350f2befa14b2373aa031587e0f7cef1c91c85",
       "version": 1
     }
   },
@@ -314,6 +449,24 @@
         }
       },
       "started": "2026-12-08T18:03:26Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-09T01:23:17Z",
+      "ended_because": "completed",
+      "iterations": 3,
+      "loop_recoveries": 0,
+      "messages": 39,
+      "seconds": 35,
+      "server_calls": {
+        "github": {
+          "create_pr": 1
+        },
+        "shell": {
+          "bash": 2
+        }
+      },
+      "started": "2026-12-09T01:22:42Z"
     }
   ]
 }
