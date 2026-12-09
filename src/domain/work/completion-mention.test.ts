@@ -55,6 +55,22 @@ describe("shouldMentionOnCompletion", () => {
   });
 
   /**
+   * #208: a park is a turn whose work is running UNDER the node. The children it
+   * dispatched are going, and the last of them re-invokes this node's aggregation —
+   * so the sentence "no agent will be automatically executed next" is false, and it
+   * would sit in the same comment as an ending tag that already says `waiting`. The
+   * machinery contradicting its own tag is what this holds shut.
+   */
+  test("says nothing when the run parked its turn on work underneath it", () => {
+    const parked = ended({ openUnder: 1 });
+    expect(parked.ended, "the ending a park derives").toBe("parked");
+    expect(shouldMentionOnCompletion({ ...base, ending: parked })).toBe(false);
+    // A park beats a directive too, and the silence holds either way: whichever shape
+    // the thread took, the ball is a child's and nobody is being asked for a turn.
+    expect(shouldMentionOnCompletion({ ...base, ending: ended({ openUnder: 1, directive: addressed("engineer") }) })).toBe(false);
+  });
+
+  /**
    * The other way a turn is handed on: the closing message named a person, and that
    * mention is the call. Appending "no agent will run next, please review" would ask
    * whoever the work belongs to for a turn that is somebody else's.

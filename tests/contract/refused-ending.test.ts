@@ -4,15 +4,21 @@
  * A chain that stops on its own limit refused the hand-off its result comment
  * already wrote: the comment says "handed off", the notice says why nobody is
  * coming. The notice therefore carries `ended=refused` — the tag that ends the
- * turn — built with the marker from `ENDED_TAG` because the ids are runtime
- * values. If the tag line disappears from the generated workflow, the thread's
- * newest word goes back to "a hand-off" and the node looks busy to every later
- * reader on work nothing will ever start.
+ * turn — and answers the promise it withdraws. If that line disappears from the
+ * thread, the newest word goes back to "a hand-off" and the node looks busy to
+ * every later reader on work nothing will ever start.
+ *
+ * The body is `post-loop-limit-notice.ts`'s now, so what is held here is the
+ * WIRING: the step runs that script, and the script is handed the identity of the
+ * promise. What the comment says — the tag and both ids, the reason, the line
+ * naming who would have run — is held where it is written, in
+ * `src/entrypoints/machinery/post-loop-limit-notice.test.ts`, against the same
+ * `ENDED_TAG` the thread reads.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-type Step = { id?: string; name?: string; run?: string };
+type Step = { id?: string; name?: string; if?: string; run?: string };
 type WorkflowDocument = { jobs?: Record<string, { steps?: Step[] }> };
 
 describe("the loop-limit notice ends the turn (#194)", () => {
@@ -23,14 +29,18 @@ describe("the loop-limit notice ends the turn (#194)", () => {
   const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []);
   const notice = steps.find((s) => s.name === "Comment on loop limit reached");
 
-  test("the notice step exists and carries the refused ending", () => {
+  test("the notice step exists and posts the refused ending", () => {
     expect(notice, "the chain-over path must keep its notice").toBeDefined();
-    expect(notice?.run ?? "").toContain("atomaton:ended=refused answers=");
-    // The identity is runtime, spelled from ENDED_TAG's marker: the ask the
-    // successor was to claim is this run's result comment, and this run withdraws
-    // the promise.
+    expect(notice?.run ?? "", "the notice is a verified write, not inline bash").toContain(
+      "post-loop-limit-notice.ts",
+    );
+    // The identity is runtime: the ask the successor was to claim is this run's result
+    // comment, and this run is the one withdrawing the promise.
     expect(notice?.run ?? "").toContain("ASK_COMMENT");
     expect(notice?.run ?? "").toContain("RUN_ID");
+    // The fire condition: the limit refused a NAMED hand-off. The ending carries the
+    // name, and this step may only speak when there is a name to withdraw.
+    expect(notice?.if ?? "").toContain("chain_over_to");
   });
 
   test("the validation dispatch carries the chain identity too", () => {

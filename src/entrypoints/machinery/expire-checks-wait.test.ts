@@ -98,11 +98,18 @@ const NEWER_WAITING = {
   body: "<!-- atomaton:ended=waiting answers=902 run=43 -->\nthe newer turn parked on its own wait",
 };
 
+/**
+ * The label move's own writes (#1125): the edit has to be answered, and the read-back
+ * that follows it is the node again (`OPEN_PR` / `closedIssue`), which the fake adjusts
+ * by the edits it was shown.
+ */
+const LABEL_WRITES: FakeGhRule[] = [{ match: ["label"] }, { match: ["issue", "edit"] }];
+
 /** The reads every standing hand-back makes, in the order the script makes them. */
 function standingRules(threadRule: FakeGhRule): FakeGhRule[] {
   // The comments rule precedes `OPEN_PR`, whose `"/issues/7"` match would otherwise
   // take the comments call and answer it with an issue object.
-  return [threadRule, PR_VIEW, BRANCH_RULES, checkRuns("failure"), OPEN_PR];
+  return [threadRule, PR_VIEW, BRANCH_RULES, checkRuns("failure"), ...LABEL_WRITES, OPEN_PR];
 }
 
 describe("checksWaitExpiredNotice", () => {
@@ -309,7 +316,7 @@ describe("expire-checks-wait.ts", () => {
       stdout: '{"state":"closed","labels":[{"name":"atomaton/in-progress"}]}',
     };
     const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
-      rules: [thread([WAIT_ENDING]), CLOSED_PR_VIEW, closedIssue],
+      rules: [thread([WAIT_ENDING]), CLOSED_PR_VIEW, ...LABEL_WRITES, closedIssue],
     });
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toEqual([]);
@@ -377,7 +384,7 @@ describe("expire-checks-wait.ts", () => {
    */
   test("a not-armed expiry hands back over green checks", () => {
     const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
-      rules: [thread([WAIT_ENDING]), PR_VIEW, BRANCH_RULES, checkRuns("success"), OPEN_PR],
+      rules: [thread([WAIT_ENDING]), PR_VIEW, BRANCH_RULES, checkRuns("success"), ...LABEL_WRITES, OPEN_PR],
     });
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toHaveLength(1);
@@ -528,7 +535,7 @@ describe("the hand-back's acknowledgment of a take-down during the wait (#967)",
       },
     ];
     const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), ["--repo", "o/r", "--number", "7", "--why", "not-armed"], {
-      rules: [{ match: ["api", "repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) }, OPEN_PR],
+      rules: [{ match: ["api", "repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) }, ...LABEL_WRITES, OPEN_PR],
     });
     expect(r.status, r.stderr).toBe(0);
     const call = r.ghCalls.find((c) => c.includes("comment")) ?? [];

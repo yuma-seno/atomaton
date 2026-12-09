@@ -42,6 +42,10 @@ export const buildContextStep = new TypedOutputsStep(
       "agent-def": `${MACHINERY}/${AGENT_DEF_DIR}/\${{ inputs.agent }}.md`,
       session: `${RUN_DIR}/session.json`,
       out: `${RUN_DIR}/session.json`,
+      // The fetch step's own word on how far its read reached. Passed rather than
+      // inferred here: only the reading step knows which lists answered, and a merge
+      // that guesses turns an unread list into a deleted comment in the session.
+      "context-complete": fetchEventsStep.outputs.context_complete,
     })}\n`,
   },
   [

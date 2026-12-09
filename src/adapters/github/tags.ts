@@ -497,6 +497,19 @@ export const HOLD_TAG = stringTag("hold", "validation");
 export const WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
 
 /**
+ * The notice saying a run's session could not be saved — so the store still holds
+ * whatever an earlier run left there, and the next run here continues from that.
+ *
+ * The session store is the one place a run's own history lives, and a failed save used
+ * to be a `::warning::` in a log nobody reads after the fact. The thread is what the
+ * next run — and the person deciding whether to resume — actually reads, so the loss is
+ * recorded there. `save-agent-session.ts` posts it and reads it back; the tag is what
+ * that read-back looks for, and what tells a later reader this comment is the
+ * machinery's record rather than a remark about one.
+ */
+export const SESSION_UNSAVED_TAG = stringTag("session", "unsaved");
+
+/**
  * What the patrol did about a stranded turn, recorded on the node's thread.
  *
  * Two values, one record per act:

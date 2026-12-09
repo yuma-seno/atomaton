@@ -22,8 +22,10 @@
  * `chain.labels` in config.yaml, with defaults in `adapters/runner/config.ts`; see
  * `lib/turn-labels.ts` for the rule.
  *
- * Best-effort: never fails the calling step, only logs a warning (matching the
- * previous `2>/dev/null || true` bash behavior).
+ * The move is verified, not attempted (#1125): `lib/turn-labels.ts` fails the step when
+ * an edit GitHub refuses, when the read-back does not show the phase's labels, and when
+ * the node cannot be read back at all. The previous `2>/dev/null || true` shape made a
+ * node wearing the wrong labels a green run.
  *
  * ## The judgment before the release move (#998)
  *

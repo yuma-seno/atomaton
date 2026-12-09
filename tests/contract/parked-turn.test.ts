@@ -62,9 +62,20 @@ describe("the park's wiring (#208, #1118)", () => {
     const notice = steps.find((s) => s.name === "Comment on loop limit reached");
     expect(notice, "the limit notice must exist").toBeDefined();
     expect(notice?.env?.HELD).toContain("steps.turn-ending.outputs.held_by_open_work");
-    expect(notice?.run ?? "").toContain('"${HELD}" = "true"');
-    expect(notice?.run ?? "", "the invitation is the branch a person gets instead").toContain(
-      "Please review the progress so far",
-    );
+    expect(notice?.run ?? "").toContain("--held");
+  });
+
+  /**
+   * And so does the comment: the ending the thread carries is the result comment's tag,
+   * and a node with work open under it must not read as "nothing is happening here".
+   * The comment already takes the same read the ending decision takes (above), so the
+   * tag it writes IS that ending — asserted by the open-under wiring it consumes, and
+   * by `post-result-comment.test.ts`, which runs the script.
+   */
+  test("the result comment takes the same read as the ending decision", () => {
+    const post = steps.find((s) => s.name === "Post result comment");
+    expect(post, "the step that writes the ending").toBeDefined();
+    expect(post?.run ?? "").toContain("--open-under ");
+    expect(post?.run ?? "").toContain("--open-under-unread ");
   });
 });

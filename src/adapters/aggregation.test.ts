@@ -535,6 +535,29 @@ describe("aggregation.ts dispatch gate", () => {
   });
 
   /**
+   * #1127: the notice's own failure has to be DETECTED.
+   *
+   * The post was wrapped in `try/catch`, and `gh` answers with a result and never throws
+   * — so the `catch` could not run, and a failed post of the comment whose whole job is
+   * "this completion reached nobody" reached nobody either, silently. The exit code is
+   * read now: the answer is still `undetermined` (nothing is lost by saying so) and the
+   * log carries the only remaining record that the thread is missing it.
+   */
+  test("a failure notice whose own post is refused is detected, not swallowed", () => {
+    const { kind, stderr } = runGate([
+      ...NO_SIBLINGS,
+      NO_MARKER,
+      { match: ["api", "issues/5/comments", "--method", "POST", "atomaton:aggregated"], code: 1, stdout: "API rate limit exceeded" },
+      { match: ["issue", "comment"], code: 1, stdout: "HTTP 503" },
+    ]);
+    expect(kind, "the answer is unchanged: this still needs a person").toBe("undetermined");
+    expect(
+      stderr,
+      "the log says the notice is missing, which is the only record left once the thread has nothing",
+    ).toContain('could not post the "could not aggregate" notice on #5');
+  });
+
+  /**
    * The other side of the same rule: one failure, one notice.
    *
    * `unconfirmed` is told by `dispatchRunner` itself (`dispatchUnconfirmedNotice`, on the
@@ -627,8 +650,10 @@ describe("aggregation.ts dispatch gate", () => {
 
   // Best-effort, like the `undetermined` notice: a thread that will not take the comment
   // leaves the gate's answer, its marker take-back and the caller's exit code as they were.
+  // The failure is read, not caught (#1127) — `gh` never throws — so the log is where the
+  // fact that the notice is missing survives.
   test("a failure notice that cannot be posted does not change the answer", () => {
-    const { kind, ghCalls } = runGate([
+    const { kind, ghCalls, stderr } = runGate([
       ...NO_SIBLINGS,
       NAMES_NOBODY,
       NO_MARKER,
@@ -639,6 +664,10 @@ describe("aggregation.ts dispatch gate", () => {
     ]);
     expect(kind).toBe("dispatch-failed");
     expect(ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/777"))).toBe(true);
+    expect(
+      stderr,
+      "the one place that knows the thread is missing the notice says so",
+    ).toContain('could not post the "the dispatch failed" notice on #5');
   });
 
   // The advice has to be true. A marker the take-back could not delete is exactly what makes

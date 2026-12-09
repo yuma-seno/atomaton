@@ -128,6 +128,18 @@ export interface FetchEventsResult {
   events: GithubEvent[];
   sessionType: "issue" | "pr";
   sessionNumber: number;
+  /**
+   * Whether every read this snapshot needed answered.
+   *
+   * The difference between "this comment is not on the thread" and "this comment was
+   * not in the list I could read" is the whole value of the events file to
+   * `reconcile-github-session.ts`: it takes an event's absence for a deletion and
+   * writes a tombstone into the session, so an incomplete snapshot would record the
+   * comments of a transient GitHub failure as deleted. Absence from a complete read is
+   * the read-back that establishes a deletion; absence from a partial one establishes
+   * nothing, and the flag is how that reaches the reconciler.
+   */
+  complete: boolean;
 }
 
 function repoParts(): [string, string] {
@@ -151,13 +163,18 @@ function repoParts(): [string, string] {
  * that only enrich degrade to empty and say so, and only what the run cannot
  * have a subject without — the issue or the pull request itself — still fails.
  *
+ * `unread` is what keeps the degradation from becoming a false statement about the
+ * thread: a list that did not answer is not a list that answered "nothing", and the
+ * reconciler is told which one this was (`FetchEventsResult.complete`).
+ *
  * The diff already worked this way — `readPullRequestDiff` answers `known: false` and
  * this carries on with no diff — and this applies the same judgement to the rest.
  */
-function contextList<T>(what: string, ...args: string[]): T[] {
+function contextList<T>(unread: string[], what: string, ...args: string[]): T[] {
   try {
     return ghPaginated<T>(...args);
   } catch (error) {
+    unread.push(what);
     console.error(
       `::warning::Could not fetch ${what}: ${(error as Error).message}. Continuing without it — the run has less context than usual.`,
     );
@@ -172,12 +189,14 @@ function contextList<T>(what: string, ...args: string[]): T[] {
  *
  * A failed read is a warning and an empty list, the policy `contextList` had for the
  * same reads: this is enrichment, and a run whose thread could not be read still
- * works, with less context than usual.
+ * works, with less context than usual. It is recorded as unread for the same reason
+ * as there: an empty list here is not a thread without comments.
  */
-function threadComments(what: string, repo: string, number: number): Comment[] {
+function threadComments(unread: string[], what: string, repo: string, number: number): Comment[] {
   try {
     return listComments(repo, number);
   } catch (error) {
+    unread.push(what);
     console.error(
       `::warning::Could not fetch ${what}: ${(error as Error).message}. Continuing without it — the run has less context than usual.`,
     );
@@ -204,6 +223,7 @@ function requiredJson<T>(what: string, ...args: string[]): T {
 }
 
 function fetchIssueEvents(
+  unread: string[],
   owner: string,
   repo: string,
   issueNum: number,
@@ -236,7 +256,7 @@ function fetchIssueEvents(
     created_at: issue.created_at,
   };
 
-  const comments = threadComments(`comments on #${issueNum}`, `${owner}/${repo}`, issueNum);
+  const comments = threadComments(unread, `comments on #${issueNum}`, `${owner}/${repo}`, issueNum);
   // The guard deletes a person's comment made while an agent is working, and the
   // deletion is not instant. The model's context is built from this list, so it has
   // to see the thread the guard is producing -- otherwise the agent reads a comment
@@ -257,7 +277,13 @@ function fetchIssueEvents(
   return [openedEvent, ...commentEvents];
 }
 
-function fetchPrEvents(owner: string, repo: string, number: number, maxDiffChars: number): { events: GithubEvent[]; parentIssue?: number } {
+function fetchPrEvents(
+  unread: string[],
+  owner: string,
+  repo: string,
+  number: number,
+  maxDiffChars: number,
+): { events: GithubEvent[]; parentIssue?: number } {
   // The whole REST object rather than a `--json` projection: this is the model's
   // context for the pull request, so it wants every field the object carries --
   // including ones nothing here reads yet. `readPullRequestObject` exists for exactly
@@ -286,6 +312,7 @@ function fetchPrEvents(owner: string, repo: string, number: number, maxDiffChars
   });
 
   const diffRead = readPullRequestDiff(`${owner}/${repo}`, number);
+  if (!diffRead.known) unread.push(`diff of #${number}`);
   const diff = diffRead.known ? diffRead.diff : "";
   if (diff) {
     const truncated = diff.slice(0, maxDiffChars);
@@ -301,7 +328,7 @@ function fetchPrEvents(owner: string, repo: string, number: number, maxDiffChars
     });
   }
 
-  const prComments = threadComments(`comments on #${number}`, `${owner}/${repo}`, number);
+  const prComments = threadComments(unread, `comments on #${number}`, `${owner}/${repo}`, number);
   // Same shaping as the issue path: the model must not read a comment the guard is
   // removing. See `keptCommentIds`.
   const keptPrComments = keptCommentIds(prComments);
@@ -325,6 +352,7 @@ function fetchPrEvents(owner: string, repo: string, number: number, maxDiffChars
   // throws — `contextList` logs and answers an empty list — because a run with the pull
   // request and no reviews is still a run.
   const reviews = contextList<GhReviewApi>(
+    unread,
     `reviews on #${number}`,
     "api",
     `repos/${owner}/${repo}/pulls/${number}/reviews`,
@@ -343,6 +371,7 @@ function fetchPrEvents(owner: string, repo: string, number: number, maxDiffChars
   // projections of one list, each exercised by a different caller; see that tool's
   // comment for why it is not a second read of the pull request either.
   const inlineComments = contextList<GhReviewCommentApi>(
+    unread,
     `inline review comments on #${number}`,
     "api",
     `repos/${owner}/${repo}/pulls/${number}/comments`,
@@ -392,10 +421,13 @@ function linkedPrNumbers(owner: string, repo: string, issueNumber: number): numb
     .map((pr) => pr.number);
 }
 
-function tryLinkedPrNumbers(owner: string, repo: string, issueNumber: number): number[] {
+function tryLinkedPrNumbers(unread: string[], owner: string, repo: string, issueNumber: number): number[] {
   try {
     return linkedPrNumbers(owner, repo, issueNumber);
   } catch {
+    // A search that failed finds no linked PR, and their events are then missing from
+    // the snapshot for a reason that has nothing to do with the thread.
+    unread.push(`linked PR search for Issue #${issueNumber}`);
     console.error(`::warning::Could not search linked PRs for Issue #${issueNumber}; using the available context.`);
     return [];
   }
@@ -403,14 +435,18 @@ function tryLinkedPrNumbers(owner: string, repo: string, issueNumber: number): n
 
 function appendPrEvents(
   events: GithubEvent[],
+  unread: string[],
   owner: string,
   repo: string,
   prNumber: number,
   maxDiffChars: number,
 ): void {
   try {
-    events.push(...fetchPrEvents(owner, repo, prNumber, maxDiffChars).events);
+    events.push(...fetchPrEvents(unread, owner, repo, prNumber, maxDiffChars).events);
   } catch {
+    // The pull request's whole set of events is now missing; whatever a failed fetch
+    // of ANY of them left behind is not the thread.
+    unread.push(`linked PR #${prNumber}`);
     console.error(`::warning::Could not fetch linked PR #${prNumber}; skipping it.`);
   }
 }
@@ -421,30 +457,35 @@ export function fetchEvents(
   maxDiffChars: number,
 ): FetchEventsResult {
   const [owner, repo] = repoParts();
+  /** The reads that did not answer; empty means this snapshot is the whole thread. */
+  const unread: string[] = [];
 
   if (type === "issue") {
-    const events = fetchIssueEvents(owner, repo, number, "issue_opened", "issue_comment", "issue");
-    for (const prNumber of tryLinkedPrNumbers(owner, repo, number)) {
-      appendPrEvents(events, owner, repo, prNumber, maxDiffChars);
+    const events = fetchIssueEvents(unread, owner, repo, number, "issue_opened", "issue_comment", "issue");
+    for (const prNumber of tryLinkedPrNumbers(unread, owner, repo, number)) {
+      appendPrEvents(events, unread, owner, repo, prNumber, maxDiffChars);
     }
     events.sort((a, b) => a.created_at.localeCompare(b.created_at));
-    return { events, sessionType: "issue", sessionNumber: number };
+    return { events, sessionType: "issue", sessionNumber: number, complete: unread.length === 0 };
   }
 
-  const prResult = fetchPrEvents(owner, repo, number, maxDiffChars);
+  const prResult = fetchPrEvents(unread, owner, repo, number, maxDiffChars);
   let events = [...prResult.events];
   if (prResult.parentIssue) {
     try {
-      events = fetchIssueEvents(owner, repo, prResult.parentIssue, "issue_opened", "issue_comment", "issue");
-      const relatedPrNumbers = new Set([number, ...tryLinkedPrNumbers(owner, repo, prResult.parentIssue)]);
+      events = fetchIssueEvents(unread, owner, repo, prResult.parentIssue, "issue_opened", "issue_comment", "issue");
+      const relatedPrNumbers = new Set([number, ...tryLinkedPrNumbers(unread, owner, repo, prResult.parentIssue)]);
       for (const relatedPrNumber of relatedPrNumbers) {
         if (relatedPrNumber === number) events.push(...prResult.events);
-        else appendPrEvents(events, owner, repo, relatedPrNumber, maxDiffChars);
+        else appendPrEvents(events, unread, owner, repo, relatedPrNumber, maxDiffChars);
       }
     } catch {
+      // The linked issue's body and comments are the conversation this PR joins, and
+      // they are now absent from the snapshot.
+      unread.push(`linked Issue #${prResult.parentIssue}`);
       console.error(`::warning::Linked Issue #${prResult.parentIssue} not found or inaccessible — using PR-local context.`);
       events.sort((a, b) => a.created_at.localeCompare(b.created_at));
-      return { events, sessionType: "pr", sessionNumber: number };
+      return { events, sessionType: "pr", sessionNumber: number, complete: unread.length === 0 };
     }
   }
 
@@ -453,6 +494,7 @@ export function fetchEvents(
     events,
     sessionType: prResult.parentIssue ? "issue" : "pr",
     sessionNumber: prResult.parentIssue ?? number,
+    complete: unread.length === 0,
   };
 }
 
@@ -473,7 +515,7 @@ function main(): void {
   }
 
   const maxDiffChars = Number(values["max-diff-chars"] ?? 30000);
-  const { events, sessionType, sessionNumber } = fetchEvents(values.type, Number(values.number), maxDiffChars);
+  const { events, sessionType, sessionNumber, complete } = fetchEvents(values.type, Number(values.number), maxDiffChars);
 
   // One place, because there are six kinds of body above -- issue, pull request,
   // their comments, reviews, inline review comments -- and a seventh added later
@@ -502,7 +544,9 @@ function main(): void {
   });
   writeFileSync(values.out, JSON.stringify(withoutBookkeeping, null, 2));
 
-  writeStepOutput({ session_type: sessionType, session_number: sessionNumber });
+  // `context_complete` is what tells `reconcile-github-session.ts` whether an event's
+  // absence from this file is a deletion or an unread list.
+  writeStepOutput({ session_type: sessionType, session_number: sessionNumber, context_complete: String(complete) });
 
   console.error(`Fetched ${events.length} events → ${values.out}`);
 }

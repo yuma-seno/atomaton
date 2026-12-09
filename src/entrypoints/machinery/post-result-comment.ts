@@ -67,7 +67,6 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { gh } from "../../adapters/github/gh.ts";
 import { readEndingComment } from "../../adapters/github/ending-comment.ts";
 import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
 import { addresseeOf } from "../../domain/work/addressee.ts";
@@ -83,6 +82,7 @@ import { logExcerptFrom } from "./lib/failure-notice.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
+import { postCommentVerified } from "./lib/posted-comment.ts";
 import { cutShort, howItWasCutShort, reachedLimit } from "./lib/post-result/ending.ts";
 import { buildCommentBody, makesCompletionMention, endingHere } from "./lib/post-result/comment-body.ts";
 import { appendFooter } from "./lib/post-result/footer.ts";
@@ -252,7 +252,7 @@ function colourForStepFailure(stepFailed: boolean, atomaFailed: boolean, note?: 
   process.exitCode = 1;
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
     options: {
@@ -621,24 +621,24 @@ function main(): void {
     loopAbort: loopAbortFromSession(readSession(values.session)),
   });
 
-  const { code, stdout, stderr } = gh(
-    "api",
-    `repos/${process.env.GITHUB_REPOSITORY}/issues/${values.number}/comments`,
-    "--method",
-    "POST",
-    "-f",
-    `body=${body}`,
-    "--jq",
-    ".id",
-  );
-  if (code !== 0) {
+  // Written, then read back before this step says a word about it. The comment IS the
+  // run's ending: its `atomaton:ended` tag is how every later decision learns whose
+  // turn this node is on, and a write whose failure was noticed only by its exit status
+  // leaves the thread claiming a turn nobody can see. See `lib/posted-comment.ts`, and
+  // `claim-turn.ts` — the write this machinery already held to that standard.
+  const posted = await postCommentVerified({
+    repo: process.env.GITHUB_REPOSITORY ?? "",
+    number: values.number,
+    body,
+    what: `the result comment on #${values.number}`,
+  }).catch((e: unknown) => {
     // Not converted into a comment, because there is nowhere left to put one: red is
     // then the only signal the run leaves, and the workflow log is where the reason
     // reaches somebody. See "The exit code is that colour".
-    throw new Error(`Failed to post result comment: ${stderr || stdout}`);
-  }
+    throw new Error(`Failed to post result comment: ${e instanceof Error ? e.message : String(e)}`);
+  });
 
-  const commentId = stdout.trim();
+  const commentId = posted.id;
   writeStepOutput({
     comment_id: commentId,
     // Whether the comment named the person. The runner posts the separate limit
@@ -653,4 +653,4 @@ function main(): void {
   colourForStepFailure(stepFailed, isTrue(values["atoma-failed"]));
 }
 
-if (import.meta.main) main();
+if (import.meta.main) void main();

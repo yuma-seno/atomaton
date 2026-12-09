@@ -12,7 +12,7 @@ import { ref as dispatchAgentRef } from "../../entrypoints/machinery/dispatch-ag
 import { ref as dispatchPrValidationRef } from "../../entrypoints/machinery/dispatch-pr-validation.ts";
 import { ref as expireChecksWaitRef } from "../../entrypoints/machinery/expire-checks-wait.ts";
 import { ref as reportConfigFindingsRef } from "../../entrypoints/machinery/report-config-findings.ts";
-import { ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+import { ref as postLoopLimitNoticeRef } from "../../entrypoints/machinery/post-loop-limit-notice.ts";
 import { RUN_DIR, RUN_DIR_EXPR } from "./paths.ts";
 import { notifyStep } from "./preflight.ts";
 import { resolvePrBranchStep } from "./branch.ts";
@@ -366,6 +366,10 @@ export const expireChecksWaitStep = new TypedOutputsStep({
 
 export const loopLimitCommentStep = new TypedOutputsStep({
   name: "Comment on loop limit reached",
+  // The hand-off the limit refused, and nothing else: this notice exists to withdraw a
+  // promise, so it fires on the runs that made one. `chain_over_to` is
+  // `refusedByChainLimit`'s answer — non-empty only when the ending was `chain-over`
+  // AND it named a next agent.
   if: `${turnEndingStep.rawOutputs.chain_over_to} != ''`,
   shell: "bash",
   env: {
@@ -393,38 +397,19 @@ export const loopLimitCommentStep = new TypedOutputsStep({
     // (`ended=refused`), and withholds the invitation while this is true.
     HELD: turnEndingStep.outputs.held_by_open_work,
   },
-  run: `if [ -n "$NUMBER" ]; then
-  MENTION=""
-  # Nobody is mentioned while work is open under the node: the notice is a record of
-  # the refusal for whoever reads the thread later, not a call for a person to act.
-  if [ -n "$NOTIFY" ] && [ "\${HELD}" != "true" ]; then
-    MENTION="@\${NOTIFY} - "
-  fi
-  BD=$(mktemp)
-  # Out of the model's context, like the other operational notices: it names a
-  # person and tells them how to resume.
-  printf '%s\n' "${LLM_CONTEXT_TAG.write("exclude")}" > "$BD"
-  # The chain-over IS a refused hand-off (#194): this run's result comment said
-  # "handed off" before the limit was known, and without this line the thread's
-  # newest word would stay "a hand-off" -- read by every later reader as a run
-  # working or coming, on a successor the limit just refused. The tag is spelled
-  # from ENDED_TAG's marker with the verb inline, the workflow-side escape hatch
-  # documented on the tag: the ids are runtime values no baked write() could carry.
-  printf '<!-- ${ENDED_TAG.marker}=refused answers=%s run=%s -->\n' "\${ASK_COMMENT}" "\${RUN_ID}" >> "$BD"
-  echo "\${MENTION}\${REASON}" >> "$BD"
-  echo "The next agent would have been \${DIRECTIVE}." >> "$BD"
-  # Two different notices, because the truth is two different things. With work open
-  # under this node the hand-off is still refused, but nobody is invited to take a node
-  # whose child will collect it: the aggregation re-invokes this node when that closes,
-  # and the sentence below would be the same false hand-back a park exists to stop.
-  if [ "\${HELD}" = "true" ]; then
-    echo "Work is still open under this node, so no agent will be executed here until it closes: the run that closes it collects this turn. Nothing is yours to start." >> "$BD"
-  else
-    echo "Please review the progress so far. To resume, post a manual comment on the Issue/PR (e.g. /\${DIRECTIVE}) to trigger the next agent at any time." >> "$BD"
-  fi
-  echo "See the workflow run for details: \${RUN_URL}." >> "$BD"
-  gh issue comment "$NUMBER" --body-file "$BD"
-  rm -f "$BD"
-fi
-`,
+  // The body and the post are `post-loop-limit-notice.ts` now: the tags come from
+  // `adapters/github/tags.ts` rather than from `printf`s, and the comment is read back
+  // before this step claims it wrote an ending. Inline bash could do neither — and its
+  // failure was judged by `gh`'s exit status alone, which is the shape every writer of
+  // an ending here stopped using.
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, postLoopLimitNoticeRef, {
+    number: "\${NUMBER}",
+    directive: "\${DIRECTIVE}",
+    reason: "\${REASON}",
+    notify: "\${NOTIFY}",
+    held: "\${HELD}",
+    "ask-comment": "\${ASK_COMMENT}",
+    "run-id": "\${RUN_ID}",
+    "run-url": "\${RUN_URL}",
+  })}\n`,
 });

@@ -116,7 +116,7 @@
  *
  * It does not ask WHY the run went silent (that is #12/#11's ground), does not
  * re-dispatch anything, does not close the issue, and does not change the guard's
- * rule. It posts one notice and, best-effort, moves the labels.
+ * rule. It posts one notice and moves the labels.
  *
  * ## The title
  *
@@ -146,9 +146,10 @@
  * be read, a comment GitHub refuses. There the red run is the signal, and the
  * re-run is the recovery, the same as for the watched run itself.
  *
- * The label release is best-effort and never fails the step: the thread — which
- * the notice just healed — is what the guard reads, and the label is only its
- * cache.
+ * The label release is verified like every label write (#1125, `lib/turn-labels.ts`):
+ * an edit GitHub refuses, or a read-back that does not show the phase's labels, fails
+ * this run. The notice is posted first, so the thread — what the guard reads — is healed
+ * whatever the labels do; the red run then says the cache did not follow it.
  *
  * Usage:
  *   reconcile-run-ending.ts --display-title "agent on #N" | "#N"

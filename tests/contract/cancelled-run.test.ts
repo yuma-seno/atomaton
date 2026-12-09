@@ -56,6 +56,22 @@ describe("the cancelled run's inside report", () => {
     ).toContain("steps.reask.outcome != 'cancelled'");
   });
 
+  /**
+   * And the cancellation that had NO writer: "Write the turn's ending" itself, cancelled
+   * under a run whose agent step succeeded. That step neither succeeded nor failed — it
+   * was cancelled — so "Post result comment" is gated off (it reports on one or the
+   * other), and the report was gated on the two agent steps alone. The run then died with
+   * the claim standing and nothing on the thread, which every reader takes for a live
+   * run: the guard deletes what a person writes next and a verdict refuses to dispatch,
+   * on work nothing was doing.
+   */
+  test("a cancellation of the step that reads the ending is reported too", () => {
+    const step = steps.find((s) => s.name === "Report a cancelled run");
+    expect(step?.if ?? "").toContain("steps.finish.outcome == 'cancelled'");
+    // Still behind the claim: a run that never took the turn owns nothing to report.
+    expect(step?.if ?? "").toContain("steps.claim.outputs.claimed == 'true'");
+  });
+
   test("the report carries the turn's identity, so it closes the claim it answers", () => {
     const step = steps.find((s) => s.name === "Report a cancelled run");
     expect(step?.run ?? "").toContain("report-cancelled-run.ts");

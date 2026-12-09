@@ -24,6 +24,18 @@
  * string, including one that looks like a delimiter — and `directive` is empty
  * by contract when the closing message's calls were refused: nothing it named
  * is started, and the result comment says so.
+ *
+ * ## It runs for a run that died, too
+ *
+ * The step that calls this used to run it only when atoma exited with 0 or 2, so a hard
+ * failure wrote none of these outputs and `changed` fell back to "no" — the result
+ * comment then said `atomaton:changed=no` about a run that had pushed a commit and
+ * opened a pull request before it died. The facts below are read from the run's own
+ * log and output file, which exist either way, and the one that does not survive a
+ * crash is the `directive`: a run that died reached no closing judgement, so the
+ * message it left is a fragment (`post-result-comment.ts` says so in the comment it
+ * posts) and a name found in a fragment is not a hand-off. `--exit-code` is what tells
+ * the two shapes apart.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -38,6 +50,12 @@ import { stepOutputPath, writeStepOutput } from "./lib/step-output.ts";
 export interface SummarizeRunArgs {
   "run-dir": string;
   "ending-invalid": string;
+  /**
+   * atoma's own exit status, so this can tell a run that reached its ending from one
+   * that died. Absent reads as a run that reached its ending: the caller that could not
+   * say is not a caller that saw a failure.
+   */
+  "exit-code"?: string;
 }
 
 export const ref = defineScript<SummarizeRunArgs>(import.meta.url);
@@ -84,6 +102,7 @@ function main(): void {
     options: {
       "run-dir": { type: "string" },
       "ending-invalid": { type: "string" },
+      "exit-code": { type: "string" },
     },
   });
   const runDir = values["run-dir"];
@@ -104,7 +123,15 @@ function main(): void {
   // cannot close; `writeStepOutput` draws it fresh each run.
   writeStepOutput({ result: { multiline: result } });
 
-  if (endingInvalid) {
+  // Neither exit status atoma handles itself: the run died mid-work, so nothing it
+  // left is a closing judgement — see "It runs for a run that died, too".
+  const exitCode = values["exit-code"] ?? "";
+  const crashed = exitCode !== "" && exitCode !== "0" && exitCode !== "2";
+
+  if (endingInvalid || crashed) {
+    if (crashed) {
+      console.error(`summarize-run: the run died (exit ${exitCode}); its text is a fragment, so no directive is read from it`);
+    }
     writeStepOutput({ directive: "" });
   } else {
     const directive = spawnSync("bun", [

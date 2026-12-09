@@ -5,6 +5,7 @@
  */
 
 import { gh } from "../../../../../adapters/github/gh.ts";
+import { commentOnVerified } from "../../../../../adapters/github/comments.ts";
 import { HOLD_TAG, withLLMContext } from "../../../../../adapters/github/tags.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, fitItems } from "../../../../../shared/tool-output.ts";
@@ -15,7 +16,7 @@ import { decideMergeReadiness, formatBlockers, type MergeSignals } from "../../.
 import { gatherMergeSignals } from "../../../../../adapters/github/merge-signals.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
-import { REPO, log, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
+import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
 
 export function getPr(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
   const pr = readPullRequestOrThrow<{ body?: unknown }>(REPO, prContextNumber(a), [
@@ -276,14 +277,22 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
   // makes the guard remove every comment a person writes there. This dispatch names no
   // ask, so no run claims the marker; `validate-pull-request.ts` takes it down where a
   // verdict dispatches nobody.
+  let holdProblem: string | undefined;
   if (dispatched) {
     const holdBody = withLLMContext(
       "exclude",
       `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
     );
-    if (gh("pr", "comment", String(num), "--repo", REPO, "--body", holdBody).code !== 0) {
-      log(`checkMergeReadiness: could not post the validation hold on PR #${num}; a comment made there while CI runs is kept`);
-    }
+    // Posted and read back (#1127), the same way `create_pr` writes the same hold: the
+    // exit code says what `gh` thought, and the marker is what the guard reads for the
+    // whole check. A hold that is not there is a failure of this call, not a line in the
+    // log — the dispatch it stands for is already out, so the answer has to say so.
+    //
+    // Carried to the end rather than thrown here: this run's readiness answer is a real
+    // answer and is recorded below, and that record is what keeps the turn on
+    // `awaiting-checks` while the dispatch it just made lands (see the note there).
+    const hold = commentOnVerified(REPO, num, holdBody);
+    holdProblem = hold.ok ? undefined : hold.stderr;
   }
 
   // The answer, recorded where the runner can read it (#937).
@@ -297,7 +306,26 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
   //
   // The kinds only, not the details: the reader compares kinds, and the details are
   // already in this result for whoever asked.
-  logOp("merge-readiness", { number: num, blockers: readiness.blockers.map((b) => b.kind), dispatched });
+  //
+  // A hold that did not land is recorded here too, before this call fails. The answer
+  // above is the answer either way, and the entry is what `summarize-run.ts` reads to
+  // leave the turn waiting for the check this dispatch started: failing without it would
+  // hand the node back to a second run while the verdict that routes it is still in
+  // flight — the same reason a failed READ is recorded rather than thrown.
+  logOp("merge-readiness", {
+    number: num,
+    blockers: readiness.blockers.map((b) => b.kind),
+    dispatched,
+    ...(holdProblem === undefined ? {} : { hold: holdProblem.slice(0, 200) }),
+  });
+  if (holdProblem !== undefined) {
+    mcpFail(
+      `CI was dispatched for PR #${num}, but the validation hold could not be confirmed on it (${holdProblem}), so a ` +
+        "comment a person writes there while CI runs is removed with a notice to wait. The readiness answer above is " +
+        "recorded and the turn is left waiting for that check; run this tool again to post the hold, or report this " +
+        "so a person can.",
+    );
+  }
 
   return JSON.stringify({
     number: num,
