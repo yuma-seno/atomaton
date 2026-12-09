@@ -114,14 +114,14 @@ function standingRules(threadRule: FakeGhRule): FakeGhRule[] {
 
 describe("checksWaitExpiredNotice", () => {
   test("names the person, says why the wait ended, and that nothing is coming", () => {
-    const notArmed = checksWaitExpiredNotice("octocat", "not-armed", 7);
+    const notArmed = checksWaitExpiredNotice({ notify: "octocat", why: "not-armed", number: 7, repo: "o/r" });
     // The tags come first: the mention is the first thing a reader sees in the prose.
     expect(notArmed).toContain("<!-- atomaton:ended=done");
     expect(notArmed).toContain("\n@octocat — a turn on #7");
     expect(notArmed).toContain("could not be started");
     expect(notArmed).toContain("Nothing is running now and nothing is queued to start");
 
-    const noConclusion = checksWaitExpiredNotice("octocat", "no-conclusion", 7);
+    const noConclusion = checksWaitExpiredNotice({ notify: "octocat", why: "no-conclusion", number: 7, repo: "o/r" });
     expect(noConclusion).toContain("came back without a conclusion from CI");
     expect(noConclusion).toContain("#7");
   });
@@ -133,13 +133,93 @@ describe("checksWaitExpiredNotice", () => {
    * result comment, because no agent reported.
    */
   test("closes the turn as returned, and is not an agent's result", () => {
-    const body = checksWaitExpiredNotice("", "no-conclusion", 7);
+    const body = checksWaitExpiredNotice({ notify: "", why: "no-conclusion", number: 7, repo: "o/r" });
     expect(body).toContain("<!-- atomaton:ended=done");
     expect(body).not.toContain("atomaton:agent");
     // A person's notice, kept out of a later run's context.
     expect(body).toContain("<!-- atomaton:llm-context=exclude -->");
     // Nobody to address is not an invented login.
     expect(body).not.toContain("@");
+  });
+});
+
+/**
+ * #1158: the notice is written at the moment a wait expires, and until now it described
+ * what waits usually do — "a run that was still going when the wait ran out, or one that
+ * never reported" — instead of what this wait's run was doing. On hisho PR #116 that run
+ * was still in Actions' queue, so the notice called it "still going" and then said
+ * "nothing is queued to start" in the next paragraph.
+ *
+ * The run is read once, as the notice is written, and every arm below says what that read
+ * answered — including the arm where it answered nothing.
+ */
+describe("the run's own state in a no-conclusion notice (#1158)", () => {
+  const notice = (ciRun?: Parameters<typeof checksWaitExpiredNotice>[0]["ciRun"]) =>
+    checksWaitExpiredNotice({ notify: "octocat", why: "no-conclusion", number: 7, repo: "o/r", ciRun });
+
+  const QUEUED = { id: "4242", read: true, status: "queued", conclusion: "", why: "" };
+
+  test("a run still in the queue is called queued, and never in progress", () => {
+    const body = notice(QUEUED);
+    expect(body).toContain("`queued`");
+    expect(body).toContain("never started");
+    expect(body).toContain("https://github.com/o/r/actions/runs/4242");
+    expect(body).not.toContain("in progress");
+    expect(body).not.toContain("still going");
+    // And it does not deny the run it just named: the old text claimed both at once.
+    expect(body).not.toContain("Nothing is running now and nothing is queued to start");
+  });
+
+  test("a run that was still going says so", () => {
+    const body = notice({ id: "4242", read: true, status: "in_progress", conclusion: "", why: "" });
+    expect(body).toContain("still going");
+    expect(body).not.toContain("never started");
+  });
+
+  // The gap between the verdict that armed the wait and this write: the run can finish in
+  // it, and a notice that described the wait's last read would be wrong by then.
+  test("a run that finished in the gap is reported with what it concluded", () => {
+    const body = notice({ id: "4242", read: true, status: "completed", conclusion: "success", why: "" });
+    expect(body).toContain("finished since that wait ended");
+    expect(body).toContain("`success`");
+    expect(body).toContain("nothing read that answer");
+  });
+
+  // A read that did not answer is not an absent run: the two are different facts and the
+  // notice says which one it has.
+  test("a run that could not be read is reported as unread, not as missing", () => {
+    const body = notice({ id: "4242", read: false, status: "", conclusion: "", why: "HTTP 403: Resource not accessible by integration" });
+    expect(body).toContain("could not be read");
+    expect(body).toContain("HTTP 403");
+    expect(body).toContain("https://github.com/o/r/actions/runs/4242");
+  });
+
+  test("a validation that named no run says that, rather than guessing one", () => {
+    const body = notice(undefined);
+    expect(body).toContain("named no CI run");
+    expect(body).not.toContain("actions/runs/");
+  });
+
+  // What the expiry is: the machinery closed the check, and the notice has to say so —
+  // the check is a failure on the head while the notice talks about a missing conclusion.
+  test("every arm says the wait's own verdict closed the check", () => {
+    for (const ciRun of [QUEUED, undefined]) {
+      const body = notice(ciRun);
+      expect(body).toContain("wrote a failing check on the head commit");
+      expect(body).toContain("nothing lifts that but a verdict that passes");
+      // No agent run is going — scoped to the runs the expiry's own judgment read, so the
+      // sentence cannot contradict the CI run named above it.
+      expect(body).toContain("no agent run is going or queued to start");
+    }
+  });
+
+  // `not-armed` is the other arm and it is unchanged: there is no run to describe, and
+  // the claim it makes is true there.
+  test("a not-armed notice keeps its own words and describes no run", () => {
+    const body = checksWaitExpiredNotice({ notify: "octocat", why: "not-armed", number: 7, repo: "o/r" });
+    expect(body).toContain("Nothing is running now and nothing is queued to start");
+    expect(body).not.toContain("wrote a failing check");
+    expect(body).not.toContain("actions/runs/");
   });
 });
 
@@ -215,6 +295,31 @@ describe("expire-checks-wait.ts", () => {
     });
     expect(expiring.ghCalls.some((call) => call.includes("workflow") && call.some((arg) => arg.includes("atomaton-validate-pr")))).toBe(false);
     expect(labelEdits(expiring).some((call) => call.includes("atomaton/waiting-for-person"))).toBe(true);
+  });
+
+  /**
+   * End to end, the way the workflow calls it: the validation reported run 4242, and the
+   * expiry reads that run as it writes. The read happens here and not at the decision,
+   * because what the notice may say depends on the run's state at the WRITE.
+   */
+  test("reads the run it was told about, and reports what that read said", () => {
+    const r = runWithFakeGh(
+      scriptPath("expire-checks-wait.ts"),
+      [...RUN, "--why", "no-conclusion", "--ask", "900", "--ci-run", "4242"],
+      {
+        rules: [
+          { match: ["actions/runs/4242"], stdout: JSON.stringify({ status: "queued", conclusion: null }) },
+          ...standingRules(thread([WAIT_ENDING])),
+        ],
+      },
+    );
+    expect(r.status, r.stderr).toBe(0);
+    const text = postedComments(r)[0]?.[postedComments(r)[0]!.indexOf("--body") + 1] ?? "";
+    expect(text).toContain("`queued`");
+    expect(text).toContain("https://github.com/o/r/actions/runs/4242");
+    expect(text).not.toContain("in progress");
+    const reads = r.ghCalls.filter((call) => call[0] === "api" && call.join(" ").includes("actions/runs/4242"));
+    expect(reads.length, "one read, at the write").toBe(1);
   });
 
   test("refuses an unknown reason rather than guessing one", () => {
@@ -501,18 +606,24 @@ describe("expire-checks-wait.ts", () => {
  */
 describe("the hand-back's acknowledgment of a take-down during the wait (#967)", () => {
   test("says the removed command is not queued: it was taken down, and re-posting is the way", () => {
-    const body = checksWaitExpiredNotice("octocat", "not-armed", 7, "", { author: "octocat" });
+    const body = checksWaitExpiredNotice({
+      notify: "octocat",
+      why: "not-armed",
+      number: 7,
+      repo: "o/r",
+      takenDown: { author: "octocat" },
+    });
     expect(body).toContain("Your comment written during the wait was taken down");
     expect(body).toContain("Comment again if you still want that run");
   });
 
   test("addresses the removed command's author when the hand-back went to somebody else", () => {
-    const body = checksWaitExpiredNotice("octocat", "not-armed", 7, "", { author: "mocha" });
+    const body = checksWaitExpiredNotice({ notify: "octocat", why: "not-armed", number: 7, repo: "o/r", takenDown: { author: "mocha" } });
     expect(body).toContain("@mocha — the comment you wrote during the wait was taken down");
   });
 
   test("nothing taken down, nothing said", () => {
-    expect(checksWaitExpiredNotice("octocat", "not-armed", 7)).not.toContain("taken down");
+    expect(checksWaitExpiredNotice({ notify: "octocat", why: "not-armed", number: 7, repo: "o/r" })).not.toContain("taken down");
   });
 
   /**

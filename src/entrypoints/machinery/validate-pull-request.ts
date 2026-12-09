@@ -501,8 +501,8 @@ function reportFailure(
   runUrl: string,
   summary: string,
   details: readonly string[] = [],
-  /** The line the run URL carries. "Failing run", or the still-running wording a
-   *  no-conclusion verdict comes back with. */
+  /** The line the run URL carries: "Failing run", or the state a no-conclusion verdict's
+   *  wait left the run in. See `runStatusLabel`. */
   runLabel = "Failing run",
 ): void {
   // `summary` is also a step output, which is one line by construction, so the list
@@ -817,6 +817,42 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
 }
 
 /**
+ * What the wait for CI came back with.
+ *
+ * `runId` and `runStatus` are what a verdict about an EMPTY conclusion needs and what
+ * the conclusion itself cannot carry: which run the wait was on, and what GitHub said it
+ * was doing when the ceiling arrived. `runStatus` is "" on every path that reached an
+ * answer, and on the path where no run of the workflow could be found for the commit at
+ * all — the two are told apart by `runId`.
+ */
+interface CiWait {
+  conclusion: string;
+  /** The run this wait was on, or 0 when none was found. */
+  runId: number;
+  /** GitHub's status word for that run when the wait ran out; "" once it concluded. */
+  runStatus: string;
+  /** Where to watch it; "" when there is no run to name. */
+  runUrl: string;
+  /** Why the check workflow could not be started; "" when it was. */
+  refused: string;
+}
+
+/**
+ * The line a run URL carries, in the words of the status read when the wait ended.
+ *
+ * `queued` is a run that never started, and this comment is posted seconds after the
+ * expiry that gave up on it — so it is the one place a person is told whether CI stalled
+ * or was simply slow. It used to say "Run still in progress" for both (#1158), which is a
+ * claim about a run that had not begun.
+ */
+function runStatusLabel(runStatus: string): string {
+  const status = runStatus.trim().toLowerCase();
+  // No status is the red path (`failed`, `timed_out`, `cancelled`) and the paths that
+  // never reached CI at all; where a URL is carried there, it names the failing run.
+  return status === "" ? "Failing run" : `Run still ${status.replace(/_/g, " ")}`;
+}
+
+/**
  * Dispatch CI and wait for it, or reuse a run that already passed, returning what
  * it concluded.
  *
@@ -868,8 +904,15 @@ function runCiAndWait(
   headSha: string,
   timeoutSeconds: number,
   askedByPerson: boolean,
-): { conclusion: string; runUrl: string; refused: string; runStillInFlight?: boolean } {
+): CiWait {
   const runUrlFor = (id: number): string => `https://github.com/${repo}/actions/runs/${id}`;
+  const found = (run: { id: number }, conclusion: string | null): CiWait => ({
+    conclusion: conclusion ?? "",
+    runId: run.id,
+    runStatus: "",
+    runUrl: runUrlFor(run.id),
+    refused: "",
+  });
 
   // ONE read, scoped server-side to this workflow, because both callers below want only
   // runs of it: an unfiltered list is a bounded page, and on a busy repository the
@@ -901,7 +944,7 @@ function runCiAndWait(
   const existing = findReusableCiRun(listRuns(), workflow, headSha);
   if (existing?.status === "completed") {
     log(`reusing CI run ${existing.id} for ${headSha.slice(0, 7)}: ${existing.conclusion}`);
-    return { conclusion: existing.conclusion ?? "", runUrl: runUrlFor(existing.id), refused: "" };
+    return found(existing, existing.conclusion);
   }
 
   // A run already going for this commit is waited for rather than duplicated. It is
@@ -936,7 +979,7 @@ function runCiAndWait(
         // the half that keeps a failed read from looking like a red verdict.
         process.exit(2);
       }
-      return { conclusion: "", runUrl: "", refused: dispatch.reason };
+      return { conclusion: "", runId: 0, runStatus: "", runUrl: "", refused: dispatch.reason };
     }
     // Fatal here, unlike everywhere else that dispatch is best-effort: this function's
     // whole purpose is the verdict CI gives, and there is none without a run.
@@ -964,9 +1007,9 @@ function runCiAndWait(
       notified = true;
     }
     if (run.status !== "completed") continue;
-    const conclusion = run.conclusion ?? "";
-    log(`CI run ${run.id} concluded ${conclusion}`);
-    return { conclusion, runUrl: runUrlFor(run.id), refused: "" };
+    const concluded = run.conclusion ?? "";
+    log(`CI run ${run.id} concluded ${concluded}`);
+    return found(run, concluded);
   }
 
   // The read the last poll can miss: the loop above may end 10s short of a completion
@@ -986,13 +1029,19 @@ function runCiAndWait(
   if (finishedLate) {
     if (finishedLate.status === "completed") {
       log(`CI run ${finishedLate.id} concluded ${finishedLate.conclusion}, found after the wait had ended`);
-      return { conclusion: finishedLate.conclusion ?? "", runUrl: runUrlFor(finishedLate.id), refused: "" };
+      return found(finishedLate, finishedLate.conclusion);
     }
     log(`no conclusion within ${timeoutSeconds}s; run ${finishedLate.id} is still ${finishedLate.status}`);
-    return { conclusion: "", runUrl: runUrlFor(finishedLate.id), runStillInFlight: true, refused: "" };
+    return {
+      conclusion: "",
+      runId: finishedLate.id,
+      runStatus: finishedLate.status,
+      runUrl: runUrlFor(finishedLate.id),
+      refused: "",
+    };
   }
   log(`no conclusion within ${timeoutSeconds}s, and the run this dispatch started was not found`);
-  return { conclusion: "", runUrl: "", refused: "" };
+  return { conclusion: "", runId: 0, runStatus: "", runUrl: "", refused: "" };
 }
 
 function main(): void {
@@ -1122,9 +1171,9 @@ function main(): void {
   // either fail for an unrelated-looking reason or pass and say nothing, and the
   // verdict is decided either way: `decideValidationOutcome` reads the problems
   // first and never looks at a conclusion.
-  const ci =
+  const ci: CiWait =
     deliverableProblems.length > 0
-      ? { conclusion: "", runUrl: "", refused: "", runStillInFlight: false }
+      ? { conclusion: "", runId: 0, runStatus: "", runUrl: "", refused: "" }
       : runCiAndWait(
           repo,
           values.number ?? "",
@@ -1134,12 +1183,14 @@ function main(): void {
           Number(values["timeout-seconds"] ?? "2400"),
           isTrue(values["asked-by-person"]),
         );
-  const { conclusion, runUrl, runStillInFlight } = ci;
+  const { conclusion, runId, runStatus, runUrl } = ci;
 
-  // A no-conclusion with a URL to name is the wait that ran out against a run still
-  // counting down, which is a different sentence addressed at a different reader than
-  // the failed run's brief is.
-  const runLabel = runStillInFlight ? "Run still in progress" : "Failing run";
+  // A no-conclusion with a URL to name is the wait that ran out against a run that never
+  // reached one, which is a different sentence addressed at a different reader than the
+  // failed run's brief is — and the words have to be the run's own: a run GitHub still had
+  // queued had not started, and the line calling it "in progress" was the lie #1158
+  // reports. See `runStatusLabel`.
+  const runLabel = runStatusLabel(runStatus);
 
   // Read after the wait, so the thread's answer is for the moment the verdict is
   // decided, not the moment the push landed. One read answers both questions the
@@ -1180,6 +1231,10 @@ function main(): void {
     hold,
     deliverableProblems,
     dispatchRefused: ci.refused,
+    // Only the no-conclusion verdict reads this, and it reads it for the one thing the
+    // empty conclusion cannot say: whether CI never started, was still going, or was not
+    // there at all.
+    ciRunStatus: runStatus,
   });
 
   // One check run per required context, all carrying the same conclusion. The list
@@ -1302,6 +1357,10 @@ function main(): void {
   writeStepOutput({
     next_agent: outcome.next === undefined ? "" : addresseeName(outcome.next.agent),
     conclusion,
+    // The run this wait was on, so the expiry that follows a no-conclusion verdict can
+    // read that run AT ITS OWN MOMENT and say what it is doing — the one fact this
+    // comment's read is too old to carry (#1158). Empty when no run was found.
+    ci_run: runId > 0 ? String(runId) : "",
     // Whether the verdict this run judged the work `passed`, passed to the dispatch as
     // `--verdict-passed`. The answers-request check reads it when the thread's last
     // event is the dispatched agent's own `returned` verdict: green confirms it (#282 —

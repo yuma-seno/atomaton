@@ -123,7 +123,10 @@ const validateStep = new TypedOutputsStep(
       "head-tree": PR_HEAD_DIR,
     })}\n`,
   },
-  ["next_agent", "conclusion", "verdict_passed", "hand_to_person", "summary"] as const,
+  // `ci_run` is the run this wait was on, and one reader below needs it: the expiry that
+  // follows a no-conclusion verdict reads that run again at its own moment, because this
+  // step's read is already seconds old by then (#1158).
+  ["next_agent", "conclusion", "verdict_passed", "hand_to_person", "summary", "ci_run"] as const,
 );
 
 export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
@@ -340,12 +343,19 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           REPO: "${{ github.repository }}",
           NUMBER: "${{ inputs.number }}",
           ASK: "${{ inputs.ask }}",
+          // The run the validation waited on. The expiry reads it again at the moment it
+          // writes, so the notice says what that run is doing then — the validation's own
+          // read is seconds old by the time this step runs, and a notice that described
+          // what waits usually do was wrong about a run still sitting in the queue
+          // (#1158).
+          CI_RUN: validateStep.outputs.ci_run,
         },
         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, expireChecksWaitRef, {
           repo: "\${REPO}",
           number: "\${NUMBER}",
           why: "no-conclusion",
           ask: "\${ASK}",
+          "ci-run": "\${CI_RUN}",
         })}\n`,
       }),
     ],
