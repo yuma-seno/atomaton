@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1135: 始まらなかった run とスレッドとのずれを、30分おきの巡回で検知して出し直す\n**Labels:** atomaton/in-progress\n\n定期巡回の仕組みを作ってほしい。目的は、始まらなかった run と、スレッドの状態と run の状態のずれを拾うことです。決定はそのノードのスレッドのコメントだけを読んで決めるのが原則で、原則どおりに動いている限りずれは残らないはずですが、現実には残ります。その残りを拾うのがこの巡回です。読み側と書き込み側の棚卸し（#1122・#1123）とは別に、この巡回が受け皿になります。\n\n動きは次のとおりです。30 分おきに、開いているノードを巡回し、各ノードのスレッドを読んで「次に動くべきは誰か」を導き、実際の run の状態と比べます。スレッド上はエージェントが動くはずなのに run が始まっていない、run が終わったのに次の手番が始まっていない、といったずれがあれば、自動で出し直します。出し直しは数回まで試し、それでも直らなければ人に知らせます。人がボールを持っているノードには触りません。\n\n出し直しの回数は、巡回が数えられるよう、そのノードのスレッド側に記録してください。出した直後のものは、まだ始まる途中として対象にしないでください。\n\n配布物では最初から有効にしてください。止めたいリポジトリのために、設定で無効にできる形は残してください。巡回自体は短い run で済むようにし、開いているノードのスレッドを読むところまでを基本にしてください。\n\n受け入れの目安は、始まらなかった run が次の巡回で拾われて実際に始まること、出し直しの上限を超えたら人に通知が届くこと、人がボールを持っているノードに干渉しないことです。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1135",
+        "author": "yuma-seno",
+        "created_at": "2026-12-09T00:00:13Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7535277153,
+        "author": "yuma-seno",
+        "created_at": "2026-12-09T00:00:19Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "調査が済みました。設計に必要な材料は揃っているので、実装をそのまま `/engineer` に渡します。\n\n/engineer\n\nissue #1135 の定期巡回（パトロール）機能を1つの PR として実装してください。30分おきの cron で開いているノードのスレッドを読み、スレッドの状態と run の状態のずれを検知して出し直す、新しい scheduled workflow です。\n\n<details>\n<summary>調査で確認した既存の仕組み（実装の前提）</summary>\n\n- run の出し直しは既存の guarded 経路を使うこと。`src/adapters/actions/dispatch.ts:1132` の `dispatchRunner`（クローズドターゲット拒否、marker の ordering チェック、リトライ分類を内蔵）またはその CLI ラッパー `src/entrypoints/machinery/dispatch-agent.ts`。素の `gh workflow run` は禁止。\n- スレッドの読みは `readThreadStanding`（`src/domain/work/thread-standing.ts:142`）→ `shapedThread` の `holder`。holder は `src/domain/work/handover.ts:117` の `holderOf` ではなく shaping の値を使う（answered ask は person に変わるため、`thread.ts:765-775` 参照）。\n- holder が `\"machine\"` で newest turn event が未回収の ask（dispatch marker、手渡しコメント等）— これが「run が始まっていない」ずれの本体。\n- run が既に飛行中かは既存の `gh run list` チェック（`dispatch.ts:726` 付近の outstanding-request 判定が使うのと同じ手段）で確認できる。\n- 出し直し回数のタグは `src/adapters/github/tags.ts` に新規定義する（既存タグは `TOOK_TAG` `:254`、`ENDED_TAG` `:221`、`DISPATCH_TAG` `:390` 等の並び）。`EVERY_TAG_PATTERN` が自動登録する。tag リーダーの canonical インスタンスは `src/adapters/github/thread.ts` に1つだけある。\n- cron workflow の雛形は `src/workflows/atomaton-new-release.wac.ts:60-84`（`schedule` + `workflow_dispatch`、`defaultBranchCheckout` + `SetupBunAction` + `scriptCommandWithArgs(WORKTREE_MACHINERY, ...)`）。permissions に `actions: write` が必要。\n- scheduled trigger には `display_title` がないので concurrency group は固定名にする（`atomaton-run-watch.wac.ts:107-115` の言及）。\n- config の読み方は `src/adapters/runner/config.ts` の `loadConfig` / `getNewReleaseMode`（`:265`）の形。リポジトリの慣習は boolean ではなく enum 値（例: `update.on_new_release`、`merge.policy`）。\n- 新しい `.wac.ts` は `src/workflows/` に置くだけで `synth-workflows.ts` が glob で拾う。ファイル列挙の編集は不要。\n- 昔の scheduled sweep は `atomaton-run-watch.wac.ts:52-76` で意図的に撤去された。理由（label 列挙がスレッド不在の唯一の読みだった）を踏まえ、本機能は label で列挙せずスレッドを読んで判定する。\n\n</details>\n\n## スコープ\n\n1. **タグ**: `atomaton:redispatch` 系のタグを `tags.ts` に定義し、パトロールが出し直しのたびに「ノードのスレッド側へ回数を記録する」コメントを投稿できるようにする。タグは次回の巡回が読み取れる形式で、ask 単位かノード単位かは実装して決めてよい。\n2. **巡回スクリプト**: `src/entrypoints/machinery/` に新規スクリプト。開いている issue と PR を列挙（`prune-atomaton-data.ts:61` の `ghPaginated` 形）し、各ノードのスレッドを読んで holder を判定し、ずれを検知して出し直す。\n3. **workflow**: `src/workflows/atomaton-patrol.wac.ts`。cron `*/30 * * * *` と手動起動用の `workflow_dispatch`。\n4. **config**: `src/content/config.yaml` に無効化スイッチを追加（enum 慣習に合わせる。既定は有効）。getter を `config.ts` に追加。\n\n## 検知と出し直しのルール\n\n- holder が person のノードには触れない。`readable: false`（スレッドが読めない）のときは何もしないで判断を保留する。\n- holder が machine で、newest が未回収の ask、かつ飛行中の runner run がない、かつその ask が猶予時間より古い — このときだけ出し直す。出した直後のものを対象にしない要件は、この猶予時間と飛行中チェックの両方で満たす。猶予時間の具体値は実装して決める（cron 間隔の30分を超えない程度が妥当と考えられますが、根拠を持って選んでください）。\n- 出し直しはノード（または ask）ごとに数回まで。上限を超えたら人に通知する（スレッドへの通知コメントと、`applyTurnLabels(\"with-person\")` による手番移動。label 移動は `dispatch-agent.ts:296-312` と同様に handback 判定 `handbackStands` を通す形に揃える）。\n- `machineryHold`（validation 待ちの hold）が新しいノードは、判定 flow 自身の管理対象なので出し直さない。\n- パトロール自身の記録コメントが turn event として shaping に影響しないことを確認すること（tag のみのコメントが `eventOf` でどう扱われるか、`postDispatchMarker` の形と突き合わせて）。\n\n## 受け入れの目安（検証）\n\n- ずれ検知・猶予・回数上限・person 判定の各分岐に対する unit test（既存の `dispatch-agent.test.ts`、`thread-standing.test.ts` の fixture 形式に揃える）。\n- `bun test` 全件 pass、`bun run synth` が新 workflow を含めて生成すること。\n- 実リポジトリでの「次の巡回で拾われて実際に始まる」は、release 適用後の本リポジトリ自身での確認になる（`src/**` の変更は release で配布物に乗る）。PR の説明にその旨を書き、マージ可能な検証はテストで全部通すこと。\n- `package.json` の `version` は触らない。`dist/` はコミットしない。\n\n制約: スレッドが正、label は派生物という原則を守ること。label の列挙でノードを選ばない。\n\n\n---\n_Tokens: 572441 total (560673 prompt + 11768 completion, 475328 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/48191993547) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7535496546,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-09T00:10:43Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "e00190f628649a55830019f3c651c16b88029824d7730df00d14a6b0b539d12b",
+      "event_count": 3,
+      "agent": "engineer"
+    }
+  }
+}
