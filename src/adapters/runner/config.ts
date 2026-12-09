@@ -18,8 +18,14 @@ import type {
   MergePolicy,
   NewReleaseMode,
   NewReleaseScope,
+  PatrolMode,
 } from "../../domain/delivery/declared-config.ts";
-import { isMergePolicy, isNewReleaseMode, isNewReleaseScope } from "../../domain/delivery/declared-config.ts";
+import {
+  isMergePolicy,
+  isNewReleaseMode,
+  isNewReleaseScope,
+  isPatrolMode,
+} from "../../domain/delivery/declared-config.ts";
 import { resolveAgentIssueLauncher, type AgentIssueSetting } from "../../domain/work/filed-issue.ts";
 import { AGENT_DEFINITIONS_DIR, CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
 import { dispatchableWorkflow, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
@@ -306,6 +312,24 @@ export function getConfigFindingAgent(): string {
 export function getNewReleaseScope(fallback: NewReleaseScope = "all"): NewReleaseScope {
   const scope = loadConfig().update?.detection_scope;
   return isNewReleaseScope(scope) ? scope : fallback;
+}
+
+/**
+ * Whether the scheduled patrol may start a run on its own: `on` (default) or `off`.
+ *
+ * `on` is what an absent key, a value that is not a mode and an unreadable value all
+ * answer, and it is the deliberate direction: the patrol exists to catch a chain that
+ * stopped with nothing saying so, and a repository whose setting cannot be read is
+ * better served by the pass running than by a silent chain. A project that wants the
+ * other reading says `off`, which is read exactly.
+ *
+ * The workflow file itself is not removed by `off`: it is Atomaton's tree, replaced on
+ * every release, so the switch has to be a value the run reads rather than a file the
+ * project edits.
+ */
+export function getPatrolMode(fallback: PatrolMode = "on"): PatrolMode {
+  const mode = loadConfig().patrol?.mode;
+  return isPatrolMode(mode) ? mode : fallback;
 }
 
 /**

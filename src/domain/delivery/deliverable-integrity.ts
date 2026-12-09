@@ -50,9 +50,11 @@ import {
   MERGE_POLICIES,
   NEW_RELEASE_MODES,
   NEW_RELEASE_SCOPES,
+  PATROL_MODES,
   isMergePolicy,
   isNewReleaseMode,
   isNewReleaseScope,
+  isPatrolMode,
 } from "./declared-config.ts";
 import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW } from "./shipped-workflows.ts";
 
@@ -194,6 +196,9 @@ const CONFIG_SCHEMA: ConfigSchema = {
         labels: { children: Object.fromEntries(CHAIN_LABELS.map((name) => [name, null])), anyName: null },
       },
     },
+    // One value, enumerated by `configProblems` below for the reason given under
+    // `update`: whether `on`/`off` is one of the modes is a rule about the value.
+    patrol: { children: { mode: null } },
     // The agents a workflow starts when no thread can name one. Enumerated rather
     // than `anyName`, because each key is a specific workflow's decision and a
     // misspelled one would silently start nobody -- the failure this whole module
@@ -448,6 +453,18 @@ export function configProblems(facts: DeliverableFacts): string[] {
     problems.push(
       `\`merge.policy\` is '${String(policy)}', which is not a policy. ` +
         `Set ${MERGE_POLICIES.map((name) => `\`${name}\``).join(" or ")} (the first is the default).`,
+    );
+  }
+  // And the same silence, on the switch that decides whether anything starts runs on its
+  // own: the reader answers a value it does not recognise with `on`, so a project that
+  // wrote `patrol.mode: disabled` meaning to stop the patrol would keep it running and
+  // never learn that its own setting was not read.
+  const patrol = isRecord(config.patrol) ? config.patrol : {};
+  const patrolMode = patrol.mode;
+  if (patrolMode !== undefined && !isPatrolMode(patrolMode)) {
+    problems.push(
+      `\`patrol.mode\` is '${String(patrolMode)}', which is not a mode. ` +
+        `Set ${PATROL_MODES.map((name) => `\`${name}\``).join(" or ")} (the first is the default).`,
     );
   }
   // The one conditional requirement in this file, and the reason both names are in

@@ -82,6 +82,38 @@ export function isMergePolicy(value: unknown): value is MergePolicy {
 }
 
 /**
+ * The two values `patrol.mode` accepts.
+ *
+ * `on` is written first because the first entry is the default, and it is what an unset
+ * key means: the patrol exists to catch a turn nobody is taking up, and a repository
+ * that has to opt in to being rescued is a repository that discovers the setting by
+ * losing a day to a stalled chain.
+ *
+ * `off` is for a project that does not want the machinery starting runs on its own. The
+ * scheduled workflow is not removed by it — the workflow file is Atomaton's, and a
+ * project deleting it would be editing the delivered tree — so the switch has to be a
+ * value the run reads on its way in, and a file it cannot remove.
+ *
+ * Strings rather than booleans, like every other closed set here: `on` and `off` are
+ * what the rest of the file's switches say (`agents.on_agent_issue`), and a YAML
+ * `on:`/`off:` written bare is a boolean in YAML 1.1 while `config.yaml` is read as
+ * YAML 1.2 — a value whose meaning depends on the parser is the one thing a switch
+ * must not be.
+ */
+export const PATROL_MODES = ["on", "off"] as const;
+
+/** One of [`PATROL_MODES`]. */
+export type PatrolMode = (typeof PATROL_MODES)[number];
+
+/** Whether a value read out of YAML is one of the modes. Same both-ends rule as [`isNewReleaseMode`]. */
+export function isPatrolMode(value: unknown): value is PatrolMode {
+  return typeof value === "string" && (PATROL_MODES as readonly string[]).includes(value);
+}
+
+/** The value that means "do not start anything on your own". Read by name where it is compared. */
+export const PATROL_OFF: PatrolMode = "off";
+
+/**
  * The four `chain.labels` entries the machinery reads by name.
  *
  * One list, read by the interface, by `CONFIG_SCHEMA` in
@@ -213,6 +245,21 @@ export interface AtomatonConfig {
      * enumerating the four.
      */
     labels?: { [K in ChainLabelName]?: string } & { [key: string]: string | undefined };
+  };
+
+  /**
+   * The scheduled pass that finds a turn nobody is taking up, and starts it.
+   *
+   * `on` (default) or `off`. See `docs/work/reference.md` for what the pass looks at
+   * and what it leaves alone; this is the switch, and the only thing a project decides
+   * about it.
+   */
+  patrol?: {
+    /**
+     * `on` (default) or `off`. An unset key means `on`, and any other value is a
+     * configuration problem rather than a mode.
+     */
+    mode?: PatrolMode;
   };
 
   /**
