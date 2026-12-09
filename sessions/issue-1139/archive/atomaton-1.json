@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1139: handoff で始まった run の終了が、自分を起動した dispatch マーカーで stand down して消える\n\nhandoff で起動された run の終了が、スレッドに何も残らず消える不具合が 2 件起きた。Issue #1122 では architect の run（48123694931）が LLM API の 503 で失敗し、終了処理は failed とラベル解放まで決めたが、結果コメントの投稿が handback 判定で stand down し（ログ: the result comment on #1122 stands down: the thread's newest turn event is newer than this handover's own word）、ラベル移動も同じ理由で止まって、in-progress のまま約 10 時間半残った。PR #1137 では reviewer の run（48214605301）が完走したのに結果コメントが同じ stand down で投稿されず、後段の待ちの設定が「投稿されなかったので運ぶ ask がない」で失敗して job が failure になった。\n\n原因の見立ては立っている。両スレッドとも、コメントの並びは「handoff の終了（ask）、dispatch マーカー、claim」の順で、終了の anchor は ask なのに対し、スレッドの最新ターンイベントとして数えられたのは、その run 自身を起動した dispatch マーカーだった。新しい保持者が現れたのではなく、run の開始の痕跡が「スレッドが動いた」証拠になって自分の終了を引っ込めた、という形である。人のコマンドで直接始まった run には ask の後に dispatch マーカーが無く、終了は正常に立つ（今日の再起動が両件ともそうだった）。落ちるのは handoff と dispatch で始まった run の、人向きの終了（failed や waiting）に限られる。なお、確認したコードは現行 main で、実 run は v0.37.0 取り込みのランタイムで動いたものなので、eventOf 側の照合は調査の最初に裏を取ってほしい。\n\n求める形は結果で書く。handoff と dispatch で始まった run の終了が、その run 自身の dispatch マーカーで引っ込むことがないこと。結果コメントとラベル解放の両方に効くこと。直し方は委ねるが、他の handbackStands の呼び出し元（expire-checks-wait や reconcile など）にも同型の anchor がないかは確認してほしい。疑わしい場合に投稿へ倒す方向の直し方は、古い run の上書きを防ぐための非対称を壊すので取らないこと。\n\n巡回（#1135）との関係も書いておく。巡回は「claim だけあって run がいない」ずれとして再 dispatch はできても、消えた失敗通知そのものは復元できず、子 run が死んだらその場で人に知らせるという #621 の約束も満たさない。巡回が拾うから不要とはならない。読み側の #1122 とも書き側の #1123 とも形が違うので、独立した Issue にする。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1139",
+        "author": "yuma-seno",
+        "created_at": "2026-12-09T04:37:00Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7540500966,
+        "author": "yuma-seno",
+        "created_at": "2026-12-09T04:37:04Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "f81d99c962609c607ce8f4ed1d94edc824c150fd2298f7e4ed567a13e465e0a6",
+      "event_count": 2,
+      "agent": "atomaton"
+    }
+  }
+}
