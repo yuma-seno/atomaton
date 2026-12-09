@@ -1,0 +1,197 @@
+diff --git a/src/content/prompt-template.md b/src/content/prompt-template.md
+index 2000a2e0..331428f6 100644
+--- a/src/content/prompt-template.md
++++ b/src/content/prompt-template.md
+@@ -266,6 +266,15 @@ answer is complete.
+ whoever reads it. No preamble, no account of what you looked at, and no restating
+ what the machinery's own comment already says.
+ 
++**When the comment is what a person is left with** — nothing runs after this turn
++— it carries two things: how far the work got, and what the person is asked to do
++about it. The breakdown is already on the thread and on the pull request — which
++sub-issues and pull requests carried it, how many tests there are, what CI says,
++how the design was reached — and repeating it here is what buries the request. A
++comment whose deliverable is the judgement itself — an audit, a review, a verdict
++on acceptance criteria — is not this: it keeps its criterion-by-criterion table
++and its folded evidence.
++
+ **When the issue asked for something written** — an explanation, an answer, a
+ review, a measurement — that is the comment itself, written once, where a person
+ reads it. It is not an account of having written it, and it is not one part among
+diff --git a/src/domain/work/close-request.ts b/src/domain/work/close-request.ts
+index e63a5d81..e929ccfc 100644
+--- a/src/domain/work/close-request.ts
++++ b/src/domain/work/close-request.ts
+@@ -55,8 +55,8 @@ export interface CloseRequest {
+  * has to be.
+  */
+ export const CLOSE_REQUEST_LINE =
+-  "**This issue was opened by a person, so please close it yourself if you agree that the work below is done.** " +
+-  "Atomaton leaves that to you; comment with further instructions instead if it is not done.";
++  "**This issue was opened by a person: close it yourself if the work below is done, " +
++  "or comment what to do instead.**";
+ 
+ /**
+  * The comment to post when the close is the reader's to make.
+diff --git a/src/domain/work/completion-mention.ts b/src/domain/work/completion-mention.ts
+index 0f9fa546..32c4e820 100644
+--- a/src/domain/work/completion-mention.ts
++++ b/src/domain/work/completion-mention.ts
+@@ -78,8 +78,8 @@ export interface CompletionSignals {
+  *
+  * A park (`ended === "parked"`) is the same fact from the other side and silences for
+  * the same reason (#208): the children the run dispatched are running, and the last of
+- * them re-invokes this node's aggregation. Saying "task completed. No agent will be
+- * automatically executed next" beside an ending tag that says `waiting` is the machinery
++ * them re-invokes this node's aggregation. Saying "task completed. No agent runs
++ * next" beside an ending tag that says `waiting` is the machinery
+  * contradicting its own tag in the same comment — and it was doing exactly that as soon
+  * as the park's signal reached the writer that puts the tag on. The sentence a person
+  * needs about a park is on the child's thread, where the work went.
+diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+index a6052ca6..6abbf990 100644
+--- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
++++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+@@ -92,7 +92,7 @@ function mentionLine(
+       `What it did is in its saved session.`
+     );
+   }
+-  return `@${args.notify} — **${args.agent}** task completed. No agent will be automatically executed next. Please review the results or provide instructions for the next step.`;
++  return `@${args.notify} — **${args.agent}** task completed. No agent runs next; review the results or say what to do.`;
+ }
+ 
+ /**
+@@ -440,15 +440,14 @@ export function buildCommentBody(args: {
+     lines.push(
+       "> [!WARNING]",
+       "> This run's closing message called more than one thing, so none of its calls",
+-      "> was made: nothing it named is started or notified. It was asked to write the",
+-      "> message again. Below is what it wrote.",
++      "> was made and nothing it named was started or notified. Below is what it wrote.",
+       "",
+     );
+   } else if (args.salvaged === true) {
+     lines.push(
+       "> [!WARNING]",
+       "> This run ended before it wrote a report. Below is the last thing it said,",
+-      "> from the middle of the work — not a conclusion, and not a summary of what it found.",
++      "> from the middle of the work — not a conclusion.",
+       "",
+     );
+   } else if (args.wroteNothing === true) {
+@@ -457,8 +456,8 @@ export function buildCommentBody(args: {
+     // finished and had nothing to say.
+     lines.push(
+       "> [!WARNING]",
+-      "> This run ended before it said anything at all, so there is no report below —",
+-      "> not even a partial one. What it had done is in its saved session.",
++      "> This run ended before it said anything at all, so there is no report below;",
++      "> what it had done is in its saved session.",
+       "",
+     );
+   }
+diff --git a/src/entrypoints/machinery/lib/post-result/footer.ts b/src/entrypoints/machinery/lib/post-result/footer.ts
+index 9fe3f0a5..2d5f7dde 100644
+--- a/src/entrypoints/machinery/lib/post-result/footer.ts
++++ b/src/entrypoints/machinery/lib/post-result/footer.ts
+@@ -72,19 +72,13 @@ export function buildFooter(args: {
+     // and stops there; the mention above names where the follow-up belongs (#455).
+     const saved = "⏸️ _Stopped on request. **The session is saved.**";
+     if (args.target !== undefined && isMerged(args.target)) {
+-      lines.push(
+-        `${saved} The work this pull request carried is merged already, so there is ` +
+-          `nothing here to resume._`,
+-      );
++      lines.push(`${saved} This pull request is merged already, so there is nothing to resume._`);
+     } else if (args.target !== undefined && args.target.known && args.target.state !== "open") {
+-      lines.push(
+-        `${saved} That thread is closed, so there is nothing left to resume here — ` +
+-          `reopen it to continue._`,
+-      );
++      lines.push(`${saved} That thread is closed — reopen it to continue._`);
+     } else {
+       lines.push(
+-        `${saved} Comment \`!resume\` to continue from here, or \`/${args.agent}\` ` +
+-          `with an instruction on the following lines._`,
++        `${saved} Comment \`!resume\` to continue, or \`/${args.agent}\` ` +
++          `with an instruction below._`,
+       );
+     }
+   } else if (reachedLimit(args.endedBecause)) {
+diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
+index 54588452..98fa0199 100644
+--- a/src/entrypoints/machinery/post-result-comment.test.ts
++++ b/src/entrypoints/machinery/post-result-comment.test.ts
+@@ -106,7 +106,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
+     expect(parked).not.toContain("handoff");
+     // A park beats the directive beside it (`endingOf`): the child is already running,
+     // so the thread's ball is the machinery's and not a successor agent's.
+-    expect(parked).not.toContain("No agent will be automatically executed next");
++    expect(parked).not.toContain("No agent runs next");
+     expect(parked).not.toContain("@octocat");
+ 
+     const handedOff = buildCommentBody({
+@@ -1793,7 +1793,7 @@ describe("a closing message that was not a call", () => {
+     });
+     expect(body).toContain("@alice");
+     expect(body).not.toContain("@octocat");
+-    expect(body).not.toContain("No agent will be automatically executed next");
++    expect(body).not.toContain("No agent runs next");
+   });
+ 
+   /** Nobody called and nothing following: the machinery speaks, as it always has. */
+@@ -1857,7 +1857,7 @@ describe("post-result-comment.ts on a closing message", () => {
+       const body = post(dir, ["--notify", "owner"]);
+       expect(body, "the owner is callable even when the thread never saw them").toContain("@owner");
+       expect(body).not.toContain("`@owner`");
+-      expect(body).not.toContain("No agent will be automatically executed next");
++      expect(body).not.toContain("No agent runs next");
+     } finally {
+       rmSync(dir, { recursive: true, force: true });
+     }
+@@ -1896,7 +1896,7 @@ describe("post-result-comment.ts on a closing message", () => {
+       expect(body).toContain("called more than one thing");
+       // The machinery's own sentence still reaches them: the turn comes back to a
+       // person, it is only the refused text's own call that is not made.
+-      expect(body).toContain("No agent will be automatically executed next");
++      expect(body).toContain("No agent runs next");
+     } finally {
+       rmSync(dir, { recursive: true, force: true });
+     }
+@@ -2364,7 +2364,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+       // judgment — a judgment that could stand the ending down would leave the thread
+       // with no `waiting` on it at all.
+       expect(body).not.toContain("@octocat");
+-      expect(body).not.toContain("No agent will be automatically executed next");
++      expect(body).not.toContain("No agent runs next");
+       expect(r.ghCalls.some((call) => call.includes("--paginate")), "no thread read for a park").toBe(false);
+     } finally {
+       rmSync(dir, { recursive: true, force: true });
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 227d7122..6d56abce 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -4510,7 +4510,7 @@ describe("mcp/github.ts", () => {
+      * wakes the delivered issue's agent. That dispatch is this run's own conclusion
+      * — it must reach the ops log as `"op":"dispatch"`, which is what
+      * `chain_continues` greps, or the merged pull request's result comment claims
+-     * "No agent will be automatically executed next" while a run has just been
++     * "No agent runs next" while a run has just been
+      * started. Before the node env was renamed the node comparison stumbled into
+      * this by accident (#259); the flag makes it explicit, and this test is the
+      * route's only coverage.
+@@ -5283,12 +5283,12 @@ describe("mcp/github.ts", () => {
+       expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
+       const comment = calls.find((c) => c[0] === "issue" && c[1] === "comment");
+       const body = comment?.join(" ") ?? "";
+-      expect(body).toContain("please close it yourself");
++      expect(body).toContain("close it yourself");
+       // The conclusion rides on the request: it is what the person reads to decide
+       // whether the work is done.
+       expect(body).toContain("It landed in #123.");
+       // The ask comes before the report, because it is the sentence the reader acts on.
+-      expect(body.indexOf("please close it yourself")).toBeLessThan(body.indexOf("It landed in #123."));
++      expect(body.indexOf("close it yourself")).toBeLessThan(body.indexOf("It landed in #123."));
+       expect(readers.ending(body)).toBe("returned");
+       expect(whoseTurn(turnEvents(["/engineer", body], readers))).toBe("person");
+     } finally {
