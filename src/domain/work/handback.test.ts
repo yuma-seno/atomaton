@@ -54,7 +54,7 @@ const readers: TurnReaders = {
 const entry = (id: number, body: string, isHuman = false): IdentifiedComment => ({ id, body, isHuman });
 
 /** A verdict of one standing, for the concluded-checks rule — the one field it reads. */
-const verdict = (standing: CheckStanding["standing"]): CheckStanding => ({ standing });
+const verdict = (standing: CheckStanding["standing"]): CheckStanding => ({ name: "check", standing });
 
 /**
  * The state a handover passes: the thread read at the judgment through the canonical

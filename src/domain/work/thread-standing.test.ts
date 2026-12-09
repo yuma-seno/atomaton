@@ -75,7 +75,7 @@ describe("readThreadStanding", () => {
       },
       checks: () => {
         order.push("checks");
-        return [{ standing: "passing" }];
+        return [{ name: "check", standing: "passing" }];
       },
       runLiveness: (facts) => {
         order.push("run");
@@ -147,10 +147,10 @@ describe("readThreadStanding", () => {
 
   test("carries the checks when they are asked for, and undefined when they are not", () => {
     const asked = readThreadStanding(
-      reads([entry(1, "RETURNED ANSWERS 0")], { checks: () => [{ standing: "failing" }] }),
+      reads([entry(1, "RETURNED ANSWERS 0")], { checks: () => [{ name: "check", standing: "failing" }] }),
     );
     const notAsked = readThreadStanding(reads([entry(1, "RETURNED ANSWERS 0")]));
-    expect(asked.checks).toEqual([{ standing: "failing" }]);
+    expect(asked.checks).toEqual([{ name: "check", standing: "failing" }]);
     expect(notAsked.checks).toBeUndefined();
   });
 
@@ -188,7 +188,7 @@ describe("readThreadStanding", () => {
             isOpen: true,
             isDraft: false,
             authoredByAgent: true,
-            checks: [{ standing: "passing" }],
+            checks: [{ name: "atomaton-check", standing: "passing" }],
             activeRuns: [],
             requiredChecks: ["atomaton-check"],
             requiredChecksEnforceable: true,

@@ -299,6 +299,27 @@ export function keptCommentIds(comments: readonly Comment[]): Set<number> {
 }
 
 /**
+ * A node's thread entries, or `undefined` when the thread could not be read.
+ *
+ * The one place "a failed thread read is a fact, not an exception" is spelled for the
+ * canonical read (`domain/work/thread-standing.ts`): a judgment over it answers
+ * `readable: false` and stands down, which is a different answer from a thread that says
+ * nothing. Every other reader here throws instead, because its own answer for a failure
+ * is its own to give; this one has exactly one answer and it is the judgment's.
+ */
+export function threadOrUnreadable(
+  repo: string,
+  number: string | number,
+): readonly WatchComment[] | undefined {
+  try {
+    return readRunWatchThread(repo, number).entries;
+  } catch (error) {
+    console.error(`::warning::could not read the thread on #${number}: ${(error as Error).message}`);
+    return undefined;
+  }
+}
+
+/**
  * A node's comments, oldest first, as one read.
  *
  * The ONE read of "every comment on this node". It was nine implementations with four

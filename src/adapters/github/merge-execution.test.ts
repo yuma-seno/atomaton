@@ -47,6 +47,10 @@ const READY_READS = [
   { match: ["rules/branches/main"], stdout: "[]" },
   { match: ["pulls/7/files"], stdout: "" },
   { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+  // The thread, which the judgment reads beside the pull request (#1149). Empty: nothing
+  // has been said on it, so no run has handed the turn to anybody. Last, because a case
+  // that overrides the merge state does so by replacing the FIRST rule.
+  { match: ["api", "issues/7/comments"], stdout: "[]" },
 ];
 
 interface Answer {
@@ -140,6 +144,33 @@ describe("executeMerge", () => {
       expect(answer.ok).toBe(true);
       expect(answer.stage).toBe("not-ready");
       expect(answer.blockers).toEqual(["conflicting"]);
+      expect(merged(calls()), "the merge call was made anyway").toBe(false);
+    } finally {
+      cleanUp();
+    }
+  });
+
+  /**
+   * #1149, as the property that matters: this path reads the thread, and a thread nobody
+   * could read is a refusal rather than a merge. Before the judgment took the canonical
+   * read, nothing here read the thread at all, so this case could not be written.
+   */
+  test("a thread that cannot be read refuses the merge, and nothing is merged", () => {
+    const { configDir, log, calls, cleanUp } = fixture();
+    try {
+      const answer = run(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...READY_READS.filter((rule) => !rule.match.includes("issues/7/comments")),
+          { match: ["api", "issues/7/comments", "--paginate"], code: 1, stdout: "gh: server error" },
+          { match: ["pr", "merge"], stdout: "" },
+        ],
+        { actor: "agent" },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.ok).toBe(true);
+      expect(answer.stage).toBe("not-ready");
+      expect(answer.blockers).toEqual(["thread-unreadable"]);
       expect(merged(calls()), "the merge call was made anyway").toBe(false);
     } finally {
       cleanUp();

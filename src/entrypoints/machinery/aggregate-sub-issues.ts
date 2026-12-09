@@ -55,16 +55,15 @@ async function main(): Promise<void> {
 
   console.error(`PR merged (sub-issue #${closedNum}, parent #${parent}). Checking siblings...`);
 
+  // Nothing is excluded (#1149). This used to say "we already KNOW this sub-issue's work
+  // is done, whatever GitHub's live state says" and drop `closedNum` from the count — a
+  // completion the CALLER asserted, which only this route could assert. The count reads
+  // the child's own record now: its merged pull request, or its completion report on the
+  // parent's thread. Both are true whoever woke this gate and whenever they woke it.
   const result = await dispatchOrchestratorIfReady({
     repo,
     parent: Number(parent),
     closedNum: Number(closedNum),
-    // We already KNOW this sub-issue's work is done (its PR just merged)
-    // regardless of whether GitHub's live issue state reflects that yet
-    // (native "Closes #N" auto-close is unreliable under the Actions
-    // GITHUB_TOKEN) -- excluding it makes this check reliably correct on
-    // its first (and normally only) run instead of depending on that timing.
-    exclude: true,
     progress: true,
   });
 

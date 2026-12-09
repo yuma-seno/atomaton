@@ -1,7 +1,7 @@
 /**
- * sibling-check.ts — Count open sub-issues (siblings) still linked to a
- * parent issue. The one canonical implementation, used directly (no more
- * subprocess spawn) by adapters/aggregation.ts's shared dispatch gate.
+ * sibling-check.ts — Count the sub-issues (siblings) still working under a parent
+ * issue. The one canonical implementation, used directly (no more subprocess spawn) by
+ * adapters/aggregation.ts's shared dispatch gate.
  *
  * ## Where the children come from
  *
@@ -14,6 +14,25 @@
  * while `parentIssueOf` followed the new one. Both confident, neither aware of the
  * other. See `adapters/github/parent-issue.ts`.
  *
+ * ## What counts as done (#1149)
+ *
+ * A child is finished when the record says so, not when a caller says it knows:
+ *
+ *   - its completion report stands on the parent's thread — the child's own closing run
+ *     wrote what it did, and that is the one statement of completion anywhere in the
+ *     system that the child made itself;
+ *   - or its own pull request merged. A sub-issue's pull request merges into its parent's
+ *     branch, and a reopened or not-yet-auto-closed child whose change is already in that
+ *     branch is not work anybody should wait for.
+ *
+ * The gate used to be told, instead, to drop one specific child (`exclude`), because it
+ * was called from the pull request's close event and native "Closes #N" auto-close is
+ * unreliable under the Actions `GITHUB_TOKEN`: the caller knew the child's work was done
+ * while GitHub still reported it open. That made completion a fact of WHICH EVENT woke the
+ * gate — so a close that arrived by another route (a person merging, a re-invocation that
+ * closed the issue) found the same child counted as working, and a merge event that fired
+ * before the child existed found nothing to exclude. Both are now read where they stand.
+ *
  * ## Why "launched" is read from the thread
  *
  * A sub-issue that was never dispatched must not block the count, or the atomaton is
@@ -23,36 +42,29 @@
  * "launched" while nothing had been. The dispatch marker is written by `dispatchRunner`
  * only when it is about to start a run, so the thread is the accurate record.
  *
- * The cost is one comment read per open child. The labels used to arrive free with the
- * links, but a label that can be wrong is not free.
+ * The cost is one comment read per open child, plus one for the parent's own thread. The
+ * labels used to arrive free with the links, but a label that can be wrong is not free.
  */
 import { getLabel } from "../../adapters/runner/config.ts";
 import { issueLinks } from "./issue-links.ts";
+import { reportedChildren } from "./sub-issue-report.ts";
 import { wasLaunchedOn } from "./thread.ts";
 
 export interface CountOpenSiblingsOptions {
   repo: string;
   parent: number;
   label?: string;
-  /**
-   * Drop this specific issue number from the count regardless of its live
-   * open/closed state on GitHub -- used right after a PR merges its linked
-   * sub-issue, when the caller already KNOWS that sub-issue's work is done
-   * even though native "Closes #N" auto-close (or an async
-   * re-invocation-driven close) may not have landed yet, so relying on the
-   * live search index alone would under-report completion.
-   */
-  exclude?: number;
 }
 
 /**
- * Only counts siblings that have actually been dispatched. Sub-issues created but not
- * yet launched (e.g. a later phase in a dependency-ordered plan) must NOT block
- * re-invocation of the atomaton, otherwise the count can never reach zero.
+ * How many sub-issues under `parent` are still the parent's to wait for.
  *
  * Throws when the children could not be read, and that is the point: this number
  * decides whether the atomaton is re-invoked, and a list nobody could read
- * counted as zero would dispatch it while its children are still working.
+ * counted as zero would dispatch it while its children are still working. The same rule
+ * one level down: a report or a pull request that could not be read is not one that
+ * said "done", so the child stays counted — the direction that starts nothing rather
+ * than the one that starts a run over work that is still going.
  */
 export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
   const label = opts.label || getLabel("sub_issue");
@@ -62,11 +74,32 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
     throw new Error(`countOpenSiblings: could not read the sub-issues of #${opts.parent}: ${links.unavailable}`);
   }
 
-  return links.children.filter(
-    (child) =>
-      child.state === "open" &&
-      child.labels.includes(label) &&
-      child.number !== opts.exclude &&
-      wasLaunchedOn(opts.repo, child.number),
-  ).length;
+  const open = links.children.filter((child) => child.state === "open" && child.labels.includes(label));
+  // Nothing to ask about, so nothing is read: a parent whose children are all closed
+  // costs one request, not one per child plus its own thread.
+  if (open.length === 0) return 0;
+
+  const reported = reportedChildren(opts.repo, opts.parent);
+
+  return open.filter((child) => {
+    // A child nobody started is not work in progress: a later phase of a plan sits
+    // unlaunched until the phase before it finishes.
+    if (!wasLaunchedOn(opts.repo, child.number)) return false;
+    if (reported.has(child.number)) return false;
+    return !mergedPullRequestOf(opts.repo, child.number);
+  }).length;
+}
+
+/**
+ * Whether the child's own pull request merged.
+ *
+ * Read from the child's links rather than from its state, because the two disagree for as
+ * long as it takes native auto-close to land — and under the Actions `GITHUB_TOKEN` that
+ * can be forever. An unreadable link list answers `false`: the child then stays counted,
+ * and the gate waits instead of releasing a parent whose child may still be working.
+ */
+function mergedPullRequestOf(repo: string, child: number): boolean {
+  const links = issueLinks(repo, child);
+  if (links.unavailable !== undefined) return false;
+  return links.pullRequests.some((pr) => pr.state === "done");
 }

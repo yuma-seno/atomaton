@@ -69,13 +69,27 @@ import type { RunPresenceRead, RunStatusRead } from "./stale-lock.ts";
 import type { NodeState } from "./work-tree.ts";
 
 /**
- * What the judgment reads of one required check — `delivery`'s `StandingVerdict` is a
+ * What a judgment reads of one required check — `delivery`'s `StandingVerdict` is a
  * superset of it. A separate shape rather than an import, because the layering this
  * repository declares runs `work → work` only: `delivery` depends on `work`, so the
- * arrow cannot turn back here, and the rule below reads one field anyway.
+ * arrow cannot turn back here.
+ *
+ * `name` is required because a verdict without its context answers no question a
+ * required check asks: the ruleset requires NAMES, and a judgment that must say which
+ * one stands in the way cannot get it back from a word about "a check" (#1149). The
+ * three fields below it are the evidence a refusal quotes, and each is optional because
+ * a caller may hold the rule without the words behind it.
  */
 export interface CheckStanding {
+  /** The context the ruleset requires. */
+  readonly name: string;
   readonly standing: "pending" | "passing" | "failing" | "absent";
+  /** The run's own words, for a refusal to quote. */
+  readonly evidence?: { readonly status?: string; readonly conclusion?: string | null };
+  /** Where a reader can see the run — carried by the mirror's verdict when it has one. */
+  readonly detailsUrl?: string;
+  /** Whether this verdict is older than CI's own run of the same name (#807). */
+  readonly stale?: boolean;
 }
 
 /**

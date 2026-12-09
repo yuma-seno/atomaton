@@ -51,6 +51,9 @@ describe("aggregate-sub-issues.ts", () => {
               match: ["api", "issues/1/comments"],
               stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
             },
+            // The parent's thread, which the count reads for #1's completion report
+            // (#1149). Nothing has reported there, so #1 is still outstanding.
+            { match: ["api", "issues/5/comments", "--paginate"], stdout: "[]" },
           ],
         },
       );

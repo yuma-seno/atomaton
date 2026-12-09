@@ -95,7 +95,10 @@ function gather(rules: unknown[], env: Record<string, string>): Answer {
     let answer;
     try {
       const r = gatherMergeSignals("o/r", 7, (message) => { throw new Error(message); });
-      answer = { ok: true, refs: r.refs, ...r.signals };
+      // Both halves, flattened: what these cases are about is what one read of a pull
+      // request answers, and the split into the standing's facts and the project's
+      // declaration is the judgment's business rather than this file's (#1149).
+      answer = { ok: true, refs: r.refs, ...r.standing, ...r.declared };
     } catch (error) {
       answer = { ok: false, error: String((error && error.message) || error) };
     }
@@ -197,11 +200,11 @@ describe("how gatherMergeSignals reads one pull request", () => {
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
       expect(answer.ok).toBe(true);
-      // The one read whose absence is representable: `unknown` blocks the merge and
-      // says mergeability could not be determined. The word is still carried, for the
-      // blocker to quote.
+      // The one read whose absence is representable: `unknown` blocks the merge and says
+      // mergeability could not be determined. The raw word is not carried any more
+      // (#1149) — the standing holds the verdict it was translated into, and the blocker
+      // says in prose that GitHub could not compute one.
       expect(answer.verdict).toBe("unknown");
-      expect(answer.evidence).toEqual({ mergeStateStatus: "UNKNOWN", state: "OPEN" });
     } finally {
       cleanUp();
     }

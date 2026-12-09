@@ -11,6 +11,16 @@
  * gh plumbing, the tool schemas, the tool handlers, the dispatch helpers AND this.
  * Three GitHub calls that exist only to feed one pure function do not belong in a
  * server's tool registry.
+ *
+ * ## Two halves, because only one of them moves (#1149)
+ *
+ * What comes back is `standing` — the pull request's own attributes, the runs on its
+ * head and the verdict the forge computed, as `domain/work/thread-standing.ts` carries
+ * them — and `declared`: this project's configuration, and the tree facts derived from
+ * the pull request's statement of what it delivers. The first is read facts and the
+ * second is the project's word, and `decideMergeReadiness` takes them as the two things
+ * they are. `adapters/github/merge-standing.ts` is where the first half is folded with
+ * the thread, so the judgment over it is made at one call.
  */
 import { ghRead } from "./gh.ts";
 import { actorOfIsBot } from "./actor.ts";
@@ -24,10 +34,11 @@ import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts"
 import {
   governedPathsIn,
   type ActiveRun,
-  type MergeSignals,
+  type MergeDeclaration,
   type MergeVerdict,
   type StackedMerge,
 } from "../../domain/delivery/merge-readiness.ts";
+import type { MergeStanding } from "../../domain/work/thread-standing.ts";
 import {
   standingVerdicts,
   type ReportedCheckRun,
@@ -383,7 +394,7 @@ export function gatherMergeSignals(
   repo: string,
   num: number,
   throwOnFailure: (message: string) => never,
-): { signals: MergeSignals; refs: PullRequestRefs } {
+): { standing: MergeStanding; declared: MergeDeclaration; refs: PullRequestRefs } {
   /**
    * The check runs' read — the one `gh` call left in this module that is not the pull
    * request itself.
@@ -482,22 +493,18 @@ export function gatherMergeSignals(
   const gateProblems = [...gates.problems, ...governedPathProblems()];
   if (changed.problem) gateProblems.push(changed.problem);
 
+  // The labels travel on the standing (#1149), from this same read: `merge.gates` are
+  // matched against them here, and a judgment that needs them beside the thread gets
+  // them from what was read rather than from a second look at the pull request.
+  const labels = (view.labels ?? []).map((label) => label.name ?? "").filter(Boolean);
+
   const gateMatches: MergeGateMatch[] = changed.problem
     ? []
-    : [
-        ...matchMergeGates(gates.gates, {
-          changedFiles: changed.files,
-          labels: (view.labels ?? []).map((label) => label.name ?? "").filter(Boolean),
-          title: view.title ?? "",
-        }),
-      ];
+    : [...matchMergeGates(gates.gates, { changedFiles: changed.files, labels, title: view.title ?? "" })];
 
   return {
-    signals: {
+    standing: {
       verdict: mergeVerdict(mergeStateStatus),
-      // The words behind the two answers above, for a blocker to quote. Nothing in
-      // `merge-readiness.ts` reads them.
-      evidence: { mergeStateStatus, state },
       isOpen: state.toUpperCase() === "OPEN",
       isDraft: view.isDraft ?? false,
       // Defaults to treating the author as a person. If the field is missing the
@@ -516,6 +523,9 @@ export function gatherMergeSignals(
       // and "none required" lead to the same place, and it says so rather than
       // relying on a shared empty list to mean both.
       requiredChecks: required.known ? required.contexts : [],
+      labels,
+    },
+    declared: {
       // An issue-tree fact, not a base-branch name. It used to be
       // `isIssueBranch(baseRefName)`, the same prefix test `dispatchCd` asks before
       // deploying a merge — but a name is something anyone can write, and this is
