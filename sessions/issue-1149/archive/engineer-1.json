@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1149: merge 可否・再起呼び・集約ゲートをスレッド読みに寄せる（#1122 群5）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1122\n\n## 背景\n\n#1122 群5。merge の可否がスレッドを読まない: `src/adapters/github/merge-signals.ts:151-163`（`mergeStateStatus` の翻訳）、`:183-`（files 一覧）、`:76-78`（title・labels）、`:269-289`（Actions run 一覧）で決まり、判定本体は `src/domain/delivery/merge-readiness.ts:123`。人の merge 後の再起呼びがペイロードの本文写しで決まる: `src/entrypoints/machinery/dispatch-post-merge.ts:48,56,65` が env `PR_BODY` からタグを読む（agent 側の merge も `src/entrypoints/tools/mcp/lib/github/merge.ts:86-97` が同型）。子 Issue の集約ゲートがスレッド外で親を起こす: `src/adapters/aggregation.ts:241-293`（兄弟の数え方が `sibling-check.ts:65-71` の open 状態 + ラベル）、`src/entrypoints/machinery/aggregate-sub-issues.ts:62-68` がイベント由来の「完了扱い」（PR merge イベントで live 状態に依らず完了とみなす）。\n\n親が決めた設計: merge 可否は PR 属性と Actions 状態に加えてスレッドの最新の語を読む。人の merge 後の再起呼びはペイロードの本文写しではなく、マージされたノードのスレッドを読む。集約ゲートの兄弟の「完了」は子のスレッドの完了報告で読み、ラベルと open 状態だけの完了扱いを廃する。\n\n## やること\n\n- merge 可否判定を、正典の読み（共通インターフェースの子で拡張済み）を入力に取る形に寄せる。スレッドの最新の語（人の待ち、ask の回答状態、openClaim）が可否の入力に加わる。PR 属性と Actions run 一覧は `mergeSignals` 事実読みとして正典の向こう側に寄せる。\n- `dispatch-post-merge.ts` の再起呼び判定を、ペイロードの `PR_BODY` の写しではなく、マージされたノードのスレッド（`atomaton:notify` タグ・`/agent` 行・親 Issue リンクをスレッドから読む）で決める形に替える。`merge.ts:86-97` の agent 側の同型判定も同じ fold に寄せる。\n- 集約ゲート（`aggregation.ts`・`sibling-check.ts`・`aggregate-sub-issues.ts`）の兄弟の「完了」判定を、子のスレッドの完了報告（子が書いた完了コメント・マージされた PR の有無をスレッドから読む）で決める形に替える。イベント由来の「完了扱い」（`exclude: true`）を廃し、live 状態とスレッドで決まる形にする。\n\n## 制約\n\n- 生成物は直さない（`src/` 側のみ）。レイヤリングは `work → work`（`delivery` は `work` に依存し、逆の矢印は張れない）。\n- merge 可否の既存の gate（必須チェック、コンフリクト、保護ブランチ）を弱めない。加わるのはスレッド読みであって、既存の gate の置き換えではない。\n- 再起呼びの取りこぼしを起こさない: ペイロード写しからの移行で、既存の呼び形式（`/agent` 行、`atomaton:notify` タグ）の解釈は保つ。\n\n## 受け入れ基準\n\n- merge 可否判定が正典経由の読みを入力に取り、スレッドの語を含む（grep で `merge-signals` の直接呼び出しが判定から消えたことを確定できる）。\n- 再起呼び判定がペイロードの本文写しを入力に取らず、マージされたノードのスレッドを読む。\n- 集約ゲートの兄弟の完了判定がスレッドの完了報告を入力に取り、イベント由来の完了扱いが消えている。\n- 既存テスト全部が通り、新しい判定に対するテストが追加されている。\n\n## 検証\n\nリポジトリのテスト一式が緑。\n\n## クローズ条件\n\nこの Issue の PR が親 #1122 のブランチへマージされ、その head で上の受け入れ基準が観察できること。子自身がマージ後の PR head で確認して閉じる。\n\n## 依存\n\n共通インターフェースの子（`mergeSignals`・`siblings` を含む正典の拡張）が親ブランチに着いていること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1149",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-09T15:30:51Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "6d9b85c483258593256d38f7e9993027b713f9c0318d26893b9b6318d1759661",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
