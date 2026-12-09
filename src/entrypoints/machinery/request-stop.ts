@@ -111,6 +111,7 @@ import type { WrappedUpHandover } from "../../domain/work/handover.ts";
 import { commentOn } from "../../adapters/github/comments.ts";
 import { requestStopAcross } from "../../adapters/github/work-tree.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
@@ -548,7 +549,7 @@ function main(): void {
       );
       failed = true;
     } else {
-      applyTurnLabels("with-person", repo, String(number));
+      applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
       console.error(`#${number} was parked; the stop ended the park and returned the turn.`);
     }
   } else if (stranded !== undefined) {
@@ -587,7 +588,7 @@ function main(): void {
         );
         failed = true;
       } else {
-        applyTurnLabels("with-person", repo, String(number));
+        applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
         console.error(`#${number}'s last request never reached a run; the stop ended the wait and returned the turn.`);
       }
     } else {
