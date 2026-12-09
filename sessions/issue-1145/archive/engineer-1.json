@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1145: 終わり方と dispatch を正典の読みから導く（#1122 群1）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1122\n\n## 背景\n\n#1122 群1。`decide-turn-ending` が ending の種別、次に dispatch する相手、ラベルの解放をステップ入力だけで最終決定し、スレッドを読み直さない。材料を集める `summarize-run` は ops ログと、まだスレッドに投稿されていないローカルの出力ファイルだけを見る。次に誰を起動するかが、スレッドに書かれた終了コメントではなく未投稿のファイルから決まるのが典型。結果コメントのタグも、最終決定とは別の信号で書かれるため食い違い得る（#1105 で palm PR #16・konban PR #84 を観測、`read-chain-continues.ts` と `read-open-under.ts` はすでにスレッド読みに寄せ済み）。\n\n親が決めた設計: ending の種別・次の dispatch 相手は、正典の読み（#1066 の `readThreadStanding` が親の子1で拡張した形）から導く fold として `src/domain/work/` に置く。run の ops ログと未投稿のローカル出力ファイルを判定入力に取らない。\n\n## やること\n\n- `decide-turn-ending.ts` の最終決定（ending の種別・次の保持者）を、行為の瞬間の正典の読みから導く形に替える。ステップ入力（`chain_continues`・`open_under`・`readiness_blockers` 等のステップ出力）は廃し、その事実は正典の読みが判定の瞬間に読む。`read-chain-continues.ts`・`read-open-under.ts` が読んでいた事実は、正典の読みの事実読みとして吸収する。\n- `summarize-run.ts` の材料集めを、ops ログと未投稿のローカル出力ファイルから、スレッドに投稿済みの語を正典の読みで読む形に寄せる。run ローカルの変数・出力ファイルを判定入力に取らない。\n- `post-result-comment.ts` のタグ導出を、最終決定と同じ正典の読みの fold から取る形に替える（別信号で書かれる構造をなくす）。\n- 次に誰を起動するかは、スレッドに書かれた（または書かれようとしている）終了コメントから決まる形にする。\n\n## 制約\n\n- 生成物は直さない（`src/` 側のみ）。レイヤリングは `work → work`。\n- 「機械が今 act してよいか」の gate（run 生死）以外の判定入力を、スレッドの外に置かない。\n- ワークフローのステップ構成が変わる場合、`tests/contract/` の該当ピン（`parked-turn.test.ts`・`chain-continues.test.ts`・`awaiting-checks.test.ts`）を新しい形に更新すること。ピンが言う状態（コメントとラベルの食い違い、handoff が実行されない run）が再発しない形になっていること。\n\n## 受け入れ基準\n\n- `decide-turn-ending` の ending 種別・次の保持者が、呼び出し直前の正典経由の読みを入力に取る。grep でステップ出力依存が消えたことを確定できる。\n- `summarize-run` が ops ログ・未投稿のローカル出力ファイルを判定入力に取らない。\n- タグ導出が最終決定と同じ読みから導かれる。\n- 既存テスト全部が通り、新しい判定に対するテストが追加されている。\n\n## 検証\n\nリポジトリのテスト一式が緑。`tests/contract/` の終端系ピンが新しい形で更新されていること。\n\n## クローズ条件\n\nこの Issue の PR が親 #1122 のブランチへマージされ、その head で上の受け入れ基準が観察できること。子自身がマージ後の PR head で確認して閉じる。\n\n## 依存\n\n共通インターフェースの子（正典の読みの拡張）が親ブランチに着いていること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1145",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-09T15:30:32Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "df17c53ddf4515bdafa6941c47965a724bf0a83d2f7b94c66395895e11febe8e",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
