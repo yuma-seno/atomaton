@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1122: 決定がスレッドの読み直しで決まっていない箇所を、読み直しで決める形に直す\n**Labels:** atomaton/waiting-for-person\n\n棚卸しをした。物差しは、決定はそのノードのスレッドのコメントだけを行為の瞬間に読み直して決める、という #1057 の原則です。それ以外のもの（run の ops ログ、run ローカルの変数や出力ファイル、セッション状態、ワークフローのイベントペイロードやステップ出力、ラベル、Actions の run 状態、経過時間の定数）で決めている箇所をコードを読んで洗い出したところ、確定 39 件と、個別には確定していない全体像の指摘 1 件、疑い 11 件でした。疑いは別途確かめるので、ここでは確定と全体像を扱います。\n\n大きく 5 つの群があります。\n\n1つ目は、終わり方と dispatch です。decide-turn-ending が ending の種別、次に dispatch する相手、ラベルの解放を、ステップ入力だけで最終決定し、スレッドを読み直しません。材料を集める summarize-run も、ops ログと、まだスレッドに投稿されていないローカルの出力ファイルだけを見ています。次に誰を起動するかが、スレッドに書かれた終了コメントではなく未投稿のファイルから決まるのが典型です。結果コメントのタグも、最終決定とは別の信号で書かれるため食い違いえます。\n\n2つ目は、run の生死です。run-status と node-lock が、claim やロックがまだ生きているかを Actions の run 状態と経過時間の定数で決めていて、人のコメントを消すかの判定（guard-comment-during-run の第 2 判定）もそれで覆ります。意図的な設計として文書化されている部分ですが、物差し上は対象です。\n\n3つ目は、ラベルの付け替えです。発火条件がステップ出力（should_release と claimed）で、付け替えの入口が複数あり、経路ごとに再読の形が違います。観測例として、palm Issue #4 で 2026-12-09 02:10 に ended=done で人の手にボールが渡ったのに、ラベルが atomaton/in-progress のままで atomaton/waiting-for-person が付きませんでした。atoma #25 でも run 終了後に in-progress が残る形が観測されています。\n\n4つ目は、入口です。parse-comment-command や resolve-entry-agent が、コマンドの解釈や宛先を webhook ペイロードのスナップショットで決めます。restore-agent-session や reconcile-github-session は、セッションの継続や白紙の判断を保存されたセッション側の台帳で決め、続行可否（stalled や loop）もセッションと ops ログだけで完結します。\n\n5つ目は、dispatch・検証・merge です。merge の可否が PR の属性とラベルと Actions の run 一覧だけで決まり、スレッドのコメントを読みません。人の merge のあとの再起呼びはペイロードに載った PR 本文の写しで決まります。子 Issue の集約ゲートは、兄弟の状態とラベルと、イベント由来の「完了扱い」で親を起こします。\n\n直し方は #1057 と同じ考え方でお願いします。個別に継ぎ接ぎするのではなく、各決定が行為の瞬間にそのノードのスレッドを読み直して導かれる形に寄せてください。スレッドだけでは原理的に決められないもの（run の生死など）があるなら、その境界を明示したうえで、決定の側はスレッドで決まる形にしてください。",
+      "content": "Issue #1122: 決定がスレッドの読み直しで決まっていない箇所を、読み直しで決める形に直す\n**Labels:** atomaton/in-progress\n\n棚卸しをした。物差しは、決定はそのノードのスレッドのコメントだけを行為の瞬間に読み直して決める、という #1057 の原則です。それ以外のもの（run の ops ログ、run ローカルの変数や出力ファイル、セッション状態、ワークフローのイベントペイロードやステップ出力、ラベル、Actions の run 状態、経過時間の定数）で決めている箇所をコードを読んで洗い出したところ、確定 39 件と、個別には確定していない全体像の指摘 1 件、疑い 11 件でした。疑いは別途確かめるので、ここでは確定と全体像を扱います。\n\n大きく 5 つの群があります。\n\n1つ目は、終わり方と dispatch です。decide-turn-ending が ending の種別、次に dispatch する相手、ラベルの解放を、ステップ入力だけで最終決定し、スレッドを読み直しません。材料を集める summarize-run も、ops ログと、まだスレッドに投稿されていないローカルの出力ファイルだけを見ています。次に誰を起動するかが、スレッドに書かれた終了コメントではなく未投稿のファイルから決まるのが典型です。結果コメントのタグも、最終決定とは別の信号で書かれるため食い違いえます。\n\n2つ目は、run の生死です。run-status と node-lock が、claim やロックがまだ生きているかを Actions の run 状態と経過時間の定数で決めていて、人のコメントを消すかの判定（guard-comment-during-run の第 2 判定）もそれで覆ります。意図的な設計として文書化されている部分ですが、物差し上は対象です。\n\n3つ目は、ラベルの付け替えです。発火条件がステップ出力（should_release と claimed）で、付け替えの入口が複数あり、経路ごとに再読の形が違います。観測例として、palm Issue #4 で 2026-12-09 02:10 に ended=done で人の手にボールが渡ったのに、ラベルが atomaton/in-progress のままで atomaton/waiting-for-person が付きませんでした。atoma #25 でも run 終了後に in-progress が残る形が観測されています。\n\n4つ目は、入口です。parse-comment-command や resolve-entry-agent が、コマンドの解釈や宛先を webhook ペイロードのスナップショットで決めます。restore-agent-session や reconcile-github-session は、セッションの継続や白紙の判断を保存されたセッション側の台帳で決め、続行可否（stalled や loop）もセッションと ops ログだけで完結します。\n\n5つ目は、dispatch・検証・merge です。merge の可否が PR の属性とラベルと Actions の run 一覧だけで決まり、スレッドのコメントを読みません。人の merge のあとの再起呼びはペイロードに載った PR 本文の写しで決まります。子 Issue の集約ゲートは、兄弟の状態とラベルと、イベント由来の「完了扱い」で親を起こします。\n\n直し方は #1057 と同じ考え方でお願いします。個別に継ぎ接ぎするのではなく、各決定が行為の瞬間にそのノードのスレッドを読み直して導かれる形に寄せてください。スレッドだけでは原理的に決められないもの（run の生死など）があるなら、その境界を明示したうえで、決定の側はスレッドで決まる形にしてください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-08T17:49:34Z",
@@ -382,14 +382,63 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#1144→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_df50eee034454520bedfea62"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1144**\n\nAll four acceptance conditions hold on `atomaton/issue-1122` at `907e6f2`, read from the branch itself rather than from the pull request's diff.\n\n**The four optional reads, folded once.** `src/domain/work/thread-standing.ts:252-258` declares `runLiveness`, `sessions`, `mergeSignals` and `siblings` as optional reads over `ThreadFacts`; `readThreadStanding` folds the thread once (`foldThread`, `:338`) and then reads the four over that fold (`:346-349`), each still callable twice, each still leaving `undefined` when a path did not ask.\n\n**`runLiveness`'s origin is a type, not a comment.** `RunLiveness` (`:96-107`) carries `source: \"run-infrastructure\"` as a literal discriminant, with the claim's `RunStatusRead` and the node's `RunPresenceRead` as its two halves. The other three carry `session-store`, `merge-signals` and `issue-tree` the same way, so a judgment reading a run's status as the thread's word has to do it in the open.\n\n**Failure is a fact in every direction.** A read that was asked and threw arrives as its own `read: false` (`readOrUnreadable`, `:436`): a run nobody could ask about, a ledger nobody could list, a pull request nobody could read and a report nobody could look for are each distinct from \"no run\", \"no session\", \"no checks\" and \"no report\".\n\n**Existing call sites and tests.** The diff changed no caller — the four flags default to not asked, and `src/entrypoints/machinery/lib/thread-standing.test.ts` pins a default path at exactly two `gh` calls. `bun run typecheck` was clean and `bun run test` ran 3745 pass / 0 fail / 6 skip before the merge, on the commit that merged; the head commit's `atomaton-check` is green.\n\n**New tests pin the order.** `src/domain/work/thread-standing.test.ts` asserts the read sequence `thread → node → checks → run → sessions → merge → siblings`, that `runLiveness` receives the folded `openClaim` it answers about, and that no fact beside the thread is read over an unreadable thread; the wiring test drives `threadStandingOn` against a fake `gh` for the run read, the children read and both failure paths, and `listSessionRefs` is pinned against a temp origin (live session listed, archive not, no session distinct from an unreachable store).\n\nTwo things the children should know rather than rediscover: `siblings` re-reads the parent's comments once per child through `findSubIssueReport`, so \"read once\" holds for the thread and not for the report search; and `newestWord` is the newest comment the guard's shaping keeps, so a person's mid-turn comment — which `shapedThread` removes — is not it. Neither changes an answer this issue makes, and both are the existing reads' own behaviour rather than something this change introduced.\n\nLinked pull requests:\n- #1153 thread-standing: the facts beside the thread, read at the same call (#1144) (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-09T16:40:32Z",
+        "event_type": "issue_comment",
+        "id": 7558568587,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1144). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-09T16:40:36Z",
+        "event_type": "issue_comment",
+        "id": 7558570738,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "正典の拡張（#1144）が `atomaton/issue-1122` の `907e6f2` に着き、5 群の共通インターフェースが揃いました。依存が満たされたので、群1〜群5 の 5 つの子を一斉に起動します。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a2783395b0cf2b74",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\": [{\"agent\": \"engineer\", \"issue\": 1145}, {\"agent\": \"engineer\", \"issue\": 1146}, {\"agent\": \"engineer\", \"issue\": 1147}, {\"agent\": \"engineer\", \"issue\": 1148}, {\"agent\": \"engineer\", \"issue\": 1149}]}"
+          }
+        }
+      ],
+      "reasoning_content": "The interface child #1144 is done and merged into this issue's branch. Now launch the dependent children #1145-#1149 (groups 1-5), whose prerequisites are now satisfied.\n\nI should launch all five now in one launch_sub_agent call. Assignees: engineer for each (they are leaves now the decision is made and the interface exists). Actually earlier I created them without dispatching. Their bodies say assignee... default would have been atomaton but I set them up as leaves. Let me dispatch all to engineer.\n\nNote: engineer implements one leaf task. The children are leaf-shaped. Dispatch all five to engineer in one call.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1145→engineer\",\"#1146→engineer\",\"#1147→engineer\",\"#1148→engineer\",\"#1149→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "chatcmpl-tool-a2783395b0cf2b74"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 6,
+      "event_count": 8,
       "session_number": "1122",
-      "snapshot_hash": "79164b49feaf4091769b78bdc7cd5240906faee7bf016c68f5a7bfa545a8e310",
+      "snapshot_hash": "8d3ff88182172de52490b09a8baa22964519f453a3acccf301c4b2cc299824ec",
       "type": "issue",
       "version": 1
     }
@@ -444,6 +493,21 @@
         }
       },
       "started": "2026-12-09T15:24:05Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-09T16:48:02Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 41,
+      "seconds": 41,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        }
+      },
+      "started": "2026-12-09T16:47:21Z"
     }
   ]
 }
