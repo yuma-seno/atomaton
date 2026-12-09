@@ -10,11 +10,38 @@ index 1a664ff4a..55508c169 100644
  | `tools.packages.bun` | [tools](../tools/reference.md#toolspackages) |
  | `tools.packages.npm` | [tools](../tools/reference.md#toolspackages) |
  | `tools.packages.pip` | [tools](../tools/reference.md#toolspackages) |
+diff --git a/docs/work/how-it-works/what-starts-a-run.md b/docs/work/how-it-works/what-starts-a-run.md
+index 99d31edac..ed9823749 100644
+--- a/docs/work/how-it-works/what-starts-a-run.md
++++ b/docs/work/how-it-works/what-starts-a-run.md
+@@ -78,11 +78,17 @@ This one is dispatched rather than triggered:
+ And `atomaton-runner.yml` is the shared executor: a reusable workflow the routing
+ workflows call, rather than four copies of the same job.
+ 
+-`atomaton-new-release.yml` is the one that listens for nothing at all. It compares
+-`.github/atomaton-release.json` against the latest release, hourly, and opens (or
+-updates) a single issue when they differ — the only way a repository that has been
+-quiet for a while learns that a newer release exists. What it does with the answer
+-is [move to a newer release](../../runtime/tasks/move-to-a-newer-release.md).
++Two listen for nothing at all, and both exist for a state no event announces.
++
++`atomaton-new-release.yml` compares `.github/atomaton-release.json` against the latest
++release, hourly, and opens (or updates) a single issue when they differ — the only way a
++repository that has been quiet for a while learns that a newer release exists. What it
++does with the answer is [move to a newer release](../../runtime/tasks/move-to-a-newer-release.md).
++
++`atomaton-patrol.yml` reads the open nodes' threads every half hour and looks for a turn
++nobody is taking up — an agent was asked for and started nothing — then dispatches it
++again, a few times, and tells a person if it still does not take.
++[`patrol.mode`](../reference.md#patrolmode) is what turns it off.
+ 
+ Why so much of this is dispatched rather than listened for is
+ [GitHub raises no event for its own token](github-raises-no-event-for-its-own-token.md).
 diff --git a/docs/work/reference.md b/docs/work/reference.md
-index c01bab526..e5caed860 100644
+index c01bab526..30a5f1258 100644
 --- a/docs/work/reference.md
 +++ b/docs/work/reference.md
-@@ -201,6 +201,58 @@ request. Change these only on a name collision —
+@@ -201,6 +201,62 @@ request. Change these only on a name collision —
  This level accepts names of your own, so a misspelling here is not caught by the
  check that reads your config.
  
@@ -47,6 +74,10 @@ index c01bab526..e5caed860 100644
 +
 +- **A person's turn.** If the thread's last word gave the ball back to a person, the pass
 +  leaves it. It is not a run starting late, it is work somebody is holding.
++- **A request from outside the repository.** A person's `/agent` starts a run only when
++  they have write access here (`OWNER`, `MEMBER` or `COLLABORATOR`), which is the same
++  boundary `atomaton-entry` and `atomaton-manual-comment` apply to the same request. A
++  comment is the one way an outside contributor could otherwise reach a dispatch.
 +- **A run that exists.** Queued or running, the run is coming, whatever the thread says.
 +  A run listing that could not be read is not an empty one, and the pass stands down.
 +- **A validation's hold.** A node a validation holds belongs to that verdict, which is
@@ -129,6 +160,42 @@ index da4150eda..c908e79fa 100644
  /**
   * The machinery's notice that preserves a removed person's comment, and the id of the
   * comment it quotes.
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index 1b13c528c..203c98666 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -41,6 +41,7 @@ import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } fr
+ import { lockVerdict } from "../../domain/work/stale-lock.ts";
+ import { parseCommentCommand } from "../../domain/work/comment-command.ts";
+ import { actorOfUserType } from "./actor.ts";
++import { isMemberAssociation } from "../../domain/work/author-membership.ts";
+ import {
+   askSuperseded,
+   latestRequestedAgent,
+@@ -187,6 +188,15 @@ export interface Comment {
+   /** When the comment was written, as GitHub reports it. Present on every comment the API returns. */
+   created_at?: string;
+   user?: { login?: string; type?: string };
++  /**
++   * Who this comment's author is to the repository: `OWNER`, `MEMBER`, `COLLABORATOR` for
++   * somebody with write access, and the outside-contributor words otherwise.
++   *
++   * Present on every comment the REST API returns; read here because a caller deciding
++   * whether a comment may start a run needs it (`domain/work/author-membership.ts`), and
++   * a second read of one comment to get it would be a second answer.
++   */
++  author_association?: string;
+ }
+ 
+ /** A thread entry that also carries when it happened, for asks ordered against events outside the thread. */
+@@ -227,6 +237,7 @@ function entryOf(comment: Comment): ThreadEntry & { at?: string } {
+     // Read from the body as posted: a machinery comment's tags are its own, and a
+     // person's comment is never one of these notices.
+     quoted: !isHuman && QUOTES_TAG.has(body),
++    authorIsMember: isMemberAssociation(comment.author_association),
+     at: comment.created_at,
+   };
+ }
 diff --git a/src/adapters/runner/config.ts b/src/adapters/runner/config.ts
 index 61c3684f1..e48ab1d39 100644
 --- a/src/adapters/runner/config.ts
@@ -308,12 +375,86 @@ index bddc4363f..ca49b8d26 100644
    // The one conditional requirement in this file, and the reason both names are in
    // the sentence: either key is the edit that fixes it. `pr-agent` is the repository
    // asking for an agent to take a collision, and there is nothing to fall back to --
+diff --git a/src/domain/work/author-membership.ts b/src/domain/work/author-membership.ts
+new file mode 100644
+index 000000000..c7e7101bf
+--- /dev/null
++++ b/src/domain/work/author-membership.ts
+@@ -0,0 +1,44 @@
++/**
++ * author-membership.ts — whether the person behind a comment has write access here.
++ *
++ * ## The rule, and the one boundary that needs it in code
++ *
++ * A repository member is `OWNER`, `MEMBER` or `COLLABORATOR`. `CONTRIBUTOR`,
++ * `FIRST_TIME_CONTRIBUTOR`, `FIRST_TIMER`, `MANNEQUIN` and `NONE` are outside
++ * contributors, and a rope they can pull that starts a run is a rope that spends the
++ * repository's model budget and hands an agent instructions from somebody who cannot
++ * write to the repository.
++ *
++ * ## Where this used to live, and why it moved
++ *
++ * `workflows/actions/github-context.ts` spells the list into a job's `if:` on the two
++ * event-driven entry points (`atomaton-entry`, `atomaton-manual-comment`), and its own
++ * doc calls that "the whole trust boundary for event-driven entry points ... sufficient
++ * because it is the only way an untrusted actor can reach one". The scheduled patrol is
++ * a third way in, and it reaches the same dispatch from a comment — so the vocabulary
++ * belongs where both layers can read it rather than in the layer that cannot be imported
++ * from a script.
++ *
++ * ## Which direction an unreadable value falls
++ *
++ * "Not a member". `domain/work/actor.ts` reads an unrecognised `user.type` as a person,
++ * because a person mistakenly read as machinery hides a runaway chain. This goes the
++ * other way on purpose: a request whose author cannot be established as a member starts
++ * nothing, and the cost of that mistake is one turn a person may ask for again — where
++ * the cost of the opposite mistake is a run anybody could start.
++ */
++
++/** The author associations that imply write access to the repository. */
++export const MEMBER_ASSOCIATIONS = ["OWNER", "MEMBER", "COLLABORATOR"] as const;
++
++/**
++ * Whether a GitHub `author_association` value is one of them.
++ *
++ * Absent (a payload that did not carry it), empty and unrecognised are all `false`: see
++ * the direction note above. Case and whitespace are normalised, because a REST field is
++ * whatever GitHub's JSON says and a GraphQL enum is the same word in another case.
++ */
++export function isMemberAssociation(value: unknown): boolean {
++  if (typeof value !== "string") return false;
++  return (MEMBER_ASSOCIATIONS as readonly string[]).includes(value.trim().toUpperCase());
++}
+diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
+index a629213cd..b9c566fe3 100644
+--- a/src/domain/work/thread.ts
++++ b/src/domain/work/thread.ts
+@@ -235,6 +235,19 @@ export interface ThreadEntry {
+    * in their own text is prose about the machinery, and their commands stay theirs.
+    */
+   quoted?: boolean;
++  /**
++   * Whether the author could start a run here — a repository member, when a person wrote
++   * it. Read by the scheduled patrol, which is the one caller that starts a run off a
++   * comment it did not see arrive: the entry points gate the same question in a job's
++   * `if:` (`workflows/atomaton-manual-comment.wac.ts`), and a comment on a thread is the
++   * one way an outside contributor could otherwise reach a dispatch.
++   *
++   * The machinery's own comments are the machinery's whatever this says — `isHuman` is
++   * what tells the two apart, and this only ever argues about a person's request. Absent
++   * when the read did not carry it, and an absent value is not a member: see
++   * `domain/work/author-membership.ts` for that direction.
++   */
++  authorIsMember?: boolean;
+ }
+ 
+ /**
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
 new file mode 100644
-index 000000000..99245c6bd
+index 000000000..6b5d4acc7
 --- /dev/null
 +++ b/src/entrypoints/machinery/patrol-turns.test.ts
-@@ -0,0 +1,362 @@
+@@ -0,0 +1,494 @@
 +import { describe, expect, test } from "bun:test";
 +import { eventOf, requestOutstanding, shapedThread, type IdentifiedComment } from "../../domain/work/thread.ts";
 +import { commandLinesIn } from "../../domain/work/comment-command.ts";
@@ -353,9 +494,86 @@ index 000000000..99245c6bd
 +  };
 +}
 +
-+/** A person's comment. */
-+function comment(id: number, body: string, hours: number) {
-+  return { id, body, user: { type: "User" }, created_at: hoursAgo(hours) };
++/**
++ * A person's comment, as the REST API reports it — `author_association` is the field that
++ * says whether they could start a run here, and it is on the wire.
++ */
++function comment(id: number, body: string, hours: number, association = "MEMBER") {
++  return { id, body, user: { type: "User" }, author_association: association, created_at: hoursAgo(hours) };
++}
++
++/**
++ * The receipt `dispatchRunner` writes for an ask it walked past: a `wrapped-up` handover
++ * record. Posted AFTER the marker that supersedes it, which is the whole reason the pass
++ * has to be able to see through it.
++ */
++function wrappedUp(id: number, ask: number, hours: number) {
++  return {
++    id,
++    body:
++      `<!-- atomaton:handover=wrapped-up ask=${ask} run=0 -->\n\nAtomaton: the request that was ` +
++      "holding this node was never taken up, and no run is coming for it.",
++    user: { type: "Bot" },
++    created_at: hoursAgo(hours),
++  };
++}
++
++/**
++ * A node after `attempts` re-dispatches, in the shape `dispatchRunner` leaves it.
++ *
++ * One attempt is a marker for the agent, then — posted after it — the `wrapped-up` receipt
++ * for the ask the dispatch walked past, then the patrol's record. So every attempt leaves
++ * the machinery's own settlement as the thread's newest turn event and the request that
++ * stands one comment below it, which is the state the pass has to read as its own.
++ */
++function afterAttempts(attempts: number, newestHours = 6): Record<string, unknown>[] {
++  const comments: Record<string, unknown>[] = [marker(900, "reviewer", 9)];
++  let previous = 900;
++  let id = 901;
++  for (let attempt = 1; attempt <= attempts; attempt += 1) {
++    const ask = id++;
++    const hours = newestHours + (attempts - attempt) * 0.5;
++    comments.push(marker(ask, "reviewer", hours), wrappedUp(id++, previous, hours), record(id++, "redispatched", hours));
++    previous = ask;
++  }
++  return comments;
++}
++
++/**
++ * The fixtures above, shaped the way every thread reader shapes them.
++ *
++ * The fake `gh` holds no state, so a thread that a dispatch would leave cannot be produced
++ * by running one — it is written out by hand (`afterAttempts`) and these assertions are
++ * what keep the shape honest: the states the pass is judged on are the states the fold
++ * really reads, not the ones the test author pictured.
++ */
++function shape(comments: readonly unknown[]): ReturnType<typeof shapedThread<IdentifiedComment>> {
++  const entries: IdentifiedComment[] = comments.map((comment) => {
++    const raw = comment as Record<string, unknown>;
++    const user = (raw.user ?? {}) as { type?: string };
++    return {
++      id: Number(raw.id),
++      body: String(raw.body ?? ""),
++      isHuman: user.type !== "Bot",
++      authorIsMember: (raw as { author_association?: string }).author_association !== undefined,
++    };
++  });
++  return shapedThread(entries, readers);
++}
++
++/**
++ * A comment carrying the id the fake gives the dispatch's own marker, already in the
++ * listing. The fake holds no state, so this is how the marker is "visible" to the
++ * freshness probe `dispatchRunner` makes after posting it. A plain notice in body, so it
++ * is no request of its own.
++ */
++function markerVisible() {
++  return {
++    id: 1001,
++    body: "Atomaton: a notice that is not a request.",
++    user: { type: "Bot" },
++    created_at: hoursAgo(10),
++  };
 +}
 +
 +/** An ending: the turn given back to a person, or moved on. */
@@ -511,17 +729,7 @@ index 000000000..99245c6bd
 +   * no run is queued or running, and nothing would ever look again.
 +   */
 +  test("a stranded ask is re-dispatched, and the attempt is recorded after it", () => {
-+    // A comment with the id the fake gives the dispatch's own marker, already in the
-+    // listing. The fake holds no state, so this is how the marker is "visible" to the
-+    // freshness probe `dispatchRunner` makes after posting it — the same read a real
-+    // dispatch gets back. Its body is a plain notice, so it is no request of its own.
-+    const existing = {
-+      id: 1001,
-+      body: "Atomaton: a notice that is not a request.",
-+      user: { type: "Bot" },
-+      created_at: hoursAgo(4),
-+    };
-+    const r = run(PASS, rules([existing, marker(900, "reviewer", 3)]));
++    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3)]));
 +    expect(r.status).toBe(0);
 +
 +    const dispatch = dispatched(r.ghCalls);
@@ -556,18 +764,52 @@ index 000000000..99245c6bd
 +
 +  /**
 +   * The pass after a re-dispatch. The marker that dispatch posted is a new ask with a new
-+   * clock, so the next pass finds a fresh request at the top of the thread and stops —
-+   * which is what keeps one stranded turn from being dispatched twice in a row, and what
-+   * the patrol's own record must not disturb.
++   * clock, so the next pass finds a fresh request and stops — which is what keeps one
++   * stranded turn from being dispatched twice in a row.
 +   */
 +  test("a node the last pass re-dispatched is left alone until that dispatch's own clock runs out", () => {
-+    const r = run(
-+      PASS,
-+      rules([marker(900, "reviewer", 3), record(910, "redispatched", 2.9), marker(1002, "reviewer", 0.05)]),
-+    );
++    const r = run(PASS, rules([markerVisible(), ...afterAttempts(1, 0.2)]));
 +    expect(r.status).toBe(0);
 +    expect(dispatched(r.ghCalls)).toBeUndefined();
 +    expect(posted(r.ghCalls)).toEqual([]);
++  });
++
++  /**
++   * The state a re-dispatch leaves once its own clock has run out — and the one the pass
++   * has to keep working through, or the attempt limit and the notice after it are
++   * unreachable in exactly the case the patrol exists for. `dispatchRunner` writes the
++   * receipt for the ask it walked past AFTER the marker that supersedes it, so the fold's
++   * newest event is the machinery's own settlement and the ball reads as a person's while
++   * an unclaimed request stands one comment below. `afterAttempts` builds that shape,
++   * receipt and order included.
++   */
++  test("a request that stands under the machinery's own settlement is re-dispatched", () => {
++    const shaped = shape(afterAttempts(1));
++    expect(shaped.holder, "the state the fix is for: the fold reads this as a person's turn").toBe("person");
++    expect(shaped.events[shaped.events.length - 1]).toBe("wrapped-up");
++    const r = run(PASS, rules([markerVisible(), ...afterAttempts(1)]));
++    expect(r.status).toBe(0);
++    const dispatch = dispatched(r.ghCalls);
++    expect(dispatch, "the pass sees through its own settlement").toBeDefined();
++    expect(dispatch).toContain("agent=reviewer");
++    expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=redispatched"))).toBe(true);
++  });
++
++  /**
++   * And the end of the chain in that same state: three recorded attempts under the
++   * settlements they left, and the notice a person gets instead of a fourth. The hand-over
++   * is anchored on the settlement, because that — not the ask below it — is the thread's
++   * newest turn event; anchored on the ask it stands down and nobody is told.
++   */
++  test("three attempts under their own settlements end with a person being told", () => {
++    const r = run(PASS, rules(afterAttempts(3)));
++    expect(r.status).toBe(0);
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++    const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
++    expect(notice, "the notice stands, anchored on the newest word the thread has").toBeDefined();
++    expect(notice).toContain("@alice");
++    const labels = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit").map((call) => call.join(" "));
++    expect(labels.some((call) => call.includes("--add-label atomaton/waiting-for-person"))).toBe(true);
 +  });
 +
 +  test("a run that is queued or running is a run that may still come", () => {
@@ -587,11 +829,42 @@ index 000000000..99245c6bd
 +   * nothing answered looks exactly like a stranded one — so the holder is what stops it.
 +   */
 +  test("a node whose turn a run gave back to a person is not started", () => {
++    // The contrast that makes the exception above narrow: the fold reads both states as a
++    // person's turn, and only one of them has a request waiting under it.
++    const shaped = shape([marker(900, "reviewer", 3), ending(901, "done", 890, 2)]);
++    expect(shaped.holder).toBe("person");
++    expect(shaped.events[shaped.events.length - 1]).toBe("returned");
 +    const r = run(PASS, rules([marker(900, "reviewer", 3), ending(901, "done", 890, 2)]));
 +    expect(r.status).toBe(0);
 +    expect(dispatched(r.ghCalls)).toBeUndefined();
 +    // And not even a run listing was asked for: the pass stopped at the holder.
 +    expect(r.ghCalls.some((call) => call[0] === "run")).toBe(false);
++  });
++
++  /**
++   * The trust boundary. A person may open issues and comment freely, and this pass reads
++   * their comment off the thread and starts a run from it — so only a request from
++   * somebody with write access to the repository may be acted on. The entry points ask the
++   * same question in a job's `if:`; a comment is the one way an outside contributor could
++   * otherwise reach the same dispatch.
++   */
++  test("a request from an outside contributor starts nothing", () => {
++    const r = run(PASS, rules([comment(900, "/engineer", 3, "NONE")]));
++    expect(r.status).toBe(0);
++    expect(dispatched(r.ghCalls)).toBeUndefined();
++    expect(posted(r.ghCalls)).toEqual([]);
++    // And a machinery marker from somebody's hands is not a back door either: the same
++    // read that refuses the command has no association to trust, so nothing is started.
++    const forged = run(PASS, rules([comment(901, "<!-- atomaton:dispatch=engineer -->", 3, "CONTRIBUTOR")]));
++    expect(dispatched(forged.ghCalls)).toBeUndefined();
++  });
++
++  test("a member's request is re-dispatched", () => {
++    const r = run(PASS, rules([markerVisible(), comment(900, "/engineer", 3, "MEMBER")]));
++    expect(r.status).toBe(0);
++    const dispatch = dispatched(r.ghCalls);
++    expect(dispatch, "a member's command is a request the pass may act on").toBeDefined();
++    expect(dispatch).toContain("agent=engineer");
 +  });
 +
 +  /**
@@ -678,10 +951,10 @@ index 000000000..99245c6bd
 +});
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
 new file mode 100644
-index 000000000..6b13d7aa0
+index 000000000..3ad3fc08a
 --- /dev/null
 +++ b/src/entrypoints/machinery/patrol-turns.ts
-@@ -0,0 +1,386 @@
+@@ -0,0 +1,416 @@
 +#!/usr/bin/env bun
 +/**
 + * patrol-turns.ts — the scheduled pass that finds a turn nobody is taking up, and
@@ -959,7 +1232,12 @@ index 000000000..6b13d7aa0
 +}): boolean {
 +  const { repo, number, type, agent, attempts, ask } = args;
 +  const standing = threadStandingOn({ repo, number, nodeClosed: false });
-+  const verdict = handbackStands({ standing, checksScope: "none", anchor: { newest: ask, ask } });
++  // The word this handover rides behind: the thread's newest turn event, which after a
++  // re-dispatch is the machinery's own settle of the ask before this one, not the ask.
++  // The ask is named too, so a claim on it — or a sweep record superseding it — stands
++  // the notice down.
++  const newest = standing.readable && standing.newestTurnEvent !== undefined ? standing.newestTurnEvent.id : ask;
++  const verdict = handbackStands({ standing, checksScope: "none", anchor: { newest, ask } });
 +  if (!verdict.stands) {
 +    log(`#${number}: the escalation stands down — ${verdict.why}`);
 +    return false;
@@ -979,14 +1257,32 @@ index 000000000..6b13d7aa0
 +
 +  const standing = threadStandingOn({ repo, number, nodeClosed: false });
 +  if (!standing.readable) return "skipped";
-+  // The ball is an agent's (a run holds it) or a person's (nobody may take it). Only a
-+  // node the machinery owes an answer to is patrolled.
-+  if (standing.holder !== "machine") return "skipped";
++
++  // Whose turn the thread says it is, decided before anything is spent on the node. A
++  // node whose last word gave the ball back to a person is nobody's to start: it is not a
++  // `release` the pass may act on, and asking the hold's judgement first would read a
++  // run-listing it has no business paying for.
++  //
++  // The one state the fold answers `person` and the machinery does hold is one
++  // `dispatchRunner` writes itself. A dispatch that goes past a dead ask posts its marker
++  // FIRST and settles that ask after (`settleDeadAsk`), so the newest turn event is the
++  // machinery's own `wrapped-up` receipt while the marker it supersedes — unclaimed, and
++  // the request this pass must keep acting on — sits one comment below. Reading the
++  // receipt as a person is how the pass would stop after one attempt and tell nobody;
++  // re-dispatching past it is the whole job.
++  //
++  // A `wrapped-up` newest event is not on its own enough to act on, and `release` is what
++  // finishes the thought: a receipt for the ask that is standing reads as `settled`,
++  // which is `fresh`, so an ask the hold released under a receipt is always one a receipt
++  // settled some OTHER ask beneath.
++  const settledPast = standing.newestTurnEvent?.event === "wrapped-up";
++  if (standing.holder === "person" && !settledPast) return "skipped";
 +
 +  // The dispatch hold's own judgement, from its own read: `release` means nothing can
-+  // still take this ask up. It also owns two of the rules above — an unclaimed, answered
-+  // or settled ask is `fresh`, a live run is `fresh`, a machinery hold leaves no standing
-+  // ask at all, and a run listing that failed is `undetermined` rather than stale.
++  // still take this ask up. It owns the rest of the rules on its own — an unclaimed,
++  // answered or settled ask is `fresh`, a live run is `fresh`, a claimed ask is `fresh`, a
++  // machinery hold leaves no standing ask at all, and a run listing that failed is
++  // `undetermined` rather than stale.
 +  const judgement = standingAskVerdict(repo, number, ownRunId);
 +  if (judgement.standing === undefined || judgement.verdict !== "release") return "skipped";
 +  const ask = judgement.standing.ask;
@@ -997,6 +1293,13 @@ index 000000000..6b13d7aa0
 +  if (entry === undefined) return "skipped";
 +  const agent = readers.requestedAgent(entry.body);
 +  if (!agent) return "skipped";
++  // A request starts a run only from the machinery or from somebody with write access
++  // here. The entry points gate the same question in a job's `if:`
++  // (`atomaton-manual-comment.wac.ts`); this pass is a third way into the same dispatch,
++  // and a comment on a thread is the one way an outside contributor could reach it —
++  // they may open and comment freely, and nothing of theirs may spend this repository's
++  // budget or hand an agent instructions. See `domain/work/author-membership.ts`.
++  if (entry.isHuman && entry.authorIsMember !== true) return "skipped";
 +
 +  const records = patrolRecords(standing.comments);
 +  if (records.escalated) return "skipped";
@@ -1068,12 +1371,37 @@ index 000000000..6b13d7aa0
 +}
 +
 +if (import.meta.main) main();
+diff --git a/src/workflows/actions/github-context.ts b/src/workflows/actions/github-context.ts
+index 3a4b23e6b..029ac1cdc 100644
+--- a/src/workflows/actions/github-context.ts
++++ b/src/workflows/actions/github-context.ts
+@@ -26,6 +26,7 @@
+  *     // 'github.event.issue.number' (bare, for `if:`)
+  */
+ import { Condition, EventRef } from "./base.ts";
++import { MEMBER_ASSOCIATIONS } from "../../domain/work/author-membership.ts";
+ 
+ function pathProxy(path: string[]): unknown {
+   return new Proxy(
+@@ -73,8 +74,11 @@ export function githubEventRaw<T>(selector: (event: T) => unknown): EventRef {
+  * `CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR`, `FIRST_TIMER`, `MANNEQUIN` and `NONE`
+  * are all outside contributors. GitHub reports the association on every event
+  * that carries an actor, so no API call is needed to tell them apart.
++ *
++ * The list itself lives in `domain/work/author-membership.ts`: `atomaton-patrol` asks
++ * the same question of a comment it read from the API, which is a script and cannot
++ * import this layer. This is the one definition, spelled into a condition here.
+  */
+-const MEMBER_ASSOCIATIONS = ["OWNER", "MEMBER", "COLLABORATOR"] as const;
+ 
+ /**
+  * A condition asserting that the actor behind an event is a repository member,
 diff --git a/src/workflows/atomaton-patrol.wac.ts b/src/workflows/atomaton-patrol.wac.ts
 new file mode 100644
-index 000000000..13b252acb
+index 000000000..4204ab61b
 --- /dev/null
 +++ b/src/workflows/atomaton-patrol.wac.ts
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,93 @@
 +import { Workflow } from "@github-actions-workflow-ts/lib";
 +import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 +import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
@@ -1122,12 +1450,24 @@ index 000000000..13b252acb
 +    schedule: [{ cron: "*/30 * * * *" }],
 +    workflow_dispatch: {},
 +  },
-+  // Narrower than ATOMATON_WORKFLOW_PERMISSIONS, and the three keys are the whole of
-+  // what the script reaches: `contents: read` for the checkout it runs from, `issues:
-+  // write` for the comments and the two turn labels (labels on a pull request are
-+  // issues-level, the same note `atomaton-pr-closed` records), and `actions: write` for
-+  // the dispatch. No `pull-requests`, no `checks`, no `contents: write`.
-+  permissions: { contents: "read", issues: "write", actions: "write" },
++  // Narrower than ATOMATON_WORKFLOW_PERMISSIONS — no `contents: write` and no
++  // `pull-requests: write` — because the pass reads a tree and writes comments, labels and
++  // dispatches, and nothing else. The five keys are what it actually reaches:
++  // `contents: read` for the checkout it runs from, `issues: write` for the comments and
++  // the two turn labels (labels on a pull request are issues-level, the same note
++  // `atomaton-pr-closed` records), `actions: write` for the dispatch, and
++  // `pull-requests: read` + `checks: read` for the hand-over at the escalation — which
++  // runs the same `ensureMergeableAtHandoff` a run's own hand-off does, and that reads the
++  // pull request, its base branch's rules and its head's check runs to repair the #632
++  // merge (a pull request handed to a person with a required check missing from its head).
++  // Without those two the repair degrades to a warning on exactly the state it exists for.
++  permissions: {
++    contents: "read",
++    issues: "write",
++    actions: "write",
++    "pull-requests": "read",
++    checks: "read",
++  },
 +  concurrency: { group: "atomaton-patrol", "cancel-in-progress": false },
 +}).addJobs(
 +  startJob(
