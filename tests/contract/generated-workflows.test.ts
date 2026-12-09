@@ -1677,6 +1677,47 @@ describe("generated workflows", () => {
   });
 
   /**
+   * The entry reads the comment it was told about, instead of the payload's copy of it.
+   *
+   * `event.comment.body` and `event.issue.body` are snapshots of the moment the event fired.
+   * A comment edited a second later is a command the thread no longer holds — a `/recover`
+   * taken back, an agent name corrected, the command deleted — and a dispatch on that copy
+   * starts a run on words nobody can see. The payload keeps the POINTER (which comment, which
+   * issue) and the body comes from the API, which is why both steps now carry a token:
+   * without `GH_TOKEN` the read fails at run time, and a red dispatch step is the expensive
+   * way to learn it.
+   *
+   * The `/stop` step above is the exception that proves the rule: it DELETES the comment it
+   * was handed, so there is nothing left to read back afterwards and the text has to travel
+   * with the step (#297).
+   */
+  test("the entry parses and resolves from the thread, by the payload's pointer", () => {
+    const parse = stepsIn("atomaton-manual-comment.yml", "parse").find((candidate) =>
+      scriptsOf(candidate).includes("parse-comment-command.ts"),
+    );
+    expect(parse, "the parse step must exist").toBeDefined();
+    expect(parse?.env?.ATOMATON_COMMENT_ID ?? "", "the payload names the comment to read").toContain(
+      "github.event.comment.id",
+    );
+    expect(JSON.stringify(parse?.env ?? {}), "the payload's copy is not the input").not.toContain(
+      "github.event.comment.body",
+    );
+    expect(parse?.env?.GH_TOKEN ?? "", "the step reads the API, so it needs a token").not.toBe("");
+
+    const resolve = stepsIn("atomaton-entry.yml", "route").find((candidate) =>
+      scriptsOf(candidate).includes("resolve-entry-agent.ts"),
+    );
+    expect(resolve, "the resolve step must exist").toBeDefined();
+    expect(resolve?.env?.NUMBER ?? "", "the payload names the issue to read").toContain(
+      "github.event.issue.number",
+    );
+    expect(JSON.stringify(resolve?.env ?? {}), "the payload's copy is not the input").not.toContain(
+      "github.event.issue.body",
+    );
+    expect(resolve?.env?.GH_TOKEN ?? "", "the step reads the API, so it needs a token").not.toBe("");
+  });
+
+  /**
    * A matrix job says which entry it is, and nothing else.
    *
    * Without an explicit `name`, GitHub builds one from EVERY field of the matrix

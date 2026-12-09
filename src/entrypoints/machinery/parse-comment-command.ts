@@ -11,13 +11,27 @@
  * The syntax itself is `domain/work/comment-command.ts`, shared with the thread reader
  * and with the refusal that keeps an agent from writing a command into a body.
  *
- * Env: ATOMATON_COMMENT_BODY
+ * Env: ATOMATON_COMMENT_ID (the comment the payload points at), GITHUB_REPOSITORY, GH_TOKEN
  * Writes `parsed`, `matched`, `agent`, `control`, `session_mode`, and `error` to
  * $GITHUB_OUTPUT. `parsed` is `true` whenever this script ran -- a step that does not
  * run leaves every output empty, and a comment with no command in it writes
  * `matched=false`, so the guard cannot tell those apart without it.
+ *
+ * ## Why the comment is read back instead of taken from the payload
+ *
+ * `ATOMATON_COMMENT_BODY` used to carry `event.comment.body` straight in, which is the
+ * comment as it was when the event fired. A comment edited in between is a command the
+ * thread no longer holds -- `recover` turned into something else, an agent name corrected,
+ * the command deleted -- and the entry would act on the version nobody can see. The payload
+ * is trusted for the POINTER only (which comment); the words come from the thread, where
+ * every other reader gets them (`adapters/github/node-body.ts`).
+ *
+ * A read that fails stops the step. Answering "no command" would start nothing and say
+ * nothing, which is exactly what a body nobody could read must not look like
+ * (`restore-agent-session.ts` refuses the same way over a session it could not read).
  */
 import { proseOnly } from "../../adapters/github/tags.ts";
+import { readCommentBody } from "../../adapters/github/node-body.ts";
 import { parseCommentCommand } from "../../domain/work/comment-command.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -25,11 +39,22 @@ import { writeStepOutput } from "./lib/step-output.ts";
 export const ref = defineScript(import.meta.url);
 
 function main(): void {
+  const commentId = (process.env.ATOMATON_COMMENT_ID ?? "").trim();
+  if (!commentId) {
+    console.error("parse-comment-command: ATOMATON_COMMENT_ID is not set; there is no comment to read");
+    process.exit(2);
+  }
+
+  const read = readCommentBody(commentId, process.env.GITHUB_REPOSITORY ?? "");
+  if (!read.known) {
+    throw new Error(`could not read comment ${commentId} to find a command in it: ${read.why}`);
+  }
+
   // Read as prose (#311): a `/engineer` inside a fenced code block is somebody
   // quoting the command format, and the thread readers do not take it for a request
   // either. The entry and the thread must answer "is this a command" the same way,
   // or a run starts on an ask the thread cannot see.
-  const body = proseOnly(process.env.ATOMATON_COMMENT_BODY ?? "");
+  const body = proseOnly(read.body);
   const { agent, control, sessionMode, error } = parseCommentCommand(body);
   const matched = agent ? "true" : "false";
 

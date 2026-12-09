@@ -22,6 +22,9 @@ const resolveStep = new TypedOutputsStep(
     id: "resolve",
     shell: "bash",
     env: {
+      // The issue is read back by number rather than taken from `issues.opened`: an issue
+      // edited between opening and this step dispatches what the thread shows now (#1148).
+      GH_TOKEN: "${{ github.token }}",
       NUMBER: githubEvent<IssuesOpenedEvent>((e) => e.issue.number),
       SENDER: githubEvent<IssuesOpenedEvent>((e) => e.sender.login),
     },
