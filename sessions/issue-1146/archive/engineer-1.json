@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1146: run の生死を境界として明示し、決定側をスレッドで決まる形にする（#1122 群2）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1122\n\n## 背景\n\n#1122 群2。run の生死はスレッドだけでは原理的に決められない — 「その run プロセスがまだ動いているか」は GitHub Actions のみが知る。親が決めた設計: 生死は境界として明示し、`runLiveness` を optional の事実読みとして正典（共通インターフェースの子で拡張済み）に足す。結果がスレッド由来でないことを型で明示する。生死は「機械が今 act してよいか」の gate にのみ使い、何をするか（コメントを消すか、何を書くか）はスレッドから導く。経過時間の定数は、run 状態が読めない/完了していない claim の放棄判定に限定して残し、決定の入力からは外す。\n\n## やること\n\n- `src/adapters/github/run-status.ts`・`src/adapters/github/node-lock.ts`（`lockAbandoned`・`liveRunForNode`）・`src/domain/work/stale-lock.ts`（`CLAIM_WITHOUT_RUN_MINUTES` 等の定数、`claimFreshness`・`askFreshness`）の生死判定を、正典の `runLiveness` 事実読みの向こう側に寄せる。判定を通る経路が正典経由で生存を読んでいることを grep で確定できる形にする。\n- `guard-comment-during-run.ts` の第 2 判定（`:313` の `lockAbandoned` 呼び出し）を正典経由に替える。コメント本文の判定（`commentWouldBeRemoved`、スレッド読み）と生死 gate が、同じ一回の正典の読みの上に乗る形にする。\n- 生死が gate として使われている箇所（act してよいか）と、スレッドから決まる判定（何をするか）が、コード上で区別できる形にする — gate は `runLiveness` の結果のみ、決定は standing のみを入力に取る。\n- 経過時間の定数を「run 状態が読めない/完了していない claim の放棄判定」に限定し、他の決定（ラベル、通知、コメント削除の what）から外す。文書化されている既存の設計意図（`stale-lock.ts` のコメント群）は保ち、境界をそこに明示する。\n\n## 制約\n\n- 生成物は直さない（`src/` 側のみ）。レイヤリングは `work → work`。adapters の読みは注入で受ける。\n- 生死の取り扱いを変えて壊れないこと: 生きている run が持つ claim は機械が触らない、という現行の安全側は保つ。\n\n## 受け入れ基準\n\n- 生死を読む経路がすべて正典経由で読む（grep で確定できる）。\n- gate（act してよいか）と決定（何をするか）の入力がコード上で区別できる。\n- 経過時間定数が放棄判定にのみ使われている。\n- 既存テスト全部が通り、gate と決定の分離に対するテストが追加されている。\n\n## 検証\n\nリポジトリのテスト一式が緑。\n\n## クローズ条件\n\nこの Issue の PR が親 #1122 のブランチへマージされ、その head で上の受け入れ基準が観察できること。子自身がマージ後の PR head で確認して閉じる。\n\n## 依存\n\n共通インターフェースの子（`runLiveness` を含む正典の拡張）が親ブランチに着いていること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1146",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-09T15:30:37Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "2dc9ac7fb34767887848dd3d5934d3ab91036cc1138a52f6a802d5cf15b596d2",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
