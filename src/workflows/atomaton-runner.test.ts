@@ -194,3 +194,24 @@ describe("the agent step's exit, and the flag that says whose failure it was", (
     expect(write, "the flag is published after both guarded exits are ruled out").toBeGreaterThan(arm);
   });
 });
+
+/**
+ * The binary atoma's claude-code provider starts, which no project declares.
+ *
+ * It is machinery, not a project's environment: `environment.setup_commands` is what a
+ * project declares for its own tree, and a run that reached its first inference without
+ * this would fail in a message about the provider rather than about the environment.
+ * The shipped npm list is empty, so the step's own PATH entry is the only thing that
+ * puts the global bin where the shell that starts atoma looks.
+ */
+describe("the Claude Code CLI the provider starts", () => {
+  test("every agent run installs it and finds it on PATH", () => {
+    const run = runOf("Install MCP server packages");
+    expect(run, "the provider's binary is installed by the runner").toContain(
+      "npm install -g @anthropic-ai/claude-code",
+    );
+    expect(run, "and the npm global bin is on PATH").toContain(
+      'echo "$NPM_BIN" >> "$GITHUB_PATH"',
+    );
+  });
+});
