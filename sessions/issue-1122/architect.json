@@ -43,6 +43,10 @@
     {
       "role": "user",
       "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
     }
   ],
   "metadata": {
@@ -64,6 +68,17 @@
       "seconds": 8,
       "server_calls": {},
       "started": "2026-12-08T17:54:48Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-09T04:30:35Z",
+      "ended_because": "failed",
+      "iterations": 0,
+      "loop_recoveries": 0,
+      "messages": 6,
+      "seconds": 8,
+      "server_calls": {},
+      "started": "2026-12-09T04:30:27Z"
     }
   ]
 }
