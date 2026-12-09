@@ -57,7 +57,7 @@
       "content": "```diff\ndiff --git a/src/entrypoints/tools/hooks/shell-guard.test.ts b/src/entrypoints/tools/hooks/shell-guard.test.ts\nindex c230c85a4..d1ecd6183 100644\n--- a/src/entrypoints/tools/hooks/shell-guard.test.ts\n+++ b/src/entrypoints/tools/hooks/shell-guard.test.ts\n@@ -212,6 +212,32 @@ describe(\"shell-guard.ts\", () => {\n         expect(guard({ command }), command).toContain('\"allow\":false');\n       }\n     });\n+    /**\n+     * The one routed name with no replacement tool. The binary is here for atoma's\n+     * claude-code provider, so the refusal names the provider rather than sending the\n+     * agent through its tool set for something that is not there.\n+     */\n+    test(\"the claude CLI is refused, naming the provider it belongs to\", () => {\n+      for (const command of [\n+        \"claude --version\",\n+        \"/usr/local/bin/claude -p hi\",\n+        \"sudo claude -p hi\",\n+        \"echo hi | claude -p hi\",\n+        \"x=$(claude -p hi)\",\n+      ]) {\n+        const out = guard({ command });\n+        expect(out, command).toContain('\"allow\":false');\n+        expect(out, command).toContain(\"claude-code provider\");\n+      }\n+    });\n+\n+    /** And the same reading as every other name: an argument or a path is not a call. */\n+    test(\"the claude CLI named rather than run is allowed\", () => {\n+      for (const command of [\"grep -rn claude src/\", \"ls -l /usr/local/bin/claude\"]) {\n+        expect(guard({ command }), command).toContain('\"allow\":true');\n+      }\n+    });\n+\n     /**\n      * #389: one run, one agent, one loop, four allows and then a refusal. The difference\n      * between the spellings was where the `;` fell -- `for n in 1; do curl ...` put `do`\n@@ -488,6 +514,7 @@ describe(\"shell-guard.ts\", () => {\n         [\"gh pr view 3\", \"GitHub tool\"],\n         [\"curl https://example.com\", \"fetch tool\"],\n         [\"wget https://example.com\", \"fetch tool\"],\n+        [\"claude -p hi\", \"claude-code provider\"],\n         [\"ssh host\", \"other hosts\"],\n         [\"scp a host:b\", \"other hosts\"],\n         [\"rsync -a a b\", \"other hosts\"],\ndiff --git a/src/entrypoints/tools/hooks/shell-guard.ts b/src/entrypoints/tools/hooks/shell-guard.ts\nindex 0a43505de..443ec7bb9 100755\n--- a/src/entrypoints/tools/hooks/shell-guard.ts\n+++ b/src/entrypoints/tools/hooks/shell-guard.ts\n@@ -87,15 +87,24 @@ const OTHER_HOSTS: Record<string, string> = {\n  * routed name added for the agent must be considered for the sub-run too, because the\n  * wording that sends an agent to `fetch` sends a run with no `fetch` nowhere. Only\n  * the entries that name no tool at all are shared.\n+ *\n+ * `claude` is the one routed name with no substitute at all: the binary is here for\n+ * atoma's claude-code provider, and a run's shell is not a route to it. Like `gh` it is\n+ * not load bearing for safety -- the `shell` server declares an empty `env:` in\n+ * `tools/defaults.yaml`, so a `claude` that walked past this rule has no\n+ * `ANTHROPIC_API_KEY` to authenticate with -- and what the rule saves is the iterations\n+ * an agent would spend learning that.\n  */\n const ROUTING_RULES: Record<GuardScope, Record<string, string>> = {\n   agent: {\n+    claude: \"claude CLI is disabled: it belongs to atoma's claude-code provider, and an agent's shell is not a route to it.\",\n     gh: \"gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations.\",\n     curl: \"curl is disabled. Use fetch, which returns the page as text.\",\n     wget: \"wget is disabled. Use fetch.\",\n     ...OTHER_HOSTS,\n   },\n   delegate: {\n+    claude: \"claude is disabled here too: it belongs to atoma's claude-code provider, which a delegated run does not call.\",\n     gh: \"gh is disabled here. A delegated run holds no GitHub tool and no GitHub credential. Report what you were looking for; the caller decides where it is read.\",\n     curl: \"curl is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.\",\n     wget: \"wget is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.\",\ndiff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts\nindex 53e44ac7d..266da8034 100644\n--- a/src/workflows/atomaton-runner.test.ts\n+++ b/src/workflows/atomaton-runner.test.ts\n@@ -194,3 +194,24 @@ describe(\"the agent step's exit, and the flag that says whose failure it was\", (\n     expect(write, \"the flag is published after both guarded exits are ruled out\").toBeGreaterThan(arm);\n   });\n });\n+\n+/**\n+ * The binary atoma's claude-code provider starts, which no project declares.\n+ *\n+ * It is machinery, not a project's environment: `environment.setup_commands` is what a\n+ * project declares for its own tree, and a run that reached its first inference without\n+ * this would fail in a message about the provider rather than about the environment.\n+ * The shipped npm list is empty, so the step's own PATH entry is the only thing that\n+ * puts the global bin where the shell that starts atoma looks.\n+ */\n+describe(\"the Claude Code CLI the provider starts\", () => {\n+  test(\"every agent run installs it and finds it on PATH\", () => {\n+    const run = runOf(\"Install MCP server packages\");\n+    expect(run, \"the provider's binary is installed by the runner\").toContain(\n+      \"npm install -g @anthropic-ai/claude-code\",\n+    );\n+    expect(run, \"and the npm global bin is on PATH\").toContain(\n+      'echo \"$NPM_BIN\" >> \"$GITHUB_PATH\"',\n+    );\n+  });\n+});\ndiff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts\nindex bf1e86a91..036842ee5 100644\n--- a/src/workflows/atomaton-runner.wac.ts\n+++ b/src/workflows/atomaton-runner.wac.ts\n@@ -328,12 +328,23 @@ if [ -n \"$NPM_PKGS\" ]; then\n   for pkg in $NPM_PKGS; do\n     npm install -g \"$pkg\"\n   done\n-  # Put the global bin directory on PATH so those names resolve.\n-  NPM_BIN=$(npm prefix -g)/bin\n-  echo \"$NPM_BIN\" >> \"$GITHUB_PATH\"\n-  echo \"Added npm global bin to PATH: $NPM_BIN\"\n fi\n \n+# The Claude Code CLI, which atoma's claude-code provider runs. Not in\n+# \\`packages.json\\`: that npm list is the executables a tool server is started BY,\n+# and atoma runs this one itself. A run's own shell is not a route to it --\n+# \\`shell-guard\\` refuses \\`claude\\`.\n+#\n+# Unconditional, and here rather than in a project's \\`environment.setup_commands\\`:\n+# every agent run needs it, and a provider's binary is the machinery's to install.\n+npm install -g @anthropic-ai/claude-code\n+\n+# Put the global bin directory on PATH so those names resolve. Outside the block\n+# above because the shipped npm list is empty and this install is not.\n+NPM_BIN=$(npm prefix -g)/bin\n+echo \"$NPM_BIN\" >> \"$GITHUB_PATH\"\n+echo \"Added npm global bin to PATH: $NPM_BIN\"\n+\n # Packages a bundled script imports rather than spawns.\n #\n # The npm list above installs executables globally, which is right for a server\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-08T18:14:48Z",
+        "created_at": "2026-12-09T00:45:52Z",
         "event_type": "pr_diff",
         "id": "pr-1120-diff",
         "layer": "github-context",
@@ -1520,6 +1520,112 @@
         }
       ],
       "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8aa698fb4b728b98",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/issue-1115\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-99a45b4f08cb01eb",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1120}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The situation is unchanged: review done, no defects, required check still pending. The nudge asks me to act or finish. I already measured twice. Should I measure again this turn? The check may have landed by now (some minutes passed). One more cheap check is justified — if it's green, I can merge (which would be actual work completed). If not, I write the final report with no call.\n\nLet me check once more, and if it's still pending, end with no call (machinery calls me back). Actually careful: repeated identical failing tool calls — `check_merge_readiness` isn't failing. But don't loop. One more check is reasonable; but is it? The machinery will call me back when the check lands — that's the designed path. Yet if the check has landed since, merging now is the better outcome.\n\nLet me check get_check_runs + check_merge_readiness once.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a64d9310-a05e-430c-9de4-a6a0a74dd8cb",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/runs/147699489906\"}]",
+      "tool_call_id": "chatcmpl-tool-8aa698fb4b728b98"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1120,\"ready\":true,\"blockers\":[],\"stacked_merge\":false,\"merge_state_status\":\"CLEAN\",\"required_checks\":[\"atomaton-check\"],\"checks\":[{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\"}],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Ready to merge.\"}",
+      "tool_call_id": "chatcmpl-tool-99a45b4f08cb01eb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8478e9ae33b8483f",
+          "type": "function",
+          "function": {
+            "name": "merge_pr",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The check passed and the PR is ready to merge. No blockers. So `merge_pr` is the outcome. Note: merge_pr may refuse for governed paths — but this diff doesn't touch `.github/**` or package.json, so ready:true.\n\nCall merge_pr. And per the instructions: \"Some outcomes end the session inside a tool call... the answer goes in that call's own argument\" — but merge_pr takes no arguments. So the merge call itself is the ending; the comment will be my last message? Actually merge_pr takes no arguments, so after it returns I write the report. Let me call merge_pr.\n\nIf merge succeeds, write a short report: merged; what merged satisfies (#1115 both halves; deploy via next release).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_7724dd32-58b6-477f-8f3a-bce82fc6444b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"merged\":true,\"closed_issue\":null,\"parent_issue\":1115,\"parent_outcome\":\"reinvoked\",\"reinvoked_agent\":\"engineer\",\"stacked_merge\":false}",
+      "tool_call_id": "chatcmpl-tool-8478e9ae33b8483f"
+    },
+    {
+      "role": "assistant",
+      "content": "PR #1120 をマージしました。必須チェック `atomaton-check` は head commit `23726127` で success し、`check_merge_readiness` の blocker は空でした。\n\nこれで #1115 の2つの要件が main に入っています。runner 生成器の「Install MCP server packages」ステップで claude-code パッケージを無条件にインストールする行(`src/workflows/atomaton-runner.wac.ts:333-346`)と、エージェント run の shell から `claude` を拒むガード(`src/entrypoints/tools/hooks/shell-guard.ts:100,107`、agent / delegate 両 scope)です。\n\nこのリポジトリ自身の run と採用者に届くのは、この変更を含むリリースが適用されたときです。`package.json` の version を触っていないのでタグは打たれず、`.github/workflows/atomaton-runner.yml` と `.github/atomaton-runtime/tools/hooks/shell-guard.ts` は適用済みリリースのコピーのままです。インストールとガードが同じリリースに乗るので、片方だけが効く期間はありません。リリース適用後の初回 run で setup ログに `claude --version` が出ること、shell から `claude` を打つと拒否文が返ることが確認点として残ります。\n\n検証について、この run には shell が無いため typecheck / test / synth は自分では回しておらず、head commit の `atomaton-check`(config の verify ジョブで scan-secrets・typecheck・synth・test を実行)の success を根拠にしています。",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Merged. Now the closing report.\n\nFacts: PR #1120 merged into main. Required check `atomaton-check` succeeded on head `23726127`. Merge produced `parent_outcome: reinvoked`, `reinvoked_agent: engineer` — the machinery re-invokes the engineer on the parent issue #1115 (probably for follow-up). `closed_issue: null` — the pull request didn't close an issue directly (Part of #1115, not Closes).\n\nSo what happens next: the engineer is re-invoked on the parent issue tree. Not mine to announce as work remaining, but a fact from the tool result.\n\nReport content: merged; what it delivers (install in the runner + guard, both shipping in the same release); the two things a person will see only after the next release is applied (claude in the setup log, guard refusing); and note the check that passed.\n\nKeep it short, no directive line, no mention. Since the machinery already invoked the engineer on the parent, I shouldn't hand off.\n\nCareful with claims: I did not run anything. Coverage: typecheck/test/synth via `atomaton-check` on head (success).\n\nWrite in Japanese.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ff2bbbdd-6ad4-416b-9c80-3455c3318426",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7536274519,
+        "agent": "reviewer"
+      }
     }
   ],
   "metadata": {
@@ -1527,7 +1633,7 @@
       "agent": "reviewer",
       "event_count": 11,
       "session_number": "1115",
-      "snapshot_hash": "ffd55ced827d577fdd5801d86c91379492964c340fc6da2ef869a497ecbbe6f4",
+      "snapshot_hash": "be923a38b1ceeb8440aefc88b0f90878a002d3bcddd08ef292fdb15f19b1e297",
       "type": "issue",
       "version": 1
     }
@@ -1598,6 +1704,23 @@
         }
       },
       "started": "2026-12-08T18:17:33Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-09T00:48:15Z",
+      "ended_because": "completed",
+      "iterations": 3,
+      "loop_recoveries": 0,
+      "messages": 114,
+      "seconds": 34,
+      "server_calls": {
+        "github": {
+          "check_merge_readiness": 1,
+          "get_check_runs": 1,
+          "merge_pr": 1
+        }
+      },
+      "started": "2026-12-09T00:47:41Z"
     }
   ]
 }
