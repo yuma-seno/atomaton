@@ -14080,6 +14080,44 @@
     ]
   },
   {
+    "path": "sessions/issue-1157/archive/atomaton-1.json",
+    "agent": "atomaton",
+    "messages": 3,
+    "calls": 0,
+    "failed": 0,
+    "refused": 0,
+    "skills": [],
+    "reported": false,
+    "tools": {},
+    "acts": {},
+    "runs": []
+  },
+  {
+    "path": "sessions/issue-1161/architect.json",
+    "agent": "architect",
+    "messages": 4,
+    "calls": 0,
+    "failed": 0,
+    "refused": 0,
+    "skills": [],
+    "reported": false,
+    "tools": {},
+    "acts": {},
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-09T17:26:34Z",
+        "ended_because": "failed",
+        "iterations": 0,
+        "loop_recoveries": 0,
+        "messages": 4,
+        "seconds": 7,
+        "server_calls": {},
+        "started": "2026-12-09T17:26:27Z"
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-12/archive/atomaton-1.json",
     "agent": "atomaton",
     "messages": 246,
