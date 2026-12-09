@@ -71,7 +71,7 @@ const REST_OF_THE_READS = [
 interface Answer {
   ok: boolean;
   error?: string;
-  refs?: { headRefName: string; baseRefName: string; headRefOid: string; authorLogin: string; labels: string[] };
+  refs?: { headRefName: string; baseRefName: string; headRefOid: string; authorLogin: string };
   verdict?: string;
   evidence?: { mergeStateStatus: string; state: string };
   isOpen?: boolean;
@@ -153,7 +153,6 @@ describe("how gatherMergeSignals reads one pull request", () => {
         baseRefName: "main",
         headRefOid: "abc123",
         authorLogin: "engineer",
-        labels: [],
       });
       // Asked twice, which is the whole point: the failure was outlasted rather than
       // handed to the caller.

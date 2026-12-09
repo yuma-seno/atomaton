@@ -21,6 +21,12 @@
  * body because that is where `create_pr` writes them, and a reader that refused the body
  * would refuse every pull request this machinery opens. What is gone is the payload's copy.
  *
+ * ## Whose word it is
+ *
+ * Only the machinery's comments and the pull request's own statement. A person's comment
+ * is not a statement about the handoff, and this word decides which issue is closed and
+ * which agent is started on it — see `bodiesOn`.
+ *
  * ## What is deliberately not read
  *
  * The `/agent` line a pull request carries names the agent it was handed to — the reviewer
@@ -31,7 +37,8 @@
  */
 import { readPullRequest } from "./pull-request.ts";
 import { NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG } from "./tags.ts";
-import { commentBodies } from "./thread.ts";
+import { actorOfUserType } from "./actor.ts";
+import { listComments, type Comment } from "./thread.ts";
 
 /** The handoff's three answers, each as the newest body that carries it. */
 export interface MergedNodeWord {
@@ -63,19 +70,48 @@ export function mergedNodeOn(
   return mergedNodeWord(bodiesOn(repo, number, pr.value.body ?? ""));
 }
 
-/** The node's comments newest first, then the statement it was opened with. */
+/**
+ * The machinery's comments, newest first, then the statement the node was opened with.
+ *
+ * A person's comment is not one of them, and that is the whole point of reading the
+ * thread through `listComments` rather than taking every body: what the fold answers with
+ * decides which issue is closed and which agent is started on it (`merge_pr`) or told about
+ * it (`dispatch-post-merge.ts`), so a stranger with comment access could otherwise set
+ * `atomaton:parent-issue` and have the machinery close that issue. The pull request body is
+ * the author's, and the machinery's own comments are the machinery's; those two are the
+ * node's word about its handoff. `reportedChildren` reads the parent's thread by the same
+ * rule.
+ *
+ * A quotation is already harmless: a comment quoting a tag fences it, and `readProse`
+ * skips a fenced sample (#304).
+ */
 function bodiesOn(repo: string, number: number, statement: string): string[] {
-  let comments: string[];
   try {
-    comments = commentBodies(repo, number);
+    return handoffBodies(listComments(repo, number), statement);
   } catch (error) {
     console.error(
       `::warning::could not read the thread on #${number}, so its handoff is read from the pull ` +
         `request alone: ${(error as Error).message}`,
     );
-    comments = [];
+    return handoffBodies([], statement);
   }
-  return [...comments.reverse(), statement];
+}
+
+/**
+ * The bodies the fold reads, from a thread and the statement it was opened with: the
+ * machinery's comments newest first, then the statement.
+ *
+ * Separated from the read so the rule about WHOSE word counts is testable without a `gh`
+ * in the loop, which is where the harm is — see `bodiesOn`.
+ */
+export function handoffBodies(comments: readonly Comment[], statement: string): string[] {
+  return [
+    ...comments
+      .filter((comment) => actorOfUserType(comment.user?.type) !== "person")
+      .map((comment) => comment.body ?? "")
+      .reverse(),
+    statement,
+  ];
 }
 
 /**

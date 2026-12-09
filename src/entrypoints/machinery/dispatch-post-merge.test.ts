@@ -20,7 +20,7 @@ import { wasLaunched } from "../../domain/work/thread.ts";
 function run(
   body: string,
   rules: { match: string[]; stdout?: string; code?: number }[],
-  options: { thread?: string[]; payload?: string } = {},
+  options: { thread?: (string | { body: string; type: string })[]; payload?: string } = {},
 ) {
   const configDir = makeConfigDir({});
   const outDir = mkdtempSync(join(tmpdir(), "atomaton-post-merge-"));
@@ -34,7 +34,11 @@ function run(
       {
         match: ["api", "issues/20/comments", "--paginate"],
         stdout: JSON.stringify(
-          (options.thread ?? []).map((text, index) => ({ id: 900 + index, body: text, user: { type: "Bot" } })),
+          (options.thread ?? []).map((entry, index) => ({
+            id: 900 + index,
+            body: typeof entry === "string" ? entry : entry.body,
+            user: { type: typeof entry === "string" ? "Bot" : entry.type },
+          })),
         ),
       },
     ];
@@ -61,6 +65,9 @@ const open = { match: ["api", "issues/"], stdout: JSON.stringify({ state: "open"
 const closed = { match: ["api", "issues/"], stdout: JSON.stringify({ state: "closed", state_reason: "completed" }) };
 
 /** A PR body from an issue run: the two tags `create_pr` injects. */
+const PARENT = "<!-- atomaton:parent-issue=17 -->";
+const ORIGIN = "<!-- atomaton:origin-agent=engineer -->";
+
 const BODY = [
   "<!-- atomaton:parent-issue=17 -->",
   "<!-- atomaton:origin-agent=engineer -->",
@@ -151,6 +158,20 @@ describe("dispatch-post-merge.ts", () => {
     expect(r.output).toContain("reinvoked=true");
     const dispatch = r.ghCalls.find((c) => c[0] === "workflow" && c[1] === "run") ?? [];
     expect(dispatch.join(" ")).toContain("agent=engineer");
+  });
+
+  /**
+   * Whose word the handoff reads. A person with comment access can write any tag into a
+   * comment; this word closes an issue and starts an agent on it, so it is the machinery's
+   * and the pull request author's, never a stranger's.
+   */
+  test("a person's comment does not decide the handoff", () => {
+    const r = run("just a body with no tags", [{ match: ["api", "issues/"] }], {
+      thread: [{ body: `${PARENT}\n${ORIGIN}`, type: "User" }],
+    });
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("reinvoked=false");
+    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
   });
 
   test("does not re-invoke anyone when the pull request has no parent", () => {

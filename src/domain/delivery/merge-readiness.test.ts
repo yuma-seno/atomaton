@@ -591,7 +591,10 @@ describe("decideMergeReadiness", () => {
    * here is the ordinary machinery merge, not an exception.
    */
   test("the machinery's merge is not stopped by the four questions an agent's merge is asked", () => {
-    const caseSignals = signals({ authoredByAgent: false });
+    // Every one of the four, live: a `manual` policy, governed paths, a gate that matched
+    // and a gate that could not be read. Without them the case passes on an empty board and
+    // would go on passing if the exemption were deleted.
+    const caseSignals = signals({ ...everythingTheThreeChecksReport, authoredByAgent: false });
     const result = decideMergeReadiness(standingOf(caseSignals), declarationOf(caseSignals), "machinery");
     expect(result.blockers).toEqual([]);
     expect(result.ready).toBe(true);
