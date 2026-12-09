@@ -193,7 +193,7 @@ index 914f7611..2317fde2 100644
 +  return state.read ? { read: true, finished: runFinished(state.status) } : { read: false, why: state.why };
  }
 diff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts
-index 78e25888..5e0ff9fb 100644
+index 78e25888..735a1187 100644
 --- a/src/domain/work/pr-validation.test.ts
 +++ b/src/domain/work/pr-validation.test.ts
 @@ -1,6 +1,6 @@
@@ -204,7 +204,7 @@ index 78e25888..5e0ff9fb 100644
  import { addressed } from "./testing/addressee.ts";
  import type { ThreadHold } from "./thread.ts";
  
-@@ -93,7 +93,35 @@ describe("decideValidationOutcome", () => {
+@@ -93,7 +93,39 @@ describe("decideValidationOutcome", () => {
        expect(contextsPassed(outcome.verdict), hold.kind).toBe(false);
        expect(outcome.next, hold.kind).toBeUndefined();
      }
@@ -236,32 +236,37 @@ index 78e25888..5e0ff9fb 100644
 +    for (const status of ["requested", "pending", "waiting"]) {
 +      expect(noConclusionLead(status), status).toContain("never started");
 +    }
-+    // No run found is a third event, not either of those.
++    // No run found is a third event, not any of those — and the one case where nothing may
++    // be said about a run's state at all.
 +    expect(noConclusionLead("")).toContain("could not be found");
++    expect(noConclusionLead("completed")).toContain("finished without recording a conclusion");
++    expect(noConclusionLead("completed")).not.toContain("could not be found");
++    expect(noConclusionLead("completed")).not.toContain("still");
    });
  
    /**
 diff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts
-index 0747f58d..14a21d67 100644
+index 0747f58d..54aa57eb 100644
 --- a/src/domain/work/pr-validation.ts
 +++ b/src/domain/work/pr-validation.ts
-@@ -203,6 +203,15 @@ export interface ValidationInput {
+@@ -203,6 +203,16 @@ export interface ValidationInput {
     * pull request's own tree is broken sends its reader to the wrong tree.
     */
    dispatchRefused?: string;
 +  /**
-+   * GitHub's status word for the run the wait was on, when the wait for it ran out — or
-+   * "" when no run of the check workflow could be found for this commit.
++   * GitHub's status word for the run the wait was on — `queued`, `in_progress`, or
++   * `completed` for a run that ended without a conclusion. "" means no run of the check
++   * workflow could be found for this commit at all.
 +   *
 +   * Only the `no-conclusion` verdict reads it, and it reads it for the one thing the
-+   * conclusion cannot say: whether the run never started, was still going, or was not
-+   * there at all. See `noConclusionLead`.
++   * conclusion cannot say: whether the run never started, was still going, ended without
++   * an answer, or was not there at all. See `noConclusionLead`.
 +   */
 +  ciRunStatus?: string;
  }
  
  /**
-@@ -249,6 +258,52 @@ function askFor(engineerAgent: Addressee | undefined): string {
+@@ -249,6 +259,63 @@ function askFor(engineerAgent: Addressee | undefined): string {
    return engineerAgent === undefined ? "" : ` Comment /${addresseeName(engineerAgent)} on this pull request to ask for it.`;
  }
  
@@ -295,26 +300,37 @@ index 0747f58d..14a21d67 100644
 + * that passes. A person reading "no conclusion" has to know the machinery closed the check
 + * rather than that the check is merely unanswered.
 + *
-+ * `runStatus` is `ValidationInput.ciRunStatus`: GitHub's status word as the wait read it,
-+ * or "" when no run of the workflow could be found for the commit.
++ * `runStatus` is `ValidationInput.ciRunStatus`: GitHub's status word as the wait read it —
++ * or "" when no run of the workflow could be found for the commit, which is the only arm
++ * that may say anything about a run being absent.
++ *
++ * ## Why `completed` is its own sentence
++ *
++ * A run that finished without a conclusion and a search that found no run both arrive here
++ * with an empty conclusion, and the comment carries a URL for the first of them. Calling
++ * THAT one "could not be found" printed a denial and the run's own link in one comment —
++ * the same class of contradiction #1158 is about, one arm further in. `completed` is
++ * GitHub's one finished status, the same word `adapters/github/run-status.ts` compares.
 + */
 +export function noConclusionLead(runStatus: string): string {
 +  const status = runStatus.trim().toLowerCase();
 +  const seen =
 +    status === ""
 +      ? "CI never reported a conclusion, and the run the wait was for could not be found."
-+      : runNeverStarted(status)
-+        ? `CI never started: the run was still \`${status}\` in GitHub's Actions queue when the wait for it ran out — a stall in the queue, not a verdict on the commit.`
-+        : status === "in_progress"
-+          ? "CI never reported a conclusion: the run was still going when the wait for it ran out."
-+          : `CI never reported a conclusion: the run was still \`${status}\` when the wait for it ran out.`;
++      : status === "completed"
++        ? "CI's run finished without recording a conclusion, so the check it was meant to decide was never answered."
++        : runNeverStarted(status)
++          ? `CI never started: the run was still \`${status}\` in GitHub's Actions queue when the wait for it ran out — a stall in the queue, not a verdict on the commit.`
++          : status === "in_progress"
++            ? "CI never reported a conclusion: the run was still going when the wait for it ran out."
++            : `CI never reported a conclusion: the run was still \`${status}\` when the wait for it ran out.`;
 +  return `${seen} This validation recorded a failing check on this commit, so the pull request will not merge until a verdict that passes is written.`;
 +}
 +
  /**
   * Translate a completed CI run into a verdict, who works next, and one sentence.
   *
-@@ -342,8 +397,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+@@ -342,8 +409,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
    }
  
    if (!normalised) {
@@ -326,7 +342,7 @@ index 0747f58d..14a21d67 100644
        verdict: "no-conclusion",
        handOver: { lead, clause },
 diff --git a/src/entrypoints/machinery/expire-checks-wait.test.ts b/src/entrypoints/machinery/expire-checks-wait.test.ts
-index 62104440..106a6e5e 100644
+index 62104440..2f6768a5 100644
 --- a/src/entrypoints/machinery/expire-checks-wait.test.ts
 +++ b/src/entrypoints/machinery/expire-checks-wait.test.ts
 @@ -114,14 +114,14 @@ function standingRules(threadRule: FakeGhRule): FakeGhRule[] {
@@ -355,7 +371,7 @@ index 62104440..106a6e5e 100644
      expect(body).toContain("<!-- atomaton:ended=done");
      expect(body).not.toContain("atomaton:agent");
      // A person's notice, kept out of a later run's context.
-@@ -143,6 +143,86 @@ describe("checksWaitExpiredNotice", () => {
+@@ -143,6 +143,97 @@ describe("checksWaitExpiredNotice", () => {
    });
  });
  
@@ -394,11 +410,22 @@ index 62104440..106a6e5e 100644
 +
 +  // The gap between the verdict that armed the wait and this write: the run can finish in
 +  // it, and a notice that described the wait's last read would be wrong by then.
-+  test("a run that finished in the gap is reported with what it concluded", () => {
++  test("a run that has finished is reported with what it concluded", () => {
 +    const body = notice({ id: "4242", read: true, status: "completed", conclusion: "success", why: "" });
-+    expect(body).toContain("finished since that wait ended");
++    expect(body).toContain("GitHub now reports that run as finished");
 +    expect(body).toContain("`success`");
 +    expect(body).toContain("nothing read that answer");
++  });
++
++  // A run that ended with no conclusion is the state #1158's own fix introduced: the
++  // verdict carries `completed` for it now, and the notice says what the read answered
++  // rather than when the run got there — this one may have finished before the wait did.
++  test("a run that finished with no conclusion is reported as such", () => {
++    const body = notice({ id: "4242", read: true, status: "completed", conclusion: "", why: "" });
++    expect(body).toContain("with no conclusion recorded");
++    expect(body).toContain("https://github.com/o/r/actions/runs/4242");
++    // Nothing about when it finished: the read cannot say that, and the old wording did.
++    expect(body).not.toContain("since that wait ended");
 +  });
 +
 +  // A read that did not answer is not an absent run: the two are different facts and the
@@ -442,7 +469,7 @@ index 62104440..106a6e5e 100644
  describe("checksWaitWrite", () => {
    test("a thread that could not be read writes nothing", () => {
      const verdict = checksWaitWrite({
-@@ -217,6 +297,31 @@ describe("expire-checks-wait.ts", () => {
+@@ -217,6 +308,31 @@ describe("expire-checks-wait.ts", () => {
      expect(labelEdits(expiring).some((call) => call.includes("atomaton/waiting-for-person"))).toBe(true);
    });
  
@@ -474,7 +501,7 @@ index 62104440..106a6e5e 100644
    test("refuses an unknown reason rather than guessing one", () => {
      const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "later"], { rules: [OPEN_PR] });
      expect(r.status).toBe(2);
-@@ -501,18 +606,24 @@ describe("expire-checks-wait.ts", () => {
+@@ -501,18 +617,24 @@ describe("expire-checks-wait.ts", () => {
   */
  describe("the hand-back's acknowledgment of a take-down during the wait (#967)", () => {
    test("says the removed command is not queued: it was taken down, and re-posting is the way", () => {
@@ -503,7 +530,7 @@ index 62104440..106a6e5e 100644
  
    /**
 diff --git a/src/entrypoints/machinery/expire-checks-wait.ts b/src/entrypoints/machinery/expire-checks-wait.ts
-index 6cefcb1f..1e2cfd86 100644
+index 6cefcb1f..531111af 100644
 --- a/src/entrypoints/machinery/expire-checks-wait.ts
 +++ b/src/entrypoints/machinery/expire-checks-wait.ts
 @@ -13,9 +13,9 @@
@@ -618,7 +645,7 @@ index 6cefcb1f..1e2cfd86 100644
    const who = notify === "" ? "" : `@${notify} — `;
    const lines = [
      // The one identity the notice carries (#961): the head it was posted for, so a
-@@ -154,14 +210,83 @@ export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, numbe
+@@ -154,14 +210,91 @@ export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, numbe
      ...turnHeader({ ended: "done", audience: "person" }),
      `${who}a turn on #${number} ended waiting for a required check before it could decide the merge, and that wait did not finish: ${WHY[why]}.`,
      "",
@@ -693,8 +720,16 @@ index 6cefcb1f..1e2cfd86 100644
 +  }
 +  const status = ciRun.status;
 +  if (runFinished(status)) {
-+    const conclusion = ciRun.conclusion === "" ? "no conclusion" : `\`${ciRun.conclusion}\``;
-+    return `The CI run the validation waited on finished since that wait ended, with ${conclusion}, and nothing read that answer — the wait it belonged to was already over. Read it at ${url}`;
++    // What the read says, not when the run got there: "it finished since the wait ended" is
++    // unbacked for a run that had already finished when the validation gave up — a run that
++    // ended with no conclusion is exactly that case, and it is the one this arm is for now
++    // that the verdict carries the run's own `completed` (#1158). What IS backed is that the
++    // wait ended without this answer.
++    const answer =
++      ciRun.conclusion === ""
++        ? "GitHub now reports that run as finished, with no conclusion recorded"
++        : `GitHub now reports that run as finished, with \`${ciRun.conclusion}\``;
++    return `${answer}, and the wait ended without it — so nothing read that answer. Read it at ${url}`;
 +  }
 +  if (runNeverStarted(status)) {
 +    return `GitHub still had the run as \`${status}\` when this notice was written: it never started, which is a stall in the queue rather than anything about the commit. Read it at ${url}`;
@@ -705,7 +740,7 @@ index 6cefcb1f..1e2cfd86 100644
  /**
   * The record every LATER expiry for the same head posts instead of the notice.
   *
-@@ -334,6 +459,7 @@ function main(): void {
+@@ -334,6 +467,7 @@ function main(): void {
        number: { type: "string" },
        why: { type: "string" },
        ask: { type: "string" },
@@ -713,7 +748,7 @@ index 6cefcb1f..1e2cfd86 100644
      },
    });
  
-@@ -341,7 +467,10 @@ function main(): void {
+@@ -341,7 +475,10 @@ function main(): void {
    const number = values.number ?? "";
    const why = values.why as ExpiryReason | undefined;
    if (!repo || !number || !why || !(why in WHY)) {
@@ -725,7 +760,7 @@ index 6cefcb1f..1e2cfd86 100644
      process.exit(2);
    }
    const num = Number(number);
-@@ -415,7 +544,19 @@ function main(): void {
+@@ -415,7 +552,19 @@ function main(): void {
    } catch (error) {
      console.error(`::warning::could not resolve who to notify: ${(error as Error).message}`);
    }
@@ -805,13 +840,34 @@ index a4207def..14460ee5 100644
              { match: ["issue", "comment"] },
            ],
 diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
-index 434a7e82..bc2ea9a7 100644
+index 434a7e82..39d13d2d 100644
 --- a/src/entrypoints/machinery/validate-pull-request.test.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.test.ts
-@@ -623,6 +623,45 @@ describe("notifyCiWaiting, through the whole script", () => {
+@@ -623,6 +623,66 @@ describe("notifyCiWaiting, through the whole script", () => {
      expect(v.comments[0]).not.toContain("Failing run:");
    }, WAIT);
  
++  /**
++   * A run GitHub calls `completed` with no conclusion in it: the run exists, the wait is
++   * over, and no answer came out. It reaches the verdict with an empty conclusion like a
++   * search that found nothing does — and the comment carries its URL, so the two must not
++   * be worded the same. Denying this run's existence is the same contradiction #1158 is
++   * about, one arm further in.
++   */
++  test("a run that completed without a conclusion is named, not denied", () => {
++    const finished = JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun("completed", null)] });
++    const v = runValidation({
++      asked: false,
++      extraRules: [{ match: [`actions/workflows/${CI}/runs`], stdout: finished, attempt: 2 }],
++    });
++    const brief = v.comments[0] ?? "";
++    expect(brief).toContain("finished without recording a conclusion");
++    expect(brief).not.toContain("could not be found");
++    expect(brief).toContain("Run finished without a conclusion");
++    expect(brief).toContain(`https://github.com/o/r/actions/runs/${RUN_ID}`);
++    expect(v.out.ci_run).toBe(String(RUN_ID));
++  }, WAIT);
++
 +  /**
 +   * The hisho PR #116 shape (#1158), which is what the line above used to get wrong: the
 +   * run never left Actions' queue, the wait ran out, and the brief called it "still in
@@ -855,7 +911,7 @@ index 434a7e82..bc2ea9a7 100644
    // took 34m18s against the 1800s its validation waited, expired at ~12:47, and
    // finished green four minutes after its machinery had posted "a human should look"
 diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index 0dde77fb..83a17043 100644
+index 0dde77fb..2514254e 100644
 --- a/src/entrypoints/machinery/validate-pull-request.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.ts
 @@ -501,8 +501,8 @@ function reportFailure(
@@ -869,24 +925,24 @@ index 0dde77fb..83a17043 100644
    runLabel = "Failing run",
  ): void {
    // `summary` is also a step output, which is one line by construction, so the list
-@@ -816,6 +816,42 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
+@@ -816,6 +816,47 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
    if (!posted.ok) log(`WARN could not post the CI-waiting comment: ${posted.stderr}`);
  }
  
 +/**
 + * What the wait for CI came back with.
 + *
-+ * `runId` and `runStatus` are what a verdict about an EMPTY conclusion needs and what
-+ * the conclusion itself cannot carry: which run the wait was on, and what GitHub said it
-+ * was doing when the ceiling arrived. `runStatus` is "" on every path that reached an
-+ * answer, and on the path where no run of the workflow could be found for the commit at
-+ * all — the two are told apart by `runId`.
++ * `runId` and `runStatus` are what a verdict about an EMPTY conclusion needs and what the
++ * conclusion itself cannot carry: which run the wait was on, and what GitHub said about
++ * it. `runStatus` is the run's own word — `queued`, `in_progress`, and `completed` when a
++ * run ended without a conclusion — and "" only when no run of the workflow could be found
++ * for the commit at all, which is the one case where nothing may be said about a run.
 + */
 +interface CiWait {
 +  conclusion: string;
 +  /** The run this wait was on, or 0 when none was found. */
 +  runId: number;
-+  /** GitHub's status word for that run when the wait ran out; "" once it concluded. */
++  /** GitHub's status word for that run; "" only when no run was found at all. */
 +  runStatus: string;
 +  /** Where to watch it; "" when there is no run to name. */
 +  runUrl: string;
@@ -901,35 +957,44 @@ index 0dde77fb..83a17043 100644
 + * expiry that gave up on it — so it is the one place a person is told whether CI stalled
 + * or was simply slow. It used to say "Run still in progress" for both (#1158), which is a
 + * claim about a run that had not begun.
++ *
++ * The line is only ever read under a failing verdict, so a run that DID conclude is the
++ * failed run, whatever word GitHub used for it. The interesting arm is `completed` with no
++ * conclusion: the run is over and no answer came out of it, which is neither "still" nor
++ * red as a CI result.
 + */
-+function runStatusLabel(runStatus: string): string {
++function runStatusLabel(conclusion: string, runStatus: string): string {
 +  const status = runStatus.trim().toLowerCase();
-+  // No status is the red path (`failed`, `timed_out`, `cancelled`) and the paths that
-+  // never reached CI at all; where a URL is carried there, it names the failing run.
-+  return status === "" ? "Failing run" : `Run still ${status.replace(/_/g, " ")}`;
++  if (conclusion !== "" || status === "") return "Failing run";
++  if (status === "completed") return "Run finished without a conclusion";
++  return `Run still ${status.replace(/_/g, " ")}`;
 +}
 +
  /**
   * Dispatch CI and wait for it, or reuse a run that already passed, returning what
   * it concluded.
-@@ -868,8 +904,15 @@ function runCiAndWait(
+@@ -868,8 +909,19 @@ function runCiAndWait(
    headSha: string,
    timeoutSeconds: number,
    askedByPerson: boolean,
 -): { conclusion: string; runUrl: string; refused: string; runStillInFlight?: boolean } {
 +): CiWait {
    const runUrlFor = (id: number): string => `https://github.com/${repo}/actions/runs/${id}`;
-+  const found = (run: { id: number }, conclusion: string | null): CiWait => ({
++  // The run's OWN status word, `completed` included. It is the only field that can tell a
++  // run GitHub finished without recording a conclusion apart from a search that found no
++  // run at all: both reach the verdict with an empty conclusion, and reporting "" for the
++  // finished one made the brief deny a run it printed the URL of (#1158).
++  const found = (run: { id: number; status: string }, conclusion: string | null): CiWait => ({
 +    conclusion: conclusion ?? "",
 +    runId: run.id,
-+    runStatus: "",
++    runStatus: run.status,
 +    runUrl: runUrlFor(run.id),
 +    refused: "",
 +  });
  
    // ONE read, scoped server-side to this workflow, because both callers below want only
    // runs of it: an unfiltered list is a bounded page, and on a busy repository the
-@@ -901,7 +944,7 @@ function runCiAndWait(
+@@ -901,7 +953,7 @@ function runCiAndWait(
    const existing = findReusableCiRun(listRuns(), workflow, headSha);
    if (existing?.status === "completed") {
      log(`reusing CI run ${existing.id} for ${headSha.slice(0, 7)}: ${existing.conclusion}`);
@@ -938,7 +1003,7 @@ index 0dde77fb..83a17043 100644
    }
  
    // A run already going for this commit is waited for rather than duplicated. It is
-@@ -936,7 +979,7 @@ function runCiAndWait(
+@@ -936,7 +988,7 @@ function runCiAndWait(
          // the half that keeps a failed read from looking like a red verdict.
          process.exit(2);
        }
@@ -947,7 +1012,7 @@ index 0dde77fb..83a17043 100644
      }
      // Fatal here, unlike everywhere else that dispatch is best-effort: this function's
      // whole purpose is the verdict CI gives, and there is none without a run.
-@@ -964,9 +1007,9 @@ function runCiAndWait(
+@@ -964,9 +1016,9 @@ function runCiAndWait(
        notified = true;
      }
      if (run.status !== "completed") continue;
@@ -960,7 +1025,7 @@ index 0dde77fb..83a17043 100644
    }
  
    // The read the last poll can miss: the loop above may end 10s short of a completion
-@@ -986,13 +1029,19 @@ function runCiAndWait(
+@@ -986,13 +1038,19 @@ function runCiAndWait(
    if (finishedLate) {
      if (finishedLate.status === "completed") {
        log(`CI run ${finishedLate.id} concluded ${finishedLate.conclusion}, found after the wait had ended`);
@@ -983,7 +1048,7 @@ index 0dde77fb..83a17043 100644
  }
  
  function main(): void {
-@@ -1122,9 +1171,9 @@ function main(): void {
+@@ -1122,9 +1180,9 @@ function main(): void {
    // either fail for an unrelated-looking reason or pass and say nothing, and the
    // verdict is decided either way: `decideValidationOutcome` reads the problems
    // first and never looks at a conclusion.
@@ -995,7 +1060,7 @@ index 0dde77fb..83a17043 100644
        : runCiAndWait(
            repo,
            values.number ?? "",
-@@ -1134,12 +1183,14 @@ function main(): void {
+@@ -1134,12 +1192,14 @@ function main(): void {
            Number(values["timeout-seconds"] ?? "2400"),
            isTrue(values["asked-by-person"]),
          );
@@ -1011,11 +1076,11 @@ index 0dde77fb..83a17043 100644
 +  // failed run's brief is — and the words have to be the run's own: a run GitHub still had
 +  // queued had not started, and the line calling it "in progress" was the lie #1158
 +  // reports. See `runStatusLabel`.
-+  const runLabel = runStatusLabel(runStatus);
++  const runLabel = runStatusLabel(conclusion, runStatus);
  
    // Read after the wait, so the thread's answer is for the moment the verdict is
    // decided, not the moment the push landed. One read answers both questions the
-@@ -1180,6 +1231,10 @@ function main(): void {
+@@ -1180,6 +1240,10 @@ function main(): void {
      hold,
      deliverableProblems,
      dispatchRefused: ci.refused,
@@ -1026,7 +1091,7 @@ index 0dde77fb..83a17043 100644
    });
  
    // One check run per required context, all carrying the same conclusion. The list
-@@ -1302,6 +1357,10 @@ function main(): void {
+@@ -1302,6 +1366,10 @@ function main(): void {
    writeStepOutput({
      next_agent: outcome.next === undefined ? "" : addresseeName(outcome.next.agent),
      conclusion,
