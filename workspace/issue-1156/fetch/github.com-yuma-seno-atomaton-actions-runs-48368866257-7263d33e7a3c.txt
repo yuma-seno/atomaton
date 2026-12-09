@@ -1,0 +1,250 @@
+[Skip to content](#start-of-content)
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+-
+-
+-
+-
+-
+-
+
+## Navigation Menu
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatomaton%2Factions%2Fruns%2F48368866257)
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatomaton%2Factions%2Fruns%2F48368866257)
+
+[Sign up](/signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E%2Factions%2Fworkflow_runs%2Fshow&source=header-repo&source_repo=yuma-seno%2Fatomaton)Appearance settings
+
+ You signed in with another tab or window. Reload to refresh your session.
+ You signed out in another tab or window. Reload to refresh your session.
+ You switched accounts on another tab or window. Reload to refresh your session.
+
+ Dismiss alert
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+## Repository navigation
+
+ [Atomaton Check](/yuma-seno/atomaton/actions/workflows/atomaton-check.yml)
+
+#
+
+ Atomaton Check on aff477e7a920ce9007c37df486746d4d6a9dbf05
+
+ #1340
+
+ [Sign in to view logs](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatomaton%2Factions%2Fruns%2F48368866257)
+
+-
+ [Sign in to view logs](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatomaton%2Factions%2Fruns%2F48368866257)
+
+#
+ Atomaton Check on aff477e7a920ce9007c37df486746d4d6a9dbf05
+
+##
+
+ Atomaton Check on aff477e7a920ce9007c37df486746d4d6a9dbf05 #1340
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+-
+
+-
+
+-
+
+-
+
+ Manually triggered
+ December 9, 2026 18:01
+
+ [github-actions[bot]](/apps/github-actions)
+
+ ⁠
+
+ [e765136](/yuma-seno/atomaton/commit/e7651365bbe0c159a45c331c84bfa405502f465b)
+
+ [main](/yuma-seno/atomaton/tree/refs/heads/main)
+
+ Status
+ Failure
+
+ Total duration
+ [10m 13s](/yuma-seno/atomaton/actions/runs/48368866257/usage)
+
+ Artifacts
+
+ –
+
+##
+ [atomaton-check.yml](/yuma-seno/atomaton/actions/runs/48368866257/workflow)
+
+ on: workflow_dispatch
+
+ [plan-checks 18s](/yuma-seno/atomaton/actions/runs/48368866257/job/148535220124)
+
+ plan-checks
+
+ [atomaton-tools 13s](/yuma-seno/atomaton/actions/runs/48368866257/job/148535220312)
+
+ atomaton-tools
+
+ Matrix: checks
+
+ Matrix: credentialled-checks
+
+ [atomaton-check 12s](/yuma-seno/atomaton/actions/runs/48368866257/job/148542397849)
+
+ atomaton-check
+
+ Oh hello! Nice to see you.
+
+ Made with ❤️ by [humans.txt](https://actions.github.io/humans.txt)
+
+ Fit to window
+
+ Zoom out
+
+ Zoom in
+
+## Annotations
+
+ 4 errors and 8 warnings
+
+ [atomaton-tools](/yuma-seno/atomaton/actions/runs/48368866257/job/148535220312#step:9:174)
+
+ Process completed with exit code 1.
+
+ [error: gh calls:: tests/e2e/request-close-issue-aggregation.e2e.test.ts#L281](/yuma-seno/atomaton/commit/e7651365bbe0c159a45c331c84bfa405502f465b#annotation_116612494161)
+
+ gh api repos/owner/repo/git/matching-refs/heads/atomaton/issue-99
+atoma stderr:
+2026-12-09T18:02:08.644350Z INFO atoma::infra::llm: LLM provider: openai (chat-completions) at http://localhost:45815/v1
+2026-12-09T18:02:08.644419Z INFO atoma::application::runner: Loaded agent: e2e-test-orchestrator (model: test-model)
+2026-12-09T18:02:08.644425Z INFO atoma::application::runner: Session has 0 messages
+2026-12-09T18:02:08.689681Z INFO atoma::infra::mcp: MCP server 'atomaton' connected: atomaton-mcp-server v1.0.0 (protocol: 2024-11-05)
+2026-12-09T18:02:08.689786Z INFO atoma::infra::mcp: [MCP:atomaton:stderr] [atomaton-mcp] this process is now unreadable to its peers
+2026-12-09T18:02:08.689807Z INFO atoma::infra::mcp: [MCP:atomaton:stderr] [atomaton-mcp] removed WRITABLE directories from PATH: /opt/pipx_bin, /usr/local/.ghcup/bin, /usr/local/bin
+2026-12-09T18:02:08.689812Z INFO atoma::infra::mcp: [MCP:atomaton:stderr] [atomaton-mcp] also removed 9 PATH entries this process cannot inspect
+2026-12-09T18:02:08.689816Z INFO atoma::infra::mcp: [MCP:atomaton:stderr] [atomaton-mcp] Starting atomaton-mcp-server (stdio transport)
+2026-12-09T18:02:08.691523Z INFO atoma::application::runner: Connected to 1 MCP server(s), discovered 3 tool(s)
+2026-12-09T18:02:08.691765Z INFO atoma::application::runner: Read prompt from file: "/tmp/atomaton-e2e-agg-2WRJR2/prompt.txt"
+2026-12-09T18:02:08.691775Z INFO atoma::application::runner::execution: Inference iteration 1/5 (2 messages in session)
+2026-12-09T18:02:08.692834Z INFO atoma::application::runner::execution: ATOMA_INFERENCE_USAGE: iteration=1 prompt=1 completion=1 cached=unknown written=unknown request=unknown
+2026-12-09T18:02:08.692845Z INFO atoma::application::runner::execution: LLM requested 1 tool call(s)
+2026-12-09T18:02:08.692850Z INFO atoma::application::runner::execution: Executing tool: request_close_issue (id: call_1)
+2026-12-09T18:02:08.694097Z INFO atoma::infra::mcp: [MCP:atomaton:stderr] [atomaton-mcp] Concluding issue #99
+2026-12-09T18:02:08.708388Z INFO atoma::infra::mcp: [MCP:atomaton:stderr] [atomaton-issue-branch] WARN could not list the branches of #99: fake gh: no matching rule for: gh api repos/owner/repo/git/matching-refs/heads/atomaton/issue-99
+2026-12-09T18:02:08.708473Z INFO atoma::infra::mcp: [MCP:atomaton:stderr] [atomaton-mcp] concludeIssue failed for #99: Could not read the branches of issue #99, so this cannot tell whether closing it would leave undelivered work behind: could not list the branches of #99: fake gh: no matching rule for: gh api repos/owner/repo/git/matching-refs/heads/atomaton/issue-99
+2026-12-09T18:02:08.708554Z INFO atoma::infra::mcp: [MCP:atomaton:stderr] [atomaton-mcp] Tool error for request_close_issue: Failed to conclude issue #99: Could not read the branches of issue #99, so this cannot tell whether closing it would leave undelivered work behind: could not list the branches of #99: fake gh: no matching rule for: gh api repos/owner/repo/git/matching-refs/heads/atomaton/issue-99
+2026-12-09T18:02:08.709520Z ERROR atoma::application::runner::execution: Tool 'request_close_issue' failed: Tool 'request_close_issue' on MCP server 'atomaton' reported an error: Error: Failed to conclude issue #99: Could not read the branches of issue #99, so this cannot tell whether closing it would leave undelivered work behind: could not list the branches of #99: fake gh: no matching rule for: gh api repos/owner/repo/git/matching-refs/heads/atomaton/issue-99
+2026-12-09T18:02:08.709534Z INFO atoma::application::runner::execution: Inference iteration 2/5 (4 messages in session)
+2026-12-09T18:02:08.710114Z INFO atoma::application::runner::execution: ATOMA_INFERENCE_USAGE: iteration=2 prompt=1 completion=1 cached=unknown written=unknown request=unknown
+2026-12-09T18:02:08.710123Z INFO atoma::application::runner::execution: LLM returned final response (5 chars)
+2026-12-09T18:02:08.710130Z INFO atoma::application::runner: ATOMA_TOKEN_USAGE: prompt=2 completion=2 total=4 cached=unknown written=unknown
+2026-12-09T18:02:08.710263Z INFO atoma::applic
+
+ [atomaton-check](/yuma-seno/atomaton/actions/runs/48368866257/job/148542397849#step:2:34)
+
+ Process completed with exit code 1.
+
+ [atomaton-check](/yuma-seno/atomaton/actions/runs/48368866257/job/148542397849#step:2:33)
+
+ a check job reported 'failure'
+
+ [atomaton-tools](/yuma-seno/atomaton/actions/runs/48368866257/job/148535220312#step:19:3)
+
+ Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: [https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/](https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/)
+
+ [atomaton-tools](/yuma-seno/atomaton/actions/runs/48368866257/job/148535220312#step:8:553)
+
+ the run that asked 'atomaton_env' what it offers exited 2 afterwards.
+
+ [atomaton-tools](/yuma-seno/atomaton/actions/runs/48368866257/job/148535220312#step:8:520)
+
+ the run that asked 'files_readonly' what it offers exited 2 afterwards.
+
+ [plan-checks](/yuma-seno/atomaton/actions/runs/48368866257/job/148535220124#step:11:5)
+
+ Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: [https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/](https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/)
+
+ [checks (verify)](/yuma-seno/atomaton/actions/runs/48368866257/job/148535468989#step:15:2)
+
+ Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: [https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/](https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/)
+
+ [checks (verify)](/yuma-seno/atomaton/actions/runs/48368866257/job/148535468989#step:7:3506)
+
+ Ignored `--repo`: this script is from an older release than the workflow that ran it. It will understand them once the upgrade reaches the default branch.
+
+ [checks (verify)](/yuma-seno/atomaton/actions/runs/48368866257/job/148535468989#step:7:3432)
+
+ ATOMATON_SECRET_NAMES was not valid JSON; no declared credentials will be written.
+
+ [checks (verify)](/yuma-seno/atomaton/actions/runs/48368866257/job/148535468989#step:7:3430)
+
+ config.yaml declares MISSING_TOKEN, but this repository has no secret by that name. Whatever needs it will fail.
+
+ You can’t perform that action at this time.
