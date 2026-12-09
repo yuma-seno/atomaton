@@ -324,7 +324,7 @@ index 4b400fa6..1c4bc9f8 100644
    console.error(`Fetched ${events.length} events → ${values.out}`);
  }
 diff --git a/src/entrypoints/machinery/lib/atomaton-data.ts b/src/entrypoints/machinery/lib/atomaton-data.ts
-index 377054b9..e1f6eeb1 100644
+index 377054b9..d3896119 100644
 --- a/src/entrypoints/machinery/lib/atomaton-data.ts
 +++ b/src/entrypoints/machinery/lib/atomaton-data.ts
 @@ -50,23 +50,61 @@ export function nextArchiveSessionPath(
@@ -413,7 +413,7 @@ index 377054b9..e1f6eeb1 100644
   */
  export function restoreFromBranch(branch: string, targetPath: string): string | undefined {
    const fetched = gitRun("fetch", "origin", branch, "--depth=1");
-@@ -156,9 +197,13 @@ export function saveAsOnlyCommit(
+@@ -156,9 +197,33 @@ export function saveAsOnlyCommit(
    }
    return undefined;
  }
@@ -426,10 +426,30 @@ index 377054b9..e1f6eeb1 100644
 +    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
 +    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "",
 +  };
++}
++
++/**
++ * Remove the throwaway worktree, and never by throwing.
++ *
++ * Both callers run while a failure is on its way out — the push retries lost, or the
++ * worktree could not be added — and a raise from the cleanup would replace the reason
++ * with its own: the reader would learn that a temp directory was busy and lose what
++ * actually went wrong. `git worktree remove` first so git's own bookkeeping does not
++ * keep naming a directory that is gone; neither step can report anything a save cares
++ * about, and the OS owns whatever survives.
++ */
++function discardWorktree(worktreeDir: string): void {
++  gitRun("worktree", "remove", "--force", worktreeDir);
++  try {
++    rmSync(worktreeDir, { recursive: true, force: true });
++  } catch {
++    // A full or read-only disk can refuse even this. Nothing about the save depends on
++    // it, and the operating system cleans /tmp up either way.
++  }
  }
  
  /**
-@@ -171,23 +216,39 @@ function gitIn(cwd: string, ...args: string[]): { code: number; stdout: string }
+@@ -171,23 +236,39 @@ function gitIn(cwd: string, ...args: string[]): { code: number; stdout: string }
   * Uses a separate git worktree (unlike `restoreSession`, which is a safe
   * read-only `git show`) so the CURRENT checkout/branch -- which may hold the
   * agent's own real, possibly-uncommitted code changes at this point in the
@@ -467,7 +487,7 @@ index 377054b9..e1f6eeb1 100644
 -  gitRun("worktree", "add", worktreeDir, `origin/${DATA_BRANCH}`);
 +  const added = gitRun("worktree", "add", worktreeDir, `origin/${DATA_BRANCH}`);
 +  if (added.code !== 0) {
-+    rmSync(worktreeDir, { recursive: true, force: true });
++    discardWorktree(worktreeDir);
 +    return `could not check out ${DATA_BRANCH}: ${added.stderr || added.stdout || "(no output)"}`;
 +  }
  
@@ -476,7 +496,7 @@ index 377054b9..e1f6eeb1 100644
    try {
      gitIn(worktreeDir, "config", "user.email", "action@github.com");
      gitIn(worktreeDir, "config", "user.name", "GitHub Actions");
-@@ -202,16 +263,16 @@ export function saveSession(targetPath: string, content: string, commitMessage:
+@@ -202,26 +283,25 @@ export function saveSession(targetPath: string, content: string, commitMessage:
        gitIn(worktreeDir, "add", targetPath);
  
        if (gitIn(worktreeDir, "diff", "--cached", "--quiet").code === 0) {
@@ -498,8 +518,11 @@ index 377054b9..e1f6eeb1 100644
  
        console.error(`Push attempt ${attempt} failed (concurrent push) -- resetting and retrying with a fresh pull...`);
        Bun.sleepSync(attempt * 2000);
-@@ -221,7 +282,7 @@ export function saveSession(targetPath: string, content: string, commitMessage:
-     rmSync(worktreeDir, { recursive: true, force: true });
+     }
+   } finally {
+-    gitRun("worktree", "remove", "--force", worktreeDir);
+-    rmSync(worktreeDir, { recursive: true, force: true });
++    discardWorktree(worktreeDir);
    }
  
 -  return saved;
@@ -507,6 +530,96 @@ index 377054b9..e1f6eeb1 100644
  }
  
  /**
+diff --git a/src/entrypoints/machinery/lib/session-append.test.ts b/src/entrypoints/machinery/lib/session-append.test.ts
+new file mode 100644
+index 00000000..b2c3a5b3
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/session-append.test.ts
+@@ -0,0 +1,59 @@
++import { describe, expect, test } from "bun:test";
++import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { appendSessionMessage } from "./session-append.ts";
++import { removeTemp } from "../testing/harness.ts";
++
++/**
++ * The six `inject_*` scripts all end here, and each of them is the run telling the model
++ * something before its next turn. What matters is not that the function returned but
++ * that the file the next step reads holds the message — the read-back is the claim.
++ */
++describe("appendSessionMessage", () => {
++  test("the message is appended, and the file reads back holding it", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-append-"));
++    try {
++      const path = join(dir, "session.json");
++      writeFileSync(path, JSON.stringify({ messages: [{ role: "user", content: "what came before" }] }));
++
++      appendSessionMessage("inject-example", path, () => ({ content: "what this step says", done: "appended" }));
++
++      const written = JSON.parse(readFileSync(path, "utf8")) as { messages: { role: string; content: string }[] };
++      expect(written.messages.map((message) => message.content)).toEqual(["what came before", "what this step says"]);
++      expect(written.messages[1]?.role).toBe("user");
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  test("a script with nothing to say leaves the file exactly as it was", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-append-"));
++    try {
++      const path = join(dir, "session.json");
++      const original = JSON.stringify({ messages: [{ role: "user", content: "unchanged" }] });
++      writeFileSync(path, original);
++
++      appendSessionMessage("inject-example", path, () => undefined);
++
++      expect(readFileSync(path, "utf8")).toBe(original);
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  test("a session that was never written is a no-op, and is not created", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-append-"));
++    try {
++      const path = join(dir, "session.json");
++
++      appendSessionMessage("inject-example", path, () => ({ content: "never written", done: "appended" }));
++
++      // A run that failed before its first turn has no model to tell, and creating a
++      // session here would be inventing one.
++      expect(existsSync(path)).toBe(false);
++    } finally {
++      removeTemp(dir);
++    }
++  });
++});
+diff --git a/src/entrypoints/machinery/lib/session-append.ts b/src/entrypoints/machinery/lib/session-append.ts
+index 028b9da5..2b7d8147 100644
+--- a/src/entrypoints/machinery/lib/session-append.ts
++++ b/src/entrypoints/machinery/lib/session-append.ts
+@@ -44,6 +44,19 @@ export function appendSessionMessage(
+   const append = decide(session);
+   if (append === undefined) return;
+   session.messages = [...(session.messages ?? []), { role: "user", content: append.content }];
+-  writeFileSync(path, JSON.stringify(session, null, 2));
++  const serialized = JSON.stringify(session, null, 2);
++  writeFileSync(path, serialized);
++  // Read back before this calls itself done. `writeFileSync` returning is not the same
++  // claim as the file holding the message: every later step of the run -- and the save
++  // at the end of it -- reads the file rather than this call's result, so a step whose
++  // message is not there has told the model nothing while the run continues as if it
++  // had. Lengths rather than contents: this error reaches a run log, and the session it
++  // is about does not belong there.
++  const readBack = readFileSync(path, "utf8");
++  if (readBack !== serialized) {
++    throw new Error(
++      `${script}: ${path} does not hold the message just appended (wrote ${serialized.length} bytes, read back ${readBack.length})`,
++    );
++  }
+   console.error(`${script}: ${append.done}`);
+ }
 diff --git a/src/entrypoints/machinery/reconcile-github-session.test.ts b/src/entrypoints/machinery/reconcile-github-session.test.ts
 index 3ad47ede..2d6c8ddb 100644
 --- a/src/entrypoints/machinery/reconcile-github-session.test.ts
@@ -1106,10 +1219,10 @@ index 9500cab1..be21f106 100644
      console.error(`No existing session at ${target}, starting fresh.`);
 diff --git a/src/entrypoints/machinery/save-agent-session.test.ts b/src/entrypoints/machinery/save-agent-session.test.ts
 new file mode 100644
-index 00000000..fe545302
+index 00000000..03e18cde
 --- /dev/null
 +++ b/src/entrypoints/machinery/save-agent-session.test.ts
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,218 @@
 +import { describe, expect, test } from "bun:test";
 +import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 +import { tmpdir } from "node:os";
@@ -1140,6 +1253,15 @@ index 00000000..fe545302
 +      "esac",
 +    ].join("\n"),
 +  );
++  chmodSync(join(bin, "git"), 0o755);
++  return bin;
++}
++
++/** A `git` that answers everything successfully, leaving the filesystem to fail. */
++function writeQuietGit(dir: string): string {
++  const bin = join(dir, "bin");
++  mkdirSync(bin, { recursive: true });
++  writeFileSync(join(bin, "git"), "#!/bin/sh\nexit 0\n");
 +  chmodSync(join(bin, "git"), 0o755);
 +  return bin;
 +}
@@ -1182,6 +1304,53 @@ index 00000000..fe545302
 +        "the notice has to be read back, not just posted",
 +      ).toBe(true);
 +      expect(r.stdout).toContain("::warning::");
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  /**
++   * The failure a disk raises rather than returns. `saveSession` creates its worktree
++   * directory and writes the session through `node:fs`, and either can throw; before
++   * this, the step died on the stack trace with no notice, which is the same silent
++   * loss by a shorter route. `TMPDIR` names a directory that cannot be created, so the
++   * raise happens inside `mkdtempSync` before any git runs — the shape a full or
++   * read-only runner disk has.
++   */
++  test("a save that raises still writes the notice instead of dying on the stack trace", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-save-"));
++    try {
++      const bin = writeQuietGit(dir);
++      const session = join(dir, "session.json");
++      writeFileSync(session, SESSION);
++      const posted = SESSION_UNSAVED_TAG.write("unsaved");
++
++      const r = runWithFakeGh(
++        scriptPath("save-agent-session.ts"),
++        ["--session", session, "--type", "issue", "--number", "42", "--agent", "engineer"],
++        {
++          env: {
++            PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
++            GITHUB_REPOSITORY: "owner/repo",
++            TMPDIR: join(dir, "no-such-directory"),
++          },
++          rules: [
++            { match: ["issues/comments/4321"], stdout: posted },
++            { match: ["--method", "POST"], stdout: "4321" },
++          ],
++        },
++      );
++
++      expect(r.status, `save-agent-session.ts exited ${r.status}:\n${r.stderr}`).toBe(0);
++      const post = r.ghCalls.find((call) => call.includes("--method") && call.includes("POST"));
++      expect(post, "the thread was told the session is not stored").toBeDefined();
++      const body = post!.find((arg) => arg.startsWith("body=")) ?? "";
++      expect(body).toContain("sessions/issue-42/engineer.json");
++      expect(body).toContain("ENOENT");
++      expect(
++        r.ghCalls.some((call) => call.some((arg) => arg.includes("issues/comments/4321"))),
++        "the notice has to be read back, not just posted",
++      ).toBe(true);
 +    } finally {
 +      removeTemp(dir);
 +    }
@@ -1273,7 +1442,7 @@ index 00000000..fe545302
 +  });
 +});
 diff --git a/src/entrypoints/machinery/save-agent-session.ts b/src/entrypoints/machinery/save-agent-session.ts
-index b932836e..e3844cef 100644
+index b932836e..6e500f1f 100644
 --- a/src/entrypoints/machinery/save-agent-session.ts
 +++ b/src/entrypoints/machinery/save-agent-session.ts
 @@ -13,11 +13,29 @@
@@ -1306,7 +1475,7 @@ index b932836e..e3844cef 100644
  import { saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
  import { defineScript } from "./lib/script-ref.ts";
  
-@@ -30,6 +48,58 @@ export interface SaveAgentSessionArgs {
+@@ -30,6 +48,77 @@ export interface SaveAgentSessionArgs {
  
  export const ref = defineScript<SaveAgentSessionArgs>(import.meta.url);
  
@@ -1339,6 +1508,25 @@ index b932836e..e3844cef 100644
 +}
 +
 +/**
++ * The save, with a raise turned into the same answer a failed push gives.
++ *
++ * `saveSession` writes through `node:fs` as well as through git — the worktree's temp
++ * directory, the file inside it, and the read of the session itself — and a full or
++ * unwritable disk raises instead of returning. A stack trace there was the one failure
++ * this notice could not see: the step died, `postResultCommentStep` had already run, and
++ * the thread kept a normal-looking ending over a session nobody had stored. The reason
++ * carried here is the error's message alone; a stack trace says where in this file it
++ * broke, which is of no use to the person reading the node.
++ */
++function saveOrWhy(sessionPath: string, target: string, commitMessage: string): string | undefined {
++  try {
++    return saveSession(target, readFileSync(sessionPath, "utf8"), commitMessage);
++  } catch (error) {
++    return error instanceof Error && error.message ? error.message : String(error);
++  }
++}
++
++/**
 + * Post the notice on the node and read it back.
 + *
 + * A post that returned is not yet a comment the next reader can see, and a notice
@@ -1365,15 +1553,17 @@ index b932836e..e3844cef 100644
  function main(): void {
    const { values } = parseArgs({
      args: Bun.argv.slice(2),
-@@ -52,12 +122,15 @@ function main(): void {
+@@ -50,14 +139,16 @@ function main(): void {
+   }
+ 
    const target = sessionTargetPath(values.type, values.number, values.agent);
-   const content = readFileSync(values.session, "utf8");
+-  const content = readFileSync(values.session, "utf8");
    const runId = process.env.GITHUB_RUN_ID ?? "";
 -  const saved = saveSession(target, content, `session: ${values.agent} on ${values.type} ${values.number} (run ${runId})`);
 -  if (!saved) {
 -    console.log(`::warning::Failed to save session to atomaton-data:${target} after all retries.`);
 -  } else {
-+  const why = saveSession(target, content, `session: ${values.agent} on ${values.type} ${values.number} (run ${runId})`);
++  const why = saveOrWhy(values.session, target, `session: ${values.agent} on ${values.type} ${values.number} (run ${runId})`);
 +  if (why === undefined) {
      console.error(`Session saved to atomaton-data:${target}`);
 +    return;
