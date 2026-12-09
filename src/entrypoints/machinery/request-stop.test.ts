@@ -21,23 +21,23 @@ describe("request-stop.ts", () => {
   // reads well and carries no tag would tell the person a stop is coming and stop
   // nothing.
   test("carries the tag the running job polls for", () => {
-    expect(STOP_TAG.has(stopRequestedNotice("octocat", [], []))).toBe(true);
+    expect(STOP_TAG.has(stopRequestedNotice("octocat", [], [], "run"))).toBe(true);
   });
 
   // A stop must not become the next run's context, and neither must the notice
   // about it.
   test("is excluded from the agent's context", () => {
-    expect(stopRequestedNotice("octocat", [], [])).toContain(LLM_CONTEXT_TAG.write("exclude"));
+    expect(stopRequestedNotice("octocat", [], [], "run")).toContain(LLM_CONTEXT_TAG.write("exclude"));
   });
 
   // A receipt, not a call to action. The run posts its own result comment seconds
   // later and mentions them there; a mention here would be a second notification for
   // one event, saying what the other one is about to say.
   test("names whose comment it was, and notifies nobody", () => {
-    const notice = stopRequestedNotice("octocat", [], []);
+    const notice = stopRequestedNotice("octocat", [], [], "run");
     expect(notice).toContain("octocat's");
     expect(notice).not.toContain("@octocat");
-    expect(stopRequestedNotice("", [], [])).toContain("The `!stop` comment");
+    expect(stopRequestedNotice("", [], [], "run")).toContain("The `!stop` comment");
   });
 
   /**
@@ -48,7 +48,7 @@ describe("request-stop.ts", () => {
    * thing written down.
    */
   test("does not say the comment was removed before it has been", () => {
-    const notice = stopRequestedNotice("octocat", [], []);
+    const notice = stopRequestedNotice("octocat", [], [], "run");
     expect(notice).not.toContain("was removed");
     expect(notice).toContain("is removed once this receipt is posted");
     // The failure has a comment of its own, posted after the attempt.
@@ -59,7 +59,7 @@ describe("request-stop.ts", () => {
   // The lag is what people will misread: a stop is picked up on the next poll and
   // taken at the next turn, so the agent can finish a tool call and start another.
   test("says the stop is not immediate, and that the run will report", () => {
-    const notice = stopRequestedNotice("octocat", [], []);
+    const notice = stopRequestedNotice("octocat", [], [], "run");
     expect(notice).toContain("current step");
     expect(notice).toContain("report here");
     // The run saves the session; until it has, this cannot say so.
@@ -71,7 +71,7 @@ describe("request-stop.ts", () => {
   // what it reached. It used to name the opposite -- the work it could NOT reach,
   // with instructions to go and stop each piece by hand.
   test("names the work under this issue that the stop also reached", () => {
-    const notice = stopRequestedNotice("octocat", [12, 13], []);
+    const notice = stopRequestedNotice("octocat", [12, 13], [], "run");
     expect(notice).toContain("#12, #13");
     expect(notice).toContain("also reached");
     expect(notice).not.toContain("does not reach");
@@ -80,7 +80,7 @@ describe("request-stop.ts", () => {
   });
 
   test("says nothing about other work when the stop reached none", () => {
-    expect(stopRequestedNotice("octocat", [], [])).not.toContain("also reached");
+    expect(stopRequestedNotice("octocat", [], [], "run")).not.toContain("also reached");
   });
 });
 
@@ -93,7 +93,7 @@ describe("stopRequestedNotice on a comment that also carried commands", () => {
   const extra = { commands: ["/reviewer"], original: "/stop\n/reviewer", commentId: 77 };
 
   test("names what it carried, and says it did not run", () => {
-    const notice = stopRequestedNotice("octocat", [], [], extra);
+    const notice = stopRequestedNotice("octocat", [], [], "run", extra);
     expect(notice).toContain("It also carried `/reviewer`");
     expect(notice).toContain("not acted on");
     expect(notice).toContain("once the run has reported");
@@ -113,14 +113,14 @@ describe("stopRequestedNotice on a comment that also carried commands", () => {
    * let this through.
    */
   test("is a stop the running job acts on", () => {
-    const notice = stopRequestedNotice("octocat", [], [], extra);
+    const notice = stopRequestedNotice("octocat", [], [], "run", extra);
     const since = new Date("2026-09-06T12:00:00Z");
     expect(stopRequested([{ body: notice, created_at: "2026-09-06T12:00:30Z" }], since)).toBe(true);
   });
 
   test("keeps the words, tagged as a quotation", () => {
     const original = "/stop\n/reviewer\n\nLook at the tests first, then the error paths.";
-    const notice = stopRequestedNotice("octocat", [], [], { commands: ["/reviewer"], original, commentId: 77 });
+    const notice = stopRequestedNotice("octocat", [], [], "run", { commands: ["/reviewer"], original, commentId: 77 });
     expect(notice).toContain(QUOTES_TAG.write(77));
     expect(notice).toContain("<details>");
     expect(notice).toContain("Look at the tests first, then the error paths.");
@@ -136,7 +136,7 @@ describe("stopRequestedNotice on a comment that also carried commands", () => {
    * knew the outcome could never be the place the copy lives.
    */
   test("quotes the comment the receipt is about to replace", () => {
-    const notice = stopRequestedNotice("octocat", [], [], extra);
+    const notice = stopRequestedNotice("octocat", [], [], "run", extra);
     expect(notice).toContain(QUOTES_TAG.write(77));
     expect(notice).toContain("<details>");
     // The person still has to know the second command did not run.
@@ -144,7 +144,7 @@ describe("stopRequestedNotice on a comment that also carried commands", () => {
   });
 
   test("says each one, for more than two commands", () => {
-    const notice = stopRequestedNotice("octocat", [], [], {
+    const notice = stopRequestedNotice("octocat", [], [], "run", {
       commands: ["/reviewer", "/engineer"],
       original: "/stop\n/reviewer\n/engineer",
       commentId: 78,
@@ -607,9 +607,10 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     // Read → judge → write (#1066): three reads happen before the judgment — the park's,
     // the standing ask's, and the work tree's — and the judgment makes its own fourth,
     // which the notice follows. The tail in this file's `thread()` fixture IS that fourth
-    // read, so the "claimed in the window" case below puts a claim on it that the three
-    // before never saw; a handback judged on a reused listing never reads it.
-    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(4);
+    // read, so the "claimed in the window" case below puts a claim on it that the
+    // before never saw; a handback judged on a reused listing never reads it. The fifth
+    // is the holding read the receipt's own sentence is written from (#1051).
+    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(5);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     expect(posted(r), "the receipt, then the record").toHaveLength(2);
     expect(labelCalls(r).some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person"))).toBe(true);
@@ -715,12 +716,24 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
  */
 describe("request-stop.ts and the person who typed it", () => {
   const NOW = Date.now();
-  /** A run in flight: a dispatch marker, recent enough that no wait is being settled. */
+  /**
+   * A run in flight: the dispatch marker, and the claim the run wrote when it started.
+   *
+   * The claim is what the receipt's sentence about a run is judged on (#1051) — a marker
+   * alone is a request nobody has picked up yet, and a run that has not started polls for
+   * a stop from its own start.
+   */
   const RUNNING_THREAD = JSON.stringify([
     {
       id: 700,
       body: "<!-- atomaton:dispatch=engineer -->",
       created_at: new Date(NOW - 60_000).toISOString(),
+      user: { type: "Bot" },
+    },
+    {
+      id: 701,
+      body: "<!-- atomaton:took=700 run=7 -->",
+      created_at: new Date(NOW - 59_000).toISOString(),
       user: { type: "Bot" },
     },
   ]);
@@ -746,7 +759,6 @@ describe("request-stop.ts and the person who typed it", () => {
     }),
   };
   const RULES = [
-    { match: ["api", "issues/900/comments"], stdout: RUNNING_THREAD },
     OF_OCTOCAT,
     NO_PRS,
     NO_LINKS,

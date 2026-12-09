@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   canBeReopened,
   classifyDispatchRejection,
+  closedTheTreeNotice,
   commandOnClosedNotice,
   dispatchFailedNotice,
   dispatchRefusedNotice,
@@ -95,7 +96,7 @@ describe("canBeReopened", () => {
  */
 describe("stopOnCloseNotice", () => {
   /** A root that a run was holding when the person closed it: the running case. */
-  const notice = stopOnCloseNotice(803, true);
+  const notice = stopOnCloseNotice(803, "run");
 
   /**
    * Two facts the person cannot get from what they can see: the run did not stop
@@ -140,7 +141,7 @@ describe("stopOnCloseNotice", () => {
    * look for has to be about a run that exists.
    */
   describe("when nothing was running on the root itself", () => {
-    const idle = stopOnCloseNotice(803, false);
+    const idle = stopOnCloseNotice(803, "idle");
 
     test("does not claim an agent was working on it", () => {
       expect(idle).not.toContain("an agent was working on it");
@@ -156,6 +157,62 @@ describe("stopOnCloseNotice", () => {
     test("does not promise a run will report", () => {
       expect(idle).not.toContain("report here");
     });
+  });
+
+  /**
+   * The third answer (#1051). A thread nobody could read at the moment of the write is
+   * not a node with nothing on it: folding it into the idle receipt is the one direction
+   * that leaves a person believing no run was disturbed, and nothing would ever correct
+   * it. So it says the read failed, and that the stop went out anyway.
+   */
+  describe("when the thread could not be read", () => {
+    const unknown = stopOnCloseNotice(803, "unknown");
+
+    test("says the read failed instead of answering either way", () => {
+      expect(unknown).toContain("could not be read");
+      expect(unknown).not.toContain("an agent was working on it");
+      expect(unknown).not.toContain("Nothing was running on it");
+    });
+
+    test("says the stop went out anyway", () => {
+      expect(unknown).toContain("went out anyway");
+    });
+
+    test("still says the issue stays closed", () => {
+      expect(unknown).toContain("#803 stays closed");
+    });
+  });
+});
+
+/**
+ * The line that says what the close reached (#1044).
+ *
+ * Every list in it is the answer to a close that has already been attempted — the
+ * caller writes this after the closes — so a node nobody could close is named as still
+ * open rather than dropped from it, and a run is only ever named as asked to stop.
+ */
+describe("closedTheTreeNotice", () => {
+  test("names the nodes that were closed, and the runs that were asked to stop", () => {
+    const notice = closedTheTreeNotice({ closed: [807, 826], unclosed: [], stopped: [807], unreached: [] });
+    expect(notice).toContain("#807, #826");
+    expect(notice).toContain("closed too");
+    expect(notice).toContain("Runs were going on #807");
+  });
+
+  test("a node nobody could close is named as still open, not left out", () => {
+    const notice = closedTheTreeNotice({ closed: [807], unclosed: [826], stopped: [], unreached: [] });
+    expect(notice).toContain("#807");
+    expect(notice).toContain("Atomaton could not close #826, which is still open");
+  });
+
+  test("a stop that could not reach a node is said, not dropped", () => {
+    const notice = closedTheTreeNotice({ closed: [], unclosed: [], stopped: [807], unreached: [826] });
+    expect(notice).toContain("Runs were going on #807");
+    expect(notice).toContain("The stop could not reach #826");
+  });
+
+  test("says nothing at all when the close reached nothing", () => {
+    expect(closedTheTreeNotice({ closed: [], unclosed: [], stopped: [], unreached: [] })).toBe("");
   });
 });
 
