@@ -113,15 +113,27 @@ function makeFixture(): Fixture {
 }
 
 /** A fake `gh`, its call log, and the env that points a child at it. */
-function fakeGh(root: string, rulesAfter: Record<string, unknown>[] = []): Record<string, string> {
+function fakeGh(
+  root: string,
+  rulesAfter: Record<string, unknown>[] = [],
+  rulesBefore: Record<string, unknown>[] = [],
+): Record<string, string> {
   const dir = join(root, "fake-gh");
   mkdirSync(dir, { recursive: true });
   const log = join(dir, "calls.jsonl");
   writeFileSync(log, "");
   const rules = [
+    // A rule that has to win over the defaults -- a POST refused while every other write
+    // succeeds -- comes first, because the fake takes the first match.
+    ...rulesBefore,
     // First: nothing else may match a `gh pr create` and answer it with an id.
     { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/41\n" },
+    // The POST that writes a comment on the pull request answers with its id, and the
+    // opened notice is VERIFIED (#1127) by fetching that comment back — so the same rule
+    // that answers the write has a second for the read, answering with the body the write
+    // carried.
     { match: ["issues/41/comments"], stdout: "9001\n" },
+    { match: ["issues/comments/9001", ".body"], echoLastBody: true },
     { match: ["workflow", "run"], stdout: "" },
     ...rulesAfter,
   ];
@@ -367,9 +379,52 @@ describe("open_base_edit_pr", () => {
     expect(body.startsWith("Atomaton:")).toBe(true);
     expect(body).not.toContain("/reviewer");
 
-    const notice = ghCalls(fixture.root).find((argv) => argv[0] === "pr" && argv[1] === "comment");
+    // Posted with `gh api` and read back (#1127), so it is found by its words rather
+    // than by the subcommand that carried it.
+    const notice = ghCalls(fixture.root).find(
+      (argv) => argv[0] === "api" && argv.includes("POST") && argv.join(" ").includes("nothing is scheduled to look at it"),
+    );
     expect(notice).toBeDefined();
-    expect(notice![notice!.indexOf("--body") + 1]).toContain("nothing is scheduled to look at it");
+  }, 60_000);
+
+  /**
+   * #1127: a notice that did not land fails the call — after the branch and the pull
+   * request are on record.
+   *
+   * The notice is the whole of "nobody is coming", so a silent failure leaves a pull
+   * request waiting for a person who was never told. The commit and the pull request
+   * exist either way, which is why the op is written first: an audit log missing the
+   * branch would be a worse record than a failed answer.
+   */
+  test("a notice that cannot be posted fails the call, and the pull request is still on the record", async () => {
+    const fixture = makeFixture();
+    const response = await callTool(
+      "open_base_edit_pr",
+      {
+        title: "A change nobody is asked to review",
+        message: "leaves it for a person",
+        reviewer: "",
+        files: [{ path: ".github/atomaton/prompt-template.md", old: "you are an agent\n", new: "you are an agent.\n" }],
+      },
+      fakeGh(
+        fixture.root,
+        [],
+        [
+          {
+            match: ["api", "--method", "POST", "This pull request was opened by"],
+            code: 1,
+            stdout: "HTTP 422: Validation Failed",
+          },
+        ],
+      ),
+      fixture.work,
+    );
+    expect(refusal(response)).toContain("the notice saying it has no reviewer and mentions nobody could not be confirmed");
+    expect(refusal(response)).toContain("HTTP 422");
+    // The pull request and its commit are recorded: this failed the answer, not the work.
+    const ops = JSON.parse(`[${readFileSync(join(fixture.root, "fake-gh", "ops.log"), "utf8").trim().split("\n").join(",")}]`);
+    expect(ops.filter((entry: { op: string }) => entry.op === "open_base_edit_pr")).toHaveLength(1);
+    expect(git(fixture.remote, "branch", "--list", "atomaton/amend-*")).toContain("atomaton/amend-");
   }, 60_000);
 
   /**
