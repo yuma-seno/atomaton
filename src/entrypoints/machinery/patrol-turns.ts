@@ -78,7 +78,7 @@
  *
  * The agent to start is read off the ask the way every thread reader reads it
  * (`parseCommentCommand`): a `/agent` line of its own, or a dispatch marker. A hand-off
- * directive mangled by markdown (`- /engineer`) is a real handoff — `extract-directive.ts`
+ * directive mangled by markdown (`- /engineer`) is a real handoff — `entrypoints/machinery/lib/directive.ts`
  * accepts it — and this pass does not see it, so a node whose ONLY request is a mangled
  * directive is not recovered here. Reading it the tolerant way would be a second
  * definition of "a request" beside the one the fold uses, which is the drift this

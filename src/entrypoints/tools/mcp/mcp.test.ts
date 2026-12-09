@@ -1417,7 +1417,7 @@ describe("mcp/github.ts", () => {
   });
 
   /**
-   * A pull request body is read for the agent to dispatch by `extract-directive.ts`,
+   * A pull request body is read for the agent to dispatch by `entrypoints/machinery/lib/directive.ts`,
    * so an agent writing `/reviewer` into it would be asking for a run in the one place
    * a reader takes for a request. The route it meant is the `reviewer` argument, which
    * the machinery writes as that same line.
@@ -1575,7 +1575,7 @@ describe("mcp/github.ts", () => {
    *
    * What it must not do is lose the lines the machinery wrote, which is why the body is
    * composed AROUND the caller's text rather than replaced by it: the `/<agent>` line
-   * decides who reviews (`extract-directive.ts`), the parent-issue tag is the link
+   * decides who reviews (`entrypoints/machinery/lib/directive.ts`), the parent-issue tag is the link
    * `parse-pr-metadata.ts` and `issue-links.ts` prefer, and the origin-agent tag is
    * where a rejected review is routed back to.
    */
@@ -2929,7 +2929,7 @@ describe("mcp/github.ts", () => {
    * A command on a line of its own is a request from someone entitled to make it, and
    * a body an agent wrote is not one — but the next reader takes it for one:
    * `resolve-entry-agent.ts` reads an issue body for the agent to start, and
-   * `extract-directive.ts` reads a pull request body the same way. So an agent writing
+   * `entrypoints/machinery/lib/directive.ts` reads a pull request body the same way. So an agent writing
    * `/engineer` into a body would start a run by accident.
    */
   test("create_sub_issue refuses a body carrying a command on its own line", async () => {

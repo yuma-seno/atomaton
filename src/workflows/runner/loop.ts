@@ -17,13 +17,7 @@ import { RUN_DIR, RUN_DIR_EXPR } from "./paths.ts";
 import { notifyStep } from "./preflight.ts";
 import { resolvePrBranchStep } from "./branch.ts";
 import { claimTurnStep } from "./prepare.ts";
-import {
-  chainContinuesStep,
-  finishStep,
-  openUnderStep,
-  postResultCommentStep,
-  reportCancelledStep,
-} from "./report.ts";
+import { finishStep, postResultCommentStep, reportCancelledStep } from "./report.ts";
 
 export const dirtyStep = new TypedOutputsStep(
   {
@@ -96,9 +90,17 @@ export const loopControlStep = new TypedOutputsStep(
 
 // How this turn ended is a domain decision -- see `domain/work/turn.ts` for the
 // eight endings and what each one means -- and not something to express as
-// hand-built GitHub Actions `if:` expressions. This step reads the signals once,
-// through the shared and unit-tested function, and publishes one output per
-// question the steps below ask.
+// hand-built GitHub Actions `if:` expressions. This step reads the NODE once, through
+// the canonical standing (`domain/work/turn-standing.ts`), and publishes one output
+// per question the steps below ask.
+//
+// It takes no step output about the node any more (#1122). A run on its way, work open
+// under the node, the head's checks and who the turn handed to used to arrive as four
+// published values read by steps of their own; the script now reads the thread itself,
+// in the process that decides, and reads the hand-off off the result comment it wrote.
+// What is still passed in is the run's own account of itself: its outcome, the core's
+// ending word, whether it reported, and the chain's count -- each a fact the thread
+// cannot carry.
 //
 // It was two decisions taken two ways. This step computed `should_release`
 // through the domain; `DISPATCH_NEXT_GUARD`, thirty lines down, computed "does the
@@ -114,31 +116,28 @@ export const turnEndingStep = new TypedOutputsStep(
     id: "turn-ending",
     if: "always()",
     shell: "bash",
+    env: {
+      // The read is GitHub's, and made in this process (#1122): the thread, the node's
+      // closure, the run listing behind the dispatch question, the head's checks on a
+      // pull request, and the issue tree under anything else.
+      GH_TOKEN: "${{ github.token }}",
+      REPO: "${{ github.repository }}",
+      NUMBER: "${{ inputs.number }}",
+      TYPE: "${{ inputs.type }}",
+      RUN_ID: "${{ github.run_id }}",
+    },
     run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, decideTurnEndingRef, {
       outcome: finishStep.outcome,
+      number: "\${NUMBER}",
+      type: "\${TYPE}",
+      // This run's own id: the ending it wrote on the thread is the one carrying it, and
+      // the `atomaton:next` tag on that comment is who runs next (#1122).
+      "run-id": "\${RUN_ID}",
       "ended-because": finishStep.outputs.ended_because,
+      // The chain's own count, from the one step that owns it: it is a thread tally,
+      // and the notice it may post is built from the same answer.
       "loop-limit-reached": loopControlStep.outputs.loop_limit_reached,
-      // Whether a run this turn started is still on its way, read off the thread before
-      // the result comment was written — the same value that comment's tag used (#1105).
-      // It used to be the ops log's `"op":"dispatch"`, which a run that dispatched
-      // elsewhere mid-work also wrote.
-      "chain-continues": chainContinuesStep.outputs.chain_continues,
-      "chain-continues-unread": chainContinuesStep.outputs.chain_continues_unread,
-      // The park (#1118): how much work is open under this node, read off the thread
-      // before this step and before the result comment, so the label this decides and
-      // the tag that comment wrote are one answer. It used to be `--parked`, derived
-      // from a `dispatch-elsewhere` entry in this run's own ops log — a run that
-      // dispatched elsewhere mid-work and then handed off was filed as parked and its
-      // dispatch was dropped (#1105).
-      "open-under": openUnderStep.outputs.open_under,
-      "open-under-unread": openUnderStep.outputs.open_under_unread,
-      directive: finishStep.outputs.directive,
       reported: finishStep.outputs.reported,
-      // Whether this turn ended waiting for a required check, or for a readiness answer
-      // nobody could read (#937, #947). The step below is the one that arms the wait.
-      "readiness-blockers": finishStep.outputs.readiness_blockers,
-      "readiness-unread": finishStep.outputs.readiness_unread,
-      merged: finishStep.outputs.merged,
     })}\n`,
   },
   ["ended", "should_release", "dispatch_to", "chain_over_to", "arm_checks", "held_by_open_work"] as const,

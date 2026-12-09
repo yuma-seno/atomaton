@@ -7,7 +7,6 @@ import {
   nextToDispatch,
   refusedByChainLimit,
   shouldReleaseGuard,
-  waitingOnChecks,
   type TurnSignals,
 } from "./turn.ts";
 
@@ -134,15 +133,15 @@ describe("endingOf", () => {
    * blocker the merge had.
    */
   test("a merge held by checks that have not landed ends the turn waiting for them", () => {
-    const ending = endingFor({ readinessBlockers: ["checks-missing"], reported: false });
+    const ending = endingFor({ checksNotLanded: true, reported: false });
     expect(ending.ended).toBe("awaiting-checks");
     expect(ending.next, "nothing is dispatched by the ending itself").toBeUndefined();
-    expect(endingFor({ readinessBlockers: ["checks-pending"] }).ended).toBe("awaiting-checks");
-    expect(endingFor({ readinessBlockers: ["checks-pending", "checks-missing"] }).ended).toBe("awaiting-checks");
+    expect(endingFor({ checksNotLanded: true }).ended).toBe("awaiting-checks");
+    expect(endingFor({ checksNotLanded: true }).ended).toBe("awaiting-checks");
     // A stale mirror is the third not-yet: the re-validation is what rewrites it
     // (#933 review — a reviewer told only `checks-stale` was handed to a person,
     // with nobody to re-judge once the mirror moved).
-    expect(endingFor({ readinessBlockers: ["checks-stale"] }).ended).toBe("awaiting-checks");
+    expect(endingFor({ checksUnread: true }).ended).toBe("awaiting-checks");
   });
 
   /**
@@ -152,32 +151,31 @@ describe("endingOf", () => {
    * reads the answer again.
    */
   test("a readiness read that failed holds the turn for the validation that reads it again", () => {
-    const unread = endingFor({ readinessUnread: true, readinessBlockers: [], reported: false });
+    const unread = endingFor({ checksUnread: true, reported: false });
     expect(unread.ended, "the silence is the wait's, not `no-report`'s").toBe("awaiting-checks");
     expect(shouldReleaseGuard(unread)).toBe(false);
     expect(armsChecksWait(unread)).toBe(true);
 
     // A judgement delivered still outranks it: a run that merged or handed off has
     // answered, whatever it could not read on the way there.
-    expect(endingFor({ readinessUnread: true, merged: true }).ended).toBe("finished");
-    expect(endingFor({ readinessUnread: true, directive: addressed("engineer") }).ended).toBe("handed-off");
+    expect(endingFor({ checksUnread: true, merged: true }).ended).toBe("finished");
+    expect(endingFor({ checksUnread: true, directive: addressed("engineer") }).ended).toBe("handed-off");
     // And the signal is not "waiting" when it is absent or false: a run that asked
     // nothing, or was answered, is where it was.
-    expect(endingFor({ readinessUnread: false, reported: false }).ended).toBe("no-report");
+    expect(endingFor({ checksUnread: false, reported: false }).ended).toBe("no-report");
     expect(endingFor({}).ended).toBe("finished");
   });
 
   /** A judgement delivered is not a wait, whatever the readiness answer said. */
   test("a directive, a merge, or a blocker that is a decision all finish the turn", () => {
-    expect(endingFor({ readinessBlockers: ["checks-pending"], directive: addressed("engineer") }).ended).toBe("handed-off");
-    expect(endingFor({ readinessBlockers: ["checks-pending"], merged: true }).ended).toBe("finished");
+    expect(endingFor({ checksNotLanded: true, directive: addressed("engineer") }).ended).toBe("handed-off");
+    expect(endingFor({ checksNotLanded: true, merged: true }).ended).toBe("finished");
     // Red, conflicting, a policy or a person's review: waiting changes none of them,
     // and the turn has something to report rather than something to wait for.
-    expect(endingFor({ readinessBlockers: ["checks-failing"] }).ended).toBe("finished");
-    expect(endingFor({ readinessBlockers: ["checks-failing", "checks-pending"] }).ended).toBe("finished");
-    // Stale beside red is a defect to return, and the stale half alone is the wait.
-    expect(endingFor({ readinessBlockers: ["checks-stale", "checks-failing"] }).ended).toBe("finished");
-    expect(endingFor({ readinessBlockers: [] }).ended).toBe("finished");
+    expect(endingFor({ checksNotLanded: false }).ended).toBe("finished");
+    expect(endingFor({ checksNotLanded: false, checksUnread: false }).ended).toBe("finished");
+    expect(endingFor({ checksNotLanded: false, checksUnread: false }).ended).toBe("finished");
+    expect(endingFor({ checksNotLanded: false }).ended).toBe("finished");
     expect(endingFor({}).ended).toBe("finished");
   });
 
@@ -187,7 +185,7 @@ describe("endingOf", () => {
    * chain stopped.
    */
   test("a ceiling outranks a wait for checks", () => {
-    expect(endingFor({ readinessBlockers: ["checks-pending"], loopLimitReached: true }).ended).toBe("chain-over");
+    expect(endingFor({ checksNotLanded: true, loopLimitReached: true }).ended).toBe("chain-over");
   });
 
   /** Two different ceilings. A person goes and looks at different things. */
@@ -337,7 +335,7 @@ describe("shouldReleaseGuard", () => {
     // The third (#937): the machinery armed a validation for this head and calls the
     // agent back when it lands. Releasing here would write `waiting-for-person` while
     // a run is on its way, which is the outcome the ending exists to prevent.
-    expect(shouldReleaseGuard(endingFor({ readinessBlockers: ["checks-pending"] }))).toBe(false);
+    expect(shouldReleaseGuard(endingFor({ checksNotLanded: true }))).toBe(false);
   });
 
   /**
@@ -436,37 +434,16 @@ describe("who runs next", () => {
  */
 describe("armsChecksWait", () => {
   test("arms the wait for a turn that ended needing checks, all landing kinds", () => {
-    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"] }))).toBe(true);
-    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-missing"] }))).toBe(true);
-    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-stale"] }))).toBe(true);
-    // And for the same wait with no blocker to name: the read itself failed (#947), so
+    expect(armsChecksWait(endingFor({ checksNotLanded: true }))).toBe(true);
+    // And for the same wait with no standing to name: the read itself failed (#947), so
     // the validation is what reads the answer again.
-    expect(armsChecksWait(endingFor({ readinessUnread: true }))).toBe(true);
+    expect(armsChecksWait(endingFor({ checksUnread: true }))).toBe(true);
   });
 
   test("arms nothing for any turn that delivered something", () => {
     expect(armsChecksWait(endingFor({}))).toBe(false);
-    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"], merged: true }))).toBe(false);
-    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"], directive: addressed("engineer") }))).toBe(false);
-    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-failing"] }))).toBe(false);
-  });
-});
-
-/** What counts as a wait: the kinds another validation can answer. */
-describe("waitingOnChecks", () => {
-  test("is the landing kinds and nothing else", () => {
-    expect(waitingOnChecks(undefined)).toBe(false);
-    expect(waitingOnChecks([])).toBe(false);
-    expect(waitingOnChecks(["checks-missing"])).toBe(true);
-    expect(waitingOnChecks(["checks-pending"])).toBe(true);
-    // The stale mirror is the third kind a re-validation answers — it is what the
-    // re-validation is FOR (#933 review): the blocker arrives with
-    // `needsValidationDispatch`, and the dispatch rewrites the mirror.
-    expect(waitingOnChecks(["checks-stale"])).toBe(true);
-    for (const kind of ["checks-failing", "conflicting", "behind", "draft", "blocked", "not-open", "human-authored"]) {
-      expect(waitingOnChecks([kind]), kind).toBe(false);
-    }
-    // A stale mirror beside a red check is a defect to return, not a wait.
-    expect(waitingOnChecks(["checks-stale", "checks-failing"])).toBe(false);
+    expect(armsChecksWait(endingFor({ checksNotLanded: true, merged: true }))).toBe(false);
+    expect(armsChecksWait(endingFor({ checksNotLanded: true, directive: addressed("engineer") }))).toBe(false);
+    expect(armsChecksWait(endingFor({ checksNotLanded: false }))).toBe(false);
   });
 });

@@ -11,7 +11,7 @@
  * is about the NODE, and the log answers it about the RUN: a run that dispatched
  * somewhere mid-work and then handed off wrote the entry too, and whether anything
  * really arrives was never in the log at all (#1105). So the ending reads the thread
- * (`read-chain-continues.ts`) and these entries are the record of what the run did,
+ * (the canonical standing, `domain/work/turn-standing.ts`) and these entries are the record of what the run did,
  * the same trade `dispatch-elsewhere` and the park already made (#1118).
  */
 import { appendFileSync } from "node:fs";
