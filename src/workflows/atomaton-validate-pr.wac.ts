@@ -86,6 +86,12 @@ const DELIVERABLE_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-problems.txt";
 const deliverableStep = new TypedOutputsStep({
   name: "Validate the deliverable this pull request would merge",
   shell: "bash",
+  // The one credential this step needs, and the only thing it is for: a tree from
+  // another release is judged by that release's own config declaration, which the
+  // script downloads from the release asset of the version the tree names. Nothing
+  // here is read from the tree but which version that is, and nothing under it is
+  // executed -- see `scripts/validate-deliverable.ts`.
+  env: { GH_TOKEN: "${{ github.token }}" },
   run: `STATUS=0
 ${scriptCommandWithArgs(WORKTREE_MACHINERY, validateDeliverableRef, { root: PR_HEAD_DIR, report: DELIVERABLE_REPORT })} || STATUS=\$?
 if [ "\$STATUS" -gt 1 ]; then

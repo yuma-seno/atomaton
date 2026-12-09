@@ -36,7 +36,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
+import { CONFIG_FILE, RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
 import { hermeticEnv, removeTemp, scriptPath } from "./testing/harness.ts";
 
 const MARKERS = "<<<<<<< HEAD\nbase_branch: main\n=======\nbase_branch: next\n>>>>>>> origin/main\n";
@@ -60,6 +60,23 @@ function withConfig(text: string): { dir: string; config: string } {
 /** A temp directory with nothing in it: the tree of a project that configures nothing. */
 function emptyDir(): string {
   return mkdtempSync(join(tmpdir(), "atomaton-config-mode-empty-"));
+}
+
+/**
+ * The release manifest an adopted tree carries, added to a fixture tree.
+ *
+ * A tree being validated says which release it is, and `validate-deliverable.ts` decides
+ * whose rules judge it from that — so a fixture without one is not an adopted tree but
+ * one whose rules cannot be chosen, and it stops at "cannot check" before reading the
+ * config. The version is this checkout's own, which is the release the copy of the script
+ * these tests run was built from: the same-release path, where the config failure is what
+ * the test then sees.
+ */
+function withManifest(dir: string): void {
+  const version = (JSON.parse(readFileSync(RELEASE_MANIFEST, "utf8")) as { version: string }).version;
+  const path = join(dir, RELEASE_MANIFEST);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify({ version, files: [] }));
 }
 
 function run(name: string, args: string[], cwd = process.cwd()) {
@@ -249,8 +266,30 @@ describe("write-metrics-report.ts", () => {
 describe("validate-deliverable.ts", () => {
   // The checker's own report is unchanged: one line, in the pull request's problem
   // list, saying which of the two it is. Only the parse behind it moved.
+  /**
+   * A tree that cannot say which release it is cannot be judged at all.
+   *
+   * Not the same as an empty tree being consistent: the rules a config is judged by are
+   * the release's, and the release is what the tree says it is. The one tree this
+   * happens to is one that is not an adoption — a `cp -r` that missed the manifest, or a
+   * copy of a subset of the files — and the exit that says the check did not happen is
+   * the only honest answer for it.
+   */
+  test("a tree with no release manifest cannot be checked", () => {
+    const dir = emptyDir();
+    try {
+      const r = run("validate-deliverable.ts", ["--root", dir]);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain("cannot check:");
+      expect(r.stderr).toContain(RELEASE_MANIFEST);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
   test("reports a tree with no config.yaml as missing it", () => {
     const dir = emptyDir();
+    withManifest(dir);
     try {
       const r = run("validate-deliverable.ts", ["--root", dir]);
       expect(r.status).toBe(1);
@@ -262,6 +301,7 @@ describe("validate-deliverable.ts", () => {
 
   test("reports a broken config.yaml as invalid YAML", () => {
     const { dir } = withConfig(MARKERS);
+    withManifest(dir);
     try {
       const r = run("validate-deliverable.ts", ["--root", dir]);
       expect(r.status).toBe(1);
@@ -278,6 +318,7 @@ describe("validate-deliverable.ts", () => {
   // escaping from the helper past `collect`.
   test("reports a tree whose agent definitions are not a directory as one it cannot check", () => {
     const { dir } = withConfig("base_branch: main\n");
+    withManifest(dir);
     const agentDir = join(dir, ".github", "atomaton", "agent-definitions");
     writeFileSync(agentDir, "not a directory\n");
     try {

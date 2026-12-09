@@ -33,10 +33,13 @@ export const CHECKS: DeclaredJobsRules = { where: "checks.jobs", secrets: CHECK_
  * Takes the `checks` section rather than its list because both callers hold the section:
  * where the list sits inside it is this module's to know, and `your_workflow` sitting
  * beside it is `deliverable-integrity.ts`'s to judge.
+ *
+ * `keys` overrides the entry key set for a validator judging another release's tree --
+ * see `DeclaredJobsRules.keys`.
  */
-export function resolveChecks(section: unknown): DeclaredJobsResolution {
+export function resolveChecks(section: unknown, keys?: readonly string[]): DeclaredJobsResolution {
   const container = typeof section === "object" && section !== null ? (section as Record<string, unknown>) : {};
-  return resolveDeclaredJobs(container.jobs, CHECKS);
+  return resolveDeclaredJobs(container.jobs, { ...CHECKS, keys });
 }
 
 /**

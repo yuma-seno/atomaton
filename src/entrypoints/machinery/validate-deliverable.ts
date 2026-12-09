@@ -39,6 +39,31 @@
  * never code: nothing under `--root` is executed, and the atoma binary is
  * downloaded by the workflow rather than taken from the tree being checked.
  *
+ * ## Whose rules judge it
+ *
+ * The rules that can differ between releases — which keys exist, which values each
+ * closed set accepts, which keys are required, which keys an entry may carry — are
+ * version data, not code: they are `ConfigDeclaration` in
+ * `domain/delivery/declared-config.ts`, and each release publishes its own.
+ *
+ * A tree of the SAME release as this script — every ordinary pull request, which
+ * changes nothing about the release it is against — is judged by the rules compiled
+ * into this script. Both versions are read from a release manifest: the tree's from
+ * `--root`, and this script's from the tree it is running in, which is the default
+ * branch checkout the workflow ran it from.
+ *
+ * A tree of another release — an update pull request, whose tree is newer than the
+ * default branch — is judged by THAT release's declaration, fetched from the asset of
+ * the tag the tree claims. The tree's claim is only which version it is: the rules come
+ * from a release this repository published, bound to the tag it was downloaded by, and
+ * the tree's own `config.yaml` is never consulted for them.
+ *
+ * Where that cannot be established — no manifest, no such release, no declaration in
+ * its asset, a declaration whose version is not the tag's — the answer is exit 2. Not
+ * knowing which rules apply is not the same as the tree being consistent, and a tree
+ * that says nothing is never judged by this script's own rules on the grounds that
+ * nothing said otherwise.
+ *
  * ## Usage
  *
  *   validate-deliverable.ts [--root .] [--atoma atoma] [--report FILE]
@@ -54,13 +79,15 @@
  * that passed. Run by hand — `bun run .github/scripts/validate-deliverable.ts` —
  * it is the same check the pull request is judged by.
  */
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { readConfigFile } from "../../adapters/runner/config.ts";
 import { agentNamesIn, workflowFilesIn } from "../../adapters/runner/deliverable-facts.ts";
-import { configProblems } from "../../domain/delivery/deliverable-integrity.ts";
+import { DEPLOYED_CONFIG_DECLARATION, configProblems } from "../../domain/delivery/deliverable-integrity.ts";
+import { readConfigDeclaration, type ConfigDeclaration } from "../../domain/delivery/declared-config.ts";
+import { releaseFiles } from "./lib/release-files.ts";
 import { withEditableSource } from "../../domain/machinery/generated-file-hint.ts";
 import { reservedServerNames, toolsFileFrom, type ToolsSection } from "../../domain/machinery/tools-file.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -164,8 +191,141 @@ function writeToolsFileFor(root: string): string {
   return out;
 }
 
+/** The release manifest a tree keeps, repository-relative. */
+const MANIFEST = [".github", "atomaton-release.json"] as const;
+
+/**
+ * The same manifest in the tree this script is running from.
+ *
+ * Relative, and deliberately not under `--root`: this is the release the RULES come
+ * from — the default branch's, whose `.github/atomaton-runtime/scripts/` this file is
+ * part of — while `--root` is the tree being judged. The workflow runs this step in
+ * that checkout, and an adoption runs it from the tree it is adopting into. A process
+ * started somewhere without one gets "cannot check" naming this path, rather than a
+ * verdict from whatever release it happened to find.
+ *
+ * Spelled here rather than taken from `domain/machinery/machinery-layout.ts` for the
+ * reason every path in this file is: these describe a tree, and a helper that resolves
+ * against whichever tree the process was pointed at is a tree a pull request might have
+ * chosen.
+ */
+const DEPLOYED_MANIFEST = MANIFEST.join("/");
+
+/** Where a release carries its config declaration, repository-relative inside the asset. */
+export const DECLARATION_IN_RELEASE = ".github/atomaton-runtime/config-declaration.json";
+
+/** The release a tree says it is, or why that cannot be read. */
+function versionOf(path: string, what: string): { version: string } | { why: string } {
+  if (!existsSync(path)) return { why: `${path} is missing, so ${what} which release it is` };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    return { why: `${path} could not be parsed: ${(error as Error).message}` };
+  }
+  const version = typeof parsed === "object" && parsed !== null ? (parsed as { version?: unknown }).version : undefined;
+  if (typeof version !== "string" || version.trim() === "") return { why: `${path} carries no release version` };
+  return { version: version.trim() };
+}
+
+/** The release the tree under review says it is. */
+export function treeVersion(root: string): { version: string } | { why: string } {
+  return versionOf(join(root, ...MANIFEST), "the tree cannot say");
+}
+
+/** The release whose rules this script is running. */
+export function deployedVersion(): { version: string } | { why: string } {
+  return versionOf(DEPLOYED_MANIFEST, "this script cannot say");
+}
+
+/**
+ * The declaration a release asset carries, or why it cannot be trusted.
+ *
+ * Three things are checked before the rules are used, and each is a way for this to read
+ * something other than "the declaration of the release this tree claims to be": the
+ * asset's manifest must name the tag it was downloaded by, the declaration must be in
+ * the asset at all, and the declaration must name that same tag. An asset that fails any
+ * of them is not a weaker answer — it is no answer, and the caller stops.
+ *
+ * The asset comes through `lib/release-files.ts`, which is the one reader of a release
+ * zip: it downloads from `UPSTREAM_REPOSITORY` by tag, and never from the tree being
+ * judged.
+ */
+export function declarationFromRelease(
+  tag: string,
+  release:
+    | { readonly manifest: { readonly version: string }; readonly files: ReadonlyMap<string, string> }
+    | { readonly why: string },
+): { declaration: ConfigDeclaration } | { why: string } {
+  if ("why" in release) return { why: release.why };
+  if (release.manifest.version !== tag) {
+    return { why: `${tag}'s release asset says it is ${release.manifest.version}, so its rules are not ${tag}'s` };
+  }
+  const text = release.files.get(DECLARATION_IN_RELEASE);
+  if (text === undefined) {
+    return { why: `${tag}'s release asset carries no ${DECLARATION_IN_RELEASE}, so its config rules are unknown` };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    return { why: `${DECLARATION_IN_RELEASE} in ${tag}'s release asset could not be parsed: ${(error as Error).message}` };
+  }
+  const declaration = readConfigDeclaration(parsed);
+  if (declaration === null) {
+    return { why: `${DECLARATION_IN_RELEASE} in ${tag}'s release asset is not a config declaration` };
+  }
+  if (declaration.version !== tag) {
+    return { why: `${DECLARATION_IN_RELEASE} in ${tag}'s release asset declares ${String(declaration.version)}, not ${tag}` };
+  }
+  return { declaration };
+}
+
+/** `declarationFromRelease` for a tag whose asset has to be downloaded first. */
+function releaseDeclaration(tag: string): { declaration: ConfigDeclaration } | { why: string } {
+  const release = releaseFiles(tag);
+  if ("why" in release) return { why: release.why };
+  return declarationFromRelease(tag, release.files);
+}
+
+/**
+ * The rules this tree is judged by, or why no rules can be chosen.
+ *
+ * A tree of the same release as this script — every ordinary pull request, which changes
+ * nothing about the release — is judged by the rules compiled into this script, which
+ * costs no network call and is exactly what it was judged by before any of this existed.
+ * A tree of another release is judged by that release's own declaration, downloaded from
+ * the asset of the tag the tree claims.
+ *
+ * The tag is the tree's only say in it, and it can only send the check to a release this
+ * repository published: the asset is bound to its tag by the manifest inside it and by
+ * the declaration's own version. A tree claiming a release that does not exist, or one
+ * that carries no declaration, is "cannot check" — never "consistent by default".
+ *
+ * `fetch` is a parameter so the choice is testable without a network, and so that
+ * nothing outside this file decides where the rules come from.
+ */
+export function declarationFor(
+  root: string,
+  deployed: string,
+  fetch: (tag: string) => { declaration: ConfigDeclaration } | { why: string } = releaseDeclaration,
+): { declaration: ConfigDeclaration } | { why: string } {
+  const claimed = treeVersion(root);
+  if ("why" in claimed) return claimed;
+  if (claimed.version === deployed) return { declaration: DEPLOYED_CONFIG_DECLARATION };
+  return fetch(claimed.version);
+}
+
 function collect(root: string, atoma: string): string[] {
   if (!existsSync(root)) throw new CannotCheck(`--root ${root} does not exist`);
+
+  // Which release the tree is, and therefore whose rules judge it — first, because
+  // every problem below is an answer those rules give, and rules that cannot be
+  // established are the "could not check" exit rather than a verdict.
+  const deployed = deployedVersion();
+  if ("why" in deployed) throw new CannotCheck(deployed.why);
+  const judged = declarationFor(root, deployed.version);
+  if ("why" in judged) throw new CannotCheck(judged.why);
 
   const atomaDir = join(root, ".github", "atomaton");
   const agentDir = join(atomaDir, "agent-definitions");
@@ -206,6 +366,7 @@ function collect(root: string, atoma: string): string[] {
           config: config.config,
           agentNames: names,
           workflowFiles,
+          declaration: judged.declaration,
         }),
       );
     }
