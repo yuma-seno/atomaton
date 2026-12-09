@@ -293,11 +293,7 @@ describe("manage-turn-labels.ts", () => {
       // empty thread is a read that succeeded — so the refusal this test is about is
       // stated here, ahead of that default.
       const r = runReconcile([
-        {
-          match: ["repos/owner/repo/issues/42/comments", "--paginate"],
-          code: 1,
-          stderr: "HTTP 500: Server Error",
-        },
+        { match: ["repos/owner/repo/issues/42/comments", "--paginate"], code: 1 },
         inProgressOnly,
         ...labelRulesOnly,
       ]);
