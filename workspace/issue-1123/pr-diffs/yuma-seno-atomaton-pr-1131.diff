@@ -154,110 +154,6 @@ index fd105c8e..caa31c63 100644
    }
  }
  
-diff --git a/src/adapters/github/comments.ts b/src/adapters/github/comments.ts
-index 1dbe4fd6..f12a2188 100644
---- a/src/adapters/github/comments.ts
-+++ b/src/adapters/github/comments.ts
-@@ -10,10 +10,12 @@
-  *
-  * `commentOn` answers "did it land", which is enough for an action the thread can see
-  * either way. `commentOnDetailed` is the same call keeping what GitHub said, for a caller
-- * whose comment IS the action and has to describe a failure. `commentOnWithId` is for a
-- * comment the caller may have to take back. `updateCommentDetailed` is the same answer for
-- * a comment the caller is EDITING rather than posting. A caller picks the answer it needs;
-- * none of them picks the argv.
-+ * whose comment IS the action and has to describe a failure. `commentOnConfirmed` is the
-+ * same call that reads the comment back, for a write whose landing is itself a fact
-+ * something else reads — the validation hold, the "nobody is scheduled" notice.
-+ * `commentOnWithId` is for a comment the caller may have to take back.
-+ * `updateCommentDetailed` is the same answer for a comment the caller is EDITING rather
-+ * than posting. A caller picks the answer it needs; none of them picks the argv.
-  *
-  * ## What it does not cover
-  *
-@@ -28,7 +30,7 @@
-  * walk brings `thread.ts`, `issue-links.ts` and the domain with it — and the scripts that
-  * only want to post a comment were pulling that whole graph into their bundle.
-  */
--import { gh, type RunResult } from "./gh.ts";
-+import { gh, ghRead, type RunResult } from "./gh.ts";
- 
- /** Post one comment, and say whether it landed. Used by every subtree-wide action. */
- export function commentOn(repo: string, number: number | string, body: string): boolean {
-@@ -86,7 +88,23 @@ export function commentOnDetailed(repo: string, number: number | string, body: s
-  * place that tried to get an id out of `gh issue comment`.
-  */
- export function commentOnWithId(repo: string, number: number | string, body: string): string | null {
--  const { code, stdout } = gh(
-+  return postCommentWithId(repo, number, body).id;
-+}
-+
-+/**
-+ * The same POST, keeping what GitHub said when it did not land.
-+ *
-+ * `commentOnWithId` answers `null` and no more, which is enough for a caller whose
-+ * fallback is "post it another way". A caller that has to DESCRIBE the failure — the one
-+ * confirming a hold or a notice (#1127) — needs gh's own words, and this is the one
-+ * spelling of the argv both go through.
-+ */
-+function postCommentWithId(
-+  repo: string,
-+  number: number | string,
-+  body: string,
-+): { id: string | null; result: RunResult } {
-+  const result = gh(
-     "api",
-     `repos/${repo}/issues/${number}/comments`,
-     "--method",
-@@ -96,8 +114,46 @@ export function commentOnWithId(repo: string, number: number | string, body: str
-     "--jq",
-     ".id",
-   );
--  if (code !== 0) return null;
--  return stdout.trim() || null;
-+  const id = result.code === 0 ? result.stdout.trim() || null : null;
-+  return { id, result };
-+}
-+
-+/**
-+ * Post one comment and read it back: the answer for a write whose landing is itself a
-+ * fact something else reads.
-+ *
-+ * `commentOn`'s exit code is enough for a comment the thread merely carries. Two writes
-+ * are not that: the validation hold is what the guard reads to know the machinery holds
-+ * the node while CI runs, and the "nobody is scheduled" notice is the only thing that
-+ * tells a person the work is waiting for them. Both used to be written with nothing but
-+ * the CLI's exit code — and the notice not even that — so a post GitHub did not keep
-+ * left the thread saying nothing while the tool answered success, because the post that
-+ * was meant to prevent exactly that had no way to notice its own failure.
-+ *
-+ * Posting through `commentOnWithId` is what makes the read-back possible: the id is what
-+ * the POST answered with, so the read has an object to ask for rather than a thread to
-+ * guess in. `undefined` means the comment is on the thread; anything else is the reason
-+ * it is not, in the words of the call that failed, and what it costs is the caller's.
-+ *
-+ * It confirms the comment is THERE, not that every byte of its body came back: the id
-+ * came from the POST that carried that body, so a comment served at that id is this
-+ * comment. `--jq .id` is also the one read that cannot lose a body.
-+ */
-+export function commentOnConfirmed(repo: string, number: number | string, body: string): string | undefined {
-+  const { id, result } = postCommentWithId(repo, number, body);
-+  if (id === null) {
-+    const why = (result.stderr || result.stdout).trim() || "gh exited non-zero and said nothing";
-+    return `the post did not land: ${why}`;
-+  }
-+  const read = ghRead("api", `repos/${repo}/issues/comments/${id}`, "--jq", ".id");
-+  if (read.code !== 0) {
-+    return `comment ${id} was posted, but reading it back failed: ${(read.stderr || read.stdout).trim() || "gh exited non-zero and said nothing"}`;
-+  }
-+  const seen = read.stdout.trim();
-+  if (seen !== id) {
-+    return `the post answered with comment ${id}, but that id reads back as ${seen || "nothing"}`;
-+  }
-+  return undefined;
- }
- 
- /**
 diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
 index 860a278f..e3363b7b 100644
 --- a/src/entrypoints/tools/mcp/lib/github/issues.ts
@@ -355,14 +251,14 @@ index 860a278f..e3363b7b 100644
      title,
      duplicate_of: number,
 diff --git a/src/entrypoints/tools/mcp/lib/github/pr-read.ts b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
-index 283fc98a..d24a7a09 100644
+index 283fc98a..41776990 100644
 --- a/src/entrypoints/tools/mcp/lib/github/pr-read.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
 @@ -5,6 +5,7 @@
   */
  
  import { gh } from "../../../../../adapters/github/gh.ts";
-+import { commentOnConfirmed } from "../../../../../adapters/github/comments.ts";
++import { commentOnVerified } from "../../../../../adapters/github/comments.ts";
  import { HOLD_TAG, withLLMContext } from "../../../../../adapters/github/tags.ts";
  import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
  import { capText, fitItems } from "../../../../../shared/tool-output.ts";
@@ -375,28 +271,62 @@ index 283fc98a..d24a7a09 100644
  
  export function getPr(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
    const pr = readPullRequestOrThrow<{ body?: unknown }>(REPO, prContextNumber(a), [
-@@ -281,8 +282,17 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
+@@ -276,14 +277,22 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
+   // makes the guard remove every comment a person writes there. This dispatch names no
+   // ask, so no run claims the marker; `validate-pull-request.ts` takes it down where a
+   // verdict dispatches nobody.
++  let holdProblem: string | undefined;
+   if (dispatched) {
+     const holdBody = withLLMContext(
        "exclude",
        `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
      );
 -    if (gh("pr", "comment", String(num), "--repo", REPO, "--body", holdBody).code !== 0) {
 -      log(`checkMergeReadiness: could not post the validation hold on PR #${num}; a comment made there while CI runs is kept`);
+-    }
 +    // Posted and read back (#1127), the same way `create_pr` writes the same hold: the
 +    // exit code says what `gh` thought, and the marker is what the guard reads for the
 +    // whole check. A hold that is not there is a failure of this call, not a line in the
 +    // log — the dispatch it stands for is already out, so the answer has to say so.
-+    const hold = commentOnConfirmed(REPO, num, holdBody);
-+    if (hold !== undefined) {
-+      mcpFail(
-+        `CI was dispatched for PR #${num}, but the validation hold could not be confirmed on it (${hold}), so a ` +
-+          "comment a person writes there while CI runs is removed with a notice to wait. Run this tool again to " +
-+          "post the hold, or report this so a person can.",
-+      );
-     }
++    //
++    // Carried to the end rather than thrown here: this run's readiness answer is a real
++    // answer and is recorded below, and that record is what keeps the turn on
++    // `awaiting-checks` while the dispatch it just made lands (see the note there).
++    const hold = commentOnVerified(REPO, num, holdBody);
++    holdProblem = hold.ok ? undefined : hold.stderr;
    }
  
+   // The answer, recorded where the runner can read it (#937).
+@@ -297,7 +306,26 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
+   //
+   // The kinds only, not the details: the reader compares kinds, and the details are
+   // already in this result for whoever asked.
+-  logOp("merge-readiness", { number: num, blockers: readiness.blockers.map((b) => b.kind), dispatched });
++  //
++  // A hold that did not land is recorded here too, before this call fails. The answer
++  // above is the answer either way, and the entry is what `summarize-run.ts` reads to
++  // leave the turn waiting for the check this dispatch started: failing without it would
++  // hand the node back to a second run while the verdict that routes it is still in
++  // flight — the same reason a failed READ is recorded rather than thrown.
++  logOp("merge-readiness", {
++    number: num,
++    blockers: readiness.blockers.map((b) => b.kind),
++    dispatched,
++    ...(holdProblem === undefined ? {} : { hold: holdProblem.slice(0, 200) }),
++  });
++  if (holdProblem !== undefined) {
++    mcpFail(
++      `CI was dispatched for PR #${num}, but the validation hold could not be confirmed on it (${holdProblem}), so a ` +
++        "comment a person writes there while CI runs is removed with a notice to wait. The readiness answer above is " +
++        "recorded and the turn is left waiting for that check; run this tool again to post the hold, or report this " +
++        "so a person can.",
++    );
++  }
+ 
+   return JSON.stringify({
+     number: num,
 diff --git a/src/entrypoints/tools/mcp/lib/github/pr-write.ts b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
-index fa8e21bd..35568436 100644
+index fa8e21bd..8095673f 100644
 --- a/src/entrypoints/tools/mcp/lib/github/pr-write.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
 @@ -27,7 +27,7 @@ import { acceptedAddressee, writtenName } from "../../../../../domain/work/addre
@@ -404,7 +334,7 @@ index fa8e21bd..35568436 100644
  import { amendBranchName, amendPathProblem, baseEditPrBody, editedText } from "../../../../../domain/machinery/base-edit.ts";
  import { buildCommitOnBase, fetchBaseTip, pushCommit, readBaseFile, type StagedFile } from "../../../../../adapters/github/base-edit.ts";
 -import { commentOnWithId } from "../../../../../adapters/github/comments.ts";
-+import { commentOnConfirmed, commentOnWithId } from "../../../../../adapters/github/comments.ts";
++import { commentOnVerified, commentOnWithId } from "../../../../../adapters/github/comments.ts";
  import { log, REPO, mcpFail, CREATE_PR_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA, UPDATE_PR_SCHEMA } from "./plumbing.ts";
  import { notifyTagPrefix, refuseClosingKeywords, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
  
@@ -440,11 +370,11 @@ index fa8e21bd..35568436 100644
 -    if (gh("pr", "comment", String(num), "--repo", REPO, "--body", holdBody).code !== 0) {
 -      log(`createPr: could not post the validation hold on PR #${num}; a comment made there while CI runs is kept`);
 +    // Posted AND read back (#1127): the exit code alone says what `gh` thought, and the
-+    // marker is what the guard reads for the whole check. See `commentOnConfirmed`.
-+    const hold = commentOnConfirmed(REPO, num, holdBody);
-+    if (hold !== undefined) {
++    // marker is what the guard reads for the whole check. See `commentOnVerified`.
++    const hold = commentOnVerified(REPO, num, holdBody);
++    if (!hold.ok) {
 +      unconfirmed.push(
-+        `the validation hold could not be confirmed on PR #${num} (${hold}), so a comment a person writes ` +
++        `the validation hold could not be confirmed on PR #${num} (${hold.stderr}), so a comment a person writes ` +
 +          `there while CI runs is removed`,
 +      );
      }
@@ -456,10 +386,10 @@ index fa8e21bd..35568436 100644
      log(`createPr: PR #${num} has no reviewer and mentions nobody; leaving a notice for ${notify || "(nobody resolved)"}`);
 -    gh("pr", "comment", String(num), "--repo", REPO, "--body", unattendedNotice(notify, openedBy, validationDispatched));
 +    // Confirmed, not merely attempted: this comment is the whole of "nobody is coming".
-+    const notice = commentOnConfirmed(REPO, num, unattendedNotice(notify, openedBy, validationDispatched));
-+    if (notice !== undefined) {
++    const notice = commentOnVerified(REPO, num, unattendedNotice(notify, openedBy, validationDispatched));
++    if (!notice.ok) {
 +      unconfirmed.push(
-+        `the notice saying PR #${num} has no reviewer and mentions nobody could not be confirmed on it (${notice}), ` +
++        `the notice saying PR #${num} has no reviewer and mentions nobody could not be confirmed on it (${notice.stderr}), ` +
 +          `so the person it names was never told on the pull request`,
 +      );
 +    }
@@ -504,11 +434,11 @@ index fa8e21bd..35568436 100644
 +    // failure of this call rather than a line in the log. Kept until after the op is
 +    // recorded: the pull request and the commit exist either way, and an audit log
 +    // missing the branch is a worse record than a failed answer.
-+    const notice = commentOnConfirmed(REPO, number, unattendedNotice(notify, openedBy, validationDispatched));
-+    if (notice !== undefined) {
++    const notice = commentOnVerified(REPO, number, unattendedNotice(notify, openedBy, validationDispatched));
++    if (!notice.ok) {
 +      noticeProblem =
 +        `PR #${number} is open on \`${tip.base}\` from \`${branch}\` at ${commit}, but the notice saying it has no ` +
-+        `reviewer and mentions nobody could not be confirmed on it (${notice}): the person it names was never ` +
++        `reviewer and mentions nobody could not be confirmed on it (${notice.stderr}): the person it names was never ` +
 +        "told on the pull request. The commit and the pull request exist; post that notice by hand, or report this " +
 +        "so a person can.";
 +    }
@@ -524,29 +454,34 @@ index fa8e21bd..35568436 100644
    return JSON.stringify({
      number,
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index 9232ecf5..ff63c438 100644
+index 9232ecf5..48c93378 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
-@@ -34,6 +34,35 @@ function fakeGhSeam(): Record<string, string> {
+@@ -34,6 +34,40 @@ function fakeGhSeam(): Record<string, string> {
    };
  }
  
 +/**
-+ * The two answers the fake has to give a write that is CONFIRMED (#1127).
++ * The two answers the fake has to give a write that is VERIFIED (#1127).
 + *
 + * `create_pr` and `check_merge_readiness` write the validation hold and the "nobody is
-+ * scheduled" notice through `commentOnConfirmed`, which posts with `gh api` — the id the
-+ * POST answers with is what makes a read-back possible — and then reads that id back. So
-+ * a fixture for either needs the POST answered with an id, and that id answered again on
-+ * the read.
++ * scheduled" notice through `commentOnVerified`, which posts with `gh api` — the id the
++ * POST answers with is what makes a read-back possible — then fetches that comment and
++ * compares the body with the one it wrote. So a fixture for either needs the POST
++ * answered with an id, and the read answered with what the write just carried:
++ * `echoLastBody`, the fake's spelling of "GitHub kept what you posted" — the body is
++ * composed per run, so nothing else could answer it.
++ *
++ * Two posts on one pull request share `echoLastBody` safely: each read follows its own
++ * write, so the most recent write in the log at that moment is the one being checked.
 + *
 + * Spread these BEFORE a broader `api issues/<n>` rule: the fake takes the first match,
 + * and the POST path contains that needle.
 + */
-+function confirmedComment(number: number, id = 9001): { match: string[]; stdout: string }[] {
++function confirmedComment(number: number, id = 9001): { match: string[]; stdout?: string; echoLastBody?: boolean }[] {
 +  return [
 +    { match: ["api", `issues/${number}/comments`, "--method", "POST"], stdout: String(id) },
-+    { match: ["api", `issues/comments/${id}`], stdout: String(id) },
++    { match: ["api", `issues/comments/${id}`, ".body"], echoLastBody: true },
 +  ];
 +}
 +
@@ -563,7 +498,7 @@ index 9232ecf5..ff63c438 100644
  /**
   * Send one JSON-RPC request to a server and resolve its first response line.
   *
-@@ -687,6 +716,7 @@ describe("mcp/github.ts", () => {
+@@ -687,6 +721,7 @@ describe("mcp/github.ts", () => {
              { match: ["pr", "list"], stdout: "[]" },
              { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
              { match: ["workflow", "run"], stdout: "" },
@@ -571,7 +506,7 @@ index 9232ecf5..ff63c438 100644
              { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
              { match: ["issue", "comment"], stdout: "" },
              { match: ["pr", "comment"], stdout: "" },
-@@ -743,6 +773,7 @@ describe("mcp/github.ts", () => {
+@@ -743,6 +778,7 @@ describe("mcp/github.ts", () => {
              { match: ["pr", "list"], stdout: "[]" },
              { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
              { match: ["workflow", "run"], stdout: "" },
@@ -579,7 +514,7 @@ index 9232ecf5..ff63c438 100644
              { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
              { match: ["issue", "comment"], stdout: "" },
              { match: ["pr", "comment"], stdout: "" },
-@@ -801,6 +832,7 @@ describe("mcp/github.ts", () => {
+@@ -801,6 +837,7 @@ describe("mcp/github.ts", () => {
              { match: ["pr", "list"], stdout: "[]" },
              { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
              { match: ["workflow", "run"], stdout: "" },
@@ -587,7 +522,15 @@ index 9232ecf5..ff63c438 100644
              { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
              { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1#issuecomment-777" },
              { match: ["pr", "comment"], stdout: "" },
-@@ -848,6 +880,7 @@ describe("mcp/github.ts", () => {
+@@ -843,11 +880,15 @@ describe("mcp/github.ts", () => {
+           AGENT: "engineer",
+           ATOMATON_RUN_DIR: dir,
+           ...fakeGhSeam(),
++          // The read-back answers with the body just written, which the fake finds in its
++          // own log -- so a fixture that verifies a write needs one.
++          FAKE_GH_LOG: join(dir, "gh.log"),
+           FAKE_GH_RESPONSES: JSON.stringify([
+             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
              { match: ["pr", "list"], stdout: "[]" },
              { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
              { match: ["workflow", "run"], code: 1 },
@@ -595,7 +538,7 @@ index 9232ecf5..ff63c438 100644
              { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
              { match: ["issue", "comment"], stdout: "" },
              { match: ["pr", "comment"], stdout: "" },
-@@ -908,6 +941,7 @@ describe("mcp/github.ts", () => {
+@@ -908,6 +949,7 @@ describe("mcp/github.ts", () => {
              { match: ["pr", "list"], stdout: "[]" },
              { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
              { match: ["workflow", "run"], stdout: "" },
@@ -603,7 +546,7 @@ index 9232ecf5..ff63c438 100644
              { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
              { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1#issuecomment-777" },
              { match: ["pr", "comment"], stdout: "" },
-@@ -934,6 +968,130 @@ describe("mcp/github.ts", () => {
+@@ -934,6 +976,130 @@ describe("mcp/github.ts", () => {
      }
    }, 60_000);
  
@@ -734,7 +677,7 @@ index 9232ecf5..ff63c438 100644
    /**
     * A failed validation dispatch keeps the session open — the agent gets another turn
     * and can retry — so the turn is not parked and no entry is written. An entry here
-@@ -1124,6 +1282,7 @@ describe("mcp/github.ts", () => {
+@@ -1124,6 +1290,7 @@ describe("mcp/github.ts", () => {
              { match: ["pr", "list"], stdout: "[]" },
              { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
              { match: ["workflow", "run"], stdout: "" },
@@ -742,7 +685,7 @@ index 9232ecf5..ff63c438 100644
              { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
              { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1#issuecomment-777" },
              { match: ["pr", "comment"], stdout: "" },
-@@ -1142,10 +1301,11 @@ describe("mcp/github.ts", () => {
+@@ -1142,10 +1309,11 @@ describe("mcp/github.ts", () => {
        // Two comments on the pull request now (#965): the hold the validation runs
        // under, and the notice a person reads. The hold is what makes a comment posted
        // while CI runs an interruption of a run that is starting rather than a person's
@@ -758,7 +701,7 @@ index 9232ecf5..ff63c438 100644
        expect(
          comments.find((text) => text.includes("no reviewer named and nobody mentioned")),
          "the person is told nothing is scheduled to look at it",
-@@ -1605,6 +1765,9 @@ describe("mcp/github.ts", () => {
+@@ -1605,6 +1773,9 @@ describe("mcp/github.ts", () => {
          ...fakeGhSeam(),
          FAKE_GH_LOG: log,
          FAKE_GH_RESPONSES: JSON.stringify([
@@ -768,7 +711,7 @@ index 9232ecf5..ff63c438 100644
            { match: ["matching-refs"], stdout: "[]" },
            { match: ["issue", "view", "1"], stdout: "" },
            // Whether #1 is a sub-issue, which decides what its pull request targets.
-@@ -2870,6 +3033,66 @@ describe("mcp/github.ts", () => {
+@@ -2870,6 +3041,66 @@ describe("mcp/github.ts", () => {
      }
    });
  
@@ -835,7 +778,7 @@ index 9232ecf5..ff63c438 100644
    /**
     * A sub-issue with no parent is not a sub-issue.
     *
-@@ -3792,6 +4015,7 @@ describe("mcp/github.ts", () => {
+@@ -3792,6 +4023,7 @@ describe("mcp/github.ts", () => {
              },
              { match: ["pulls/802/files"], stdout: "" },
              { match: ["workflow", "run", "atomaton-validate-pr.yml"], stdout: "" },
@@ -843,7 +786,7 @@ index 9232ecf5..ff63c438 100644
            ],
            { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
          );
-@@ -3876,6 +4100,7 @@ describe("mcp/github.ts", () => {
+@@ -3876,6 +4108,7 @@ describe("mcp/github.ts", () => {
              },
              { match: ["pulls/803/files"], stdout: "" },
              { match: ["workflow", "run"], stdout: "" },
@@ -851,7 +794,7 @@ index 9232ecf5..ff63c438 100644
            ],
            { TYPE: "pr", NUMBER: "803", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
          );
-@@ -3946,7 +4171,7 @@ describe("mcp/github.ts", () => {
+@@ -3946,7 +4179,7 @@ describe("mcp/github.ts", () => {
              },
              { match: ["pulls/802/files"], stdout: "" },
              { match: ["workflow", "run"], stdout: "" },
@@ -860,7 +803,7 @@ index 9232ecf5..ff63c438 100644
            ],
            { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
          );
-@@ -3957,12 +4182,19 @@ describe("mcp/github.ts", () => {
+@@ -3957,12 +4190,19 @@ describe("mcp/github.ts", () => {
            .trim()
            .split("\n")
            .map((line) => JSON.parse(line) as string[]);
@@ -882,7 +825,86 @@ index 9232ecf5..ff63c438 100644
          expect(readers.isMachineryHold(body), "the guard reads this as the machinery's turn").toBe(true);
          expect(HOLD_TAG.readProse(body)).toBe("validation");
          // Excluded from the next run's context, as the other two sites write it.
-@@ -4029,7 +4261,7 @@ describe("mcp/github.ts", () => {
+@@ -3973,6 +4213,78 @@ describe("mcp/github.ts", () => {
+       }
+     });
+ 
++    /**
++     * #1127: a hold that did not land fails the CALL, and the answer is recorded anyway.
++     *
++     * The readiness answer is the one fact about a turn that is not on the thread: the
++     * reviewer is told a required check has not landed, reports that and stops, and
++     * `summarize-run.ts` reads the last `merge-readiness` entry to decide whether the turn
++     * ended WAITING for that check or gave the node back. Failing before writing it leaves
++     * no entry, so the guard is released and a second run can start on the node while the
++     * verdict that routes it is still in flight. The hold failing is a reason to fail the
++     * answer, not a reason to lose the record — the same rule the unreadable-read arm
++     * follows, which logs `read: "failed"` before it rethrows.
++     */
++    test("a hold that cannot be posted fails the call, and still records the readiness answer", async () => {
++      const configDir = makeConfigDir({ merge: { policy: "auto" } });
++      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-holdpostfail-"));
++      try {
++        const r = await call(
++          "check_merge_readiness",
++          {},
++          [
++            {
++              match: ["pr", "view", "802", "isDraft,author"],
++              stdout: JSON.stringify({
++                isDraft: false,
++                author: { is_bot: true },
++                state: "OPEN",
++                headRefOid: "abc123",
++                headRefName: "atomaton/issue-300",
++                baseRefName: "main",
++                title: "Deliver #300",
++                labels: [],
++              }),
++            },
++            { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
++            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
++            { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
++            { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
++            {
++              match: ["rules/branches/main"],
++              stdout: JSON.stringify([
++                {
++                  type: "required_status_checks",
++                  parameters: { required_status_checks: [{ context: "atomaton-check" }] },
++                },
++              ]),
++            },
++            { match: ["pulls/802/files"], stdout: "" },
++            { match: ["workflow", "run"], stdout: "" },
++            // The hold only: the dispatch was accepted, so the write happens and is
++            // refused. GitHub's own words are what the caller is told.
++            {
++              match: ["api", "issues/802/comments", "--method", "POST", "atomaton:hold=validation"],
++              code: 1,
++              stdout: "HTTP 403: Resource not accessible by integration",
++            },
++          ],
++          { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, ATOMATON_OPS_LOG: join(dir, "ops.log") },
++        );
++        expect(r.result.isError, "a hold that is not there is not a success").toBe(true);
++        expect(r.result.content[0].text).toContain("the validation hold could not be confirmed on it");
++        expect(r.result.content[0].text).toContain("HTTP 403");
++
++        const entries = opsLog(dir).filter((entry) => entry.op === "merge-readiness");
++        expect(entries, "the answer is recorded once, before the call fails").toHaveLength(1);
++        expect(entries[0]).toMatchObject({ number: 802, blockers: ["checks-missing"], dispatched: true });
++        expect(String(entries[0]?.hold), "and the hold's own failure is in it for the later reader").toContain("HTTP 403");
++      } finally {
++        removeTemp(dir);
++        removeTemp(configDir);
++      }
++    });
++
+     /**
+      * A dispatch GitHub refused leaves no hold (#971).
+      *
+@@ -4029,7 +4341,7 @@ describe("mcp/github.ts", () => {
            .trim()
            .split("\n")
            .map((line) => JSON.parse(line) as string[]);
@@ -892,22 +914,39 @@ index 9232ecf5..ff63c438 100644
        } finally {
          removeTemp(dir);
 diff --git a/tests/contract/base-edit.test.ts b/tests/contract/base-edit.test.ts
-index 1b620114..63b4a8ce 100644
+index 1b620114..0621ca87 100644
 --- a/tests/contract/base-edit.test.ts
 +++ b/tests/contract/base-edit.test.ts
-@@ -121,7 +121,11 @@ function fakeGh(root: string, rulesAfter: Record<string, unknown>[] = []): Recor
+@@ -113,15 +113,27 @@ function makeFixture(): Fixture {
+ }
+ 
+ /** A fake `gh`, its call log, and the env that points a child at it. */
+-function fakeGh(root: string, rulesAfter: Record<string, unknown>[] = []): Record<string, string> {
++function fakeGh(
++  root: string,
++  rulesAfter: Record<string, unknown>[] = [],
++  rulesBefore: Record<string, unknown>[] = [],
++): Record<string, string> {
+   const dir = join(root, "fake-gh");
+   mkdirSync(dir, { recursive: true });
+   const log = join(dir, "calls.jsonl");
+   writeFileSync(log, "");
    const rules = [
++    // A rule that has to win over the defaults -- a POST refused while every other write
++    // succeeds -- comes first, because the fake takes the first match.
++    ...rulesBefore,
      // First: nothing else may match a `gh pr create` and answer it with an id.
      { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/41\n" },
 +    // The POST that writes a comment on the pull request answers with its id, and the
-+    // opened notice is CONFIRMED (#1127) by reading that id back — so the same rule that
-+    // answers the write has a second for the read.
++    // opened notice is VERIFIED (#1127) by fetching that comment back — so the same rule
++    // that answers the write has a second for the read, answering with the body the write
++    // carried.
      { match: ["issues/41/comments"], stdout: "9001\n" },
-+    { match: ["issues/comments/9001"], stdout: "9001\n" },
++    { match: ["issues/comments/9001", ".body"], echoLastBody: true },
      { match: ["workflow", "run"], stdout: "" },
      ...rulesAfter,
    ];
-@@ -367,9 +371,12 @@ describe("open_base_edit_pr", () => {
+@@ -367,9 +379,52 @@ describe("open_base_edit_pr", () => {
      expect(body.startsWith("Atomaton:")).toBe(true);
      expect(body).not.toContain("/reviewer");
  
@@ -919,6 +958,46 @@ index 1b620114..63b4a8ce 100644
 +    );
      expect(notice).toBeDefined();
 -    expect(notice![notice!.indexOf("--body") + 1]).toContain("nothing is scheduled to look at it");
++  }, 60_000);
++
++  /**
++   * #1127: a notice that did not land fails the call — after the branch and the pull
++   * request are on record.
++   *
++   * The notice is the whole of "nobody is coming", so a silent failure leaves a pull
++   * request waiting for a person who was never told. The commit and the pull request
++   * exist either way, which is why the op is written first: an audit log missing the
++   * branch would be a worse record than a failed answer.
++   */
++  test("a notice that cannot be posted fails the call, and the pull request is still on the record", async () => {
++    const fixture = makeFixture();
++    const response = await callTool(
++      "open_base_edit_pr",
++      {
++        title: "A change nobody is asked to review",
++        message: "leaves it for a person",
++        reviewer: "",
++        files: [{ path: ".github/atomaton/prompt-template.md", old: "you are an agent\n", new: "you are an agent.\n" }],
++      },
++      fakeGh(
++        fixture.root,
++        [],
++        [
++          {
++            match: ["api", "--method", "POST", "This pull request was opened by"],
++            code: 1,
++            stdout: "HTTP 422: Validation Failed",
++          },
++        ],
++      ),
++      fixture.work,
++    );
++    expect(refusal(response)).toContain("the notice saying it has no reviewer and mentions nobody could not be confirmed");
++    expect(refusal(response)).toContain("HTTP 422");
++    // The pull request and its commit are recorded: this failed the answer, not the work.
++    const ops = JSON.parse(`[${readFileSync(join(fixture.root, "fake-gh", "ops.log"), "utf8").trim().split("\n").join(",")}]`);
++    expect(ops.filter((entry: { op: string }) => entry.op === "open_base_edit_pr")).toHaveLength(1);
++    expect(git(fixture.remote, "branch", "--list", "atomaton/amend-*")).toContain("atomaton/amend-");
    }, 60_000);
  
    /**
