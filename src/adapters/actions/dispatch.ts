@@ -10,17 +10,14 @@
  * They disagreed on how the workflow is named -- `||`, `??`, a hardcoded
  * string, and a per-call option nothing ever passed.
  *
- * More seriously, two of them ignored the exit code and wrote the ops-log
- * dispatch entry unconditionally. That entry is not bookkeeping: it is the
- * signal `atomaton-runner`'s `chain_continues` output reads to decide whether work
- * is still in flight, and a hand-off keeps the `atomaton/in-progress`
- * label held whenever it is set. So a dispatch that failed -- a bad token, a
- * renamed workflow, a rate limit -- reported a chain that had started when none
- * had, and left the issue locked with nothing on the way to unlock it.
+ * More seriously, two of them ignored the exit code and reported success
+ * unconditionally. A dispatch that failed -- a bad token, a renamed workflow, a rate
+ * limit -- then read as one that had gone out, in a tool result an agent acted on and
+ * in the entry that records what the run did.
  *
- * Binding the two together here is the point of this module: the ops-log entry
- * is written if and only if GitHub accepted the dispatch, and it cannot be
- * forgotten by the next call site added.
+ * Binding the two together here is the point of this module: the ops-log entry, and
+ * the answer the caller gets, are written if and only if GitHub accepted the
+ * dispatch, and it cannot be forgotten by the next call site added.
  *
  * The same argument put the closed-target guard here. #803 was closed by hand while
  * its sub-issues were finishing, and eighteen seconds later the aggregation gate
@@ -240,9 +237,8 @@ export interface RunnerDispatch {
    * delivers. The run sits on the pull request, the run it wakes sits on the parent
    * issue, and the dispatch is not work under the pull request — it IS the pull
    * request's outcome. The caller knows that; no node comparison can recover it. So
-   * the caller says so, the op is logged as `dispatch`, and `chain_continues` — which
-   * reads that op — stays true: the merged pull request's result comment must not
-   * claim that nothing runs next while a run has just been started.
+   * the caller says so and the op is logged as `dispatch` rather than
+   * `dispatch-elsewhere`, which is what the record of this run should say.
    *
    * Before the node env was renamed (#259) the comparison stumbled into this by
    * accident: the env then held the session's canonical issue, which on a pull

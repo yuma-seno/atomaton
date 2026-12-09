@@ -82,6 +82,39 @@ describe("post-result-comment.ts buildCommentBody", () => {
   });
 
   /**
+   * #1118: the tag this comment writes and the label the runner decides are one
+   * ending, because both were handed the same read of the thread.
+   *
+   * The run behind #1105 dispatched another node mid-work and then handed off: the
+   * runner's own ops-log read called that a park while this tag said `handoff`, so the
+   * thread promised a dispatch that had been dropped. Work open under the node is the
+   * park now, and a hand-off written over it wins.
+   */
+  test("work open under the node writes `waiting`, and a hand-off over it writes `handoff`", () => {
+    const parked = buildCommentBody({
+      agent: "engineer",
+      notify: "octocat",
+      openUnder: 1,
+      runUrl: "http://example.com/run/1",
+      output: "Opened PR #9. Running CI.",
+    });
+    expect(parked).toContain("<!-- atomaton:ended=waiting");
+    expect(parked).not.toContain("handoff");
+
+    const handedOff = buildCommentBody({
+      agent: "engineer",
+      notify: "octocat",
+      openUnder: 1,
+      directive: addressed("reviewer"),
+      runUrl: "http://example.com/run/1",
+      output: "Opened PR #9 and handed the review over.\n\n/reviewer",
+    });
+    expect(handedOff).toContain("<!-- atomaton:ended=handoff");
+    // A hand-off silences the machinery's own sentence: somebody is already coming.
+    expect(handedOff).not.toContain("@octocat");
+  });
+
+  /**
    * The escaped-mention notice belongs with what the agent wrote, and above the
    * run footer -- somebody scanning the comment for what happened reads the top,
    * and reads the footer only when they want the run.

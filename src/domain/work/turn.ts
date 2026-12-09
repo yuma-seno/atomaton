@@ -97,8 +97,17 @@ export type Ending =
    */
   | "handed-off"
   /**
-   * The run ended inside a child-starting tool call: `launch_sub_agent` or
-   * `create_pr` started work UNDER this node, and the session stopped there.
+   * Work is still open UNDER this node — a sub-issue, or a pull request — so the
+   * node is held rather than handed back.
+   *
+   * Read off the thread's own links (`openUnderOf`), not off what the run did
+   * (#1118). It used to mean "the run ended inside a child-starting call", derived
+   * from the ops log's `dispatch-elsewhere`; that is a fact about the run's path
+   * rather than about the node, and a run that starts something under its node and
+   * then names its successor satisfies both. The log then said parked while the
+   * thread said hand-off, and the dispatch the run asked for was dropped (#1105).
+   * What makes a node wait is work still open under it — the same fact
+   * `stale-lock.ts`'s `lockVerdict` reads for a thread that says it is waiting.
    *
    * Named apart from `handed-off` because the two hold the node differently: a
    * hand-off moves this node to the next agent, while a park leaves it held by
@@ -158,8 +167,8 @@ export interface TurnEnding {
    */
   readonly next?: NextTurn;
   /**
-   * A run started during this turn on ANOTHER node, so "nothing runs next" is not
-   * true even though this node has handed back.
+   * A run this turn started has not been taken up yet, so "nothing runs next" is
+   * not true even though this node has handed back.
    *
    * Its own signal rather than an ending (#449). The two facts are different
    * questions and one word for both wrote a lie onto the thread: a merged pull
@@ -173,8 +182,28 @@ export interface TurnEnding {
    * two consumers that need it: `shouldReleaseGuard` (the dispatch's own label
    * behaviour is unchanged) and `completion-mention.ts` (a started run still
    * silences the "no agent will run next" sentence).
+   *
+   * Also set when the dispatch could not be READ (`TurnSignals.chainContinuesUnread`):
+   * an unanswered question is not "nothing is coming", and the two readers above are
+   * the ones that act, so both take the hold.
    */
   readonly continues?: true;
+  /**
+   * Work is open UNDER this node, whatever `ended` says (#1118).
+   *
+   * Usually the word says it too: work open under the node is what `parked` means.
+   * This is for the endings decided ABOVE a park — a failure, a ceiling, the chain's
+   * own limit — where the word is about what stopped the run or refused its hand-off
+   * and says nothing about the subtree. The label still has to follow the work: a run
+   * that hit the chain limit with a child running has not handed the node back, and
+   * stamping `atomaton/waiting-for-person` says it has.
+   *
+   * Beside the word rather than a word of its own, for the reason `continues` is: the
+   * two are different questions and one word for both is how a thread ends up
+   * promising something nobody sends. Read by `shouldReleaseGuard` and by the step that
+   * posts the chain limit's notice.
+   */
+  readonly openUnder?: true;
 }
 
 /** The raw signals a finished run leaves behind, as the workflow reads them. */
@@ -198,19 +227,53 @@ export interface TurnSignals {
   endedBecause: string;
   /** The cross-run chain reached its own limit. */
   loopLimitReached: boolean;
-  /** A tool call already started a follow-up run during this turn. */
+  /**
+   * A run this turn started is still on its way, as the thread says.
+   *
+   * Read by `read-chain-continues.ts` from asks nobody has taken up
+   * (`stale-lock.ts`'s `StandingAsk`): the node's own newest request, and — for a
+   * pull request this run merged — the issue it delivers to, whose marker
+   * `dispatchPostMergeAgent` writes. It used to be the ops log's `"op":"dispatch"`
+   * grepped out of the run's own artifacts, which was a fact about the run's path
+   * rather than about the two threads that decide whether a run is coming (#1105).
+   */
   chainContinues: boolean;
   /**
-   * The run stopped inside a child-starting tool call (#208): the work it started
-   * runs UNDER this node, so the turn is parked rather than over. Read from the ops
-   * log's `dispatch-elsewhere` entry, which is exactly the dispatch a park makes —
-   * a hand-off to the next agent on THIS node logs `dispatch`, and a re-invocation
-   * that continues a chain says so with `continuesChain` and logs `dispatch` too.
+   * The dispatch check could not be made: the thread, or the run listing behind it,
+   * could not be read.
    *
-   * Optional, and absent means not parked: every caller that predates the park
-   * concept is a run that demonstrably did not park, which is the same answer.
+   * Its own signal for the reason `readinessUnread` is one — "a run is coming" and
+   * "nobody could tell" must not arrive as the same `false` — and it holds: the
+   * label stays and the person is told nothing about nothing running. The hold is
+   * the label's only, and it lasts until the node is read again; the same grace that
+   * decides a stranded ask (`ASK_RUN_GRACE_MINUTES`) decides that read, so a
+   * dispatch that really died is released rather than held forever.
    */
-  parked?: boolean;
+  chainContinuesUnread?: boolean;
+  /**
+   * How many things are open UNDER this node: its sub-issues and its pull requests,
+   * as `openUnderOf` counts them off the thread's own links.
+   *
+   * The park's whole signal (#1118). It is read rather than inferred, and read from
+   * the same source the guard already asks about a `waiting` thread
+   * (`stale-lock.ts`'s `lockVerdict`), so the two cannot describe one node
+   * differently.
+   *
+   * Optional, and absent means "nothing known open" — which is the answer for every
+   * caller that predates the park concept, and the same answer those runs deserve.
+   * A read that FAILED is not this: it is `openUnderUnread` beside it.
+   */
+  openUnder?: number;
+  /**
+   * The links could not be read, so nobody knows whether work is open under this node.
+   *
+   * Its own signal for the reason `readinessUnread` is one: an empty count and a
+   * count of zero would otherwise be the same number, and they are opposite answers.
+   * The turn is parked on it — the node is held rather than released under work that
+   * may be running, which is `lockVerdict`'s `undetermined` said the other way round
+   * — and a park nothing collects is released by `PARK_COLLECTION_MINUTES`.
+   */
+  openUnderUnread?: boolean;
   /**
    * The blockers the turn's own merge-readiness answer reported, when it asked.
    *
@@ -294,31 +357,55 @@ export interface TurnSignals {
  */
 export function endingOf(signals: TurnSignals): TurnEnding {
   const next = signals.directive === undefined ? undefined : { agent: signals.directive };
+  // Asked once, because two things follow from it and they must not disagree: the park
+  // is this fact, and the endings decided above a park carry it so the label can still
+  // follow the work (#1118).
+  const held = workOpenUnder(signals) ? ({ openUnder: true } as const) : {};
+  // A run on its way, or nobody able to say whether one is. Both hold, for the same
+  // reason `openUnderUnread` parks: an unanswered question is not the answer "nothing is
+  // coming", and the cost of the two errors is not the same — holding a node nobody is
+  // coming to costs a label, releasing the one a dispatch is about to take removes what
+  // the run would have been handed.
+  const stillComing = signals.chainContinues || signals.chainContinuesUnread === true;
 
-  if (!signals.succeeded || signals.endedBecause === "failed") return { ended: "failed" };
-  if (signals.endedBecause === "loop") return { ended: "looped" };
-  if (signals.endedBecause === "stopped") return { ended: "stopped" };
+  if (!signals.succeeded || signals.endedBecause === "failed") return { ended: "failed", ...held };
+  if (signals.endedBecause === "loop") return { ended: "looped", ...held };
+  if (signals.endedBecause === "stopped") return { ended: "stopped", ...held };
   if (
     signals.endedBecause === "iterations" ||
     signals.endedBecause === "runtime" ||
     signals.endedBecause === "context_limit"
   )
-    return { ended: "spent" };
-  // A park beats the chain limits and every ordinary ending: the children it
-  // started are already running, so the node is held no matter what the counters
-  // say about the chain that launched them. The limits catch the re-invoked
-  // parent instead.
-  if (signals.parked) return { ended: "parked" };
-  if (signals.loopLimitReached) return { ended: "chain-over", ...(next ? { next } : {}) };
+    return { ended: "spent", ...held };
+  // The chain's own ceiling is decided before the hand-off because it is about the
+  // hand-off: the limit is what refuses the name below, and a turn reported as
+  // `handed-off` would dispatch past it.
+  if (signals.loopLimitReached)
+    return { ended: "chain-over", ...(next ? { next } : {}), ...held };
   // A directive is a hand-off: the agent it names runs on THIS node, so the node is
   // still somebody's and the thread must say so.
-  if (next) return { ended: "handed-off", next, ...(signals.chainContinues ? { continues: true as const } : {}) };
-  // A dispatch somewhere else is NOT. The two were one branch (#449): a merged pull
-  // request re-invokes the issue it delivers, that dispatch is recorded as the chain
-  // continuing, and filing it as `handed-off` wrote "the next agent runs here" onto a
+  //
+  // It outranks a park (#1118). A park's premise is that the children are already
+  // running and nothing on this node is going to speak for it; a directive is the
+  // run's last word on this node, written after those children were started, and it
+  // says somebody is coming here next. The successor collects what the children
+  // report, so the node is that successor's and not the machinery's — which is what
+  // makes the dispatch below it the right thing to send rather than a second run
+  // stacked on a held node.
+  if (next) return { ended: "handed-off", next, ...(stillComing ? { continues: true as const } : {}) };
+  // A park is read from the thread, not from this run's path (#1118): work is open
+  // under this node. It beats every ordinary ending below, because that work is
+  // running under the node and the aggregation re-invocation is what collects the
+  // turn. An unreadable read is parked too, deliberately: releasing a node whose
+  // subtree may be working is the one error nothing recovers from, while a park
+  // nothing collects is released by `PARK_COLLECTION_MINUTES` (`stale-lock.ts`).
+  if (workOpenUnder(signals)) return { ended: "parked" };
+  // A dispatch somewhere else is not a hand-off either (#449). The two were one
+  // branch: a merged pull request re-invokes the issue it delivers, a run there is on
+  // its way, and filing it as `handed-off` wrote "the next agent runs here" onto a
   // thread where nothing ever would. `finished` is what happened to THIS node — it
   // handed back — and `continues` carries the other fact to the two readers of it.
-  const continues = signals.chainContinues ? ({ continues: true } as const) : {};
+  const continues = stillComing ? ({ continues: true } as const) : {};
   // Below the hand-off, deliberately: a directive IS a judgement delivered, so a turn
   // that named somebody has answered and is not waiting on a check. Below the chain
   // limit too — that refusal is a sentence a person reads, and the check it might also
@@ -365,8 +452,8 @@ export function waitingOnChecks(blockers: readonly string[] | undefined): boolea
  *
  * Three endings hold it. `handed-off` is work actively going on THIS node, possibly
  * after the run that held it stopped. `parked` is work going on UNDER this node —
- * the run stopped inside a child-starting call, and the aggregation re-invocation
- * is what continues it (#208). `awaiting-checks` is the machinery holding the node
+ * something is still open under it, and the aggregation re-invocation is what
+ * continues the turn (#208). `awaiting-checks` is the machinery holding the node
  * for a check it armed a validation for — or for a readiness answer nobody could read,
  * which the same validation reads again (#947): the turn is not over, and a person is
  * not the one who will take it next. Every other ending has handed back — to a person,
@@ -384,8 +471,28 @@ export function waitingOnChecks(blockers: readonly string[] | undefined): boolea
  * here: the rule is about turns and the label is one way to persist it.
  */
 export function shouldReleaseGuard(ending: TurnEnding): boolean {
+  // Work open under the node comes first, whatever the word says (#1118). It is the
+  // whole answer for a park, and for the endings decided above one — the chain's limit,
+  // a failure, a spent ceiling — the word is about what stopped the run and the label
+  // is about what is still going on under it. A person is told about those endings by
+  // the mention, which this does not silence; what it withholds is the claim that the
+  // node is free.
+  if (ending.openUnder === true) return false;
   if (ending.continues === true) return false;
   return ending.ended !== "handed-off" && ending.ended !== "parked" && ending.ended !== "awaiting-checks";
+}
+
+/**
+ * Whether work is open UNDER this node, as the thread's links answered it.
+ *
+ * One derivation, because three readers need the same answer: the park (`endingOf`),
+ * the label (`shouldReleaseGuard`, through the ending's `openUnder`), and the chain
+ * limit's notice, which must not tell a person to start what a running child will
+ * collect (`entrypoints/machinery/decide-turn-ending.ts`). An unreadable read is held
+ * too — see `TurnSignals.openUnderUnread` for why that direction and not the other.
+ */
+export function workOpenUnder(signals: Pick<TurnSignals, "openUnder" | "openUnderUnread">): boolean {
+  return signals.openUnderUnread === true || (signals.openUnder ?? 0) > 0;
 }
 
 /**

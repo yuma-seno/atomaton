@@ -105,8 +105,8 @@ export const atomatonRunEnv = {
   // carry preflight in the step below is what answers for that.
   ATOMATON_UNTRUSTED_USER: UNTRUSTED_USER,
   // Structured JSON-lines log every MCP tool mutation/dispatch decision
-  // is written to (see adapters/runner/ops-log.ts) -- read back below to determine
-  // chain_continues, and generally useful as a per-run audit trail.
+  // is written to (see adapters/runner/ops-log.ts) -- the per-run audit trail the
+  // post steps read the merge, the readiness answer and the changes out of.
   ATOMATON_OPS_LOG: `${RUN_DIR_EXPR}/atomaton_ops.log`,
   // Repository variables, not secrets: which provider to use and which host
   // to reach. The `_IN` suffix keeps them out of the names Atoma reads until

@@ -77,7 +77,9 @@ import {
   writeCredentialsStep,
 } from "./runner/prepare.ts";
 import {
+  chainContinuesStep,
   finishStep,
+  openUnderStep,
   postResultCommentStep,
   preClaimFailureCommentStep,
   preClaimFailureLabelStep,
@@ -771,6 +773,13 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   // holds none. Every output the post steps consume is the last one's.
   reaskStep,
   finishStep,
+  // After the run and before the two steps that need it: the park is a fact about
+  // the thread, read once (#1118), and the result comment and the ending decision
+  // both consume this one value.
+  openUnderStep,
+  // The other fact the two consumers share, read once for the same reason: whether a run
+  // this turn started is still on its way (#1105).
+  chainContinuesStep,
   tokenUsageStep,
   postResultCommentStep,
   reportCancelledStep,
