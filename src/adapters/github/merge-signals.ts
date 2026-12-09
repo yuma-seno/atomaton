@@ -57,6 +57,15 @@ export interface PullRequestRefs {
    * authored by the very identity it merges as. Nothing in the verdict reads it.
    */
   authorLogin: string;
+  /**
+   * The labels the pull request carries, from the same read as the rest.
+   *
+   * `merge.gates` are matched against these while the signals are assembled, so nothing
+   * this interface feeds reads them. They are here for the standing (#1144), which carries
+   * the pull request's own attributes beside the thread so a judgment over it is not
+   * looking at a second read of the same pull request taken seconds later.
+   */
+  labels: readonly string[];
 }
 
 interface PullRequestView {
@@ -542,6 +551,7 @@ export function gatherMergeSignals(
       baseRefName,
       headRefOid: sha,
       authorLogin: view.author?.login ?? "",
+      labels: (view.labels ?? []).map((label) => label.name ?? "").filter(Boolean),
     },
   };
 }
