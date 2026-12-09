@@ -5,8 +5,18 @@ description: Decides how to build something when the answer is not derivable wit
 # `/responses`. `atomaton` is on the same dialect for the same reason; `engineer`,
 # `reviewer` and `auditor` speak Responses. The session header below still pins
 # one deployment, so the prompt cache holds from one inference to the next.
+#
+# anthropic/claude-sonnet-5.5, not gemini-4-argon: the previous model answered
+# 503 (Service Unavailable) on every attempt in its last two runs (both #1122,
+# 2026-12-09, three tries each). Its /v1/models entry still lists it and still
+# declares chat_completions, so the definition looked fine; the outage is
+# upstream, the same shape that moved designer off image generation (#783) and
+# pushed delegate_large to this dialect (#1097). sonnet-5.5 is the fallback the
+# commit that chose gemini-4-argon (f666523) already named, and it serves chat
+# completions on this provider. Switch back when the upstream answers again: a
+# model line and this comment, nothing else.
 provider: orcarouter
-model: google/gemini-4-argon
+model: anthropic/claude-sonnet-5.5
 # The model's context window, in tokens (atoma#12). Crossing it compacts in place
 # rather than dying on the provider's 400. 200k, matching the other agents'
 # setting, and the share a run should keep whatever the model's own window is.
