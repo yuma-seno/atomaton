@@ -23,18 +23,39 @@
  *   - `openClaim` — the ask no ending has answered yet, and the run that took it;
  *   - `newestTurnEvent` — the newest comment that is a turn event, and which event;
  *   - `machineryHold` — the newest comment carrying the machinery's own hold;
+ *   - `newestWord` — the newest comment that is a quotation's opposite: the thread's
+ *     latest word as it was written, folded once so no group walks the comments again;
  *   - `nodeClosed` — whether the node closed, read only where closure is the
  *     handover's stand-down (a path whose closed case is its own label bend, #352,
  *     asks nothing and reads `false`);
  *   - `checks` — the head's required checks, read only where a verdict flow stands
  *     behind the hand-off, and `undefined` when they could not be read.
  *
+ * ## The facts beside the thread (#1144)
+ *
+ * The groups that decide on a standing need more than the thread's own words, and none
+ * of what they need is in it: whether the run a claim names is still alive, whether the
+ * node has a session on the ledger, what the pull request says of itself at this moment,
+ * and how the children stand. Each is an optional read of its own — the thread is read
+ * once, and so is each of these, at the call and not at the caller's top. Each answer
+ * carries where it came from, so a judgment cannot mistake a run's status for the
+ * thread's word: `runLiveness` says `source: "run-infrastructure"`, and the same marker
+ * is on the other three.
+ *
+ * They are read over the thread's folded facts and only once the thread could be read:
+ * every one of them is a question about something the thread names — the run a claim
+ * points at, the children of this node — so a judgment whose thread was unreadable has
+ * already stood down before it reaches them.
+ *
  * ## What a failed read is
  *
  * A fact, not an exception: `thread` answers `undefined`, the entry returns
  * `readable: false`, and the judgment stands down on it — nobody can tell whether the
  * handover is still the thread's newest word. The node's closure and the checks travel
- * beside it, because a failed thread read does not un-close a node.
+ * beside it, because a failed thread read does not un-close a node. A fact beside the
+ * thread answers its own `read: false` when it could not be made, which is the same
+ * rule one level down: a run nobody could ask about is not a run that has stopped, and
+ * a judgment that cannot tell stands down.
  */
 import {
   eventOf,
@@ -44,6 +65,8 @@ import {
   type TurnEvent,
   type TurnReaders,
 } from "./thread.ts";
+import type { RunPresenceRead, RunStatusRead } from "./stale-lock.ts";
+import type { NodeState } from "./work-tree.ts";
 
 /**
  * What the judgment reads of one required check — `delivery`'s `StandingVerdict` is a
@@ -53,6 +76,142 @@ import {
  */
 export interface CheckStanding {
   readonly standing: "pending" | "passing" | "failing" | "absent";
+}
+
+/**
+ * Whether a run is still doing something — the run infrastructure's answer, never the
+ * thread's (#1144).
+ *
+ * A claim says who TOOK a turn and nothing about who is still there: a run killed by
+ * its context budget, a lost runner or a timeout leaves the claim standing, and no word
+ * inside the run can say so. That answer exists only outside the thread, and `source`
+ * says so in the type, so a judgment that reads a run's status as the thread's own word
+ * has to spell the two together itself rather than confusing them.
+ *
+ * Both reads answer their own `read: false` when they could not be made, never a guess
+ * (`domain/work/stale-lock.ts`'s two shapes): a run nobody could ask about is not a run
+ * that has stopped, and a judgment that cannot tell stands down.
+ */
+export interface RunLiveness {
+  /** Which question this answers: the run infrastructure's, not the thread's. */
+  readonly source: "run-infrastructure";
+  /**
+   * The claim's own run, or why it could not be read. Absent when the standing leaves no
+   * claim open — and that absence is the THREAD's answer rather than the run's: the
+   * thread named the claim, the run answered about it.
+   */
+  readonly claim?: RunStatusRead;
+  /** Whether GitHub lists a run for this node that has not finished, or why it could not be read. */
+  readonly node: RunPresenceRead;
+}
+
+/**
+ * The session ledger's references for a node — what is there, never what it says (#1144).
+ *
+ * A session is a run's own memory. Reading its content here would put somebody else's
+ * transcript in front of a judgment about the thread, so this carries pointers and
+ * nothing else: `refs` empty under `read: true` is "no session", and `read: false` is
+ * "nobody could look", which is a different answer and not an empty one.
+ */
+export type SessionLedger =
+  | { readonly source: "session-store"; readonly read: true; readonly refs: readonly string[] }
+  | { readonly source: "session-store"; readonly read: false; readonly why: string };
+
+/**
+ * `delivery`'s `MergeVerdict`, re-spelled for the reason `CheckStanding` is.
+ *
+ * The words are the same ones and the spellings must stay in step; only the import
+ * cannot exist, because `delivery` depends on `work` and the arrow may not turn back.
+ */
+export type MergeStandingVerdict =
+  | "clear"
+  | "unrequired-failure"
+  | "draft"
+  | "conflicting"
+  | "behind"
+  | "blocked"
+  | "unknown";
+
+/** `delivery`'s `ActiveRun`, spelled so an adapter's value passes without a mapping. */
+export interface ActiveRunStanding {
+  readonly name: string;
+  readonly evidence: { readonly status: string };
+}
+
+/**
+ * What a merge judgment reads off a pull request at the standing's moment (#1144).
+ *
+ * `MergeSignals` minus everything that is not a read: the project's own configuration —
+ * `merge.policy`, `merge.gates`, the governed paths — does not go stale with the thread
+ * and stays where it is decided. What is here is what GitHub said about the pull request
+ * and its head commit, read at the same call as the thread so a judgment cannot act on
+ * one taken seconds after the other.
+ *
+ * Re-spelled rather than imported for the reason `CheckStanding` is: `delivery` depends on
+ * `work`, so the arrow cannot turn back, and `MergeSignals` carries the project's own
+ * configuration beside the facts read from GitHub.
+ */
+export interface MergeStanding {
+  /** What the forge's computed merge state came to, against the active ruleset. */
+  readonly verdict: MergeStandingVerdict;
+  /** Whether the pull request is still open. A closed one is not mergeable. */
+  readonly isOpen: boolean;
+  readonly isDraft: boolean;
+  readonly authoredByAgent: boolean;
+  /** What stands for every name the head commit carries a run of. */
+  readonly checks: readonly CheckStanding[];
+  /** Workflow runs on the head commit that have not finished, of any workflow. */
+  readonly activeRuns: readonly ActiveRunStanding[];
+  /** The contexts the base branch's ruleset requires. */
+  readonly requiredChecks: readonly string[];
+  /** Whether GitHub will refuse a merge on this repository's behalf at all. */
+  readonly requiredChecksEnforceable: boolean;
+  /** The labels the pull request carries — its own attribute, not a computed verdict. */
+  readonly labels: readonly string[];
+}
+
+/**
+ * The merge facts a standing carries, or why the pull request could not be read.
+ *
+ * A failed read is its own `read: false` rather than an empty `signals`: a pull request
+ * nobody could read is not one with no checks.
+ */
+export type MergeSignalsRead =
+  | { readonly source: "merge-signals"; readonly read: true; readonly signals: MergeStanding }
+  | { readonly source: "merge-signals"; readonly read: false; readonly why: string };
+
+/** One child of this node, as the tree and this node's thread say it stands (#1144). */
+export interface SiblingStanding {
+  readonly number: number;
+  /** How the work there stands, in the tree's own vocabulary. */
+  readonly state: NodeState;
+  /** Whether that child's completion report stands on this node's thread. */
+  readonly reported: boolean;
+}
+
+/**
+ * This node's children — open or closed, and whether each has posted its completion
+ * report here (#1144).
+ *
+ * Both facts are needed by the same judgment and neither is in the thread: GitHub's
+ * sub-issue links say how a child stands, and the parent's own comments say whether that
+ * child's report reached it. A report nobody could look for is not a missing report, so
+ * that failure is this read's `read: false` rather than `reported: false` on a child.
+ */
+export type SiblingsRead =
+  | { readonly source: "issue-tree"; readonly read: true; readonly children: readonly SiblingStanding[] }
+  | { readonly source: "issue-tree"; readonly read: false; readonly why: string };
+
+/**
+ * The claim the walk leaves open: the unanswered ask and the run that holds it.
+ *
+ * Named because the reads beside the thread are given the thread's facts and read this one
+ * out of them: a run's liveness is a question about this claim, so the pointer travels in
+ * the fold rather than being re-read from the thread by whoever wired the read.
+ */
+export interface OpenClaim {
+  readonly ask: number;
+  readonly run: number;
 }
 
 /**
@@ -84,6 +243,19 @@ export interface ThreadStandingReads {
    * hand-off there, so the reads would be ones the judgment cannot use.
    */
   readonly checks?: () => readonly CheckStanding[] | undefined;
+  /**
+   * Whether a run is still doing something — the run infrastructure's answer about the
+   * claim this thread leaves open (#1144). Asked with the thread's folded facts because
+   * the claim is the thread's: the pointer comes from the thread, the liveness never
+   * does. Left out by a path that does not gate an act on a run's life.
+   */
+  readonly runLiveness?: (facts: ThreadFacts) => RunLiveness;
+  /** The session ledger's references for this node, content unread (#1144). */
+  readonly sessions?: (facts: ThreadFacts) => SessionLedger;
+  /** What the pull request says of itself and its head, read now (#1144). */
+  readonly mergeSignals?: (facts: ThreadFacts) => MergeSignalsRead;
+  /** This node's children, and whether each posted its completion report here (#1144). */
+  readonly siblings?: (facts: ThreadFacts) => SiblingsRead;
 }
 
 /** The thread's own facts, from the one walk the shaping takes. */
@@ -95,11 +267,34 @@ export interface ThreadFacts {
   /** Whose the ball is, from the shaping's three answers. */
   readonly holder: ThreadHolder;
   /** The claim the walk leaves open: the unanswered ask and the run that holds it. */
-  readonly openClaim?: { readonly ask: number; readonly run: number };
+  readonly openClaim?: OpenClaim;
   /** The newest comment that is a turn event, and which event it is. */
   readonly newestTurnEvent?: { readonly id: number; readonly event: TurnEvent };
   /** The newest comment carrying the machinery's own hold, when one does. */
   readonly machineryHold?: number;
+  /**
+   * The newest comment that is not a quotation, as it was written.
+   *
+   * A pointer and not a reading: whether it is a person's command, a machinery marker or
+   * an ordinary remark stays with the judgment that asked for it, and both the id and the
+   * body are here so that judgment need not walk the comments to find the one it is about.
+   */
+  readonly newestWord?: { readonly id: number; readonly body: string; readonly isHuman: boolean };
+}
+
+/**
+ * The facts beside the thread — each read over the thread's own facts, at the same call,
+ * and none of them the thread's word.
+ *
+ * `undefined` means the path did not ask. A read that was asked and could not be made is
+ * the field's own "could not be read" answer, because that is a fact too — and one every
+ * judgment over these has to stand down on rather than read as a value.
+ */
+export interface OutsideFacts {
+  readonly runLiveness: RunLiveness | undefined;
+  readonly sessions: SessionLedger | undefined;
+  readonly mergeSignals: MergeSignalsRead | undefined;
+  readonly siblings: SiblingsRead | undefined;
 }
 
 /**
@@ -116,7 +311,8 @@ export type ThreadStanding =
       readonly nodeClosed: boolean;
       /** The head's required checks; `undefined` when unread, not asked, or not read. */
       readonly checks: readonly CheckStanding[] | undefined;
-    } & ThreadFacts)
+    } & ThreadFacts &
+      OutsideFacts)
   | {
       readonly readable: false;
       /** Read even when the thread could not be: a failed thread read does not un-close a node. */
@@ -135,29 +331,61 @@ export type ReadableStanding = Extract<ThreadStanding, { readonly readable: true
  * The thread as it stands, with every read made now.
  *
  * The order is the reads' own: the thread first (it decides whether anything else can be
- * judged), then the node's closure, then the checks. A failed thread read is carried as
- * a fact rather than thrown, so a caller that needs the closure for a write of its own
- * still gets it.
+ * judged), then the node's closure, then the checks; the thread is then folded once, and
+ * the facts beside it are read over that fold in the order they are declared. A failed
+ * thread read is carried as a fact rather than thrown, so a caller that needs the closure
+ * for a write of its own still gets it — and the facts beside the thread are not read at
+ * all, because every one of them is a question about something the thread names.
  */
 export function readThreadStanding(reads: ThreadStandingReads): ThreadStanding {
   const thread = reads.thread();
   const nodeClosed = readOrFalse(reads.nodeClosed);
   const checks = readOrUndefined(reads.checks);
   if (thread === undefined) return { readable: false, nodeClosed, checks };
-  const shaped = shapedThread(thread, reads.readers);
-  const hold = newestHold(shaped.comments, reads.readers);
-  const newest = newestTurnEvent(shaped.comments, reads.readers);
+  const facts = foldThread(thread, reads.readers);
+  const runLiveness = readOrUnreadable(reads.runLiveness, unreadableLiveness, facts);
+  const sessions = readOrUnreadable(reads.sessions, unreadableSessions, facts);
+  const mergeSignals = readOrUnreadable(reads.mergeSignals, unreadableMergeSignals, facts);
+  const siblings = readOrUnreadable(reads.siblings, unreadableSiblings, facts);
   return {
     readable: true,
-    comments: shaped.comments,
-    readers: reads.readers,
-    holder: shaped.holder,
+    ...facts,
     nodeClosed,
     checks,
+    runLiveness,
+    sessions,
+    mergeSignals,
+    siblings,
+  };
+}
+
+/** The thread's own facts, from the one walk the shaping takes. */
+function foldThread(thread: readonly IdentifiedComment[], readers: TurnReaders): ThreadFacts {
+  const shaped = shapedThread(thread, readers);
+  const newest = newestTurnEvent(shaped.comments, readers);
+  const hold = newestHold(shaped.comments, readers);
+  const word = newestWord(shaped.comments);
+  return {
+    comments: shaped.comments,
+    readers,
+    holder: shaped.holder,
     ...(shaped.openClaim !== undefined ? { openClaim: shaped.openClaim } : {}),
     ...(newest !== undefined ? { newestTurnEvent: newest } : {}),
     ...(hold !== undefined ? { machineryHold: hold } : {}),
+    ...(word !== undefined ? { newestWord: word } : {}),
   };
+}
+
+/** The newest comment that is not a quotation, as it was written. */
+function newestWord(
+  comments: readonly IdentifiedComment[],
+): { readonly id: number; readonly body: string; readonly isHuman: boolean } | undefined {
+  for (let index = comments.length - 1; index >= 0; index -= 1) {
+    const entry = comments[index]!;
+    if (entry.quoted) continue;
+    return { id: entry.id, body: entry.body, isHuman: entry.isHuman };
+  }
+  return undefined;
 }
 
 /** The newest comment that is a turn event, and which event it is — one backward walk. */
@@ -201,6 +429,51 @@ function readOrUndefined(read: (() => readonly CheckStanding[] | undefined) | un
   } catch {
     return undefined;
   }
+}
+
+/**
+ * A fact beside the thread, read over the thread's own facts — or the answer it could not
+ * give.
+ *
+ * `undefined` is "this path did not ask". A read that was asked and threw comes back as
+ * its own `read: false`, the same rule `readOrFalse`/`readOrUndefined` above follow one
+ * level up: a judgment stands down on a failed read, and it cannot do that if the failure
+ * arrives as a missing field.
+ */
+function readOrUnreadable<T>(
+  read: ((facts: ThreadFacts) => T) | undefined,
+  unreadable: (why: string) => T,
+  facts: ThreadFacts,
+): T | undefined {
+  if (read === undefined) return undefined;
+  try {
+    return read(facts);
+  } catch (error) {
+    return unreadable(whyOf(error));
+  }
+}
+
+/** What a thrown read has to say for itself, with an answer when it said nothing. */
+function whyOf(error: unknown): string {
+  const why = error instanceof Error ? error.message : String(error);
+  return why === "" ? "the read threw nothing it could say" : why;
+}
+
+/** Neither question could be asked, so neither is answered: "unknown", not "no run". */
+function unreadableLiveness(why: string): RunLiveness {
+  return { source: "run-infrastructure", claim: { read: false, why }, node: { read: false, why } };
+}
+
+function unreadableSessions(why: string): SessionLedger {
+  return { source: "session-store", read: false, why };
+}
+
+function unreadableMergeSignals(why: string): MergeSignalsRead {
+  return { source: "merge-signals", read: false, why };
+}
+
+function unreadableSiblings(why: string): SiblingsRead {
+  return { source: "issue-tree", read: false, why };
 }
 
 /**

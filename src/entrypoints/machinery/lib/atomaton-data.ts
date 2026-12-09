@@ -105,6 +105,59 @@ export function restoreSession(targetPath: string): StoredSession {
 }
 
 
+/**
+ * What the store says about one directory of sessions.
+ *
+ * `StoredSession`'s distinction — there is none, or nobody could look — with the files'
+ * paths in place of one file's content. A listing that failed is not an empty one, for
+ * the reason that type names: a run that read one as empty rebuilds over the real thing.
+ */
+export type StoredSessionRefs =
+  | { kind: "found"; refs: readonly string[] }
+  | { kind: "failed"; why: string };
+
+/**
+ * The session files the ledger holds under `dir` — their paths, never their content.
+ *
+ * `restoreSession`'s second question without its second half. A judgment asking whether a
+ * node has a session is not reading the session: the content is one run's memory, and
+ * handing it to a judgment about the thread would put somebody else's transcript in front
+ * of an answer about this node.
+ *
+ * The archive is not listed. An archived session is a memory a later run already
+ * replaced, so a caller reading one as present would answer about nothing being held.
+ */
+export function listSessionRefs(dir: string): StoredSessionRefs {
+  const head = gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH);
+  if (head.code !== 0) {
+    // 2 is git's own word for "--exit-code found no matching ref", the same reading
+    // `restoreSession` makes: no branch yet is no session, anything else is not an answer.
+    if (head.code === 2) return { kind: "found", refs: [] };
+    return {
+      kind: "failed",
+      why: `could not reach ${DATA_BRANCH}: ${head.stderr || head.stdout || `git exited ${head.code}`}`,
+    };
+  }
+  const fetched = gitRun("fetch", "origin", DATA_BRANCH, "--depth=1");
+  if (fetched.code !== 0) {
+    return { kind: "failed", why: `could not fetch ${DATA_BRANCH}: ${fetched.stderr || fetched.stdout || "(no output)"}` };
+  }
+  // The trailing slash is what makes `ls-tree` list the directory's ENTRIES; without it
+  // the answer is the single entry that names the directory itself.
+  const prefix = dir.endsWith("/") ? dir : `${dir}/`;
+  const listed = gitRun("ls-tree", "--name-only", `origin/${DATA_BRANCH}`, "--", prefix);
+  if (listed.code !== 0) {
+    return { kind: "failed", why: `could not list ${prefix}: ${listed.stderr || listed.stdout || "(no output)"}` };
+  }
+  return {
+    kind: "found",
+    refs: listed.stdout
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.endsWith(".json")),
+  };
+}
+
 /** `git` with something on its stdin, which `gitRun` has no way to supply. */
 function gitPipe(input: string, ...args: string[]): { code: number; stdout: string; stderr: string } {
   const proc = Bun.spawnSync({ cmd: ["git", ...args], stdin: Buffer.from(input), stdout: "pipe", stderr: "pipe" });
