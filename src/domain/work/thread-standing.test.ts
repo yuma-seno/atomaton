@@ -75,7 +75,7 @@ describe("readThreadStanding", () => {
       },
       checks: () => {
         order.push("checks");
-        return [{ standing: "passing" }];
+        return [{ name: "atomaton-check", standing: "passing" }];
       },
       runLiveness: (facts) => {
         order.push("run");
@@ -95,7 +95,7 @@ describe("readThreadStanding", () => {
       },
       siblings: () => {
         order.push("siblings");
-        return { source: "issue-tree", read: true, children: [] };
+        return { source: "issue-tree", read: true, children: [], pullRequests: [] };
       },
     });
     expect(order).toEqual(["thread", "node", "checks", "run", "sessions", "merge", "siblings"]);
@@ -147,10 +147,10 @@ describe("readThreadStanding", () => {
 
   test("carries the checks when they are asked for, and undefined when they are not", () => {
     const asked = readThreadStanding(
-      reads([entry(1, "RETURNED ANSWERS 0")], { checks: () => [{ standing: "failing" }] }),
+      reads([entry(1, "RETURNED ANSWERS 0")], { checks: () => [{ name: "atomaton-check", standing: "failing" }] }),
     );
     const notAsked = readThreadStanding(reads([entry(1, "RETURNED ANSWERS 0")]));
-    expect(asked.checks).toEqual([{ standing: "failing" }]);
+    expect(asked.checks).toEqual([{ name: "atomaton-check", standing: "failing" }]);
     expect(notAsked.checks).toBeUndefined();
   });
 
@@ -188,7 +188,7 @@ describe("readThreadStanding", () => {
             isOpen: true,
             isDraft: false,
             authoredByAgent: true,
-            checks: [{ standing: "passing" }],
+            checks: [{ name: "atomaton-check", standing: "passing" }],
             activeRuns: [],
             requiredChecks: ["atomaton-check"],
             requiredChecksEnforceable: true,
@@ -199,6 +199,7 @@ describe("readThreadStanding", () => {
           source: "issue-tree",
           read: true,
           children: [{ number: 8, state: "done", reported: true }],
+          pullRequests: [{ number: 9, state: "open" }],
         }),
       }),
     );
@@ -214,6 +215,7 @@ describe("readThreadStanding", () => {
       source: "issue-tree",
       read: true,
       children: [{ number: 8, state: "done", reported: true }],
+      pullRequests: [{ number: 9, state: "open" }],
     });
     // Not asked is not the same as read and empty: a path that did not ask pays no read.
     expect(notAsked.readable && notAsked.runLiveness).toBeUndefined();
@@ -279,7 +281,7 @@ describe("readThreadStanding", () => {
       },
       siblings: () => {
         asked += 1;
-        return { source: "issue-tree", read: true, children: [] };
+        return { source: "issue-tree", read: true, children: [], pullRequests: [] };
       },
     });
     expect(asked).toBe(0);

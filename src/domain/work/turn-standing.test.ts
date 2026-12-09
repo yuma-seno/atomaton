@@ -17,6 +17,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   readThreadStanding,
+  type CheckStanding,
   type MergeSignalsRead,
   type RunLiveness,
   type SiblingsRead,
@@ -55,7 +56,7 @@ const standing = (
   over: {
     thread?: readonly IdentifiedComment[] | undefined;
     nodeClosed?: boolean;
-    checks?: readonly { readonly standing: "pending" | "passing" | "failing" }[];
+    checks?: readonly CheckStanding[];
     runLiveness?: RunLiveness;
     mergeSignals?: MergeSignalsRead;
     siblings?: SiblingsRead;
@@ -93,12 +94,21 @@ const children = (states: readonly NodeState[]): SiblingsRead => ({
   source: "issue-tree",
   read: true,
   children: states.map((state, index) => ({ number: 100 + index, state, reported: false })),
+  pullRequests: [],
+});
+
+/** Pull requests under the node and no children — the park `create_pr` leaves (#1145). */
+const pullRequests = (states: readonly NodeState[]): SiblingsRead => ({
+  source: "issue-tree",
+  read: true,
+  children: [],
+  pullRequests: states.map((state, index) => ({ number: 200 + index, state })),
 });
 const UNREADABLE_TREE: SiblingsRead = { source: "issue-tree", read: false, why: "refused" };
 
 const merge = (
   over: Partial<{
-    checks: readonly { readonly standing: "pending" | "passing" | "failing" }[];
+    checks: readonly CheckStanding[];
     requiredChecks: readonly string[];
     activeRuns: readonly { readonly name: string; readonly evidence: { readonly status: string } }[];
   }> = {},
@@ -110,7 +120,7 @@ const merge = (
     isOpen: true,
     isDraft: false,
     authoredByAgent: true,
-    checks: [{ standing: "passing" }],
+    checks: [{ name: "test", standing: "passing" }],
     activeRuns: [],
     requiredChecks: ["test"],
     requiredChecksEnforceable: true,
@@ -195,6 +205,28 @@ describe("endingFromStanding", () => {
       expect(ended.heldByOpenWork).toBe(true);
     });
 
+    /**
+     * #1145 review: the park is children AND pull requests.
+     *
+     * A leaf issue has no children at all, and `create_pr` parks on the pull request it
+     * just opened — the reader this fold replaces counted both (`openUnderOf`). Counting
+     * only children read that park as "nothing is open under this node", released the
+     * guard mid-review, and the `done` this turn then wrote cancelled the `waiting` the
+     * tool had posted on the thread.
+     */
+    test("an open pull request under a leaf issue is a park too", () => {
+      const ended = endingFromStanding(standing({ siblings: pullRequests(["open"]) }), word());
+      expect(ended.ending.ended).toBe("parked");
+      expect(ended.heldByOpenWork).toBe(true);
+      expect(shouldReleaseGuard(ended.ending)).toBe(false);
+    });
+
+    test("and a pull request that landed is not", () => {
+      const ended = endingFromStanding(standing({ siblings: pullRequests(["done"]) }), word());
+      expect(ended.ending.ended).toBe("finished");
+      expect(ended.heldByOpenWork).toBe(false);
+    });
+
     test("a path that did not ask the tree holds nothing", () => {
       expect(endingFromStanding(standing(), word()).heldByOpenWork).toBe(false);
     });
@@ -203,7 +235,7 @@ describe("endingFromStanding", () => {
   describe("the checks a pull request still owes", () => {
     test("a check still running is the wait, and asks for the arm", () => {
       const ended = endingFromStanding(
-        standing({ mergeSignals: merge({ checks: [{ standing: "pending" }], activeRuns: [{ name: "Validate", evidence: { status: "in_progress" } }] }) }),
+        standing({ mergeSignals: merge({ checks: [{ name: "test", standing: "pending" }], activeRuns: [{ name: "Validate", evidence: { status: "in_progress" } }] }) }),
         word(),
       );
       expect(ended.ending.ended).toBe("awaiting-checks");
@@ -217,6 +249,62 @@ describe("endingFromStanding", () => {
       expect(ended.ending.ended).toBe("awaiting-checks");
     });
 
+    /**
+     * #1145 review: the question is per CONTEXT, never a count.
+     *
+     * `checks` is every name the head carries a run of — a project's own `pull_request`
+     * CI, a second app's check — so a green check nobody requires would satisfy a length
+     * comparison while the required context was absent, and the ending would be `finished`
+     * with `arm_checks` false where the `checks-missing` wait #937 exists for is the answer.
+     */
+    test("a green check nobody requires does not stand in for an absent required one", () => {
+      const ended = endingFromStanding(
+        standing({
+          mergeSignals: merge({
+            checks: [
+              { name: "test", standing: "passing" },
+              { name: "other-project", standing: "passing" },
+            ],
+            requiredChecks: ["test", "atomaton-check"],
+          }),
+        }),
+        word(),
+      );
+      expect(ended.ending.ended).toBe("awaiting-checks");
+      expect(armsChecksWait(ended.ending)).toBe(true);
+    });
+
+    /** And the same head with every required context green is a judgement delivered. */
+    test("every required context standing green is a finish, however many others there are", () => {
+      const ended = endingFromStanding(
+        standing({
+          mergeSignals: merge({
+            checks: [
+              { name: "test", standing: "passing" },
+              { name: "other-project", standing: "pending" },
+            ],
+            requiredChecks: ["test"],
+          }),
+        }),
+        word(),
+      );
+      expect(ended.ending.ended).toBe("finished");
+    });
+
+    /**
+     * A mirror holding an older verdict than CI's own run of the name has not landed
+     * either — `checks-stale` was one of the blocker kinds the deleted reader counted as
+     * "not yet", answered by the validation `arm_checks` starts.
+     */
+    test("a required check whose mirror is stale is still in the wait", () => {
+      const ended = endingFromStanding(
+        standing({ mergeSignals: merge({ checks: [{ name: "test", standing: "passing", stale: true }] }) }),
+        word(),
+      );
+      expect(ended.ending.ended).toBe("awaiting-checks");
+      expect(armsChecksWait(ended.ending)).toBe(true);
+    });
+
     test("checks that landed are a finish", () => {
       const ended = endingFromStanding(standing({ mergeSignals: merge() }), word());
       expect(ended.ending.ended).toBe("finished");
@@ -225,7 +313,7 @@ describe("endingFromStanding", () => {
 
     /** A red check is a decision to return, not a wait: no validation changes it. */
     test("a failing required check is a judgement", () => {
-      const ended = endingFromStanding(standing({ mergeSignals: merge({ checks: [{ standing: "failing" }] }) }), word());
+      const ended = endingFromStanding(standing({ mergeSignals: merge({ checks: [{ name: "test", standing: "failing" }] }) }), word());
       expect(ended.ending.ended).toBe("finished");
       expect(armsChecksWait(ended.ending)).toBe(false);
     });
@@ -246,7 +334,7 @@ describe("endingFromStanding", () => {
     /** A merge is a judgement delivered, and it outranks an earlier not-yet. */
     test("a closed node is a judgement, whatever the checks said", () => {
       const ended = endingFromStanding(
-        standing({ nodeClosed: true, mergeSignals: merge({ checks: [{ standing: "pending" }], activeRuns: [{ name: "Validate", evidence: { status: "in_progress" } }] }) }),
+        standing({ nodeClosed: true, mergeSignals: merge({ checks: [{ name: "test", standing: "pending" }], activeRuns: [{ name: "Validate", evidence: { status: "in_progress" } }] }) }),
         word(),
       );
       expect(ended.ending.ended).toBe("finished");

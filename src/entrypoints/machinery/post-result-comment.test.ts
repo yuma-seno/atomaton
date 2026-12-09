@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addressed } from "../../domain/work/testing/addressee.ts";
 import { buildCommentBody as buildBody, makesCompletionMention as makesMention } from "./lib/post-result/comment-body.ts";
-import { ASKING, CHECKS_LANDED, CHECKS_NOT_LANDED, CHECKS_UNREAD, NO_RUN, RUN_COMING, RUN_UNREAD, SIBLINGS_UNREAD, openChildren, standingOf } from "./lib/post-result/testing/standing.ts";
+import { ASKING, CHECKS_LANDED, CHECKS_NOT_LANDED, CHECKS_UNREAD, NO_RUN, RUN_COMING, RUN_UNREAD, SIBLINGS_UNREAD, openChildren, openPullRequests, standingOf } from "./lib/post-result/testing/standing.ts";
 import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
 import type { Session } from "../../domain/work/session.ts";
@@ -136,6 +136,25 @@ describe("post-result-comment.ts buildCommentBody", () => {
     expect(handedOff).toContain("<!-- atomaton:ended=handoff");
     // A hand-off silences the machinery's own sentence: somebody is already coming.
     expect(handedOff).not.toContain("@octocat");
+  });
+
+  /**
+   * And the park is the PULL REQUEST too, which is the shape a leaf issue is in (#1145
+   * review). `create_pr` posts its own `waiting` on the issue and dispatches validation for
+   * the pull request, so a result comment that wrote `done` over it cancelled the tool's
+   * park — `thread.ts`'s `newestWaiting` reads only the newest event — and released the
+   * node while a reviewer worked.
+   */
+  test("an open pull request under the node writes `waiting` too, with no child at all", () => {
+    const body = buildCommentBody({
+      agent: "engineer",
+      notify: "octocat",
+      standing: standingOf({ siblings: openPullRequests(1) }),
+      runUrl: "http://example.com/run/1",
+      output: "Opened PR #9. Running CI.",
+    });
+    expect(body).toContain("<!-- atomaton:ended=waiting");
+    expect(body).not.toContain("@octocat");
   });
 
   /**

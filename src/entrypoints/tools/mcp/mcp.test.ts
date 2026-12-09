@@ -4508,15 +4508,15 @@ describe("mcp/github.ts", () => {
      * The full route the reviewer takes on every agent merge: the gate passes, the
      * merge lands, the body's parent tag resolves, and `dispatchPostMergeAgent`
      * wakes the delivered issue's agent. That dispatch is this run's own conclusion
-     * — it must reach the ops log as `"op":"dispatch"`, which is what
-     * `chain_continues` greps, or the merged pull request's result comment claims
+     * — it must reach the ops log as `"op":"dispatch"`, which is the record of what
+     * the run did, or the merged pull request's result comment claims
      * "No agent runs next" while a run has just been
      * started. Before the node env was renamed the node comparison stumbled into
      * this by accident (#259); the flag makes it explicit, and this test is the
      * route's only coverage.
      *
-     * The ops log is the assertion because it is the signal `chain_continues` reads,
-     * and #449 deliberately left it alone: the fix separates "a run started
+     * The ops log is the assertion because it is the run's own record of the
+     * dispatch, and #449 deliberately left it alone: the fix separates "a run started
      * somewhere" from "this node is held", and this is the former. What changed is
      * the pull request's own tag, which is now `done` rather than `handoff` — the
      * run dispatched to a different node, so nothing is working HERE. Both halves

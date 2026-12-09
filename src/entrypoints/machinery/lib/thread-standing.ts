@@ -186,7 +186,9 @@ function mergeStandingOn(repo: string, number: number): MergeSignalsRead {
       isOpen: signals.isOpen,
       isDraft: signals.isDraft,
       authoredByAgent: signals.authoredByAgent,
-      checks: signals.checks,
+      // Carried whole: the judgment matches a required context by NAME, and a standing
+      // with no name can only be counted (#1145 review).
+      checks: signals.checks.map((check) => ({ name: check.name, standing: check.standing, stale: check.stale })),
       activeRuns: signals.activeRuns,
       requiredChecks: signals.requiredChecks,
       requiredChecksEnforceable: signals.requiredChecksEnforceable,
@@ -196,7 +198,12 @@ function mergeStandingOn(repo: string, number: number): MergeSignalsRead {
 }
 
 /**
- * How the children stand, and whether each has posted its report here.
+ * How the children stand, whether each has posted its report here, and what pull requests
+ * are attached under the node.
+ *
+ * Both lists because a turn parks on either — a child it started, or the pull request it
+ * opened — and the reader this replaces folded the two (`openUnderOf`). The pull requests
+ * are the same `issueLinks` answer, reduced to the two facts a park reads.
  *
  * `issueLinks` reports a failed read as `unavailable` instead of throwing, which is its
  * answer and not this one's to invent: it becomes the read's own "could not look", so a
@@ -216,5 +223,6 @@ function siblingsOn(repo: string, parent: number): SiblingsRead {
       state: child.state,
       reported: findSubIssueReport(repo, parent, child.number) !== undefined,
     })),
+    pullRequests: links.pullRequests.map((pr) => ({ number: pr.number, state: pr.state })),
   };
 }

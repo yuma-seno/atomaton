@@ -89,6 +89,20 @@ export function openChildren(n: number): SiblingsRead {
     source: "issue-tree",
     read: true,
     children: Array.from({ length: n }, (_, index) => ({ number: 100 + index, state: "open", reported: false })),
+    pullRequests: [],
+  };
+}
+
+/**
+ * `n` pull requests open against this node and no children — the shape `create_pr` parks
+ * in on a leaf issue, where there is no sub-issue to count (#1145 review).
+ */
+export function openPullRequests(n: number): SiblingsRead {
+  return {
+    source: "issue-tree",
+    read: true,
+    children: [],
+    pullRequests: Array.from({ length: n }, (_, index) => ({ number: 200 + index, state: "open" })),
   };
 }
 
@@ -113,7 +127,7 @@ export const CHECKS_NOT_LANDED: MergeSignalsRead = {
     isOpen: true,
     isDraft: false,
     authoredByAgent: true,
-    checks: [{ standing: "pending" }],
+    checks: [{ name: "test", standing: "pending" }],
     activeRuns: [{ name: "Validate PR", evidence: { status: "in_progress" } }],
     requiredChecks: ["test"],
     requiredChecksEnforceable: true,
@@ -130,7 +144,7 @@ export const CHECKS_LANDED: MergeSignalsRead = {
     isOpen: true,
     isDraft: false,
     authoredByAgent: true,
-    checks: [{ standing: "passing" }],
+    checks: [{ name: "test", standing: "passing" }],
     activeRuns: [],
     requiredChecks: ["test"],
     requiredChecksEnforceable: true,
@@ -147,7 +161,7 @@ export const CHECKS_FAILING: MergeSignalsRead = {
     isOpen: true,
     isDraft: false,
     authoredByAgent: true,
-    checks: [{ standing: "failing" }],
+    checks: [{ name: "test", standing: "failing" }],
     activeRuns: [],
     requiredChecks: ["test"],
     requiredChecksEnforceable: true,

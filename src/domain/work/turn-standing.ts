@@ -44,7 +44,7 @@
  */
 
 import type { Addressee } from "./addressee.ts";
-import type { MergeStanding, ThreadStanding } from "./thread-standing.ts";
+import type { CheckStanding, MergeStanding, ThreadStanding } from "./thread-standing.ts";
 import { endingOf, workOpenUnder, type TurnEnding } from "./turn.ts";
 
 /**
@@ -147,11 +147,25 @@ function checksOf(signals: MergeStanding): ChecksStanding {
   // runs so far say — which is also how a required context that has not registered yet
   // reads (`domain/delivery/merge-readiness.ts` makes the same distinction).
   if (signals.activeRuns.length > 0) return "waiting";
+  // Per CONTEXT, never by count: `checks` is every name the head carries a run of, so a
+  // green check nobody requires would stand in for an absent required one under a length
+  // comparison (#1145 review). `delivery`'s `explainRequiredChecks` asks the same question
+  // of the same list, through `standingFor`.
+  const required = signals.requiredChecks.map((context) => standingFor(signals.checks, context));
   // A red required check is a defect to return, not a wait: no validation changes it.
-  if (signals.checks.some((check) => check.standing === "failing")) return "settled";
-  // A required context with nothing standing for it on the commit.
-  if (signals.checks.length < signals.requiredChecks.length) return "waiting";
-  return signals.checks.some((check) => check.standing === "pending") ? "waiting" : "settled";
+  if (required.some((check) => check.standing === "failing")) return "settled";
+  // A required context with nothing standing for it, still running, or speaking through a
+  // mirror that has not caught up with CI's own run of the name: all three are answered by
+  // another validation of the same head, which is what `arm_checks` starts.
+  return required.some((check) => check.standing !== "passing" || check.stale === true) ? "waiting" : "settled";
+}
+
+/**
+ * What stands for one required context, in `delivery`'s own rule — a context nothing has
+ * run is `absent`, and a name with several runs is judged by the one `standingVerdict` kept.
+ */
+function standingFor(checks: readonly CheckStanding[], context: string): CheckStanding {
+  return checks.find((check) => check.name === context) ?? { name: context, standing: "absent", stale: false };
 }
 
 /**
@@ -192,6 +206,11 @@ export function endingFromStanding(standing: ThreadStanding, word: RunWord): Sta
 /**
  * The park's signal, off the standing's own read of the issue tree (#1118).
  *
+ * The same count the reader this replaces made (`issue-links.ts`'s `openUnderOf`): children
+ * AND pull requests. A leaf issue has no children, and the park a `create_pr` leaves is the
+ * pull request it opened — counting only children released the node mid-review, and the
+ * `done` this turn then wrote cancelled the `waiting` the tool had posted (#1145 review).
+ *
  * A path that did not ask reads "nothing known open", the direction that cannot leave a
  * guard held on a read nobody made. A read that failed is `openUnderUnread` instead, and
  * parks: releasing a node whose subtree may be working is the one error nothing collects.
@@ -201,5 +220,6 @@ function openUnderOf(standing: ThreadStanding): { openUnder?: number; openUnderU
   const siblings = standing.siblings;
   if (siblings === undefined) return {};
   if (!siblings.read) return { openUnderUnread: true };
-  return { openUnder: siblings.children.filter((child) => child.state === "open").length };
+  const open = [...siblings.children, ...siblings.pullRequests].filter((linked) => linked.state === "open").length;
+  return { openUnder: open };
 }
