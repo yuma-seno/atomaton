@@ -78,8 +78,8 @@ export interface CompletionSignals {
  *
  * A park (`ended === "parked"`) is the same fact from the other side and silences for
  * the same reason (#208): the children the run dispatched are running, and the last of
- * them re-invokes this node's aggregation. Saying "task completed. No agent will be
- * automatically executed next" beside an ending tag that says `waiting` is the machinery
+ * them re-invokes this node's aggregation. Saying "task completed. No agent runs
+ * next" beside an ending tag that says `waiting` is the machinery
  * contradicting its own tag in the same comment — and it was doing exactly that as soon
  * as the park's signal reached the writer that puts the tag on. The sentence a person
  * needs about a park is on the child's thread, where the work went.

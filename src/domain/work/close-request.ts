@@ -55,8 +55,8 @@ export interface CloseRequest {
  * has to be.
  */
 export const CLOSE_REQUEST_LINE =
-  "**This issue was opened by a person, so please close it yourself if you agree that the work below is done.** " +
-  "Atomaton leaves that to you; comment with further instructions instead if it is not done.";
+  "**This issue was opened by a person: close it yourself if the work below is done, " +
+  "or comment what to do instead.**";
 
 /**
  * The comment to post when the close is the reader's to make.
