@@ -78,6 +78,26 @@ describe("post-loop-limit-notice.ts", () => {
   });
 
   /**
+   * And the held node mentions nobody even with a login configured (#1118): work open
+   * under the node hands the turn to the child collecting it, so a person is not the
+   * ball's next holder and must not be called as one. The refusal still stands in the
+   * body — the node is held, and the sentence saying so is what a later reader needs.
+   */
+  test("mentions nobody on a held node, and says the node is held instead", () => {
+    const r = runWithFakeGh(scriptPath("post-loop-limit-notice.ts"), [...ARGS, "--held", "true"], {
+      env: { GITHUB_REPOSITORY: "owner/repo" },
+      rules: [noticePost()],
+    });
+    expect(r.status, r.stderr).toBe(0);
+    const body = noticeBody(r.ghCalls);
+    expect(body).not.toContain("@octocat");
+    expect(body).toContain("Work is still open under this node");
+    expect(body).not.toContain("To resume, post a manual comment");
+    // The ending is still the refusal: the hand-off was refused whatever holds the node.
+    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "refused", answers: 900, run: 4359 });
+  });
+
+  /**
    * A notice is a promise's correction, so the ending has to answer something: with no
    * directive there is no hand-off to withdraw, and writing `refused` over a turn nobody
    * promised anything to would be the same lie in the other direction.

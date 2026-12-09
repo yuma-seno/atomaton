@@ -86,7 +86,6 @@ export function loopLimitNotice(args: {
   /** Work open under this node: the invitation branch a person does NOT get (#1118). */
   held?: boolean;
 }): string[] {
-  const mention = args.notify ? `@${args.notify} - ` : "";
   const runUrl = (args.runUrl ?? "").trim();
   // Two different notices, because the truth is two different things. With work open
   // under this node the hand-off is still refused, but nobody is invited to take a node
@@ -95,6 +94,10 @@ export function loopLimitNotice(args: {
   const resume = args.held
     ? "Work is still open under this node, so no agent will be executed here until it closes: the run that closes it collects this turn. Nothing is yours to start."
     : `Please review the progress so far. To resume, post a manual comment on the Issue/PR (e.g. /${args.directive}) to trigger the next agent at any time.`;
+  // The mention follows the invitation, not the refusal: a node whose child is running
+  // hands its turn to that child, so a person is not the ball's next holder and must not
+  // be called as one (#1118). The refusal stands in the body for whoever reads it later.
+  const mention = args.notify && !args.held ? `@${args.notify} - ` : "";
   return [
     `${mention}${args.reason}`,
     `The next agent would have been ${args.directive}.`,
