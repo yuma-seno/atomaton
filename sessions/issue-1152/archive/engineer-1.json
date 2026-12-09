@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1152: 取り込みPRの整合チェックが、新版で正当な設定キーを旧版のスキーマで誤判定する\n**Labels:** atomaton/in-progress\n\n配布物の整合チェックは、デフォルトブランチ側のランタイムに組み込まれた設定スキーマで、PRツリーのconfig.yamlを判定している。新しいリリースが設定キーを追加し、取り込みがそのキーを対象ツリーのconfig.yamlに入れると、判定する旧版はそのキーを知らないため「読めない設定」と誤判定し、CI自体が走らず取り込みが止まる。v0.38.0が追加したpatrolが実例で、atomaton #1150が現在もこの形で止まっている。atoma #96も同じ誤判定で止まり、patrolブロックを消す回避でマージされた。\n\n直すにあたって守ってほしい線は次のとおりです。判定のコードと権限はデフォルトブランチ側が持ち、PRツリーのコードは実行しないし、ツリーの自己申告だけでキーを正当としないこと。判定対象の版に対応する正典の宣言は、デフォルトブランチ側が、その版に結び付いた信頼できる経路で得ること。得られない場合は、合格ではなく判定不能として止めること。対象の版で正当なキーと値は通し、その版でもタイプミスや不正な形・値は従来どおり落とすこと。あわせて、任意のキーは取り込みのときに投入を遅らせる・省くことができるのか、必須のキーや既定値の変更ではどうするのかという、リリース・取り込み側の順序も含めて診断し、直す場所を決めてください。\n\n受け入れの場面は次のとおりです。旧版の判定が、新版で正当なキーと値を含む取り込みツリーを通せること。同じツリーでもキーのタイプミスや不正な値は落とすこと。旧版向けの通常のPRのタイプミスも従来どおり落とすこと。版や宣言の出所を確認できないツリーを合格にしないこと。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1152",
+        "author": "yuma-seno",
+        "created_at": "2026-12-09T16:03:46Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7557361173,
+        "author": "yuma-seno",
+        "created_at": "2026-12-09T16:04:03Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "修正場所の診断と決定が済みました。判定側を版に結び付ける形で、一つのPRとして成立するleafなので `/engineer` に渡します。\n\n/engineer\n\n取り込みPRの整合チェックを、対象ツリーの版に結び付いた宣言で判定するようにしてください。デプロイ済みバリデータ(v0.37.0)が新版の正当なキー(`patrol`など)を「読めない設定」と誤判定し、CIが走らず更新PRが止まる不具合(#1152、現行例 #1150)を、判定コードと権限をデフォルトブランチ側に保ったまま直します。\n\n<details>\n<summary>診断結果と決定した直す場所</summary>\n\n原因は確定しています。`atomaton-validate-pr.yml` のdeliverableステップはデフォルトブランチの `.github/atomaton-runtime/scripts/validate-deliverable.ts` を実行し、その `CONFIG_SCHEMA`(v0.37.0時点で `patrol` を知らない)でPRツリーの `config.yaml` を判定します。#1150 の実際のチェックコメント「`patrol` in config.yaml is not a setting Atomaton reads」がその実例です。PRツリーには新しいランタイムが入っているのに、判定に使われるのは旧版のスキーマという構造の問題で、個々のキーの问题ではありません。\n\nリリース・取り込みの順序の診断では、次を確認しました。\n\n- 新しいキーを書き得るのは更新機構(三点マージ)だけで、任意キーを取り込み時に遅らせる・省く仕組みは不要です。更新PRのツリーは新版のランタイムと設定が揃った一貫したスナップショットであり、直すのは判定側です。\n- 必須キーの追加・既定値の変更も同じ構造の問題で、版に結び付いた宣言で一体に解決されます。本リポジトリ自身の採用が `tests/contract/deployed-config.test.ts` の `PENDING_RELEASE` で手作業に対処しているのは、この仕組みがないことの裏返しです。\n- 順序の帰結として、修正はリリースを経て初めて効きます。#1150(対象v0.38.0)のassetは宣言を持たないため判定不能のまま残り、宣言を運ぶ次のリリースの更新PRが置き換えます。この緩和(旧版への遡及対応など)を入れないでください。判定不能は合格ではなく停止(exit 2)です。\n\n決定した直す場所は次の4点です。\n\n1. `src/domain/delivery/deliverable-integrity.ts` と `src/domain/delivery/declared-config.ts` — 版ごとに変わりうる規則の全体(CONFIG_SCHEMAのキーツリーとanyName、値の列挙、`REQUIRED_AGENT_KEYS`、checks/deployの排他規則、resolverが見る形状規則)を、直列化できる「宣言」に抜き出す。`configProblems` は (config, 宣言) の純関数にします。宣言はデータとして `AtomatonConfig` と型で結び(既存の `ConfigSchema` アノテーションの形を踏襲)、逸れたら `bun run typecheck` が落ちる形にしてください。\n2. `src/build-dist.ts` — 宣言をdistに書き出し(例: `.github/atomaton-runtime/config-declaration.json`)、リリースassetに乗せます。修正後のリリースはすべて宣言を運びます。\n3. `src/entrypoints/machinery/validate-deliverable.ts` — 対象ツリーの `.github/atomaton-release.json` から版を読み、デプロイ済み版と一致すれば従来どおり自分の宣言で判定します(通常PRは挙動不変)。異なる場合は、`src/entrypoints/machinery/lib/release-files.ts` の経路で UPSTREAM_REPOSITORY からそのタグのassetを取得し、asset内のマニフェストがタグと一致することを確認して、asset内の宣言で判定します。版の特定にだけツリーの申告を使い、宣言そのものはタグ検証済みのリリースassetから取ります。asset取得不可・タグが存在しない・宣言が載っていない・manifestが読めない場合は `CannotCheck`(exit 2、判定不能)とし、合格にしません。\n4. `src/workflows/atomaton-validate-pr.wac.ts` — deliverableステップに `github.token` を渡します。release download に必要なのはこれだけで、ツリーからは何も取りません。\n\n</details>\n\n<details>\n<summary>受け入れ基準と制約</summary>\n\n受け入れ基準(検証可能な形で):\n\n1. 旧版の判定が、新版で正当なキーと値を含む取り込みツリーを通す。stub のリリースassetで再現するテストを書いてください。\n2. 同じツリーで、キーのタイプミスと不正な値は落ちる。\n3. 旧版向けの通常PRのタイプミスも従来どおり落ちる(デプロイ済み版と一致するツリーの経路は今日の挙動のまま)。\n4. 版や宣言の出所を確認できないツリーは合格にならず、判定不能として停止する(exit 2)。マニフェスト削除PRもここに落ちます。\n\n制約:\n\n- PRツリーのコードは実行しない(現状維持)。判定コードはデプロイ済みランタイムのまま、宣言だけがデータとして渡ります。\n- 判定不能は `atoma-validate-pr.yml` の既存の意味論(exit 2 = 破損ジョブ)に乗せ、赤チェックでも合格でもない「確認できなかった」を表すこと。\n- 宣言とinterfaceの二重化を、既存のパターン(リストが正で型を派生)と同じ方向で防ぐこと。宣言データを手で足す形にはしない。\n- `version` は触らない(リリース判断は人のターン)。`.github/**` は今回変更しない想定ですが、ワークフロー生成は `src/workflows/` からの出力です。\n\n検証: `bun test`(既存全件+追加)、`bun run typecheck`、`bun run synth` で宣言がdistに乗ること。既存の `deliverable-integrity.test.ts`・`tests/contract/generated-workflows.test.ts` が壊れないことを確認してください。\n\n</details>\n\n\n---\n_Tokens: 1612756 total (1562922 prompt + 49834 completion, 1496256 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/48344282056) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7558251511,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-09T16:30:25Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "7fe964460dff934836f59f2cc9af260ff83b39d9bd47c0d00540a35edcc63ac0",
+      "event_count": 3,
+      "agent": "engineer"
+    }
+  }
+}
