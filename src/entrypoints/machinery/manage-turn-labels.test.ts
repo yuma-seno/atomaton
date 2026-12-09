@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { addedLabels, isLabelAdd, removedLabels } from "./testing/label-writes.ts";
 import { makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
 
 /**
@@ -17,6 +18,7 @@ import { makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type Fake
 /** The state read `applyTurnLabels` makes, answered open with both labels on. */
 const stateOpen = {
   match: ["repos/{owner}/{repo}/issues/42"],
+  notMatch: ["labels"],
   stdout: JSON.stringify({
     state: "open",
     labels: [{ name: "atomaton/in-progress" }, { name: "atomaton/waiting-for-person" }],
@@ -25,11 +27,13 @@ const stateOpen = {
 /** The same read, answered closed; the node wears in-progress and not the person's label. */
 const stateClosed = {
   match: ["repos/{owner}/{repo}/issues/42"],
+  notMatch: ["labels"],
   stdout: JSON.stringify({ state: "closed", labels: [{ name: "atomaton/in-progress" }] }),
 };
 /** The read answered open with nothing on — a node whose labels already went somewhere. */
 const stateOpenBare = {
   match: ["repos/{owner}/{repo}/issues/42"],
+  notMatch: ["labels"],
   stdout: JSON.stringify({ state: "open", labels: [] }),
 };
 
@@ -48,9 +52,9 @@ function run(phase: string, rules: FakeGhOpts["rules"], env: Record<string, stri
   }
 }
 
-const addsOf = (r: ReturnType<typeof run>) => r.ghCalls.filter((c) => c.includes("--add-label")).map((c) => c.join(" "));
-const removesOf = (r: ReturnType<typeof run>) =>
-  r.ghCalls.filter((c) => c.includes("--remove-label")).map((c) => c.join(" "));
+/** The labels each run put on and took off, in order — read out of its `gh` calls. */
+const addsOf = (r: ReturnType<typeof run>) => addedLabels(r.ghCalls);
+const removesOf = (r: ReturnType<typeof run>) => removedLabels(r.ghCalls);
 const createsOf = (r: ReturnType<typeof run>) => r.ghCalls.filter((c) => c[0] === "label").map((c) => c.join(" "));
 
 /** The same harness as `run`, with the caller's own argv — the anchor tests pass `--ask` and friends. */
@@ -78,6 +82,7 @@ function runArgs(args: string[], rules: FakeGhOpts["rules"], env: Record<string,
  */
 const prOpenNoMirror = {
   match: ["repos/{owner}/{repo}/issues/42"],
+  notMatch: ["labels"],
   stdout: JSON.stringify({
     state: "open",
     pull_request: { merged_at: null },
@@ -114,47 +119,47 @@ const checksOnHead = (runs: Record<string, unknown>[]) => ({
 });
 
 /** Only the turn labels: no rule answers a pull request read. */
-const labelRulesOnly = [{ match: ["label"] }, { match: ["issue", "edit"] }];
+const labelRulesOnly = [{ match: ["label"] }, { match: ["api", "labels"] }];
 
 describe("manage-turn-labels.ts", () => {
   test("running: the in-progress label goes on, the person's comes off", () => {
-    const r = run("running", [stateOpen, { match: ["label"] }, { match: ["issue", "edit"] }]);
+    const r = run("running", [stateOpen, { match: ["label"] }, { match: ["api", "labels"] }]);
     expect(r.status).toBe(0);
-    expect(addsOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
-    expect(removesOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
-    expect(addsOf(r).some((c) => c.includes("waiting-for-person"))).toBe(false);
+    expect(addsOf(r)).toContain("atomaton/in-progress");
+    expect(removesOf(r)).toContain("atomaton/waiting-for-person");
+    expect(addsOf(r)).not.toContain("atomaton/waiting-for-person");
   });
 
   test("with-person: the person's label goes on, the in-progress comes off", () => {
-    const r = run("with-person", [stateOpen, { match: ["label"] }, { match: ["issue", "edit"] }]);
+    const r = run("with-person", [stateOpen, { match: ["label"] }, { match: ["api", "labels"] }]);
     expect(r.status).toBe(0);
-    expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
-    expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
-    expect(addsOf(r).some((c) => c.includes("in-progress"))).toBe(false);
+    expect(addsOf(r)).toContain("atomaton/waiting-for-person");
+    expect(removesOf(r)).toContain("atomaton/in-progress");
+    expect(addsOf(r)).not.toContain("atomaton/in-progress");
   });
 
   test("a removal is attempted only for a label the read says is on (#352)", () => {
-    const r = run("with-person", [stateOpenBare, { match: ["label"] }, { match: ["issue", "edit"] }]);
+    const r = run("with-person", [stateOpenBare, { match: ["label"] }, { match: ["api", "labels"] }]);
     expect(r.status).toBe(0);
-    // Nothing to take off, so no failed `issue edit` and no warning in the log.
+    // Nothing to take off, so no failed removal and no warning in the log.
     expect(removesOf(r)).toEqual([]);
-    expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(addsOf(r)).toContain("atomaton/waiting-for-person");
   });
 
   test("closed: both labels come off and nothing is added or created (#352)", () => {
-    const r = run("closed", [stateClosed, { match: ["label"] }, { match: ["issue", "edit"] }]);
+    const r = run("closed", [stateClosed, { match: ["label"] }, { match: ["api", "labels"] }]);
     expect(r.status).toBe(0);
-    expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+    expect(removesOf(r)).toContain("atomaton/in-progress");
     expect(addsOf(r)).toEqual([]);
     // The person's label was not on (the read said so), so it is not "removed" —
     // and no label definition is created for a phase that adds nothing.
-    expect(removesOf(r).some((c) => c.includes("waiting-for-person"))).toBe(false);
+    expect(removesOf(r)).not.toContain("atomaton/waiting-for-person");
     expect(createsOf(r)).toEqual([]);
     expect(r.ghCalls.some((c) => c.join(" ").includes("waiting-for-person"))).toBe(false);
   });
 
   test("closed on a node the read says is open writes nothing (#352)", () => {
-    const r = run("closed", [stateOpen, { match: ["label"] }, { match: ["issue", "edit"] }]);
+    const r = run("closed", [stateOpen, { match: ["label"] }, { match: ["api", "labels"] }]);
     expect(r.status).toBe(0);
     // The mirror of the test above, and the one that keeps the hand-back intact:
     // the runner's end-of-run strip fires on every ending, open nodes included —
@@ -173,21 +178,21 @@ describe("manage-turn-labels.ts", () => {
       // behavior, kept for exactly the read that cannot say. The read-back (#1125) is
       // answered, because that is the other half of the same rule: what the node wears
       // after the strip is what decides whether the strip can be reported as done.
-      { match: ["repos/{owner}/{repo}/issues/42"], attempt: 2, stdout: JSON.stringify({ state: "closed", labels: [] }) },
+      { match: ["repos/{owner}/{repo}/issues/42"], notMatch: ["labels"], attempt: 2, stdout: JSON.stringify({ state: "closed", labels: [] }) },
       { match: ["label"] },
-      { match: ["issue", "edit"] },
+      { match: ["api", "labels"] },
     ]);
     expect(r.status).toBe(0);
-    expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
-    expect(removesOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(removesOf(r)).toContain("atomaton/in-progress");
+    expect(removesOf(r)).toContain("atomaton/waiting-for-person");
     expect(addsOf(r)).toEqual([]);
   });
 
   test("with-person on a node that closed is bent to closed: no waiting-for-person goes on (#352)", () => {
-    const r = run("with-person", [stateClosed, { match: ["label"] }, { match: ["issue", "edit"] }]);
+    const r = run("with-person", [stateClosed, { match: ["label"] }, { match: ["api", "labels"] }]);
     expect(r.status).toBe(0);
     // The in-progress the closed node still wore comes off...
-    expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+    expect(removesOf(r)).toContain("atomaton/in-progress");
     // ...and the person's label does not go on — the caller's phase was stale, and
     // the node's state is the answer (#352).
     expect(addsOf(r)).toEqual([]);
@@ -196,11 +201,11 @@ describe("manage-turn-labels.ts", () => {
   });
 
   test("running on a node that closed adds nothing either (#352)", () => {
-    const r = run("running", [stateClosed, { match: ["label"] }, { match: ["issue", "edit"] }]);
+    const r = run("running", [stateClosed, { match: ["label"] }, { match: ["api", "labels"] }]);
     expect(r.status).toBe(0);
     expect(addsOf(r)).toEqual([]);
     expect(createsOf(r)).toEqual([]);
-    expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+    expect(removesOf(r)).toContain("atomaton/in-progress");
   });
 
   test("a state that cannot be read keeps the phase it was given: the pre-#352 behavior", () => {
@@ -211,22 +216,104 @@ describe("manage-turn-labels.ts", () => {
       // report the move as made rather than as unverified.
       {
         match: ["repos/{owner}/{repo}/issues/42"],
+        notMatch: ["labels"],
         attempt: 2,
         stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/waiting-for-person" }] }),
       },
       { match: ["label"] },
-      { match: ["issue", "edit"] },
+      { match: ["api", "labels"] },
     ]);
     expect(r.status).toBe(0);
-    expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
-    expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+    expect(addsOf(r)).toContain("atomaton/waiting-for-person");
+    expect(removesOf(r)).toContain("atomaton/in-progress");
     expect(r.stderr).toContain("without the closed guard");
   });
 
   test("a wrong phase is refused", () => {
-    const r = run("whenever", [{ match: ["label"] }, { match: ["issue", "edit"] }]);
+    const r = run("whenever", [{ match: ["label"] }, { match: ["api", "labels"] }]);
     expect(r.status).toBe(2);
     expect(r.ghCalls.length).toBe(0);
+  });
+
+  /**
+   * The write itself (#1154): a label on a pull request goes through the REST issues
+   * endpoints, the road `Issues: write` authorizes. `gh issue edit` runs GraphQL's
+   * `addLabelsToLabelable` / `removeLabelsFromLabelable` instead, which take the
+   * labelable's own type — `pull-requests: write` — and the close-event strip holds
+   * `pull-requests: read` on purpose, so its removals were refused every time and, since
+   * #1125 made the read-back decide, failed the step.
+   */
+  describe("the writes are the REST issues endpoints (#1154)", () => {
+    test("a named repository is carried in the path, and the label name in it is encoded", () => {
+      const r = runArgs(
+        ["--phase", "with-person", "--number", "42", "--repo", "owner/repo"],
+        [
+          {
+            match: ["repos/owner/repo/issues/42"],
+            notMatch: ["labels"],
+            stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }),
+          },
+          ...labelRulesOnly,
+        ],
+      );
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.ghCalls).toContainEqual([
+        "api",
+        "--method",
+        "POST",
+        "repos/owner/repo/issues/42/labels",
+        "-f",
+        "labels[]=atomaton/waiting-for-person",
+      ]);
+      // The slash in `atomaton/in-progress` is encoded, or the path reads it as another
+      // segment and the removal answers 404 for a label nobody wears.
+      expect(r.ghCalls).toContainEqual([
+        "api",
+        "--method",
+        "DELETE",
+        "repos/owner/repo/issues/42/labels/atomaton%2Fin-progress",
+      ]);
+      // Not the GraphQL road: an `issue edit` is the shape that is refused.
+      expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "edit")).toBe(false);
+    });
+
+    test("with no repository named the path keeps the placeholder gh fills in from the checkout", () => {
+      const r = run("with-person", [stateOpen, ...labelRulesOnly]);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.ghCalls).toContainEqual([
+        "api",
+        "--method",
+        "POST",
+        "repos/{owner}/{repo}/issues/42/labels",
+        "-f",
+        "labels[]=atomaton/waiting-for-person",
+      ]);
+      expect(r.ghCalls).toContainEqual([
+        "api",
+        "--method",
+        "DELETE",
+        "repos/{owner}/{repo}/issues/42/labels/atomaton%2Fin-progress",
+      ]);
+    });
+
+    /**
+     * The boundary the REST road brings with it: `DELETE .../labels/<name>` answers 404
+     * for a label nobody is wearing, where `gh issue edit --remove-label` succeeded
+     * whatever was there. That 404 is the state this function is moving to, and it is
+     * reachable: the retry removes unconditionally when the read-back could not see the
+     * node, and the close-event strip and a run's end-of-run strip can both reach a node
+     * that has just closed.
+     */
+    test("a removal that finds the label already off is the state it wanted, not a failure", () => {
+      const r = run("with-person", [
+        stateOpen,
+        { match: ["api", "--method", "DELETE"], code: 1, stderr: "gh: Not Found (HTTP 404)" },
+        ...labelRulesOnly,
+      ]);
+      expect(r.status, r.stderr).toBe(0);
+      expect(removesOf(r)).toContain("atomaton/in-progress");
+      expect(r.stderr).not.toContain("could not remove");
+    });
   });
 
   /**
@@ -244,6 +331,7 @@ describe("manage-turn-labels.ts", () => {
      */
     const wornNow = (labels: string[], state = "open"): FakeGhRule => ({
       match: ["repos/{owner}/{repo}/issues/42"],
+      notMatch: ["labels"],
       static: true,
       stdout: JSON.stringify({ state, labels: labels.map((name) => ({ name })) }),
     });
@@ -251,7 +339,7 @@ describe("manage-turn-labels.ts", () => {
     test("an edit GitHub refuses fails the step; it is not a warning beside a green run", () => {
       const r = run("with-person", [
         stateOpen,
-        { match: ["issue", "edit", "--remove-label"], code: 1 },
+        { match: ["api", "--method", "DELETE"], code: 1 },
         ...labelRulesOnly,
       ]);
       // The #25 shape: the person's label could go on, the running side would not come
@@ -264,11 +352,12 @@ describe("manage-turn-labels.ts", () => {
     test("a move GitHub accepted is read back, and the node stopped wearing the running side", () => {
       const r = run("with-person", [stateOpen, ...labelRulesOnly]);
       expect(r.status).toBe(0);
-      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+      expect(removesOf(r)).toContain("atomaton/in-progress");
       // Two state reads: the one before the move and the one that verified it. The step
       // is green because the second showed only the person's label — the fake applies
       // the edits it saw, so a removal that did not land would have been caught here.
-      const stateReads = r.ghCalls.filter((c) => c[0] === "api" && c.some((a) => a.includes("/issues/42")));
+      // The read's own path, not a prefix of it: a label write extends it (`.../labels/...`).
+      const stateReads = r.ghCalls.filter((c) => c[0] === "api" && c.some((a) => a.endsWith("/issues/42")));
       expect(stateReads.length).toBe(2);
     });
 
@@ -311,8 +400,8 @@ describe("manage-turn-labels.ts", () => {
         ...labelRulesOnly,
       ]);
       expect(r.status).toBe(0);
-      expect(removesOf(r).filter((c) => c.includes("atomaton/in-progress")).length).toBe(2);
-      expect(addsOf(r).filter((c) => c.includes("atomaton/waiting-for-person")).length).toBe(2);
+      expect(removesOf(r).filter((label) => label === "atomaton/in-progress").length).toBe(2);
+      expect(addsOf(r).filter((label) => label === "atomaton/waiting-for-person").length).toBe(2);
     });
   });
 
@@ -345,7 +434,7 @@ describe("manage-turn-labels.ts", () => {
     expect(dispatch).toContain("asked_by_person=false");
     expect(dispatch).toContain("ask=");
     // The labels moved first: a dispatch that fails must not cost the person their turn.
-    const labelled = r.ghCalls.findIndex((c) => c.includes("--add-label"));
+    const labelled = r.ghCalls.findIndex(isLabelAdd);
     const dispatched = r.ghCalls.findIndex((c) => c[0] === "workflow");
     expect(labelled).toBeGreaterThanOrEqual(0);
     expect(labelled).toBeLessThan(dispatched);
@@ -366,7 +455,7 @@ describe("manage-turn-labels.ts", () => {
       { GITHUB_REPOSITORY: "o/r" },
     );
     expect(r.status).toBe(0);
-    expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(addsOf(r)).toContain("atomaton/waiting-for-person");
     expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
   });
 
@@ -382,7 +471,7 @@ describe("manage-turn-labels.ts", () => {
   test("a head that cannot be read hands the turn over anyway", () => {
     const r = run("with-person", [prOpenNoMirror, ...labelRulesOnly], { GITHUB_REPOSITORY: "o/r" });
     expect(r.status).toBe(0);
-    expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(addsOf(r)).toContain("atomaton/waiting-for-person");
     expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
     expect(r.stderr).toContain("WARN");
   });
@@ -424,9 +513,9 @@ describe("manage-turn-labels.ts", () => {
       // script's ONLY read and the script makes no other call before it, so the assertion
       // records the shape and cannot, on its own, tell a read at the judgment from one
       // hoisted to the top — there is nothing to place it after.
-      expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "edit")).toBe(true);
-      expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
-      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+      expect(threadReadPrecedes(r.ghCalls, isLabelAdd)).toBe(true);
+      expect(addsOf(r)).toContain("atomaton/waiting-for-person");
+      expect(removesOf(r)).toContain("atomaton/in-progress");
       expect(r.stderr).not.toContain("stands down");
     });
 
@@ -459,8 +548,8 @@ describe("manage-turn-labels.ts", () => {
         ...labelRulesOnly,
       ]);
       expect(r.status).toBe(0);
-      expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
-      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+      expect(addsOf(r)).toContain("atomaton/waiting-for-person");
+      expect(removesOf(r)).toContain("atomaton/in-progress");
       expect(r.stderr).not.toContain("stands down");
     });
 
@@ -481,8 +570,8 @@ describe("manage-turn-labels.ts", () => {
       };
       const r = runAnchor([], [thread([plainAsk]), stateOpen, ...labelRulesOnly]);
       expect(r.status).toBe(0);
-      expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
-      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+      expect(addsOf(r)).toContain("atomaton/waiting-for-person");
+      expect(removesOf(r)).toContain("atomaton/in-progress");
       expect(r.stderr).not.toContain("stands down");
     });
 
@@ -512,8 +601,8 @@ describe("manage-turn-labels.ts", () => {
         ],
       );
       expect(r.status).toBe(0);
-      expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
-      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+      expect(addsOf(r)).toContain("atomaton/waiting-for-person");
+      expect(removesOf(r)).toContain("atomaton/in-progress");
       expect(r.stderr).not.toContain("stands down");
     });
 
@@ -548,7 +637,7 @@ describe("manage-turn-labels.ts", () => {
     test("the claim anchors the move when the ending writer stood down", () => {
       const r = runAnchor([], [thread([ask]), stateOpen, ...labelRulesOnly]);
       expect(r.status).toBe(0);
-      expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
+      expect(addsOf(r)).toContain("atomaton/waiting-for-person");
       expect(r.stderr).not.toContain("stands down");
     });
 
@@ -687,7 +776,7 @@ describe("manage-turn-labels.ts", () => {
         );
         expect(r.status).toBe(0);
         expect(r.ghCalls.some((c) => c.includes("comments"))).toBe(false);
-        expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
+        expect(addsOf(r)).toContain("atomaton/waiting-for-person");
       } finally {
         rmSync(configDir, { recursive: true, force: true });
       }
@@ -715,7 +804,7 @@ describe("manage-turn-labels.ts", () => {
       const r = runAnchor(["--ending-comment-id", "900"], [thread([ask, ending]), stateClosed, ...labelRulesOnly]);
       expect(r.status).toBe(0);
       expect(addsOf(r)).toEqual([]);
-      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+      expect(removesOf(r)).toContain("atomaton/in-progress");
       expect(r.stderr).toContain("is closed");
     });
   });

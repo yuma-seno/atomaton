@@ -11,6 +11,7 @@ import {
 } from "./request-stop.ts";
 import { stopRequested } from "./watch-for-stop.ts";
 import { COMMENT_READBACK_RULES, commentWrites, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
+import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 import { ENDED_TAG, HANDOVER_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { shapedThread } from "../../domain/work/thread.ts";
@@ -371,6 +372,7 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
   });
   const NODE = {
     match: ["api", "issues/987"],
+    notMatch: ["labels"],
     stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }),
   };
   const NO_PRS = { match: ["pr", "list", "parent-issue="], stdout: "[]" };
@@ -394,7 +396,7 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
   const WRITES = [
     { match: ["--method", "DELETE"] },
     { match: ["issue", "comment"] },
-    { match: ["issue", "edit"] },
+    { match: ["api", "labels"] },
     { match: ["label"] },
   ];
 
@@ -431,8 +433,6 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
    * is read back, and the ending after it through `gh issue comment`.
    */
   const posted = (r: ReturnType<typeof stop>) => commentWrites(r.ghCalls).map((write) => write.body);
-  const labelCalls = (r: ReturnType<typeof stop>) =>
-    r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit").map((call) => call.join(" "));
 
   test("settles the wait as a handover that never completed, and gives the node back", () => {
     const r = stop([ask(90)], []);
@@ -446,8 +446,8 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     expect(HANDOVER_TAG.readProse(record)).toEqual({ state: "wrapped-up", ask: ASK, run: 0 });
     expect(ENDED_TAG.readProse(record)).toBeUndefined();
     expect(LLM_CONTEXT_TAG.read(record)).toBe("exclude");
-    expect(labelCalls(r).some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person"))).toBe(true);
-    expect(labelCalls(r).some((call) => call.includes("--remove-label") && call.includes("atomaton/in-progress"))).toBe(true);
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+    expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
   });
 
   /**
@@ -470,14 +470,14 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     const r = stop([ask(90)], [{ databaseId: 7, displayTitle: "engineer on #987", status: "queued" }]);
     expect(r.status).toBe(0);
     expect(posted(r)).toHaveLength(1);
-    expect(r.ghCalls.some((call) => call.includes("--add-label"))).toBe(false);
+    expect(addedLabels(r.ghCalls)).toEqual([]);
   });
 
   test("a run that took the ask is the one to wait for, so nothing is settled", () => {
     const r = stop([ask(90), CLAIM], []);
     expect(r.status).toBe(0);
     expect(posted(r)).toHaveLength(1);
-    expect(r.ghCalls.some((call) => call.includes("--add-label"))).toBe(false);
+    expect(addedLabels(r.ghCalls)).toEqual([]);
   });
 
   // A read that failed is not an answer: the run listing's failure is `unknown`, so the
@@ -487,7 +487,7 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     const r = stop([ask(90)], [], { runCode: 1 });
     expect(r.status).toBe(0);
     expect(posted(r)).toHaveLength(1);
-    expect(r.ghCalls.some((call) => call.includes("--add-label"))).toBe(false);
+    expect(addedLabels(r.ghCalls)).toEqual([]);
   });
 
   test("inside the dispatch window nothing is settled", () => {
@@ -512,7 +512,7 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     const r = stop(PARKED, [], { overrides: [{ match: ["issue", "comment", "987"], code: 1, stdout: "gh: server error" }] });
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain("::error::");
-    expect(r.ghCalls.some((call) => call.includes("--add-label"))).toBe(false);
+    expect(addedLabels(r.ghCalls)).toEqual([]);
   });
 
   test("a parked node ends through the park's own exit, and only that", () => {
@@ -591,7 +591,8 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     }
   }
   const posted = (r: ReturnType<typeof stop>) => commentWrites(r.ghCalls).map((write) => write.body);
-  const labelCalls = (r: ReturnType<typeof stop>) => r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit");
+  /** Every turn-label write the run made, in either direction. */
+  const moved = (r: ReturnType<typeof stop>) => [...addedLabels(r.ghCalls), ...removedLabels(r.ghCalls)];
 
   test("the stranded-ask handback posts and moves the labels when nothing newer took the turn", () => {
     const r = stop(
@@ -612,7 +613,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(4);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     expect(posted(r), "the receipt, then the record").toHaveLength(2);
-    expect(labelCalls(r).some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
   });
 
   test("a run that claimed the ask in the window stands the stranded handback down", () => {
@@ -631,7 +632,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     );
     expect(r.status).toBe(0);
     expect(posted(r), "the receipt only — no stranded-ask record over a run in flight").toHaveLength(1);
-    expect(labelCalls(r)).toHaveLength(0);
+    expect(moved(r)).toEqual([]);
     expect(r.stderr).toContain("stands down");
   });
 
@@ -653,7 +654,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     );
     expect(r.status).toBe(0);
     expect(posted(r)).toHaveLength(1);
-    expect(labelCalls(r)).toHaveLength(0);
+    expect(moved(r)).toEqual([]);
   });
 
   test("an unreadable thread stands the stranded handback down", () => {
@@ -664,7 +665,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     );
     expect(r.status).toBe(0);
     expect(posted(r)).toHaveLength(1);
-    expect(labelCalls(r)).toHaveLength(0);
+    expect(moved(r)).toEqual([]);
   });
 
   /**
@@ -701,7 +702,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     const bodies = posted(r);
     expect(bodies).toHaveLength(2);
     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
-    expect(labelCalls(r).some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
   });
 });
 

@@ -20,6 +20,7 @@
 import { describe, expect, test } from "bun:test";
 import { checksWaitExpiredNotice, checksWaitReturnRecord, checksWaitWrite } from "./expire-checks-wait.ts";
 import { runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
+import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
 
@@ -103,7 +104,7 @@ const NEWER_WAITING = {
  * that follows it is the node again (`OPEN_PR` / `closedIssue`), which the fake adjusts
  * by the edits it was shown.
  */
-const LABEL_WRITES: FakeGhRule[] = [{ match: ["label"] }, { match: ["issue", "edit"] }];
+const LABEL_WRITES: FakeGhRule[] = [{ match: ["label"] }, { match: ["api", "labels"] }];
 
 /** The reads every standing hand-back makes, in the order the script makes them. */
 function standingRules(threadRule: FakeGhRule): FakeGhRule[] {
@@ -175,17 +176,17 @@ describe("checksWaitReturnRecord", () => {
 describe("expire-checks-wait.ts", () => {
   const RUN = ["--repo", "o/r", "--number", "7"] as const;
   const postedComments = (r: { ghCalls: string[][] }) => r.ghCalls.filter((call) => call.includes("comment"));
-  const labelEdits = (r: { ghCalls: string[][] }) =>
-    r.ghCalls.filter((call) => call.includes("issue") && call.includes("edit")).map((call) => call.join(" "));
+  /** The labels the run put on and took off, read out of its `gh` calls. */
+  const added = (r: { ghCalls: string[][] }) => addedLabels(r.ghCalls);
+  const removed = (r: { ghCalls: string[][] }) => removedLabels(r.ghCalls);
 
   test("hands the node to a person: the two labels move together", () => {
     const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
       rules: standingRules(thread([WAIT_ENDING])),
     });
     expect(r.status, r.stderr).toBe(0);
-    const edits = labelEdits(r);
-    expect(edits.some((call) => call.includes("--remove-label") && call.includes("atomaton/in-progress"))).toBe(true);
-    expect(edits.some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(removed(r)).toContain("atomaton/in-progress");
+    expect(added(r)).toContain("atomaton/waiting-for-person");
   });
 
   test("posts the notice, in words a person can act on", () => {
@@ -214,7 +215,7 @@ describe("expire-checks-wait.ts", () => {
       rules: standingRules(thread([WAIT_ENDING])),
     });
     expect(expiring.ghCalls.some((call) => call.includes("workflow") && call.some((arg) => arg.includes("atomaton-validate-pr")))).toBe(false);
-    expect(labelEdits(expiring).some((call) => call.includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(added(expiring)).toContain("atomaton/waiting-for-person");
   });
 
   test("refuses an unknown reason rather than guessing one", () => {
@@ -235,7 +236,7 @@ describe("expire-checks-wait.ts", () => {
     });
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toEqual([]);
-    expect(labelEdits(r)).toEqual([]);
+    expect([...added(r), ...removed(r)]).toEqual([]);
     expect(r.stderr).toContain("stands down");
   });
 
@@ -250,7 +251,7 @@ describe("expire-checks-wait.ts", () => {
     });
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toEqual([]);
-    expect(labelEdits(r)).toEqual([]);
+    expect([...added(r), ...removed(r)]).toEqual([]);
   });
 
   /**
@@ -270,7 +271,7 @@ describe("expire-checks-wait.ts", () => {
     });
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toEqual([]);
-    expect(labelEdits(r)).toEqual([]);
+    expect([...added(r), ...removed(r)]).toEqual([]);
     expect(r.stderr).toContain("newer claim");
   });
 
@@ -286,7 +287,7 @@ describe("expire-checks-wait.ts", () => {
     });
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toEqual([]);
-    expect(labelEdits(r)).toEqual([]);
+    expect([...added(r), ...removed(r)]).toEqual([]);
     expect(r.stderr).toContain("concluded passing");
   });
 
@@ -320,9 +321,8 @@ describe("expire-checks-wait.ts", () => {
     });
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toEqual([]);
-    const edits = labelEdits(r);
-    expect(edits.some((call) => call.includes("--add-label"))).toBe(false);
-    expect(edits.some((call) => call.includes("--remove-label") && call.includes("atomaton/in-progress"))).toBe(true);
+    expect(added(r)).toEqual([]);
+    expect(removed(r)).toContain("atomaton/in-progress");
   });
 
   /**
@@ -350,7 +350,7 @@ describe("expire-checks-wait.ts", () => {
     });
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toEqual([]);
-    expect(labelEdits(r)).toEqual([]);
+    expect([...added(r), ...removed(r)]).toEqual([]);
   });
 
   /**
@@ -388,7 +388,7 @@ describe("expire-checks-wait.ts", () => {
     });
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toHaveLength(1);
-    expect(labelEdits(r).some((call) => call.includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(added(r)).toContain("atomaton/waiting-for-person");
   });
 
   /**
@@ -417,7 +417,7 @@ describe("expire-checks-wait.ts", () => {
     expect(text).toContain("<!-- atomaton:expiry-head=abc1234 -->");
     expect(text).toContain("<!-- atomaton:ended=done");
     expect(text).not.toContain("the turn is yours");
-    expect(labelEdits(r).some((call) => call.includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(added(r)).toContain("atomaton/waiting-for-person");
     expect(r.stderr).toContain("already has its expiry notice");
   });
 
@@ -446,7 +446,7 @@ describe("expire-checks-wait.ts", () => {
     expect(posted).toHaveLength(1);
     const text = posted[0]![posted[0]!.indexOf("--body") + 1] ?? "";
     expect(text).not.toContain("the turn is yours");
-    expect(labelEdits(r).some((call) => call.includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(added(r)).toContain("atomaton/waiting-for-person");
   });
 
   /**
@@ -469,7 +469,7 @@ describe("expire-checks-wait.ts", () => {
     const text = record[0]![record[0]!.indexOf("--body") + 1] ?? "";
     expect(text).toContain("<!-- atomaton:expiry-head=abc1234 -->");
     expect(text).not.toContain("the turn is yours");
-    expect(labelEdits(r).some((call) => call.includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(added(r)).toContain("atomaton/waiting-for-person");
   });
 
   /**
