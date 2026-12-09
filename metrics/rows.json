@@ -10736,6 +10736,31 @@
     "runs": [
       {
         "compactions": 0,
+        "ended": "2026-12-09T04:36:16Z",
+        "ended_because": "failed",
+        "iterations": 0,
+        "loop_recoveries": 0,
+        "messages": 6,
+        "seconds": 7,
+        "server_calls": {},
+        "started": "2026-12-09T04:36:09Z"
+      }
+    ]
+  },
+  {
+    "path": "sessions/issue-1122/archive/architect-1.json",
+    "agent": "architect",
+    "messages": 6,
+    "calls": 0,
+    "failed": 0,
+    "refused": 0,
+    "skills": [],
+    "reported": false,
+    "tools": {},
+    "acts": {},
+    "runs": [
+      {
+        "compactions": 0,
         "ended": "2026-12-08T17:54:56Z",
         "ended_because": "failed",
         "iterations": 0,
