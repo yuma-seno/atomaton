@@ -163,4 +163,5 @@ beside code it no longer matches.
   post-merge outcomes above that judgement reaches. Whether `request_close_issue`
   closes the issue itself or asks the person who opened it to close it is the
   tool's own decision: it succeeds either way, and there is nothing there to work
-  around.
+  around. It checks the branch first and refuses while the branch's work has not
+  been delivered upward — deliver the branch, then ask again.

@@ -7,6 +7,14 @@ import {
   type DispatchGateResult,
 } from "../../../adapters/aggregation.ts";
 import { closeRequestComment } from "../../../domain/work/close-request.ts";
+import {
+  blockedCloseMessage,
+  forceCloseComment,
+} from "../../../domain/work/close-readiness.ts";
+import {
+  readDestinationBranch,
+  readUndeliveredBranches,
+} from "../../../adapters/github/branch-delivery.ts";
 import { actorOfIsBot } from "../../../adapters/github/actor.ts";
 import { commentIdFromUrl } from "../../../adapters/github/ending-comment.ts";
 import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
@@ -23,7 +31,14 @@ export interface ConcludeIssueResult {
    * closed issue wakes its parent — not because one of them failed. See
    * `domain/work/close-request.ts` for why the second is not a refusal.
    */
-  outcome: "closed" | "close-requested";
+  outcome: "closed" | "close-requested" | "blocked";
+  /**
+   * Why the close did not happen, when the outcome is `blocked`.
+   *
+   * The caller turns this into the tool error the agent reads, so the wording is
+   * `close-readiness.ts`'s and this field only carries it.
+   */
+  message?: string;
   /**
    * The comment this conclusion went out as, when GitHub gave one back.
    *
@@ -55,8 +70,18 @@ export interface ConcludeIssueResult {
  * issue is this function's question to ask, not its caller's to handle — see
  * `domain/work/close-request.ts` for the reports that came out of answering it
  * the other way.
+ *
+ * `force` is the agent asking to close over undelivered work. It is honoured
+ * only as far as #1156 allows: the gate below still refuses to close, and
+ * instead posts the warning that asks a person to decide. The no-force path
+ * through the gate refuses outright and the run keeps its turn — the agent is
+ * the one caller that can deliver the branch.
  */
-export async function concludeIssue(issue: number, summary: string): Promise<ConcludeIssueResult> {
+export async function concludeIssue(
+  issue: number,
+  summary: string,
+  force = false,
+): Promise<ConcludeIssueResult> {
   const repo = process.env.GITHUB_REPOSITORY ?? "";
   // The exit code decides, not just the presence of output. An unread author is
   // not a human author: closing the issue outright and telling a person "this was
@@ -102,6 +127,58 @@ export async function concludeIssue(issue: number, summary: string): Promise<Con
     // what put it in the agent's report.
     console.error(`close requested: issue=#${issue} (opened by a person, left open for them)`);
     return { outcome: "close-requested", commentId: commentIdFromUrl(posted.stdout) };
+  }
+
+  // The delivery gate (#1156). An issue is closed as complete only when its own
+  // branch has been taken in — a merged pull request from it has landed its
+  // current tip into the branch its work merges into. #1069 closed without that
+  // check and left main without every commit its branch held, six children's
+  // pull requests having merged into it and none out of it. The gate lives on
+  // the bot-authored path only: this is the point the machinery itself closes,
+  // and the person-opened path never closes.
+  //
+  // A read that failed stops the close rather than answering it: closing an
+  // issue on a guess about whether its work landed is the failure this exists
+  // for, in the one direction that loses work.
+  const delivery = readUndeliveredBranches(repo, issue);
+  if (!delivery.known) {
+    throw new Error(
+      `Could not read the branches of issue #${issue}, so this cannot tell whether closing it ` +
+        `would leave undelivered work behind: ${delivery.why}`,
+    );
+  }
+  const undelivered = delivery.branches;
+  if (undelivered.length > 0) {
+    // The destination is read for the words, not for the verdict: the branch's
+    // own delivery read is the verdict, and an unread destination only costs the
+    // message its name.
+    const destination = readDestinationBranch(repo, issue);
+    const to = destination.known ? destination.branch : undefined;
+    if (force) {
+      // Force is not a close either (#1156): it asks a person. The comment is the
+      // run's ending, as the person-opened path's is — the run is over, the issue
+      // stays open, and the ball is with the reader.
+      const request = forceCloseComment({
+        notify: resolveNotify(repo, issue),
+        issue,
+        branches: undelivered,
+        destination: to,
+        body,
+      });
+      const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }));
+      mustSucceed(posted, `comment on issue #${issue}`);
+      console.error(`close held for a person: issue=#${issue} (branch undelivered, force asked)`);
+      return { outcome: "close-requested", commentId: commentIdFromUrl(posted.stdout) };
+    }
+    // Returned, not thrown: the caller turns it into the tool error, without the
+    // "Failed to conclude" prefix a thrown error would carry — this is not a
+    // failure to conclude, it is the conclusion being refused until the branch
+    // is delivered.
+    console.error(`close blocked: issue=#${issue} (${undelivered.join(", ")} undelivered)`);
+    return {
+      outcome: "blocked",
+      message: blockedCloseMessage(issue, undelivered, to),
+    };
   }
 
   // The conclusion itself. `audience: "model"` because this is what the parent agent
