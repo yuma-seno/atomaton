@@ -78,16 +78,16 @@ import type { NodeState } from "./work-tree.ts";
  * can only be answered by the check carrying that context, and a list of standings with
  * no names is a list that can only be counted. Counting them was a real defect — the head
  * carries a run of every workflow that touches it, so a green non-required check made an
- * absent required one look present (#1145 review). `stale` is carried for the same
- * reason `delivery` carries it: a mirror holding an older verdict than CI's own run of
- * the same name has not landed either.
+ * absent required one look present (#1145 review).
+ *
+ * `delivery`'s `stale` is not here: only a verdict that is not `passing` can be stale
+ * (`standing-verdict.ts` marks it so when a mirror lags CI's own run), so a reader that
+ * asks "has this landed" answers it from `standing` alone.
  */
 export interface CheckStanding {
   /** The check name — the context a ruleset requires. */
   readonly name: string;
   readonly standing: "pending" | "passing" | "failing" | "absent";
-  /** Whether the run that spoke is an older verdict than CI's own run of the name. */
-  readonly stale?: boolean;
 }
 
 /**

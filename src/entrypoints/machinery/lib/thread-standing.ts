@@ -186,9 +186,9 @@ function mergeStandingOn(repo: string, number: number): MergeSignalsRead {
       isOpen: signals.isOpen,
       isDraft: signals.isDraft,
       authoredByAgent: signals.authoredByAgent,
-      // Carried whole: the judgment matches a required context by NAME, and a standing
-      // with no name can only be counted (#1145 review).
-      checks: signals.checks.map((check) => ({ name: check.name, standing: check.standing, stale: check.stale })),
+      // Carried whole, names included: the judgment matches a required context by NAME,
+      // and a standing with no name can only be counted (#1145 review).
+      checks: signals.checks,
       activeRuns: signals.activeRuns,
       requiredChecks: signals.requiredChecks,
       requiredChecksEnforceable: signals.requiredChecksEnforceable,

@@ -154,10 +154,12 @@ function checksOf(signals: MergeStanding): ChecksStanding {
   const required = signals.requiredChecks.map((context) => standingFor(signals.checks, context));
   // A red required check is a defect to return, not a wait: no validation changes it.
   if (required.some((check) => check.standing === "failing")) return "settled";
-  // A required context with nothing standing for it, still running, or speaking through a
-  // mirror that has not caught up with CI's own run of the name: all three are answered by
-  // another validation of the same head, which is what `arm_checks` starts.
-  return required.some((check) => check.standing !== "passing" || check.stale === true) ? "waiting" : "settled";
+  // A required context with nothing standing for it, still running, or concluded green in
+  // a mirror CI's own run of the name has since contradicted: all three are answered by
+  // another validation of the same head, which is what `arm_checks` starts. The stale case
+  // is already here, because only a verdict that is not `passing` can be stale
+  // (`delivery/standing-verdict.ts`), so it is not a field this read needs.
+  return required.some((check) => check.standing !== "passing") ? "waiting" : "settled";
 }
 
 /**
@@ -165,7 +167,7 @@ function checksOf(signals: MergeStanding): ChecksStanding {
  * run is `absent`, and a name with several runs is judged by the one `standingVerdict` kept.
  */
 function standingFor(checks: readonly CheckStanding[], context: string): CheckStanding {
-  return checks.find((check) => check.name === context) ?? { name: context, standing: "absent", stale: false };
+  return checks.find((check) => check.name === context) ?? { name: context, standing: "absent" };
 }
 
 /**

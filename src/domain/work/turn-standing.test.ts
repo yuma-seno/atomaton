@@ -291,20 +291,6 @@ describe("endingFromStanding", () => {
       expect(ended.ending.ended).toBe("finished");
     });
 
-    /**
-     * A mirror holding an older verdict than CI's own run of the name has not landed
-     * either — `checks-stale` was one of the blocker kinds the deleted reader counted as
-     * "not yet", answered by the validation `arm_checks` starts.
-     */
-    test("a required check whose mirror is stale is still in the wait", () => {
-      const ended = endingFromStanding(
-        standing({ mergeSignals: merge({ checks: [{ name: "test", standing: "passing", stale: true }] }) }),
-        word(),
-      );
-      expect(ended.ending.ended).toBe("awaiting-checks");
-      expect(armsChecksWait(ended.ending)).toBe(true);
-    });
-
     test("checks that landed are a finish", () => {
       const ended = endingFromStanding(standing({ mergeSignals: merge() }), word());
       expect(ended.ending.ended).toBe("finished");
