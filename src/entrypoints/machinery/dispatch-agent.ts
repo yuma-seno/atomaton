@@ -13,7 +13,7 @@
  * Those two were the fifth and the sixth. Neither refused a closed target (#827: an
  * atomaton dispatched onto an issue closed eighteen seconds earlier, ran for five
  * minutes and opened a pull request nobody was waiting for), neither wrote the
- * ops-log dispatch entry that `chain_continues` and `shouldReleaseGuard` read, and
+ * ops-log dispatch entry the trail keeps, and
  * neither sent `reload_count`, which `dispatchRunner` documents as "always sent, so
  * the input has a value on every path". A workflow step cannot import TypeScript, so
  * this script is how it reaches the one dispatcher.

@@ -37,6 +37,7 @@ everything else about the runner. This table is the one place that knows both.
 | `merge.gates` | [pull requests](../pull-requests/reference.md#mergegates) |
 | `merge.governed_paths` | [pull requests](../pull-requests/reference.md#mergegoverned_paths) |
 | `merge.policy` | [pull requests](../pull-requests/reference.md#mergepolicy) |
+| `patrol.mode` | [work](../work/reference.md#patrolmode) |
 | `tools.packages.bun` | [tools](../tools/reference.md#toolspackages) |
 | `tools.packages.npm` | [tools](../tools/reference.md#toolspackages) |
 | `tools.packages.pip` | [tools](../tools/reference.md#toolspackages) |

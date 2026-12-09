@@ -38,8 +38,10 @@
  * Usage:
  *   decide-turn-ending.ts --outcome success
  *     [--ended-because runtime] [--loop-limit-reached true]
- *     [--chain-continues true] [--directive AGENT_NAME] [--reported true]
- *     [--parked true] [--readiness-blockers checks-pending]
+ *     [--chain-continues true] [--chain-continues-unread false]
+ *     [--directive AGENT_NAME] [--reported true]
+ *     [--open-under 2] [--open-under-unread false]
+ *     [--readiness-blockers checks-pending]
  *     [--readiness-unread true] [--merged true]
  */
 import { parseArgs } from "node:util";
@@ -50,6 +52,7 @@ import {
   nextToDispatch,
   refusedByChainLimit,
   shouldReleaseGuard,
+  workOpenUnder,
 } from "../../domain/work/turn.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { isTrue } from "./lib/flags.ts";
@@ -60,7 +63,22 @@ export interface DecideTurnEndingArgs {
   outcome: string;
   "ended-because"?: string;
   "loop-limit-reached"?: string;
+  /**
+   * Whether a run this turn started is still on its way, as `read-chain-continues.ts`
+   * read it off the threads (#1105). Absent means "nothing is coming" — the answer for
+   * every caller that predates the read, and the direction that hands the node back.
+   */
   "chain-continues"?: string;
+  /**
+   * Whether that read failed rather than answering (#1105), as `read-chain-continues.ts`
+   * published it.
+   *
+   * Its own argument for the reason `--open-under-unread` is: `false` hands the node
+   * back to a person, and "nobody could tell" is not that. The ending holds instead, and
+   * the node is read again on the grace a stranded ask already gets
+   * (`ASK_RUN_GRACE_MINUTES`).
+   */
+  "chain-continues-unread"?: string;
   directive?: string;
   /**
    * Whether the run left a report, as `read-run-ending.ts` read it off the session.
@@ -72,11 +90,20 @@ export interface DecideTurnEndingArgs {
    */
   reported?: string;
   /**
-   * Whether the run PARKED its turn on work under this node (#208), read from the
-   * ops log's `dispatch-elsewhere` entry by the step that feeds this script. Absent
-   * means not parked — the honest answer for every caller that predates the park.
+   * How much work is open under this node, as `read-open-under.ts` read it off the
+   * thread (#1118). Absent means nothing known is open — the answer for every caller
+   * that predates the park concept, and the direction that cannot leave a guard held.
    */
-  parked?: string;
+  "open-under"?: string;
+  /**
+   * Whether that read failed rather than answering (#1118), as `read-open-under.ts`
+   * published it.
+   *
+   * Its own argument for the reason `--readiness-unread` is: no count and a count of
+   * zero are the same number and opposite answers, and a park is the one ending that
+   * keeps the label on.
+   */
+  "open-under-unread"?: string;
   /**
    * The blockers the run's own merge-readiness answer reported, comma-separated, as
    * `summarize-run.ts` read them off the ops log (#937).
@@ -107,7 +134,9 @@ function main(): void {
       "ended-because": { type: "string" },
       "loop-limit-reached": { type: "string" },
       "chain-continues": { type: "string" },
-      parked: { type: "string" },
+      "chain-continues-unread": { type: "string" },
+      "open-under": { type: "string" },
+      "open-under-unread": { type: "string" },
       "readiness-blockers": { type: "string" },
       "readiness-unread": { type: "string" },
       merged: { type: "string" },
@@ -127,12 +156,22 @@ function main(): void {
   // resolved against the same definitions directory.
   const directive = addresseeOf(agentResolver()(values.directive ?? ""));
 
+  // The count `read-open-under.ts` published, or nothing when it could not read the
+  // links — which travels as `openUnderUnread` beside it, never as a zero. An absent
+  // argument is a caller that predates the park, and both absences fall out as
+  // "nothing known open": the direction that cannot leave a guard held forever.
+  const parsedOpenUnder = Number.parseInt(values["open-under"] ?? "", 10);
+  const openUnder = Number.isFinite(parsedOpenUnder) ? parsedOpenUnder : undefined;
+  const openUnderUnread = isTrue(values["open-under-unread"]);
+
   const ending = endingOf({
     succeeded: values.outcome === "success",
     endedBecause: values["ended-because"] ?? "",
     loopLimitReached: isTrue(values["loop-limit-reached"]),
     chainContinues: isTrue(values["chain-continues"]),
-    parked: isTrue(values.parked),
+    chainContinuesUnread: isTrue(values["chain-continues-unread"]),
+    openUnder,
+    openUnderUnread,
     directive,
     reported: isTrue(values.reported),
     readinessBlockers: (values["readiness-blockers"] ?? "").split(",").map((kind) => kind.trim()).filter(Boolean),
@@ -148,6 +187,11 @@ function main(): void {
     dispatch_to: dispatched === undefined ? "" : addresseeName(dispatched.agent),
     chain_over_to: refused === undefined ? "" : addresseeName(refused.agent),
     arm_checks: String(armsChecksWait(ending)),
+    // Read from the signals rather than from the ending's word, because the chain limit
+    // is decided ABOVE the park (#1118): the word says the hand-off was refused, and
+    // this says the node is not a person's to take because a child is still working
+    // under it. The limit's notice reads it before it invites anybody to resume.
+    held_by_open_work: String(workOpenUnder({ openUnder, openUnderUnread })),
   };
 
   writeStepOutput(published);

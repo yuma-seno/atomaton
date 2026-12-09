@@ -59,6 +59,14 @@ export interface PostLoopLimitNoticeArgs {
   reason: string;
   notify?: string;
   /**
+   * Whether work is open under this node (#1118). The limit is decided above the park,
+   * so a chain-over with a child running is both: the hand-off is refused AND the node
+   * is not a person's to restart. The notice still withdraws the promise
+   * (`ended=refused`), and withholds the invitation while this is true — the sentence
+   * "post /X to resume" would ask for a turn a running child will collect.
+   */
+  held?: string;
+  /**
    * This run's result comment: the promise being withdrawn, and the ask this ending
    * answers. Absent or `0` writes `answers=0`, which matches no real comment id.
    */
@@ -75,13 +83,22 @@ export function loopLimitNotice(args: {
   directive: string;
   reason: string;
   runUrl?: string;
+  /** Work open under this node: the invitation branch a person does NOT get (#1118). */
+  held?: boolean;
 }): string[] {
   const mention = args.notify ? `@${args.notify} - ` : "";
   const runUrl = (args.runUrl ?? "").trim();
+  // Two different notices, because the truth is two different things. With work open
+  // under this node the hand-off is still refused, but nobody is invited to take a node
+  // whose child will collect it: the aggregation re-invokes this node when that closes,
+  // and the invitation would be the same false hand-back a park exists to stop.
+  const resume = args.held
+    ? "Work is still open under this node, so no agent will be executed here until it closes: the run that closes it collects this turn. Nothing is yours to start."
+    : `Please review the progress so far. To resume, post a manual comment on the Issue/PR (e.g. /${args.directive}) to trigger the next agent at any time.`;
   return [
     `${mention}${args.reason}`,
     `The next agent would have been ${args.directive}.`,
-    `Please review the progress so far. To resume, post a manual comment on the Issue/PR (e.g. /${args.directive}) to trigger the next agent at any time.`,
+    resume,
     ...(runUrl === "" ? [] : [`See the workflow run for details: ${runUrl}.`]),
   ];
 }
@@ -94,6 +111,7 @@ async function main(): Promise<void> {
       directive: { type: "string" },
       reason: { type: "string" },
       notify: { type: "string" },
+      held: { type: "string" },
       "ask-comment": { type: "string" },
       "run-id": { type: "string" },
       "run-url": { type: "string" },
@@ -126,6 +144,7 @@ async function main(): Promise<void> {
       directive: values.directive,
       reason: values.reason,
       runUrl: values["run-url"],
+      held: values.held === "true",
     }),
   ].join("\n");
 

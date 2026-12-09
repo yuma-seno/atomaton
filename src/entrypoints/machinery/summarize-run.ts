@@ -3,13 +3,17 @@
  * summarize-run.ts — write the step outputs the post steps consume, from the
  * run's own artifacts.
  *
- * Four of the six are greps over the structured ops log, and the greps carry
- * weights: `"op":"dispatch"` ends in a quote precisely so it cannot match
- * `"op":"dispatch-elsewhere"` — one run cannot read as both handing off to its
- * own chain and parking its turn on work under another node (#208). A refactor
- * once changed a log message's wording and the grep pattern silently stopped
- * matching; the op names are stable, documented JSON fields, and this file is
- * where the matching lives now that it is code rather than inline bash.
+ * What is left of the ops log here is its own record of what the run did: whether
+ * it merged (one grep, and the op name is a stable documented JSON field), what its
+ * last merge-readiness answer said, and whether it changed anything. A refactor once
+ * changed a log message's wording and a grep silently stopped matching, which is why
+ * the matching lives in code rather than inline bash.
+ *
+ * What this file no longer reads is any of it as a fact about the NODE (#1118,
+ * #1105). Whether work is open under this node, and whether a run this turn started
+ * is still on its way, are facts about the thread: `read-open-under.ts` reads the
+ * first and `read-chain-continues.ts` the second. A run that dispatched somewhere
+ * mid-work and then handed off logged both, and the log won.
  *
  * The merge-readiness answer is read as JSON rather than grepped, because it is a
  * list of blocker kinds and the question is what the LAST answer said (#937) — and
@@ -59,7 +63,7 @@ export const ref = defineScript<SummarizeRunArgs>(import.meta.url);
 /**
  * The newest merge-readiness entry in the log, or nothing when the run never asked.
  *
- * Read as JSON lines rather than by substring, unlike the two `dispatch` ops above:
+ * Read as JSON lines rather than by substring, unlike the merge grep below it:
  * the blockers are a list, and a grep for a quoted literal would answer "does this
  * kind appear anywhere" — the question is what the LAST answer said, because a run
  * may ask more than once and only the last one describes the state it ended in.
@@ -145,21 +149,6 @@ function main(): void {
 
   const opsLog = join(runDir, "atomaton_ops.log");
   const opsContent = existsSync(opsLog) ? readFileSync(opsLog, "utf8") : "";
-
-  // Whether a tool call already triggered an automatic follow-up dispatch ON THIS
-  // NODE during this run, as opposed to the agent genuinely finishing with nothing
-  // further happening. The trailing quote is the instrument: `"op":"dispatch"`
-  // cannot match `"op":"dispatch-elsewhere"`.
-  const chainContinues = opsContent.includes('"op":"dispatch"');
-  writeStepOutput({ chain_continues: chainContinues });
-
-  // Whether this run PARKED its turn on work under this node (#208): a
-  // child-starting tool dispatches onto ANOTHER node, and the ops log says so
-  // with `dispatch-elsewhere`. A parked run keeps the `atomaton/in-progress`
-  // label -- the aggregation re-invocation is the collection of its turn, not a
-  // new one.
-  const parked = opsContent.includes('"op":"dispatch-elsewhere"');
-  writeStepOutput({ parked });
 
   // What the run's last `check_merge_readiness` answer was waiting for (#937).
   //

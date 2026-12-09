@@ -77,7 +77,9 @@ import {
   writeCredentialsStep,
 } from "./runner/prepare.ts";
 import {
+  chainContinuesStep,
   finishStep,
+  openUnderStep,
   postResultCommentStep,
   preClaimFailureCommentStep,
   preClaimFailureLabelStep,
@@ -328,11 +330,22 @@ if [ -n "$NPM_PKGS" ]; then
   for pkg in $NPM_PKGS; do
     npm install -g "$pkg"
   done
-  # Put the global bin directory on PATH so those names resolve.
-  NPM_BIN=$(npm prefix -g)/bin
-  echo "$NPM_BIN" >> "$GITHUB_PATH"
-  echo "Added npm global bin to PATH: $NPM_BIN"
 fi
+
+# The Claude Code CLI, which atoma's claude-code provider runs. Not in
+# \`packages.json\`: that npm list is the executables a tool server is started BY,
+# and atoma runs this one itself. A run's own shell is not a route to it --
+# \`shell-guard\` refuses \`claude\`.
+#
+# Unconditional, and here rather than in a project's \`environment.setup_commands\`:
+# every agent run needs it, and a provider's binary is the machinery's to install.
+npm install -g @anthropic-ai/claude-code
+
+# Put the global bin directory on PATH so those names resolve. Outside the block
+# above because the shipped npm list is empty and this install is not.
+NPM_BIN=$(npm prefix -g)/bin
+echo "$NPM_BIN" >> "$GITHUB_PATH"
+echo "Added npm global bin to PATH: $NPM_BIN"
 
 # Packages a bundled script imports rather than spawns.
 #
@@ -760,6 +773,13 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   // holds none. Every output the post steps consume is the last one's.
   reaskStep,
   finishStep,
+  // After the run and before the two steps that need it: the park is a fact about
+  // the thread, read once (#1118), and the result comment and the ending decision
+  // both consume this one value.
+  openUnderStep,
+  // The other fact the two consumers share, read once for the same reason: whether a run
+  // this turn started is still on its way (#1105).
+  chainContinuesStep,
   tokenUsageStep,
   postResultCommentStep,
   reportCancelledStep,

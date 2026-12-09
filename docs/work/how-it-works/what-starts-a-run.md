@@ -78,11 +78,17 @@ This one is dispatched rather than triggered:
 And `atomaton-runner.yml` is the shared executor: a reusable workflow the routing
 workflows call, rather than four copies of the same job.
 
-`atomaton-new-release.yml` is the one that listens for nothing at all. It compares
-`.github/atomaton-release.json` against the latest release, hourly, and opens (or
-updates) a single issue when they differ — the only way a repository that has been
-quiet for a while learns that a newer release exists. What it does with the answer
-is [move to a newer release](../../runtime/tasks/move-to-a-newer-release.md).
+Two listen for nothing at all, and both exist for a state no event announces.
+
+`atomaton-new-release.yml` compares `.github/atomaton-release.json` against the latest
+release, hourly, and opens (or updates) a single issue when they differ — the only way a
+repository that has been quiet for a while learns that a newer release exists. What it
+does with the answer is [move to a newer release](../../runtime/tasks/move-to-a-newer-release.md).
+
+`atomaton-patrol.yml` reads the open nodes' threads every half hour and looks for a turn
+nobody is taking up — an agent was asked for and started nothing — then dispatches it
+again, a few times, and tells a person if it still does not take.
+[`patrol.mode`](../reference.md#patrolmode) is what turns it off.
 
 Why so much of this is dispatched rather than listened for is
 [GitHub raises no event for its own token](github-raises-no-event-for-its-own-token.md).

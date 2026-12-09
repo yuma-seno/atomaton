@@ -213,6 +213,32 @@ describe("shell-guard.ts", () => {
       }
     });
     /**
+     * The one routed name with no replacement tool. The binary is here for atoma's
+     * claude-code provider, so the refusal names the provider rather than sending the
+     * agent through its tool set for something that is not there.
+     */
+    test("the claude CLI is refused, naming the provider it belongs to", () => {
+      for (const command of [
+        "claude --version",
+        "/usr/local/bin/claude -p hi",
+        "sudo claude -p hi",
+        "echo hi | claude -p hi",
+        "x=$(claude -p hi)",
+      ]) {
+        const out = guard({ command });
+        expect(out, command).toContain('"allow":false');
+        expect(out, command).toContain("claude-code provider");
+      }
+    });
+
+    /** And the same reading as every other name: an argument or a path is not a call. */
+    test("the claude CLI named rather than run is allowed", () => {
+      for (const command of ["grep -rn claude src/", "ls -l /usr/local/bin/claude"]) {
+        expect(guard({ command }), command).toContain('"allow":true');
+      }
+    });
+
+    /**
      * #389: one run, one agent, one loop, four allows and then a refusal. The difference
      * between the spellings was where the `;` fell -- `for n in 1; do curl ...` put `do`
      * where the guard read the program, and the fifth call happened to have a `;` between
@@ -488,6 +514,7 @@ describe("shell-guard.ts", () => {
         ["gh pr view 3", "GitHub tool"],
         ["curl https://example.com", "fetch tool"],
         ["wget https://example.com", "fetch tool"],
+        ["claude -p hi", "claude-code provider"],
         ["ssh host", "other hosts"],
         ["scp a host:b", "other hosts"],
         ["rsync -a a b", "other hosts"],

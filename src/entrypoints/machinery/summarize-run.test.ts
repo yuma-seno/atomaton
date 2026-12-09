@@ -2,11 +2,16 @@
  * summarize-run.test.ts — the step outputs the post steps consume, held to the
  * ops log the run actually wrote.
  *
- * The greps are the whole point of this script: `"op":"dispatch"` ends in a
- * quote so it cannot match `"op":"dispatch-elsewhere"`, and a refactor once
- * broke a grep like it silently. What these pin is which ops count and which
- * do not — the contract tests on the generated workflow hold that the step
- * calls this file at all.
+ * What these pin is which entries count and which do not — the contract tests on the
+ * generated workflow hold that the step calls this file at all. Two of the answers are
+ * read as JSON rather than grepped (the merge-readiness list and whether that read
+ * failed), because the question is what the LAST answer said.
+ *
+ * What no longer comes out of here is anything about the NODE: whether work is open
+ * under it (#1118) or whether a run is still on its way (#1105) are facts about the
+ * thread, read by `read-open-under.ts` and `read-chain-continues.ts`. A run that
+ * dispatched somewhere mid-work and then handed off wrote the entry too, and the log
+ * won.
  */
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -83,14 +88,18 @@ describe("summarize-run.ts", () => {
     expect(refused.outputs.ending_invalid).toBe("true");
   });
 
-  test("a hand-off to this node's chain is progress; a park and nothing at all are not", () => {
-    const chain = run({ ops: '{"op":"dispatch","agent":"reviewer"}\n' });
-    expect(chain.outputs.chain_continues).toBe("true");
-    expect(chain.outputs.parked, "a dispatch onto THIS node is not a park").toBe("false");
-
-    const parked = run({ ops: '{"op":"dispatch-elsewhere","node":9}\n' });
-    expect(parked.outputs.parked).toBe("true");
-    expect(parked.outputs.chain_continues, "and the trailing quote keeps one run from reading as both").toBe("false");
+  /**
+   * #1105: nothing about the NODE comes out of this log any more. Both dispatch entries
+   * stay in it as the record of what the run did, and neither produces an output: the
+   * park is `read-open-under.ts`'s, and whether a run is on its way is
+   * `read-chain-continues.ts`'s.
+   */
+  test("no ops-log dispatch entry produces an ending's output", () => {
+    const anywhere = run({
+      ops: '{"op":"dispatch-elsewhere","node":9}\n{"op":"dispatch","agent":"reviewer"}\n',
+    });
+    expect(anywhere.outputs.chain_continues).toBeUndefined();
+    expect(Object.keys(anywhere.outputs).filter((key) => key.includes("park"))).toEqual([]);
   });
 
   /**
@@ -184,10 +193,6 @@ describe("summarize-run.ts", () => {
     const crashed = run({ ops: '{"op":"commit_and_push","sha":"abc"}\n', exitCode: "1" });
     expect(crashed.outputs.changed, "the commit is a fact whatever killed the run").toBe("true");
     expect(crashed.outputs.directive, "a fragment names nobody").toBe("");
-    // The rest of the log is read the same way: a park recorded before the crash is
-    // still a park, and the ending that reads it does not need a clean exit.
-    const parked = run({ ops: '{"op":"dispatch-elsewhere","node":9}\n', exitCode: "1" });
-    expect(parked.outputs.parked).toBe("true");
   });
 
   /** The exit status atoma handles itself keeps its directive: that run reached its ending. */

@@ -1,6 +1,16 @@
 /**
- * ops-log-dispatch.test.ts — the two op names `logDispatch` writes, and the grep the
- * runner uses to tell them apart.
+ * ops-log-dispatch.test.ts — the two op names `logDispatch` writes, and the fact that
+ * nothing derives a turn's ending from either (#1105).
+ *
+ * The names still differ, and the difference is the audit trail's: `dispatch` is a run
+ * this node's chain carries on, `dispatch-elsewhere` is work started UNDER the node. It
+ * used to be a contract because a `grep '"op":"dispatch"'` read the first and not the
+ * second, and the trailing quote was what kept the two apart.
+ *
+ * That grep is gone. The question the ending asks is about the NODE — is a run still
+ * on its way — and the log answers it about the RUN, so `read-chain-continues.ts`
+ * reads the thread instead. What this file holds now is both halves: the two names are
+ * still written as themselves, and no workflow reads either one to decide an ending.
  *
  * Lives under `tests/contract/` rather than beside `ops-log.ts` because it spawns a
  * child (`bun`) and imports the test harness, and `src/adapters/` may not reach the
@@ -14,14 +24,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
 
-/**
- * The exact expression `atomaton-runner.wac.ts` puts in its `chain_continues` step,
- * kept here as a literal so a change to one is a failing test rather than a silent
- * divergence between the writer and the reader.
- */
-const RUNNER_GREP = '"op":"dispatch"';
-
 const OPS_LOG = join(process.cwd(), "src/adapters/runner/ops-log.ts");
+
+type Step = { name?: string; run?: string };
+type WorkflowDocument = { jobs?: Record<string, { steps?: Step[] }> };
 
 /** Write one entry in a child, so the module's one-time read of the env var is fresh. */
 function writeEntry(call: string): string {
@@ -42,31 +48,15 @@ function writeEntry(call: string): string {
   }
 }
 
-/**
- * `logDispatch` writes one op name or the other, and the runner's grep must see exactly
- * one of them.
- *
- * The failure this pins: `launch_sub_agent` and `create_pr` dispatch onto a CHILD node,
- * so the run that called them is finished and its `atomaton/in-progress` guard must come
- * off (#28). Writing the same `"op":"dispatch"` for them made `chain_continues` true,
- * which held the guard — the node looked busy while nothing ran on it, `/resume` and
- * `/stop` skipped it, and `manage-dispatch-loop` counted a chain that was not there
- * (#73). The two names differ by a suffix and the reader is a `grep`, so the trailing
- * quote is what makes them disjoint; this test is what keeps it that way.
- */
 describe("ops-log dispatch entries", () => {
-  test("a hand-off on this node is the entry the runner greps for", () => {
-    const text = writeEntry(`logDispatch("pr", "reviewer", { number: 12 });`);
-    expect(text).toContain(RUNNER_GREP);
-    expect(text).not.toContain('"op":"dispatch-elsewhere"');
-  });
+  test("a dispatch on this node's chain writes `dispatch`, and work under it does not", () => {
+    const here = writeEntry(`logDispatch("pr", "reviewer", { number: 12 });`);
+    expect(here).toContain('"op":"dispatch"');
+    expect(here).not.toContain('"op":"dispatch-elsewhere"');
 
-  test("a dispatch onto another node is invisible to that grep, so the node releases", () => {
-    const text = writeEntry(`logDispatch("issue", "engineer", { number: 7, elsewhere: true });`);
-    expect(text).toContain('"op":"dispatch-elsewhere"');
-    // The point of the whole thing: the runner's grep must not match this entry, or
-    // the node stays locked after launching the work it was waiting on.
-    expect(text).not.toContain(RUNNER_GREP);
+    const under = writeEntry(`logDispatch("issue", "engineer", { number: 7, elsewhere: true });`);
+    expect(under).toContain('"op":"dispatch-elsewhere"');
+    expect(under).not.toContain('"op":"dispatch"');
   });
 
   test("the target and agent ride along with either name", () => {
@@ -81,16 +71,30 @@ describe("ops-log dispatch entries", () => {
   });
 
   /**
-   * A dispatch that was refused and tried again writes an entry per refused attempt
-   * (#938), and that entry must not read as a dispatch. The runner greps for the literal
-   * `"op":"dispatch"`, so a name with a suffix is invisible to it for the same reason
-   * `dispatch-elsewhere` is: the character after `dispatch` has to be a closing quote.
-   * A run whose first attempt was rate-limited and whose second was accepted handed off
-   * once, and its `chain_continues` must say so.
+   * A refused attempt that was retried writes an entry per attempt (#938), and it must
+   * not read as a dispatch that happened. The name has its own suffix for that, so the
+   * trail says what it was whether or not anything greps it.
    */
-  test("a refused attempt is not read as a dispatch that happened", () => {
-    const text = writeEntry(`logOp("dispatch-attempt", { target: "pr", agent: "reviewer", number: 12, attempt: 1, rejection: "transient" });`);
-    expect(text).not.toContain(RUNNER_GREP);
+  test("a refused attempt is its own op name", () => {
+    const text = writeEntry(
+      `logOp("dispatch-attempt", { target: "pr", agent: "reviewer", number: 12, attempt: 1, rejection: "transient" });`,
+    );
     expect(text).toContain('"op":"dispatch-attempt"');
+    expect(text).not.toContain('"op":"dispatch"');
+  });
+
+  /**
+   * The half that replaced the grep: no step of the runner asks the ops log whether a
+   * run is on its way. It is a fact about the thread, and the step that reads it is
+   * "Read the dispatch still on its way" — see `chain-continues.test.ts`.
+   */
+  test("no runner step greps the run's own log for a dispatch", () => {
+    const workflow = Bun.YAML.parse(
+      readFileSync("dist/.github/workflows/atomaton-runner.yml", "utf8"),
+    ) as WorkflowDocument;
+    const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []);
+    for (const step of steps) {
+      expect(step.run ?? "", `${step.name} still greps the ops log for a dispatch`).not.toContain('"op":"dispatch"');
+    }
   });
 });

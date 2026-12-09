@@ -235,6 +235,19 @@ export interface ThreadEntry {
    * in their own text is prose about the machinery, and their commands stay theirs.
    */
   quoted?: boolean;
+  /**
+   * Whether the author could start a run here — a repository member, when a person wrote
+   * it. Read by the scheduled patrol, which is the one caller that starts a run off a
+   * comment it did not see arrive: the entry points gate the same question in a job's
+   * `if:` (`workflows/atomaton-manual-comment.wac.ts`), and a comment on a thread is the
+   * one way an outside contributor could otherwise reach a dispatch.
+   *
+   * The machinery's own comments are the machinery's whatever this says — `isHuman` is
+   * what tells the two apart, and this only ever argues about a person's request. Absent
+   * when the read did not carry it, and an absent value is not a member: see
+   * `domain/work/author-membership.ts` for that direction.
+   */
+  authorIsMember?: boolean;
 }
 
 /**

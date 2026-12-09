@@ -82,31 +82,44 @@ describe("post-result-comment.ts buildCommentBody", () => {
   });
 
   /**
-   * A park is not a finish (#208): a turn whose work is running UNDER the node has not
-   * handed back to a person, and `waiting` is the word `endedTag` has for it. The ending
-   * is what every later reader asks — the label move, the next run, the person — so a
-   * park that wrote `done` said "nothing is happening here" about a subtree that was
-   * already working.
+   * #1118: the tag this comment writes and the label the runner decides are one
+   * ending, because both were handed the same read of the thread.
+   *
+   * The run behind #1105 dispatched another node mid-work and then handed off: the
+   * runner's own ops-log read called that a park while this tag said `handoff`, so the
+   * thread promised a dispatch that had been dropped. Work open under the node is the
+   * park now, and a hand-off written over it wins. A park is not a finish (#208): a
+   * turn whose work is running UNDER the node has not handed back to a person, and
+   * `waiting` is the word `endedTag` has for it — the ending is what every later reader
+   * asks, so a park that wrote `done` said "nothing is happening here" about a subtree
+   * that was already working.
    */
-  test("a parked run ends `waiting`, not `done`", () => {
+  test("work open under the node writes `waiting`, and a hand-off over it writes `handoff`", () => {
     const parked = buildCommentBody({
-      agent: "atomaton",
+      agent: "engineer",
       notify: "octocat",
-      parked: true,
-      readinessBlockers: ["checks-pending"],
+      openUnder: 1,
       runUrl: "http://example.com/run/1",
-      output: "Dispatched the child and parked.\n\n/engineer",
+      output: "Opened PR #9. Running CI.",
     });
+    expect(parked).toContain("<!-- atomaton:ended=waiting");
+    expect(parked).not.toContain("handoff");
     // A park beats the directive beside it (`endingOf`): the child is already running,
     // so the thread's ball is the machinery's and not a successor agent's.
-    expect(parked).toContain("<!-- atomaton:ended=waiting");
-    expect(parked).not.toContain("atomaton:ended=handoff");
-    expect(parked).not.toContain("atomaton:ended=done");
-    // And the comment does not contradict its own tag: a child running under this node
-    // IS an agent that will run next, so the sentence that fetches a person is absent
-    // rather than contradicting the line above it (#208, `shouldMentionOnCompletion`).
     expect(parked).not.toContain("No agent will be automatically executed next");
     expect(parked).not.toContain("@octocat");
+
+    const handedOff = buildCommentBody({
+      agent: "engineer",
+      notify: "octocat",
+      openUnder: 1,
+      directive: addressed("reviewer"),
+      runUrl: "http://example.com/run/1",
+      output: "Opened PR #9 and handed the review over.\n\n/reviewer",
+    });
+    expect(handedOff).toContain("<!-- atomaton:ended=handoff");
+    // A hand-off silences the machinery's own sentence: somebody is already coming.
+    expect(handedOff).not.toContain("@octocat");
   });
 
   /**
@@ -2321,12 +2334,13 @@ describe("post-result-comment.ts on a hard crash", () => {
   });
 
   /**
-   * And the flag the runner passes for a park (#208) reaches the thread. The fact comes
-   * from the ops log through `summarize-run.ts`; this is the half that turns it into the
-   * tag every later reader asks, so a run that parked and wrote `done` would be telling
-   * them nothing was happening on a node whose child was already running.
+   * And the open-work read the runner passes reaches the thread (#1118). The fact comes
+   * from the thread through `read-open-under.ts`, the same read the runner's own
+   * ending decision takes; this is the half that turns it into the tag every later
+   * reader asks, so a run that parked and wrote `done` would be telling them nothing
+   * was happening on a node whose child was already running.
    */
-  test("writes `waiting` when the run parked, from the flag the runner passes", () => {
+  test("writes `waiting` when work is open under the node, from the read the runner passes", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-parked-"));
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "Dispatched the child and parked.");
@@ -2337,7 +2351,7 @@ describe("post-result-comment.ts on a hard crash", () => {
           "--reported", "true",
           "--run-url", "http://example.com/run/1",
           "--output", join(dir, "atomaton_output.txt"),
-          "--parked", "true",
+          "--open-under", "1",
         ],
         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );

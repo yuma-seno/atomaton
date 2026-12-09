@@ -10,9 +10,10 @@
  * Usage:
  *   post-result-comment.ts --number N --agent NAME [--notify LOGIN]
  *     [--directive NAME] [--chain-continues true|false]
+ *     [--chain-continues-unread true]
  *     [--ended-because completed|runtime|iterations|stopped|loop|failed]
  *     [--readiness-blockers checks-pending] [--readiness-unread true]
- *     [--merged true]
+ *     [--merged true] [--open-under N] [--open-under-unread true]
  *     [--outcome success|failure] [--atoma-failed true]
  *     --run-url URL [--ending-comment PATH]
  * Writes `comment_id=<id>` to $GITHUB_OUTPUT when a comment is posted.
@@ -97,6 +98,12 @@ export interface PostResultCommentArgs {
   notify?: string;
   directive?: string;
   "chain-continues"?: string;
+  /**
+   * Whether the dispatch check itself could not be made (#1105), from
+   * `read-chain-continues.ts`. Read beside the answer rather than folded into it: the
+   * tag and the mention take the hold, and `false` would hand the node back.
+   */
+  "chain-continues-unread"?: string;
   /** How the core says the run ended. See `read-run-ending.ts`. */
   "ended-because"?: string;
   /**
@@ -129,22 +136,21 @@ export interface PostResultCommentArgs {
    */
   "readiness-unread"?: string;
   merged?: string;
+  /**
+   * How much work is open under this node, and whether that could be read (#1118),
+   * as `read-open-under.ts` read it off the thread.
+   *
+   * The park, and this comment is where the ending is WRITTEN: its tag has to say
+   * `waiting` for a node with work still open under it, and the mention it would
+   * otherwise carry ("no agent will be executed next") is the same false claim when
+   * children are running. Absent is a caller that predates the park — the direction
+   * that cannot hold a node on a missing argument.
+   */
+  "open-under"?: string;
+  "open-under-unread"?: string;
   "messages-before"?: string | number;
   /** "true" when this run pushed a commit, opened a pull request, or merged one. */
   changed?: string;
-  /**
-   * Whether the run PARKED its turn on work under this node (#208), as
-   * `summarize-run.ts` read it off the ops log's `dispatch-elsewhere` entry.
-   *
-   * `endingHere` dropped it, and the ending then said `done` for a turn whose work is
-   * running underneath it: the node's thread read as "nothing is happening here" while
-   * the child that will aggregate it was already going — the word `endedTag` already
-   * has for a park (`waiting`) was simply never reached.
-   *
-   * Absent means not parked, the honest answer for a run that did not read an ops log
-   * at all.
-   */
-  parked?: string;
   /**
    * The session, read only to salvage something when the run ran out of iterations.
    *
@@ -256,15 +262,17 @@ async function main(): Promise<void> {
       notify: { type: "string" },
       directive: { type: "string" },
       "chain-continues": { type: "string" },
+      "chain-continues-unread": { type: "string" },
       "ended-because": { type: "string" },
       reported: { type: "string" },
       "readiness-blockers": { type: "string" },
       "readiness-unread": { type: "string" },
       merged: { type: "string" },
+      "open-under": { type: "string" },
+      "open-under-unread": { type: "string" },
       "messages-before": { type: "string" },
       "run-url": { type: "string" },
       changed: { type: "string" },
-      parked: { type: "string" },
       session: { type: "string" },
       output: { type: "string" },
       "logs-file": { type: "string" },
@@ -468,10 +476,14 @@ async function main(): Promise<void> {
   // every question below reads the destination: the mention decision and the comment's
   // own advice cannot then disagree about whether the run handed off.
   const directive = addresseeOf(agentResolver()(values.directive ?? ""));
+  // The park's count, or nothing when the read could not answer — which travels as
+  // `--open-under-unread` beside it and never as a zero. See `read-open-under.ts`.
+  const openUnderCount = Number.parseInt(values["open-under"] ?? "", 10);
   const mentionSignals = {
     notify: values.notify,
     directive,
     chainContinues: values["chain-continues"],
+    chainContinuesUnread: isTrue(values["chain-continues-unread"]),
     // The ending this script resolved, not the flag it was handed: a crash carries no
     // `--ended-because` at all, and a mention decision that read the absent flag would
     // file the failure with the runs that finished.
@@ -480,7 +492,8 @@ async function main(): Promise<void> {
     readinessBlockers: (values["readiness-blockers"] ?? "").split(",").map((kind) => kind.trim()).filter(Boolean),
     readinessUnread: isTrue(values["readiness-unread"]),
     merged: isTrue(values.merged),
-    parked: isTrue(values.parked),
+    openUnder: Number.isFinite(openUnderCount) ? openUnderCount : undefined,
+    openUnderUnread: isTrue(values["open-under-unread"]),
     agentCalledHuman: called.length === 1,
     isSubIssue: facts.isSubIssue,
     issueClosed: facts.issueClosed,
@@ -586,9 +599,6 @@ async function main(): Promise<void> {
     escapedMentions: checked.escaped,
     escapedMentionsReason: notACall ? "not-a-call" : "unknown",
     changed: isTrue(values.changed),
-    // The park, so the ending can say `waiting`: a turn whose work is running under the
-    // node has not handed back to a person, and the tag is what every later reader asks.
-    parked: isTrue(values.parked),
     // The same boundary the salvage uses, for the same reason: a session accumulates
     // across runs, and a count taken from the top would put an earlier run's trouble
     // under this one's comment.

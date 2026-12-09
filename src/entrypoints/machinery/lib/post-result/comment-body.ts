@@ -150,42 +150,49 @@ function continuation(
  *   - it can only turn a `chain-over` into a `handed-off`, and
  *   - both carry the same `next`, which is the only thing read here.
  *
- * So the one signal this cannot see is the one that does not change the answer.
+ * So the one signal this cannot see is the one that does not change the answer HERE.
+ * It changes the answer elsewhere, and the machinery says so on the thread rather
+ * than letting this guess: the limit's notice withdraws the hand-off this comment
+ * promised (`atomaton:ended=refused`, #194), and withholds its "post /X to resume"
+ * when work is open under the node the refused hand-off was written on (#1118).
  * Deriving the ending here rather than re-deriving the parts is what removes the
  * two copies this file used to hold — one for the mention, one for the tag.
  */
 export function endingHere(args: {
   directive?: Addressee;
   chainContinues?: string;
+  /** Whether the dispatch check could not be made — see `TurnSignals`. */
+  chainContinuesUnread?: boolean;
   endedBecause?: string;
   reported?: boolean;
   readinessBlockers?: readonly string[];
   readinessUnread?: boolean;
   merged?: boolean;
   /**
-   * Whether the run parked its turn on work under this node (#208), read off the ops
-   * log by `summarize-run.ts` before this comment is written.
+   * How much work is open under this node, and whether that could be read (#1118) —
+   * the park this comment's tag has to say `waiting` for.
    *
-   * It was left out, and the ending then described a park as `finished`: the tag said
-   * `done` for a turn whose child was already running, so the thread read "nothing is
-   * happening on this node" while the aggregation that continues it was in flight.
-   * `endedTag`'s `waiting` arm was unreachable from this writer for the same reason.
-   *
-   * Absent means not parked — the honest answer for a caller that read no ops log.
+   * The same two signals `decide-turn-ending.ts` is handed, from the same one step
+   * that read them (`read-open-under.ts`). They were read separately once — the
+   * runner from the ops log, this file not at all — and the run they disagreed about
+   * put `handoff` on a thread whose dispatch had been dropped (#1105).
    */
-  parked?: boolean;
+  openUnder?: number;
+  openUnderUnread?: boolean;
 }): TurnEnding {
   return endingOf({
     succeeded: true,
     endedBecause: args.endedBecause ?? "",
     loopLimitReached: false,
-    parked: args.parked === true,
     chainContinues: isTrue(args.chainContinues),
+    chainContinuesUnread: args.chainContinuesUnread === true,
     directive: args.directive,
     reported: args.reported === true,
     readinessBlockers: args.readinessBlockers,
     readinessUnread: args.readinessUnread === true,
     merged: args.merged === true,
+    openUnder: args.openUnder,
+    openUnderUnread: args.openUnderUnread === true,
   });
 }
 
@@ -202,13 +209,15 @@ export function makesCompletionMention(signals: {
   notify?: string;
   directive?: Addressee;
   chainContinues?: string;
+  chainContinuesUnread?: boolean;
   endedBecause?: string;
   reported?: boolean;
   readinessBlockers?: readonly string[];
   readinessUnread?: boolean;
   merged?: boolean;
-  /** See `endingHere` — a park is an ending the mention decision has to see too. */
-  parked?: boolean;
+  /** The park's two signals — see `endingHere`. */
+  openUnder?: number;
+  openUnderUnread?: boolean;
   agentCalledHuman?: boolean;
   isSubIssue?: boolean;
   issueClosed?: boolean;
@@ -245,8 +254,16 @@ export function buildCommentBody(args: {
   readinessBlockers?: readonly string[];
   readinessUnread?: boolean;
   merged?: boolean;
-  /** Whether the run parked its turn on work under this node (#208). See `endingHere`. */
-  parked?: boolean;
+  /**
+   * How much work is open under this node, and whether that could be read (#1118).
+   *
+   * The park, read from the thread by `read-open-under.ts` and passed down because
+   * the tag this comment writes is the ending: a node with work open under it reads
+   * `waiting`, exactly as the runner's own decision reads it, because both were
+   * handed the same read.
+   */
+  openUnder?: number;
+  openUnderUnread?: boolean;
   runUrl: string;
   /**
    * The ask this run claimed and its own run id (#285), written onto the ending tag.

@@ -201,6 +201,62 @@ request. Change these only on a name collision —
 This level accepts names of your own, so a misspelling here is not caught by the
 check that reads your config.
 
+## `patrol.mode`
+
+```yaml
+patrol:
+  mode: on
+```
+
+Whether the half-hourly pass may start a run on its own. Two values, and an absent key
+means `on`.
+
+Every other workflow in the delivery answers an event. The pass answers the absence of
+one: an agent was asked for — a person's `/agent` comment, an agent's hand-off, or the
+marker a dispatch writes just before it starts a run — the run never started, and no
+process would ever look again. The node then sits there reading "a run is coming" while
+nothing is coming, and the only thing that used to break the silence was somebody
+noticing.
+
+`on` lets it look. Every half hour it lists the open issues and pull requests, reads each
+one's thread, and asks the question the dispatch hold already asks: is this request one
+that nothing can still take up. Only `release` — nothing claimed it, nothing answered it,
+no close record settled it, no run is queued or running, and it is older than the grace —
+goes on to a dispatch. The grace is the dispatch hold's own, so the pass can never come
+to a different answer than the dispatch it is about to make; a shorter one would only make
+the pass dispatch and be refused.
+
+What it never does, and the reason for each:
+
+- **A person's turn.** If the thread's last word gave the ball back to a person, the pass
+  leaves it. It is not a run starting late, it is work somebody is holding.
+- **A request from outside the repository.** A person's `/agent` starts a run only when
+  they have write access here (`OWNER`, `MEMBER` or `COLLABORATOR`), which is the same
+  boundary `atomaton-entry` and `atomaton-manual-comment` apply to the same request. A
+  comment is the one way an outside contributor could otherwise reach a dispatch.
+- **A run that exists.** Queued or running, the run is coming, whatever the thread says.
+  A run listing that could not be read is not an empty one, and the pass stands down.
+- **A validation's hold.** A node a validation holds belongs to that verdict, which is
+  about to act on it.
+- **The same node forever.** Each re-dispatch is recorded on the thread, and after three
+  with nothing that made progress in between, the pass stops and tells the person the
+  thread names: it mentions them in one comment and moves the turn labels to
+  `waiting_for_person`. The next pass sees that it has already spoken and stays quiet.
+
+`off` reads the threads and starts nothing. It is a value rather than a deleted workflow
+because `atomaton-patrol.yml` belongs to the template and every release replaces it; the
+run reads this line on its way in. Less than a pass, and not a stopped pass: `off` returns
+before anything is listed.
+
+An unrecognised value is not a mode. It is reported by the check that reads your config,
+and until it is fixed the pass behaves as though the key were unset — that is, `on`.
+
+One shape is deliberately left out. The agent to start is read off the request the way
+every thread reader reads one: a `/agent` line of its own, or a dispatch marker. A
+hand-off directive that markdown mangled — a list bullet, a quote marker — is a real
+hand-off to the run that made it, and this pass does not see it. A node whose only
+request is that shape is not recovered here.
+
 ## `update.on_new_release`
 
 ```yaml
