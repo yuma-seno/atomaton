@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1122: 決定がスレッドの読み直しで決まっていない箇所を、読み直しで決める形に直す\n**Labels:** atomaton/in-progress\n\n棚卸しをした。物差しは、決定はそのノードのスレッドのコメントだけを行為の瞬間に読み直して決める、という #1057 の原則です。それ以外のもの（run の ops ログ、run ローカルの変数や出力ファイル、セッション状態、ワークフローのイベントペイロードやステップ出力、ラベル、Actions の run 状態、経過時間の定数）で決めている箇所をコードを読んで洗い出したところ、確定 39 件と、個別には確定していない全体像の指摘 1 件、疑い 11 件でした。疑いは別途確かめるので、ここでは確定と全体像を扱います。\n\n大きく 5 つの群があります。\n\n1つ目は、終わり方と dispatch です。decide-turn-ending が ending の種別、次に dispatch する相手、ラベルの解放を、ステップ入力だけで最終決定し、スレッドを読み直しません。材料を集める summarize-run も、ops ログと、まだスレッドに投稿されていないローカルの出力ファイルだけを見ています。次に誰を起動するかが、スレッドに書かれた終了コメントではなく未投稿のファイルから決まるのが典型です。結果コメントのタグも、最終決定とは別の信号で書かれるため食い違いえます。\n\n2つ目は、run の生死です。run-status と node-lock が、claim やロックがまだ生きているかを Actions の run 状態と経過時間の定数で決めていて、人のコメントを消すかの判定（guard-comment-during-run の第 2 判定）もそれで覆ります。意図的な設計として文書化されている部分ですが、物差し上は対象です。\n\n3つ目は、ラベルの付け替えです。発火条件がステップ出力（should_release と claimed）で、付け替えの入口が複数あり、経路ごとに再読の形が違います。観測例として、palm Issue #4 で 2026-12-09 02:10 に ended=done で人の手にボールが渡ったのに、ラベルが atomaton/in-progress のままで atomaton/waiting-for-person が付きませんでした。atoma #25 でも run 終了後に in-progress が残る形が観測されています。\n\n4つ目は、入口です。parse-comment-command や resolve-entry-agent が、コマンドの解釈や宛先を webhook ペイロードのスナップショットで決めます。restore-agent-session や reconcile-github-session は、セッションの継続や白紙の判断を保存されたセッション側の台帳で決め、続行可否（stalled や loop）もセッションと ops ログだけで完結します。\n\n5つ目は、dispatch・検証・merge です。merge の可否が PR の属性とラベルと Actions の run 一覧だけで決まり、スレッドのコメントを読みません。人の merge のあとの再起呼びはペイロードに載った PR 本文の写しで決まります。子 Issue の集約ゲートは、兄弟の状態とラベルと、イベント由来の「完了扱い」で親を起こします。\n\n直し方は #1057 と同じ考え方でお願いします。個別に継ぎ接ぎするのではなく、各決定が行為の瞬間にそのノードのスレッドを読み直して導かれる形に寄せてください。スレッドだけでは原理的に決められないもの（run の生死など）があるなら、その境界を明示したうえで、決定の側はスレッドで決まる形にしてください。",
+      "content": "Issue #1122: 決定がスレッドの読み直しで決まっていない箇所を、読み直しで決める形に直す\n**Labels:** atomaton/waiting-for-person\n\n棚卸しをした。物差しは、決定はそのノードのスレッドのコメントだけを行為の瞬間に読み直して決める、という #1057 の原則です。それ以外のもの（run の ops ログ、run ローカルの変数や出力ファイル、セッション状態、ワークフローのイベントペイロードやステップ出力、ラベル、Actions の run 状態、経過時間の定数）で決めている箇所をコードを読んで洗い出したところ、確定 39 件と、個別には確定していない全体像の指摘 1 件、疑い 11 件でした。疑いは別途確かめるので、ここでは確定と全体像を扱います。\n\n大きく 5 つの群があります。\n\n1つ目は、終わり方と dispatch です。decide-turn-ending が ending の種別、次に dispatch する相手、ラベルの解放を、ステップ入力だけで最終決定し、スレッドを読み直しません。材料を集める summarize-run も、ops ログと、まだスレッドに投稿されていないローカルの出力ファイルだけを見ています。次に誰を起動するかが、スレッドに書かれた終了コメントではなく未投稿のファイルから決まるのが典型です。結果コメントのタグも、最終決定とは別の信号で書かれるため食い違いえます。\n\n2つ目は、run の生死です。run-status と node-lock が、claim やロックがまだ生きているかを Actions の run 状態と経過時間の定数で決めていて、人のコメントを消すかの判定（guard-comment-during-run の第 2 判定）もそれで覆ります。意図的な設計として文書化されている部分ですが、物差し上は対象です。\n\n3つ目は、ラベルの付け替えです。発火条件がステップ出力（should_release と claimed）で、付け替えの入口が複数あり、経路ごとに再読の形が違います。観測例として、palm Issue #4 で 2026-12-09 02:10 に ended=done で人の手にボールが渡ったのに、ラベルが atomaton/in-progress のままで atomaton/waiting-for-person が付きませんでした。atoma #25 でも run 終了後に in-progress が残る形が観測されています。\n\n4つ目は、入口です。parse-comment-command や resolve-entry-agent が、コマンドの解釈や宛先を webhook ペイロードのスナップショットで決めます。restore-agent-session や reconcile-github-session は、セッションの継続や白紙の判断を保存されたセッション側の台帳で決め、続行可否（stalled や loop）もセッションと ops ログだけで完結します。\n\n5つ目は、dispatch・検証・merge です。merge の可否が PR の属性とラベルと Actions の run 一覧だけで決まり、スレッドのコメントを読みません。人の merge のあとの再起呼びはペイロードに載った PR 本文の写しで決まります。子 Issue の集約ゲートは、兄弟の状態とラベルと、イベント由来の「完了扱い」で親を起こします。\n\n直し方は #1057 と同じ考え方でお願いします。個別に継ぎ接ぎするのではなく、各決定が行為の瞬間にそのノードのスレッドを読み直して導かれる形に寄せてください。スレッドだけでは原理的に決められないもの（run の生死など）があるなら、その境界を明示したうえで、決定の側はスレッドで決まる形にしてください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-08T17:49:34Z",
@@ -42,7 +42,15 @@
     },
     {
       "role": "user",
-      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+      "content": "/architect recover",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-09T04:34:24Z",
+        "event_type": "issue_comment",
+        "id": 7540454813,
+        "layer": "github-context",
+        "source": "github"
+      }
     },
     {
       "role": "user",
@@ -52,33 +60,22 @@
   "metadata": {
     "github_context": {
       "agent": "architect",
-      "event_count": 3,
-      "snapshot_hash": "13f421e933784eb9b13f46f25b5e667e9b5edb30c286b464aae1649630960507",
+      "event_count": 4,
+      "snapshot_hash": "fe9df17e8e39769da4b2d75ebf5e4498b2935f9825598e1ac062ced68a2e044f",
       "version": 1
     }
   },
   "atoma_runs": [
     {
       "compactions": 0,
-      "ended": "2026-12-08T17:54:56Z",
-      "ended_because": "failed",
-      "iterations": 0,
-      "loop_recoveries": 0,
-      "messages": 5,
-      "seconds": 8,
-      "server_calls": {},
-      "started": "2026-12-08T17:54:48Z"
-    },
-    {
-      "compactions": 0,
-      "ended": "2026-12-09T04:30:35Z",
+      "ended": "2026-12-09T04:36:16Z",
       "ended_because": "failed",
       "iterations": 0,
       "loop_recoveries": 0,
       "messages": 6,
-      "seconds": 8,
+      "seconds": 7,
       "server_calls": {},
-      "started": "2026-12-09T04:30:27Z"
+      "started": "2026-12-09T04:36:09Z"
     }
   ]
 }
