@@ -1447,13 +1447,165 @@
       "role": "tool",
       "content": "{\"number\":1140,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1140\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-bc1d671287102972"
+    },
+    {
+      "role": "user",
+      "content": "PR #1140: 人にボールが渡る最終コメントを「どこまで終わっているか」と「人に何をしてほしいか」の 2 点に絞る\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1138\n\n/reviewer\n\nPart of #1138\n## 何が変わるか\n\n人にボールが渡る最終コメントから、完了の内訳を落とします。表に出すのは「どこまで終わっているか」と「人に何をしてほしいか」の 2 点だけになります。\n\n- `src/content/prompt-template.md` の `# Your report` に契約を 1 段落追加しました。人にボールが渡るコメント(この turn のあとに何も動かず、コメントが人の手に残るもの)は 2 点だけを表に出し、内訳 — サブ Issue や PR の列挙、テスト本数、CI の状態、設計の経緯 — はスレッドと PR に既にあるので繰り返さない、としています。判断そのものが成果物のコメント(監査、レビュー、受け入れ基準の検証)はこの絞りの外で、基準ごとの表と畳んだ根拠を保つことも同じ段落に書きました。\n- `src/domain/work/close-request.ts:57` の `CLOSE_REQUEST_LINE` を 2 文から 1 文へ: `**This issue was opened by a person: close it yourself if the work below is done, or comment what to do instead.**`\n- `src/entrypoints/machinery/lib/post-result/comment-body.ts:95` の通常終了の mention を `task completed. No agent runs next; review the results or say what to do.` に短縮(誰が終えたか・次は何も動かない・どう続けるかの 3 つは残しています)。同ファイルの 3 つの WARNING 前置き(`endingInvalid` / `salvaged` / `wroteNothing`)も、事実を落とさずに詰めました。\n- `src/entrypoints/machinery/lib/post-result/footer.ts:73-89` の停止した run への案内を短くしました。\n- `src/domain/work/completion-mention.ts:81` は旧文言を引用していたコメントで、現在の文言に合わせています。\n\n変えていないもの: `mentionLine` の分岐(failed / cutShort / no-report と `continuation` の状態別文)、`completion-mention.ts` の判定ロジック、タグ書式、トークン行・run リンク・metrics リンク。\n\n## 検証\n\n- `bun run typecheck` は exit 0。\n- `bun run test`(pretest の synth を含む)は 3726 pass / 0 fail、257 files。\n- 文言に追随して `src/entrypoints/machinery/post-result-comment.test.ts`(5 箇所)と `src/entrypoints/tools/mcp/mcp.test.ts`(2 箇所)の assert を新しい文言へ更新しました。`close-request.test.ts` と `tests/e2e/request-close-issue.e2e.test.ts` は定数を参照しているので変更なしです。\n- `bun run synth` で `dist/.github/atomaton/prompt-template.md` に新しい段落が入ることを確認しました(生成物なのでコミットには含めていません)。\n\n## 補足\n\n`.github/atomaton/prompt-template.md`(このリポジトリの run が実際に読むコピー)は release の出力なので、この PR では触っていません。次の release を適用したときに更新されます。\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48230625174)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-09T04:57:03Z",
+        "event_type": "pr_opened",
+        "id": "pr-1140",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-09T05:10:10Z",
+        "event_type": "issue_comment",
+        "id": 7541074802,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/content/prompt-template.md b/src/content/prompt-template.md\nindex 2000a2e0..331428f6 100644\n--- a/src/content/prompt-template.md\n+++ b/src/content/prompt-template.md\n@@ -266,6 +266,15 @@ answer is complete.\n whoever reads it. No preamble, no account of what you looked at, and no restating\n what the machinery's own comment already says.\n \n+**When the comment is what a person is left with** — nothing runs after this turn\n+— it carries two things: how far the work got, and what the person is asked to do\n+about it. The breakdown is already on the thread and on the pull request — which\n+sub-issues and pull requests carried it, how many tests there are, what CI says,\n+how the design was reached — and repeating it here is what buries the request. A\n+comment whose deliverable is the judgement itself — an audit, a review, a verdict\n+on acceptance criteria — is not this: it keeps its criterion-by-criterion table\n+and its folded evidence.\n+\n **When the issue asked for something written** — an explanation, an answer, a\n review, a measurement — that is the comment itself, written once, where a person\n reads it. It is not an account of having written it, and it is not one part among\ndiff --git a/src/domain/work/close-request.ts b/src/domain/work/close-request.ts\nindex e63a5d81..e929ccfc 100644\n--- a/src/domain/work/close-request.ts\n+++ b/src/domain/work/close-request.ts\n@@ -55,8 +55,8 @@ export interface CloseRequest {\n  * has to be.\n  */\n export const CLOSE_REQUEST_LINE =\n-  \"**This issue was opened by a person, so please close it yourself if you agree that the work below is done.** \" +\n-  \"Atomaton leaves that to you; comment with further instructions instead if it is not done.\";\n+  \"**This issue was opened by a person: close it yourself if the work below is done, \" +\n+  \"or comment what to do instead.**\";\n \n /**\n  * The comment to post when the close is the reader's to make.\ndiff --git a/src/domain/work/completion-mention.ts b/src/domain/work/completion-mention.ts\nindex 0f9fa546..32c4e820 100644\n--- a/src/domain/work/completion-mention.ts\n+++ b/src/domain/work/completion-mention.ts\n@@ -78,8 +78,8 @@ export interface CompletionSignals {\n  *\n  * A park (`ended === \"parked\"`) is the same fact from the other side and silences for\n  * the same reason (#208): the children the run dispatched are running, and the last of\n- * them re-invokes this node's aggregation. Saying \"task completed. No agent will be\n- * automatically executed next\" beside an ending tag that says `waiting` is the machinery\n+ * them re-invokes this node's aggregation. Saying \"task completed. No agent runs\n+ * next\" beside an ending tag that says `waiting` is the machinery\n  * contradicting its own tag in the same comment — and it was doing exactly that as soon\n  * as the park's signal reached the writer that puts the tag on. The sentence a person\n  * needs about a park is on the child's thread, where the work went.\ndiff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts\nindex a6052ca6..6abbf990 100644\n--- a/src/entrypoints/machinery/lib/post-result/comment-body.ts\n+++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts\n@@ -92,7 +92,7 @@ function mentionLine(\n       `What it did is in its saved session.`\n     );\n   }\n-  return `@${args.notify} — **${args.agent}** task completed. No agent will be automatically executed next. Please review the results or provide instructions for the next step.`;\n+  return `@${args.notify} — **${args.agent}** task completed. No agent runs next; review the results or say what to do.`;\n }\n \n /**\n@@ -440,15 +440,14 @@ export function buildCommentBody(args: {\n     lines.push(\n       \"> [!WARNING]\",\n       \"> This run's closing message called more than one thing, so none of its calls\",\n-      \"> was made: nothing it named is started or notified. It was asked to write the\",\n-      \"> message again. Below is what it wrote.\",\n+      \"> was made and nothing it named was started or notified. Below is what it wrote.\",\n       \"\",\n     );\n   } else if (args.salvaged === true) {\n     lines.push(\n       \"> [!WARNING]\",\n       \"> This run ended before it wrote a report. Below is the last thing it said,\",\n-      \"> from the middle of the work — not a conclusion, and not a summary of what it found.\",\n+      \"> from the middle of the work — not a conclusion.\",\n       \"\",\n     );\n   } else if (args.wroteNothing === true) {\n@@ -457,8 +456,8 @@ export function buildCommentBody(args: {\n     // finished and had nothing to say.\n     lines.push(\n       \"> [!WARNING]\",\n-      \"> This run ended before it said anything at all, so there is no report below —\",\n-      \"> not even a partial one. What it had done is in its saved session.\",\n+      \"> This run ended before it said anything at all, so there is no report below;\",\n+      \"> what it had done is in its saved session.\",\n       \"\",\n     );\n   }\ndiff --git a/src/entrypoints/machinery/lib/post-result/footer.ts b/src/entrypoints/machinery/lib/post-result/footer.ts\nindex 9fe3f0a5..2d5f7dde 100644\n--- a/src/entrypoints/machinery/lib/post-result/footer.ts\n+++ b/src/entrypoints/machinery/lib/post-result/footer.ts\n@@ -72,19 +72,13 @@ export function buildFooter(args: {\n     // and stops there; the mention above names where the follow-up belongs (#455).\n     const saved = \"⏸️ _Stopped on request. **The session is saved.**\";\n     if (args.target !== undefined && isMerged(args.target)) {\n-      lines.push(\n-        `${saved} The work this pull request carried is merged already, so there is ` +\n-          `nothing here to resume._`,\n-      );\n+      lines.push(`${saved} This pull request is merged already, so there is nothing to resume._`);\n     } else if (args.target !== undefined && args.target.known && args.target.state !== \"open\") {\n-      lines.push(\n-        `${saved} That thread is closed, so there is nothing left to resume here — ` +\n-          `reopen it to continue._`,\n-      );\n+      lines.push(`${saved} That thread is closed — reopen it to continue._`);\n     } else {\n       lines.push(\n-        `${saved} Comment \\`!resume\\` to continue from here, or \\`/${args.agent}\\` ` +\n-          `with an instruction on the following lines._`,\n+        `${saved} Comment \\`!resume\\` to continue, or \\`/${args.agent}\\` ` +\n+          `with an instruction below._`,\n       );\n     }\n   } else if (reachedLimit(args.endedBecause)) {\ndiff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts\nindex 54588452..98fa0199 100644\n--- a/src/entrypoints/machinery/post-result-comment.test.ts\n+++ b/src/entrypoints/machinery/post-result-comment.test.ts\n@@ -106,7 +106,7 @@ describe(\"post-result-comment.ts buildCommentBody\", () => {\n     expect(parked).not.toContain(\"handoff\");\n     // A park beats the directive beside it (`endingOf`): the child is already running,\n     // so the thread's ball is the machinery's and not a successor agent's.\n-    expect(parked).not.toContain(\"No agent will be automatically executed next\");\n+    expect(parked).not.toContain(\"No agent runs next\");\n     expect(parked).not.toContain(\"@octocat\");\n \n     const handedOff = buildCommentBody({\n@@ -1793,7 +1793,7 @@ describe(\"a closing message that was not a call\", () => {\n     });\n     expect(body).toContain(\"@alice\");\n     expect(body).not.toContain(\"@octocat\");\n-    expect(body).not.toContain(\"No agent will be automatically executed next\");\n+    expect(body).not.toContain(\"No agent runs next\");\n   });\n \n   /** Nobody called and nothing following: the machinery speaks, as it always has. */\n@@ -1857,7 +1857,7 @@ describe(\"post-result-comment.ts on a closing message\", () => {\n       const body = post(dir, [\"--notify\", \"owner\"]);\n       expect(body, \"the owner is callable even when the thread never saw them\").toContain(\"@owner\");\n       expect(body).not.toContain(\"`@owner`\");\n-      expect(body).not.toContain(\"No agent will be automatically executed next\");\n+      expect(body).not.toContain(\"No agent runs next\");\n     } finally {\n       rmSync(dir, { recursive: true, force: true });\n     }\n@@ -1896,7 +1896,7 @@ describe(\"post-result-comment.ts on a closing message\", () => {\n       expect(body).toContain(\"called more than one thing\");\n       // The machinery's own sentence still reaches them: the turn comes back to a\n       // person, it is only the refused text's own call that is not made.\n-      expect(body).toContain(\"No agent will be automatically executed next\");\n+      expect(body).toContain(\"No agent runs next\");\n     } finally {\n       rmSync(dir, { recursive: true, force: true });\n     }\n@@ -2364,7 +2364,7 @@ describe(\"post-result-comment.ts on a hard crash\", () => {\n       // judgment — a judgment that could stand the ending down would leave the thread\n       // with no `waiting` on it at all.\n       expect(body).not.toContain(\"@octocat\");\n-      expect(body).not.toContain(\"No agent will be automatically executed next\");\n+      expect(body).not.toContain(\"No agent runs next\");\n       expect(r.ghCalls.some((call) => call.includes(\"--paginate\")), \"no thread read for a park\").toBe(false);\n     } finally {\n       rmSync(dir, { recursive: true, force: true });\ndiff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts\nindex 227d7122..6d56abce 100644\n--- a/src/entrypoints/tools/mcp/mcp.test.ts\n+++ b/src/entrypoints/tools/mcp/mcp.test.ts\n@@ -4510,7 +4510,7 @@ describe(\"mcp/github.ts\", () => {\n      * wakes the delivered issue's agent. That dispatch is this run's own conclusion\n      * — it must reach the ops log as `\"op\":\"dispatch\"`, which is what\n      * `chain_continues` greps, or the merged pull request's result comment claims\n-     * \"No agent will be automatically executed next\" while a run has just been\n+     * \"No agent runs next\" while a run has just been\n      * started. Before the node env was renamed the node comparison stumbled into\n      * this by accident (#259); the flag makes it explicit, and this test is the\n      * route's only coverage.\n@@ -5283,12 +5283,12 @@ describe(\"mcp/github.ts\", () => {\n       expect(calls.some((c) => c[0] === \"issue\" && c[1] === \"close\")).toBe(false);\n       const comment = calls.find((c) => c[0] === \"issue\" && c[1] === \"comment\");\n       const body = comment?.join(\" \") ?? \"\";\n-      expect(body).toContain(\"please close it yourself\");\n+      expect(body).toContain(\"close it yourself\");\n       // The conclusion rides on the request: it is what the person reads to decide\n       // whether the work is done.\n       expect(body).toContain(\"It landed in #123.\");\n       // The ask comes before the report, because it is the sentence the reader acts on.\n-      expect(body.indexOf(\"please close it yourself\")).toBeLessThan(body.indexOf(\"It landed in #123.\"));\n+      expect(body.indexOf(\"close it yourself\")).toBeLessThan(body.indexOf(\"It landed in #123.\"));\n       expect(readers.ending(body)).toBe(\"returned\");\n       expect(whoseTurn(turnEvents([\"/engineer\", body], readers))).toBe(\"person\");\n     } finally {\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-09T05:10:20Z",
+        "event_type": "pr_diff",
+        "id": "pr-1140-diff",
+        "layer": "github-context",
+        "sha": "a5af5ce3",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "マージしました(#1140)。ブロックする欠陥はありませんでした。\n\nこの変更で落ちる文言を読んでいた消費者はいません。旧文言の完全一致が残るのは `.github/atomaton-runtime/**`(次の release で置き換わる生成物)と `src/adapters/github/turn-comment.test.ts:47` の説明用フィクスチャだけで、turn の判定はタグを読む(`src/domain/work/thread.ts:443`)ため文面に依存しません。`CLOSE_REQUEST_LINE` はテストが定数参照のままで、`mcp.test.ts:5286,5291` が assert する `close it yourself` も新文言に残っています。\n\n一つだけ読み手に効く事実として、`.github/atomaton/prompt-template.md` は release の出力なので、このリポジトリ自身の run が新しい報告契約で書くのは次の release を適用してからです。正本は `src/content/prompt-template.md` に入っており、採用先にはその release で届きます。\n\nこの run にはシェルがないため `bun test` と `bun run typecheck` は私自身は実行していません。判断は HEAD の必須チェック `atomaton-check` の success と、文言を assert している各テストの読みに基づいています。\n\n<details><summary>確認したテストの依存</summary>\n\n- `post-result-comment.test.ts` の assert は `task completed`、`Stopped on request`、`saved session`、`reopen it`、`!resume` に依存し、いずれも残っています。\n- 削った 3 つの WARNING 前置きの旧文を assert しているテストはありません。\n- `dist/` は未変更(gitignore 済みの生成物)、workflow・agent-definition・manifest・資格情報に触れる変更はありません。\n- ブロックしない残りは `src/entrypoints/machinery/lib/post-result/comment-body.ts:127` の closed 用の一文(中断 run の継続案内で今回の対象外)と、`turn-comment.test.ts` の任意の例文です。\n\n</details>\n\n\n---\n_Tokens: 546246 total (531808 prompt + 14438 completion, 497692 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48233572874) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-09T05:10:20Z",
+        "event_type": "pr_comment",
+        "id": 7541077930,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b365593b2681793c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -1 && git status --short && grep -n \\\"When the comment is what a person is left with\\\" src/content/prompt-template.md && grep -n \\\"close it yourself\\\" src/domain/work/close-request.ts && grep -n \\\"No agent runs next\\\" src/entrypoints/machinery/lib/post-result/comment-body.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. Now I must judge whether what merged satisfies issue #1138's acceptance criteria, and if so conclude the issue with `request_close_issue`.\n\nLet me re-read the issue's requirements:\n\n1. 最終コメントの表に出す情報を2点だけにする: (a) どこまで終わっているか、(b) 人に何をしてほしいか。実装の内訳・経緯・検証の詳細は繰り返さない。\n2. プロンプト側 = prompt-template の最終コメント箇所(中心)。\n3. エージェント本文の上に機械が被せる定型文も対象: `src/domain/work/close-request.ts` の CLOSE_REQUEST_LINE、post-result-comment 側の前置きやフッター。人が読む部分全体が短くなる。\n4. 検証 run の結論コメントは対象外 — 受け入れ基準ごとの充足は表に残し、根拠だけ畳む(今の作法どおり)。この区別を契約文に明記。\n\nNow check what merged:\n- prompt-template.md: added the paragraph — includes the two-point rule, breakdown not repeated, and the exclusion for judgement comments. ✓\n- CLOSE_REQUEST_LINE: one sentence. ✓\n- comment-body.ts mention line + three warnings shortened. ✓\n- footer.ts shortened. ✓\n\nSo all criteria appear met.\n\nBut wait — I should check that the merged diff is what I wrote (yes, diff shown matches). Also check the branch the PR merged into: base is \"\" in the create_pr result... The PR targets the base branch (main) since it's a root issue under... Actually issue #1138 — its parent? The run started as engineer on #1138, which may be a sub-issue of something. The create_pr result had `base: \"\"` which is odd. The post-merge instruction says \"The branch to read is the one the pull request merged into\". The diff is given above, so I can judge from it.\n\nHmm, but one thing: is the claim in the merged diff complete relative to acceptance? Let me double-check criterion 4 more carefully: \"検証 run の結論コメントは対象外です。あれは閉じてよいかを判断するための記録で、受け入れ基準ごとの充足と未達は表に残し、根拠や詳細だけを畳む形（今の作法どおり）でよいです。2 点だけにするのは、人にボールが渡る最終コメントのほうだけです。\"\n\nThe merged paragraph says: \"A comment whose deliverable is the judgement itself — an audit, a review, a verdict on acceptance criteria — is not this: it keeps its criterion-by-criterion table and its folded evidence.\" ✓ explicitly covers the verification-run conclusion comment.\n\nCriterion 3: \"人が読む部分全体が短くなるように\" — done: mention line from 155→~100 chars, close request 2 sentences→1, warnings trimmed, footer trimmed.\n\nIs there anything the issue asked that's not met? The issue says \"プロンプト側は prompt-template の最終コメントにあたる箇所が中心です\" — done.\n\nOne possible gap: the issue mentions the machinery's boilerplate \"エージェント本文の上に機械が被せる定型文\" — the warning preambles are above; done. Also the header tags (agent tag, changed, ended) — those are machine facts, kept.\n\nSo the issue is satisfied. Now: is there anything about the \"機械が被せる定型文\" that remains long and is a human-read part? E.g. `escapedMentionNotice`, `failureLines`, `loopAbortLines`, `parkedParentLine` — these are for interrupted/failure run comments, not the ordinary \"person gets the ball\" final comment. The issue's scope was the close request and post-result-comment's prefix/footer. Those were covered.\n\nNow, before concluding with `request_close_issue`, I should verify against the merged head that the changes are actually on the branch it merged into. The diff was provided and the reviewer confirmed merge. I could check the branch content via tools: `get_branch` for main? Or read local files — my worktree is at the merge commit? The run's checkout is likely at main including the merge (the machinery re-invokes on the issue after merge). Let me verify with a quick git log/status and grep for the new CLOSE_REQUEST_LINE in the local tree. That gives measured evidence.\n\nAlso I should confirm the required check passed — the reviewer said \"マージしました(#1140)\". Let me check the merge commit is HEAD and the files hold the new text.\n\nThen call `request_close_issue` with a summary in Japanese: what merged, how each acceptance criterion is met, and the note about the live copy lag (`.github/atomaton/prompt-template.md` catches up on the next release).\n\nNote: `request_close_issue` on an issue opened by a human will likely post the CLOSE_REQUEST_LINE and ask the person to close. That's expected.\n\nLet me verify the tree.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ae3971e8-1b22-47e2-968a-68879a679bd6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"6d15a6f Merge pull request #1140 from yuma-seno/atomaton/issue-1138\\n269:**When the comment is what a person is left with** — nothing runs after this turn\\n58:  \\\"**This issue was opened by a person: close it yourself if the work below is done, \\\" +\\n95:  return `@${args.notify} — **${args.agent}** task completed. No agent runs next; review the results or say what to do.`;\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1374}",
+      "tool_call_id": "chatcmpl-tool-b365593b2681793c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8d82b80905884261",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"with an instruction below\\\" src/entrypoints/machinery/lib/post-result/footer.ts && grep -n \\\"not a conclusion\\\\.\\\\\\\"\\\" src/entrypoints/machinery/lib/post-result/comment-body.ts; grep -c \\\"When the comment is what a person is left with\\\" .github/atomaton/prompt-template.md || echo \\\"live copy: old text (absent)\\\"\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merge commit 6d15a6f is HEAD, worktree clean, and all three changes are present on the merged head.\n\nLet me also verify the footer and warning trims are on HEAD (quick grep) — and check whether the deployed `.github/atomaton/prompt-template.md` still holds the old text (to state accurately that the live copy lags).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_39ae23d5-5dec-4c71-8965-12bbecedbc25",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"81:          `with an instruction below._`,\\n450:      \\\"> from the middle of the work — not a conclusion.\\\",\\n0\\nlive copy: old text (absent)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":140}",
+      "tool_call_id": "chatcmpl-tool-8d82b80905884261"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8414ea256ced832d",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#1138 が求めた形は満たされています。人にボールが渡る最終コメントは 2 点(どこまで終わっているか・人に何をしてほしいか)だけを表に出し、内訳はスレッドと PR に任せる、という契約が `src/content/prompt-template.md:269` に入りました。判断そのものが成果物のコメント(監査・レビュー・受け入れ基準の検証)は対象外で、基準ごとの表と畳んだ根拠を保つことも同じ段落に書いてあります。\\n\\n機械が被せる定型文も短くなりました。`src/domain/work/close-request.ts:58` の `CLOSE_REQUEST_LINE` は 1 文、`src/entrypoints/machinery/lib/post-result/comment-body.ts:95` の完了の mention は「誰が終えたか・次は何も動かない・どう続けるか」を残して半分ほど、3 つの WARNING 前置きと `footer.ts:73-86` の停止案内も事実を落とさずに詰めました。マージ済みの HEAD(6d15a6f)で各ファイルに反映されていることを確認しています。\\n\\nこのリポジトリ自身の run が新しい契約で書くようになるのは、`.github/atomaton/prompt-template.md` を次の release が運んできてからです。正本は `src/content/` にあり、採用先には release で届きます。\\n\\nやっていただくことは、この issue を閉じることだけです。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: all four source changes are on the merged head (6d15a6f), and `.github/atomaton/prompt-template.md` (the live copy this repo reads) does not yet carry the paragraph — consistent with the documented release lag.\n\nNow conclude the issue with `request_close_issue`. Summary in Japanese, per skill: first sentence is the answer; state criteria met; note the one thing that is not yet live (the deployed copy, updated at next release) — is that a remaining unmet criterion? No: it's the documented delivery mechanism, not an issue requirement. I should state it plainly so the reader isn't surprised.\n\nWrite the summary — it becomes the comment posted on the issue (with CLOSE_REQUEST_LINE at the top since the issue was opened by a person). Keep it short: this is exactly the kind of comment the change is about. Two points: how far it got, what the person should do.\n\nDraft:\n\n```\n#1138 の求める形は満たされています。人にボールが渡る最終コメントの表出が 2 点(どこまで終わっているか・人に何をしてほしいか)に絞られ、機械が被せる定型文も短くなりました。マージ済みの HEAD(6d15a6f)で確認した内容は次のとおりです。\n\n- `src/content/prompt-template.md:269` に報告契約を追加。2 点だけを表に出すこと、内訳はスレッドと PR に既にあるので繰り返さないこと、判断そのものが成果物のコメント(監査・レビュー・受け入れ基準の検証)は対象外で基準ごとの表と畳んだ根拠を保つことを明記しました。\n- `src/domain/work/close-request.ts:58` の `CLOSE_REQUEST_LINE` を 1 文に短縮。\n- `src/entrypoints/machinery/lib/post-result/comment-body.ts:95` の通常終了の mention と、3 つの WARNING 前置きを短縮。\n- `src/entrypoints/machinery/lib/post-result/footer.ts:73-86` の停止案内を短縮。\n\nこのリポジトリ自身の run が新しい契約で書くのは、`.github/atomaton/prompt-template.md` を次の release が運んできてからです。正本は `src/content/` に入っており、採用先には release で届きます。\n\nやっていただくことは、この issue を閉じることだけです。\n```\n\nHmm — \"やっていただくことは、この issue を閉じることだけです\" repeats the CLOSE_REQUEST_LINE. The close-request line already asks. Maybe end without repeating. But the request tool's summary is the body; the line is on top. Better to not repeat it.\n\nAlso careful: `request_close_issue` says its summary is posted as the comment this call ends on. Since the issue is opened by a person, it will prepend CLOSE_REQUEST_LINE and ask the person. Good — and this very comment is now an example of the new shape, which is a nice touch: state where it got to, and stop.\n\nKeep it short (that's the point). Avoid a bullet list per the japanese skill? A short list of touched places is fine but the issue asks not to repeat the breakdown. Since the reader asked for the change, they may want to know where each criterion landed. Hmm — the \"two points only\" rule applies to comments where the ball goes to a person, and this IS such a comment now (per CLOSE_REQUEST_LINE). So the ideal demonstration: two short paragraphs — where it got to, what the person should do. The criterion-by-criterion mapping is a verification-run thing... but this is a post-merge conclusion of the work, where the ball goes to a person to close.\n\nI'll keep it to: (1) what is now true (the contract paragraph + the shortened strings, one sentence naming the places), (2) the one caveat (live copy arrives with the next release), and the close request line already asks for the action. That is the new shape in practice.\n\nLet me write ~4 sentences.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_bc891a96-122f-49da-b58e-22cccb7dcc8f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1138 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-8414ea256ced832d"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "7f107e9baca45c2e2a999630f9ae52889d7949c99da4d82f9673b33b2eee753d",
+      "event_count": 7,
+      "snapshot_hash": "f144f5f1fa78fadbc05993a8ee049ae1d9460c0850c71ba908c7fbdb779335c0",
       "version": 1
     }
   },
@@ -1480,6 +1632,24 @@
         }
       },
       "started": "2026-12-09T04:44:38Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-09T05:11:47Z",
+      "ended_because": "completed",
+      "iterations": 3,
+      "loop_recoveries": 0,
+      "messages": 110,
+      "seconds": 18,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "shell": {
+          "bash": 2
+        }
+      },
+      "started": "2026-12-09T05:11:29Z"
     }
   ]
 }
