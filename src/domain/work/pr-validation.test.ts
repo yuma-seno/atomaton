@@ -120,8 +120,12 @@ describe("decideValidationOutcome", () => {
     for (const status of ["requested", "pending", "waiting"]) {
       expect(noConclusionLead(status), status).toContain("never started");
     }
-    // No run found is a third event, not either of those.
+    // No run found is a third event, not any of those — and the one case where nothing may
+    // be said about a run's state at all.
     expect(noConclusionLead("")).toContain("could not be found");
+    expect(noConclusionLead("completed")).toContain("finished without recording a conclusion");
+    expect(noConclusionLead("completed")).not.toContain("could not be found");
+    expect(noConclusionLead("completed")).not.toContain("still");
   });
 
   /**

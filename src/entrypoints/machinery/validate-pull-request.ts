@@ -819,17 +819,17 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
 /**
  * What the wait for CI came back with.
  *
- * `runId` and `runStatus` are what a verdict about an EMPTY conclusion needs and what
- * the conclusion itself cannot carry: which run the wait was on, and what GitHub said it
- * was doing when the ceiling arrived. `runStatus` is "" on every path that reached an
- * answer, and on the path where no run of the workflow could be found for the commit at
- * all — the two are told apart by `runId`.
+ * `runId` and `runStatus` are what a verdict about an EMPTY conclusion needs and what the
+ * conclusion itself cannot carry: which run the wait was on, and what GitHub said about
+ * it. `runStatus` is the run's own word — `queued`, `in_progress`, and `completed` when a
+ * run ended without a conclusion — and "" only when no run of the workflow could be found
+ * for the commit at all, which is the one case where nothing may be said about a run.
  */
 interface CiWait {
   conclusion: string;
   /** The run this wait was on, or 0 when none was found. */
   runId: number;
-  /** GitHub's status word for that run when the wait ran out; "" once it concluded. */
+  /** GitHub's status word for that run; "" only when no run was found at all. */
   runStatus: string;
   /** Where to watch it; "" when there is no run to name. */
   runUrl: string;
@@ -844,12 +844,17 @@ interface CiWait {
  * expiry that gave up on it — so it is the one place a person is told whether CI stalled
  * or was simply slow. It used to say "Run still in progress" for both (#1158), which is a
  * claim about a run that had not begun.
+ *
+ * The line is only ever read under a failing verdict, so a run that DID conclude is the
+ * failed run, whatever word GitHub used for it. The interesting arm is `completed` with no
+ * conclusion: the run is over and no answer came out of it, which is neither "still" nor
+ * red as a CI result.
  */
-function runStatusLabel(runStatus: string): string {
+function runStatusLabel(conclusion: string, runStatus: string): string {
   const status = runStatus.trim().toLowerCase();
-  // No status is the red path (`failed`, `timed_out`, `cancelled`) and the paths that
-  // never reached CI at all; where a URL is carried there, it names the failing run.
-  return status === "" ? "Failing run" : `Run still ${status.replace(/_/g, " ")}`;
+  if (conclusion !== "" || status === "") return "Failing run";
+  if (status === "completed") return "Run finished without a conclusion";
+  return `Run still ${status.replace(/_/g, " ")}`;
 }
 
 /**
@@ -906,10 +911,14 @@ function runCiAndWait(
   askedByPerson: boolean,
 ): CiWait {
   const runUrlFor = (id: number): string => `https://github.com/${repo}/actions/runs/${id}`;
-  const found = (run: { id: number }, conclusion: string | null): CiWait => ({
+  // The run's OWN status word, `completed` included. It is the only field that can tell a
+  // run GitHub finished without recording a conclusion apart from a search that found no
+  // run at all: both reach the verdict with an empty conclusion, and reporting "" for the
+  // finished one made the brief deny a run it printed the URL of (#1158).
+  const found = (run: { id: number; status: string }, conclusion: string | null): CiWait => ({
     conclusion: conclusion ?? "",
     runId: run.id,
-    runStatus: "",
+    runStatus: run.status,
     runUrl: runUrlFor(run.id),
     refused: "",
   });
@@ -1190,7 +1199,7 @@ function main(): void {
   // failed run's brief is — and the words have to be the run's own: a run GitHub still had
   // queued had not started, and the line calling it "in progress" was the lie #1158
   // reports. See `runStatusLabel`.
-  const runLabel = runStatusLabel(runStatus);
+  const runLabel = runStatusLabel(conclusion, runStatus);
 
   // Read after the wait, so the thread's answer is for the moment the verdict is
   // decided, not the moment the push landed. One read answers both questions the

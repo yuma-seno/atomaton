@@ -178,11 +178,22 @@ describe("the run's own state in a no-conclusion notice (#1158)", () => {
 
   // The gap between the verdict that armed the wait and this write: the run can finish in
   // it, and a notice that described the wait's last read would be wrong by then.
-  test("a run that finished in the gap is reported with what it concluded", () => {
+  test("a run that has finished is reported with what it concluded", () => {
     const body = notice({ id: "4242", read: true, status: "completed", conclusion: "success", why: "" });
-    expect(body).toContain("finished since that wait ended");
+    expect(body).toContain("GitHub now reports that run as finished");
     expect(body).toContain("`success`");
     expect(body).toContain("nothing read that answer");
+  });
+
+  // A run that ended with no conclusion is the state #1158's own fix introduced: the
+  // verdict carries `completed` for it now, and the notice says what the read answered
+  // rather than when the run got there — this one may have finished before the wait did.
+  test("a run that finished with no conclusion is reported as such", () => {
+    const body = notice({ id: "4242", read: true, status: "completed", conclusion: "", why: "" });
+    expect(body).toContain("with no conclusion recorded");
+    expect(body).toContain("https://github.com/o/r/actions/runs/4242");
+    // Nothing about when it finished: the read cannot say that, and the old wording did.
+    expect(body).not.toContain("since that wait ended");
   });
 
   // A read that did not answer is not an absent run: the two are different facts and the

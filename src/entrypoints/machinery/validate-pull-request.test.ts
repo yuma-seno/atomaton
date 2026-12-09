@@ -624,6 +624,27 @@ describe("notifyCiWaiting, through the whole script", () => {
   }, WAIT);
 
   /**
+   * A run GitHub calls `completed` with no conclusion in it: the run exists, the wait is
+   * over, and no answer came out. It reaches the verdict with an empty conclusion like a
+   * search that found nothing does — and the comment carries its URL, so the two must not
+   * be worded the same. Denying this run's existence is the same contradiction #1158 is
+   * about, one arm further in.
+   */
+  test("a run that completed without a conclusion is named, not denied", () => {
+    const finished = JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun("completed", null)] });
+    const v = runValidation({
+      asked: false,
+      extraRules: [{ match: [`actions/workflows/${CI}/runs`], stdout: finished, attempt: 2 }],
+    });
+    const brief = v.comments[0] ?? "";
+    expect(brief).toContain("finished without recording a conclusion");
+    expect(brief).not.toContain("could not be found");
+    expect(brief).toContain("Run finished without a conclusion");
+    expect(brief).toContain(`https://github.com/o/r/actions/runs/${RUN_ID}`);
+    expect(v.out.ci_run).toBe(String(RUN_ID));
+  }, WAIT);
+
+  /**
    * The hisho PR #116 shape (#1158), which is what the line above used to get wrong: the
    * run never left Actions' queue, the wait ran out, and the brief called it "still in
    * progress" — a claim about a run that had not started. What the run was doing is in

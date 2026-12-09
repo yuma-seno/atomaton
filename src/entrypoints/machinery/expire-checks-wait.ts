@@ -278,8 +278,16 @@ function runStateLine(repo: string, ciRun: CiRunState | undefined): string {
   }
   const status = ciRun.status;
   if (runFinished(status)) {
-    const conclusion = ciRun.conclusion === "" ? "no conclusion" : `\`${ciRun.conclusion}\``;
-    return `The CI run the validation waited on finished since that wait ended, with ${conclusion}, and nothing read that answer — the wait it belonged to was already over. Read it at ${url}`;
+    // What the read says, not when the run got there: "it finished since the wait ended" is
+    // unbacked for a run that had already finished when the validation gave up — a run that
+    // ended with no conclusion is exactly that case, and it is the one this arm is for now
+    // that the verdict carries the run's own `completed` (#1158). What IS backed is that the
+    // wait ended without this answer.
+    const answer =
+      ciRun.conclusion === ""
+        ? "GitHub now reports that run as finished, with no conclusion recorded"
+        : `GitHub now reports that run as finished, with \`${ciRun.conclusion}\``;
+    return `${answer}, and the wait ended without it — so nothing read that answer. Read it at ${url}`;
   }
   if (runNeverStarted(status)) {
     return `GitHub still had the run as \`${status}\` when this notice was written: it never started, which is a stall in the queue rather than anything about the commit. Read it at ${url}`;

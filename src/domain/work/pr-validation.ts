@@ -204,12 +204,13 @@ export interface ValidationInput {
    */
   dispatchRefused?: string;
   /**
-   * GitHub's status word for the run the wait was on, when the wait for it ran out — or
-   * "" when no run of the check workflow could be found for this commit.
+   * GitHub's status word for the run the wait was on — `queued`, `in_progress`, or
+   * `completed` for a run that ended without a conclusion. "" means no run of the check
+   * workflow could be found for this commit at all.
    *
    * Only the `no-conclusion` verdict reads it, and it reads it for the one thing the
-   * conclusion cannot say: whether the run never started, was still going, or was not
-   * there at all. See `noConclusionLead`.
+   * conclusion cannot say: whether the run never started, was still going, ended without
+   * an answer, or was not there at all. See `noConclusionLead`.
    */
   ciRunStatus?: string;
 }
@@ -288,19 +289,30 @@ export function runNeverStarted(status: string): boolean {
  * that passes. A person reading "no conclusion" has to know the machinery closed the check
  * rather than that the check is merely unanswered.
  *
- * `runStatus` is `ValidationInput.ciRunStatus`: GitHub's status word as the wait read it,
- * or "" when no run of the workflow could be found for the commit.
+ * `runStatus` is `ValidationInput.ciRunStatus`: GitHub's status word as the wait read it —
+ * or "" when no run of the workflow could be found for the commit, which is the only arm
+ * that may say anything about a run being absent.
+ *
+ * ## Why `completed` is its own sentence
+ *
+ * A run that finished without a conclusion and a search that found no run both arrive here
+ * with an empty conclusion, and the comment carries a URL for the first of them. Calling
+ * THAT one "could not be found" printed a denial and the run's own link in one comment —
+ * the same class of contradiction #1158 is about, one arm further in. `completed` is
+ * GitHub's one finished status, the same word `adapters/github/run-status.ts` compares.
  */
 export function noConclusionLead(runStatus: string): string {
   const status = runStatus.trim().toLowerCase();
   const seen =
     status === ""
       ? "CI never reported a conclusion, and the run the wait was for could not be found."
-      : runNeverStarted(status)
-        ? `CI never started: the run was still \`${status}\` in GitHub's Actions queue when the wait for it ran out — a stall in the queue, not a verdict on the commit.`
-        : status === "in_progress"
-          ? "CI never reported a conclusion: the run was still going when the wait for it ran out."
-          : `CI never reported a conclusion: the run was still \`${status}\` when the wait for it ran out.`;
+      : status === "completed"
+        ? "CI's run finished without recording a conclusion, so the check it was meant to decide was never answered."
+        : runNeverStarted(status)
+          ? `CI never started: the run was still \`${status}\` in GitHub's Actions queue when the wait for it ran out — a stall in the queue, not a verdict on the commit.`
+          : status === "in_progress"
+            ? "CI never reported a conclusion: the run was still going when the wait for it ran out."
+            : `CI never reported a conclusion: the run was still \`${status}\` when the wait for it ran out.`;
   return `${seen} This validation recorded a failing check on this commit, so the pull request will not merge until a verdict that passes is written.`;
 }
 
