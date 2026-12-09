@@ -74,12 +74,14 @@ describe("the park's wiring (#208, #1118, #1122)", () => {
    * `post-result-comment.test.ts` and `decide-turn-ending.test.ts`, which run both
    * scripts against the same issue tree.
    */
-  test("the ending decision publishes the park its own read found", () => {
-    const decide = steps.find((s) => s.name === "Decide how this turn ended");
-    expect(decide?.run ?? "").toContain("decide-turn-ending.ts");
-    const label = steps.find((s) => s.name === "Move the turn labels: the work hands back to a person");
-    expect(label?.if, "the label is the decision's, not a reading of its own").toContain(
-      "steps.turn-ending.outputs.should_release",
-    );
+  test("the label move is the thread's own read, not the park the decision published", () => {
+    const label = steps.find((s) => s.name === "Move the turn labels: the labels the thread now says");
+    expect(label, "the label move must exist").toBeDefined();
+    expect(label?.run ?? "").toContain('--act "reconciling"');
+    // Ungated: it reads the standing at the call and stands down itself (#1122 group 3),
+    // so neither this run's bookkeeping nor the decision's park can hold a node's labels
+    // on a turn that is not the run's to move.
+    expect(label?.if ?? "").not.toContain("turn-ending.outputs");
+    expect(label?.run ?? "").not.toContain("--open-under");
   });
 });

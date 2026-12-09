@@ -3,10 +3,13 @@
  * decide-turn-ending.ts — reads how this turn ended off the thread as it stands, and
  * publishes what each following step needs of it.
  *
- * Six outputs, and each is exactly one step's condition:
+ * Six outputs, each the one fact a following step or the run's log needs:
  *
  *   ended               the ending's own word, for the run's log
- *   should_release      the at-most-one-turn guard comes off this node
+ *   should_release      the guard judgment itself: whether the ending left this node a
+ *                       person's. Published as the decision's record — the label move is
+ *                       `manage-turn-labels.ts`' reconciling act, which reads the thread
+ *                       for itself (#1122 group 3)
  *   dispatch_to         the agent to start now, or empty
  *   chain_over_to       the agent that WOULD have started, but the chain's limit
  *                       stopped it, or empty
@@ -38,16 +41,16 @@
  *
  * ## Why it must not fail
  *
- * This runs under `if: always()`, and `should_release` decides whether a lock comes
- * off. Exiting before writing it would leave the "Remove label" step's condition
- * evaluating against an empty output — false — and the label stuck FOREVER, with no
- * error surfaced anywhere.
+ * This runs under `if: always()`, and what hangs off it is the dispatch, the arm of a
+ * check wait, and the limit's notice. It used to decide a lock as well: `should_release`
+ * gated the "Remove label" step, so exiting before writing it left the condition false
+ * and the label stuck FOREVER, with no error surfaced anywhere. That gate is the label
+ * script's own read now (#1122 group 3); the rest of the reason stands.
  *
  * So a missing, empty or unrecognised `--outcome` is not an error here. It is
  * treated as any other non-success outcome: `succeeded` becomes false, the turn
- * `failed`, and the guard is released. That is also what the inline bash it
- * replaced (`steps.atoma.outcome != 'success'`) did with an empty string. Fail
- * toward releasing the guard, never toward holding it stuck.
+ * `failed`, and the ending is the one a failed run leaves. That is also what the inline
+ * bash it replaced (`steps.atoma.outcome != 'success'`) did with an empty string.
  *
  * `--outcome` carries GitHub Actions' own `steps.atoma.outcome` value directly:
  * "success" | "failure" | "cancelled" | "skipped".

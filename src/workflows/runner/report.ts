@@ -501,7 +501,7 @@ export const preClaimFailureLabelStep = new TypedOutputsStep({
   // The same single call every other release makes: the in-progress guard comes off
   // and the waiting-for-person label goes on, and a node that closed meanwhile gets
   // neither.
-  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}" })
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { act: "giving-back", number: "\${NUMBER}" })
 }`,
 });
 

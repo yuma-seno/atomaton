@@ -35,14 +35,33 @@ const stateOpenBare = {
 
 type FakeGhOpts = NonNullable<Parameters<typeof runWithFakeGh>[2]>;
 
+/**
+ * The act each of the old phase names is: the caller's own side of the turn, which is
+ * what the script takes now (#1122 group 3). `applyTurnLabels` still names the phases.
+ */
+const ACT_OF: Record<string, string> = { running: "taking", "with-person": "giving-back", closed: "closing" };
+
 function run(phase: string, rules: FakeGhOpts["rules"], env: Record<string, string> = {}) {
   const configDir = makeConfigDir({});
   try {
-    return runWithFakeGh(scriptPath("manage-turn-labels.ts"), ["--phase", phase, "--number", "42"], {
-      cwd: configDir,
-      rules,
-      env,
-    });
+    return runWithFakeGh(
+      scriptPath("manage-turn-labels.ts"),
+      [
+        "--act",
+        ACT_OF[phase] ?? phase,
+        "--number",
+        "42",
+        // A run that moves the in-progress label is a run that CLAIMED the turn, and the
+        // claim's ask is what says so (#285): the act is identity, and a caller naming no
+        // claim took no turn to label.
+        ...(phase === "running" ? ["--ask", "55"] : []),
+      ],
+      {
+        cwd: configDir,
+        rules,
+        env,
+      },
+    );
   } finally {
     rmSync(configDir, { recursive: true, force: true });
   }
@@ -230,6 +249,66 @@ describe("manage-turn-labels.ts", () => {
   });
 
   /**
+   * The production case the projection exists for (#1122 group 3): `palm` #4 ended
+   * `ended=done`, the ending answered the ask and the turn was a person's — while
+   * `atomaton/in-progress` stayed on the node, because the release step fired on
+   * `should_release` and `claimed` and the two did not both arrive. The run-end step now
+   * runs always and this act asks the thread; no claim, no ending id and no step output
+   * is an input.
+   */
+  describe("reconciling: the labels the thread says (#1122 group 3)", () => {
+    const inProgressOnly = {
+      match: ["repos/{owner}/{repo}/issues/42"],
+      stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }),
+    };
+    const at = (id: number, body: string, human = false) => ({
+      id,
+      body,
+      created_at: "2024-01-01T00:00:00Z",
+      user: { type: human ? "User" : "Bot" },
+    });
+    /** The person's ask, this run's claim on it, and the ending that answered it. */
+    const answered = [
+      at(55, "/engineer", true),
+      at(902, "<!-- atomaton:took=55 run=4359 -->\nAtomaton: claimed this turn."),
+      at(900, "Atomaton: done.\n<!-- atomaton:ended=done answers=55 run=4359 -->"),
+    ];
+    const thread = (comments: Record<string, unknown>[]): FakeGhRule => ({
+      match: ["repos/owner/repo/issues/42/comments", "--paginate"],
+      stdout: JSON.stringify(comments),
+    });
+    const runReconcile = (rules: FakeGhOpts["rules"]) =>
+      runArgs(["--act", "reconciling", "--number", "42"], rules, { GITHUB_REPOSITORY: "owner/repo" });
+
+    test("an ending that answered the ask hands the labels to the person", () => {
+      const r = runReconcile([thread(answered), inProgressOnly, ...labelRulesOnly]);
+      expect(r.status).toBe(0);
+      expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
+      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+      expect(r.stderr).not.toContain("stands down");
+    });
+
+    test("a thread nobody could read moves nothing, and says so", () => {
+      // The harness answers a thread nobody stubbed as empty (`NO_THREAD_RULE`), and an
+      // empty thread is a read that succeeded — so the refusal this test is about is
+      // stated here, ahead of that default.
+      const r = runReconcile([
+        {
+          match: ["repos/owner/repo/issues/42/comments", "--paginate"],
+          code: 1,
+          stderr: "HTTP 500: Server Error",
+        },
+        inProgressOnly,
+        ...labelRulesOnly,
+      ]);
+      expect(r.status).toBe(0);
+      expect(addsOf(r)).toEqual([]);
+      expect(removesOf(r)).toEqual([]);
+      expect(r.stderr).toContain("stands down");
+    });
+  });
+
+  /**
    * The move is read back before the step is green (#1125), the way the claim is
    * (`claim-turn.ts`). `palm` #4 and `atoma` #25 both ended with the turn a person's
    * and `atomaton/in-progress` still on the node, because a removal GitHub refused was
@@ -397,7 +476,7 @@ describe("manage-turn-labels.ts", () => {
    * wants, and that state is what stays.
    */
   describe("the judgment before the release move (#998)", () => {
-    const anchorArgs = ["--phase", "with-person", "--number", "42", "--ask", "55", "--run-id", "4359"];
+    const anchorArgs = ["--act", "giving-back", "--number", "42", "--ask", "55", "--run-id", "4359"];
     const env = { GITHUB_REPOSITORY: "owner/repo" };
 
     const runAnchor = (extra: string[], rules: FakeGhOpts["rules"], withEnv: Record<string, string> = env) =>
@@ -682,7 +761,7 @@ describe("manage-turn-labels.ts", () => {
       try {
         const r = runWithFakeGh(
           scriptPath("manage-turn-labels.ts"),
-          ["--phase", "with-person", "--number", "42"],
+          ["--act", "giving-back", "--number", "42"],
           { cwd: configDir, rules: [stateOpen, ...labelRulesOnly], env },
         );
         expect(r.status).toBe(0);

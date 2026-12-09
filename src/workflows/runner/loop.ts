@@ -108,8 +108,10 @@ export const loopControlStep = new TypedOutputsStep(
 // the syntax `docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md` forbids,
 // beside the paragraph forbidding it.
 //
-// `always()`, because the first thing it decides is whether a lock comes off, and
-// that has to be decided even when "Run agent" failed or was skipped entirely.
+// `always()`, because the dispatch, the arm and the limit's notice all hang off it, and
+// each has to be decided even when "Run agent" failed or was skipped entirely. The label
+// move is not among them any more: `removeLabelStep` reconciles from the thread itself
+// (#1122 group 3) and stands down on its own when the turn is not this run's to move.
 export const turnEndingStep = new TypedOutputsStep(
   {
     name: "Decide how this turn ended",
@@ -144,41 +146,26 @@ export const turnEndingStep = new TypedOutputsStep(
 );
 
 export const removeLabelStep = new TypedOutputsStep({
-  name: "Move the turn labels: the work hands back to a person",
-  // `claimed`, because only a run that TOOK the turn may move the labels: the
-  // release condition's `should_release` is true for every failed ending too, and
-  // a run that lost the claim race or did nothing (agent step skipped) would
-  // otherwise strip the in-progress label another run — a parked parent included
-  // — is still holding, and stamp waiting-for-person over it (#223's review).
-  if: `always() && ${turnEndingStep.rawOutputs.should_release} == 'true' && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+  name: "Move the turn labels: the labels the thread now says",
+  // `always()`, and nothing of this run's in the condition: the labels are a projection
+  // of the node's thread (#1122 group 3), and what this run's steps published about
+  // themselves is not that. It used to fire on `should_release` and `claimed`, which is
+  // how `palm` #4 and `atoma` #25 ended with the turn a person's and
+  // `atomaton/in-progress` still on the node: the bookkeeping did not both arrive, so no
+  // label ever moved. The script reads the standing at the call and stands down itself
+  // when the turn is not this run's to move.
+  if: "always()",
   shell: "bash",
   env: {
     GH_TOKEN: "${{ github.token }}",
     NUMBER: "${{ inputs.number }}",
-    // The run's own #285 identity, the judgment's anchor: the ask this run claimed
-    // and the run beside it. A release whose turn something newer took — a newer
-    // claim, a newer dispatch, a newer command — moves no label at all (#998): the
-    // dead run must not stamp waiting-for-person over the state a live holder
-    // left. The ending THIS run wrote is the thread word the move rides behind:
-    // the result step's comment on the ordinary endings, the cancellation report's
-    // on a cancelled run — both publish `comment_id`, and the anchor takes whichever
-    // wrote. When both are empty the writer stood down and the claim is the word.
-    ASK: claimTurnStep.outputs.ask,
-    RUN_ID: "${{ github.run_id }}",
-    ENDING_COMMENT: `\${{ ${postResultCommentStep.rawOutputs.comment_id} || ${reportCancelledStep.rawOutputs.comment_id} }}`,
   },
-  // One call moves both labels, because they are complements: the in-progress guard
-  // comes off and the waiting-for-person label goes on (#223). The exceptions that
-  // also release — a failure, a run that said nothing — end with a person being
-  // mentioned, so the person-ball label is true in every case this step runs for.
-  // The judgment the script passes first reads the thread and stands the move down
-  // on a takeover; this step's gate above only says a run that claimed may ASK.
+  // What the thread says, not what this run decided: an ending that answered the ask
+  // leaves the turn with a person, a parked or handed-off turn keeps the guard (a run is
+  // working or on its way), and a closed node gets neither (#352).
   run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, {
-    phase: "with-person",
+    act: "reconciling",
     number: "\${NUMBER}",
-    ask: "\${ASK}",
-    "run-id": "\${RUN_ID}",
-    "ending-comment-id": "\${ENDING_COMMENT}",
   })}
 `,
 });
@@ -202,7 +189,7 @@ export const stripClosedLabelsStep = new TypedOutputsStep({
     GH_TOKEN: "${{ github.token }}",
     NUMBER: "${{ inputs.number }}",
   },
-  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { phase: "closed", number: "\${NUMBER}" })
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { act: "closing", number: "\${NUMBER}" })
 }`,
 });
 
