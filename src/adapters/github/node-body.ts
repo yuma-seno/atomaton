@@ -1,0 +1,51 @@
+/**
+ * node-body.ts — the prose a comment or an issue holds NOW, read by the pointer a payload gives.
+ *
+ * The entry (`parse-comment-command.ts`, `resolve-entry-agent.ts`) used to take the body out
+ * of the webhook payload: `event.comment.body` for a slash command, `event.issue.body` for
+ * the dispatch an opened issue carries. A payload is a snapshot of the moment the event
+ * fired, so the entry and the thread could answer two different questions about one body —
+ * an edit landing between the event and the step read as the text nobody sees any more, and
+ * the run started on something the thread no longer says. What the payload is still trusted
+ * for is the pointer: which comment, on which node. These two reads turn that pointer into
+ * the text, from the source everything else reads.
+ *
+ * `--jq .body` is the same read `commentOnVerified` makes of a write it has to see landed,
+ * so a fixture that answers one answers this.
+ *
+ * A body that could not be read is not a body with no command in it. `{known: false}` carries
+ * why, and the entry stops its step: "no command" starts nothing and reports nothing, which
+ * is how a failed read would hide (#1148).
+ */
+import { ghRead } from "./gh.ts";
+
+/** The answer, or the reason there is none — the shape `readTargetState` answers in. */
+export type NodeBody = { known: true; body: string } | { known: false; why: string };
+
+/**
+ * Where one node's body lives, with the placeholders `gh` fills from the checkout when the
+ * caller runs inside the repository it means — the same two spellings `readTargetState` has.
+ */
+function bodyPath(kind: "issues" | "issues/comments", id: number | string, repo?: string): string {
+  return `repos/${repo || "{owner}/{repo}"}/${kind}/${id}`;
+}
+
+function readBody(path: string): NodeBody {
+  const { code, stdout, stderr } = ghRead("api", path, "--jq", ".body");
+  if (code !== 0) {
+    return { known: false, why: (stderr || stdout || `gh exited ${code}`).trim().split("\n")[0] ?? "" };
+  }
+  // `null` is how `--jq .body` prints a body GitHub holds as empty — an issue opened with
+  // nothing in it. It is not the four-letter body "null", and no command can sit in it.
+  return { known: true, body: stdout === "null" ? "" : stdout };
+}
+
+/** One comment's body, by the id an `issue_comment` payload names. */
+export function readCommentBody(commentId: number | string, repo?: string): NodeBody {
+  return readBody(bodyPath("issues/comments", commentId, repo));
+}
+
+/** One issue's or pull request's body, by the number the payload names. */
+export function readIssueBody(number: number | string, repo?: string): NodeBody {
+  return readBody(bodyPath("issues", number, repo));
+}

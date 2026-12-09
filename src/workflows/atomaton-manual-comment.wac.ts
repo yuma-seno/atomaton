@@ -64,7 +64,12 @@ const parseCommandStep = new TypedOutputsStep(
     if: PARSE_ALLOWED,
     shell: "bash",
     env: {
-      ATOMATON_COMMENT_BODY: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.body),
+      // The comment is READ BACK by the id the payload names, not taken from the payload:
+      // a comment edited between the event and this step is not the command the thread
+      // shows, and the entry must read what the thread reads (#1148). `GH_TOKEN` is here
+      // because this step now makes an API call of its own.
+      GH_TOKEN: "${{ github.token }}",
+      ATOMATON_COMMENT_ID: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.id),
     },
     run: `${scriptCommand(WORKTREE_MACHINERY, parseCommentCommandRef)}\n`,
   },
