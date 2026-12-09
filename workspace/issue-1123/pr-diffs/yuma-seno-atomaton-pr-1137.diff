@@ -2596,10 +2596,10 @@ index ad29f7345..d1d0695c2 100644
 +if (import.meta.main) void main();
 diff --git a/src/entrypoints/machinery/post-loop-limit-notice.test.ts b/src/entrypoints/machinery/post-loop-limit-notice.test.ts
 new file mode 100644
-index 000000000..5aad6542f
+index 000000000..8efb926ed
 --- /dev/null
 +++ b/src/entrypoints/machinery/post-loop-limit-notice.test.ts
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,165 @@
 +/**
 + * post-loop-limit-notice.test.ts — the comment that withdraws a hand-off the chain's
 + * limit refused (#194).
@@ -2680,6 +2680,26 @@ index 000000000..5aad6542f
 +  });
 +
 +  /**
++   * And the held node mentions nobody even with a login configured (#1118): work open
++   * under the node hands the turn to the child collecting it, so a person is not the
++   * ball's next holder and must not be called as one. The refusal still stands in the
++   * body — the node is held, and the sentence saying so is what a later reader needs.
++   */
++  test("mentions nobody on a held node, and says the node is held instead", () => {
++    const r = runWithFakeGh(scriptPath("post-loop-limit-notice.ts"), [...ARGS, "--held", "true"], {
++      env: { GITHUB_REPOSITORY: "owner/repo" },
++      rules: [noticePost()],
++    });
++    expect(r.status, r.stderr).toBe(0);
++    const body = noticeBody(r.ghCalls);
++    expect(body).not.toContain("@octocat");
++    expect(body).toContain("Work is still open under this node");
++    expect(body).not.toContain("To resume, post a manual comment");
++    // The ending is still the refusal: the hand-off was refused whatever holds the node.
++    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "refused", answers: 900, run: 4359 });
++  });
++
++  /**
 +   * A notice is a promise's correction, so the ending has to answer something: with no
 +   * directive there is no hand-off to withdraw, and writing `refused` over a turn nobody
 +   * promised anything to would be the same lie in the other direction.
@@ -2747,10 +2767,10 @@ index 000000000..5aad6542f
 +});
 diff --git a/src/entrypoints/machinery/post-loop-limit-notice.ts b/src/entrypoints/machinery/post-loop-limit-notice.ts
 new file mode 100644
-index 000000000..bf470d7f1
+index 000000000..cccb466aa
 --- /dev/null
 +++ b/src/entrypoints/machinery/post-loop-limit-notice.ts
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,162 @@
 +#!/usr/bin/env bun
 +/**
 + * post-loop-limit-notice.ts — the comment that withdraws a hand-off the chain's own
@@ -2839,7 +2859,6 @@ index 000000000..bf470d7f1
 +  /** Work open under this node: the invitation branch a person does NOT get (#1118). */
 +  held?: boolean;
 +}): string[] {
-+  const mention = args.notify ? `@${args.notify} - ` : "";
 +  const runUrl = (args.runUrl ?? "").trim();
 +  // Two different notices, because the truth is two different things. With work open
 +  // under this node the hand-off is still refused, but nobody is invited to take a node
@@ -2848,6 +2867,10 @@ index 000000000..bf470d7f1
 +  const resume = args.held
 +    ? "Work is still open under this node, so no agent will be executed here until it closes: the run that closes it collects this turn. Nothing is yours to start."
 +    : `Please review the progress so far. To resume, post a manual comment on the Issue/PR (e.g. /${args.directive}) to trigger the next agent at any time.`;
++  // The mention follows the invitation, not the refusal: a node whose child is running
++  // hands its turn to that child, so a person is not the ball's next holder and must not
++  // be called as one (#1118). The refusal stands in the body for whoever reads it later.
++  const mention = args.notify && !args.held ? `@${args.notify} - ` : "";
 +  return [
 +    `${mention}${args.reason}`,
 +    `The next agent would have been ${args.directive}.`,
