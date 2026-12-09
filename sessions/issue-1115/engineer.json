@@ -1217,7 +1217,7 @@
     },
     {
       "role": "user",
-      "content": "PR #1120: Claude Code CLI を環境に標準インストールし、シェルからの直接呼び出しを `claude` ガードで止める\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1115\n\n/reviewer\n\nPart of #1115\natoma の claude-code プロバイダ(#25 の検討、別リポジトリ)の準備として、`claude` バイナリを実行環境に入れ、エージェント run の shell からは使えないようにしました。\n\n## 何が変わるか\n\n**1. インストール — 配布物の既定設定に入ります**\n\n`src/content/config.yaml` の `environment.setup_commands` に `npm install -g @anthropic-ai/claude-code` を追加。`src/content/**` は `dist/.github/atomaton/` に verbatim ミラーされるため、採用者の環境でも environment setup(agent / checks / deployment の各ジョブ)でインストールされます。#1115 の指摘を受けて `.github/atomaton/config.yaml` だけでなく配布物側へ移しました。このリポジトリ自身の `.github/atomaton/config.yaml` の行も残してあります — setup は default branch から読まれるため、次回リリース適用まではこちらがこの環境の実効経路です。適用後は shipped 既定と同一内容になり、update の three-way merge は衝突しません。\n\n**2. ガード** — `src/entrypoints/tools/hooks/shell-guard.ts` の `ROUTING_RULES` に `claude` を agent / delegate 両 scope で追加。拒否文は代替ツールではなく持ち主(「atoma の claude-code プロバイダ専用」)を名指します。これは安全境界ではなく(`gh` と同じ)、`shell` サーバが `env:` 空なので `ANTHROPIC_API_KEY` を持たず、ガードを通り抜けた `claude` も認証で落ちます。節約しているのは発見までのイテレーションです。\n\n## 検証\n\n- `bun run typecheck` → exit 0\n- `bun test src/entrypoints/tools/hooks/shell-guard.test.ts` → 36 pass / 0 fail\n- `bun test src/domain/delivery/deliverable-integrity.test.ts` → 36 pass / 0 fail(shipped config 追加後)\n- `bun run test` → 3602 pass / 0 fail(249 files、464s)\n- `bun run src/entrypoints/machinery/scan-secrets.ts` → exit 0\n- `bun run synth` → exit 0、生成物の差分なし\n- パッケージ実在の確認: `npm install --prefix /tmp @anthropic-ai/claude-code` が成功し、`node_modules/.bin/claude --version` が `2.1.337 (Claude Code)` を返しました(ディスク上およそ 430MB)\n\n## マージ後に人・次の run で確認すること\n\n- setup ログに `claude --version` の行が出ること(この run では未確認)。\n- shell から `claude` を打つとガードの拒否文が返ること。ただし `.github/atomaton-runtime/tools/hooks/shell-guard.ts` は生成物で、次のリリース適用まで旧いままです。その間の実効的な抑止は credential 分離(shell が `ANTHROPIC_API_KEY` を持たないこと)です。\n- `.github/**` と `package.json` は governed path なので、この PR のマージは人の手です。\n\n`npx claude` のような引数位置の検出は足していません(ガードは安全境界ではなく、引数パースは複雑さに対して実効が無いため)。\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48116183025)_\n",
+      "content": "PR #1120: Claude Code CLI を環境に標準インストールし、シェルからの直接呼び出しを `claude` ガードで止める\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1115\n\n/reviewer\n\nPart of #1115\natoma の claude-code プロバイダが走らせる `claude` バイナリを、プロジェクト設定ではなく **machinery** 側で入れるように直しました。atoma が起動する環境(=agent run のジョブ)なら、プロジェクトが何を宣言していても CLI が在る状態になります。あわせて `config.yaml`(このリポジトリのもの・テンプレート既定の両方)への追加は差し戻しました。\n\n## 何が変わるか\n\n**1. インストール — `src/workflows/atomaton-runner.wac.ts:333`**\n\nrunner の「Install MCP server packages」ステップに `npm install -g @anthropic-ai/claude-code` を無条件で追加し、その直後に `npm prefix -g`/bin を `GITHUB_PATH` に足す行を移しました。理由は3つ:\n\n- このステップは `packages.json` の npm リスト(サーバーが名前で起動する実行ファイル)を入れる場所ですが、`claude` は tool server ではなく **atoma 本体が起動するプロバイダのバイナリ**なので、リストに混ぜず無条件の行にしています。コメントにその旨を書きました。\n- PATH の行は元々 `packages.json` の npm リストが空でない時だけ走る `if` の中にありました。shipped の npm リストは `[]`(`src/entrypoints/tools/packages.json`)なので、`claude` のためには `if` の外へ出す必要があります。\n- このステップは environment setup より前で、world-writable な PATH エントリを閉じる `chmod go-w` より前です。順序は `tests/contract/generated-workflows.test.ts:876` が「PATH に書くステップは closer より前」として内容ベースで検査しており、追加後もその契約の内側です。\n\n**2. `config.yaml` の差し戻し**\n\n- `src/content/config.yaml` は `setup_commands: []` に戻しました。\n- `.github/atomaton/config.yaml` の追加行も削除しました。\n\n**3. ガード(前回から変更なし)**\n\n`src/entrypoints/tools/hooks/shell-guard.ts` の `ROUTING_RULES` に `claude`(agent / delegate 両 scope)と、そのテスト。拒否文は代替ツールではなく持ち主(「atoma の claude-code プロバイダ専用」)を名指します。安全境界ではなく(`gh` と同じ)、`shell` サーバは `tools/defaults.yaml:105` で `env:` が空なので `ANTHROPIC_API_KEY` を持たず、通り抜けた `claude` も認証で落ちます。\n\ndelegate の sub-run は agent run と同じジョブの中で起動されるので、このインストールをそのまま使えます。\n\n## 検証\n\n- `bun run typecheck` → exit 0\n- `bun test src/workflows/atomaton-runner.test.ts tests/contract/generated-workflows.test.ts` → 72 pass / 0 fail(追加テストを含む)\n- `bun run test` → 3603 pass / 0 fail(249 files、465s)\n- `bun run synth` → exit 0。`git status` に生成物の差分なし(`.github/workflows/` は適用済みリリースのままで、`dist/` は gitignore)\n- `bun test src/entrypoints/tools/hooks/shell-guard.test.ts` → 36 pass / 0 fail\n- パッケージの実測(この run のコンテナ内): `npm install --prefix /tmp @anthropic-ai/claude-code` が成功し、`node_modules/.bin/claude --version` が `2.1.337 (Claude Code)` を返しました。`bin/claude.exe` は名前と裏腹に ELF 64-bit x86-64 で、Linux で動きます。ディスク上およそ 430MB。\n\n追加テストは「runner のそのステップが `claude` を入れ、npm のグローバル bin を PATH に載せること」を生成物から読んで確かめます。\n\n## マージ後に確認すること\n\n- **このリポジトリ自身の runner に反映されるのは、次にリリースが適用されたときです。** `package.json` の version は触っていないので `tag-release` は新しいタグを打たず、`update` も走りません。`.github/workflows/atomaton-runner.yml` は適用済みリリースのコピーなので、マージ直後の run ではまだ `claude` は入りません。`claude --version` が setup ログに出るのは、この変更を含むリリースが適用された後の最初の run です。採用者も同じく次のリリースで受け取ります。\n- ガードも同じ時間差です(`.github/atomaton-runtime/tools/hooks/shell-guard.ts` は生成物)。その間の実効的な抑止は credential 分離(shell が `ANTHROPIC_API_KEY` を持たないこと)です。\n- コスト: このパッケージはディスク上およそ 430MB で、agent run のジョブごとに入ります。`atomaton-check` の tools ジョブと `atomaton-validate-pr` も atoma CLI を入れますが、あちらは `atoma validate` と tool server の検査だけでプロバイダを走らせないため、`installAtomaCliStep`(共有アクション)には入れず、この 2 ジョブには入れていません。プロバイダを走らせるジョブが将来増えたら、そのジョブにも同じ行が要ります。\n\n`npx claude` のような引数位置の検出は足していません(ガードは安全境界ではなく、引数パースは複雑さに対して実効が無いため)。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48116183025)_\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-08T17:27:44Z",
@@ -1289,14 +1289,14 @@
     },
     {
       "role": "user",
-      "content": "```diff\ndiff --git a/.github/atomaton/config.yaml b/.github/atomaton/config.yaml\nindex 84f29ce51..d72547bdb 100644\n--- a/.github/atomaton/config.yaml\n+++ b/.github/atomaton/config.yaml\n@@ -19,6 +19,10 @@ base_branch: \"\"\n environment:\n   setup_commands:\n     - \"bun install --frozen-lockfile\"\n+    # For atoma's claude-code provider, which runs the CLI itself. A run's own shell\n+    # is not a route to it -- `shell-guard` refuses `claude` -- so nothing here is for\n+    # an agent to call.\n+    - \"npm install -g @anthropic-ai/claude-code\"\n   # Rebuilds of the environment one piece of work may ask for. The refusal goes\n   # to the agent, which carries on -- unlike the counters under `chain`.\n   max_reloads: 3\ndiff --git a/src/content/config.yaml b/src/content/config.yaml\nindex 7553cdc9c..51e214d65 100644\n--- a/src/content/config.yaml\n+++ b/src/content/config.yaml\n@@ -17,7 +17,11 @@ base_branch: \"\"\n \n # Run before checks, before deployments, and before an agent starts.\n environment:\n-  setup_commands: []\n+  setup_commands:\n+    # The Claude Code CLI, for the claude-code provider to run. An agent's shell is\n+    # not a route to it -- `shell-guard` refuses `claude` -- so nothing here is for\n+    # an agent to call.\n+    - \"npm install -g @anthropic-ai/claude-code\"\n   # Rebuilds of the environment one piece of work may ask for. The refusal goes\n   # to the agent, which carries on -- unlike the counters under `chain`.\n   max_reloads: 3\ndiff --git a/src/entrypoints/tools/hooks/shell-guard.test.ts b/src/entrypoints/tools/hooks/shell-guard.test.ts\nindex c230c85a4..d1ecd6183 100644\n--- a/src/entrypoints/tools/hooks/shell-guard.test.ts\n+++ b/src/entrypoints/tools/hooks/shell-guard.test.ts\n@@ -212,6 +212,32 @@ describe(\"shell-guard.ts\", () => {\n         expect(guard({ command }), command).toContain('\"allow\":false');\n       }\n     });\n+    /**\n+     * The one routed name with no replacement tool. The binary is here for atoma's\n+     * claude-code provider, so the refusal names the provider rather than sending the\n+     * agent through its tool set for something that is not there.\n+     */\n+    test(\"the claude CLI is refused, naming the provider it belongs to\", () => {\n+      for (const command of [\n+        \"claude --version\",\n+        \"/usr/local/bin/claude -p hi\",\n+        \"sudo claude -p hi\",\n+        \"echo hi | claude -p hi\",\n+        \"x=$(claude -p hi)\",\n+      ]) {\n+        const out = guard({ command });\n+        expect(out, command).toContain('\"allow\":false');\n+        expect(out, command).toContain(\"claude-code provider\");\n+      }\n+    });\n+\n+    /** And the same reading as every other name: an argument or a path is not a call. */\n+    test(\"the claude CLI named rather than run is allowed\", () => {\n+      for (const command of [\"grep -rn claude src/\", \"ls -l /usr/local/bin/claude\"]) {\n+        expect(guard({ command }), command).toContain('\"allow\":true');\n+      }\n+    });\n+\n     /**\n      * #389: one run, one agent, one loop, four allows and then a refusal. The difference\n      * between the spellings was where the `;` fell -- `for n in 1; do curl ...` put `do`\n@@ -488,6 +514,7 @@ describe(\"shell-guard.ts\", () => {\n         [\"gh pr view 3\", \"GitHub tool\"],\n         [\"curl https://example.com\", \"fetch tool\"],\n         [\"wget https://example.com\", \"fetch tool\"],\n+        [\"claude -p hi\", \"claude-code provider\"],\n         [\"ssh host\", \"other hosts\"],\n         [\"scp a host:b\", \"other hosts\"],\n         [\"rsync -a a b\", \"other hosts\"],\ndiff --git a/src/entrypoints/tools/hooks/shell-guard.ts b/src/entrypoints/tools/hooks/shell-guard.ts\nindex 0a43505de..443ec7bb9 100755\n--- a/src/entrypoints/tools/hooks/shell-guard.ts\n+++ b/src/entrypoints/tools/hooks/shell-guard.ts\n@@ -87,15 +87,24 @@ const OTHER_HOSTS: Record<string, string> = {\n  * routed name added for the agent must be considered for the sub-run too, because the\n  * wording that sends an agent to `fetch` sends a run with no `fetch` nowhere. Only\n  * the entries that name no tool at all are shared.\n+ *\n+ * `claude` is the one routed name with no substitute at all: the binary is here for\n+ * atoma's claude-code provider, and a run's shell is not a route to it. Like `gh` it is\n+ * not load bearing for safety -- the `shell` server declares an empty `env:` in\n+ * `tools/defaults.yaml`, so a `claude` that walked past this rule has no\n+ * `ANTHROPIC_API_KEY` to authenticate with -- and what the rule saves is the iterations\n+ * an agent would spend learning that.\n  */\n const ROUTING_RULES: Record<GuardScope, Record<string, string>> = {\n   agent: {\n+    claude: \"claude CLI is disabled: it belongs to atoma's claude-code provider, and an agent's shell is not a route to it.\",\n     gh: \"gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations.\",\n     curl: \"curl is disabled. Use fetch, which returns the page as text.\",\n     wget: \"wget is disabled. Use fetch.\",\n     ...OTHER_HOSTS,\n   },\n   delegate: {\n+    claude: \"claude is disabled here too: it belongs to atoma's claude-code provider, which a delegated run does not call.\",\n     gh: \"gh is disabled here. A delegated run holds no GitHub tool and no GitHub credential. Report what you were looking for; the caller decides where it is read.\",\n     curl: \"curl is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.\",\n     wget: \"wget is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.\",\n```",
+      "content": "```diff\ndiff --git a/src/entrypoints/tools/hooks/shell-guard.test.ts b/src/entrypoints/tools/hooks/shell-guard.test.ts\nindex c230c85a4..d1ecd6183 100644\n--- a/src/entrypoints/tools/hooks/shell-guard.test.ts\n+++ b/src/entrypoints/tools/hooks/shell-guard.test.ts\n@@ -212,6 +212,32 @@ describe(\"shell-guard.ts\", () => {\n         expect(guard({ command }), command).toContain('\"allow\":false');\n       }\n     });\n+    /**\n+     * The one routed name with no replacement tool. The binary is here for atoma's\n+     * claude-code provider, so the refusal names the provider rather than sending the\n+     * agent through its tool set for something that is not there.\n+     */\n+    test(\"the claude CLI is refused, naming the provider it belongs to\", () => {\n+      for (const command of [\n+        \"claude --version\",\n+        \"/usr/local/bin/claude -p hi\",\n+        \"sudo claude -p hi\",\n+        \"echo hi | claude -p hi\",\n+        \"x=$(claude -p hi)\",\n+      ]) {\n+        const out = guard({ command });\n+        expect(out, command).toContain('\"allow\":false');\n+        expect(out, command).toContain(\"claude-code provider\");\n+      }\n+    });\n+\n+    /** And the same reading as every other name: an argument or a path is not a call. */\n+    test(\"the claude CLI named rather than run is allowed\", () => {\n+      for (const command of [\"grep -rn claude src/\", \"ls -l /usr/local/bin/claude\"]) {\n+        expect(guard({ command }), command).toContain('\"allow\":true');\n+      }\n+    });\n+\n     /**\n      * #389: one run, one agent, one loop, four allows and then a refusal. The difference\n      * between the spellings was where the `;` fell -- `for n in 1; do curl ...` put `do`\n@@ -488,6 +514,7 @@ describe(\"shell-guard.ts\", () => {\n         [\"gh pr view 3\", \"GitHub tool\"],\n         [\"curl https://example.com\", \"fetch tool\"],\n         [\"wget https://example.com\", \"fetch tool\"],\n+        [\"claude -p hi\", \"claude-code provider\"],\n         [\"ssh host\", \"other hosts\"],\n         [\"scp a host:b\", \"other hosts\"],\n         [\"rsync -a a b\", \"other hosts\"],\ndiff --git a/src/entrypoints/tools/hooks/shell-guard.ts b/src/entrypoints/tools/hooks/shell-guard.ts\nindex 0a43505de..443ec7bb9 100755\n--- a/src/entrypoints/tools/hooks/shell-guard.ts\n+++ b/src/entrypoints/tools/hooks/shell-guard.ts\n@@ -87,15 +87,24 @@ const OTHER_HOSTS: Record<string, string> = {\n  * routed name added for the agent must be considered for the sub-run too, because the\n  * wording that sends an agent to `fetch` sends a run with no `fetch` nowhere. Only\n  * the entries that name no tool at all are shared.\n+ *\n+ * `claude` is the one routed name with no substitute at all: the binary is here for\n+ * atoma's claude-code provider, and a run's shell is not a route to it. Like `gh` it is\n+ * not load bearing for safety -- the `shell` server declares an empty `env:` in\n+ * `tools/defaults.yaml`, so a `claude` that walked past this rule has no\n+ * `ANTHROPIC_API_KEY` to authenticate with -- and what the rule saves is the iterations\n+ * an agent would spend learning that.\n  */\n const ROUTING_RULES: Record<GuardScope, Record<string, string>> = {\n   agent: {\n+    claude: \"claude CLI is disabled: it belongs to atoma's claude-code provider, and an agent's shell is not a route to it.\",\n     gh: \"gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations.\",\n     curl: \"curl is disabled. Use fetch, which returns the page as text.\",\n     wget: \"wget is disabled. Use fetch.\",\n     ...OTHER_HOSTS,\n   },\n   delegate: {\n+    claude: \"claude is disabled here too: it belongs to atoma's claude-code provider, which a delegated run does not call.\",\n     gh: \"gh is disabled here. A delegated run holds no GitHub tool and no GitHub credential. Report what you were looking for; the caller decides where it is read.\",\n     curl: \"curl is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.\",\n     wget: \"wget is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.\",\ndiff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts\nindex 53e44ac7d..266da8034 100644\n--- a/src/workflows/atomaton-runner.test.ts\n+++ b/src/workflows/atomaton-runner.test.ts\n@@ -194,3 +194,24 @@ describe(\"the agent step's exit, and the flag that says whose failure it was\", (\n     expect(write, \"the flag is published after both guarded exits are ruled out\").toBeGreaterThan(arm);\n   });\n });\n+\n+/**\n+ * The binary atoma's claude-code provider starts, which no project declares.\n+ *\n+ * It is machinery, not a project's environment: `environment.setup_commands` is what a\n+ * project declares for its own tree, and a run that reached its first inference without\n+ * this would fail in a message about the provider rather than about the environment.\n+ * The shipped npm list is empty, so the step's own PATH entry is the only thing that\n+ * puts the global bin where the shell that starts atoma looks.\n+ */\n+describe(\"the Claude Code CLI the provider starts\", () => {\n+  test(\"every agent run installs it and finds it on PATH\", () => {\n+    const run = runOf(\"Install MCP server packages\");\n+    expect(run, \"the provider's binary is installed by the runner\").toContain(\n+      \"npm install -g @anthropic-ai/claude-code\",\n+    );\n+    expect(run, \"and the npm global bin is on PATH\").toContain(\n+      'echo \"$NPM_BIN\" >> \"$GITHUB_PATH\"',\n+    );\n+  });\n+});\ndiff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts\nindex bf1e86a91..036842ee5 100644\n--- a/src/workflows/atomaton-runner.wac.ts\n+++ b/src/workflows/atomaton-runner.wac.ts\n@@ -328,12 +328,23 @@ if [ -n \"$NPM_PKGS\" ]; then\n   for pkg in $NPM_PKGS; do\n     npm install -g \"$pkg\"\n   done\n-  # Put the global bin directory on PATH so those names resolve.\n-  NPM_BIN=$(npm prefix -g)/bin\n-  echo \"$NPM_BIN\" >> \"$GITHUB_PATH\"\n-  echo \"Added npm global bin to PATH: $NPM_BIN\"\n fi\n \n+# The Claude Code CLI, which atoma's claude-code provider runs. Not in\n+# \\`packages.json\\`: that npm list is the executables a tool server is started BY,\n+# and atoma runs this one itself. A run's own shell is not a route to it --\n+# \\`shell-guard\\` refuses \\`claude\\`.\n+#\n+# Unconditional, and here rather than in a project's \\`environment.setup_commands\\`:\n+# every agent run needs it, and a provider's binary is the machinery's to install.\n+npm install -g @anthropic-ai/claude-code\n+\n+# Put the global bin directory on PATH so those names resolve. Outside the block\n+# above because the shipped npm list is empty and this install is not.\n+NPM_BIN=$(npm prefix -g)/bin\n+echo \"$NPM_BIN\" >> \"$GITHUB_PATH\"\n+echo \"Added npm global bin to PATH: $NPM_BIN\"\n+\n # Packages a bundled script imports rather than spawns.\n #\n # The npm list above installs executables globally, which is right for a server\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-08T17:59:28Z",
+        "created_at": "2026-12-09T00:48:16Z",
         "event_type": "pr_diff",
         "id": "pr-1120-diff",
         "layer": "github-context",
-        "sha": "0b270c6f",
+        "sha": "23726127",
         "source": "github"
       }
     },
@@ -2184,6 +2184,10 @@
     {
       "role": "assistant",
       "content": "インストール先をプロジェクト設定から machinery に移しました。atoma が起動する agent run のジョブなら、プロジェクトが `environment.setup_commands` に何を書いていても `claude` が入り、PATH にも載ります。`src/content/config.yaml` と `.github/atomaton/config.yaml` への追加は両方差し戻したので、PR #1120 の最終差分は 4 ファイル 72 行追加・4 行削除 — `shell-guard.ts`、runner 生成器 `src/workflows/atomaton-runner.wac.ts:333`、そのテスト2つだけです。`.github/**` も `package.json` も触っていないため、前回 blocker だった governance は解消し、残るのは新しい head commit の `atomaton-check` だけです(`check_merge_readiness` が CI を起動したところで、結果はこの run では分かりません)。\n\n入れたのは「Install MCP server packages」ステップ内の無条件の `npm install -g @anthropic-ai/claude-code` と、その直後の `npm prefix -g`/bin を `GITHUB_PATH` に足す行です。後者を `if` の外に出したのは、shipped の npm リストが `[]`(`src/entrypoints/tools/packages.json`)で、元の位置では `claude` のときに一度も走らないためです。`packages.json` に足さなかったのは、あのリストが「tool server が名前で起動する実行ファイル」で、`claude` は atoma 本体が起動するプロバイダのバイナリだからで、その理由はステップのコメントに残しました。delegate の sub-run は同じジョブの中で起動されるので、このインストールをそのまま使えます。\n\n`installAtomaCliStep`(共有アクション)には入れませんでした。`atomaton-check` の tools ジョブと `atomaton-validate-pr` も atoma CLI を入れますが、あちらは `atoma validate` と tool server の検査だけでプロバイダを走らせないので、PR ごとに約 430MB を2ジョブへ足す取引になります。将来プロバイダを走らせるジョブが増えたら、そのジョブにも同じ行が要ります。\n\n<details><summary>検証の実測値と、確かめられなかったこと</summary>\n\n- `bun run typecheck` → exit 0\n- `bun run test` → 3603 pass / 0 fail(249 files、465s)\n- `bun test src/workflows/atomaton-runner.test.ts tests/contract/generated-workflows.test.ts` → 72 pass / 0 fail\n- `bun test src/entrypoints/tools/hooks/shell-guard.test.ts` → 36 pass / 0 fail\n- `bun run synth` → exit 0、`git status` に生成物の差分なし\n- パッケージの実測(この run のコンテナ内): `npm install --prefix /tmp @anthropic-ai/claude-code` が成功し、`node_modules/.bin/claude --version` が `2.1.337 (Claude Code)` を返した。`bin/claude.exe` は ELF 64-bit x86-64 で Linux で動く。ディスク上およそ 430MB。\n\n確かめられていないのは2つです。実際の runner ジョブはこの run では走らせていないので、`chmod go-w` より前に `/usr/local/bin/claude` ができて run が通ることは、マージ後の実 run の setup ログが判定になります。そして**このリポジトリ自身の runner に反映されるのは、この変更を含むリリースが適用された後**です — version を触っていないので `tag-release` は新しいタグを打たず `update` も走らず、`.github/workflows/atomaton-runner.yml` は適用済みリリースのコピーのままです。ガードも同じ時間差で、その間の実効的な抑止は credential 分離(shell が `ANTHROPIC_API_KEY` を持たないこと)だけです。\n\n</details>\n\n/atomaton",
+      "atoma_metadata": {
+        "agent": "engineer",
+        "github_comment_id": 7526403003
+      },
       "provider_items": [
         {
           "content": [
@@ -2198,21 +2202,360 @@
           "type": "reasoning"
         }
       ],
-      "finish_reason": "stop",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "PR #1120 は machinery 側インストールに作り直しされており、最終差分は `shell-guard.ts`、runner 生成器、テスト2つの 4 ファイルです。前回 reviewer の指摘(governed path の解消)は反映済みで、新しい head commit の CI 結果がまだ付いていないため、マージ判定を `/reviewer` に回します。\n\n/reviewer\n\nPR #1120(atoma の Claude Code CLI を machinery 側で標準インストールし、`claude` ガードで shell からの直接呼び出しを止める変更)をレビューし、マージ可否を判定してください。\n\n<details>\n<summary>背景と前回までの経緯</summary>\n\n- 依頼は #1115: atoma の claude-code プロバイダ(別リポジトリ、将来実装)に備え、atoma が起動する全 agent run の環境に Claude Code CLI を入れ、エージェント run の shell からは使えないようにする、というもの。当初の実装はプロジェクトの `config.yaml` 経由でしたが、依頼者から「配布物に入る形で、プロジェクト設定ではなく atoma が起動する全環境に入れてほしい」との指摘があり、現差分は machinery 側(`src/workflows/atomaton-runner.wac.ts` の runner 生成器)での無条件インストール + `shell-guard` の `claude` ルール(agent / delegate 両 scope)です。\n- 前回のレビューで `governance-change` blocker の原因だった `.github/atomaton/config.yaml` への追加は差し戻し済み。`.github/**` と `package.json` は触っていないため、governance blocker は解消されているはずです。\n- engineer の実測: typecheck / 全 test(3603 pass)/ synth 通過、`npm install --prefix /tmp @anthropic-ai/claude-code` が成功し `claude --version` が 2.1.337 を返すことをコンテナ内で確認。マージ後の実 run での `claude --version` 確認は未実施です。\n- 既知の設計判断(意図済み): `packages.json` に混ぜず無条件行にした理由は「プロバイダバイナリであり server パッケージではない」ため。`installAtomaCliStep` には入れず check / validate-pr ジョブには入れない(プロバイダを走らせないため)。`npx claude` の引数位置検出は入れない(ガードは安全境界ではなく、実効抑止は credential 分離)。リリース適用までこのリポジトリ自身の runner には反映されない時間差は許容済み。\n\n</details>\n\n\n---\n_Tokens: 209811 total (208914 prompt + 897 completion, 169152 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/48127355396) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
       "atoma_metadata": {
-        "github_comment_id": 7526403003,
-        "agent": "engineer"
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T18:13:52Z",
+        "event_type": "pr_comment",
+        "id": 7526476393,
+        "layer": "github-context",
+        "source": "github"
       }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-09T00:48:03Z",
+        "event_type": "issue_comment",
+        "id": 7536270282,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "PR #1120 をマージしました。必須チェック `atomaton-check` は head commit `23726127` で success し、`check_merge_readiness` の blocker は空でした。\n\nこれで #1115 の2つの要件が main に入っています。runner 生成器の「Install MCP server packages」ステップで claude-code パッケージを無条件にインストールする行(`src/workflows/atomaton-runner.wac.ts:333-346`)と、エージェント run の shell から `claude` を拒むガード(`src/entrypoints/tools/hooks/shell-guard.ts:100,107`、agent / delegate 両 scope)です。\n\nこのリポジトリ自身の run と採用者に届くのは、この変更を含むリリースが適用されたときです。`package.json` の version を触っていないのでタグは打たれず、`.github/workflows/atomaton-runner.yml` と `.github/atomaton-runtime/tools/hooks/shell-guard.ts` は適用済みリリースのコピーのままです。インストールとガードが同じリリースに乗るので、片方だけが効く期間はありません。リリース適用後の初回 run で setup ログに `claude --version` が出ること、shell から `claude` を打つと拒否文が返ることが確認点として残ります。\n\n検証について、この run には shell が無いため typecheck / test / synth は自分では回しておらず、head commit の `atomaton-check`(config の verify ジョブで scan-secrets・typecheck・synth・test を実行)の success を根拠にしています。\n\n\n---\n_Tokens: 355014 total (353901 prompt + 1113 completion, 348107 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48199002423) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-09T00:48:16Z",
+        "event_type": "pr_comment",
+        "id": 7536274519,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ac51c7e9c564295f",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1120}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a776a9da494359ee",
+          "type": "function",
+          "function": {
+            "name": "search_remote_code",
+            "arguments": "{\"query\": \"anthropic-ai/claude-code\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. I'm re-invoked on the issue #1115 to decide whether what merged satisfies the issue.\n\nI should read the issue's acceptance criteria against what is now on the merged branch (the branch the PR merged into: base branch — `main`? The PR was created with base \"\" → configured base branch = main). The reviewer says merged.\n\nLet me verify what merged: get the PR, check its merged state, and read the merged files on main to confirm both changes are present. Since my checkout is on `atomaton/issue-1115` branch at my last commit; main has moved (merge commit). I can check via `git show origin/main:src/workflows/atomaton-runner.wac.ts`? Need to fetch main — but network git fetch may be routed to MCP tools. Read-only git inspection runs (status/diff/log/rev-parse). `git fetch` is a mutation → probably refused. Better: use `get_pr` and `search_remote_code` / `get_pr_diff`.\n\nLet me:\n1. get_pr(1120) → state, merged, merge commit sha, base ref.\n2. search_remote_code for \"anthropic-ai/claude-code\" to confirm it's on the default branch.\n3. Maybe get_check_runs on the merge commit or main head to confirm success.\n\nThen judge: \n- Criterion 1: Claude Code CLI installed by default in atomaton's execution environment (deliverable runner). Met in source, shipped at next release — but not yet effective in this repo's own runs. Is that \"satisfied\"? The issue says \"atomatonの実行環境にClaude Code CLIを標準でインストールします\". What merged puts it in the runner generator: every agent run of every adopter from the next release, and this repo's own runs once a release is applied. The mechanism is in place; the effect waits on the release cadence, which the project's convention says is a person's decision (version bump is governed, and merging work never ships). So the criterion is met at the source-of-truth level; the observable effect is gated by the normal release path, not by missing work.\n- Criterion 2: agents cannot call claude directly → guard rule in both scopes. Met in source, same release gating.\n\nAlso the \"利用経路はatomaのclaude-codeプロバイダに限定する\" — the guard plus credential separation.\n\nSo conclude with `request_close_issue`.\n\nBut before concluding, I should actually verify the merged state rather than trust the reviewer's report. Let me check get_pr and remote code search, and the check runs on main head.\n\nNote: `request_close_issue` summary is the comment; and my role table says: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". \n\nLet me verify first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ba31e035-1718-452d-99e8-d519c87fbe7a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-08T17:27:44Z\",\"headRefName\":\"atomaton/issue-1115\",\"number\":1120,\"state\":\"MERGED\",\"title\":\"Claude Code CLI を環境に標準インストールし、シェルからの直接呼び出しを `claude` ガードで止める\",\"body\":\"/reviewer\\n\\nPart of #1115\\natoma の claude-code プロバイダが走らせる `claude` バイナリを、プロジェクト設定ではなく **machinery** 側で入れるように直しました。atoma が起動する環境(=agent run のジョブ)なら、プロジェクトが何を宣言していても CLI が在る状態になります。あわせて `config.yaml`(このリポジトリのもの・テンプレート既定の両方)への追加は差し戻しました。\\n\\n## 何が変わるか\\n\\n**1. インストール — `src/workflows/atomaton-runner.wac.ts:333`**\\n\\nrunner の「Install MCP server packages」ステップに `npm install -g @anthropic-ai/claude-code` を無条件で追加し、その直後に `npm prefix -g`/bin を `GITHUB_PATH` に足す行を移しました。理由は3つ:\\n\\n- このステップは `packages.json` の npm リスト(サーバーが名前で起動する実行ファイル)を入れる場所ですが、`claude` は tool server ではなく **atoma 本体が起動するプロバイダのバイナリ**なので、リストに混ぜず無条件の行にしています。コメントにその旨を書きました。\\n- PATH の行は元々 `packages.json` の npm リストが空でない時だけ走る `if` の中にありました。shipped の npm リストは `[]`(`src/entrypoints/tools/packages.json`)なので、`claude` のためには `if` の外へ出す必要があります。\\n- このステップは environment setup より前で、world-writable な PATH エントリを閉じる `chmod go-w` より前です。順序は `tests/contract/generated-workflows.test.ts:876` が「PATH に書くステップは closer より前」として内容ベースで検査しており、追加後もその契約の内側です。\\n\\n**2. `config.yaml` の差し戻し**\\n\\n- `src/content/config.yaml` は `setup_commands: []` に戻しました。\\n- `.github/atomaton/config.yaml` の追加行も削除しました。\\n\\n**3. ガード(前回から変更なし)**\\n\\n`src/entrypoints/tools/hooks/shell-guard.ts` の `ROUTING_RULES` に `claude`(agent / delegate 両 scope)と、そのテスト。拒否文は代替ツールではなく持ち主(「atoma の claude-code プロバイダ専用」)を名指します。安全境界ではなく(`gh` と同じ)、`shell` サーバは `tools/defaults.yaml:105` で `env:` が空なので `ANTHROPIC_API_KEY` を持たず、通り抜けた `claude` も認証で落ちます。\\n\\ndelegate の sub-run は agent run と同じジョブの中で起動されるので、このインストールをそのまま使えます。\\n\\n## 検証\\n\\n- `bun run typecheck` → exit 0\\n- `bun test src/workflows/atomaton-runner.test.ts tests/contract/generated-workflows.test.ts` → 72 pass / 0 fail(追加テストを含む)\\n- `bun run test` → 3603 pass / 0 fail(249 files、465s)\\n- `bun run synth` → exit 0。`git status` に生成物の差分なし(`.github/workflows/` は適用済みリリースのままで、`dist/` は gitignore)\\n- `bun test src/entrypoints/tools/hooks/shell-guard.test.ts` → 36 pass / 0 fail\\n- パッケージの実測(この run のコンテナ内): `npm install --prefix /tmp @anthropic-ai/claude-code` が成功し、`node_modules/.bin/claude --version` が `2.1.337 (Claude Code)` を返しました。`bin/claude.exe` は名前と裏腹に ELF 64-bit x86-64 で、Linux で動きます。ディスク上およそ 430MB。\\n\\n追加テストは「runner のそのステップが `claude` を入れ、npm のグローバル bin を PATH に載せること」を生成物から読んで確かめます。\\n\\n## マージ後に確認すること\\n\\n- **このリポジトリ自身の runner に反映されるのは、次にリリースが適用されたときです。** `package.json` の version は触っていないので `tag-release` は新しいタグを打たず、`update` も走りません。`.github/workflows/atomaton-runner.yml` は適用済みリリースのコピーなので、マージ直後の run ではまだ `claude` は入りません。`claude --version` が setup ログに出るのは、この変更を含むリリースが適用された後の最初の run です。採用者も同じく次のリリースで受け取ります。\\n- ガードも同じ時間差です(`.github/atomaton-runtime/tools/hooks/shell-guard.ts` は生成物)。その間の実効的な抑止は credential 分離(shell が `ANTHROPIC_API_KEY` を持たないこと)です。\\n- コスト: このパッケージはディスク上およそ 430MB で、agent run のジョブごとに入ります。`atomaton-check` の tools ジョブと `atomaton-validate-pr` も atoma CLI を入れますが、あちらは `atoma validate` と tool server の検査だけでプロバイダを走らせないため、`installAtomaCliStep`(共有アクション)には入れず、この 2 ジョブには入れていません。プロバイダを走らせるジョブが将来増えたら、そのジョブにも同じ行が要ります。\\n\\n`npx claude` のような引数位置の検出は足していません(ガードは安全境界ではなく、引数パースは複雑さに対して実効が無いため)。\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48116183025)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-ac51c7e9c564295f"
+    },
+    {
+      "role": "tool",
+      "content": "",
+      "tool_call_id": "chatcmpl-tool-a776a9da494359ee"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-af1247ad0ee3f217",
+          "type": "function",
+          "function": {
+            "name": "search_remote_code",
+            "arguments": "{\"query\": \"claude-code\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8138d865b39a95a5",
+          "type": "function",
+          "function": {
+            "name": "search_remote_code",
+            "arguments": "{\"query\": \"shell-guard claude CLI is disabled\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`get_pr` confirms MERGED into `main`.\n\n`search_remote_code` returned nothing — could be an empty result (maybe the search doesn't index `@anthropic-ai/claude-code` well, or it searches the default branch which may be main and should contain it). Hmm, empty output. Let me verify the merged content another way: read the current working tree? My checkout is on branch `atomaton/issue-1115`, whose HEAD is my commit — it contains the change. But \"what merged\" is main. Since the PR keyed off my branch and merged (probably squash or merge commit), main should have the same content.\n\nBetter verification: search_remote_code with a different query, e.g. \"Install MCP server packages claude\". Or use `git log`/`git rev-parse origin/main` — origin/main may be stale (shallow, from run start). Can't fetch.\n\nAlternative: check the merged commit's checks via get_check_runs on main, and use search_remote_code again with plain query \"claude-code\" to see if it finds the file.\n\nActually maybe the code search tool returned empty because the query found nothing on the default branch — worrying? Let me try `search_remote_code` with \"claude code CLI provider install\" or \"claude-code\".\n\nLet me also verify via get_issue_comments? No.\n\nLet me try search_remote_code twice with different queries.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_7bd32e56-1e8f-42bf-ab34-9fc75d1d5e51",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "",
+      "tool_call_id": "chatcmpl-tool-af1247ad0ee3f217"
+    },
+    {
+      "role": "tool",
+      "content": "",
+      "tool_call_id": "chatcmpl-tool-8138d865b39a95a5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a0ad92cdeab79f0f",
+          "type": "function",
+          "function": {
+            "name": "search_remote_code",
+            "arguments": "{\"query\": \"ROUTING_RULES\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "search_remote_code returns empty for everything — it may be broken or the repo's code search index isn't available for this token, or it only searches the default branch and the default branch... hmm. Let me test with a string I know exists on main: \"ROUTING_RULES\" or \"atomaton\". If that also returns empty, the tool is answering nothing (degraded). Per my instructions, a tool answering badly → note it, work around, and file an issue only if it's a defect worth reporting.\n\nLet me test one known string.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0b55b070-c4e4-41d3-8a66-9dd4b71b46d6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "yuma-seno/atomaton:src/entrypoints/tools/hooks/shell-guard.ts: const ROUTING_RULES: Record<GuardScope, Record<string, string>> = {\nyuma-seno/atomaton:src/entrypoints/tools/hooks/shell-guard.ts: const reason = ROUTING_RULES[scope][program];\nyuma-seno/atomaton:.github/atomaton-runtime/tools/hooks/shell-guard.ts: var ROUTING_RULES = {\nyuma-seno/atomaton:.github/atomaton-runtime/tools/hooks/shell-guard.ts: const reason = ROUTING_RULES[scope][program];\nyuma-seno/atomaton:.github/atomaton-runtime/tools/hooks/delegate-shell-guard.ts: var ROUTING_RULES = {\nyuma-seno/atomaton:.github/atomaton-runtime/tools/hooks/delegate-shell-guard.ts: const reason = ROUTING_RULES[scope][program];",
+      "tool_call_id": "chatcmpl-tool-a0ad92cdeab79f0f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-81dcbb1a24412bfb",
+          "type": "function",
+          "function": {
+            "name": "search_remote_code",
+            "arguments": "{\"query\": \"anthropic\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8b5fa7dd74a1dbf0",
+          "type": "function",
+          "function": {
+            "name": "search_remote_code",
+            "arguments": "{\"query\": \"claude CLI is disabled\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The tool works — but it shows only 4 hits, and it matched the string. So `claude` queries returned nothing because GitHub code search doesn't search... hmm, `claude-code` should match `@anthropic-ai/claude-code` and \"claude-code provider\" in shell-guard.ts on main. Unless the search requires word boundaries and the content on main... The ROUTING_RULES search returned the file, showing two matching lines (the declaration and usage) but not my `claude:` lines — because the query is \"ROUTING_RULES\", so only those lines match.\n\nBut \"claude-code\" returned zero results. If main had my change, `claude-code` would appear in `src/entrypoints/tools/hooks/shell-guard.ts` (comments + refusal wording) and in the runner wac. Unless search_remote_code queries are limited/tokenized differently (maybe it's a keyword search with `in:file` and results truncated to a few?). The tool description says it returns GitHub CLI search text; empty means no matches.\n\nHmm, this suggests the default branch may NOT contain the change! Maybe the merge was a squash into main... which would still contain it. Or maybe the \"merged\" PR merged into a branch that isn't the default branch? baseRefName is \"main\" which is likely the default.\n\nWait — maybe GitHub's code search on the repo only indexes the *default branch*, and the default branch is `atomaton-data`? No — conventions say main is protected default.\n\nHmm, but the ROUTING_RULES search returned `.github/...` and `src/...` — those are main's contents presumably.\n\nLet me test with a distinctive string that only my change introduces: \"it belongs to atoma's claude-code provider\" or \"anthropic-ai\". Try \"anthropic\".\n\nAlso possible: code search for text with special chars like `@` or `-` fails. \"claude-code\" has a hyphen — GitHub search treats `-` as exclusion! `claude-code` parses as `claude` NOT `code`. So it searches for files matching \"claude\" — should still hit. Hmm.\n\nLet's try queries: `anthropic`, `\"claude CLI is disabled\"`, `Install MCP server packages`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0e4e47a1-38f6-4194-945c-4337c2705b3d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "yuma-seno/atomaton:docs/agents/reference.md: | `anthropic` | Anthropic Messages | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` |\nyuma-seno/atomaton:src/shared/redaction.ts: /\\bsk-ant-[A-Za-z0-9_-]{16,}/g, // Anthropic\nyuma-seno/atomaton:src/domain/delivery/declared-secrets.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:src/domain/delivery/declared-secrets.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:docs/tools/how-it-works/delegating-a-piece-of-work.md: provider: orcarouter          # or `openai`, `anthropic`, `openrouter` — the\nyuma-seno/atomaton:src/entrypoints/machinery/lib/post-result/run-facts.ts: * one at all: OpenRouter returns `usage.cost`, while OpenAI and Anthropic report\nyuma-seno/atomaton:src/entrypoints/tools/defaults.yaml: ANTHROPIC_API_KEY: \"${ANTHROPIC_API_KEY}\"\nyuma-seno/atomaton:src/entrypoints/machinery/write-credentials-file.test.ts: const out = collect({ OPENAI_API_KEY: \"\", ANTHROPIC_API_KEY: \"sk-ant\", ATOMATON_SECRET_NAMES: \"[]\" });\nyuma-seno/atomaton:src/entrypoints/machinery/write-credentials-file.test.ts: expect(out).toEqual({ ANTHROPIC_API_KEY: \"sk-ant\" });\nyuma-seno/atomaton:src/domain/delivery/declared-secrets.test.ts: for (const reserved of [\"GH_TOKEN\", \"OPENAI_API_KEY\", \"ANTHROPIC_API_KEY\", \"NUMBER\"]) {\nyuma-seno/atomaton:tests/contract/provider-credential-check.test.ts: echo \"Error: No provider credential is set. Set one of ANTHROPIC_API_KEY, ATOMA_COPILOT_TOKEN, OPENAI_API_KEY, OPENROUTER_API_KEY, ORCAROUTER_API_KEY, or name a provider with ATOMA_PROVIDER (one of: openai, ...).\" >&2\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/write-credentials-file.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/write-credentials-file.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/merge-tool-packages.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/merge-tool-packages.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/read-secret-names.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/read-secret-names.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/write-tools-file.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/write-tools-file.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/resolve-pr-branch.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/resolve-pr-branch.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/plan-checks.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/plan-checks.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/merge-pr.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/merge-pr.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/dispatch-update.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/dispatch-update.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/scan-secrets.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/scan-secrets.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/plan-deploy.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/plan-deploy.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/dispatch-cd.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/dispatch-cd.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/dispatch-ci.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/dispatch-ci.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/resolve-reranker.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/resolve-reranker.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/request-stop.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/request-stop.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/notify-pr-rejected.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/notify-pr-rejected.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/dispatch-agent.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/dispatch-agent.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/dispatch-new-tags.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/dispatch-new-tags.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/update-atomaton.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/update-atomaton.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/run-environment-setup.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/run-environment-setup.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/resolve-issue-branch.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/resolve-issue-branch.ts: \"ANTHROPIC_BASE_URL\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/validate-deliverable.ts: \"ANTHROPIC_API_KEY\",\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/validate-deliverable.ts: \"ANTHROPIC_BASE_URL\",",
+      "tool_call_id": "chatcmpl-tool-81dcbb1a24412bfb"
+    },
+    {
+      "role": "tool",
+      "content": "",
+      "tool_call_id": "chatcmpl-tool-8b5fa7dd74a1dbf0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a3b8860b29ef2f4b",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"main\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-98b5136a2089654d",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://raw.githubusercontent.com/yuma-seno/atomaton/main/src/entrypoints/tools/hooks/shell-guard.ts\", \"raw\": true}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Interesting: \"anthropic\" finds many hits but NOT `src/workflows/atomaton-runner.wac.ts` (which should contain `@anthropic-ai/claude-code` on main if merged) and not shell-guard.ts (which would contain \"atoma's claude-code provider\" — no \"anthropic\" there, fine, it doesn't contain the word 'anthropic'... wait, the shell-guard comment mentions `ANTHROPIC_API_KEY` — but \"anthropic\" is case-sensitive? GitHub search is case-insensitive usually, and `ANTHROPIC_API_KEY` hits appear. So shell-guard.ts's `ANTHROPIC_API_KEY` mention in my added comment should have matched \"anthropic\"! It didn't appear.\n\nHmm, that suggests main does NOT have my shell-guard change?? But ROUTING_RULES search earlier returned `src/entrypoints/tools/hooks/shell-guard.ts` — that's expected either way (the file existed before).\n\nBut wait: the hits list may be truncated to N results (returned ~53 lines). The result might be a truncated list — the tool says a long result is truncated and says so where the cut falls. It didn't say truncated. Hmm, but 53 hits without truncation notice... My comment in shell-guard.ts says \"`ANTHROPIC_API_KEY` to authenticate with\" — that would be a 54th hit. Also `src/workflows/atomaton-runner.wac.ts` contains `@anthropic-ai/claude-code` — should hit \"anthropic\".\n\nSo evidence suggests main lacks the merge... OR the code search index is stale (GitHub code search index can lag), OR search only searches the default branch and main... \n\nAlternatively the PR was merged but GitHub's code search hasn't reindexed (search indices lag minutes to hours). The merge happened moments ago. That's plausible: GitHub's code search index lags for a few minutes.\n\nAnother way to verify: `get_check_runs` on main's head — but I need main's SHA. `get_branch(\"main\")` gives sha. Then compare with the PR's merge commit? get_pr doesn't give mergeCommit sha here (the tool strips it?). The result had no merge commit field.\n\nBetter: `git ls-remote`? Shell git mutations are refused, but `ls-remote` is read-only... may be refused as network. Let me try `git rev-parse origin/main` — origin/main ref in my shallow clone is from run start (before merge), so stale.\n\nSince the issue is whether the work is delivered: the reviewer reported merge into main. My own reading of the PR metadata says state MERGED, baseRefName main. But does the local checkout with the changes... hmm.\n\nKey question for my decision: are the acceptance criteria satisfied by what merged? The merged content = the PR's diff (I saw it: 4 files). GitHub's PR merge means that diff is on main. The search index lag is a plausible explanation; I shouldn't treat code search as authoritative here — and I must not claim I verified main's content if I didn't.\n\nLet me try one more: `get_check_runs(ref: \"main\")` — returns checks for main's head commit, giving a SHA. Then... I still can't read files at a SHA with the tools I have, except `fetch` a raw URL: `https://raw.githubusercontent.com/yuma-seno/atomaton/<sha>/src/workflows/atomaton-runner.wac.ts`. `fetch` is available and allowed (public repo, no credential). That's a solid verification: read the file at main's head and check for the install line.\n\nWait: `fetch` of raw.githubusercontent — that's an external URL; allowed. Good idea. Repo may be private though (yuma-seno/atomaton seems public since docs links are github.com). If private, raw fetch returns 404 → report what came back.\n\nLet me get main's branch sha via get_branch(\"main\") and then fetch the raw file. Actually simpler: fetch raw at `main` ref directly: `https://raw.githubusercontent.com/yuma-seno/atomaton/main/src/workflows/atomaton-runner.wac.ts` and grep for the install line. But an unreachable/404 is an error. Let's try.\n\nActually a smaller file: `src/entrypoints/tools/hooks/shell-guard.ts` is ~650 lines — fetch returns markdown-converted? raw:true gives plain text. That's a big response but fine; I mainly need to grep. Hmm, fetch saves long responses to a workspace file; I can then grep it. Simpler: use `bash` with a read-only... no curl allowed.\n\nPlan: fetch raw shell-guard.ts from main with raw:true; if the body is long it saves to a file; then grep for \"claude\". Alternatively fetch the PR merge commit? \n\nLet me try `get_branch(\"main\")` first for the sha, then fetch raw at that sha (proves post-merge content).\n\nActually to minimize: fetch `https://raw.githubusercontent.com/yuma-seno/atomaton/main/src/entrypoints/tools/hooks/shell-guard.ts` — the content will include the claude lines if merged.\n\nLet me do get_branch and fetch in parallel.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1680d0db-78f3-4853-8a66-64022821653f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"main\",\"exists\":true,\"sha\":\"4e42fa22662b3408823767a335c15a948ba11bce\",\"protected\":true}",
+      "tool_call_id": "chatcmpl-tool-a3b8860b29ef2f4b"
+    },
+    {
+      "role": "tool",
+      "content": "#!/usr/bin/env bun\n/**\n * shell-guard.ts — Steer the agent to the MCP tool that does the job properly,\n * and refuse the one read that leaks another tool server's credentials.\n *\n * Invoked directly as an executable (not via an interpreter argument) by the\n * Atoma core's `before_tool` hook mechanism, which spawns the configured script\n * path and pipes JSON on stdin. When a command is refused, the reason string is\n * surfaced to the agent as an error, so each reason names the tool to use\n * instead.\n *\n * ## This is NOT a security boundary, and nothing here relies on it being one\n *\n * It is a text match over a shell command line. `a=curl; $a example.com` defeats\n * every rule below, and no amount of pattern work changes that: the shell\n * resolves variables after this hook has already decided. Saying so plainly is\n * the point — a guard that overstates itself makes the person reviewing the pull\n * request review it less carefully.\n *\n * This file used to carry a second layer whose only job was to make the first\n * layer hard to evade: command tokenization to undo `w\\get` and `cu\"\"rl`,\n * substitution of declared variables into the text, refusal of `PATH` and\n * `LD_PRELOAD`, and rules against `bash -c`, `eval`, `python -c`, heredocs and\n * `base64 | sh`. All of it is gone, because it was defending a boundary this is\n * not. An agent is not an adversary: it does not obfuscate a command to get past\n * a rule that exists to help it, so evasion resistance bought nothing and cost\n * two thirds of the file.\n *\n * What survives is two kinds of rule, and they are kept apart on purpose because\n * they are not the same kind of thing:\n *\n *   1. ROUTING — commands that would work badly or not at all, where a tool\n *      exists that works properly. Their value is iterations not wasted.\n *   2. HARDENING — exactly one rule, for the one real threat nothing else\n *      covers. Honest about being partial. See PROCESS_ENVIRONMENT_READ.\n *\n * ## Where the guard runs\n *\n * The rules are about the act of running a command, so they hold wherever the\n * `shell` server runs: an agent's own run and a delegated sub-run alike. What changes\n * between the two is only what a refusal is allowed to name. A routing refusal exists\n * to send the reader to the tool that does the job, so it can name only tools the run\n * it is talking to actually has — and a sub-run holds no `github` and no `fetch`. Its\n * wording names the files tools and the caller that delivers the work instead, because\n * a refusal naming a tool a run does not have is the worst refusal there is (#264).\n * Mutating raw `git` stays refused in both: the reasons (delivery through one path,\n * and a work tree the caller and the sub-run share) are the same in both, and only the\n * tool named as the substitute differs.\n */\nimport { resolve, sep } from \"node:path\";\nimport { classifyShellAct, nextStreak, refusalReason } from \"../../../domain/work/search-streak.ts\";\nimport { readStreak, streakFile, writeStreak } from \"../lib/search-streak-file.ts\";\n\n/**\n * Which run is asking, and therefore which tools a refusal may send it to.\n *\n * Two values, not a capability set: the two surfaces are the agent's own run and a\n * delegated sub-run, and a refuser that answered a third case with a subset would be\n * guessing at what it holds.\n */\nexport type GuardScope = \"agent\" | \"delegate\";\n\n/**\n * The refusals that read the same in both scopes, because they name the act rather\n * than a tool: neither run goes to another host.\n */\nconst OTHER_HOSTS: Record<string, string> = {\n  ssh: \"ssh is disabled: this run works on the checked-out repository, not on other hosts.\",\n  scp: \"scp is disabled: this run works on the checked-out repository, not on other hosts.\",\n  rsync: \"rsync is disabled: this run works on the checked-out repository, not on other hosts.\",\n};\n\n/**\n * Commands that have a proper route through an MCP tool, per scope.\n *\n * Not prohibitions — redirections. Each reason names the replacement, because\n * the agent reads it and picks again.\n *\n * `gh` is the clearest case, and it is worth knowing it is no longer load\n * bearing for safety: the `shell` server declares no credentials in\n * `tools.servers`, so `GH_TOKEN` is stripped from it and `gh pr merge` fails with\n * 401 whether or not this rule exists. What the rule saves is the iterations\n * the agent would spend discovering that. The `github` server's tools hold the\n * token and enforce merge readiness; that enforcement lives there, not here.\n *\n * Written out per scope rather than as one list the delegate's is spread from: a\n * routed name added for the agent must be considered for the sub-run too, because the\n * wording that sends an agent to `fetch` sends a run with no `fetch` nowhere. Only\n * the entries that name no tool at all are shared.\n *\n * `claude` is the one routed name with no substitute at all: the binary is here for\n * atoma's claude-code provider, and a run's shell is not a route to it. Like `gh` it is\n * not load bearing for safety -- the `shell` server declares an empty `env:` in\n * `tools/defaults.yaml`, so a `claude` that walked past this rule has no\n * `ANTHROPIC_API_KEY` to authenticate with -- and what the rule saves is the iterations\n * an agent would spend learning that.\n */\nconst ROUTING_RULES: Record<GuardScope, Record<string, string>> = {\n  agent: {\n    claude: \"claude CLI is disabled: it belongs to atoma's claude-code provider, and an agent's shell is not a route to it.\",\n    gh: \"gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations.\",\n    curl: \"curl is disabled. Use fetch, which returns the page as text.\",\n    wget: \"wget is disabled. Use fetch.\",\n    ...OTHER_HOSTS,\n  },\n  delegate: {\n    claude: \"claude is disabled here too: it belongs to atoma's claude-code provider, which a delegated run does not call.\",\n    gh: \"gh is disabled here. A delegated run holds no GitHub tool and no GitHub credential. Report what you were looking for; the caller decides where it is read.\",\n    curl: \"curl is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.\",\n    wget: \"wget is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.\",\n    ...OTHER_HOSTS,\n  },\n};\n\n/** Wrappers that run the command named after them, so the name to judge is further along. */\nconst COMMAND_WRAPPERS = new Set([\"sudo\", \"env\", \"time\", \"nohup\", \"nice\", \"xargs\", \"command\", \"exec\"]);\n\n/**\n * The words the shell itself consumes, so that a program can stand where one stands.\n *\n * `for n in 1; do curl ...; done` was ALLOWED while the same loop with a `;` between\n * `do` and the `curl` was refused (#389): the split left `do curl ...` as one segment,\n * the program was read as `do`, and the walk stopped there. One loop shape, two\n * verdicts, decided by where a semicolon happened to fall -- which is the kind of rule\n * nobody can reason about. `then`, `{`, `(`, `!` and the rest of these were the same\n * hole in their own spelling. They keep the reading of one command consistent with\n * another; nothing here is trying to parse a shell, and only the leading run of a\n * segment is skipped, so a routed name in an argument position is still an argument.\n */\nconst RESERVED_WORDS = new Set([\n  \"if\", \"then\", \"else\", \"elif\", \"fi\", \"for\", \"while\", \"until\", \"do\", \"done\", \"case\", \"esac\",\n  \"select\", \"function\", \"in\", \"!\", \"{\", \"}\", \"(\", \")\", \"[[\", \"]]\",\n]);\n\n/**\n * Where the shell starts another command: `&&`, `||`, a pipe, a `;`, a `&`, or a newline.\n *\n * Both rules that have to find a program read the command through this and then read\n * substitutions out of the same stripped text, so the mutating-git rule and the routing\n * rules cannot disagree about where a command begins. They did: `x=$(curl ...)` was\n * refused while `x=$(git push origin main)` was allowed.\n\n\n[Showing the first 7998 of 31357 characters. The whole response is saved at /tmp/atomaton-workspace/fetch/raw.githubusercontent.com-yuma-seno-atomaton-main-src-entryp-01a6bb9003f1.txt, 649 lines: continue with read(path: \"/tmp/atomaton-workspace/fetch/raw.githubusercontent.com-yuma-seno-atomaton-main-src-entryp-01a6bb9003f1.txt:142\"), or read from near the end of the file when the end is what you want.]",
+      "tool_call_id": "chatcmpl-tool-98b5136a2089654d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8a917bd02533491a",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"raw\": true, \"url\": \"https://raw.githubusercontent.com/yuma-seno/atomaton/main/src/workflows/atomaton-runner.wac.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: main's `src/entrypoints/tools/hooks/shell-guard.ts` contains the `claude` rule in both scopes, with the exact wording. So the code-search index was just stale; main has the change.\n\nNow verify the install line on main: fetch raw `src/workflows/atomaton-runner.wac.ts` at main and check for `npm install -g @anthropic-ai/claude-code`. The file is large (1000+ lines, ~50k chars) — the fetch will save it; then grep the saved file.\n\nLet me do that (fetch + then grep in the next turn; or fetch and grep in one bash after? The file path is deterministic-ish but not exactly. I'll fetch, then grep the saved path).\n\nActually more efficient: fetch it and check the beginning; but I need the specific region. Fetch will save the whole thing to a workspace file. Then `grep -n \"claude\" <file>`.\n\nLet me fetch.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0a932000-68fc-4676-80ea-df9bbdc40bbd",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "import { Workflow, NormalJob } from \"@github-actions-workflow-ts/lib\";\nimport type { GeneratedWorkflowTypes as GWT } from \"@github-actions-workflow-ts/lib\";\nimport { ActionsCheckoutV4 } from \"@github-actions-workflow-ts/actions\";\nimport { JobCondition, TypedOutputsStep, type DefinedJob } from \"./actions/base.ts\";\nimport { ATOMA_DEFAULT_VERSION, ATOMA_VERSION_DESC, checkoutAtomaSourceStep } from \"./actions/atoma-cli.ts\";\nimport { ATOMATON_WORKFLOW_PERMISSIONS } from \"./actions/permissions.ts\";\nimport {\n  MACHINERY_ROOT_VAR,\n  CONFIG_FILE as CONFIG_FILE_PATH,\n  TOOL_PACKAGES_FILE,\n  TOOL_USER,\n  UNTRUSTED_USER,\n} from \"../domain/machinery/machinery-layout.ts\";\nimport { defineCallableWorkflow } from \"./actions/reusable-workflow.ts\";\nimport { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs } from \"./actions/script-call.ts\";\nimport { SetupBunAction } from \"./actions/third-party.ts\";\nimport { CacheAction } from \"./actions/cache.ts\";\nimport { environmentSetupStep } from \"./actions/environment-setup.ts\";\nimport { providerCredentialCheckStep } from \"./actions/provider-credential-check.ts\";\nimport { MODEL_CACHE_DIR } from \"../domain/machinery/model-cache.ts\";\nimport { ref as manageTurnLabelsRef } from \"../entrypoints/machinery/manage-turn-labels.ts\";\nimport { ref as notifyLimitReachedRef } from \"../entrypoints/machinery/notify-limit-reached.ts\";\nimport { ref as injectUncommittedNoticeRef } from \"../entrypoints/machinery/inject-uncommitted-notice.ts\";\nimport { ref as saveWorkspaceRef } from \"../entrypoints/machinery/save-workspace.ts\";\nimport { ref as writeMetricsReportRef } from \"../entrypoints/machinery/write-metrics-report.ts\";\nimport { ref as mergeToolPackagesRef } from \"../entrypoints/machinery/merge-tool-packages.ts\";\nimport { NODE_TYPES } from \"../domain/work/node-type.ts\";\nimport { SESSION_MODES } from \"../domain/work/comment-command.ts\";\nimport { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep } from \"./runner/branch.ts\";\nimport {\n  buildContextStep,\n  injectCalleesStep,\n  injectDispatcherStep,\n  readCalleesStep,\n  restoreSessionStep,\n} from \"./runner/context.ts\";\nimport {\n  AGENT_INPUT_DESC,\n  ASK_INPUT_DESC,\n  DISPATCHED_BY_INPUT_DESC,\n  NOTIFY_INPUT_DESC,\n  NUMBER_INPUT_DESC,\n  RELOAD_COUNT_INPUT_DESC,\n  SESSION_MODE_INPUT_DESC,\n} from \"./runner/inputs.ts\";\nimport {\n  armChecksWaitStep,\n  configFindingsStep,\n  dirtyStep,\n  dispatchNextAgentStep,\n  expireChecksWaitStep,\n  loopControlStep,\n  loopLimitCommentStep,\n  removeLabelStep,\n  stripClosedLabelsStep,\n  turnEndingStep,\n} from \"./runner/loop.ts\";\nimport {\n  CREDENTIALS_DIR,\n  MACHINERY,\n  RUN_DIR,\n  TOOL_CACHE,\n  TOOL_CACHE_INPUT,\n  TOOL_HOOKS_DIR,\n  WORKSPACE_DIR,\n} from \"./runner/paths.ts\";\nimport { MACHINERY_DIR, machineryMovedStep, machineryCheckout } from \"./actions/machinery-checkout.ts\";\nimport { fetchEventsStep, notifyStep, validateInputsStep } from \"./runner/preflight.ts\";\nimport {\n  JOB_TIMEOUT_MINUTES,\n  claimTurnStep,\n  deadlineStep,\n  hasTurn,\n  installAtomaCli,\n  rerankerModelStep,\n  toolSecretsStep,\n  writeCredentialsStep,\n} from \"./runner/prepare.ts\";\nimport {\n  finishStep,\n  postResultCommentStep,\n  preClaimFailureCommentStep,\n  preClaimFailureLabelStep,\n  reaskStep,\n  recordRunMetadataStep,\n  reportCancelledStep,\n  saveSessionStep,\n  tokenUsageStep,\n} from \"./runner/report.ts\";\nimport { runAgentStep, startStopWatcherStep } from \"./runner/run-agent.ts\";\n\n// The shared reusable workflow every entry-point workflow (atomaton-entry,\n// atoma-auto-trigger, atomaton-manual-comment, atoma-pr-review) hands off to via\n// `atomatonRunnerWorkflow.call(...)` (see actions/reusable-workflow.ts) once\n// they've resolved an `agent`/`number`/`type`. Single job (\"run\"), step\n// sequence below mirrors execution order top to bottom:\n//\n//   1. checkout repo + resolve/create the working branch\n//   2. install runtime deps (atoma CLI, Bun, MCP server deps)\n//   3. check the resolved provider has a credential, then run configured\n//      environment setup and set git identity\n//   4. resolve the `notify` login from config\n//   5. add atomaton/in-progress label, resolve which repository secrets config.yaml\n//      lets the agent see, then RUN THE AGENT\n//   6. post the agent's result as a comment\n//   7. handle follow-ups: uncommitted-changes notice, limit-reached notice,\n//      loop control, THEN remove the label (only if this run reached a\n//      genuine stopping point -- see removeLabelStep/REMOVE_LABEL_GUARD --\n//      otherwise it stays on while a sub-agent/PR/next-agent handoff is\n//      still in flight), dispatch the next agent in the chain (if any)\n//\n// The steps themselves live in `runner/`, one module per stage above; this file\n// holds the order they run in, and the steps nothing downstream reads.\n\n// The version this installs, the description of the input that overrides it, and the\n// two steps that install it live in `actions/atoma-cli.ts` -- along with the record of\n// what each raise of the pin was coupled to, which is the part worth not losing.\n//\n// They were here until `atomaton-validate-pr` needed the same binary, to run\n// `atoma validate` against the agent definitions and tools file a pull request would\n// merge. Two workflows installing it from two copies of a download-and-chmod is two\n// places to move the pin, and the pin is coupled to `tools.servers`, to\n// `agent-definitions/*.md` and to the repository's secrets.\n\n// Referenced downstream by name only where a later step (or the job's own\n// `if`/`outputs`) needs to read a `.outputs`/`.rawOutputs` value; every step\n// with no such reference is inlined directly into the `.addSteps([...])`\n// array below in its actual execution position instead -- so that array is\n// the single, complete, top-to-bottom picture of what this job does, not\n// just a name-list requiring you to hunt down each step's own declaration.\n\nconst runJob = new NormalJob(\"run\", {\n  \"runs-on\": \"ubuntu-latest\",\n  \"timeout-minutes\": JOB_TIMEOUT_MINUTES,\n  concurrency: {\n    group: \"atomaton-${{ inputs.type }}-${{ inputs.number }}\",\n    \"cancel-in-progress\": false,\n  },\n  permissions: ATOMATON_WORKFLOW_PERMISSIONS,\n  // `ATOMATON_MACHINERY_ROOT` is deliberately NOT a job-level `env:` any more. It used\n  // to be, set to the relative `atomaton-machinery`, and the step that moves the\n  // machinery out of the work tree then wrote the absolute path to `$GITHUB_ENV`.\n  //\n  // That worked only if the env file wins over a job-level `env:` -- which it does,\n  // but a run where it did not would break every path in every step at once, and\n  // the failure would look like a bad release rather than a precedence question. So\n  // there is one source: the move step writes it, and the three steps before that\n  // one (validate, make the run directory, checkout) do not read it.\n}).addSteps([\n  // First, before the checkout: nothing should run at all on an input this job\n  // is going to splice into shell text.\n  validateInputsStep,\n  // Second, and before anything slow. This is the clock the agent's budget is\n  // measured against, so it has to start before the work it is measuring does.\n  deadlineStep,\n  // Before the checkout, because it has nothing to do with the checkout: this is a\n  // directory in the runner's temp space, and putting it first means no later\n  // reordering can leave a writer ahead of it.\n  //\n  // It has to be here rather than in the step that creates the tool user, which is\n  // where the ACL below is added. Three steps write into this directory before that\n  // user exists -- \"Fetch GitHub events\", \"Restore agent session\" and \"Merge GitHub\n  // context\" -- so creating it there would fail all three.\n  new TypedOutputsStep({\n    name: \"Make a place for this run's own files\",\n    shell: \"bash\",\n    run: `mkdir -p \"${RUN_DIR}\"\necho \"this run's files: ${RUN_DIR}\"\n`,\n  }),\n  new ActionsCheckoutV4({\n    name: \"Checkout repository\",\n    with: {\n\n\n[Showing the first 7914 of 52393 characters. The whole response is saved at /tmp/atomaton-workspace/fetch/raw.githubusercontent.com-yuma-seno-atomaton-main-src-workfl-fa82df301725.txt, 1033 lines: continue with read(path: \"/tmp/atomaton-workspace/fetch/raw.githubusercontent.com-yuma-seno-atomaton-main-src-workfl-fa82df301725.txt:174\"), or read from near the end of the file when the end is what you want.]",
+      "tool_call_id": "chatcmpl-tool-8a917bd02533491a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9b168febd585f4d3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"grep -n -A 3 -B 3 \\\"anthropic-ai/claude-code\\\" /tmp/atomaton-workspace/fetch/raw.githubusercontent.com-yuma-seno-atomaton-main-src-workfl-fa82df301725.txt; echo \\\"---\\\"; grep -c \\\"anthropic-ai/claude-code\\\" /tmp/atomaton-workspace/fetch/raw.githubusercontent.com-yuma-seno-atomaton-main-src-workfl-fa82df301725.txt\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"337-#\\n338-# Unconditional, and here rather than in a project's \\\\`environment.setup_commands\\\\`:\\n339-# every agent run needs it, and a provider's binary is the machinery's to install.\\n340:npm install -g @anthropic-ai/claude-code\\n341-\\n342-# Put the global bin directory on PATH so those names resolve. Outside the block\\n343-# above because the shipped npm list is empty and this install is not.\\n---\\n1\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":266}",
+      "tool_call_id": "chatcmpl-tool-9b168febd585f4d3"
+    },
+    {
+      "role": "assistant",
+      "content": "両方の要件が main に入っていることを確認できました。main の head(`4e42fa2`)を直接読んで確認した内容で issue を閉じます。\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a1eb2cf30dd1f37b",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#1115 の2つの要件は main に入りました。\\n\\n**① Claude Code CLI の標準インストール。** main の `src/workflows/atomaton-runner.wac.ts:340` に `npm install -g @anthropic-ai/claude-code` があり、`packages.json` の npm リストとは別の無条件の行として runner の「Install MCP server packages」ステップに入っています。このステップは environment setup より前・world-writable な PATH エントリを閉じる `chmod go-w` より前なので、agent run のジョブでは CLI が `/usr/local/bin` に落ちて PATH に載り、delegate の sub-run も同じジョブの中でそれを使えます。プロジェクトの `config.yaml` には入れていないので、採用者が `setup_commands` に何を書いていても入ります。\\n\\n**② エージェント run からの直接呼び出しの防止。** main の `src/entrypoints/tools/hooks/shell-guard.ts` の `ROUTING_RULES` に `claude` が agent / delegate 両 scope で入っており、`sudo claude`・絶対パス・パイプ・`$(...)` のいずれの形でも拒否されます(テストで固定済み)。実効的な抑止は credential 分離で、`shell` サーバは `tools/defaults.yaml` で `env:` が空なので `ANTHROPIC_API_KEY` を持ちません。\\n\\n**確かめられていないこと。** このリポジトリ自身の run と採用者に届くのは、この変更を含むリリースが適用されたときです。`package.json` の version は触っていないため、このマージはタグもリリースも生みません。リリース適用後の初回 run で setup ログに `claude --version` が出ること、shell から `claude` を打つと拒否文が返ることが残る確認点です。インストールとガードは同じリリースに乗るので、片方だけが効く期間はありません。\\n\\nなお、この確認では `search_remote_code` が `claude-code` で 0 件を返しました。マージ直後でコード検索の索引が古いままだと判断し、`raw.githubusercontent.com` の main のファイルを直接読んで上の2箇所を確認しています(索引が追いつけば同じ検索でも出るはずです)。\\n\\natoma 本体の claude-code プロバイダの実装は別リポジトリの作業なので、この issue の外です。\\n\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Both changes are on `main` at sha `4e42fa2`. \n\nNow check the config files are back to `setup_commands: []` on main (the issue didn't want them there; and the deliverable default should be `[]`). Let me verify `src/content/config.yaml` on main quickly — could fetch, but it's low risk; still, a quick check is cheap and guards against a botched revert. Actually the PR diff showed only 4 files changed vs base, so config files are unchanged from base. Good enough. But \"the PR diff showed\" — that was the diff before the merge (files_changed 4). Fine.\n\nAlso verify the acceptance criteria list from the issue:\n1. \"atomatonの実行環境にClaude Code CLIを標準でインストール\" — the runner generator installs it in every agent run job. ✓ (mechanism merged; effective at next release application)\n2. \"エージェント（atomaton / engineer / reviewer 等のrun）が claude バイナリを直接呼び出せないようにする\" — shell-guard refuses `claude` in agent scope (covers all agent definitions since they share the shell server's before_tool hook), delegate scope too. ✓\n3. \"利用経路はatomaのclaude-codeプロバイダに限定\" — plus credential separation since the shell holds no ANTHROPIC_API_KEY. ✓ (provider itself is out of scope — separate repo)\n\nWhat is not yet observable: the real run's setup log showing `claude --version`, and the guard actually refusing in a deployed run — both gated on the next release being applied. This is the normal release path, not missing work. The issue's own scope (source of truth in this repo) is done.\n\nShould I close the issue? Role: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\".\n\nIs any criterion unmet? Criterion 1 says \"標準でインストール\" — is installing in the runner \"標準\"? Yes: unconditional, no project opt-in.\n\nOne nuance to state honestly: I verified main's content via raw.githubusercontent at main (sha 4e42fa2), not by running the flow; and the CLI's presence in a real run remains unverified until a release is applied.\n\nAlso note the degraded code-search answer: `search_remote_code` returned nothing for \"claude-code\"/\"claude CLI is disabled\" while the content is on main — a stale index or query parsing. Per instructions: an issue should be filed for a tool answering badly... but is that the tool's defect or GitHub's index lag? The tool is \"GitHub code search\"; it returned zero for content that is on main. Given the merge happened minutes earlier, index lag is the likely cause — GitHub's code search index does lag. Filing an issue for that would be noise (it's a property of GitHub's index, not our tool). But I should say it in my report: I could not confirm via code search, so I verified by fetching the raw file at main. That's the honest \"what I could not establish\" note. I think one line suffices; no issue needed since it's an external index lag, not a defect in our machinery. Hmm — but the instructions say a degraded tool result should be reported and an issue filed with `create_root_issue`... Only when the cause is the tool's implementation, environment, or my use. Here: it's GitHub's search index lag for a just-merged commit. Filing a root issue is arguably wrong (that's a decision/reporting decision). Also note there was no \"--- N problems reported by ... ---\" block. I'll mention it in the report as a caveat.\n\nHmm, but hold on: is it really index lag? The `search_remote_code` query \"ROUTING_RULES\" returned hits, and \"anthropic\" returned many hits but not the runner file. If the index were a snapshot from before the merge, then `ROUTING_RULES` hits (which existed before) are consistent, and anthropic hits in shell-guard.ts comment (new) would be missing — consistent with a pre-merge snapshot. So yes: stale index. Fine.\n\nNow: `request_close_issue` with a summary. That call ends my session, and its summary is the comment. Write it in Japanese, stating: what merged satisfies both criteria; what remains (release application → first run log / guard refusal check); where to look.\n\nLet me write the summary carefully and concisely.\n\nAlso mention: `package.json` untouched so no release was published by this merge; the change reaches this repo's runner and adopters when a release containing it is applied. And that the provider implementation itself (#25 in atoma repo) is out of this issue's scope.\n\nInclude verification evidence:\n- PR #1120 merged into main; main head `4e42fa2`.\n- Read main's `src/entrypoints/tools/hooks/shell-guard.ts`: `claude` in both ROUTING_RULES scopes.\n- Read main's `src/workflows/atomaton-runner.wac.ts:340`: `npm install -g @anthropic-ai/claude-code`.\n- `atomaton-check` success on head commit (per reviewer) — hmm, I should not claim that as my own measurement; the reviewer reported it. I can say the check passed on the head commit before merge (as reported by the merge gate). Better: I verified content, not CI. I'll say the merge gate recorded `atomaton-check` success on the head commit; that's from the thread, fine to cite as thread content.\n\nLet me keep it tight.\n\nOne more: `request_close_issue` will also fire parent phase-gating; there's no parent (get_issue showed children: [], and no parent field shown... it showed no `parent`). Fine.\n\nWrite the summary.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e619bfc0-9acb-4b28-b314-dbe612eef370",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1115 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-a1eb2cf30dd1f37b"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 10,
-      "snapshot_hash": "a8a324f52618d8873862c3eeba14cb047dcaf5b652631403d8f015b1391303d8",
-      "version": 1,
+      "event_count": 13,
+      "session_number": "1115",
+      "snapshot_hash": "f5cf5d5d407d609bbb90017bdd2994991b32fbfb6bba3a4eabe043c53e75f8b1",
       "type": "issue",
-      "session_number": "1115"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -2269,6 +2612,32 @@
         }
       },
       "started": "2026-12-08T18:00:50Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-09T00:50:06Z",
+      "ended_because": "completed",
+      "iterations": 8,
+      "loop_recoveries": 0,
+      "messages": 170,
+      "seconds": 51,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_branch": 1,
+          "get_pr": 1,
+          "search_remote_code": 6
+        },
+        "shell": {
+          "bash": 1
+        },
+        "web": {
+          "fetch": 2
+        }
+      },
+      "started": "2026-12-09T00:49:15Z"
     }
   ]
 }
