@@ -230,6 +230,10 @@ What it never does, and the reason for each:
 
 - **A person's turn.** If the thread's last word gave the ball back to a person, the pass
   leaves it. It is not a run starting late, it is work somebody is holding.
+- **A request from outside the repository.** A person's `/agent` starts a run only when
+  they have write access here (`OWNER`, `MEMBER` or `COLLABORATOR`), which is the same
+  boundary `atomaton-entry` and `atomaton-manual-comment` apply to the same request. A
+  comment is the one way an outside contributor could otherwise reach a dispatch.
 - **A run that exists.** Queued or running, the run is coming, whatever the thread says.
   A run listing that could not be read is not an empty one, and the pass stands down.
 - **A validation's hold.** A node a validation holds belongs to that verdict, which is

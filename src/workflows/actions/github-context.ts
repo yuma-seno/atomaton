@@ -26,6 +26,7 @@
  *     // 'github.event.issue.number' (bare, for `if:`)
  */
 import { Condition, EventRef } from "./base.ts";
+import { MEMBER_ASSOCIATIONS } from "../../domain/work/author-membership.ts";
 
 function pathProxy(path: string[]): unknown {
   return new Proxy(
@@ -73,8 +74,11 @@ export function githubEventRaw<T>(selector: (event: T) => unknown): EventRef {
  * `CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR`, `FIRST_TIMER`, `MANNEQUIN` and `NONE`
  * are all outside contributors. GitHub reports the association on every event
  * that carries an actor, so no API call is needed to tell them apart.
+ *
+ * The list itself lives in `domain/work/author-membership.ts`: `atomaton-patrol` asks
+ * the same question of a comment it read from the API, which is a script and cannot
+ * import this layer. This is the one definition, spelled into a condition here.
  */
-const MEMBER_ASSOCIATIONS = ["OWNER", "MEMBER", "COLLABORATOR"] as const;
 
 /**
  * A condition asserting that the actor behind an event is a repository member,

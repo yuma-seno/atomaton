@@ -46,12 +46,24 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
     schedule: [{ cron: "*/30 * * * *" }],
     workflow_dispatch: {},
   },
-  // Narrower than ATOMATON_WORKFLOW_PERMISSIONS, and the three keys are the whole of
-  // what the script reaches: `contents: read` for the checkout it runs from, `issues:
-  // write` for the comments and the two turn labels (labels on a pull request are
-  // issues-level, the same note `atomaton-pr-closed` records), and `actions: write` for
-  // the dispatch. No `pull-requests`, no `checks`, no `contents: write`.
-  permissions: { contents: "read", issues: "write", actions: "write" },
+  // Narrower than ATOMATON_WORKFLOW_PERMISSIONS — no `contents: write` and no
+  // `pull-requests: write` — because the pass reads a tree and writes comments, labels and
+  // dispatches, and nothing else. The five keys are what it actually reaches:
+  // `contents: read` for the checkout it runs from, `issues: write` for the comments and
+  // the two turn labels (labels on a pull request are issues-level, the same note
+  // `atomaton-pr-closed` records), `actions: write` for the dispatch, and
+  // `pull-requests: read` + `checks: read` for the hand-over at the escalation — which
+  // runs the same `ensureMergeableAtHandoff` a run's own hand-off does, and that reads the
+  // pull request, its base branch's rules and its head's check runs to repair the #632
+  // merge (a pull request handed to a person with a required check missing from its head).
+  // Without those two the repair degrades to a warning on exactly the state it exists for.
+  permissions: {
+    contents: "read",
+    issues: "write",
+    actions: "write",
+    "pull-requests": "read",
+    checks: "read",
+  },
   concurrency: { group: "atomaton-patrol", "cancel-in-progress": false },
 }).addJobs(
   startJob(

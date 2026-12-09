@@ -37,9 +37,86 @@ function record(id: number, value: "redispatched" | "escalated", hours: number) 
   };
 }
 
-/** A person's comment. */
-function comment(id: number, body: string, hours: number) {
-  return { id, body, user: { type: "User" }, created_at: hoursAgo(hours) };
+/**
+ * A person's comment, as the REST API reports it — `author_association` is the field that
+ * says whether they could start a run here, and it is on the wire.
+ */
+function comment(id: number, body: string, hours: number, association = "MEMBER") {
+  return { id, body, user: { type: "User" }, author_association: association, created_at: hoursAgo(hours) };
+}
+
+/**
+ * The receipt `dispatchRunner` writes for an ask it walked past: a `wrapped-up` handover
+ * record. Posted AFTER the marker that supersedes it, which is the whole reason the pass
+ * has to be able to see through it.
+ */
+function wrappedUp(id: number, ask: number, hours: number) {
+  return {
+    id,
+    body:
+      `<!-- atomaton:handover=wrapped-up ask=${ask} run=0 -->\n\nAtomaton: the request that was ` +
+      "holding this node was never taken up, and no run is coming for it.",
+    user: { type: "Bot" },
+    created_at: hoursAgo(hours),
+  };
+}
+
+/**
+ * A node after `attempts` re-dispatches, in the shape `dispatchRunner` leaves it.
+ *
+ * One attempt is a marker for the agent, then — posted after it — the `wrapped-up` receipt
+ * for the ask the dispatch walked past, then the patrol's record. So every attempt leaves
+ * the machinery's own settlement as the thread's newest turn event and the request that
+ * stands one comment below it, which is the state the pass has to read as its own.
+ */
+function afterAttempts(attempts: number, newestHours = 6): Record<string, unknown>[] {
+  const comments: Record<string, unknown>[] = [marker(900, "reviewer", 9)];
+  let previous = 900;
+  let id = 901;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const ask = id++;
+    const hours = newestHours + (attempts - attempt) * 0.5;
+    comments.push(marker(ask, "reviewer", hours), wrappedUp(id++, previous, hours), record(id++, "redispatched", hours));
+    previous = ask;
+  }
+  return comments;
+}
+
+/**
+ * The fixtures above, shaped the way every thread reader shapes them.
+ *
+ * The fake `gh` holds no state, so a thread that a dispatch would leave cannot be produced
+ * by running one — it is written out by hand (`afterAttempts`) and these assertions are
+ * what keep the shape honest: the states the pass is judged on are the states the fold
+ * really reads, not the ones the test author pictured.
+ */
+function shape(comments: readonly unknown[]): ReturnType<typeof shapedThread<IdentifiedComment>> {
+  const entries: IdentifiedComment[] = comments.map((comment) => {
+    const raw = comment as Record<string, unknown>;
+    const user = (raw.user ?? {}) as { type?: string };
+    return {
+      id: Number(raw.id),
+      body: String(raw.body ?? ""),
+      isHuman: user.type !== "Bot",
+      authorIsMember: (raw as { author_association?: string }).author_association !== undefined,
+    };
+  });
+  return shapedThread(entries, readers);
+}
+
+/**
+ * A comment carrying the id the fake gives the dispatch's own marker, already in the
+ * listing. The fake holds no state, so this is how the marker is "visible" to the
+ * freshness probe `dispatchRunner` makes after posting it. A plain notice in body, so it
+ * is no request of its own.
+ */
+function markerVisible() {
+  return {
+    id: 1001,
+    body: "Atomaton: a notice that is not a request.",
+    user: { type: "Bot" },
+    created_at: hoursAgo(10),
+  };
 }
 
 /** An ending: the turn given back to a person, or moved on. */
@@ -195,17 +272,7 @@ describe("patrol-turns.ts", () => {
    * no run is queued or running, and nothing would ever look again.
    */
   test("a stranded ask is re-dispatched, and the attempt is recorded after it", () => {
-    // A comment with the id the fake gives the dispatch's own marker, already in the
-    // listing. The fake holds no state, so this is how the marker is "visible" to the
-    // freshness probe `dispatchRunner` makes after posting it — the same read a real
-    // dispatch gets back. Its body is a plain notice, so it is no request of its own.
-    const existing = {
-      id: 1001,
-      body: "Atomaton: a notice that is not a request.",
-      user: { type: "Bot" },
-      created_at: hoursAgo(4),
-    };
-    const r = run(PASS, rules([existing, marker(900, "reviewer", 3)]));
+    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3)]));
     expect(r.status).toBe(0);
 
     const dispatch = dispatched(r.ghCalls);
@@ -240,18 +307,52 @@ describe("patrol-turns.ts", () => {
 
   /**
    * The pass after a re-dispatch. The marker that dispatch posted is a new ask with a new
-   * clock, so the next pass finds a fresh request at the top of the thread and stops —
-   * which is what keeps one stranded turn from being dispatched twice in a row, and what
-   * the patrol's own record must not disturb.
+   * clock, so the next pass finds a fresh request and stops — which is what keeps one
+   * stranded turn from being dispatched twice in a row.
    */
   test("a node the last pass re-dispatched is left alone until that dispatch's own clock runs out", () => {
-    const r = run(
-      PASS,
-      rules([marker(900, "reviewer", 3), record(910, "redispatched", 2.9), marker(1002, "reviewer", 0.05)]),
-    );
+    const r = run(PASS, rules([markerVisible(), ...afterAttempts(1, 0.2)]));
     expect(r.status).toBe(0);
     expect(dispatched(r.ghCalls)).toBeUndefined();
     expect(posted(r.ghCalls)).toEqual([]);
+  });
+
+  /**
+   * The state a re-dispatch leaves once its own clock has run out — and the one the pass
+   * has to keep working through, or the attempt limit and the notice after it are
+   * unreachable in exactly the case the patrol exists for. `dispatchRunner` writes the
+   * receipt for the ask it walked past AFTER the marker that supersedes it, so the fold's
+   * newest event is the machinery's own settlement and the ball reads as a person's while
+   * an unclaimed request stands one comment below. `afterAttempts` builds that shape,
+   * receipt and order included.
+   */
+  test("a request that stands under the machinery's own settlement is re-dispatched", () => {
+    const shaped = shape(afterAttempts(1));
+    expect(shaped.holder, "the state the fix is for: the fold reads this as a person's turn").toBe("person");
+    expect(shaped.events[shaped.events.length - 1]).toBe("wrapped-up");
+    const r = run(PASS, rules([markerVisible(), ...afterAttempts(1)]));
+    expect(r.status).toBe(0);
+    const dispatch = dispatched(r.ghCalls);
+    expect(dispatch, "the pass sees through its own settlement").toBeDefined();
+    expect(dispatch).toContain("agent=reviewer");
+    expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=redispatched"))).toBe(true);
+  });
+
+  /**
+   * And the end of the chain in that same state: three recorded attempts under the
+   * settlements they left, and the notice a person gets instead of a fourth. The hand-over
+   * is anchored on the settlement, because that — not the ask below it — is the thread's
+   * newest turn event; anchored on the ask it stands down and nobody is told.
+   */
+  test("three attempts under their own settlements end with a person being told", () => {
+    const r = run(PASS, rules(afterAttempts(3)));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+    expect(notice, "the notice stands, anchored on the newest word the thread has").toBeDefined();
+    expect(notice).toContain("@alice");
+    const labels = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit").map((call) => call.join(" "));
+    expect(labels.some((call) => call.includes("--add-label atomaton/waiting-for-person"))).toBe(true);
   });
 
   test("a run that is queued or running is a run that may still come", () => {
@@ -271,11 +372,42 @@ describe("patrol-turns.ts", () => {
    * nothing answered looks exactly like a stranded one — so the holder is what stops it.
    */
   test("a node whose turn a run gave back to a person is not started", () => {
+    // The contrast that makes the exception above narrow: the fold reads both states as a
+    // person's turn, and only one of them has a request waiting under it.
+    const shaped = shape([marker(900, "reviewer", 3), ending(901, "done", 890, 2)]);
+    expect(shaped.holder).toBe("person");
+    expect(shaped.events[shaped.events.length - 1]).toBe("returned");
     const r = run(PASS, rules([marker(900, "reviewer", 3), ending(901, "done", 890, 2)]));
     expect(r.status).toBe(0);
     expect(dispatched(r.ghCalls)).toBeUndefined();
     // And not even a run listing was asked for: the pass stopped at the holder.
     expect(r.ghCalls.some((call) => call[0] === "run")).toBe(false);
+  });
+
+  /**
+   * The trust boundary. A person may open issues and comment freely, and this pass reads
+   * their comment off the thread and starts a run from it — so only a request from
+   * somebody with write access to the repository may be acted on. The entry points ask the
+   * same question in a job's `if:`; a comment is the one way an outside contributor could
+   * otherwise reach the same dispatch.
+   */
+  test("a request from an outside contributor starts nothing", () => {
+    const r = run(PASS, rules([comment(900, "/engineer", 3, "NONE")]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls)).toBeUndefined();
+    expect(posted(r.ghCalls)).toEqual([]);
+    // And a machinery marker from somebody's hands is not a back door either: the same
+    // read that refuses the command has no association to trust, so nothing is started.
+    const forged = run(PASS, rules([comment(901, "<!-- atomaton:dispatch=engineer -->", 3, "CONTRIBUTOR")]));
+    expect(dispatched(forged.ghCalls)).toBeUndefined();
+  });
+
+  test("a member's request is re-dispatched", () => {
+    const r = run(PASS, rules([markerVisible(), comment(900, "/engineer", 3, "MEMBER")]));
+    expect(r.status).toBe(0);
+    const dispatch = dispatched(r.ghCalls);
+    expect(dispatch, "a member's command is a request the pass may act on").toBeDefined();
+    expect(dispatch).toContain("agent=engineer");
   });
 
   /**

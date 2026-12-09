@@ -275,7 +275,12 @@ function escalate(args: {
 }): boolean {
   const { repo, number, type, agent, attempts, ask } = args;
   const standing = threadStandingOn({ repo, number, nodeClosed: false });
-  const verdict = handbackStands({ standing, checksScope: "none", anchor: { newest: ask, ask } });
+  // The word this handover rides behind: the thread's newest turn event, which after a
+  // re-dispatch is the machinery's own settle of the ask before this one, not the ask.
+  // The ask is named too, so a claim on it — or a sweep record superseding it — stands
+  // the notice down.
+  const newest = standing.readable && standing.newestTurnEvent !== undefined ? standing.newestTurnEvent.id : ask;
+  const verdict = handbackStands({ standing, checksScope: "none", anchor: { newest, ask } });
   if (!verdict.stands) {
     log(`#${number}: the escalation stands down — ${verdict.why}`);
     return false;
@@ -295,14 +300,32 @@ function patrolNode(repo: string, node: OpenNode, ownRunId: number | undefined):
 
   const standing = threadStandingOn({ repo, number, nodeClosed: false });
   if (!standing.readable) return "skipped";
-  // The ball is an agent's (a run holds it) or a person's (nobody may take it). Only a
-  // node the machinery owes an answer to is patrolled.
-  if (standing.holder !== "machine") return "skipped";
+
+  // Whose turn the thread says it is, decided before anything is spent on the node. A
+  // node whose last word gave the ball back to a person is nobody's to start: it is not a
+  // `release` the pass may act on, and asking the hold's judgement first would read a
+  // run-listing it has no business paying for.
+  //
+  // The one state the fold answers `person` and the machinery does hold is one
+  // `dispatchRunner` writes itself. A dispatch that goes past a dead ask posts its marker
+  // FIRST and settles that ask after (`settleDeadAsk`), so the newest turn event is the
+  // machinery's own `wrapped-up` receipt while the marker it supersedes — unclaimed, and
+  // the request this pass must keep acting on — sits one comment below. Reading the
+  // receipt as a person is how the pass would stop after one attempt and tell nobody;
+  // re-dispatching past it is the whole job.
+  //
+  // A `wrapped-up` newest event is not on its own enough to act on, and `release` is what
+  // finishes the thought: a receipt for the ask that is standing reads as `settled`,
+  // which is `fresh`, so an ask the hold released under a receipt is always one a receipt
+  // settled some OTHER ask beneath.
+  const settledPast = standing.newestTurnEvent?.event === "wrapped-up";
+  if (standing.holder === "person" && !settledPast) return "skipped";
 
   // The dispatch hold's own judgement, from its own read: `release` means nothing can
-  // still take this ask up. It also owns two of the rules above — an unclaimed, answered
-  // or settled ask is `fresh`, a live run is `fresh`, a machinery hold leaves no standing
-  // ask at all, and a run listing that failed is `undetermined` rather than stale.
+  // still take this ask up. It owns the rest of the rules on its own — an unclaimed,
+  // answered or settled ask is `fresh`, a live run is `fresh`, a claimed ask is `fresh`, a
+  // machinery hold leaves no standing ask at all, and a run listing that failed is
+  // `undetermined` rather than stale.
   const judgement = standingAskVerdict(repo, number, ownRunId);
   if (judgement.standing === undefined || judgement.verdict !== "release") return "skipped";
   const ask = judgement.standing.ask;
@@ -313,6 +336,13 @@ function patrolNode(repo: string, node: OpenNode, ownRunId: number | undefined):
   if (entry === undefined) return "skipped";
   const agent = readers.requestedAgent(entry.body);
   if (!agent) return "skipped";
+  // A request starts a run only from the machinery or from somebody with write access
+  // here. The entry points gate the same question in a job's `if:`
+  // (`atomaton-manual-comment.wac.ts`); this pass is a third way into the same dispatch,
+  // and a comment on a thread is the one way an outside contributor could reach it —
+  // they may open and comment freely, and nothing of theirs may spend this repository's
+  // budget or hand an agent instructions. See `domain/work/author-membership.ts`.
+  if (entry.isHuman && entry.authorIsMember !== true) return "skipped";
 
   const records = patrolRecords(standing.comments);
   if (records.escalated) return "skipped";
