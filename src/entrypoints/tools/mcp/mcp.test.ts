@@ -4510,7 +4510,7 @@ describe("mcp/github.ts", () => {
      * wakes the delivered issue's agent. That dispatch is this run's own conclusion
      * — it must reach the ops log as `"op":"dispatch"`, which is what
      * `chain_continues` greps, or the merged pull request's result comment claims
-     * "No agent will be automatically executed next" while a run has just been
+     * "No agent runs next" while a run has just been
      * started. Before the node env was renamed the node comparison stumbled into
      * this by accident (#259); the flag makes it explicit, and this test is the
      * route's only coverage.
@@ -5283,12 +5283,12 @@ describe("mcp/github.ts", () => {
       expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
       const comment = calls.find((c) => c[0] === "issue" && c[1] === "comment");
       const body = comment?.join(" ") ?? "";
-      expect(body).toContain("please close it yourself");
+      expect(body).toContain("close it yourself");
       // The conclusion rides on the request: it is what the person reads to decide
       // whether the work is done.
       expect(body).toContain("It landed in #123.");
       // The ask comes before the report, because it is the sentence the reader acts on.
-      expect(body.indexOf("please close it yourself")).toBeLessThan(body.indexOf("It landed in #123."));
+      expect(body.indexOf("close it yourself")).toBeLessThan(body.indexOf("It landed in #123."));
       expect(readers.ending(body)).toBe("returned");
       expect(whoseTurn(turnEvents(["/engineer", body], readers))).toBe("person");
     } finally {

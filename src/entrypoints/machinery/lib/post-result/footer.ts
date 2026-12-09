@@ -72,19 +72,13 @@ export function buildFooter(args: {
     // and stops there; the mention above names where the follow-up belongs (#455).
     const saved = "⏸️ _Stopped on request. **The session is saved.**";
     if (args.target !== undefined && isMerged(args.target)) {
-      lines.push(
-        `${saved} The work this pull request carried is merged already, so there is ` +
-          `nothing here to resume._`,
-      );
+      lines.push(`${saved} This pull request is merged already, so there is nothing to resume._`);
     } else if (args.target !== undefined && args.target.known && args.target.state !== "open") {
-      lines.push(
-        `${saved} That thread is closed, so there is nothing left to resume here — ` +
-          `reopen it to continue._`,
-      );
+      lines.push(`${saved} That thread is closed — reopen it to continue._`);
     } else {
       lines.push(
-        `${saved} Comment \`!resume\` to continue from here, or \`/${args.agent}\` ` +
-          `with an instruction on the following lines._`,
+        `${saved} Comment \`!resume\` to continue, or \`/${args.agent}\` ` +
+          `with an instruction below._`,
       );
     }
   } else if (reachedLimit(args.endedBecause)) {

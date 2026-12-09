@@ -92,7 +92,7 @@ function mentionLine(
       `What it did is in its saved session.`
     );
   }
-  return `@${args.notify} — **${args.agent}** task completed. No agent will be automatically executed next. Please review the results or provide instructions for the next step.`;
+  return `@${args.notify} — **${args.agent}** task completed. No agent runs next; review the results or say what to do.`;
 }
 
 /**
@@ -440,15 +440,14 @@ export function buildCommentBody(args: {
     lines.push(
       "> [!WARNING]",
       "> This run's closing message called more than one thing, so none of its calls",
-      "> was made: nothing it named is started or notified. It was asked to write the",
-      "> message again. Below is what it wrote.",
+      "> was made and nothing it named was started or notified. Below is what it wrote.",
       "",
     );
   } else if (args.salvaged === true) {
     lines.push(
       "> [!WARNING]",
       "> This run ended before it wrote a report. Below is the last thing it said,",
-      "> from the middle of the work — not a conclusion, and not a summary of what it found.",
+      "> from the middle of the work — not a conclusion.",
       "",
     );
   } else if (args.wroteNothing === true) {
@@ -457,8 +456,8 @@ export function buildCommentBody(args: {
     // finished and had nothing to say.
     lines.push(
       "> [!WARNING]",
-      "> This run ended before it said anything at all, so there is no report below —",
-      "> not even a partial one. What it had done is in its saved session.",
+      "> This run ended before it said anything at all, so there is no report below;",
+      "> what it had done is in its saved session.",
       "",
     );
   }

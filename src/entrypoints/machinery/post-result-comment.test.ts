@@ -106,7 +106,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
     expect(parked).not.toContain("handoff");
     // A park beats the directive beside it (`endingOf`): the child is already running,
     // so the thread's ball is the machinery's and not a successor agent's.
-    expect(parked).not.toContain("No agent will be automatically executed next");
+    expect(parked).not.toContain("No agent runs next");
     expect(parked).not.toContain("@octocat");
 
     const handedOff = buildCommentBody({
@@ -1793,7 +1793,7 @@ describe("a closing message that was not a call", () => {
     });
     expect(body).toContain("@alice");
     expect(body).not.toContain("@octocat");
-    expect(body).not.toContain("No agent will be automatically executed next");
+    expect(body).not.toContain("No agent runs next");
   });
 
   /** Nobody called and nothing following: the machinery speaks, as it always has. */
@@ -1857,7 +1857,7 @@ describe("post-result-comment.ts on a closing message", () => {
       const body = post(dir, ["--notify", "owner"]);
       expect(body, "the owner is callable even when the thread never saw them").toContain("@owner");
       expect(body).not.toContain("`@owner`");
-      expect(body).not.toContain("No agent will be automatically executed next");
+      expect(body).not.toContain("No agent runs next");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1896,7 +1896,7 @@ describe("post-result-comment.ts on a closing message", () => {
       expect(body).toContain("called more than one thing");
       // The machinery's own sentence still reaches them: the turn comes back to a
       // person, it is only the refused text's own call that is not made.
-      expect(body).toContain("No agent will be automatically executed next");
+      expect(body).toContain("No agent runs next");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -2364,7 +2364,7 @@ describe("post-result-comment.ts on a hard crash", () => {
       // judgment — a judgment that could stand the ending down would leave the thread
       // with no `waiting` on it at all.
       expect(body).not.toContain("@octocat");
-      expect(body).not.toContain("No agent will be automatically executed next");
+      expect(body).not.toContain("No agent runs next");
       expect(r.ghCalls.some((call) => call.includes("--paginate")), "no thread read for a park").toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
