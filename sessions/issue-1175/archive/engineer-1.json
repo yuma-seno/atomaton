@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1175: decideReask を RunRecord とスレッドの事実で実装する（#1148）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1148\n\n## やること\n\n#1161 の決定（選択肢 A 変形。判断の全文: https://github.com/yuma-seno/atomaton/issues/1161#issuecomment-7582913703 ）を実装する。stalled と loop の re-ask 判定を、セッション台帳と ops ログの直接読みから、「スレッドの事実 + run 記録」に替える。セッションの結末は正典の読み（`ThreadStandingReads`）に入れず、`RunRecord` という別の型にして決定関数へ渡す。\n\n決定コメントの「実装子に切るべき範囲」の通り:\n\n1. `RunRecord` の型と、`session.json`・ops ログからそれを作る読み。置き場所は `src/domain/work/` で、`work → work` を守る。\n2. `decideReask({ standing, record })` を `\"\" | \"ending\" | \"stalled\" | \"loop\"` を返す一つの関数にまとめる。述語は `shouldAskToContinue`（`stalled-continuation.ts:53`）と `loopAbortFromSession`（`loop-continuation.ts:101`）を再利用する。\n3. `decide-reask.ts` で stop-file 判定（107 行目）と別プロセス spawn（113 行目）をやめ、`decideReask` を呼ぶ。stop 判定は `standing.openClaim.run === この run`、holder が agent、`nodeClosed` が偽。`readable: false` のときは再 ask しない。\n\n## 替える前に見ること（決定コメントの details から）\n\n- stop-file を openClaim に替えたとき、`/stop` 直後の競合で挙動が変わらないか。stop-file は watcher がスレッドを読んで書くので、`startStopWatcherStep` の読みと突き合わせる。\n- `commit_and_push` がスレッドに痕跡を残すなら `changed` はスレッド読みに替えてかまいません。残さないなら `RunRecord` に残す。どちらでも A の形は変わりません。\n\n## 制約\n\n- セッション台帳を消さない: 消すのは判定入力としての地位であって、記憶としての保存は残す。\n- 生成物は直さない（`src/` 側のみ）。レイヤリングは `work → work`。\n- `reconcile-github-session.ts` は対象外（#1161 の決定。`version === 1` は台帳の形式判定で、スレッドから導ける判断ではない）。\n- ブランチ `atomaton/issue-1148`（入口の再読 #1165 のマージ済み head 0aee3f9）から切り、そこへマージする。\n\n## 受け入れ基準\n\n親 #1148 の受け入れ基準2の本文は、#1161 の決定により次の文に替わります（この Issue の判定はこの文で行う。親本文の原文は置き換えられないため、ここが正）:\n\n> 判定入力が、スレッドの事実と run 記録（型で区別）に分かれている。再 ask の決定にスレッドの事実が必須の入力として入っている。ops ログと session を決定関数が直接読まない。\n\n- 上の1〜3の実装に対するテストが追加されている: `readable: false` で再 ask しない、他の run の claim が open なら再 ask しない、閉じたノードで再 ask しない。stalled・loop・ending の既存テストは結果を変えずに通る。\n- 既存テスト全部が通る。\n\n## 検証\n\nリポジトリのテスト一式が緑。\n\n## クローズ条件\n\nこの Issue の PR がブランチ `atomaton/issue-1148` へマージされ、その head で受け入れ基準が観察できること。子自身がマージ後の PR head で確認して閉じる。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1175",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T10:35:04Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "49adfaa438e09d8768101cd534e4042bf24928c7f21c26d64ca38348a59d0717",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
