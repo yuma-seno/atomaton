@@ -720,13 +720,59 @@ describe("when the repository asked for the update to be taken", () => {
   test("a closed update pull request is not dispatched again", () => {
     const r = announce(
       behindWith(PR_MODE),
-      [{ match: ["pr", "list"], stdout: JSON.stringify([{ number: 4, state: "CLOSED", isCrossRepository: false }]) }],
+      [
+        { match: ["pr", "list"], stdout: JSON.stringify([{ number: 4, state: "CLOSED", isCrossRepository: false }]) },
+        { match: ["api", "repos/owner/repo/issues/4/comments"], stdout: "[]" },
+        { match: ["issue", "comment"], stdout: "" },
+      ],
       { ATOMATON_UPDATE_TOKEN: "tok" },
     );
     expect(r.status).toBe(0);
     expect(started(r.ghCalls), "a declined version is not started again").toEqual([]);
     expect(notices(r.ghCalls), "the pull request that was closed is the thread").toEqual([]);
     expect(r.stderr).toContain("declined");
+
+    // Nothing was asked and `pr` mode writes no notice while the pull request stands, so
+    // the closed pull request itself is where the reason has to land: it is the only
+    // thread this configuration has (#1227's criterion 2, met where the update runs).
+    const said = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("4");
+    const body = flagValue(said[0] ?? [], "--body");
+    expect(body).toContain("declined");
+    expect(body, "and what taking the version anyway looks like").toContain("reopen");
+  });
+
+  /**
+   * The same fallback, seen from the cron's side: the sentence is on the closed pull
+   * request once, and the next run finds its own marker there and stands down. `pr` mode
+   * writes no notice, so this is the ordinary shape of a declined version.
+   */
+  test("the decline is reported once on the closed pull request, however often the cron runs", () => {
+    const cron = (bodies: string[]) =>
+      announce(
+        behindWith(PR_MODE),
+        [
+          { match: ["pr", "list"], stdout: JSON.stringify([{ number: 4, state: "CLOSED", isCrossRepository: false }]) },
+          {
+            match: ["api", "repos/owner/repo/issues/4/comments"],
+            stdout: JSON.stringify(bodies.map((body, index) => ({ id: index + 1, body, user: { type: "Bot" } }))),
+          },
+          { match: ["issue", "comment"], stdout: "" },
+        ],
+        { ATOMATON_UPDATE_TOKEN: "tok" },
+      );
+    const said = (calls: string[][]) => calls.filter((call) => call[0] === "issue" && call[1] === "comment");
+
+    const first = cron([]);
+    expect(first.status).toBe(0);
+    const posted = said(first.ghCalls);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toContain("4");
+
+    const second = cron([flagValue(posted[0] ?? [], "--body")]);
+    expect(second.status).toBe(0);
+    expect(said(second.ghCalls), "the same state is not the same news twice").toEqual([]);
   });
 
   /**

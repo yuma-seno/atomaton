@@ -617,21 +617,23 @@ function main(): void {
   }
 
   // A pull request a person closed without merging is a decision about THIS version:
-  // the branch is left as that pull request left it — not applied, not committed, not
-  // pushed — no second pull request is opened and no update is started. Reopening the
-  // pull request is the way back, and needs no state of its own: an open one on the
-  // branch is what the ordinary path below resumes on.
-  //
-  // Asked here, before the plan is written into the tree, so a declined version does
-  // not rewrite the branch the person just closed the pull request of.
+  // no second pull request is opened and no update is started for it. Reopening the pull
+  // request is the way back, and needs no state of its own: an open one on the branch is
+  // what the ordinary path below resumes on.
   const branch = updateBranchFor(targetTag);
+  const standDownDeclined = (closed: number): void => {
+    log(
+      `pull request #${closed} on ${branch} was closed without being merged, so ${targetTag} is declined: ` +
+        "no pull request is opened for it and no update is started",
+    );
+    reportDeclinedUpdate(repo, { tag: targetTag, branch, pr: closed, source });
+  };
+
+  // Asked here, before the plan is written into the tree, so a declined version does not
+  // rewrite the branch the person just closed the pull request of.
   const onHead = prOnHead(repo, branch, token);
   if (onHead.kind === "closed") {
-    log(
-      `pull request #${onHead.number} on ${branch} was closed without being merged, so ${targetTag} is ` +
-        "declined: nothing was applied, pushed or opened, and no update was started",
-    );
-    reportDeclinedUpdate(repo, { tag: targetTag, branch, pr: onHead.number, source });
+    standDownDeclined(onHead.number);
     return;
   }
 
@@ -740,9 +742,18 @@ function main(): void {
   const conflictAgent = policy.agent;
 
   const report: UpdateReport = { plan, conflicts, merged, leftovers };
-  // The same answer the declined check above took, read once: `closed` returned there,
-  // so what is left is the pull request to edit or the absence to open one on.
-  const existing = onHead.kind === "open" ? onHead.number : 0;
+  // Asked AGAIN here, and not carried down from the top: that answer was from before the
+  // tree was applied, committed and pushed, and two runs for one release is this script's
+  // ordinary case (see the push above) -- the other one can have opened this branch's
+  // pull request in that window, and a person can have closed it, so the reuse would be a
+  // second `pr create` refused as a duplicate, or an edit of a pull request that was just
+  // declined. The edit-or-open decision is about now.
+  const atUse = prOnHead(repo, branch, token);
+  if (atUse.kind === "closed") {
+    standDownDeclined(atUse.number);
+    return;
+  }
+  const existing = atUse.kind === "open" ? atUse.number : 0;
   let prNumber: number;
   if (existing > 0) {
     // Ambient on purpose: this rewrites the title and body of a pull request that

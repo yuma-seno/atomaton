@@ -424,6 +424,36 @@ describe("a clean update", () => {
     expect(created[0]).toContain(updateBranchFor("v0.2.0"));
   });
 
+  /**
+   * Two runs for one release is this script's ordinary case — the release applies it
+   * inline and the notice dispatches the same update — so the run that reads first can
+   * still be applying, committing and pushing when the other one's pull request appears
+   * on the branch. The edit-or-open decision is therefore taken from a read of its own at
+   * the point of use: reusing the answer from the top of the run opens a second pull
+   * request, which GitHub refuses.
+   */
+  test("a pull request the other run opened while this one pushed is edited, not duplicated", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
+      // The first read is the declined question, answered before the other run got there.
+      { match: ["pr", "list"], attempt: 1, stdout: "[]" },
+      // The second is the decision itself, answered after it did.
+      {
+        match: ["pr", "list"],
+        attempt: 2,
+        stdout: JSON.stringify([{ number: 9, state: "OPEN", isCrossRepository: false }]),
+      },
+    ]);
+    expect(r.status).toBe(0);
+    expect(
+      r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create"),
+      "the pull request the other run opened stands",
+    ).toEqual([]);
+    const edited = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "edit");
+    expect(edited).toHaveLength(1);
+    expect(edited[0]).toContain("9");
+  });
+
   /** The other half of that read: this repository's own pull request is updated in place. */
   test("the pull request this repository already has is edited, not opened again", () => {
     const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
@@ -507,6 +537,24 @@ describe("a version whose pull request a person closed", () => {
     const said = comments(r.ghCalls);
     expect(said).toHaveLength(1);
     expect(said[0]).toContain("7");
+    expect(said[0]?.[said[0].indexOf("--body") + 1] ?? "").toContain(declinedUpdateMarker("v0.2.0"));
+  });
+
+  /**
+   * The last venue, and the one this configuration always has: `update.on_new_release:
+   * pr-agent` writes no notice while a pull request stands, so an update started from
+   * the Actions button (no `--source`) has nowhere else to put the reason. The pull
+   * request the person closed is the thread they are looking at.
+   */
+  test("with neither a thread nor a notice, it is said on the pull request that was closed", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { closedPr: 12 }, [
+      { match: ["api", "repos/owner/repo/issues/12/comments"], stdout: "[]" },
+    ]);
+    expect(r.status).toBe(0);
+    const said = comments(r.ghCalls);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("12");
     expect(said[0]?.[said[0].indexOf("--body") + 1] ?? "").toContain(declinedUpdateMarker("v0.2.0"));
   });
 

@@ -8,12 +8,19 @@
  * its own — reopening the pull request puts an open one back on the branch, which is
  * what both callers resume on.
  *
- * ## Why the sentence is posted here rather than by each caller
+ * ## Where the sentence goes, and why there are three places
  *
- * Both callers reach the same state and have the same thing to say about it; the only
- * difference is where. So the route is the one `update-atomaton.ts`'s
- * `reportBranchDisagreement` uses — the thread that asked, otherwise the open notice —
- * and it lives here so the two cannot drift into two spellings of the same decision.
+ * The route starts the way `update-atomaton.ts`'s `reportBranchDisagreement` does — the
+ * thread that asked, otherwise the open notice — and it lives here so the two callers
+ * cannot drift into two spellings of the same decision.
+ *
+ * The third is the closed pull request itself, and it is not a curiosity: a notice is
+ * written only where the update was NOT taken automatically, so the modes that open an
+ * update pull request at all (`pr`, `pr-agent`) normally have none — the pull request is
+ * what those modes have instead of a notice. With only the first two, the ordinary
+ * declined version would leave its reason in an Actions log, which is exactly the place
+ * a person does not read. So the pull request that was closed is the fallback, and it is
+ * the thread the person who closed it is looking at.
  *
  * ## Why it is posted once
  *
@@ -47,8 +54,8 @@ export function declinedUpdateComment(tag: string, branch: string, pr: number): 
       declinedUpdateMarker(tag),
       `${tag} was declined here: pull request #${pr} was closed without being merged.`,
       "",
-      `So \`${branch}\` is left as that pull request left it. Nothing was pushed, no second pull request was ` +
-        "opened for it, and no update was started — a newer release gets a branch and a pull request of its own.",
+      `So \`${branch}\` is not taken again: no second pull request is opened for it and no update is started — ` +
+        "a newer release gets a branch and a pull request of its own.",
       "",
       `To take ${tag} after all, reopen #${pr}: the branch still holds the plan, and an open pull request on ` +
         "it is what the update resumes on.",
@@ -69,21 +76,18 @@ export interface DeclinedUpdate {
 
 /**
  * Say it where a person will read it — the thread that asked first, the open notice
- * second — and say it only if that thread does not already carry this version's marker.
+ * second, the closed pull request last — and say it only if that thread does not already
+ * carry this version's marker.
  *
  * A `--source` thread with no marker left by a previous run is a fresh ask on a thread
  * of its own, so each ask is answered; the hourly notice is the one thread that would
  * otherwise collect the same sentence once an hour.
  */
 export function reportDeclinedUpdate(repo: string, declined: DeclinedUpdate): void {
-  const target = declined.source > 0 ? declined.source : (findOpenNotice(repo) ?? 0);
-  if (target === 0) {
-    // An Actions-button run has no thread, and a repository whose update is taken
-    // automatically may have no notice open at all. The WARN the caller logs is then
-    // the whole of what this run can say, and nothing is posted.
-    log(`nothing to report the decline of ${declined.tag} to: no thread asked and no notice is open`);
-    return;
-  }
+  // The notice is searched for only when nobody asked: it is the slower question, and
+  // an ask already names the thread.
+  const notice = declined.source > 0 ? 0 : (findOpenNotice(repo) ?? 0);
+  const target = declined.source > 0 ? declined.source : notice > 0 ? notice : declined.pr;
   const marker = declinedUpdateMarker(declined.tag);
   if (alreadySaid(repo, target, marker)) {
     log(`#${target} already carries the news that ${declined.tag} was declined; nothing was posted`);
