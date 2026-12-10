@@ -291,14 +291,30 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
         // gh's own words are the only way to tell a rate limit from a permission gap from
         // a 404 — they fail identically from here — so the warning carries them, the way
         // the sibling `gh pr list` failure below does (#1220).
+        //
+        // The dispatch still goes out (below): since #1230 an ask-less validation reads
+        // the request off the pull request's own thread, so a failed comment costs the
+        // record, not the run. What is lost, and what the warning says: nothing on the
+        // thread names the head this validation is for, and no hold stands there while it
+        // runs (#965) — the take-down anchor (#822) the comment would have been is gone
+        // with it. Starting nothing would cost those two AND the check AND the hand-off.
         else
           report(
             "warning",
-            `could not post the push comment (${(posted.stderr || posted.stdout || "").trim().slice(0, 300)}), ` +
-              "so the validation this push starts would have nothing to be armed with; validation was NOT dispatched",
+            `could not post the push comment (${(posted.stderr || posted.stdout || "").trim().slice(0, 300)}); ` +
+              "the validation this push starts still goes out, ask-less — it answers whatever the pull " +
+              "request's own thread asks for, which on a reviewed pull request is the reviewer again " +
+              "(#1230). What the failed comment costs is the record and the hold, not the run: nothing " +
+              "on the thread names the head this validation is for, and while it runs a comment a person " +
+              "posts on the pull request is kept rather than removed with a wait notice (#965).",
           );
       }
-      if (pr && pushAsk !== undefined && pushBody !== undefined) {
+      if (pr && pushBody !== undefined) {
+        // `pushBody` is always set when `pr` exists, so the second clause is only the
+        // narrowing TS cannot see past `pr`; the ask may be undefined here — the comment
+        // POST above failed — and the dispatch does not need one any more (#1230): see
+        // the ask-less dispatches `check_merge_readiness` and the merge path make, and
+        // what the failed-comment warning above says is lost without one.
         // This function's boolean says whether the PUSH moved the remote, not whether
         // the dispatch was sent: a false here means the push is out and nothing will
         // validate it, so the pushing run is told through the report channel (#917).
@@ -316,7 +332,8 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
           // guard would remove every comment a person writes there waiting for a run
           // nobody started. The comment itself stays, unmarked: the warning below names
           // it, because while its marker stands the readiness recovery stands down.
-          const cleared = gh(
+          // No comment, no hold standing — the POST failed — so nothing to clear.
+          const cleared = pushAsk === undefined || gh(
             "api", `repos/${REPO}/issues/comments/${pushAsk}`, "--method", "PATCH",
             "-f", `body=${pushBody.replace(`${HOLD_TAG.write("validation")}\n`, "")}`,
           ).code === 0;
@@ -353,10 +370,13 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
   } else {
     // One step earlier than the catch: `gh pr list` itself failed, so the block above
     // was never reached and neither the push comment nor the dispatch happened, while
-    // the push itself is already out and the call still reports success. Same split as
-    // the refused dispatch above (#917): the check half is the run's to restart through
-    // `check_merge_readiness` once `list_prs` has named the pull request, and the
-    // hand-off half — which needs the ask the failed read never created — is the person's.
+    // the push itself is already out and the call still reports success. Same recovery
+    // as the refused dispatch above (#917), and the same description of what it
+    // restores: `check_merge_readiness` re-dispatches the validation ask-less, and the
+    // run it starts reads the request off the pull request's own thread (#1230), so the
+    // agent that thread names is handed the turn too. The two branches of this warning
+    // used to disagree about exactly this: this one said no hand-off comes back, the
+    // refused-dispatch one said it does (#1240).
     report(
       "warning",
       `gh pr list failed after the push (${(open.stderr || open.stdout || "").trim().slice(0, 300)}), ` +
@@ -365,9 +385,13 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
         `while the branch is already up to date. The required check this run can start itself: find the ` +
         `pull request for ${branch} (list_prs) and call check_merge_readiness(pull_number: its number) — ` +
         `call it again when it answers mergeability-unknown or checks-pending, GitHub still computing the ` +
-        `newly pushed head. If the read keeps failing, ask the person this work belongs to to run ` +
+        `newly pushed head. That dispatch names no ask, and it does not need one: the run it starts reads ` +
+        `the request off the pull request's own thread, so the agent that thread names is handed the turn ` +
+        `too — a pull request that names nobody there still needs the person this work belongs to. ` +
+        `If the read keeps failing, ask the person this work belongs to to run ` +
         `gh workflow run atomaton-validate-pr.yml -f number=<the PR number on ${branch}> -f branch=${branch} ` +
-        `(the required check only — there is no ask for it to claim, so no agent hand-off is restored).`,
+        `(the person's route — it starts the same validation, ask-less, and restores the hand-off the ` +
+        `same way).`,
     );
   }
   return true;

@@ -2119,16 +2119,22 @@ describe("mcp/github.ts", () => {
         reports.some((line) => line.includes("gh pr list failed after the push") && line.includes("CI validation was NOT dispatched")),
         reports.join("\n"),
       ).toBe(true);
-      // The review correction (#917): the run CAN restart the required check itself —
+      // The review corrections (#917): the run CAN restart the required check itself —
       // `check_merge_readiness` dispatches the same validation for exactly this state —
       // so the message must name that recovery and must never claim no tool can start
-      // the dispatch. It may not name an ask: the comment that would have been one was
-      // never posted, and the message must not pretend the hand-off comes back with it.
+      // the dispatch. The #1240 correction brings the hand-off half in line with the
+      // refused-dispatch warning above: the recovery dispatches ask-less, the run it
+      // starts reads the request off the pull request's own thread (#1230), so the
+      // agent that thread names is handed the turn too. What the message must not
+      // pretend is an ask coming back — the comment that would have been one was never
+      // posted, and "names no ask" is how it says the dispatch does not need one.
       const failedList = reports.find((line) => line.includes("gh pr list failed after the push"));
       expect(failedList).toContain("check_merge_readiness");
       expect(failedList).toContain("list_prs");
       expect(failedList).not.toContain("No tool in this run");
       expect(failedList).toContain("no ask");
+      expect(failedList).toContain("the agent that thread names is handed the turn too");
+      expect(failedList).not.toContain("no agent hand-off is restored");
       // On the level the agent reads, not only the words: severity is the field, and a
       // message that only said the words would be unread as one.
       const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("gh pr list failed"));
@@ -2288,12 +2294,17 @@ describe("mcp/github.ts", () => {
 
   /**
    * #1220. The push comment failing used to warn without gh's own words, so a rate limit
-   * and a permission gap looked identical to the run that hit one, and the missing
-   * dispatch behind it was invisible to everyone else. The sibling `gh pr list` failure
-   * below this test has carried gh's output since #917; this is the same rule for the
-   * comment that was never posted.
+   * and a permission gap looked identical to the run that hit one. The sibling
+   * `gh pr list` failure below this test has carried gh's output since #917; this is the
+   * same rule for the comment that was never posted.
+   *
+   * #1240, the second change: the dispatch itself used to be skipped behind the comment,
+   * so a failed push comment meant no validation at all. Since #1230 an ask-less
+   * dispatch is legitimate — the validation reads the request off the pull request's own
+   * thread — so the dispatch still goes out, and the warning names which fact was lost:
+   * the comment, its head-moved record and the hold it carried, not the run.
    */
-  test("a failed push comment carries gh's error in the warning, and no dispatch follows it", async () => {
+  test("a failed push comment carries gh's error in the warning, and the ask-less dispatch still goes out", async () => {
     const { root, work } = makeRemoteBranchFixture();
     const dir = mkdtempSync(join(tmpdir(), "atomaton-push-comment-fails-"));
     const log = join(dir, "gh.log");
@@ -2315,6 +2326,8 @@ describe("mcp/github.ts", () => {
             // ...and the push comment it would post is what fails, with the status and
             // body gh would put on stderr.
             { match: ["issues/123/comments"], code: 1, stderr: "gh: HTTP 422: Validation Failed (not held for review)" },
+            // ...and the ask-less dispatch it now sends anyway (#1240) is accepted.
+            { match: ["workflow", "run"], stdout: "" },
           ]),
         },
         work,
@@ -2327,15 +2340,24 @@ describe("mcp/github.ts", () => {
       const reports = reportsOf(frames);
       const commentReport = reports.find((line) => line.includes("could not post the push comment"));
       expect(commentReport, reports.join("\n")).toBeTruthy();
-      // The point of the change: gh's own words reach the run, so the cause is readable.
+      // The point of the #1220 change: gh's own words reach the run, so the cause is readable.
       expect(commentReport).toContain("HTTP 422: Validation Failed (not held for review)");
+      // The #1240 change: the warning says the dispatch was NOT the loss — it went out
+      // ask-less — and names the two facts that were: the record and the hold (#965).
+      expect(commentReport).not.toContain("NOT dispatched");
+      expect(commentReport).toContain("still goes out");
+      expect(commentReport).toContain("the record and the hold");
       const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("could not post the push comment"));
       expect(notice.params.level).toBe("warning");
 
-      // No ask was created, so the dispatch is skipped, not sent to claim a comment
-      // that is not there.
+      // The ask-less dispatch really happened: one `workflow run`, with an empty ask —
+      // the empty value is what `validate-pull-request.ts` reads as "read the request
+      // off the pull request's own thread" (#1230), and the exact element is asserted
+      // bare rather than to a value, to prove no invented ask went out.
       const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
-      expect(calls.some((argv) => argv[0] === "workflow" && argv[1] === "run")).toBe(false);
+      const dispatches = calls.filter((argv) => argv[0] === "workflow" && argv[1] === "run");
+      expect(dispatches.length).toBe(1);
+      expect(dispatches[0]!.find((a) => a.startsWith("ask="))).toBe("ask=");
     } finally {
       removeTemp(root);
       removeTemp(dir);
