@@ -1,8 +1,8 @@
 diff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts
-index 78e258885..c8d673fe3 100644
+index 735a1187b..770f18b04 100644
 --- a/src/domain/work/pr-validation.test.ts
 +++ b/src/domain/work/pr-validation.test.ts
-@@ -343,6 +343,53 @@ describe("a dispatch no form could make", () => {
+@@ -375,6 +375,53 @@ describe("a dispatch no form could make", () => {
    });
  });
  
@@ -57,7 +57,7 @@ index 78e258885..c8d673fe3 100644
   * A role nobody is configured for.
   *
 diff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts
-index 0747f58d5..048dfa2b2 100644
+index 54aa57eba..8a568d2a6 100644
 --- a/src/domain/work/pr-validation.ts
 +++ b/src/domain/work/pr-validation.ts
 @@ -67,8 +67,18 @@ export function conclusionPassed(conclusion: string | null): boolean {
@@ -96,10 +96,10 @@ index 0747f58d5..048dfa2b2 100644
 +   * the verdict blocks the merge like the others and says why instead of reading as clean.
 +   */
 +  cannotCheck?: string;
- }
- 
- /**
-@@ -286,6 +308,20 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+   /**
+    * GitHub's status word for the run the wait was on — `queued`, `in_progress`, or
+    * `completed` for a run that ended without a conclusion. "" means no run of the check
+@@ -353,6 +375,20 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
    // the only thing that can carry a name.
    const handedOn = next.next !== undefined;
  
@@ -564,7 +564,7 @@ index c6cedf588..ac0703f46 100644
    if (problems.length === 0) {
      console.log(`The deliverable in ${root} is internally consistent.`);
 diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
-index 434a7e824..73020ff44 100644
+index 39d13d2d8..c242cd24b 100644
 --- a/src/entrypoints/machinery/validate-pull-request.test.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.test.ts
 @@ -1,10 +1,12 @@
@@ -711,7 +711,7 @@ index 434a7e824..73020ff44 100644
    test("a run already going for this commit is announced, with its run URL", () => {
      const v = runValidation({ existing: ciActionRun("in_progress", null) });
      const notice = waiting(v.comments);
-@@ -766,6 +867,25 @@ describe("notifyCiWaiting, through the whole script", () => {
+@@ -826,6 +927,25 @@ describe("notifyCiWaiting, through the whole script", () => {
        expect(notice).toContain("nothing was dispatched");
      }, WAIT);
  
@@ -738,7 +738,7 @@ index 434a7e824..73020ff44 100644
        const v = runValidation({ ...redVerdict, thread: [COMMAND(9)], ask: 9, extraRules: askRules(9) });
        expect(v.out.next_agent).toBe("");
 diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index 0dde77fb8..578354282 100644
+index 2514254eb..6d3b81f69 100644
 --- a/src/entrypoints/machinery/validate-pull-request.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.ts
 @@ -96,6 +96,15 @@
@@ -784,7 +784,7 @@ index 0dde77fb8..578354282 100644
    /**
     * The pull request's own checkout, which the workflow brings in as data.
     *
-@@ -1004,6 +1024,7 @@ function main(): void {
+@@ -1062,6 +1082,7 @@ function main(): void {
        branch: { type: "string" },
        "def-dir": { type: "string" },
        "deliverable-report": { type: "string" },
@@ -792,7 +792,7 @@ index 0dde77fb8..578354282 100644
        "head-tree": { type: "string" },
        "asked-by-person": { type: "string" },
        ask: { type: "string" },
-@@ -1017,7 +1038,7 @@ function main(): void {
+@@ -1075,7 +1096,7 @@ function main(): void {
    if (!repo || !branch || !defDir) {
      console.error(
        "usage: validate-pull-request.ts --repo owner/name --number N --branch B " +
@@ -801,7 +801,7 @@ index 0dde77fb8..578354282 100644
      );
      process.exit(1);
    }
-@@ -1055,6 +1076,24 @@ function main(): void {
+@@ -1113,6 +1134,24 @@ function main(): void {
      log(`the deliverable is inconsistent (${deliverableProblems.length} problem(s)); CI will not be dispatched`);
    }
  
@@ -826,24 +826,24 @@ index 0dde77fb8..578354282 100644
    // Measured before anything reads CI, and an absent tree stops the run for the same
    // reason an absent report does: "we did not look" must never be able to read as "there
    // was nothing to find". Markers are what makes a tree unjudgeable, so they are the
-@@ -1123,7 +1162,7 @@ function main(): void {
+@@ -1181,7 +1220,7 @@ function main(): void {
    // verdict is decided either way: `decideValidationOutcome` reads the problems
    // first and never looks at a conclusion.
-   const ci =
+   const ci: CiWait =
 -    deliverableProblems.length > 0
 +    deliverableProblems.length > 0 || cannotCheck !== ""
-       ? { conclusion: "", runUrl: "", refused: "", runStillInFlight: false }
+       ? { conclusion: "", runId: 0, runStatus: "", runUrl: "", refused: "" }
        : runCiAndWait(
            repo,
-@@ -1179,6 +1218,7 @@ function main(): void {
+@@ -1239,6 +1278,7 @@ function main(): void {
      engineerAgent,
      hold,
      deliverableProblems,
 +    cannotCheck,
      dispatchRefused: ci.refused,
-   });
- 
-@@ -1288,8 +1328,10 @@ function main(): void {
+     // Only the no-conclusion verdict reads this, and it reads it for the one thing the
+     // empty conclusion cannot say: whether CI never started, was still going, or was not
+@@ -1352,8 +1392,10 @@ function main(): void {
    //
    // After the brief, not before: what CI concluded is the record whoever reads the
    // pull request next needs, and a take-down notice above it would bury it. Red,
@@ -856,7 +856,7 @@ index 0dde77fb8..578354282 100644
    //
    // Only a person's ask, and only the narrow reading that can delete: the take-down
    // checks the author and the body itself, and keeps anything claimed or answered in
-@@ -1319,6 +1361,11 @@ function main(): void {
+@@ -1387,6 +1429,11 @@ function main(): void {
      // validation just changed.
      hand_to_person: handsToPerson(outcome, hold),
      summary: outcome.summary,
@@ -869,7 +869,7 @@ index 0dde77fb8..578354282 100644
  }
  
 diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
-index 4c887802a..d3812c932 100644
+index da9c1f510..a3bae4682 100644
 --- a/src/workflows/atomaton-validate-pr.wac.ts
 +++ b/src/workflows/atomaton-validate-pr.wac.ts
 @@ -74,14 +74,35 @@ const PR_HEAD_DIR = "pr-head";
@@ -928,7 +928,7 @@ index 4c887802a..d3812c932 100644
    exit 1
  fi
  `,
-@@ -123,13 +148,16 @@ const validateStep = new TypedOutputsStep(
+@@ -123,6 +148,9 @@ const validateStep = new TypedOutputsStep(
        // command stayed on the thread as a request nobody would answer.
        ask: "${{ inputs.ask }}",
        "deliverable-report": DELIVERABLE_REPORT,
@@ -938,15 +938,20 @@ index 4c887802a..d3812c932 100644
        // The pull request's own tree, read here for conflict markers. A tree carrying
        // them is waiting for somebody to resolve it rather than failing at the work, and
        // this is where the pull request is told which of the two it is (#674).
-       "head-tree": PR_HEAD_DIR,
-     })}\n`,
-   },
--  ["next_agent", "conclusion", "verdict_passed", "hand_to_person", "summary"] as const,
-+  ["next_agent", "conclusion", "verdict_passed", "hand_to_person", "summary", "cannot_check"] as const,
+@@ -132,7 +160,11 @@ const validateStep = new TypedOutputsStep(
+   // `ci_run` is the run this wait was on, and one reader below needs it: the expiry that
+   // follows a no-conclusion verdict reads that run again at its own moment, because this
+   // step's read is already seconds old by then (#1158).
+-  ["next_agent", "conclusion", "verdict_passed", "hand_to_person", "summary", "ci_run"] as const,
++  //
++  // `cannot_check` is the other absence (#1185): `conclusion` is empty for a verdict that
++  // could not judge the tree as well as one whose run never finished, and the expiry step
++  // reads this to stay away from the half it has nothing to say about.
++  ["next_agent", "conclusion", "verdict_passed", "hand_to_person", "summary", "ci_run", "cannot_check"] as const,
  );
  
  export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
-@@ -339,6 +367,7 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
+@@ -342,6 +374,7 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
          if:
            `${validateStep.rawOutputs.next_agent} == '' && ` +
            `${validateStep.rawOutputs.conclusion} == '' && ` +
