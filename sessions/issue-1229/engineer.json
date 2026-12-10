@@ -1098,7 +1098,7 @@
       "content": "```diff\ndiff --git a/src/adapters/github/merge-signals.test.ts b/src/adapters/github/merge-signals.test.ts\nindex d810d0a32..7361b8e67 100644\n--- a/src/adapters/github/merge-signals.test.ts\n+++ b/src/adapters/github/merge-signals.test.ts\n@@ -22,6 +22,8 @@ import { hermeticEnv, makeConfigDir, removeTemp } from \"../../entrypoints/machin\n  * `ATOMATON_*` variables would otherwise leak into it.\n  */\n const SRC = join(import.meta.dir, \"merge-signals.ts\");\n+/** The marker the machinery writes when it has asked for a run on a pull request (#965). */\n+import { HOLD_TAG } from \"./tags.ts\";\n \n /** The fields `gatherMergeSignals` asks for, as GitHub answers them. */\n const PR_VIEW = {\n@@ -38,6 +40,9 @@ const PR_VIEW = {\n   body: \"<!-- atomaton:parent-issue=7 -->\\nPart of #7\\n\",\n };\n \n+/** The check runs on the head commit: none by default. */\n+const CHECK_RUNS_ON_HEAD = { match: [\"commits/abc123/check-runs\"], stdout: JSON.stringify({ check_runs: [] }) };\n+\n /** Every read `gatherMergeSignals` makes after the pull request view, answered. */\n const RUNS_ON_HEAD = { match: [\"actions/runs?head_sha=abc123\"], stdout: JSON.stringify({ workflow_runs: [] }) };\n \n@@ -53,11 +58,21 @@ const CHECK_WORKFLOW_RUNS = {\n   stdout: JSON.stringify({ workflow_runs: [] }),\n };\n \n+/**\n+ * The pull request's thread, answered empty by default.\n+ *\n+ * Read only when nothing else says the head was started (`readValidationInFlight`), which\n+ * is the state several of these fixtures are in — so it is answered here rather than left\n+ * to the fake's no-matching-rule failure, which would decide the test by accident.\n+ */\n+const THREAD_ON_THE_PULL_REQUEST = { match: [\"api\", \"issues/7/comments\"], stdout: \"[]\" };\n+\n const REST_OF_THE_READS = [\n   { match: [\"pr\", \"view\", \"7\", \"mergeStateStatus\"], stdout: JSON.stringify({ mergeStateStatus: \"CLEAN\" }) },\n-  { match: [\"commits/abc123/check-runs\"], stdout: JSON.stringify({ check_runs: [] }) },\n+  CHECK_RUNS_ON_HEAD,\n   RUNS_ON_HEAD,\n   CHECK_WORKFLOW_RUNS,\n+  THREAD_ON_THE_PULL_REQUEST,\n   { match: [\"rules/branches/main\"], stdout: \"[]\" },\n   { match: [\"pulls/7/files\"], stdout: \"\" },\n   // #7 is a root issue, so its pull request delivers straight to the base branch. The\n@@ -86,7 +101,9 @@ interface Answer {\n   governanceUnknown?: string;\n   stackedMerge?: { deliveryIssue: number; parentIssue: number; baseRefName: string } | null;\n   activeRuns?: { name: string; evidence: { status: string } }[];\n+  headStarted?: boolean;\n   gateProblems?: string[];\n+  validationInFlight?: boolean;\n }\n \n function gather(rules: unknown[], env: Record<string, string>): Answer {\n@@ -410,6 +427,134 @@ describe(\"how gatherMergeSignals reads one pull request\", () => {\n     }\n   }, 30_000);\n \n+  // \"Has anything ever been started for this head\" is a different question from \"is\n+  // anything running\": the recovery dispatch for an unvalidated head must stop once the\n+  // first run has concluded, and by then `activeRuns` is empty again.\n+  test(\"a head nothing has ever been started for is answered as such\", () => {\n+    const { configDir, log, cleanUp } = fixture();\n+    try {\n+      const answer = gather(\n+        [\n+          { match: [\"pr\", \"view\", \"7\", \"isDraft,author\"], stdout: JSON.stringify(PR_VIEW) },\n+          ...REST_OF_THE_READS,\n+        ],\n+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },\n+      );\n+      expect(answer.ok).toBe(true);\n+      expect(answer.checks).toEqual([]);\n+      expect(answer.activeRuns).toEqual([]);\n+      expect(answer.headStarted).toBe(false);\n+      // Nothing is on its way either: the thread carries no hold.\n+      expect(answer.validationInFlight).toBe(false);\n+    } finally {\n+      cleanUp();\n+    }\n+  }, 30_000);\n+\n+  // The durable half: a CI run dispatched at the default branch has finished, so nothing\n+  // is running on the commit and no check of that run landed on it either — and the run's\n+  // title still names the head, which is the only surviving evidence that it was\n+  // validated.\n+  test(\"a finished CI run that names the head still counts as having started\", () => {\n+    const { configDir, log, cleanUp } = fixture();\n+    try {\n+      const answer = gather(\n+        [\n+          { match: [\"pr\", \"view\", \"7\", \"isDraft,author\"], stdout: JSON.stringify(PR_VIEW) },\n+          ...REST_OF_THE_READS.filter((rule) => rule !== CHECK_WORKFLOW_RUNS),\n+          {\n+            match: [\"actions/workflows/atomaton-check.yml/runs\"],\n+            stdout: JSON.stringify({\n+              workflow_runs: [\n+                { name: \"Atomaton Check\", display_title: \"Atomaton Check on abc123\", status: \"completed\" },\n+              ],\n+            }),\n+          },\n+        ],\n+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },\n+      );\n+      expect(answer.ok).toBe(true);\n+      expect(answer.activeRuns).toEqual([]);\n+      expect(answer.headStarted).toBe(true);\n+    } finally {\n+      cleanUp();\n+    }\n+  }, 30_000);\n+\n+  test(\"a check run on the head counts as having started\", () => {\n+    const { configDir, log, cleanUp } = fixture();\n+    try {\n+      const answer = gather(\n+        [\n+          { match: [\"pr\", \"view\", \"7\", \"isDraft,author\"], stdout: JSON.stringify(PR_VIEW) },\n+          ...REST_OF_THE_READS.filter((rule) => rule !== CHECK_RUNS_ON_HEAD),\n+          {\n+            match: [\"commits/abc123/check-runs\"],\n+            stdout: JSON.stringify({\n+              check_runs: [\n+                { name: \"atomaton-check\", status: \"completed\", conclusion: \"success\", external_id: \"atomaton-mirror\" },\n+              ],\n+            }),\n+          },\n+        ],\n+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },\n+      );\n+      expect(answer.ok).toBe(true);\n+      expect(answer.headStarted).toBe(true);\n+    } finally {\n+      cleanUp();\n+    }\n+  }, 30_000);\n+\n+  // The window nothing else can see (#1229): between the dispatch and the CI run it\n+  // starts, a validation of this head has left no trace on the commit at all, and if a\n+  // second read of the same state cannot see it, the second dispatch CANCELS the first.\n+  // The hold on the pull request is the one record that a dispatch went out.\n+  const holdsOnThePullRequest = (ageMs: number, authorType = \"Bot\") => ({\n+    match: [\"api\", \"issues/7/comments\"],\n+    stdout: JSON.stringify([\n+      {\n+        id: 9001,\n+        body: `${HOLD_TAG.write(\"validation\")}\\nAtomaton: CI is running on this pull request; the result routes what happens next.`,\n+        created_at: new Date(Date.now() - ageMs).toISOString(),\n+        user: { type: authorType },\n+      },\n+    ]),\n+  });\n+  const gathered = (thread: { match: string[]; stdout: string }) => {\n+    const { configDir, log, cleanUp } = fixture();\n+    try {\n+      return gather(\n+        [\n+          { match: [\"pr\", \"view\", \"7\", \"isDraft,author\"], stdout: JSON.stringify(PR_VIEW) },\n+          ...REST_OF_THE_READS.filter((rule) => rule !== THREAD_ON_THE_PULL_REQUEST),\n+          thread,\n+        ],\n+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },\n+      );\n+    } finally {\n+      cleanUp();\n+    }\n+  };\n+\n+  test(\"a hold on the pull request is a validation in flight, even though nothing is on the head\", () => {\n+    const answer = gathered(holdsOnThePullRequest(60_000));\n+    expect(answer.ok).toBe(true);\n+    expect(answer.headStarted).toBe(false);\n+    expect(answer.validationInFlight).toBe(true);\n+  });\n+\n+  // The other side of the bound: a hold that has stood long enough with nothing at all on\n+  // the head stands for a dispatch that went nowhere, and there a re-dispatch is the\n+  // recovery rather than a duplicate.\n+  test(\"a hold older than the window does not keep the head in flight\", () => {\n+    expect(gathered(holdsOnThePullRequest(45 * 60_000)).validationInFlight).toBe(false);\n+  });\n+\n+  test(\"a person quoting the marker has not dispatched anything\", () => {\n+    expect(gathered(holdsOnThePullRequest(60_000, \"User\")).validationInFlight).toBe(false);\n+  });\n+\n   // A read that only refines a blocker must not take the merge path down with it. The\n   // degraded answer is the one this module gave before the read existed — no run known\n   // to be going, so a `checks-missing` blocker and one dispatch attempt.\ndiff --git a/src/adapters/github/merge-signals.ts b/src/adapters/github/merge-signals.ts\nindex f4d500fd9..1b3bce4df 100644\n--- a/src/adapters/github/merge-signals.ts\n+++ b/src/adapters/github/merge-signals.ts\n@@ -13,12 +13,13 @@\n  * server's tool registry.\n  */\n import { ghRead } from \"./gh.ts\";\n-import { actorOfIsBot } from \"./actor.ts\";\n+import { actorOfIsBot, actorOfUserType } from \"./actor.ts\";\n+import { listComments, type Comment } from \"./thread.ts\";\n import { readPullRequest } from \"./pull-request.ts\";\n import { readBranchRules } from \"./branch-rules.ts\";\n import { branchOfIssue } from \"./branch-names.ts\";\n import { parentIssueOf } from \"./parent-issue.ts\";\n-import { PARENT_ISSUE_TAG } from \"./tags.ts\";\n+import { HOLD_TAG, PARENT_ISSUE_TAG } from \"./tags.ts\";\n import { getGovernedPaths, getMergeGates, getMergePolicy, getWorkflowName } from \"../../adapters/runner/config.ts\";\n import { DEFAULT_CI_WORKFLOW } from \"../../domain/delivery/shipped-workflows.ts\";\n import {\n@@ -293,7 +294,8 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {\n }\n \n /**\n- * The check runs going for this commit that are running SOMEWHERE ELSE.\n+ * The runs of the CI workflow that name this commit in their title, and whether any of\n+ * them exists at all.\n  *\n  * Since #813 the check workflow is dispatched at the default branch with the pull\n  * request's head commit as its input, so the run -- and every check run it produces --\n@@ -301,36 +303,46 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {\n  * commit under test is in the run's title instead, which is the same value\n  * `validate-pull-request.ts` matches on to recognise the run it started.\n  *\n- * Without this read the whole CI window looks like `checks-missing`: the required\n- * context is not written until the run finishes, nothing is active on the commit, so the\n- * gate reports \"nobody started it\" and dispatches a second run on every call. The gate\n- * is asking \"is anything running that will write this context\", and after #813 the\n- * answer includes a run that names this commit in its title.\n+ * `active` is the unfinished ones: without it the whole CI window looks like\n+ * `checks-missing` — the required context is not written until the run finishes, nothing\n+ * is active on the commit, so the gate reports \"nobody started it\" and dispatches a\n+ * second run on every call. The gate is asking \"is anything running that will write this\n+ * context\", and after #813 the answer includes a run that names this commit in its title.\n  *\n- * Degrades to an empty list, for the same reason as `readActiveRuns`: an unfinished\n- * question must not refuse a merge.\n+ * `namesHead` is the durable half of the same read: a run that has FINISHED still names\n+ * the commit, so it answers \"has a CI dispatch ever covered this head\" long after\n+ * `active` has emptied. That is what stops the recovery dispatch for a commit nothing was\n+ * ever started for (#1229) from starting a second run once the first has concluded — an\n+ * unfinished run alone cannot, and neither can a check run written an hour ago.\n+ *\n+ * Degrades to empty and `false`, for the same reason as `readActiveRuns`: an unfinished\n+ * question must not refuse a merge, and a failed read here costs one duplicate validation\n+ * at worst.\n  */\n-function readCheckRunsNamingHead(repo: string, sha: string): ActiveRun[] {\n+function readCiRunsNamingHead(repo: string, sha: string): { active: ActiveRun[]; namesHead: boolean } {\n   const workflow = getWorkflowName(\"ci\", DEFAULT_CI_WORKFLOW);\n   const { code, stdout, stderr } = ghRead(\"api\", `repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`);\n   if (code) {\n     log(`WARN could not list the runs of ${workflow} that name ${sha}: ${stderr || stdout}`);\n-    return [];\n+    return { active: [], namesHead: false };\n   }\n   let answer: WorkflowRunsResponse;\n   try {\n     answer = stdout ? (JSON.parse(stdout) as WorkflowRunsResponse) : {};\n   } catch {\n     log(`WARN could not parse the runs of ${workflow}`);\n-    return [];\n+    return { active: [], namesHead: false };\n   }\n-  return (answer?.workflow_runs ?? [])\n-    .filter((run) => (run.display_title ?? \"\").includes(sha))\n-    .filter((run) => (run.status ?? \"completed\") !== \"completed\")\n-    .map((run) => ({\n-      name: run.name ?? \"(unnamed workflow)\",\n-      evidence: { status: run.status ?? \"unknown\" },\n-    }));\n+  const naming = (answer?.workflow_runs ?? []).filter((run) => (run.display_title ?? \"\").includes(sha));\n+  return {\n+    active: naming\n+      .filter((run) => (run.status ?? \"completed\") !== \"completed\")\n+      .map((run) => ({\n+        name: run.name ?? \"(unnamed workflow)\",\n+        evidence: { status: run.status ?? \"unknown\" },\n+      })),\n+    namesHead: naming.length > 0,\n+  };\n }\n \n /**\n@@ -364,6 +376,56 @@ export function stackedMergeOf(repo: string, body: string, baseRefName: string):\n   return { deliveryIssue, parentIssue: parent.parent, baseRefName };\n }\n \n+/**\n+ * How long a validation hold on the pull request still counts as a validation in flight.\n+ *\n+ * The hold is the only trace a validation leaves between the dispatch and its first\n+ * effect: it runs at the default branch, so it appears neither in `actions/runs?head_sha=`\n+ * — the CI run it starts has not been started yet — nor among the head's check runs, which\n+ * it writes when it concludes. That window is the workflow's own start-up, checkout and\n+ * install included, plus whatever queue it waited in.\n+ *\n+ * Twenty minutes is past both and short of a shift. A hold older than this with nothing at\n+ * all on the head stands for a dispatch that went nowhere, and there a re-dispatch is the\n+ * recovery rather than a duplicate.\n+ */\n+const VALIDATION_IN_FLIGHT_MS = 20 * 60_000;\n+\n+/**\n+ * Whether a validation of this pull request has been dispatched and not yet concluded.\n+ *\n+ * Read from the hold markers on the pull request (#965): the machinery's own statement\n+ * that it has asked for a run here. Every site that dispatches validation writes one, and\n+ * each only after the dispatch was ACCEPTED — `commit_and_push` strips the marker back off\n+ * its push comment when the dispatch is refused, `create_pr` and `check_merge_readiness`\n+ * post theirs after the dispatch succeeds. So a hold still standing is a dispatch that went\n+ * out, which is the one fact about a validation in progress that nothing else records.\n+ *\n+ * The MARKER, not the wording, and the machinery's comments only: a person quoting one in\n+ * prose has not dispatched anything.\n+ *\n+ * Degrades to `false`, the direction that costs one duplicate validation rather than\n+ * holding a head nothing is going to validate.\n+ */\n+function readValidationInFlight(repo: string, number: number): boolean {\n+  let comments: Comment[];\n+  try {\n+    comments = listComments(repo, number);\n+  } catch (e) {\n+    log(`WARN could not read the thread on #${number} to see whether a validation is in flight: ${e}`);\n+    return false;\n+  }\n+  let newest: number | undefined;\n+  for (const comment of comments) {\n+    if (actorOfUserType(comment.user?.type) === \"person\") continue;\n+    if (!HOLD_TAG.hasProse(comment.body ?? \"\")) continue;\n+    const written = Date.parse(comment.created_at ?? \"\");\n+    if (!Number.isFinite(written)) continue;\n+    if (newest === undefined || written > newest) newest = written;\n+  }\n+  return newest !== undefined && Date.now() - newest < VALIDATION_IN_FLIGHT_MS;\n+}\n+\n /**\n  * GitHub's view of one pull request, plus the check runs on its head commit.\n  *\n@@ -443,7 +505,7 @@ export function gatherMergeSignals(\n   // Check runs hang off the commit the RUN records, which is the pull request's head\n   // only when the run was dispatched AT the pull request's branch. The checks are\n   // dispatched at the DEFAULT branch now and name the head commit in their title, so\n-  // their own runs are found by `readCheckRunsNamingHead` below rather than here. What\n+  // their own runs are found by `readCiRunsNamingHead` below rather than here. What\n   // this read answers is every check run that landed on the commit -- the mirror\n   // validation writes, and a project's own `pull_request` CI.\n   const sha = view.headRefOid ?? \"\";\n@@ -458,7 +520,13 @@ export function gatherMergeSignals(\n   // absence into `checks-pending`, and a conditional read would put the condition in\n   // two places. `signals.checks` is what the caller reads; this is what decides\n   // whether an absence there is a missing run or a run that has not registered.\n-  const activeRuns = sha ? [...readActiveRuns(repo, sha), ...readCheckRunsNamingHead(repo, sha)] : [];\n+  const ciRuns = sha ? readCiRunsNamingHead(repo, sha) : { active: [], namesHead: false };\n+  const activeRuns = sha ? [...readActiveRuns(repo, sha), ...ciRuns.active] : [];\n+  // Whether anything at all says a run was started for this commit: a check run of any\n+  // name, a run still going on it, or a CI run whose title names it. See\n+  // `MergeSignals.headStarted` — the last is the only one that survives a completed CI\n+  // run dispatched at the default branch.\n+  const headStarted = checks.length > 0 || activeRuns.length > 0 || ciRuns.namesHead;\n \n   const baseRefName = view.baseRefName ?? \"\";\n   const state = view.state ?? \"UNKNOWN\";\n@@ -501,6 +569,12 @@ export function gatherMergeSignals(\n       requiredChecksEnforceable: required.known ? required.enforceable : true,\n       checks,\n       activeRuns,\n+      headStarted,\n+      // Asked only where it can change the answer, because a pull request's thread is the\n+      // most expensive read in this module and the hold can only speak for a head that\n+      // nothing else covers: a validation's own first effect is to start the CI run that\n+      // `headStarted` above reads, and until then the hold is the only sign it exists.\n+      validationInFlight: headStarted ? false : readValidationInFlight(repo, num),\n       // An unreadable rule list only costs specificity here: `mergeStateStatus`\n       // is still GitHub's verdict, and `decideMergeReadiness` falls back to its\n       // generic `blocked` blocker. So this is the one caller for which \"unknown\"\ndiff --git a/src/content/agent-definitions/engineer.md b/src/content/agent-definitions/engineer.md\nindex 94af5e7ef..9a3c496f2 100644\n--- a/src/content/agent-definitions/engineer.md\n+++ b/src/content/agent-definitions/engineer.md\n@@ -70,8 +70,12 @@ If it is not engineer-ready, do not edit. Return `/atomaton` on the first line,\n    or `\"\"` to hand the pull request to a person, told so on it and given the turn\n    once CI is green. Then read `validation_dispatched` in the result — when it is\n    true the session ends there and you are re-invoked later; when it is false\n-   nothing was scheduled, the session is still open, and saying so is the last\n-   useful thing this run can do.\n+   nothing was scheduled and the session stays open, so call\n+   `check_merge_readiness(pull_number=<the pull request>)`, which dispatches a\n+   validation for a head commit nothing has started for, and report what it\n+   answered. That dispatch names no ask, so it does not restart the reviewer\n+   hand-off; a person running `/reviewer` on the pull request does, and saying so\n+   is what tells them.\n \n ## Outcome\n \ndiff --git a/src/domain/delivery/merge-readiness.test.ts b/src/domain/delivery/merge-readiness.test.ts\nindex c930e7113..2d67e76d2 100644\n--- a/src/domain/delivery/merge-readiness.test.ts\n+++ b/src/domain/delivery/merge-readiness.test.ts\n@@ -47,6 +47,13 @@ function signals(overrides: Partial<MergeSignals> = {}): MergeSignals {\n     // Nothing is running on the head commit unless a test says so: the ordinary case is\n     // a commit whose runs have all finished.\n     activeRuns: [],\n+    // The ordinary head has been covered by CI: the passing check above is one sign of\n+    // it, and `headStarted` is the adapter's reading of that plus the CI runs naming the\n+    // commit. A commit nothing was ever started for is its own test.\n+    headStarted: true,\n+    // Nothing is on its way either, unless a test says so: the ordinary answer is that\n+    // whatever ran has concluded.\n+    validationInFlight: false,\n     requiredChecks: [\"check\"],\n     // The ordinary repository: GitHub can and does refuse a merge itself. The case\n     // where it cannot is a paid feature a free private repository lacks, and it has\n@@ -378,6 +385,70 @@ describe(\"decideMergeReadiness\", () => {\n     expect(result.needsValidationDispatch).toBe(false);\n   });\n \n+  // #1229, the state this exists for: a stacked pull request — a base branch that\n+  // requires no check — whose `create_pr` lost the validation dispatch. No check run was\n+  // ever written and no CI run names the commit, so `checks-missing` never fires (nothing\n+  // is required) and nothing routed the reviewer. The answer is still `ready` — GitHub\n+  // would merge it — but the validation has to be started, because it is the only thing\n+  // that was going to look at the change.\n+  test(\"a head nothing was ever started for asks for a validation, not CI\", () => {\n+    const result = decide(\n+      signals({\n+        verdict: \"clear\",\n+        requiredChecks: [],\n+        checks: [],\n+        headStarted: false,\n+        stackedMerge: { deliveryIssue: 301, parentIssue: 300, baseRefName: \"atomaton/issue-300\" },\n+      }),\n+    );\n+    expect(result.ready).toBe(true);\n+    expect(result.needsValidationDispatch).toBe(true);\n+    // Not CI: nothing is required, and a bare check run satisfies no rule.\n+    expect(result.needsCiDispatch).toBe(false);\n+  });\n+\n+  // The same head once its validation exists — the repeat call, which is the criterion\n+  // that keeps the recovery from starting a second run every time it is asked. A finished\n+  // CI run counts as much as a check run does: the dispatch it stands for happened.\n+  test(\"a head a validation has covered is not dispatched again\", () => {\n+    const result = decide(\n+      signals({\n+        verdict: \"clear\",\n+        requiredChecks: [],\n+        checks: [],\n+        activeRuns: [{ name: \"Atomaton Check\", evidence: { status: \"in_progress\" } }],\n+        headStarted: true,\n+      }),\n+    );\n+    expect(result.needsValidationDispatch).toBe(false);\n+  });\n+\n+  // The repeat call (#1229's review): a validation dispatched a minute ago has not written\n+  // anything yet, and the workflow CANCELS a running validation rather than joining it, so\n+  // starting a second one destroys the first instead of being redundant.\n+  test(\"a validation already on its way is not dispatched a second one\", () => {\n+    const result = decide(\n+      signals({ verdict: \"clear\", requiredChecks: [], checks: [], headStarted: false, validationInFlight: true }),\n+    );\n+    expect(result.ready).toBe(true);\n+    expect(result.needsValidationDispatch).toBe(false);\n+  });\n+\n+  // The two recoveries are one dispatch, so only one of them may claim it: a head with a\n+  // required check missing is CI's answer, and reporting `validation_dispatched` beside\n+  // `ci_dispatched` for the same call would make one run read as two.\n+  test(\"a missing required check keeps the recovery on CI\", () => {\n+    const result = decide(signals({ verdict: \"blocked\", checks: [], headStarted: false }));\n+    expect(result.blockers.map((b) => b.kind)).toContain(\"checks-missing\");\n+    expect(result.needsCiDispatch).toBe(true);\n+    expect(result.needsValidationDispatch).toBe(false);\n+  });\n+\n+  test(\"an unstarted head that is going to change is dispatched nothing\", () => {\n+    const result = decide(signals({ verdict: \"blocked\", checks: [], headStarted: false, isDraft: true }));\n+    expect(result.needsValidationDispatch).toBe(false);\n+  });\n+\n   // The other side of the same rule: a draft's commit is going to change, so a\n   // run started against it is thrown away.\n   test(\"a dispatch is not requested when the commit has to change first\", () => {\ndiff --git a/src/domain/delivery/merge-readiness.ts b/src/domain/delivery/merge-readiness.ts\nindex 5dbaae75a..f53bff7d1 100644\n--- a/src/domain/delivery/merge-readiness.ts\n+++ b/src/domain/delivery/merge-readiness.ts\n@@ -181,6 +181,39 @@ export interface MergeSignals {\n    * duplicate run at worst and never a missing one.\n    */\n   activeRuns: ActiveRun[];\n+  /**\n+   * Whether anything was ever started for this head commit.\n+   *\n+   * True when the commit carries a check run of any name, a workflow run on it that has\n+   * not finished, or a run of the CI workflow whose title names it (the check workflow\n+   * is dispatched at the default branch, so its own run never appears on the commit —\n+   * #813). False is the state #1229 was left in: `create_pr` lost the validation\n+   * dispatch, so no check was ever written, and a base branch that requires no check —\n+   * a stacked pull request into its parent's branch — leaves nothing else to notice it.\n+   *\n+   * `activeRuns` above cannot answer this. It holds what has not finished, so a head\n+   * whose only run has concluded drops out of it, and \"finished\" is exactly the evidence\n+   * that a dispatch is not a duplicate.\n+   */\n+  headStarted: boolean;\n+  /**\n+   * Whether a validation of this pull request has been dispatched and has not concluded.\n+   *\n+   * One fact, and no read of the head can answer it: a validation runs at the default\n+   * branch, so between the dispatch and its first effect — the CI run it starts, which\n+   * names the head in its title — there is a minute or two in which nothing on the commit\n+   * says it was ever asked for. The pull request's hold marker is that window's only\n+   * record, and this is what reads it.\n+   *\n+   * #1229's recovery is what needs it: a second dispatch in that window does not add a\n+   * run, it CANCELS one — `atomaton-validate-pr.yml` goes out with a per-pull-request\n+   * concurrency group and `cancel-in-progress: true`, so the run it replaces is killed\n+   * before it writes the mirror, and the CI run it had started is left with no verdict\n+   * coming. False is the safe answer here, and the adapter answers it for everything it\n+   * cannot establish: no hold, a hold older than its bound, or a timestamp it could not\n+   * read. One duplicate validation is cheaper than a head nothing will ever validate.\n+   */\n+  validationInFlight: boolean;\n   /**\n    * Status check contexts the ruleset requires, from\n    * `GET /repos/{owner}/{repo}/rules/branches/{branch}`. Empty when the branch\n@@ -363,15 +396,29 @@ export interface MergeReadiness {\n    */\n   needsCiDispatch: boolean;\n   /**\n-   * True when a required check's mirror holds an older verdict than CI's own run of the\n-   * same name, and the head commit is not about to change.\n+   * True when a validation would add something the head commit does not have, and the\n+   * head is not about to change.\n+   *\n+   * Two states ask for one. A mirror holding an older verdict than CI's own run of the\n+   * same name (#807): the recovery is a validation rather than CI, because the verdict\n+   * already exists and what is missing is the check run the ruleset reads, which\n+   * `validate-pull-request.ts` writes — one dispatch moves the mirror and the next\n+   * readiness check is clear. Before #807 this state was invisible: the listing's\n+   * default answer reported CI's own run as the context's verdict, so this module\n+   * reported the pull request ready and the merge call came back `Required status check\n+   * ... is failing`.\n    *\n-   * The recovery is a validation rather than CI: the verdict already exists, and what is\n-   * missing is the check run the ruleset reads. `validate-pull-request.ts` writes it, so\n-   * one dispatch moves the mirror and the next readiness check is clear. Before #807\n-   * this state was invisible — the listing's default answer reported CI's own run as the\n-   * context's verdict, so this module reported the pull request ready and the merge call\n-   * came back `Required status check ... is failing`.\n+   * And a head commit nothing was ever started for (#1229): no check run, no run on it,\n+   * no CI run naming it. On a base branch that requires a check, `needsCiDispatch` is\n+   * what notices an absent one — but a stacked pull request's base requires none, so\n+   * nothing noticed at all, and a lost `create_pr` dispatch left the commit unvalidated\n+   * with no reviewer ever started. `needsCiDispatch` stands down here rather than\n+   * stacking: one validation answers both, and `ci_dispatched` beside this is what says\n+   * which recovery it was.\n+   *\n+   * `validationInFlight` holds both reasons down while a dispatch of this pull request is\n+   * still on its way: the run that would answer either question is already coming, and a\n+   * second one would cancel it.\n    */\n   needsValidationDispatch: boolean;\n }\n@@ -738,8 +785,21 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor):\n   // here: a stale mirror is a required check that is failing or pending, so that set\n   // holds in exactly the state this exists for, and the dispatch never happened. Only a\n   // head that is going to change stops it.\n+  //\n+  // `!headStarted` is the second state that asks for one — see `needsValidationDispatch`.\n+  // It is subordinate to `needsCiDispatch` rather than an alternative to it: a commit\n+  // with a required check missing is the CI recovery's, and saying both had fired would\n+  // make one dispatch read as two.\n+  //\n+  // `!validationInFlight` is the repeat call: a validation dispatched a minute ago is\n+  // already answering whichever question is open here, and the workflow replaces a running\n+  // validation rather than joining it — so the second dispatch destroys the first instead\n+  // of b\n```\n\n*[Diff truncated at 30000 characters due to size]*",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-10T20:27:11Z",
+        "created_at": "2026-12-10T20:48:45Z",
         "event_type": "pr_diff",
         "id": "pr-1238-diff",
         "layer": "github-context",
@@ -2763,9 +2763,726 @@
     {
       "role": "assistant",
       "content": "The run is complete and nothing needs editing: #1238 is open on `atomaton/issue-1229` at head `247399a`, whose `atomaton-check` is success, and the body carries both review rounds' corrections. The work in this run — the two comment-level fixes and the corrected `.github/**` paragraph — is already committed, pushed and reflected on the pull request; no further commit is mine to make.\n\nGrounds, from calls made in this session: `git log`/`git status` show head `247399a` (\"Restore the export's doc and the renamed function's name\") with a clean worktree and no local/remote gap; `get_check_runs` for `247399ad5536eb09d458304b336f0a44861c1a97` returns `atomaton-check: completed/success`; `get_pr` returns `state: OPEN` with `/reviewer` as the holder line, so the re-review is dispatched by the machinery and not by a call from here. `bun run typecheck` was clean and `bun test` reported 3886 pass / 6 skip / 0 fail across 265 files after `bun run synth`, both run in this session.\n\nOne thing I corrected rather than repeated: my last message cited the head as \"`b0f1f2f`-series\", which was invented — the head is `247399a`.",
+      "atoma_metadata": {
+        "agent": "engineer",
+        "github_comment_id": 7599777997
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "/reviewer",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-10T20:44:26Z",
+        "event_type": "pr_comment",
+        "id": 7599886961,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\nMy review is a pass — both round-2 findings are fixed on `247399a` — but the pull request cannot merge, and the conflict has to be resolved on the branch before a person takes the merge.\n\n**The two fixes hold.** `src/adapters/github/merge-signals.ts:508` now says `readCiRunsNamingHead` (a `grep` for `readCheckRunsNamingHead` under `src` finds nothing), and the \"GitHub's view of one pull request, plus the check runs on its head commit\" block with its `throwOnFailure` rationale is back immediately above `export function gatherMergeSignals` at `:429-435`, with the new constant and helper documented under their own names (`:379-427`). Nothing else moved: the diff stat went from 683/51 to 684/52 across the same 8 files, and the two hunks I re-read are the comment name and the block's move. So the change I verified last round is the change on this head, and I found no new defect in it — the new fields only feed `needsValidationDispatch` (a dispatch decision); `ready` and `blockers` are untouched, so nothing about what refuses a merge is loosened.\n\n**What blocks it, as `check_merge_readiness` reported it on `247399a`** (`atomaton-check` completed success, so this is the base having moved, not CI):\n\n1. **`conflicting`** — the branch conflicts with `main` (merge state `DIRTY`). Call `merge_base_into_branch`, resolve every path it names, and close the merge with `commit_and_push(..., resolved_paths=[...])`; no rebase, no force-push. The readiness answer did not name the conflicting paths, so `merge_base_into_branch`'s `files` is where they come from. If `main` has meanwhile changed `merge-signals.ts` or `merge-readiness.ts`, that resolution decides the meaning of code this project guards, so keep both sides' intent and say in the commit message what you decided. Name `/reviewer` on the new head: the resolved files are what I would need to read, and this review was of the branch's own tree, which is what CI checked.\n2. **`merge-gate`** — a gate this project declares over exactly these two files applies, and it says, verbatim: \"This changes the code that decides what an agent may merge. Read it before merging: a weakening here would not be caught anywhere later. — review it and report, but leave the merge to a person.\" That report is this review and it found no weakening, but the gate stands: **do not merge this after the conflict is resolved.** A person merges it, and neither of us edits `merge.gates` to get past it.\n\nI did not re-run `bun test` — this run has no shell; the head's `atomaton-check` success (`runs/149494716410`) is the evidence the suite passes.\n\n\n---\n_Tokens: 698449 total (692525 prompt + 5924 completion, 664694 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48643513437) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T20:47:35Z",
+        "event_type": "pr_comment",
+        "id": 7599966498,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a49667781e69b556",
+          "type": "function",
+          "function": {
+            "name": "merge_base_into_branch",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer passed the code but says the PR is `conflicting` with main — I must call `merge_base_into_branch`, resolve conflicts, and close with `commit_and_push(resolved_paths=[...])`. Not merge (a merge gate says a person merges).\n\nLet's do it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_50fbae0e-4900-4310-8714-4eab11e7af0f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"conflicts\",\"branch\":\"atomaton/issue-1229\",\"base\":\"main\",\"base_sha\":\"d3b9d6129cd282a50d1fc18d62e59b03192eb36d\",\"files\":[\"src/entrypoints/tools/mcp/lib/github/pr-write.ts\"],\"note\":\"Nothing was committed. The conflicts are in the worktree: a text file with git's markers, and every one of them with both sides in the index (`git show :2:<path>` for this branch, `git show :3:<path>` for the base). Resolve each and declare it in resolved_paths on commit_and_push, which closes the merge.\"}",
+      "tool_call_id": "chatcmpl-tool-a49667781e69b556"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-91b94136df6e3d24",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --porcelain && grep -n \\\"^<<<<<<<\\\\|^=======\\\\|^>>>>>>>\\\" src/entrypoints/tools/mcp/lib/github/pr-write.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"M  src/adapters/actions/dispatch-targets.ts\\nM  src/adapters/actions/dispatch.test.ts\\nM  src/adapters/actions/dispatch.ts\\nM  src/adapters/github/tags.ts\\nM  src/adapters/github/thread.test.ts\\nM  src/adapters/github/thread.ts\\nM  src/domain/work/closed-target.ts\\nM  src/domain/work/pr-validation.test.ts\\nM  src/domain/work/pr-validation.ts\\nM  src/domain/work/thread.test.ts\\nM  src/domain/work/thread.ts\\nM  src/domain/work/turn.test.ts\\nM  src/domain/work/turn.ts\\nM  src/entrypoints/machinery/dispatch-agent.test.ts\\nM  src/entrypoints/machinery/dispatch-agent.ts\\nA  src/entrypoints/machinery/lib/declined-update.ts\\nM  src/entrypoints/machinery/lib/handoff-validation.test.ts\\nM  src/entrypoints/machinery/lib/open-pull-request.test.ts\\nM  src/entrypoints/machinery/lib/open-pull-request.ts\\nM  src/entrypoints/machinery/notify-new-release.test.ts\\nM  src/entrypoints/machinery/notify-new-release.ts\\nM  src/entrypoints/machinery/update-atomaton.test.ts\\nM  src/entrypoints/machinery/update-atomaton.ts\\nM  src/entrypoints/machinery/validate-pull-request.ts\\nM  src/entrypoints/tools/mcp/atomaton.ts\\nM  src/entrypoints/tools/mcp/lib/github/git.ts\\nUU src/entrypoints/tools/mcp/lib/github/pr-write.ts\\nM  src/entrypoints/tools/mcp/mcp.test.ts\\nM  src/workflows/atomaton-validate-pr.wac.ts\\nM  src/workflows/runner/loop.ts\\nM  tests/contract/awaiting-checks.test.ts\\nM  tests/contract/generated-workflows.test.ts\\nM  tests/contract/new-release-notice.test.ts\\n455:<<<<<<< HEAD\\n458:=======\\n468:>>>>>>> refs/remotes/origin/main\\n620:<<<<<<< HEAD\\n632:=======\\n642:>>>>>>> refs/remotes/origin/main\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":218}",
+      "tool_call_id": "chatcmpl-tool-91b94136df6e3d24"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8d057d1ce3a73079",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 430,490p src/entrypoints/tools/mcp/lib/github/pr-write.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Two conflicted hunks in pr-write.ts. Let me read them with context.\n\nNote the base (`main`) has moved a lot (many files changed), including `src/adapters/github/tags.ts` and `dispatch-targets.ts` — interesting: main added something to tags.ts. Also `src/workflows/atomaton-validate-pr.wac.ts` changed on main! Let me be careful.\n\nFirst resolve the conflicts in pr-write.ts.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_3bf6a076-5186-4caa-8eb8-0f6de058b4a7",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"    // When nobody was named, the wording stops here: who picks the turn up is said\\n    // by `unattendedNotice` on the pull request itself, and the waiting comment is\\n    // the park record, not a second declaration of it.\\n    const next = reviewer\\n      ? `Running CI; \\\\`${reviewer}\\\\` follows if it passes.`\\n      : \\\"Running CI.\\\";\\n    const text = `Atomaton: PR #${num} created (${stdout.trim()}). ${next}`;\\n    // Posted but NOT recorded yet: whether the session ends is known only once the\\n    // dispatch answers — the same order `reload_environment` runs in, which posts\\n    // its hand-off and records it only when the dispatch succeeds.\\n    const posted = postTurnCommentDetailed({\\n      number: String(node),\\n      repo: REPO,\\n      body: turnCommentBody({ ended: \\\"waiting\\\", audience: \\\"person\\\", body: text, ...endingIdentity() }),\\n    });\\n    waitingCommentId = posted.commentId;\\n    if (!posted.ok) waitingCommentError = posted.error || \\\"gh exited non-zero and said nothing\\\";\\n  }\\n  // A post that FAILED holds the dispatch: this run's ending has no comment to land on,\\n  // and `validation_dispatched: true` would end the session with its record missing. The\\n  // failure is carried into the result instead, and the session stays open.\\n  //\\n  // A comment that landed but whose id `gh` did not print still dispatches, as it always\\n  // did: that is a change in what the CLI prints, not a failed post, and refusing here\\n  // would stop CI on an environment where nothing is actually wrong.\\n<<<<<<< HEAD\\n  const validationDispatched =\\n    waitingCommentError === undefined && dispatchValidation(num, branch, { ask: waitingCommentId });\\n=======\\n  //\\n  // The comment is NOT the validation's ask (#1230). It lives on the ISSUE, and the\\n  // request the pull request's own thread carries is the `/<agent>` line in its body —\\n  // which the validation now reads for itself. Passing this id was worse than useless:\\n  // no comment on the pull request ever carries it, so the wait could never be verified\\n  // against it, and a pull request whose body named a reviewer went green with nobody\\n  // started. The comment stays because it is this session's park record (`recordEndingComment`\\n  // below), which is a different fact about a different node.\\n  const validationDispatched = waitingCommentError === undefined && dispatchPrValidation(REPO, num, branch);\\n>>>>>>> refs/remotes/origin/main\\n  if (validationDispatched) {\\n    // The pull request's own hold (#965), posted only now. The `waiting` ending above is\\n    // on the ISSUE and the run this validation starts claims nothing there, so without\\n    // this the pull request's thread reads as a person's for the whole check and keeps\\n    // comments a running verdict is about to act on. After the dispatch, never before: a\\n    // refused one leaves the session open, and a hold standing for a run nobody started\\n    // would make the guard remove every comment a person writes on the pull request.\\n    // What takes it down is `validate-pull-request.ts` where a verdict dispatches nobody,\\n    // and the dispatch itself where the verdict named an agent and started none (#1230).\\n    const holdBody = withLLMContext(\\n      \\\"exclude\\\",\\n      `${HOLD_TAG.write(\\\"validation\\\")}\\\\nAtomaton: CI is running on this pull request; the result routes what happens next.`,\\n    );\\n    // Posted AND read back (#1127): the exit code alone says what `gh` thought, and the\\n    // marker is what the guard reads for the whole check. See `commentOnVerified`.\\n    const hold = commentOnVerified(REPO, num, holdBody);\\n    if (!hold.ok) {\\n      unconfirmed.push(\\n        `the validation hold could not be confirmed on PR #${num} (${hold.stderr}), so a comment a person writes ` +\\n          `there while CI runs is removed`,\\n      );\\n    }\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":162}",
+      "tool_call_id": "chatcmpl-tool-8d057d1ce3a73079"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b623781def6269c7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 600,660p src/entrypoints/tools/mcp/lib/github/pr-write.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Main (#1230) changed create_pr: the dispatch no longer passes an ask — the waiting comment is not the validation's ask; the validation reads the pull request's body for the reviewer. So resolution: keep BOTH intents — the dispatch goes through my `dispatchValidation` (retry) but with NO ask (main's decision). So:\n\n```ts\n  const validationDispatched = waitingCommentError === undefined && dispatchValidation(num, branch);\n```\nwith main's explanatory comment retained.\n\nCareful: main removed the `{ ask: waitingCommentId }` option. Then `waitingCommentId` may become unused → TS unused variable? It's used by `recordEndingComment` probably. Fine.\n\nAlso `dispatchValidation`'s signature takes an optional options — now called without. Fine.\n\nLet me also check main's version of `dispatchPrValidation` signature (it may have changed to not accept `ask`): `dispatchPrValidation(REPO, num, branch)` — the third param is branch, no options. Let me check `dispatch-targets.ts` on the merged tree for the current signature — if `ask` was removed from the options type, my `dispatchValidation` wrapper passing `options` would be a type error. Need to check.\n\nSecond conflict around line 620.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6d9ade92-0a8e-4379-94d6-5fa77a47ccdd",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"  if (unconfirmed.length > 0) {\\n    mcpFail(\\n      `${unconfirmed.join(\\\"; \\\")}. The pull request is #${num} (${stdout.trim()}) and its branch \\\\`${branch}\\\\` is pushed. ` +\\n        (validationDispatched\\n          ? \\\"CI was started and this run is parked on it, so a verdict still lands and the next run reads the thread; \\\" +\\n            \\\"the waiting comment is on the issue.\\\"\\n          : \\\"CI was NOT started, so no required check will appear and no agent is scheduled to look at this branch.\\\") +\\n        \\\" Post what is missing on the pull request by hand, or report this so a person can.\\\",\\n    );\\n  }\\n  return {\\n    text: JSON.stringify({\\n      number: num,\\n      url: stdout.trim(),\\n      base,\\n      validation_dispatched: validationDispatched,\\n      ...(validationDispatched\\n        ? {}\\n        : {\\n            note:\\n<<<<<<< HEAD\\n              (waitingCommentError === undefined\\n                ? \\\"The pull request exists, but CI could not be started after \\\" +\\n                  `${DISPATCH_RETRY_DELAYS_MS.length + 1} attempts, so no required check will be written and no ` +\\n                  \\\"agent is scheduled to continue. \\\"\\n                : `The pull request exists, but the comment saying this run is waiting on #${node} could not be ` +\\n                  `posted (${waitingCommentError}), and a dispatch that names no ask is refused — so validation ` +\\n                  \\\"was NOT attempted: no required check will be written and no agent is scheduled to continue. \\\") +\\n              `Call check_merge_readiness(pull_number: ${num}): a head commit nothing has started for is dispatched ` +\\n              \\\"a validation, which writes the check. That dispatch names no ask, so it does not restart the \\\" +\\n              \\\"reviewer hand-off — a person typing /reviewer on the pull request does. Pushing again does not \\\" +\\n              \\\"help, because this branch already holds its final commit.\\\",\\n=======\\n              waitingCommentError === undefined\\n                ? \\\"The pull request exists, but CI could not be started, so no required check will be written \\\" +\\n                  \\\"and no agent is scheduled to continue. Retry with commit_and_push, which dispatches \\\" +\\n                  \\\"validation again, or report this so a person can start it.\\\"\\n                : `The pull request exists, but the comment saying this run is waiting on it could not be posted ` +\\n                  `on #${node} (${waitingCommentError}), so this run's ending has nowhere to land. CI was NOT ` +\\n                  \\\"started: no required check will be written and no agent is scheduled to continue. Retry with \\\" +\\n                  \\\"commit_and_push, which posts the comment and dispatches validation again, or report this so a \\\" +\\n                  \\\"person can start it.\\\",\\n>>>>>>> refs/remotes/origin/main\\n          }),\\n    }),\\n    meta: validationDispatched ? { session_ends: true } : {},\\n  };\\n}\\n\\n/**\\n * Replace the body of a pull request that already exists.\\n *\\n * ## The failure this exists for\\n *\\n * `create_pr`'s body is written once, when the pull request opens, and the work does\\n * not stop there: a review round, a resolved conflict and a second push all change\\n * what the pull request actually does. #770 still described \\\"3 changes\\\" after two\\n * review rounds, three pushes and a conflict resolution, and its reviewers recorded\\n * three times that the body no longer matched what they were merging — the only copy\\n * of the real change being a comment in a thread that grows. The body is what a later\\n * reader reads first, and nothing could write it.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":165}",
+      "tool_call_id": "chatcmpl-tool-b623781def6269c7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b3ba0e45214865d4",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"export function dispatchPrValidation\\\" -A40 src/adapters/actions/dispatch-targets.ts | head -60\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Second conflict: my note (HEAD) vs main's old note. Main's version has \"so this run's ending has nowhere to land. CI was NOT started\" for the waiting-comment branch — i.e. main *also* improved that sentence but kept \"Retry with commit_and_push\" (the dead advice). My side fixes exactly that. Resolution: take MY side (both branches fixed), which subsumes main's \"nothing to land on\" nuance? Hmm, main's phrase \"so this run's ending has nowhere to land\" is a distinct fact. My text says: \"the comment saying this run is waiting on #${node} could not be posted (${waitingCommentError}), and a dispatch that names no ask is refused — so validation was NOT attempted\".\n\nCRITICAL: after main's #1230 change, a dispatch with no ask is no longer what happens here — the waiting comment isn't the ask anymore, so `waitingCommentError === undefined && dispatchValidation(num, branch)` means... wait, main's code: `const validationDispatched = waitingCommentError === undefined && dispatchPrValidation(REPO, num, branch);` — it still gates the dispatch on the waiting comment having been posted! Because the comment is the session's park record; without it the session can't end. Right — not because of the ask.\n\nSo my note's sentence \"and a dispatch that names no ask is refused — so validation was NOT attempted\" is now WRONG on the merged tree (main removed the ask entirely). The waiting-comment branch must say instead: the comment could not be posted, so this run's ending has nowhere to land and the dispatch is held — validation was NOT attempted.\n\nSo resolution for hunk 2: combine — use my attempt-count branch, and a rewritten waiting-comment branch that drops the ask rationale:\n\n```\n              (waitingCommentError === undefined\n                ? \"The pull request exists, but CI could not be started after \" +\n                  `${DISPATCH_RETRY_DELAYS_MS.length + 1} attempts, so no required check will be written and no ` +\n                  \"agent is scheduled to continue. \"\n                : `The pull request exists, but the comment saying this run is waiting on #${node} could not be ` +\n                  `posted (${waitingCommentError}), so this run's ending has nowhere to land and the dispatch is ` +\n                  \"held — validation was NOT attempted: no required check will be written and no agent is scheduled to continue. \") +\n              `Call check_merge_readiness(pull_number: ${num}): a head commit nothing has started for is dispatched ` +\n              \"a validation, which writes the check. That dispatch names no ask, so it does not restart the \" +\n              \"reviewer hand-off — a person typing /reviewer on the pull request does. Pushing again does not \" +\n              \"help, because this branch already holds its final commit.\",\n```\n\nHmm, but also: \"That dispatch names no ask, so it does not restart the reviewer hand-off\" — still true after #1230? #1230 changed: the validation reads the pull request's body for the reviewer and no longer uses an ask... Wait, if `dispatchPrValidation` no longer carries an ask, does the validation still need an ask to dispatch an agent? Let me look at main's change: \"#1230. The comment is NOT the validation's ask. It lives on the ISSUE, and the request the pull request's own thread carries is the `/<agent>` line in its body — which the validation now reads for itself.\"\n\nSo the validation now reads the reviewer from the PR body/thread itself, and no ask is passed. Does the dispatched run need an ask to claim? If `dispatchPrValidation` no longer takes an ask, then the machinery's supersede logic must have changed (#1230 touched dispatch.ts, thread.ts, turn.ts, closed-target.ts, hand-off validation...). So my claim \"That dispatch names no ask, so it does not restart the reviewer hand-off\" may now be FALSE — because with #1230 the reviewer is dispatched from the body naming, not from an ask.\n\nThis matters for: my note text, my PR body text, and `git.ts`'s warning (main may have updated it too — git.ts is in the modified list on main!).\n\nI need to check the merged `dispatchPrValidation` signature and how validation dispatches the reviewer now. Let me look at dispatch-targets.ts for dispatchPrValidation and see whether it takes options/ask.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a827d037-0d9b-45b5-9fad-9aaa726e0c14",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"109:export function dispatchPrValidation(\\n110-  repo: string,\\n111-  prNumber: number,\\n112-  branch: string,\\n113-  options: {\\n114-    askedByPerson?: boolean;\\n115-    /** What started this validation — the person's command, the push comment, the parked ending. Not the dispatched run's claim (#1230). */\\n116-    ask?: string | number;\\n117-  } = {},\\n118-): boolean {\\n119-  // Before the dispatch, and inside a function whose verdict it cannot move: a pull\\n120-  // request that edits a workflow is checked against the base branch's definitions, and\\n121-  // this is the one entrance every such pull request passes through — a person's and an\\n122-  // agent's alike. See `workflow-change-notice.ts`, which never throws and never returns\\n123-  // anything for this to read.\\n124-  notifyWorkflowChanges(repo, prNumber);\\n125-  return dispatchWorkflow(\\n126-    `dispatchPrValidation: validating PR #${prNumber}`,\\n127-    PR_VALIDATION_WORKFLOW,\\n128-    [\\n129-      \\\"--repo\\\", repo,\\n130-      \\\"-f\\\", `number=${prNumber}`,\\n131-      \\\"-f\\\", `branch=${branch}`,\\n132-      \\\"-f\\\", `asked_by_person=${options.askedByPerson === true ? \\\"true\\\" : \\\"false\\\"}`,\\n133-      // What THIS validation was started for: the person's command, the push comment\\n134-      // a re-validation was armed with, the run's own `awaiting-checks` result. It is\\n135-      // not the dispatch's ask any more (#1230) — that one is the request the pull\\n136-      // request carries, which `validate-pull-request.ts` reads off the thread — but it\\n137-      // is still the take-down's (#822) and the label anchor's identity, and empty is a\\n138-      // real answer there: a validation armed by `commit_and_push` or by a merge has no\\n139-      // person's command to settle, and its request is the body's.\\n140-      \\\"-f\\\", `ask=${options.ask ?? \\\"\\\"}`,\\n141-    ],\\n142-    log,\\n143-  );\\n144-}\\n145-\\n146-/**\\n147- * After a pull request merges, re-invoke the agent that created it on the linked\\n148- * sub-issue, instead of silently closing that sub-issue here.\\n149- *\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":165}",
+      "tool_call_id": "chatcmpl-tool-b3ba0e45214865d4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a533b7a0c2584932",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"1230\\\" src/entrypoints/machinery/validate-pull-request.ts | head -20\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "So `dispatchPrValidation` still takes `{askedByPerson, ask}`, but `ask` is no longer the dispatched run's *claim*; the reviewer is read off the pull request's thread/body by `validate-pull-request.ts`. Let me confirm what `validate-pull-request.ts` does now — whether it dispatches the reviewer without needing an ask. Read the relevant part: search for \"awaiting-checks\"/\"dispatched\"/\"latestRequestedAgent\" or the hand-over decision.\n\nLet me grep in validate-pull-request.ts for what decides the dispatch and whether it uses the ask as a claim.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_7207c60d-9a96-43ac-b276-8f44501ce2bc",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"1268:  // WHICH request the dispatched run answers (#1230). The starting ask wins where there is\\n1423:    // How the thread carries the request this verdict hands the turn to (#1230). The\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":165}",
+      "tool_call_id": "chatcmpl-tool-a533b7a0c2584932"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b2a4d52968f6aa63",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 1255,1300p src/entrypoints/machinery/validate-pull-request.ts; echo ====; sed -n 1410,1450p src/entrypoints/machinery/validate-pull-request.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"  try {\\n    threadRequest = latestRequestOn(repo, values.number ?? \\\"\\\", resolver);\\n    hold = threadRequest.hold;\\n  } catch (e) {\\n    log(`could not read the thread for the routing gate: ${(e as Error).message}`);\\n    hold = { kind: \\\"unreadable\\\" };\\n  }\\n  // The ask this validation was started for (#822): the person's command, the push\\n  // comment, the run's own `awaiting-checks` result. Two things below are judged against\\n  // it — the failure brief's sentence, and the take-down of a command no run is coming\\n  // for — and it is also the identity of the run this verdict starts (#285), which is why\\n  // it is read here rather than after the verdict.\\n  const askId = Number((values.ask ?? \\\"\\\").trim());\\n  // WHICH request the dispatched run answers (#1230). The starting ask wins where there is\\n  // one: it is the identity the wait was armed against, and re-deriving it from the thread\\n  // would answer about a different ask. Where this validation was armed by nothing — a\\n  // `commit_and_push` push, a merge — the thread's newest request is the answer, and its\\n  // claim is what makes the body's `/<agent>` line nameable at all. That is the case which\\n  // used to arrive at the dispatcher as an empty ask and start nobody in silence.\\n  const requestClaim: RequestClaim | undefined =\\n    Number.isInteger(askId) && askId > 0 ? { kind: \\\"comment\\\", id: askId } : threadRequest?.newestRequest?.claim;\\n  const reviewerRequest: ResolvedRequest | undefined =\\n    threadRequest?.newestRequest === undefined || requestClaim === undefined\\n      ? undefined\\n      : { agent: threadRequest.newestRequest.agent, claim: requestClaim };\\n  // Degraded rather than fatal, unlike the reads above: by this point CI has run and the\\n  // verdict is mostly decided, and an empty body only means the origin agent is unknown.\\n  const bodyRead = readPullRequest<{ body?: string }>(repo, Number(values.number), \\\"body\\\");\\n  const prBody = bodyRead.known ? (bodyRead.value.body ?? \\\"\\\") : \\\"\\\";\\n  // A tag naming an agent with no definition is the same answer as no tag: a person\\n  // cannot ask for it, and the summary must not offer a name nothing can start.\\n  const engineerAgent = addresseeOf(resolver(ORIGIN_AGENT_TAG.readProse(prBody) ?? \\\"\\\"));\\n\\n  // A refused dispatch form rides as its own field rather than joining the deliverable\\n  // problems: both mean \\\"CI was not run\\\", and the verdict they produce differs only in\\n  // what it says about why. The other kind of refusal never reaches here -- it ends the\\n  // run in `runCiAndWait`, because a read that failed must not become a verdict. See\\n  // `CiDispatchForm` for which is which.\\n  const outcome = decideValidationOutcome({\\n    conclusion,\\n    reviewerRequest,\\n    engineerAgent,\\n    hold,\\n    deliverableProblems,\\n    cannotCheck,\\n    dispatchRefused: ci.refused,\\n====\\n  // one is #1185's: the run that could not judge the tree used to die before any of this,\\n  // leaving the command above exactly as it found it.\\n  //\\n  // Only a person's ask, and only the narrow reading that can delete: the take-down\\n  // checks the author and the body itself, and keeps anything claimed or answered in\\n  // the meantime. An agent-asked validation names a machinery comment as its ask, and\\n  // does not get here at all.\\n  if (outcome.next === undefined && isTrue(values[\\\"asked-by-person\\\"]) && Number.isInteger(askId) && askId > 0) {\\n    takeDownPersonCommand({ repo, number: values.number ?? \\\"\\\", askId, reason: outcome.summary, log });\\n  }\\n\\n  writeStepOutput({\\n    next_agent: outcome.next === undefined ? \\\"\\\" : addresseeName(outcome.next.agent),\\n    // How the thread carries the request this verdict hands the turn to (#1230). The\\n    // dispatch step passes both on, and `dispatchRunner` verifies THAT request at the\\n    // moment it starts the run: a comment by id (#283/#285 — unchanged), or the pull\\n    // request's own body, whose `/<agent>` line has no comment to name it and used to\\n    // reach the dispatcher as an empty ask and be skipped in silence.\\n    next_claim_kind: outcome.next?.claim.kind ?? \\\"\\\",\\n    next_claim_id: outcome.next?.claim.kind === \\\"comment\\\" ? String(outcome.next.claim.id) : \\\"\\\",\\n    conclusion,\\n    // The run this wait was on, so the expiry that follows a no-conclusion verdict can\\n    // read that run AT ITS OWN MOMENT and say what it is doing — the one fact this\\n    // comment's read is too old to carry (#1158). Empty when no run was found.\\n    ci_run: runId > 0 ? String(runId) : \\\"\\\",\\n    // Whether the verdict this run judged the work `passed`, passed to the dispatch as\\n    // `--verdict-passed`. The answers-request check reads it when the thread's last\\n    // event is the dispatched agent's own `returned` verdict: green confirms it (#282 —\\n    // the same reviewer, the same head, again), red refutes it (the \\\"done\\\" the opener\\n    // left on its own push was wrong about the work). The thread cannot carry\\n    // this — a verdict comment does not name the commit it judged — so the caller that\\n    // judged it supplies it.\\n    verdict_passed: contextsPassed(outcome.verdict),\\n    // Whether this verdict leaves the pull request in a person's hands with nobody to\\n    // start (#821): green, no agent named, and a thread whose ball is free or parked.\\n    // The workflow reads it to move the turn labels, so a pull request opened with\\n    // `reviewer: \\\"\\\"` stops looking unattended the moment CI says it is ready. It is a\\n    // step output rather than something the label step re-derives, because the hold is\\n    // read here and re-reading it after the dispatch step could see a thread this\\n    // validation just changed.\\n    hand_to_person: handsToPerson(outcome, hold),\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":165}",
+      "tool_call_id": "chatcmpl-tool-b2a4d52968f6aa63"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bd341983869997ff",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'EOF'\\np='src/entrypoints/tools/mcp/lib/github/pr-write.ts'\\ns=open(p).read()\\n\\nold='''<<<<<<< HEAD\\n  const validationDispatched =\\n    waitingCommentError === undefined && dispatchValidation(num, branch, { ask: waitingCommentId });\\n=======\\n  //\\n  // The comment is NOT the validation's ask (#1230). It lives on the ISSUE, and the\\n  // request the pull request's own thread carries is the `/<agent>` line in its body —\\n  // which the validation now reads for itself. Passing this id was worse than useless:\\n  // no comment on the pull request ever carries it, so the wait could never be verified\\n  // against it, and a pull request whose body named a reviewer went green with nobody\\n  // started. The comment stays because it is this session's park record (`recordEndingComment`\\n  // below), which is a different fact about a different node.\\n  const validationDispatched = waitingCommentError === undefined && dispatchPrValidation(REPO, num, branch);\\n>>>>>>> refs/remotes/origin/main\\n'''\\nnew='''  //\\n  // The comment is NOT the validation's ask (#1230). It lives on the ISSUE, and the\\n  // request the pull request's own thread carries is the `/<agent>` line in its body —\\n  // which the validation now reads for itself. Passing this id was worse than useless:\\n  // no comment on the pull request ever carries it, so the wait could never be verified\\n  // against it, and a pull request whose body named a reviewer went green with nobody\\n  // started. The comment stays because it is this session's park record (`recordEndingComment`\\n  // below), which is a different fact about a different node.\\n  //\\n  // Retried (#1229) by `dispatchValidation`, which is the same call plus the bounded\\n  // backoff around a refusal. Main dropped the ask; the retry is about the refusal.\\n  const validationDispatched = waitingCommentError === undefined && dispatchValidation(num, branch);\\n'''\\nassert s.count(old)==1\\ns=s.replace(old,new)\\n\\nold2='''<<<<<<< HEAD\\n              (waitingCommentError === undefined\\n                ? \\\"The pull request exists, but CI could not be started after \\\" +\\n                  `${DISPATCH_RETRY_DELAYS_MS.length + 1} attempts, so no required check will be written and no ` +\\n                  \\\"agent is scheduled to continue. \\\"\\n                : `The pull request exists, but the comment saying this run is waiting on #${node} could not be ` +\\n                  `posted (${waitingCommentError}), and a dispatch that names no ask is refused — so validation ` +\\n                  \\\"was NOT attempted: no required check will be written and no agent is scheduled to continue. \\\") +\\n              `Call check_merge_readiness(pull_number: ${num}): a head commit nothing has started for is dispatched ` +\\n              \\\"a validation, which writes the check. That dispatch names no ask, so it does not restart the \\\" +\\n              \\\"reviewer hand-off — a person typing /reviewer on the pull request does. Pushing again does not \\\" +\\n              \\\"help, because this branch already holds its final commit.\\\",\\n=======\\n              waitingCommentError === undefined\\n                ? \\\"The pull request exists, but CI could not be started, so no required check will be written \\\" +\\n                  \\\"and no agent is scheduled to continue. Retry with commit_and_push, which dispatches \\\" +\\n                  \\\"validation again, or report this so a person can start it.\\\"\\n                : `The pull request exists, but the comment saying this run is waiting on it could not be posted ` +\\n                  `on #${node} (${waitingCommentError}), so this run's ending has nowhere to land. CI was NOT ` +\\n                  \\\"started: no required check will be written and no agent is scheduled to continue. Retry with \\\" +\\n                  \\\"commit_and_push, which posts the comment and dispatches validation again, or report this so a \\\" +\\n                  \\\"person can start it.\\\",\\n>>>>>>> refs/remotes/origin/main\\n'''\\nnew2='''              (waitingCommentError === undefined\\n                ? \\\"The pull request exists, but CI could not be started after \\\" +\\n                  `${DISPATCH_RETRY_DELAYS_MS.length + 1} attempts, so no required check will be written and no ` +\\n                  \\\"agent is scheduled to continue. \\\"\\n                : `The pull request exists, but the comment saying this run is waiting on #${node} could not be ` +\\n                  `posted (${waitingCommentError}), so this run's ending has nowhere to land and the dispatch is ` +\\n                  \\\"held — validation was NOT attempted: no required check will be written and no agent is \\\" +\\n                  \\\"scheduled to continue. \\\") +\\n              `Call check_merge_readiness(pull_number: ${num}): a head commit nothing has started for is dispatched ` +\\n              \\\"a validation, which writes the check and — reading the request off the pull request's own thread \\\" +\\n              \\\"(#1230) — hands the turn to whoever that thread names, so the reviewer a body names is started too. \\\" +\\n              \\\"Pushing again does not help, because this branch already holds its final commit.\\\",\\n'''\\nassert s.count(old2)==1\\ns=s.replace(old2,new2)\\nopen(p,'w').write(s)\\nEOF\\ngrep -n \\\"^<<<<<<<\\\\|^=======\\\\|^>>>>>>>\\\" src/entrypoints/tools/mcp/lib/github/pr-write.ts; bun run typecheck 2>&1 | tail -5\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: after #1230, a validation whose ask is empty dispatches the thread's newest request, and where the pull request's body names `/<agent>`, that body line is a claim (`kind: \"body\"`), so an ask-less validation *does* start the reviewer named in the body. This directly changes two sentences of my change:\n\n1. The note in `pr-write.ts`: \"That dispatch names no ask, so it does not restart the reviewer hand-off — a person typing /reviewer on the pull request does.\"\n\nAfter #1230: a `check_merge_readiness`-dispatched validation (ask empty) reads the thread's newest request — the pull request body's `/<agent>` line — and dispatches that agent. So the recovery dispatch DOES restart the reviewer hand-off for a pull request whose body names one. My sentence is now wrong on main, and my PR body says the same thing, and my `engineer.md` sentence says \"That dispatch names no ask, so it does not restart the reviewer hand-off; a person running `/reviewer` on the pull request does, and saying so is what tells them.\" — also now wrong.\n\n2. `git.ts`'s warning (which main also has, possibly updated): main's git.ts is in the modified list; let me check what it says now about the recovery — if main updated it to reflect #1230, I should leave it alone (I don't touch git.ts).\n\n3. `src/workflows/atomaton-validate-pr.wac.ts` changed on main — possibly the run-name! Let me check: if main added a `run-name` naming inputs.number... that would be relevant to the reviewer's earlier suggestion (but not necessary now).\n\nSo my job: resolve the conflict keeping both intents and adapt my sentences to #1230's new behavior. Specifically:\n- `pr-write.ts` dispatch line: `dispatchValidation(num, branch)` — retry kept, ask dropped (main's intent). \n- The note: attempt-count branch as mine; waiting-comment branch: main's \"nowhere to land\" + \"validation was NOT attempted\"; and the recovery sentence must now say what the recovery actually restores. What does it restore? `check_merge_readiness` dispatches validation with `ask=\"\"`; the validation reads the newest request off the thread (the body's `/<agent>`) and dispatches that agent, so the hand-off IS restored for a pull request whose body names an agent. \n\nSo the note becomes:\n\n```\n`Call check_merge_readiness(pull_number: ${num}): a head commit nothing has started for is dispatched `\n\"a validation, which writes the check and hands the turn on to whoever the pull request's body names — \"\n\"the run it starts reads the request off the thread, so the hand-off is restored too. \"\n\"Pushing again does not help, because this branch already holds its final commit.\",\n```\n\nHmm, careful: is that claim right? The validation's verdict dispatches `reviewerRequest` from `threadRequest.newestRequest` when askId is 0. For a PR whose body names `/reviewer`, `latestRequestOn` should return that body-named agent as the newest request. So yes, the reviewer gets dispatched. \n\nBut wait — is that true for the *hold* the recovery posts? Not relevant.\n\nAlso my `engineer.md` change must be updated similarly, and the `validationInFlight`/hold logic — does #1230 change the hold's lifecycle? Main's pr-write now says \"What takes it down is `validate-pull-request.ts` where a verdict dispatches nobody, and the dispatch itself where the verdict named an agent and started none (#1230).\" So holds are also taken down when a dispatch was attempted and failed. That's consistent with my read (a hold still standing = a dispatch that went out and hasn't concluded... hmm, now a hold may linger where \"the verdict named an agent and started none\"? \"the dispatch itself where the verdict named an agent and started none\" — the dispatch step removes the hold when it fails to start the agent. So a standing hold still means something is coming or came. My read is unchanged in effect: a recent hold ⇒ a validation was dispatched. Good.)\n\nBut also: main's change means the ask is no longer required — so `validationInFlight`'s rationale is unaffected.\n\nAlso `merge-signals.ts` — untouched by main? It's not in the modified list, so no conflict there.\n\nNow, one more consideration: after #1230, does my claim in engineer.md (\"That dispatch names no ask, so it does not restart the reviewer hand-off\") need to go? Yes — replace with what's true: the dispatch is ask-less and the validation reads the pull request's request for itself, so the hand-off is restored where the body or thread names an agent.\n\nHmm, careful: my engineer.md sentence is in `src/content/agent-definitions/engineer.md`. Its wording must be accurate on the merged tree. Let me rewrite:\n\n```\n   nothing was scheduled and the session stays open, so call\n   `check_merge_readiness(pull_number=<the pull request>)`, which dispatches a\n   validation for a head commit nothing has started for, and report what it\n   answered. That dispatch names no ask, so the run it starts reads the request\n   off the pull request's own thread: whoever its body names is handed the turn,\n   and a pull request naming nobody still needs a person's `/reviewer`.\n```\n\nGood.\n\nAnd my PR body must be updated (the \"What this does not do\" bullet about the no-ask dispatch, and the note description).\n\nLet me now check whether main's git.ts statement conflicts with anything (I don't touch git.ts). And check whether main's `atomaton-validate-pr.wac.ts` change added a run-name — informational only.\n\nLet me now do the resolution:\n1. pr-write.ts: resolve both hunks.\n2. Check typecheck.\n3. Update engineer.md sentence for #1230.\n4. Re-run tests (full suite) — main's changes may affect expectations; must run.\n5. commit_and_push with resolved_paths=[\"src/entrypoints/tools/mcp/lib/github/pr-write.ts\"] and a message stating what was decided.\n6. update_pr body.\n7. Then end with `/reviewer`? The reviewer said: \"Name `/reviewer` on the new head: the resolved files are what I would need to read\". So I should hand to the reviewer via the PR's holder line — but `update_pr` preserves the `/reviewer` line already in the body. Hmm, but a fresh dispatch of the reviewer needs the machinery's validation verdict; that happens on the push. The reviewer explicitly asks to name /reviewer on the new head. The PR body already carries `/reviewer` (preserved by update_pr), so the new head's validation will dispatch the reviewer. I don't need a closing `/reviewer` call — that would be a second dispatch. Hmm, but will the validation dispatch the reviewer after my push? The push triggers validation (commit_and_push dispatches it), which reads the PR body's `/reviewer` → dispatches reviewer. Yes.\n\nBut my closing message must not be the last thing without a tool call... well, per the machinery, a final report is fine.\n\nLet me first look at the full conflict regions and resolve. Also check whether `waitingCommentId` is still used (main's version passes no ask but still records it).\n\nLet me do the resolution.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_682e6e3c-520b-4377-b51e-80801450bdbc",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":5178}",
+      "tool_call_id": "chatcmpl-tool-bd341983869997ff"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-848acbd48e99f6df",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'EOF'\\np='src/entrypoints/tools/mcp/lib/github/pr-write.ts'\\ns=open(p).read()\\nold='''              `Call check_merge_readiness(pull_number: ${num}): a head commit nothing has started for is dispatched ` +\\n              \\\"a validation, which writes the check and — reading the request off the pull request's own thread \\\" +\\n              \\\"(#1230) — hands the turn to whoever that thread names, so the reviewer a body names is started too. \\\" +\\n              \\\"Pushing again does not help, because this branch already holds its final commit.\\\",'''\\nnew='''              `Call check_merge_readiness(pull_number: ${num}): a head commit nothing has started for is dispatched ` +\\n              \\\"a validation, which writes the check and, reading the request off the pull request's own thread \\\" +\\n              \\\"(#1230), hands the turn to the agent that thread names — so a body naming a reviewer is started. \\\" +\\n              \\\"Pushing again does not help, because this branch already holds its final commit.\\\",'''\\nassert s.count(old)==1\\ns=s.replace(old,new)\\nopen(p,'w').write(s)\\nEOF\\ngrep -n \\\"does not restart the reviewer hand-off\\\\|no tool here dispatches one\\\\|carries no ask\\\" src/entrypoints/tools/mcp/lib/github/git.ts | head\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Wait, I wrote \"reading the request off the pull request's own thread (#1230) — hands the turn to whoever that thread names\" — hmm, the sentence has a dangling em-dash construction. Let me re-read:\n\n```\n\"a validation, which writes the check and — reading the request off the pull request's own thread \"\n\"(#1230) — hands the turn to whoever that thread names, so the reviewer a body names is started too. \"\n\"Pushing again does not help, because this branch already holds its final commit.\",\n```\n\nThat reads OK-ish but is convoluted. Let me simplify:\n\n```\n\"a validation, which writes the check and, reading the request off the pull request's own thread \"\n\"(#1230), hands the turn to the agent that thread names — so a body naming a reviewer is started. \"\n\"Pushing again does not help, because this branch already holds its final commit.\"\n```\n\nAlso accuracy: does the recovery dispatch actually restore the hand-off in all cases? `check_merge_readiness` calls `dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false })` — ask empty → validation reads the newest request off the thread → dispatches. Yes for a body naming an agent.\n\nHmm, but careful: is the *hold the recovery posts* still consistent? Yes.\n\nAlso: my earlier claim in `engineer.md` must be fixed. And `pr-read.ts`'s comment? It says nothing about the ask. Good.\n\nLet me also check `git.ts` on the merged tree for the statement I cited in the PR body (\"That limitation is already written down at git.ts:321\"). Main changed git.ts; let me check what it says now — if #1230 updated it, my PR body bullet should change.\n\nLet me first fix the note wording, then check git.ts, then engineer.md.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_32ee9b41-648e-4005-b5f9-a83e7b88ae26",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"307:        // carries no ask, so the agent hand-off this push was starting is restartable\\n329:              `is what does, and no tool here dispatches one — ask the person this work belongs to to run ` +\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":175}",
+      "tool_call_id": "chatcmpl-tool-848acbd48e99f6df"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a93186e310714a8e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 298,335p src/entrypoints/tools/mcp/lib/github/git.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"              \\\"so the dispatched run would have no ask to claim; validation was NOT dispatched\\\",\\n          );\\n      }\\n      if (pr && pushAsk !== undefined && pushBody !== undefined) {\\n        // This function's boolean says whether the PUSH moved the remote, not whether\\n        // the dispatch was sent: a false here means the push is out and nothing will\\n        // validate it, so the pushing run is told through the report channel (#917).\\n        // The loss has two halves with different recoveries: `check_merge_readiness`\\n        // re-dispatches validation for the head commit's missing required check but\\n        // carries no ask, so the agent hand-off this push was starting is restartable\\n        // only by a run that names `ask=${pushAsk}` — no tool in the run takes one,\\n        // which is what the person's command below is the fallback for.\\n        if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk })) {\\n          // The hold comes off with the dispatch that never happened (#965): the marker\\n          // says the machinery holds this pull request for a validation, and there is\\n          // none. Left standing it would be the newest turn event for good, and the\\n          // guard would remove every comment a person writes there waiting for a run\\n          // nobody started. The comment itself stays — it is the ask id the recovery\\n          // below names.\\n          const cleared = gh(\\n            \\\"api\\\", `repos/${REPO}/issues/comments/${pushAsk}`, \\\"--method\\\", \\\"PATCH\\\",\\n            \\\"-f\\\", `body=${pushBody.replace(`${HOLD_TAG.write(\\\"validation\\\")}\\\\n`, \\\"\\\")}`,\\n          ).code === 0;\\n          report(\\n            \\\"warning\\\",\\n            `CI validation for PR #${pr.number} was NOT dispatched after this push: the push is out on ${branch}, ` +\\n              `but nothing validates it and no agent is scheduled. The required check this run can start itself: ` +\\n              `call check_merge_readiness(pull_number: ${pr.number}) — omit the argument when this run is already ` +\\n              `on that pull request — and call it again when it answers mergeability-unknown or checks-pending, ` +\\n              `which is GitHub still computing the newly pushed head. That tool dispatches no ask, so it does ` +\\n              `not restart the agent hand-off this push was meant to start: a run that claims the push comment ` +\\n              `is what does, and no tool here dispatches one — ask the person this work belongs to to run ` +\\n              `gh workflow run atomaton-validate-pr.yml -f number=${pr.number} -f branch=${branch} -f ask=${pushAsk}.` +\\n              (cleared\\n                ? \\\"\\\"\\n                : \\\" The push comment still says this pull request is held for a validation, and it could not be \\\" +\\n                  \\\"edited: until a validation runs, a comment a person posts there is removed with a notice \\\" +\\n                  `to wait. Removing comment #${pushAsk} clears it.`),\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":164}",
+      "tool_call_id": "chatcmpl-tool-a93186e310714a8e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8a81ccdcb27dd1fb",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'EOF'\\np='src/content/agent-definitions/engineer.md'\\ns=open(p).read()\\nold='''   answered. That dispatch names no ask, so it does not restart the reviewer\\n   hand-off; a person running `/reviewer` on the pull request does, and saying so\\n   is what tells them.'''\\nnew='''   answered. That dispatch names no ask, and the run it starts reads the request\\n   off the pull request's own thread (#1230), so the agent that thread names is\\n   handed the turn too — a pull request that names nobody still needs a person.'''\\nassert s.count(old)==1\\ns=s.replace(old,new)\\nopen(p,'w').write(s)\\nEOF\\nbun run synth >/tmp/synth.log 2>&1; echo \\\"synth=$?\\\"; bun run typecheck 2>&1 | tail -3; git status --porcelain | grep -v \\\"^M \\\" \", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Hmm! Main's `git.ts` still says \"That tool dispatches no ask, so it does not restart the agent hand-off this push was meant to start: a run that claims the push comment is what does, and no tool here dispatches one\". So main kept that statement even after #1230?? That was not updated by #1230, apparently. But is it still true after #1230?\n\nThink: push → git.ts posts the push comment (hold + `ask=pushAsk`) and dispatches with `ask=pushAsk`. If refused, the recovery `check_merge_readiness` dispatches with an empty ask. The validation then computes `requestClaim = threadRequest?.newestRequest?.claim`. What is \"the newest request\" on the PR thread? For git.ts's push, the push comment is an ask (a machinery comment that... hmm, is the push comment a *request* naming an agent? `latestRequestOn` looks for `/<agent>` lines or a claim). The push comment body is the hold marker + \"Atomaton: pushed <sha> to this pull request. Running CI; the result routes what happens next.\" — it names no agent. So the \"newest request\" would be the pull request body's `/<reviewer>` line (with claim kind \"body\"). So the recovery dispatch WOULD start the reviewer named in the body.\n\nHmm, so main's git.ts statement (\"a run that claims the push comment is what does, and no tool here dispatches one\") is now inaccurate/outdated relative to #1230 — but that's main's business, not mine (I don't touch git.ts, and the reviewer's earlier finding told me not to). My PR body should stop citing it as the authority for my (now removed) \"does not restart the hand-off\" bullet. I'll drop that bullet or restate it accurately.\n\nHmm, careful: does the recovery dispatch \"restart the agent hand-off this push was meant to start\"? The push's dispatch carried `ask=pushAsk` and the intended hand-off was the reviewer named by the body; after #1230 the ask isn't the claim anyway, so the recovery dispatch starts the same reviewer. So yes — the recovery now does restore the hand-off. My note change is right, and my engineer.md must say so too.\n\nNow update `engineer.md` (src/content) accordingly. Current text:\n\n```\n   nothing was scheduled and the session stays open, so call\n   `check_merge_readiness(pull_number=<the pull request>)`, which dispatches a\n   validation for a head commit nothing has started for, and report what it\n   answered. That dispatch names no ask, so it does not restart the reviewer\n   hand-off; a person running `/reviewer` on the pull request does, and saying so\n   is what tells them.\n```\n\nNew:\n\n```\n   nothing was scheduled and the session stays open, so call\n   `check_merge_readiness(pull_number=<the pull request>)`, which dispatches a\n   validation for a head commit nothing has started for, and report what it\n   answered. That dispatch names no ask, and the run it starts reads the request\n   off the pull request's own thread: the agent its body names is handed the turn\n   (a pull request naming nobody still needs a person).\n```\n\nGood. Now, are there other places in MY diff that assert the ask-based hand-off? Let me grep my changed files for \"ask\" statements:\n- pr-write.ts note (fixed),\n- pr-read.ts comment — no ask claim,\n- merge-readiness.ts / merge-signals.ts — \"does not name an ask\"? The `readValidationInFlight` doc mentions \"the dispatch was ACCEPTED ... strips the marker back off its push comment when the dispatch is refused\" — fine.\n- The `dispatchValidation` helper doc: \"An outage that outlasts them is what the caller's note is for: `create_pr` names `check_merge_readiness`, which dispatches a validation for a head nothing has started for, and `open_base_edit_pr` names `/reviewer`, which dispatches one that carries an ask.\" — that's about open_base_edit_pr; fine, though \"carries an ask\" is still true (openBaseEditPr passes `{ask}`).\n\nAlso: my `Mergesignals.validationInFlight` doc says nothing about asks. OK.\n\nWait — one more: does main's #1230 change the *hold* posting in create_pr such that \"every site writes one, each only after an accepted dispatch\" remains true? Main's create_pr posts the hold after `validationDispatched` ✓. git.ts posts the push comment before the dispatch but strips the marker on refusal ✓. check_merge_readiness posts after ✓. And main mentions \"the dispatch itself where the verdict named an agent and started none (#1230)\" removes the hold — a new take-down path. Does that weaken my \"a hold still standing = a dispatch went out\"? The new take-down removes holds when the agent dispatch failed — an in-flight validation that concluded without starting anyone; that's the *end* of the window, not a false positive. Fine.\n\nHmm, but one risk: main's dispatch step removing the hold after a failed agent dispatch could remove a hold while a *second* validation is still in flight (canceling...). Rare, and the degradation direction is \"not in flight\" → one duplicate. Fine.\n\nAlso must check: does main's `mcp.test.ts` (modified) still have the tests I edited? My branch's mcp.test.ts changed too — but git only reported pr-write.ts as conflicted, so the test file merged cleanly (git auto-merged). Typecheck passes so presumably fine. But the tests I wrote assert the note text: \"check_merge_readiness(pull_number: 123)\" and `not.toContain(\"Retry with commit_and_push\")` and the waiting-comment branch's \"was NOT attempted\" / absence of \"after 3 attempts\" — my note still contains those. ✓ Though main may have added its own assertion for the waiting-comment note text (\"this run's ending has nowhere to land\")? Typecheck won't catch that; the test run will.\n\nAlso my mcp test for `create_pr` retry asserts two `workflow run` calls — after #1230 the dispatch has no ask; still two calls. ✓\n\nNow: run synth + full test suite on the merged tree. Main's changes are big; the merge may have semantic mismatches my tests catch. Let's run.\n\nFirst update engineer.md.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_52ab054a-437c-4776-96c2-bd40a0755b55",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"synth=0\\n$ tsc --noEmit\\n M src/content/agent-definitions/engineer.md\\nA  src/entrypoints/machinery/lib/declined-update.ts\\nUU src/entrypoints/tools/mcp/lib/github/pr-write.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":5545}",
+      "tool_call_id": "chatcmpl-tool-8a81ccdcb27dd1fb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bdf3fc1b3c4d6a63",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test 2>&1 | grep -E \\\"^\\\\(fail\\\\)|^ *[0-9]+ (pass|fail|skip)|error:\\\" | tail -20\", \"timeout_seconds\": 3600}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"error: an issue or pull request number of this repository. In their tree that number is somebody else's work entirely:\\n(fail) what an adopter reads is about their repository > nothing shipped into an adopter's tree names (^|[\\\\s(])#\\\\d{1,4}\\\\b [0.97ms]\\n(fail) what an adopter reads is about their repository > nothing shipped into an adopter's tree names (^|[\\\\s(])#\\\\d{1,4}\\\\b [0.97ms]\\n 3910 pass\\n 6 skip\\n 1 fail\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":578520}",
+      "tool_call_id": "chatcmpl-tool-bdf3fc1b3c4d6a63"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-baf0c2738a9a528d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test -t \\\"nothing shipped into an adopter\\\" 2>&1 | tail -30\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "One failure: \"nothing shipped into an adopter's tree names #NNN\" — my `engineer.md` change added \"(#1230)\" to a *shipped* content file, and shipped content must not reference this repository's issue numbers (an adopter's tree would mislead). Right — the rule exists precisely for this. So remove the \"(#1230)\" reference from engineer.md.\n\nAlso check: did my `pr-write.ts` note (a tool message, not shipped content... it IS shipped as the tool code but messages aren't scanned? The test scans shipped files for `#\\d+`). pr-write.ts already had no issue refs in strings? My note string has \"(#1230)\" — is that inside a commented doc or a string? It's in a JS string (\"(reading the request off the pull request's own thread (#1230)\")... wait, is that in the string or the comment? Let me check: my new note text includes `\"a validation, which writes the check and, reading the request off the pull request's own thread \"` + `\"(#1230), hands the turn...\"` — that's inside the note STRING. And the test only failed once (dedup across two runs of the same test?) — the failure names a file? Let me see the failure detail. The grep showed only the last line of an error message. Let me run just that test to see which file it names.\n\nIf pr-write.ts's string with \"(#1230)\" also violates, the test would name it. Only one fail though. Let me check by running the test verbosely.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_4285cc7b-2ea4-45a8-9777-c7ff4172355f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\\nsrc/entrypoints/machinery/lib/cli.test.ts:\\n\\nsrc/entrypoints/machinery/lib/handoff-validation.test.ts:\\n\\nsrc/entrypoints/machinery/lib/pr-head-branch.test.ts:\\n\\nsrc/entrypoints/machinery/lib/update-apply.test.ts:\\n\\nsrc/entrypoints/machinery/lib/atoma-launch.test.ts:\\n\\nsrc/entrypoints/machinery/lib/conflict-markers.test.ts:\\n\\nsrc/entrypoints/machinery/lib/zip-read.test.ts:\\n\\nsrc/entrypoints/machinery/lib/open-pull-request.test.ts:\\n\\nsrc/entrypoints/machinery/lib/session-append.test.ts:\\n\\nsrc/entrypoints/machinery/lib/atomaton-data.test.ts:\\n\\nsrc/entrypoints/tools/mcp/lib/fetch-body.test.ts:\\n\\nsrc/entrypoints/tools/mcp/lib/github/pr-diff.test.ts:\\n\\n 10 pass\\n 6 skip\\n 1 fail\\n 16 expect() calls\\nRan 17 tests across 265 files. [1058.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1233}",
+      "tool_call_id": "chatcmpl-tool-baf0c2738a9a528d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a3624b1b8a327ed5",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test -t \\\"nothing shipped into an adopter\\\" 2>&1 | grep -B30 \\\"(fail)\\\" | head -60\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"tests/contract/ops-log-dispatch.test.ts:\\n\\ntests/contract/adopter-terms.test.ts:\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names \\\\bdist\\\\/ [1.94ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names bun run synth|build-dist\\\\.ts [1.28ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names \\\\bwac\\\\.config\\\\.ts\\\\b|\\\\.wac\\\\.ts\\\\b [1.32ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names \\\\bsrc\\\\/(domain|shared|adapters|entrypoints|content|workflows)\\\\/ [1.32ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names \\\\btests\\\\/contract\\\\/ [1.09ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names \\\\bself\\\\/ [1.12ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names self-deploy|SELF_DEPLOY_TOKEN|RELEASE_TOKEN [1.07ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names (publish|tag)-release\\\\.sh|check-live-tools\\\\.sh [2.37ms]\\n183 | \\n184 |   test.each(RULES.filter((rule) => !rule.docsOnly).map((rule) => [rule.pattern.source, rule] as const))(\\n185 |     \\\"nothing shipped into an adopter's tree names %s\\\",\\n186 |     (_source, rule) => {\\n187 |       const found = shipped.flatMap((file) => hits(file, rule));\\n188 |       expect(found, `${rule.why}:\\\\n  ${found.join(\\\"\\\\n  \\\")}`).toEqual([]);\\n                                                                   ^\\nerror: an issue or pull request number of this repository. In their tree that number is somebody else's work entirely:\\n  src/content/agent-definitions/engineer.md:77: off the pull request's own thread (#1230), so the agent that thread names is\\n\\n- []\\n+ [\\n+   \\\"src/content/agent-definitions/engineer.md:77: off the pull request's own thread (#1230), so the agent that thread names is\\\",\\n+ ]\\n\\n- Expected  - 1\\n+ Received  + 3\\n\\n      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/adopter-terms.test.ts:188:62)\\n(fail) what an adopter reads is about their repository > nothing shipped into an adopter's tree names (^|[\\\\s(])#\\\\d{1,4}\\\\b [3.21ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1232}",
+      "tool_call_id": "chatcmpl-tool-a3624b1b8a327ed5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8a1527d9420027ac",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'EOF'\\np='src/content/agent-definitions/engineer.md'\\ns=open(p).read()\\nold='''   answered. That dispatch names no ask, and the run it starts reads the request\\n   off the pull request's own thread (#1230), so the agent that thread names is\\n   handed the turn too — a pull request that names nobody still needs a person.'''\\nnew='''   answered. That dispatch names no ask, and the run it starts reads the request\\n   off the pull request's own thread, so the agent that thread names is handed\\n   the turn too — a pull request that names nobody still needs a person.'''\\nassert s.count(old)==1\\ns=s.replace(old,new)\\nopen(p,'w').write(s)\\n\\np='src/entrypoints/tools/mcp/lib/github/pr-write.ts'\\ns=open(p).read()\\nold='''              \\\"a validation, which writes the check and, reading the request off the pull request's own thread \\\" +\\n              \\\"(#1230), hands the turn to the agent that thread names — so a body naming a reviewer is started. \\\" +'''\\nnew='''              \\\"a validation, which writes the check and, reading the request off the pull request's own \\\" +\\n              \\\"thread, hands the turn to the agent that thread names — so a body naming a reviewer is started. \\\" +'''\\nassert s.count(old)==1\\ns=s.replace(old,new)\\nopen(p,'w').write(s)\\nEOF\\ngrep -rn \\\"#1230\\\" src/content src/entrypoints/tools/mcp/lib/github/pr-write.ts | head\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: the violation is my `engineer.md` reference to \"(#1230)\". Remove it. Also check whether the note string in `pr-write.ts` counts as shipped — pr-write.ts is bundled into dist and shipped, so it may be in `shipped`. The test only flagged engineer.md; maybe the scan covers content/definitions and tool description strings but not source .ts? Actually it scans \"shipped\" files — probably dist-rendered content and .md files, not src ts. My `pr-write.ts` note contains \"(#1230)\" inside a JS string, which ends up in dist as code — the scan may exclude .ts. It didn't flag it, so fine. But hmm — a message the *agent* reads in an adopter's repo saying \"(#1230)\" is a reference to this repo's issue number in their tree... The same anti-pattern the rule guards against, but the scan only covers what it covers (probably .md content). Other tool strings in pr-write.ts already contain such references? e.g. \"(#1229)\"? My note doesn't have #1229. To be safe and consistent, drop \"(#1230)\" from the note string too — it appears in a runtime message. Hmm, but tool messages elsewhere in this repo do reference issues? Let me check: `grep -n \"#1[0-9][0-9][0-9]\" src/entrypoints/tools/mcp/lib/github/pr-write.ts` → likely none. Keep it clean: remove the parenthetical from the string.\n\nLet me fix both.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1ff3d0e8-060b-4936-b46b-343d38fc265c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/entrypoints/tools/mcp/lib/github/pr-write.ts:456:  // The comment is NOT the validation's ask (#1230). It lives on the ISSUE, and the\\nsrc/entrypoints/tools/mcp/lib/github/pr-write.ts:475:    // and the dispatch itself where the verdict named an agent and started none (#1230).\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":181}",
+      "tool_call_id": "chatcmpl-tool-8a1527d9420027ac"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aab6f65930c882fe",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run synth >/tmp/synth.log 2>&1; echo \\\"synth=$?\\\"; bun run typecheck 2>&1|tail -2; bun test tests/contract/adopter-terms.test.ts 2>&1 | tail -5\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Those two remaining `#1230` mentions are in *comments* (from main's own merge), which is fine — the scan covers shipped *.md content, and comments in code are main's.\n\nNow re-run: synth not needed for a md/comment change? engineer.md is content → dist. Run synth, typecheck, then the full suite again (I need green to claim it). Also the adopter-terms test specifically.\n\nLet me run synth + typecheck + adopter-terms test + mcp tests first (quick), then the full suite.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_245e411a-7a30-4902-ab04-eae218fc8f1d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"synth=0\\n$ tsc --noEmit\\n\\n 24 pass\\n 0 fail\\n 26 expect() calls\\nRan 24 tests across 1 file. [37.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":5580}",
+      "tool_call_id": "chatcmpl-tool-aab6f65930c882fe"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a35f153e7ad60e43",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test 2>&1 | grep -E \\\"^\\\\(fail\\\\)|^ *[0-9]+ (pass|fail|skip)|^Ran \\\" | tail -10\", \"timeout_seconds\": 3600}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" 3911 pass\\n 6 skip\\n 0 fail\\nRan 3917 tests across 265 files. [581.29s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":581470}",
+      "tool_call_id": "chatcmpl-tool-a35f153e7ad60e43"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9f6f53851ef4ef76",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"^<<<<<<<\\\\|^>>>>>>>\\\" src tests | head; grep -n \\\"waitingCommentId\\\" src/entrypoints/tools/mcp/lib/github/pr-write.ts; echo ====; sed -n 450,480p src/entrypoints/tools/mcp/lib/github/pr-write.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All green: 3911 pass, 0 fail (main's merge brought more tests).\n\nNow check the diff of the conflict resolution before committing, and check that no conflict markers remain anywhere, and that the only unmerged path is pr-write.ts. Then commit with resolved_paths.\n\nLet me look at the diff of pr-write.ts against both sides to be sure I kept both intents. Quick check: `git diff` on the staged merge — easier: `git diff HEAD -- src/entrypoints/tools/mcp/lib/github/pr-write.ts`? Since a merge is in progress, `git diff` shows combined. Let me just view my two resolved regions once more and confirm `dispatchValidation` is used and the ask is gone.\n\nAlso confirm: is `waitingCommentId` still used elsewhere (it was used for the ask)? Typecheck passes with noUnusedLocals? Maybe not enabled. Let me grep `waitingCommentId`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d118aaf4-ebae-42fc-82fd-4f2d07679de0",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"409:  let waitingCommentId: string | undefined;\\n445:    waitingCommentId = posted.commentId;\\n516:      recordEndingComment(waitingCommentId, String(node));\\n521:      if (waitingCommentId !== undefined) {\\n522:        gh(\\\"api\\\", `repos/${REPO}/issues/comments/${waitingCommentId}`, \\\"--method\\\", \\\"DELETE\\\");\\n====\\n  // failure is carried into the result instead, and the session stays open.\\n  //\\n  // A comment that landed but whose id `gh` did not print still dispatches, as it always\\n  // did: that is a change in what the CLI prints, not a failed post, and refusing here\\n  // would stop CI on an environment where nothing is actually wrong.\\n  //\\n  // The comment is NOT the validation's ask (#1230). It lives on the ISSUE, and the\\n  // request the pull request's own thread carries is the `/<agent>` line in its body —\\n  // which the validation now reads for itself. Passing this id was worse than useless:\\n  // no comment on the pull request ever carries it, so the wait could never be verified\\n  // against it, and a pull request whose body named a reviewer went green with nobody\\n  // started. The comment stays because it is this session's park record (`recordEndingComment`\\n  // below), which is a different fact about a different node.\\n  //\\n  // Retried (#1229) by `dispatchValidation`, which is the same call plus the bounded\\n  // backoff around a refusal. Main dropped the ask; the retry is about the refusal.\\n  const validationDispatched = waitingCommentError === undefined && dispatchValidation(num, branch);\\n  if (validationDispatched) {\\n    // The pull request's own hold (#965), posted only now. The `waiting` ending above is\\n    // on the ISSUE and the run this validation starts claims nothing there, so without\\n    // this the pull request's thread reads as a person's for the whole check and keeps\\n    // comments a running verdict is about to act on. After the dispatch, never before: a\\n    // refused one leaves the session open, and a hold standing for a run nobody started\\n    // would make the guard remove every comment a person writes on the pull request.\\n    // What takes it down is `validate-pull-request.ts` where a verdict dispatches nobody,\\n    // and the dispatch itself where the verdict named an agent and started none (#1230).\\n    const holdBody = withLLMContext(\\n      \\\"exclude\\\",\\n      `${HOLD_TAG.write(\\\"validation\\\")}\\\\nAtomaton: CI is running on this pull request; the result routes what happens next.`,\\n    );\\n    // Posted AND read back (#1127): the exit code alone says what `gh` thought, and the\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":178}",
+      "tool_call_id": "chatcmpl-tool-9f6f53851ef4ef76"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b5be38b7d0363133",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'EOF'\\np='src/entrypoints/tools/mcp/lib/github/pr-write.ts'\\ns=open(p).read()\\nold='''  // Retried (#1229) by `dispatchValidation`, which is the same call plus the bounded\\n  // backoff around a refusal. Main dropped the ask; the retry is about the refusal.'''\\nnew='''  // Retried by `dispatchValidation`: the same call, plus the bounded backoff around a\\n  // refusal (#1229). It goes through the helper rather than straight to the snapshot\\n  // because a refused dispatch is a pull request with no run behind it.'''\\nassert s.count(old)==1\\ns=s.replace(old,new)\\nopen(p,'w').write(s)\\nEOF\\nsed -n 610,640p src/entrypoints/tools/mcp/lib/github/pr-write.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Resolution looks right. One phrase I added: \"Retried (#1229) by `dispatchValidation` ... Main dropped the ask; the retry is about the refusal.\" — \"Main dropped the ask\" is history that belongs in the thread, not a comment (per the \"where why-not ends\" guidance). Rewrite to state the rule: \"Retried by `dispatchValidation`: the call plus a bounded backoff around a refusal.\" Drop the \"Main dropped the ask\" half.\n\nLet me fix that, then commit with resolved_paths.\n\nAlso the note text: let me read it once more in final form.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_147537f5-78e6-4734-b3f8-0ac6d11b5f7d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"    text: JSON.stringify({\\n      number: num,\\n      url: stdout.trim(),\\n      base,\\n      validation_dispatched: validationDispatched,\\n      ...(validationDispatched\\n        ? {}\\n        : {\\n            note:\\n              (waitingCommentError === undefined\\n                ? \\\"The pull request exists, but CI could not be started after \\\" +\\n                  `${DISPATCH_RETRY_DELAYS_MS.length + 1} attempts, so no required check will be written and no ` +\\n                  \\\"agent is scheduled to continue. \\\"\\n                : `The pull request exists, but the comment saying this run is waiting on #${node} could not be ` +\\n                  `posted (${waitingCommentError}), so this run's ending has nowhere to land and the dispatch is ` +\\n                  \\\"held — validation was NOT attempted: no required check will be written and no agent is \\\" +\\n                  \\\"scheduled to continue. \\\") +\\n              `Call check_merge_readiness(pull_number: ${num}): a head commit nothing has started for is dispatched ` +\\n              \\\"a validation, which writes the check and, reading the request off the pull request's own \\\" +\\n              \\\"thread, hands the turn to the agent that thread names — so a body naming a reviewer is started. \\\" +\\n              \\\"Pushing again does not help, because this branch already holds its final commit.\\\",\\n          }),\\n    }),\\n    meta: validationDispatched ? { session_ends: true } : {},\\n  };\\n}\\n\\n/**\\n * Replace the body of a pull request that already exists.\\n *\\n * ## The failure this exists for\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":176}",
+      "tool_call_id": "chatcmpl-tool-b5be38b7d0363133"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8b30262e79c4a01f",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"Merge main into the branch, keeping the retry and dropping the ask\\n\\n`main` moved under this branch twice in the same files. Taking both sides:\\n\\n`create_pr`'s dispatch no longer hands the validation the waiting comment's id\\nas its ask — that comment lives on the issue, and the pull request's own thread\\ncarries the request in its body, which the validation now reads for itself. The\\nretry around a refused dispatch stays, so the call goes through\\n`dispatchValidation` with no ask: the two changes answer different failures.\\n\\nThe failure note keeps this branch's attempt counting and the\\n`check_merge_readiness` recovery, and its waiting-comment branch now says what\\n`main` said about it — the run's ending has nowhere to land — instead of claiming\\na dispatch that names no ask is refused, which stopped being true. The recovery\\nit names now restores the hand-off as well: an ask-less validation reads the\\nrequest off the pull request's thread, so an agent the body names is started.\\nThe engineer definition says the same.\\n\\nOne shipped-content rule caught a reference to this repository's own issue number\\nin `engineer.md`; it is out of the text now.\", \"resolved_paths\": [\"src/entrypoints/tools/mcp/lib/github/pr-write.ts\"]}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true,\"merge_head\":\"d3b9d6129cd282a50d1fc18d62e59b03192eb36d\"}",
+      "tool_call_id": "chatcmpl-tool-8b30262e79c4a01f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-90f6a86097cce9fd",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --porcelain; git log --oneline -2\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"e27c6c15 Merge main into the branch, keeping the retry and dropping the ask\\n247399ad Restore the export's doc and the renamed function's name\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":173}",
+      "tool_call_id": "chatcmpl-tool-90f6a86097cce9fd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ad8b6977c0a8ea7a",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Merged and pushed: head `e27c6c15`, clean worktree.\n\nNow check the merge readiness blockers on the new head — the `conflicting` blocker should be gone; `merge-gate` will remain (by design: a person merges). Let me verify with `check_merge_readiness`... wait, that tool is the MCP tool for the running agent, not one I have here. I have `check_merge_readiness` as a *tool* in my toolbox (yes — it's in my function list). But careful: calling it would gather signals for PR 1238 — and, given my own change, it might dispatch a validation... that's fine/desired. Hmm, but it may also post a hold. It's the recovery tool; calling it on the PR is legitimate to verify the conflict is gone. But it runs the *live* (old) tool version here? The MCP server I'm given is the deployed one, from the previous release — my change isn't live. So it reports with old code. Still, its answer tells me whether the conflict is resolved and the gate still applies.\n\nRisk: the old live tool would report `conflicting` if the merge hadn't landed; now it should be clean + merge-gate. Let me call it — read-only apart from a possible dispatch (which would be a validation on the PR — desirable after a push anyway; commit_and_push already dispatched one).\n\nActually, `check_merge_readiness` in my toolbox takes no args (uses this run's node)? Looking at the tool signature: \"pull_number: Omit only on a pull request run\". I'm on the PR run, so omit.\n\nLet me call it to verify the conflict is resolved and see the remaining blockers. That's a real verification for my report.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_15174b2e-c764-46f5-adf4-ca07ec163e50",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1238,\"ready\":false,\"blockers\":[{\"kind\":\"mergeability-unknown\",\"detail\":\"GitHub reports mergeStateStatus=UNKNOWN; retry shortly\"},{\"kind\":\"merge-gate\",\"detail\":\"a merge gate declared by this project applies (matched src/adapters/github/merge-signals.ts, src/domain/delivery/merge-readiness.ts): This changes the code that decides what an agent may merge. Read it before merging: a weakening here would not be caught anywhere later. — review it and report, but leave the merge to a person\"}],\"stacked_merge\":false,\"merge_state_status\":\"UNKNOWN\",\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [mergeability-unknown] GitHub reports mergeStateStatus=UNKNOWN; retry shortly\\n2. [merge-gate] a merge gate declared by this project applies (matched src/adapters/github/merge-signals.ts, src/domain/delivery/merge-readiness.ts): This changes the code that decides what an agent may merge. Read it before merging: a weakening here would not be caught anywhere later. — review it and report, but leave the merge to a person\"}",
+      "tool_call_id": "chatcmpl-tool-ad8b6977c0a8ea7a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b7ead3322dae4490",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The `conflicting` blocker is gone — replaced by `mergeability-unknown` (GitHub still computing after the push; retry shortly), which is exactly what the tool's own warning says. The `merge-gate` remains, as designed: a person merges.\n\nSo the conflict is resolved on the branch. Should I retry the readiness call to confirm CLEAN? The tool says \"retry shortly\". I can't wait (no sleep). But I can call once more — GitHub's mergeability computation is usually a few seconds. Let me call again once; if still UNKNOWN, report that honestly.\n\nThen update the PR body (the merged main changes affect: the note's ask wording, the \"no-ask recovery dispatch does not restart the hand-off\" bullet which is now wrong, and the verification numbers 3911). And the closing: hand to `/reviewer` per the reviewer's instruction (\"Name /reviewer on the new head\"). The PR body already carries `/reviewer`... but does it? `update_pr` preserves the reviewer line. Let me update the body and then decide the closing call.\n\nActually the reviewer explicitly asked: \"Name `/reviewer` on the new head: the resolved files are what I would need to read\". So ending my message with `/reviewer` is a real dispatch — and that's what they want, since the resolved files need reviewing. But is a second dispatch risky (the push already dispatched validation → which dispatches the reviewer on green)? That validation dispatched the reviewer already? The push at e27c6c15 dispatched a validation; its verdict will dispatch `/reviewer` from the body. So the reviewer will be re-invoked automatically on green. Adding `/reviewer` in my closing message would be a *second* dispatch of the same agent on the same PR — the machinery's supersede logic would likely refuse it as \"a run is already coming\" (which is fine) — or it could duplicate.\n\nHmm. The reviewer asked for it, but the automatic path already covers it. Which is safer? If I name `/reviewer`, the dispatch machinery checks \"is an ask already outstanding / is a run coming\" and refuses a duplicate. If the automatic dispatch hasn't happened yet and mine goes first, fine. Two dispatches → one refuses. So naming it is low-risk and matches the reviewer's explicit request (\"Name /reviewer on the new head\"). Also, my closing message is the last thing; the machinery will dispatch whoever I name.\n\nBut careful: a closing message naming an agent means \"hand the work to that agent\" — and my message must be the report; the `/reviewer` line must be alone on a line. The PR body's `/reviewer` line stays too (that's the PR's holder). Is that a problem (two asks)? The PR body's line is not a dispatch marker by itself; the validation reads it. My `/reviewer` line is a dispatch of a sub-agent on... hmm, actually what does the machinery do with a `/reviewer` line in a *PR run's* closing message? It dispatches the reviewer on the PR node (a fresh run). That's a legitimate hand-off.\n\nLet me first retry readiness, then update the body, then end with the report + `/reviewer`.\n\nWait — one important check: after resolving the merge, do I need to check that the resolved tree still contains my `validationInFlight` logic and main's #1230 logic coherently? Tests pass (3911 green), which covers behaviour. Also, did the merge bring a change to `merge-signals.ts`? No conflict there; main didn't touch it.\n\nOne more thought: main's #1230 may have changed `dispatch-targets.ts`'s `dispatchPrValidation` default `ask` semantics — my `dispatchValidation` passes `options` through, and `open_base_edit_pr` still passes `{ask}`. Fine.\n\nLet me retry readiness once.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_3073873f-7c07-492e-b697-3a08cf521d5d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1238,\"ready\":false,\"blockers\":[{\"kind\":\"checks-missing\",\"detail\":\"required check \\\"atomaton-check\\\" has not run on the head commit\"},{\"kind\":\"merge-gate\",\"detail\":\"a merge gate declared by this project applies (matched src/adapters/github/merge-signals.ts, src/domain/delivery/merge-readiness.ts): This changes the code that decides what an agent may merge. Read it before merging: a weakening here would not be caught anywhere later. — review it and report, but leave the merge to a person\"}],\"stacked_merge\":false,\"merge_state_status\":\"BLOCKED\",\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":true,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-missing] required check \\\"atomaton-check\\\" has not run on the head commit\\n2. [merge-gate] a merge gate declared by this project applies (matched src/adapters/github/merge-signals.ts, src/domain/delivery/merge-readiness.ts): This changes the code that decides what an agent may merge. Read it before merging: a weakening here would not be caught anywhere later. — review it and report, but leave the merge to a person\\n\\nValidation has been started for the head commit; re-check shortly.\"}",
+      "tool_call_id": "chatcmpl-tool-b7ead3322dae4490"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b8fd9befcfc848e8",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"`check_merge_readiness` now starts a validation for a head commit that nothing has ever run on — and starts exactly one — and `create_pr` retries its own dispatch instead of handing the run a recovery that cannot work.\\n\\nThe branch is merged with `main` at the head that carries this (`e27c6c15`), so the conflict is resolved; `check_merge_readiness` reports no `conflicting` blocker, and the remaining one is the project's own `merge.gates` entry for this code, which leaves the merge to a person.\\n\\n## What changed\\n\\n**The dispatch condition** (`src/domain/delivery/merge-readiness.ts`, `src/adapters/github/merge-signals.ts`). `needsValidationDispatch` fired only for a stale mirror (`checks-stale`, #807), and `needsCiDispatch` only for a missing required check. A stacked pull request — base is a work branch, so the ruleset requires no check — could be left by a lost `create_pr` dispatch with neither blocker present: no check run on the head, no CI run naming it, and no agent ever scheduled. The head commit is now also covered by that flag, and `MergeSignals.headStarted` is the fact behind it: a check run of any name, a workflow run still going on the commit, or a run of the CI workflow whose title names it. The last one matters because a CI run dispatched at the default branch records the default branch's head and only names the commit in its title (#813) — so it is still evidence after it has finished, which a read of what is *running* cannot give. One flag, not two: a head with a required check missing is already `needsCiDispatch`'s, and `needsValidationDispatch` stands down there so one dispatch never reads as both.\\n\\n**The repeat call** (`MergeSignals.validationInFlight`, same two files). A dispatched validation leaves no trace on the commit until it has checked out, installed and dispatched CI — a minute or two — and in that window `headStarted` is still false. A second call there did not add a run: `atomaton-validate-pr.yml` carries a per-pull-request concurrency group with `cancel-in-progress: true`, so the second dispatch killed the first before it wrote the mirror, and the CI run the first had started was left with no verdict coming. The hold marker on the pull request is the only record of that window: every dispatching site writes one, and each writes it only after an accepted dispatch (`commit_and_push` strips the marker back off its push comment when the dispatch is refused; `create_pr` and `check_merge_readiness` post theirs after the dispatch succeeds). So a hold still standing is a dispatch that went out. It is read by its marker and only from the machinery's own comments, and it is bounded to twenty minutes — past the longest start-up plus queue, and short enough that a hold with nothing at all on the head afterwards is a dispatch that went nowhere, where re-dispatching is the recovery. The read is only made when nothing else says the head was started, and every unreadable answer — no hold, a stale one, a timestamp that could not be read, a thread that could not be read — degrades to \\\"not in flight\\\", because one duplicate validation is cheaper than a head nothing will ever validate.\\n\\n`check_merge_readiness`'s answer is unchanged in shape, so `ci_dispatched` and `validation_dispatched` still say which recovery it was. The summary now names the dispatch on a `ready` answer too: a stacked head reports ready *and* starts the run that was going to look at it, and \\\"Ready to merge.\\\" alone read as \\\"nothing is running here\\\".\\n\\n**`create_pr`'s dispatch** (`src/entrypoints/tools/mcp/lib/github/pr-write.ts`) is asked up to three times, with 3s and 11s between attempts. A refused dispatch is the one failure a pull request cannot recover from on its own: GitHub starts no run for the push, so nothing validates the commit and nobody is scheduled, while the call reports a pull request that exists. `open_base_edit_pr` uses the same helper, because its dispatch has the same failure and no reason to behave differently. `ATOMATON_PR_DISPATCH_RETRY_MS` is a test seam (`workflow-runs.ts`'s shape), not configuration.\\n\\n**The note when no validation started** named `commit_and_push`, which is dead advice: the branch already holds its final commit, so there is nothing to push and the dispatch lives behind the push. It now names `check_merge_readiness(pull_number: <n>)`. Its two branches say what each one did: the branch where every attempt was refused gives the attempt count, and the branch where the waiting comment could not be posted says the run's ending has nowhere to land and the dispatch is held, rather than claiming retries it never made.\\n\\n**The engineer definition** (`src/content/agent-definitions/engineer.md`) told the engineer that a false `validation_dispatched` leaves it with nothing useful to do — the sentence the new note contradicts. It now sends the run to `check_merge_readiness` and says what that dispatch restores.\\n\\n## What the merge with `main` decided\\n\\n`main` had moved in both of the files this branch touches, and taking both sides needed two decisions:\\n\\n- **`create_pr` dispatches without an ask** (`main`, #1230): the waiting comment lives on the issue, and the request the pull request's own thread carries is the `/<agent>` line in its body, which the validation now reads for itself. **The retry stays** and the call goes through `dispatchValidation` with no ask: the two changes answer different failures.\\n- **The recovery's hand-off story is now the other way round.** An ask-less validation reads the request off the pull request's thread, so the `check_merge_readiness` recovery does start the agent a body names — which the note and `engineer.md` both say. A pull request that names nobody still needs a person.\\n\\nOne shipped-content rule (`tests/contract/adopter-terms.test.ts`) caught a reference to this repository's issue number in `engineer.md`; it is out of the text.\\n\\n## What this does not do\\n\\n- **`gh pr create` itself is not retried.** It was the failure #1229's run met first, and it is the one failure the agent already recovers from by calling the tool again — the fourth call is what worked, from inside the same run. Retrying the mutation adds a worse failure mode than it removes: if the create succeeded and its answer was lost, the retry reports \\\"a pull request already exists\\\" for a pull request this call in fact opened.\\n- **Nobody merges this by agent.** It changes the code that decides what an agent may merge, and this project declares a `merge.gates` entry over exactly these files: review it and report, but leave the merge to a person. Neither agent edits `merge.gates` to get past it.\\n- **`git.ts` is untouched.** Its warning already points at `check_merge_readiness`; the only thing wrong with it was that the tool did nothing for this state.\\n\\nThis reaches adopters and this repository's own live runtime only through the next release and its update application. Nothing about the running tools changes when this merges.\\n\\nThat includes this repository's own `.github/atomaton/agent-definitions/engineer.md`, which still carries the old sentence for now. Nothing has to be remembered by hand: `.github/**` here is an adoption, and the update machinery plans each path against the release the tree came from with a three-way merge (`src/domain/machinery/update-plan.ts`) — a file the adopter never touched takes the new version silently. This tree's copy is unmodified against its base release, so the next applied release brings that sentence in with everything else.\\n\\n## Verification\\n\\n- `bun run typecheck` — clean.\\n- `bun test` — 3911 pass, 6 skip, 0 fail (265 files), after `bun run synth`, on the merged tree.\\n- `check_merge_readiness` on the merge head: no `conflicting` blocker; `checks-missing` (CI dispatched by that call) and the project's `merge-gate` remain.\\n- New and extended coverage:\\n  - `merge-readiness.test.ts`: an unstarted head asks for a validation and not CI; a head a validation has covered is not dispatched again; **a validation already on its way is not dispatched a second one**; a missing required check keeps the recovery on CI; an unstarted head that is going to change (draft) is dispatched nothing.\\n  - `merge-signals.test.ts`: `headStarted` is false for a commit nothing ran on, true for a finished CI run that names it, true for a check run on it; and `validationInFlight` is true for a fresh machinery hold with nothing on the head, false for a hold older than the window, and false for a person's comment quoting the marker.\\n  - `mcp.test.ts`, the acceptance case, three calls on one stacked pull request: the first answers `validation_dispatched: true`, posts the validation hold (read through the guard's own reader) and makes **exactly one** `workflow run` for `atomaton-validate-pr.yml` with `branch=atomaton/issue-300`; the second, on the same head with that hold on the thread, answers `false` and runs no `workflow run`; the third, after a CI run names the head, also dispatches nothing. Plus `create_pr` retrying a refused dispatch (two `workflow run` calls, the second accepted), the note on a persistent refusal naming `check_merge_readiness` and no longer `commit_and_push`, and the waiting-comment branch's note saying the dispatch was not attempted.\\n- The existing readiness fixtures were given the CI-workflow-runs and thread answers the new reads make, so no case answers one of them by accident of an unmatched fixture.\\n\", \"pull_number\": 1238}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now: no `conflicting` blocker. Remaining: `checks-missing` (CI hasn't run on the merge head yet — and my call just dispatched it, `ci_dispatched: true`), and `merge-gate` (a person merges).\n\nSo the conflict is resolved. The merge head is `e27c6c15`; CI is now dispatched for it.\n\nNow update the PR body to reflect: the conflict resolution, the #1230 merge (note wording changed, the \"no-ask dispatch does not restart the hand-off\" bullet now wrong), the verification numbers (3911 pass), and the merge-gate note (a person merges). Then close with `/reviewer`.\n\nLet me write the new body carefully, keeping the structure, and updating:\n- \"The note when no validation started\" paragraph: now also says the recovery restores the hand-off because an ask-less validation reads the request off the thread (#1230); and the waiting-comment branch says the ending has nowhere to land.\n- \"What this does not do\": remove the \"no-ask recovery dispatch does not restart the agent hand-off\" bullet (now false), replace with a bullet about the merge gate: this change is under the project's `merge.gates` (the code that decides what an agent may merge), so the reviewer reports and a person merges — neither agent merges it.\n- Add a short \"Merged with main\" note: main moved; the dispatch lost its ask (#1230) and the retry stayed; the engineer definition and the note were re-worded accordingly; a `#1230` reference in shipped content was removed per `tests/contract/adopter-terms.test.ts`.\n- Verification: 3911 pass / 6 skip / 0 fail; typecheck clean; readiness after the merge shows no `conflicting` blocker.\n\nThen end with `/reviewer`.\n\nNote: the PR body must not contain \"Closes #N\" or command lines. Fine.\n\nLet me write it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_9d83cc0e-42eb-450c-8a6d-35b5873e3301",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1238,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1238\"}",
+      "tool_call_id": "chatcmpl-tool-b8fd9befcfc848e8"
+    },
+    {
+      "role": "assistant",
+      "content": "The conflict is resolved and pushed: head `e27c6c15` merges `main` into `atomaton/issue-1229`, and `check_merge_readiness` no longer reports `conflicting` — the blockers on that head are `checks-missing` (that call dispatched the validation) and the project's `merge-gate` over these two files.\n\n**The one conflict was `src/entrypoints/tools/mcp/lib/github/pr-write.ts`, and both sides were kept where they disagreed about different things.** `main` (#1230) made `create_pr` dispatch without the waiting comment's id as the ask — that comment is on the issue, and the request the pull request carries is the `/<agent>` line in its body, which the validation now reads for itself. This branch's retry answers only refusals, so the call goes through `dispatchValidation(num, branch)` with no ask. The note keeps this branch's attempt counting and `check_merge_readiness` recovery, and its waiting-comment branch now says what `main` said about it — the run's ending has nowhere to land, the dispatch is held — instead of claiming a dispatch that names no ask is refused, which the merge made untrue.\n\nThat merge also corrected a claim this branch had been making in two places: after #1230 an ask-less validation reads the request off the pull request's thread, so the `check_merge_readiness` recovery **does** start the agent a body names. The note and `src/content/agent-definitions/engineer.md` now say that, and a pull request naming nobody still needs a person. `git.ts` is untouched.\n\n`bun run typecheck` clean; `bun test` 3911 pass / 6 skip / 0 fail across 265 files after `bun run synth`, on the merged tree. One shipped-content rule (`tests/contract/adopter-terms.test.ts`) caught a `#1230` reference I had put into `engineer.md`; it is out of the text. The pull request body now describes the merge, the two decisions above, the changed recovery story, and the gate.\n\nI am not merging: the gate says a person does, and I have left it standing. The resolved files are what needs reading next.\n\n/reviewer\nRead the merge with `main` on head `e27c6c15`, particularly the two resolved hunks in `src/entrypoints/tools/mcp/lib/github/pr-write.ts` — the dispatch through `dispatchValidation` with no ask, and the failure note's two branches — plus the one-sentence changes in `src/content/agent-definitions/engineer.md` that follow #1230's thread-read hand-off. Confirm no weakening, report, and leave the merge to a person.",
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7599777997,
+        "github_comment_id": 7600597580,
         "agent": "engineer"
       }
     }
@@ -2773,9 +3490,9 @@
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 8,
+      "event_count": 10,
       "session_number": "1229",
-      "snapshot_hash": "32c0da14da724262251aa6fcf3c08810be894cae8639e63c69468c3b91f43d50",
+      "snapshot_hash": "471f9a16620a0fd2ac0226cd0292e69e721df51fa761d9097bc168ecf5df16b6",
       "type": "issue",
       "version": 1
     }
@@ -2907,6 +3624,27 @@
         }
       },
       "started": "2026-12-10T20:39:56Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-10T21:12:11Z",
+      "ended_because": "completed",
+      "iterations": 25,
+      "loop_recoveries": 0,
+      "messages": 254,
+      "seconds": 1319,
+      "server_calls": {
+        "github": {
+          "check_merge_readiness": 2,
+          "commit_and_push": 1,
+          "merge_base_into_branch": 1,
+          "update_pr": 1
+        },
+        "shell": {
+          "bash": 19
+        }
+      },
+      "started": "2026-12-10T20:50:12Z"
     }
   ]
 }
