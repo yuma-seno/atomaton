@@ -376,6 +376,53 @@ describe("a dispatch no form could make", () => {
 });
 
 /**
+ * A deliverable check that could not be performed at all (#1185).
+ *
+ * The tree is a release whose rules cannot be established — an asset that carries no
+ * config declaration — so nothing about it was checked. That is nobody's defect and it is
+ * still nobody's pass: the merge is blocked, and the thread is told why by the brief and by
+ * the take-down, which is the part that was missing when the job simply died.
+ */
+describe("a deliverable check that could not be performed", () => {
+  const reason = "v0.37.0's release asset carries no .github/atomaton-runtime/config-declaration.json";
+
+  test("blocks the merge, and dispatches nobody: there is no defect for an agent to fix", () => {
+    const outcome = decideValidationOutcome({ conclusion: "", ...agents, hold: free, cannotCheck: reason });
+    expect(outcome.verdict).toBe("deliverable-unchecked");
+    expect(contextsPassed(outcome.verdict)).toBe(false);
+    expect(outcome.next).toBeUndefined();
+  });
+
+  // The reason IS the brief: whoever reads the pull request next needs the sentence the
+  // check could not answer with, and the agent a person can ask for.
+  test("the summary carries the reason, and names who a person can ask", () => {
+    const outcome = decideValidationOutcome({ conclusion: "", ...agents, hold: free, cannotCheck: reason });
+    expect(outcome.summary).toContain(reason);
+    expect(outcome.summary).toContain("/engineer");
+    expect(outcome.summary).not.toContain("internally consistent");
+  });
+
+  test("whitespace is not a reason", () => {
+    expect(decideValidationOutcome({ conclusion: "", ...agents, hold: free, cannotCheck: "  " }).verdict).toBe(
+      "no-conclusion",
+    );
+  });
+
+  // A tree that cannot be judged is not a tree with problems: the check never produced a
+  // list, so a verdict claiming one would send its reader to a problem that does not exist.
+  test("it is not read as a tree with problems", () => {
+    const outcome = decideValidationOutcome({
+      conclusion: "",
+      ...agents,
+      hold: free,
+      cannotCheck: reason,
+      deliverableProblems: ["engineer.md: mcp_servers 'shell': not found in tools file"],
+    });
+    expect(outcome.verdict).toBe("deliverable-unchecked");
+  });
+});
+
+/**
  * A role nobody is configured for.
  *
  * `nextAgent: string` could hold `""` and did at every hand-back, so a role left

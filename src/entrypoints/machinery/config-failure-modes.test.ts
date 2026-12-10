@@ -316,6 +316,50 @@ describe("validate-deliverable.ts", () => {
   // There is no listing to judge config.yaml against, so the answer is the exit that says
   // the check did not happen — not a problem line about the config, and not a raw ENOTDIR
   // escaping from the helper past `collect`.
+  /**
+   * "The check did not happen" has to be a sentence somebody can put on the thread (#1185).
+   *
+   * The exit code alone says not-checked; the pull request's next question is why, and the
+   * verdict script can only say it if this one wrote it down. Written before the exit, and
+   * onto the path the caller named rather than into the log.
+   */
+  test("a check that could not be performed writes down why, and still writes the report", () => {
+    const dir = emptyDir();
+    const reason = join(dir, "cannot-check");
+    const report = join(dir, "problems");
+    try {
+      const r = run("validate-deliverable.ts", ["--root", dir, "--report", report, "--cannot-check", reason]);
+      expect(r.status).toBe(2);
+      const written = readFileSync(reason, "utf8");
+      expect(written).toContain(RELEASE_MANIFEST);
+      expect(written).toContain("is missing");
+      // One line: the caller puts it in a sentence, and a log's line breaks are not a
+      // sentence's.
+      expect(written.trim().split("\n")).toHaveLength(1);
+      // And the report exists and is empty. It is the file the next step refuses to run
+      // without, so a reason written alone would move this failure one step later — where
+      // nothing is written on the thread at all (#1185).
+      expect(readFileSync(report, "utf8")).toBe("");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  // The other answer, and the one that must never be confused with the above: the check ran,
+  // found problems, and has nothing to say about why it could not be performed.
+  test("a check that ran leaves the reason empty", () => {
+    const dir = emptyDir();
+    withManifest(dir);
+    const reason = join(dir, "cannot-check");
+    try {
+      const r = run("validate-deliverable.ts", ["--root", dir, "--cannot-check", reason]);
+      expect(r.status).toBe(1);
+      expect(readFileSync(reason, "utf8")).toBe("");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
   test("reports a tree whose agent definitions are not a directory as one it cannot check", () => {
     const { dir } = withConfig("base_branch: main\n");
     withManifest(dir);

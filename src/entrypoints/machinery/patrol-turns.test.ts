@@ -223,6 +223,10 @@ function rulesForNodes(nodes: NodeFixture[]): FakeGhRule[] {
  */
 function rules(comments: unknown[], extra: FakeGhRule[] = []): FakeGhRule[] {
   return [
+    // A test's own answers, FIRST: this is where one refuses a specific write — the marker
+    // the dispatch posts, the record it leaves after it — and a rule placed after the
+    // catch-alls below could never do that. `run list` overrides land here too.
+    ...extra,
     { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5 }]) },
     { match: ["api", "issues/5/comments", "POST"], stdout: "1001" },
     { match: ["api", "issues/5/comments"], stdout: JSON.stringify(comments) },
@@ -236,7 +240,6 @@ function rules(comments: unknown[], extra: FakeGhRule[] = []): FakeGhRule[] {
     { match: ["issue", "comment"], stdout: "" },
     { match: ["label", "create"], stdout: "" },
     { match: ["api", "labels"], stdout: "" },
-    ...extra,
     { match: ["run", "list"], stdout: "[]" },
     // One answer for both readings of the node: `readTargetState` wants `state`, and
     // `resolveNotify` wants the requester, and neither is disturbed by the other's field.
@@ -294,6 +297,12 @@ describe("the patrol's record is not a turn event", () => {
   const bodies = [
     ["redispatched", redispatchRecordBody("reviewer", 1)],
     ["escalated", escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice" })],
+    // The escalation a pass writes when it could not record its attempt (#1185): a second
+    // sentence, and the same rule about what a record may contain.
+    [
+      "escalated after an unrecorded attempt",
+      escalationBody({ agent: "reviewer", type: "issue", attempts: 1, notify: "alice", recordFailed: true }),
+    ],
   ] as const;
 
   for (const [name, body] of bodies) {
@@ -523,6 +532,104 @@ describe("patrol-turns.ts", () => {
     expect(notice, "the notice stands, anchored on the newest word the thread has").toBeDefined();
     expect(notice).toContain("@alice");
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+  });
+
+  /**
+   * The count is the comments, so an attempt that cannot be recorded is an attempt nothing
+   * can count: the next pass would read zero and dispatch again, for as long as the posting
+   * keeps failing, and the limit above would never be reached (#1185).
+   *
+   * Measured on two pull requests whose marker the patrol was refused permission to post:
+   * the dispatch failed, the record failed, and every pass after it tried the same thing
+   * again. So an attempt that started nothing and could not be recorded is the last one this
+   * chain gets, and the person is told in that same pass — in words that say the count is
+   * what could not be kept, rather than claiming three tries this pass never saw.
+   */
+  test("a record that cannot be posted reaches a person in the same pass", () => {
+    const r = run(
+      PASS,
+      rules([markerVisible(), marker(900, "reviewer", 3)], [
+        // The 403 the reporter measured, on the dispatch's marker: without it in the thread
+        // the dispatch stands down (`unconfirmed`), so nothing is started. This is the state
+        // the whole test is about — an attempt that began no run and left no record.
+        {
+          match: ["api", "issues/5/comments", "POST"],
+          code: 1,
+          stderr: "gh: Resource not accessible by integration (HTTP 403)",
+        },
+        // The same refusal for the record alone: the tag is in the body, so this matches
+        // the post that carries it and not the escalation's.
+        {
+          match: ["issue", "comment", "patrol=redispatched"],
+          code: 1,
+          stderr: "gh: Resource not accessible by integration (HTTP 403)",
+        },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+    expect(notice, "one unrecorded attempt and a person is told, not a fourth attempt").toBeDefined();
+    expect(notice).toContain("@alice");
+    expect(notice).toContain("could not record the attempt");
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+    // The notice is the chain's record now, which is what stops the next pass: the body it
+    // carries reads, through the same fold every pass uses, as "a person has been told".
+    const asRecord: IdentifiedComment = { id: 950, body: notice ?? "", isHuman: false };
+    expect(patrolRecords([asRecord]).escalated).toBe(true);
+  });
+
+  /**
+   * A run that DID start is not a person's turn, whatever happened to the record (#998).
+   *
+   * The marker the dispatch posted is the thread's next clock and the run that claims it is
+   * what the node waits on, so handing it to a person with "nothing is running here" would be
+   * the false hand-over the shared judgment exists to catch. What is lost is the attempt's
+   * place in the count, and the pass says that in its log.
+   */
+  test("a record that cannot be posted after a run started is logged, and nobody is told", () => {
+    const r = run(
+      PASS,
+      rules([markerVisible(), marker(900, "reviewer", 3)], [
+        {
+          match: ["issue", "comment", "patrol=redispatched"],
+          code: 1,
+          stderr: "gh: Resource not accessible by integration (HTTP 403)",
+        },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls), "the run is on its way").toBeDefined();
+    expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=escalated"))).toBe(false);
+    expect(r.stdout).toContain("this attempt is missing from the count");
+  });
+
+  /**
+   * The boundary, stated rather than hidden: when the thread refuses every comment, no
+   * comment can tell anybody anything. What the pass can still do is say so, in the one
+   * place left — its own log — instead of looking like a pass that had nothing to report.
+   */
+  test("when no comment can be written at all, the pass says so", () => {
+    const r = run(
+      PASS,
+      rules([markerVisible(), marker(900, "reviewer", 3)], [
+        {
+          match: ["api", "issues/5/comments", "POST"],
+          code: 1,
+          stderr: "gh: Resource not accessible by integration (HTTP 403)",
+        },
+        // Every post the ship makes, and not the thread READ: that one is `gh api` and
+        // matches "issue" and "comment" by substring, so `--repo` is what tells the two
+        // apart.
+        {
+          match: ["issue", "comment", "--repo"],
+          code: 1,
+          stderr: "gh: Resource not accessible by integration (HTTP 403)",
+        },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    expect(r.stderr).toContain("could not record on #5");
+    expect(r.stdout).toContain("nothing on this thread will stop the next pass");
   });
 
   test("a run that is queued or running is a run that may still come", () => {

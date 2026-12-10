@@ -67,8 +67,18 @@ export function conclusionPassed(conclusion: string | null): boolean {
  *                        started and there is no run to judge. Failing checks and a brief
  *                        like the one above, and the reason names what is wrong -- it is
  *                        not the pull request's `.github/atomaton/`.
+ * `deliverable-unchecked` the rules the tree would be judged by could not be established,
+ *                        so the deliverable check could not be performed and CI was never
+ *                        dispatched. Nobody's defect, and nobody's pass either: a check
+ *                        that did not happen must not read as one that found nothing.
  */
-export type ValidationVerdict = "passed" | "failed" | "no-conclusion" | "deliverable-invalid" | "dispatch-refused";
+export type ValidationVerdict =
+  | "passed"
+  | "failed"
+  | "no-conclusion"
+  | "deliverable-invalid"
+  | "dispatch-refused"
+  | "deliverable-unchecked";
 
 /**
  * The sentence a verdict that starts nobody hands the turn with, kept apart from
@@ -203,6 +213,18 @@ export interface ValidationInput {
    * pull request's own tree is broken sends its reader to the wrong tree.
    */
   dispatchRefused?: string;
+  /**
+   * Why the deliverable check could not be performed at all, from
+   * `validate-deliverable.ts`. Absent is the normal case.
+   *
+   * The third answer beside the two above, and separate for their reason: a broken
+   * deliverable is the pull request's own defect, a refused dispatch is the default
+   * branch's workflow, and this one is neither — a tree from a release whose rules cannot
+   * be established (an asset published before the rules were version data at all), so
+   * nothing about the tree was checked. It is nobody's defect and still nobody's pass, so
+   * the verdict blocks the merge like the others and says why instead of reading as clean.
+   */
+  cannotCheck?: string;
   /**
    * GitHub's status word for the run the wait was on — `queued`, `in_progress`, or
    * `completed` for a run that ended without a conclusion. "" means no run of the check
@@ -352,6 +374,20 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   // a call that names nobody starts nothing either, and then the failure comment is
   // the only thing that can carry a name.
   const handedOn = next.next !== undefined;
+
+  // First of all, because it is the one answer that was never about the work: the rules the
+  // tree would be judged by could not be established, so there is no problem list and no
+  // run, and a sentence saying either would send its reader to the wrong thing. Nothing is
+  // dispatched on it -- there is no defect for an agent to fix, and the request the thread
+  // carries cannot be answered by starting one of them -- so `next` is not spread and the
+  // person-ward clause is always the summary's own.
+  const cannotCheck = (input.cannotCheck ?? "").trim();
+  if (cannotCheck) {
+    return {
+      verdict: "deliverable-unchecked",
+      summary: `The deliverable could not be checked: ${cannotCheck}. CI was not run, and nothing was dispatched.${askFor(engineerAgent)}`,
+    };
+  }
 
   // No form was valid, so there is no run and no conclusion -- and the reason is the whole
   // of what this verdict knows. Judged like the broken deliverable below (failing checks,
