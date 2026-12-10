@@ -445,25 +445,35 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     waitingCommentId = posted.commentId;
     if (!posted.ok) waitingCommentError = posted.error || "gh exited non-zero and said nothing";
   }
-  // A post that FAILED holds the dispatch: there is no comment on the thread at all, so
-  // the dispatch would name no ask, and the run it starts would claim nothing while
-  // `validation_dispatched: true` said CI was on its way. The failure is carried into
-  // the result instead, and the session stays open.
+  // A post that FAILED holds the dispatch: this run's ending has no comment to land on,
+  // and `validation_dispatched: true` would end the session with its record missing. The
+  // failure is carried into the result instead, and the session stays open.
   //
   // A comment that landed but whose id `gh` did not print still dispatches, as it always
   // did: that is a change in what the CLI prints, not a failed post, and refusing here
   // would stop CI on an environment where nothing is actually wrong.
-  const validationDispatched =
-    waitingCommentError === undefined && dispatchValidation(num, branch, { ask: waitingCommentId });
+  //
+  // The comment is NOT the validation's ask (#1230). It lives on the ISSUE, and the
+  // request the pull request's own thread carries is the `/<agent>` line in its body —
+  // which the validation now reads for itself. Passing this id was worse than useless:
+  // no comment on the pull request ever carries it, so the wait could never be verified
+  // against it, and a pull request whose body named a reviewer went green with nobody
+  // started. The comment stays because it is this session's park record (`recordEndingComment`
+  // below), which is a different fact about a different node.
+  //
+  // Retried by `dispatchValidation`: the same call, plus the bounded backoff around a
+  // refusal (#1229). It goes through the helper rather than straight to the snapshot
+  // because a refused dispatch is a pull request with no run behind it.
+  const validationDispatched = waitingCommentError === undefined && dispatchValidation(num, branch);
   if (validationDispatched) {
-    // The pull request's own hold (#965), posted only now: the `waiting` ending above is
-    // on the ISSUE, and the run this validation starts claims THAT comment — so nothing
-    // has ever claimed anything on the pull request, whose thread read as a person's for
-    // the whole check and kept comments a running verdict was about to act on. After the
-    // dispatch, never before: a refused one leaves the session open, and a hold standing
-    // for a run nobody started would make the guard remove every comment a person writes
-    // on the pull request. What takes it down is `validate-pull-request.ts`, where a
-    // verdict dispatches nobody.
+    // The pull request's own hold (#965), posted only now. The `waiting` ending above is
+    // on the ISSUE and the run this validation starts claims nothing there, so without
+    // this the pull request's thread reads as a person's for the whole check and keeps
+    // comments a running verdict is about to act on. After the dispatch, never before: a
+    // refused one leaves the session open, and a hold standing for a run nobody started
+    // would make the guard remove every comment a person writes on the pull request.
+    // What takes it down is `validate-pull-request.ts` where a verdict dispatches nobody,
+    // and the dispatch itself where the verdict named an agent and started none (#1230).
     const holdBody = withLLMContext(
       "exclude",
       `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
@@ -611,12 +621,13 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
                   `${DISPATCH_RETRY_DELAYS_MS.length + 1} attempts, so no required check will be written and no ` +
                   "agent is scheduled to continue. "
                 : `The pull request exists, but the comment saying this run is waiting on #${node} could not be ` +
-                  `posted (${waitingCommentError}), and a dispatch that names no ask is refused — so validation ` +
-                  "was NOT attempted: no required check will be written and no agent is scheduled to continue. ") +
+                  `posted (${waitingCommentError}), so this run's ending has nowhere to land and the dispatch is ` +
+                  "held — validation was NOT attempted: no required check will be written and no agent is " +
+                  "scheduled to continue. ") +
               `Call check_merge_readiness(pull_number: ${num}): a head commit nothing has started for is dispatched ` +
-              "a validation, which writes the check. That dispatch names no ask, so it does not restart the " +
-              "reviewer hand-off — a person typing /reviewer on the pull request does. Pushing again does not " +
-              "help, because this branch already holds its final commit.",
+              "a validation, which writes the check and, reading the request off the pull request's own " +
+              "thread, hands the turn to the agent that thread names — so a body naming a reviewer is started. " +
+              "Pushing again does not help, because this branch already holds its final commit.",
           }),
     }),
     meta: validationDispatched ? { session_ends: true } : {},

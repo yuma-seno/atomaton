@@ -281,9 +281,9 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
  * arming is a property of the shape rather than of a flag. It is deliberately NOT
  * suppressed by a dispatch that already happened. `check_merge_readiness` starts a
  * validation itself for a required check that has never run (`needsCiDispatch`), and
- * that dispatch names no ask — so when its verdict is green the run it would start is
- * refused for naming no ask comment, and the pull request keeps the hold with nothing
- * running. Two runs in `atomaton-validate-<number>` cancel each other on that group, so
+ * that dispatch names no ask of its own — the verdict's dispatch takes its request from
+ * the pull request's thread instead (#1230), which is the reviewer again while the turn
+ * is free. Two runs in `atomaton-validate-<number>` cancel each other on that group, so
  * arming over the earlier one costs a cancelled start and is the only way the wait ends
  * with a dispatch that can actually deliver.
  *

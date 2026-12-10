@@ -243,7 +243,7 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
       // A branch name is not unique across a repository and its forks, and `--head` takes
       // only the name (#1216), so ownership is read beside the number: only a pull request
       // whose head branch lives in THIS repository is this run's, the same fact
-      // `openPrForHead` filters an update run on (#1212). A fork's same-named branch puts
+      // `prOnHead` filters an update run on (#1212). A fork's same-named branch puts
       // its pull request in this list, and a push comment or a validation dispatch on that
       // number would land on a stranger's thread and start a run on this branch for it.
       const listed = JSON.parse(open.stdout || "[]") as { number: number; isCrossRepository?: boolean }[];

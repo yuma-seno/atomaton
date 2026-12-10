@@ -218,7 +218,7 @@ describe("the validation started at a handoff", () => {
     for (const conclusion of ["success", "failure"]) {
       const outcome = decideValidationOutcome({
         conclusion,
-        reviewerAgent: addressed("reviewer"),
+        reviewerRequest: { agent: addressed("reviewer"), claim: { kind: "comment", id: 1 } },
         engineerAgent: addressed("engineer"),
         hold: { kind: "with-person" },
       });

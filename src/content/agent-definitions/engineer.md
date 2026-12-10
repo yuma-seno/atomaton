@@ -73,9 +73,9 @@ If it is not engineer-ready, do not edit. Return `/atomaton` on the first line, 
    nothing was scheduled and the session stays open, so call
    `check_merge_readiness(pull_number=<the pull request>)`, which dispatches a
    validation for a head commit nothing has started for, and report what it
-   answered. That dispatch names no ask, so it does not restart the reviewer
-   hand-off; a person running `/reviewer` on the pull request does, and saying so
-   is what tells them.
+   answered. That dispatch names no ask, and the run it starts reads the request
+   off the pull request's own thread, so the agent that thread names is handed
+   the turn too — a pull request that names nobody still needs a person.
 
 ## Outcome
 
