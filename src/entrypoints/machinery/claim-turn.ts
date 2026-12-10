@@ -47,6 +47,12 @@
  * own inside report (`report-cancelled-run.ts`) is what makes this rare: most
  * stopped runs close their claims themselves.
  *
+ * The exception is for a claim whose run finished WITHOUT answering. A run that wrote
+ * its ending did answer, and that ask is concluded: a second run reaching it — the
+ * duplicate a lost dispatch response leaves behind (#1194) — backs off rather than
+ * taking the claim over, because the work the first run reported is the work it would
+ * otherwise repeat.
+ *
  * ## Why a marker is claimed in place
  *
  * A dispatch marker is the machinery's own comment, and its id IS the ask
@@ -114,7 +120,7 @@
 import { parseArgs } from "node:util";
 import { gh, mustSucceed } from "../../adapters/github/gh.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
-import { DISPATCH_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
+import { DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
 import { listComments } from "../../adapters/github/thread.ts";
 import { readRunStatus } from "../../adapters/github/run-status.ts";
 import { commandsIn } from "../../domain/work/comment-command.ts";
@@ -157,6 +163,22 @@ const READ_DELAYS_MS = [1_000, 2_000, 4_000];
 function runFinishedOn(repo: string, run: number): boolean {
   const read = readRunStatus(repo, run);
   return read.read && read.finished;
+}
+
+/**
+ * Whether a run has already answered the ask — its own ending on the thread (#1194).
+ *
+ * The ending (`ENDED_TAG`) names the ask it answers and the run that wrote it, so the
+ * pair is the record that this ask was taken up and concluded. It is read from the
+ * listing the caller already holds rather than from a second read of the thread, on the
+ * path a run takes before it does any work. `answers=0` — a run that answered an issue's
+ * body rather than a comment — matches no ask here, which is the honest answer for it.
+ */
+function answeredOn(comments: readonly { body: string }[], ask: number, run: number): boolean {
+  return comments.some((comment) => {
+    const ended = ENDED_TAG.readProse(comment.body);
+    return ended !== undefined && ended.answers === ask && ended.run === run;
+  });
 }
 
 /**
@@ -306,9 +328,10 @@ async function mintMarker(repo: string, number: number, agent: string, type: str
  *
  * `runFinished` is the heal-on-read half (see the module comment on the marker
  * takeover): an older claim whose RUN has finished and never answered is a dead
- * claim, not a live holder, so it does not back this run off. The lookup is the
- * caller's — pure here, I/O in `main` — and a claim that names no run, or a run
- * that could not be read, stays the conservative answer: it blocks.
+ * claim, not a live holder, so it does not back this run off. A finished run that DID
+ * answer is not dead — its ending says the ask is concluded, and this run must leave it
+ * alone (#1194). The lookup is the caller's — pure here, I/O in `main` — and a claim that
+ * names no run, or a run that could not be read, stays the conservative answer: it blocks.
  */
 export function raceOutcome(
   comments: readonly { id: number; body: string }[],
@@ -321,7 +344,13 @@ export function raceOutcome(
     // anything (#304).
     const claim = TOOK_TAG.readProse(comment.body);
     if (claim === undefined || claim.ask !== mine.ask) continue;
-    if (runFinished !== undefined && claim.run > 0 && runFinished(claim.run)) continue;
+    if (runFinished !== undefined && claim.run > 0 && runFinished(claim.run)) {
+      // Dead only when the run wrote no ending: an ending answering this ask under that
+      // run is the work already done, and taking the claim over would do it again
+      // (#1194). It is looked for anywhere on the thread — an answer's record does not
+      // depend on how many comments sit between it and this claim.
+      if (!answeredOn(comments, claim.ask, claim.run)) continue;
+    }
     return "backed-off";
   }
   return "held";
@@ -427,7 +456,11 @@ async function main(): Promise<void> {
       // its ending, so taking the line over here is not a race; the fresh claim
       // carries the same ask and the same obligation. Same read the guard makes
       // (`lockAbandoned`): an unreadable run stays the conservative answer.
-      if (!runFinishedOn(repo, existing.run)) {
+      //
+      // An answered ask is the other side of it (#1194): the run took this ask and
+      // wrote its ending, so the work a duplicate dispatch would do here is the work
+      // already reported. Neither the line nor the ask is this run's to take.
+      if (answeredOn(comments, ask, existing.run) || !runFinishedOn(repo, existing.run)) {
         record(false, ask);
         return;
       }
