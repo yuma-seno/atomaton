@@ -10,7 +10,7 @@ import { updateTokenFromEnv } from "../../adapters/github/update-token.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { ASSET_NAME } from "./notify-new-release.ts";
-import { removeTemp, runWithFakeGh, scriptPath, hermeticEnv, type FakeGhRule } from "./testing/harness.ts";
+import { removeTemp, runWithFakeGh, scriptPath, hermeticEnv, commentWrites, type FakeGhRule } from "./testing/harness.ts";
 
 /**
  * The update, end to end against a real git repository and a fake `gh`.
@@ -870,6 +870,27 @@ describe("an update that is nothing but a name", () => {
 describe("the branch the push lands on", () => {
   const BRANCH = updateBranchFor("v0.2.0");
 
+  /**
+   * A checkout whose update branch already carries a commit this run cannot reproduce.
+   *
+   * A resolver's work on the branch — the one tree the plan will never produce again —
+   * so every run against this fixture stands down at the remote head.
+   */
+  function branchHoldingAResolversCommit(): { dir: string; bare: string; tip: string } {
+    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
+    gitIn(dir, ["switch", "-q", "-c", BRANCH]);
+    writeFileSync(join(dir, CHECK), "check: resolved by hand\n");
+    gitIn(dir, [
+      "-c", "user.name=resolver", "-c", "user.email=resolver@example.test",
+      "commit", "-q", "-am", "resolve the collision",
+    ]);
+    gitIn(dir, ["push", "--quiet", "origin", BRANCH]);
+    gitIn(dir, ["switch", "-q", "main"]);
+    const tip = pushedTip(bare, BRANCH);
+    if (tip === null) throw new Error("the fixture's resolver commit is not on the branch");
+    return { dir, bare, tip };
+  }
+
   test("a second run for the same release stands down instead of replacing the first commit", () => {
     // Two checkouts of the same tree, as the two entrances have: the trees are
     // identical and the commits that apply them are not.
@@ -904,19 +925,7 @@ describe("the branch the push lands on", () => {
   });
 
   test("a branch carrying a commit this run did not make is left alone", () => {
-    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
-    // A resolver's work on the update branch, which this run's plan cannot reproduce:
-    // rewriting it would throw the resolution away.
-    gitIn(dir, ["switch", "-q", "-c", BRANCH]);
-    writeFileSync(join(dir, CHECK), "check: resolved by hand\n");
-    gitIn(dir, [
-      "-c", "user.name=resolver", "-c", "user.email=resolver@example.test",
-      "commit", "-q", "-am", "resolve the collision",
-    ]);
-    gitIn(dir, ["push", "--quiet", "origin", BRANCH]);
-    gitIn(dir, ["switch", "-q", "main"]);
-    const tip = pushedTip(bare, BRANCH);
-    expect(tip).not.toBeNull();
+    const { dir, bare, tip } = branchHoldingAResolversCommit();
 
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
     expect(r.status).toBe(0);
@@ -925,6 +934,49 @@ describe("the branch the push lands on", () => {
     // Nothing describes a tree the branch does not hold: no pull request was opened
     // or rewritten from this run's plan.
     expect(r.ghCalls.filter((call) => call[0] === "pr" && (call[1] === "create" || call[1] === "edit"))).toEqual([]);
+  });
+
+  /**
+   * Where a stood-down run says why (#1202).
+   *
+   * It pushes nothing, opens nothing and merges nothing, so the log used to be the only
+   * record — and nobody watching the update reads an Actions log. The reason and the next
+   * step go to the thread that asked, else the notice, else nowhere.
+   */
+  test("the thread that asked is told the reason and the next step", () => {
+    const { dir } = branchHoldingAResolversCommit();
+
+    // A notice stands open as well, so a run that told it instead of the thread that asked
+    // is a run this test sees.
+    const r = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
+    expect(r.status).toBe(0);
+
+    const writes = commentWrites(r.ghCalls);
+    expect(writes.map((write) => write.number)).toEqual(["31"]);
+    expect(writes[0]?.body).toContain("holds a tree this run did not produce");
+    expect(writes[0]?.body).toContain(`Delete \`${BRANCH}\` and run the update again`);
+  });
+
+  test("with nobody asking, the open notice is told instead", () => {
+    const { dir } = branchHoldingAResolversCommit();
+
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
+    expect(r.status).toBe(0);
+
+    const writes = commentWrites(r.ghCalls);
+    expect(writes.map((write) => write.number)).toEqual(["12"]);
+    expect(writes[0]?.body).toContain("holds a tree this run did not produce");
+    expect(writes[0]?.body).toContain(`Delete \`${BRANCH}\` and run the update again`);
+  });
+
+  test("with neither, nothing is posted and the log is the whole of it", () => {
+    const { dir } = branchHoldingAResolversCommit();
+
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
+    expect(r.status).toBe(0);
+
+    expect(commentWrites(r.ghCalls)).toEqual([]);
+    expect(r.stderr).toContain("holds a tree this run did not produce");
   });
 
   test("a branch the origin does not hold yet is pushed, as it always was", () => {
