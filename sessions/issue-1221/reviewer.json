@@ -45,7 +45,7 @@
       "content": "```diff\ndiff --git a/docs/agents/reference.md b/docs/agents/reference.md\nindex 6b8a84336..5b2f895be 100644\n--- a/docs/agents/reference.md\n+++ b/docs/agents/reference.md\n@@ -36,6 +36,17 @@ Selects the client, not the vendor:\n | `orcarouter-responses` | Responses | `ORCAROUTER_API_KEY` | `https://api.orcarouter.ai/v1` |\n | `anthropic` | Anthropic Messages | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` |\n | `github-copilot` | Copilot, over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |\n+| `claude-code` | The Claude Code CLI, run in place of an HTTP call | `CLAUDE_CODE_OAUTH_TOKEN` | — no endpoint; the CLI is installed by the runner |\n+\n+`claude-code` is **not usable yet**. The provider exists on atoma `main` only,\n+and it reaches a run only when two things have happened: atoma ships a release\n+carrying it, and the template's default `atoma_version` is raised past that\n+release. Until then a definition naming `provider: claude-code` is refused\n+before the run builds anything, with the missing provider named. Register the\n+secret anyway if you are getting ahead of it — the credential is\n+`CLAUDE_CODE_OAUTH_TOKEN`, the OAuth token from a Claude Code subscription, and\n+`ANTHROPIC_API_KEY` is **not** it: that key authenticates the `anthropic`\n+provider, and it does not work for `claude-code`.\n \n The two `orcarouter` rows are the shipped default — [get a key from\n OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1).\n@@ -127,7 +138,7 @@ Two repository **variables** — not secrets — both for reaching a provider\n somewhere other than its default host:\n \n - `ATOMA_PROVIDER` overrides the `provider` in an agent definition. One of the\n-  eight values in the table above, not two.\n+  nine values in the table above, not two.\n - `OPENAI_BASE_URL` moves OpenAI's endpoint only. Each provider has its own\n   (`OPENROUTER_BASE_URL`, `ANTHROPIC_BASE_URL`, and so on), for the same reason\n   each has its own credential. Reaching a provider the table does not list is\ndiff --git a/docs/agents/tasks/move-to-a-different-provider.md b/docs/agents/tasks/move-to-a-different-provider.md\nindex f49436d24..f17cb382d 100644\n--- a/docs/agents/tasks/move-to-a-different-provider.md\n+++ b/docs/agents/tasks/move-to-a-different-provider.md\n@@ -3,7 +3,7 @@\n Two edits, and they have to happen together.\n \n 1. Change `provider` in every definition under\n-   `.github/atomaton/agent-definitions/`. The eight values, and the credential\n+   `.github/atomaton/agent-definitions/`. The nine values, and the credential\n    each one reads, are in [the provider\n    table](../reference.md#provider) — or set the `ATOMA_PROVIDER` repository\n    variable, which overrides all of them at once.\ndiff --git a/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md b/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\nindex cc2f7e9ce..7ee716f0e 100644\n--- a/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\n+++ b/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\n@@ -13,5 +13,5 @@ Chat Completions cannot carry a picture in a tool result at all, so on that rout\n image is moved into a following message; the Responses API's `function_call_output`\n takes it directly. If your agents never receive pictures, the two behave alike.\n \n-The eight values, the credential each reads and the endpoint each defaults to are the\n-provider table in [the agent reference](../reference.md#provider).\n+The nine values, the credential each reads and the endpoint each defaults to are the\n+[provider table in the agent reference](../reference.md#provider).\ndiff --git a/src/domain/delivery/declared-secrets.ts b/src/domain/delivery/declared-secrets.ts\nindex 6422e08de..ced9c2199 100644\n--- a/src/domain/delivery/declared-secrets.ts\n+++ b/src/domain/delivery/declared-secrets.ts\n@@ -123,6 +123,14 @@ export const RUN_CREDENTIALS: readonly string[] = [\n   \"ORCAROUTER_API_KEY\",\n   \"ANTHROPIC_API_KEY\",\n   \"ATOMA_COPILOT_TOKEN\",\n+  // The claude-code provider's credential: an OAuth token from a Claude Code\n+  // subscription, not an Anthropic API key, so `ANTHROPIC_API_KEY` answers a\n+  // different question and both may be held at once. The CLI the provider starts\n+  // is installed by the runner step, not by this list. Reaching a run needs a\n+  // release of atoma that knows the provider — until then the name is carried\n+  // here so the routing exists, and a run that names the provider is refused by\n+  // the core rather than silently tokenless.\n+  \"CLAUDE_CODE_OAUTH_TOKEN\",\n   \"GH_TOKEN\",\n ];\n \ndiff --git a/src/entrypoints/tools/defaults.yaml b/src/entrypoints/tools/defaults.yaml\nindex 440bfff34..c77290356 100644\n--- a/src/entrypoints/tools/defaults.yaml\n+++ b/src/entrypoints/tools/defaults.yaml\n@@ -261,6 +261,7 @@ servers:\n       ORCAROUTER_API_KEY: \"${ORCAROUTER_API_KEY}\"\n       ANTHROPIC_API_KEY: \"${ANTHROPIC_API_KEY}\"\n       ATOMA_COPILOT_TOKEN: \"${ATOMA_COPILOT_TOKEN}\"\n+      CLAUDE_CODE_OAUTH_TOKEN: \"${CLAUDE_CODE_OAUTH_TOKEN}\"\n     # Above the sub-run's own ten-minute limit, so the sub-run stops itself and\n     # reports why rather than being killed mid-inference with nothing to say.\n     request_timeout_secs: 660\n@@ -300,5 +301,6 @@ servers:\n       ORCAROUTER_API_KEY: \"${ORCAROUTER_API_KEY}\"\n       ANTHROPIC_API_KEY: \"${ANTHROPIC_API_KEY}\"\n       ATOMA_COPILOT_TOKEN: \"${ATOMA_COPILOT_TOKEN}\"\n+      CLAUDE_CODE_OAUTH_TOKEN: \"${CLAUDE_CODE_OAUTH_TOKEN}\"\n     request_timeout_secs: 660\n     hooks: {}\ndiff --git a/tests/contract/tools-yaml.test.ts b/tests/contract/tools-yaml.test.ts\nindex 815684bd4..e0d3b8068 100644\n--- a/tests/contract/tools-yaml.test.ts\n+++ b/tests/contract/tools-yaml.test.ts\n@@ -5,6 +5,7 @@ import { join } from \"node:path\";\n import { toolDefaults } from \"../../src/domain/machinery/shipped-servers.ts\";\n import { toolsFileFrom, type ToolsSection } from \"../../src/domain/machinery/tools-file.ts\";\n import { TOOL_OUTPUT_BACKSTOP, TOOL_OUTPUT_BUDGET } from \"../../src/shared/tool-output.ts\";\n+import { RUN_CREDENTIALS } from \"../../src/domain/delivery/declared-secrets.ts\";\n \n /** Where the shipped agent definitions are, as `agent-definitions.test.ts` reads them. */\n const AGENT_DEFINITIONS_DIR = join(process.cwd(), \"src/content/agent-definitions\");\n@@ -159,6 +160,41 @@ describe(\"tools.yaml is valid YAML with the shape atoma expects\", () => {\n     expect(parse(SOURCE).shell?.env ?? {}).toEqual({});\n   });\n \n+  /**\n+   * The two delegate servers hold the credentials a sub-run can be handed, and\n+   * their `env:` is the last hand-kept copy of that list.\n+   *\n+   * Every other carrier is generated from `RUN_CREDENTIALS` — the runner's\n+   * credentials step, the provider-credential check, the reserved names — but\n+   * `defaults.yaml` is written by hand, and a hand-kept mirror is right until\n+   * something is added to one side: that is what happened to the previous copy\n+   * of this same list, which is why `reserved-names.test.ts` exists for the\n+   * carrier steps. A tool server receives a credential only through this block,\n+   * so a name added to `RUN_CREDENTIALS` and not here is a token that reaches\n+   * the run and never reaches its sub-runs — exactly the failure #1221 is\n+   * about, and silent: nothing in the suite would catch the line coming back\n+   * out. The name-by-name value is pinned too, because a copy-paste slip between\n+   * these lines would expand one credential against another and hand the\n+   * sub-run a key that opens nothing.\n+   */\n+  test(\"the delegate servers carry the run's provider credentials, name by name\", () => {\n+    const expected = RUN_CREDENTIALS.filter((name) => name !== \"GH_TOKEN\");\n+    for (const name of [\"delegate\", \"delegate_readonly\"]) {\n+      const entry = parse(SOURCE)[name];\n+      expect(entry, `${name} exists in the tools file`).toBeDefined();\n+      expect(\n+        Object.keys(entry?.env ?? {}),\n+        `${name}'s env must list every provider credential RUN_CREDENTIALS carries, and nothing else — delegate.ts forwards this block into the sub-run's credentials file, so a missing name is a token the sub-run never receives`,\n+      ).toEqual(expected);\n+      for (const key of Object.keys(entry?.env ?? {})) {\n+        expect(\n+          entry?.env?.[key],\n+          `${name}'s ${key} must expand against its own name, not another's`,\n+        ).toBe(`\\${${key}}`);\n+      }\n+    }\n+  });\n+\n   /**\n    * A tool that promises the agent a long timeout must have a server entry that\n    * allows it.\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-10T17:11:00Z",
+        "created_at": "2026-12-10T17:13:39Z",
         "event_type": "pr_diff",
         "id": "pr-1225-diff",
         "layer": "github-context",
@@ -1764,6 +1764,10 @@
     {
       "role": "assistant",
       "content": "Review is complete and the verdict is unchanged: the change is sound, and nothing can be merged from here until the required check runs on head `407549eb`.\n\nI re-measured just now rather than assuming: `get_check_runs` on `407549eb929130c9f0c067b6dc11855e4969fde3` returns no check runs at all, and `check_merge_readiness` still reports the single blocker `checks-pending` — workflow run \"Atomaton Check on 407549eb…\" is queued, `merge_state_status` `BLOCKED`, and it warns that dispatching CI would duplicate the run already queued. There is no call left that would move this forward: `merge_pr` would return the same blocker, and dispatching validation would put a second run on the same commit.\n\nOn the substance there is nothing left to review. `tests/contract/tools-yaml.test.ts:180-196` holds both delegate `env:` blocks to `RUN_CREDENTIALS` minus `GH_TOKEN`, key by key and value by value, against the tools file a run is actually handed (`toolsFileFrom()` output, `SOURCE`), so a missing name, an extra name, or a cross-wired expansion all fail there. The other five files are unchanged from the round that reviewed them, and the credential routing they add is correct on inspection. The one claim I cannot verify from here is that the suite is green — this run has no shell — and that is exactly what the queued `atomaton-check` answers.\n\nSo: the review requires no further change, and the work is not waiting on me. The machinery holds the pull request and calls the reviewer back when the check registers; a green result is a merge.",
+      "atoma_metadata": {
+        "agent": "reviewer",
+        "github_comment_id": 7594101743
+      },
       "provider_items": [
         {
           "content": [
@@ -1778,9 +1782,112 @@
           "type": "reasoning"
         }
       ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b13f8caebfa438cf",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"407549eb929130c9f0c067b6dc11855e4969fde3\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8a8cb05af9442233",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The system is prompting me again. It seems the run is being re-invoked with no new input — just the reminder about calls. The state: check pending. I should end with a final report, no call (checks-pending → no directive line).\n\nBut maybe by now the check has landed. Let me re-check once more before answering — that's cheap and it's the difference between merging and reporting. If it's green and ready, I merge.\n\nLet me call get_check_runs and check_merge_readiness again.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f16b1f9d-6948-4e92-a1b6-06e43f75a35d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/runs/149353445071\"}]",
+      "tool_call_id": "chatcmpl-tool-b13f8caebfa438cf"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1225,\"ready\":true,\"blockers\":[],\"stacked_merge\":false,\"merge_state_status\":\"CLEAN\",\"required_checks\":[\"atomaton-check\"],\"checks\":[{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\"}],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Ready to merge.\"}",
+      "tool_call_id": "chatcmpl-tool-8a8cb05af9442233"
+    },
+    {
+      "role": "assistant",
+      "content": "The required check landed green on `407549eb`. The merged head is `atomaton-check` completed with `conclusion: success` (run 149353445071), and `check_merge_readiness` now reports `ready: true` with no blockers and `merge_state_status` `CLEAN`. The round-1 finding is held by `tests/contract/tools-yaml.test.ts:180-196`, which pins both delegate `env:` blocks to `RUN_CREDENTIALS` minus `GH_TOKEN`, name by name and value by value, against the tools file a run is actually handed.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-98a655ccf7cd5562",
+          "type": "function",
+          "function": {
+            "name": "merge_pr",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The check has landed and passed. `ready: true`, no blockers, clean state.\n\nNow merge. Per the role: \"No defects, and check_merge_readiness reports ready → merge_pr\".\n\nThe merge_pr call ends the run (Atomaton continues handoff). The answer must be written in the call's own argument? merge_pr takes no arguments. Hmm: \"Some outcomes end the session inside a tool call... the answer goes in that call's own argument\". merge_pr has no arguments, so my message before/with it is the report. The machinery writes its own comment about the merge. So I should write a brief message and call merge_pr in the same turn.\n\nLet me write a short statement then call merge_pr.\n\nNote: merge_pr refuses when not mergeable; it isn't. Also, will merge_pr close the linked issue #1221? \"Delivers most of #1221\" — the PR body says \"Part of #1221\", so it shouldn't close it.\n\nLet me call merge_pr with a concise message.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2d7a657f-c014-4f81-b02f-536e058a8f92",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"merged\":true,\"closed_issue\":null,\"parent_issue\":1221,\"parent_outcome\":\"reinvoked\",\"reinvoked_agent\":\"atomaton\",\"stacked_merge\":false}",
+      "tool_call_id": "chatcmpl-tool-98a655ccf7cd5562"
+    },
+    {
+      "role": "assistant",
+      "content": "Merged. `merge_pr` returned `merged: true` with `atomaton-check` green on the head commit; #1221 stays open and was reinvoked, since this delivers only its unblocked items.\n\nWhat is true on `main` now: `CLAUDE_CODE_OAUTH_TOKEN` is in `RUN_CREDENTIALS`, so the runner's credentials step, the provider-credential check and the shell tool server all carry it without a second list; both delegate `env:` blocks in `src/entrypoints/tools/defaults.yaml` carry it, so a delegated sub-run is handed the token through `--credentials-file`; and `docs/agents/reference.md:39` documents the provider with the credential named and `ANTHROPIC_API_KEY` called out as not it. The contract test added at `tests/contract/tools-yaml.test.ts:180-196` holds the delegate blocks to `RUN_CREDENTIALS` from here on, so the drift #1221 warned about fails a test instead of silently starving a sub-run.\n\nTwo things still stand between #1221 and its end condition, and neither is a pull request's to do: a person registers the repository secret `CLAUDE_CODE_OAUTH_TOKEN`, and the default `atoma_version` is raised once atoma ships a release carrying `claude-code` — which the issue itself said not to start before that release exists.",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Merged. The run's outcome: merged:true, parent issue 1221 reinvoked atomaton.\n\nNow I should write the final report/comment. The merge happened; the machinery's comment records it. My message is the review verdict's conclusion.\n\nSince merge_pr ended the handoff and the run may be over... Actually merge_pr returned a result, so I have a turn now to write the closing message? The run continues until my message with no tool. Let me write the final report: merged, what it delivers, what remains for #1221 (secret registration + atoma release + default bump).\n\nKeep it tight: the answer is \"merged\". Then what's true now: the credential routing and docs are on main; #1221's end condition still waits on atoma's release and the default bump (deliberately withheld), and a person must register the secret `CLAUDE_CODE_OAUTH_TOKEN`.\n\nNo directive line needed — the parent issue was reinvoked (atomaton). Hmm, the tool says parent_outcome \"reinvoked\", agent atomaton — the machinery already dispatched. So no line needed.\n\nWrite briefly, no call.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_8b85a122-13e9-404d-83ea-3715728087ce",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7594101743,
+        "github_comment_id": 7594350151,
         "agent": "reviewer"
       }
     }
@@ -1790,7 +1897,7 @@
       "agent": "reviewer",
       "event_count": 5,
       "session_number": "1221",
-      "snapshot_hash": "b8c2d65c8654b8631e82591f70675d84257a360716fb7aa34a0aaeb5905aa2e9",
+      "snapshot_hash": "6d501e3730e6884d56db13b0bb8d3ec3d69b2a5906eab6b1f464b743169c791b",
       "type": "issue",
       "version": 1
     }
@@ -1859,6 +1966,23 @@
         }
       },
       "started": "2026-12-10T17:13:20Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-10T17:22:38Z",
+      "ended_because": "completed",
+      "iterations": 3,
+      "loop_recoveries": 0,
+      "messages": 128,
+      "seconds": 31,
+      "server_calls": {
+        "github": {
+          "check_merge_readiness": 1,
+          "get_check_runs": 1,
+          "merge_pr": 1
+        }
+      },
+      "started": "2026-12-10T17:22:07Z"
     }
   ]
 }
