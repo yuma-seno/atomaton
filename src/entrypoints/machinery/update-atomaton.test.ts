@@ -210,7 +210,7 @@ function rules(
     { match: ["/files"], stdout: "" },
     { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
     { match: [`repos/owner/repo`], stdout: options.defaultBranch ?? "main" },
-    { match: ["pr", "list"], stdout: JSON.stringify(options.openPr ? [{ number: options.openPr }] : []) },
+    { match: ["pr", "list"], stdout: JSON.stringify(options.openPr ? [{ number: options.openPr, isCrossRepository: false }] : []) },
     { match: ["pr", "create"], stdout: `https://example.test/owner/repo/pull/9` },
     { match: ["pr", "edit"], stdout: "" },
     // The rollup poll: the required check exists, so the wait ends on its first
@@ -280,7 +280,7 @@ const run = (
   dir: string,
   extraArgs: string[] = [],
   env: Record<string, string> = {},
-  options: { notice?: number; noPrEntry?: boolean } = {},
+  options: { notice?: number; noPrEntry?: boolean; openPr?: number } = {},
   // Prepended, because the rules for a dispatch are MORE specific than the ones
   // above: a `gh api .../issues/9/comments` call would otherwise match the generic
   // `issue comment` rule, whose match is two substrings that argv carries inside one
@@ -379,6 +379,45 @@ describe("a clean update", () => {
     // dispatch follows a clean update: the repository's ordinary chain does the
     // deploying, the way a person's merge would.
     expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
+  });
+
+  /**
+   * A fork holds branches of its own, and `atomaton/update-<tag>` in somebody's fork is
+   * the same name as this repository's. The read that looks for an existing pull request
+   * matches on that name, so before it asked whose branch it was, this run rewrote a
+   * stranger's title and body and merged it. Now the fork's pull request is not an
+   * answer, and the run opens its own.
+   */
+  test("a fork's pull request on the same branch is neither rewritten nor merged", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
+      { match: ["pr", "list"], stdout: JSON.stringify([{ number: 12, isCrossRepository: true }]) },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.stderr, "the pull request it passed over is named").toContain("#12");
+
+    const pr = r.ghCalls.filter((call) => call[0] === "pr");
+    expect(pr.filter((call) => call[1] === "edit"), "somebody else's pull request is not rewritten").toEqual([]);
+    const merges = pr.filter((call) => call[1] === "merge");
+    expect(merges, "and not merged").toHaveLength(1);
+    expect(merges[0]).not.toContain("12");
+
+    const created = pr.filter((call) => call[1] === "create");
+    expect(created, "its own is opened instead").toHaveLength(1);
+    expect(created[0]).toContain(updateBranchFor("v0.2.0"));
+  });
+
+  /** The other half of that read: this repository's own pull request is updated in place. */
+  test("the pull request this repository already has is edited, not opened again", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { openPr: 9 });
+    expect(r.status).toBe(0);
+
+    const edited = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "edit");
+    expect(edited).toHaveLength(1);
+    expect(edited[0]).toContain("9");
+    expect(edited[0]).toContain(updateTitle("v0.2.0"));
+    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create")).toEqual([]);
   });
 
   // The release that cannot be started by an event, and the reason `apply-to-self`
