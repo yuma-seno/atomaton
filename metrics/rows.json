@@ -15627,13 +15627,23 @@
   {
     "path": "sessions/issue-1161/architect.json",
     "agent": "architect",
-    "messages": 4,
-    "calls": 0,
-    "failed": 0,
+    "messages": 93,
+    "calls": 58,
+    "failed": 2,
     "refused": 0,
-    "skills": [],
-    "reported": false,
-    "tools": {},
+    "skills": [
+      "japanese"
+    ],
+    "reported": true,
+    "tools": {
+      "load_skill": 1,
+      "read": 18,
+      "grep": 24,
+      "glob": 6,
+      "search_code": 2,
+      "list": 1,
+      "search_issues": 6
+    },
     "acts": {},
     "runs": [
       {
@@ -15646,6 +15656,28 @@
         "seconds": 7,
         "server_calls": {},
         "started": "2026-12-09T17:26:27Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-10T10:26:42Z",
+        "ended_because": "completed",
+        "iterations": 29,
+        "loop_recoveries": 0,
+        "messages": 93,
+        "seconds": 533,
+        "server_calls": {
+          "files_readonly": {
+            "glob": 6,
+            "grep": 24,
+            "list": 1,
+            "read": 18
+          },
+          "search": {
+            "search_code": 2,
+            "search_issues": 6
+          }
+        },
+        "started": "2026-12-10T10:17:49Z"
       }
     ]
   },
