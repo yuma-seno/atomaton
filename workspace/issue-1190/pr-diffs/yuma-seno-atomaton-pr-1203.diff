@@ -1,8 +1,47 @@
+diff --git a/.gitleaksignore b/.gitleaksignore
+new file mode 100644
+index 000000000..1e8d6ebea
+--- /dev/null
++++ b/.gitleaksignore
+@@ -0,0 +1,9 @@
++# Fixtures, not credentials. The first commit of this branch carried a literal
++# PEM block in src/shared/redaction.test.ts, which gitleaks reported as both
++# `private-key` and `generic-api-key`. The test now builds the block instead of
++# writing one out, so nothing in the tree matches either finding any more — but
++# the commit that added them is still in the range the scan reads, and the scan
++# reads a finding where it was introduced. These two lines are that one commit
++# and nothing else; they can be deleted once this branch is merged or gone.
++68e24ba5f990087479be617d7cde85e385a2fde5:src/shared/redaction.test.ts:generic-api-key:42
++68e24ba5f990087479be617d7cde85e385a2fde5:src/shared/redaction.test.ts:private-key:13
 diff --git a/src/shared/redaction.test.ts b/src/shared/redaction.test.ts
-index c245302a2..790fcca19 100644
+index c245302a2..8b2e22c0c 100644
 --- a/src/shared/redaction.test.ts
 +++ b/src/shared/redaction.test.ts
-@@ -17,6 +17,32 @@ describe("redact", () => {
+@@ -1,6 +1,15 @@
+ import { describe, expect, test } from "bun:test";
+ import { literalsFrom, redact, REDACTED } from "./redaction.ts";
+ 
++// Built rather than written out. A literal PEM block in this file is what this
++// repository's own gitleaks check reports as a key — it did, on the commit that
++// added one — and a fixture the scanner has to be told to ignore is worth less
++// than one that never trips it. The body is repeated low-entropy text for the
++// same reason: the pattern needs base64-shaped lines, not a key's worth of
++// entropy.
++const pemLine = (edge: string, kind: string) => `-----${edge} ${kind ? `${kind} ` : ""}PRIVATE KEY-----`;
++const PEM_BODY = ["abcdefgh", "12345678"].map((chunk) => chunk.repeat(8));
++
+ describe("redact", () => {
+   test("replaces credential-shaped text", () => {
+     const cases = [
+@@ -10,13 +19,30 @@ describe("redact", () => {
+       "github_pat_11ABCDEFG0abcdefghijklmn",
+       "AKIAIOSFODNN7EXAMPLE",
+       "xoxb-1234567890-abcdefghij",
+-      "-----BEGIN RSA PRIVATE KEY-----",
++      pemLine("BEGIN", "RSA"), // a header quoted with no body under it
+     ];
+     for (const secret of cases) {
+       expect(redact(`token=${secret} rest`), secret).toBe(`token=${REDACTED} rest`);
      }
    });
  
@@ -10,25 +49,16 @@ index c245302a2..790fcca19 100644
 +  // header alone leaves the key itself in the output, which is what gets
 +  // published on a public repository.
 +  test("redacts a PEM private key block whole", () => {
-+    const body = [
-+      "MIIEowIBAAKCAQEA1c8kq0v9u0m7Jk3TFi1yQ2FvY2xZ8wN4pR6sT0uX2yA3bC4dE5",
-+      "G6hI7jK8lM9nO0pQ1rS2tU3vW4xY5zA6bC7dE8fG9hI0jK1lM2nO3pQ4rS5tU6vW7",
-+      "xY8zA9bC0dE1fG2hI3jK4lM5nO6pQ7rS8tU9vW0xY1zA2bC3dE4fG5hI6jK7lM8",
-+    ];
-+    const block = (kind: string) => {
-+      const line = (edge: string) => `-----${edge} ${kind ? `${kind} ` : ""}PRIVATE KEY-----`;
-+      return [line("BEGIN"), ...body, line("END")].join("\n");
-+    };
 +    for (const kind of ["RSA", "EC", "OPENSSH", "", "ENCRYPTED"]) {
-+      const text = `before\n${block(kind)}\nafter`;
-+      expect(redact(text), kind || "no kind").toBe(`before\n${REDACTED}\nafter`);
++      const block = [pemLine("BEGIN", kind), ...PEM_BODY, pemLine("END", kind)].join("\n");
++      expect(redact(`before\n${block}\nafter`), kind || "no kind").toBe(`before\n${REDACTED}\nafter`);
 +    }
 +  });
 +
 +  // A key cut off before its footer is still a key: the body has to go with the
 +  // header, and the rest of the log after it has to stay readable.
 +  test("redacts a PEM private key whose footer is missing", () => {
-+    const text = ["-----BEGIN RSA PRIVATE KEY-----", "MIIEowIBAAKCAQEA1c8kq0v9u0m7", "rest of the log"].join("\n");
++    const text = [pemLine("BEGIN", "RSA"), PEM_BODY[0], "rest of the log"].join("\n");
 +    expect(redact(text)).toBe([REDACTED, "rest of the log"].join("\n"));
 +  });
 +
