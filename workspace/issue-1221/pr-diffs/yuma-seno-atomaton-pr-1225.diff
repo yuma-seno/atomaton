@@ -1,0 +1,94 @@
+diff --git a/docs/agents/reference.md b/docs/agents/reference.md
+index 6b8a84336..5b2f895be 100644
+--- a/docs/agents/reference.md
++++ b/docs/agents/reference.md
+@@ -36,6 +36,17 @@ Selects the client, not the vendor:
+ | `orcarouter-responses` | Responses | `ORCAROUTER_API_KEY` | `https://api.orcarouter.ai/v1` |
+ | `anthropic` | Anthropic Messages | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` |
+ | `github-copilot` | Copilot, over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |
++| `claude-code` | The Claude Code CLI, run in place of an HTTP call | `CLAUDE_CODE_OAUTH_TOKEN` | — no endpoint; the CLI is installed by the runner |
++
++`claude-code` is **not usable yet**. The provider exists on atoma `main` only,
++and it reaches a run only when two things have happened: atoma ships a release
++carrying it, and the template's default `atoma_version` is raised past that
++release. Until then a definition naming `provider: claude-code` is refused
++before the run builds anything, with the missing provider named. Register the
++secret anyway if you are getting ahead of it — the credential is
++`CLAUDE_CODE_OAUTH_TOKEN`, the OAuth token from a Claude Code subscription, and
++`ANTHROPIC_API_KEY` is **not** it: that key authenticates the `anthropic`
++provider, and it does not work for `claude-code`.
+ 
+ The two `orcarouter` rows are the shipped default — [get a key from
+ OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1).
+@@ -127,7 +138,7 @@ Two repository **variables** — not secrets — both for reaching a provider
+ somewhere other than its default host:
+ 
+ - `ATOMA_PROVIDER` overrides the `provider` in an agent definition. One of the
+-  eight values in the table above, not two.
++  nine values in the table above, not two.
+ - `OPENAI_BASE_URL` moves OpenAI's endpoint only. Each provider has its own
+   (`OPENROUTER_BASE_URL`, `ANTHROPIC_BASE_URL`, and so on), for the same reason
+   each has its own credential. Reaching a provider the table does not list is
+diff --git a/docs/agents/tasks/move-to-a-different-provider.md b/docs/agents/tasks/move-to-a-different-provider.md
+index f49436d24..f17cb382d 100644
+--- a/docs/agents/tasks/move-to-a-different-provider.md
++++ b/docs/agents/tasks/move-to-a-different-provider.md
+@@ -3,7 +3,7 @@
+ Two edits, and they have to happen together.
+ 
+ 1. Change `provider` in every definition under
+-   `.github/atomaton/agent-definitions/`. The eight values, and the credential
++   `.github/atomaton/agent-definitions/`. The nine values, and the credential
+    each one reads, are in [the provider
+    table](../reference.md#provider) — or set the `ATOMA_PROVIDER` repository
+    variable, which overrides all of them at once.
+diff --git a/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md b/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md
+index cc2f7e9ce..7ee716f0e 100644
+--- a/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md
++++ b/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md
+@@ -13,5 +13,5 @@ Chat Completions cannot carry a picture in a tool result at all, so on that rout
+ image is moved into a following message; the Responses API's `function_call_output`
+ takes it directly. If your agents never receive pictures, the two behave alike.
+ 
+-The eight values, the credential each reads and the endpoint each defaults to are the
+-provider table in [the agent reference](../reference.md#provider).
++The nine values, the credential each reads and the endpoint each defaults to are the
++[provider table in the agent reference](../reference.md#provider).
+diff --git a/src/domain/delivery/declared-secrets.ts b/src/domain/delivery/declared-secrets.ts
+index 6422e08de..ced9c2199 100644
+--- a/src/domain/delivery/declared-secrets.ts
++++ b/src/domain/delivery/declared-secrets.ts
+@@ -123,6 +123,14 @@ export const RUN_CREDENTIALS: readonly string[] = [
+   "ORCAROUTER_API_KEY",
+   "ANTHROPIC_API_KEY",
+   "ATOMA_COPILOT_TOKEN",
++  // The claude-code provider's credential: an OAuth token from a Claude Code
++  // subscription, not an Anthropic API key, so `ANTHROPIC_API_KEY` answers a
++  // different question and both may be held at once. The CLI the provider starts
++  // is installed by the runner step, not by this list. Reaching a run needs a
++  // release of atoma that knows the provider — until then the name is carried
++  // here so the routing exists, and a run that names the provider is refused by
++  // the core rather than silently tokenless.
++  "CLAUDE_CODE_OAUTH_TOKEN",
+   "GH_TOKEN",
+ ];
+ 
+diff --git a/src/entrypoints/tools/defaults.yaml b/src/entrypoints/tools/defaults.yaml
+index 440bfff34..c77290356 100644
+--- a/src/entrypoints/tools/defaults.yaml
++++ b/src/entrypoints/tools/defaults.yaml
+@@ -261,6 +261,7 @@ servers:
+       ORCAROUTER_API_KEY: "${ORCAROUTER_API_KEY}"
+       ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY}"
+       ATOMA_COPILOT_TOKEN: "${ATOMA_COPILOT_TOKEN}"
++      CLAUDE_CODE_OAUTH_TOKEN: "${CLAUDE_CODE_OAUTH_TOKEN}"
+     # Above the sub-run's own ten-minute limit, so the sub-run stops itself and
+     # reports why rather than being killed mid-inference with nothing to say.
+     request_timeout_secs: 660
+@@ -300,5 +301,6 @@ servers:
+       ORCAROUTER_API_KEY: "${ORCAROUTER_API_KEY}"
+       ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY}"
+       ATOMA_COPILOT_TOKEN: "${ATOMA_COPILOT_TOKEN}"
++      CLAUDE_CODE_OAUTH_TOKEN: "${CLAUDE_CODE_OAUTH_TOKEN}"
+     request_timeout_secs: 660
+     hooks: {}
