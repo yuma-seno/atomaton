@@ -1,5 +1,5 @@
 diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
-index 0b4a9e16..f446b464 100644
+index 0b4a9e166..f446b464a 100644
 --- a/src/adapters/actions/dispatch-targets.ts
 +++ b/src/adapters/actions/dispatch-targets.ts
 @@ -158,11 +158,19 @@ export function dispatchPrValidation(
@@ -25,7 +25,7 @@ index 0b4a9e16..f446b464 100644
          "Atomaton: the pull request for this issue merged. Decide whether what merged satisfies what " +
          "this issue asked for. Say which acceptance criteria are met and which are not; conclude the " +
 diff --git a/src/adapters/adapters.test.ts b/src/adapters/adapters.test.ts
-index b2543635..9b3d7fc6 100644
+index b2543635d..9b3d7fc6d 100644
 --- a/src/adapters/adapters.test.ts
 +++ b/src/adapters/adapters.test.ts
 @@ -99,6 +99,7 @@ describe("sibling-check.ts countOpenSiblings", () => {
@@ -165,7 +165,7 @@ index b2543635..9b3d7fc6 100644
      const configDir = makeConfigDir({});
      const { file, dir } = makeShim(`
 diff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts
-index 57604a08..ec090061 100644
+index 57604a08e..ec0900614 100644
 --- a/src/adapters/aggregation.test.ts
 +++ b/src/adapters/aggregation.test.ts
 @@ -287,6 +287,9 @@ describe("aggregation.ts dispatch gate", () => {
@@ -179,7 +179,7 @@ index 57604a08..ec090061 100644
      expect(kind).toBe("waiting");
      expect(wroteMarker(ghCalls)).toBe(false);
 diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
-index c5815f9b..9cf3d1c8 100644
+index c5815f9b1..9cf3d1c8d 100644
 --- a/src/adapters/aggregation.ts
 +++ b/src/adapters/aggregation.ts
 @@ -10,7 +10,7 @@
@@ -219,7 +219,7 @@ index c5815f9b..9cf3d1c8 100644
    // `countOpenSiblings` throws when the sub-issue links could not be read, while every other
    // failure in this module is a return value. That exception used to escape the
 diff --git a/src/adapters/github/merge-execution.test.ts b/src/adapters/github/merge-execution.test.ts
-index f81d38b0..03275b4a 100644
+index f81d38b03..03275b4a9 100644
 --- a/src/adapters/github/merge-execution.test.ts
 +++ b/src/adapters/github/merge-execution.test.ts
 @@ -47,6 +47,10 @@ const READY_READS = [
@@ -268,7 +268,7 @@ index f81d38b0..03275b4a 100644
      const { configDir, log, calls, cleanUp } = fixture();
      try {
 diff --git a/src/adapters/github/merge-execution.ts b/src/adapters/github/merge-execution.ts
-index 546849b9..afd44529 100644
+index 546849b91..afd445297 100644
 --- a/src/adapters/github/merge-execution.ts
 +++ b/src/adapters/github/merge-execution.ts
 @@ -35,15 +35,17 @@
@@ -394,7 +394,7 @@ index 546849b9..afd44529 100644
    const mine = identity();
    if (!mine) {
 diff --git a/src/adapters/github/merge-signals.test.ts b/src/adapters/github/merge-signals.test.ts
-index 32ff4c82..a49cd4f0 100644
+index 32ff4c82f..a49cd4f0f 100644
 --- a/src/adapters/github/merge-signals.test.ts
 +++ b/src/adapters/github/merge-signals.test.ts
 @@ -71,7 +71,7 @@ const REST_OF_THE_READS = [
@@ -443,7 +443,7 @@ index 32ff4c82..a49cd4f0 100644
        cleanUp();
      }
 diff --git a/src/adapters/github/merge-signals.ts b/src/adapters/github/merge-signals.ts
-index 0f34083b..5683aa9b 100644
+index 0f34083bd..5683aa9b5 100644
 --- a/src/adapters/github/merge-signals.ts
 +++ b/src/adapters/github/merge-signals.ts
 @@ -11,6 +11,16 @@
@@ -551,7 +551,7 @@ index 0f34083b..5683aa9b 100644
  }
 diff --git a/src/adapters/github/merge-standing.ts b/src/adapters/github/merge-standing.ts
 new file mode 100644
-index 00000000..fcd2a437
+index 000000000..fcd2a4370
 --- /dev/null
 +++ b/src/adapters/github/merge-standing.ts
 @@ -0,0 +1,69 @@
@@ -626,7 +626,7 @@ index 00000000..fcd2a437
 +}
 diff --git a/src/adapters/github/merged-node.test.ts b/src/adapters/github/merged-node.test.ts
 new file mode 100644
-index 00000000..729fdfed
+index 000000000..729fdfed4
 --- /dev/null
 +++ b/src/adapters/github/merged-node.test.ts
 @@ -0,0 +1,83 @@
@@ -715,7 +715,7 @@ index 00000000..729fdfed
 +});
 diff --git a/src/adapters/github/merged-node.ts b/src/adapters/github/merged-node.ts
 new file mode 100644
-index 00000000..80092960
+index 000000000..800929604
 --- /dev/null
 +++ b/src/adapters/github/merged-node.ts
 @@ -0,0 +1,142 @@
@@ -862,7 +862,7 @@ index 00000000..80092960
 +  };
 +}
 diff --git a/src/adapters/github/sibling-check.ts b/src/adapters/github/sibling-check.ts
-index 6387a559..e4eee928 100644
+index 6387a5590..e4eee9283 100644
 --- a/src/adapters/github/sibling-check.ts
 +++ b/src/adapters/github/sibling-check.ts
 @@ -1,7 +1,7 @@
@@ -988,7 +988,7 @@ index 6387a559..e4eee928 100644
 +  return links.pullRequests.some((pr) => pr.state === "done");
  }
 diff --git a/src/adapters/github/sub-issue-report.ts b/src/adapters/github/sub-issue-report.ts
-index 139ccd33..b6eadd19 100644
+index 139ccd333..b6eadd19f 100644
 --- a/src/adapters/github/sub-issue-report.ts
 +++ b/src/adapters/github/sub-issue-report.ts
 @@ -121,8 +121,17 @@ export function subIssueReportBody(report: SubIssueReport): string {
@@ -1049,7 +1049,7 @@ index 139ccd33..b6eadd19 100644
   * `child`'s report on its parent, if the child's closing run has posted it yet.
   *
 diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
-index 87f17a03..ed8ce33c 100644
+index 87f17a039..ed8ce33c2 100644
 --- a/src/adapters/github/thread.ts
 +++ b/src/adapters/github/thread.ts
 @@ -298,6 +298,27 @@ export function keptCommentIds(comments: readonly Comment[]): Set<number> {
@@ -1081,7 +1081,7 @@ index 87f17a03..ed8ce33c 100644
   * A node's comments, oldest first, as one read.
   *
 diff --git a/src/domain/delivery/merge-readiness.test.ts b/src/domain/delivery/merge-readiness.test.ts
-index c930e711..3b7b4e17 100644
+index c930e7113..3b7b4e176 100644
 --- a/src/domain/delivery/merge-readiness.test.ts
 +++ b/src/domain/delivery/merge-readiness.test.ts
 @@ -4,8 +4,10 @@ import {
@@ -1324,7 +1324,7 @@ index c930e711..3b7b4e17 100644
    test("claims everything under a named directory", () => {
      const files = [".github/workflows/ci.yml", ".github/atomaton/config.yaml", "src/index.ts"];
 diff --git a/src/domain/delivery/merge-readiness.ts b/src/domain/delivery/merge-readiness.ts
-index 5dbaae75..2297dfbd 100644
+index 5dbaae75a..2297dfbd6 100644
 --- a/src/domain/delivery/merge-readiness.ts
 +++ b/src/domain/delivery/merge-readiness.ts
 @@ -29,12 +29,29 @@
@@ -1739,7 +1739,7 @@ index 5dbaae75..2297dfbd 100644
          kind: "gate-config-invalid",
          detail:
 diff --git a/src/domain/work/thread-standing.ts b/src/domain/work/thread-standing.ts
-index 53a1d86b..9a690316 100644
+index 53a1d86b5..9a6903160 100644
 --- a/src/domain/work/thread-standing.ts
 +++ b/src/domain/work/thread-standing.ts
 @@ -69,25 +69,27 @@ import type { RunPresenceRead, RunStatusRead } from "./stale-lock.ts";
@@ -1782,7 +1782,7 @@ index 53a1d86b..9a690316 100644
  
  /**
 diff --git a/src/entrypoints/machinery/aggregate-sub-issues.test.ts b/src/entrypoints/machinery/aggregate-sub-issues.test.ts
-index b966fa9c..f5e4b8fa 100644
+index b966fa9cc..f5e4b8fa0 100644
 --- a/src/entrypoints/machinery/aggregate-sub-issues.test.ts
 +++ b/src/entrypoints/machinery/aggregate-sub-issues.test.ts
 @@ -51,6 +51,9 @@ describe("aggregate-sub-issues.ts", () => {
@@ -1796,7 +1796,7 @@ index b966fa9c..f5e4b8fa 100644
          },
        );
 diff --git a/src/entrypoints/machinery/aggregate-sub-issues.ts b/src/entrypoints/machinery/aggregate-sub-issues.ts
-index e2683242..06b2e0ba 100644
+index e26832425..06b2e0ba3 100644
 --- a/src/entrypoints/machinery/aggregate-sub-issues.ts
 +++ b/src/entrypoints/machinery/aggregate-sub-issues.ts
 @@ -55,16 +55,15 @@ async function main(): Promise<void> {
@@ -1822,7 +1822,7 @@ index e2683242..06b2e0ba 100644
    });
  
 diff --git a/src/entrypoints/machinery/dispatch-if-siblings-done.test.ts b/src/entrypoints/machinery/dispatch-if-siblings-done.test.ts
-index 9b921c38..68151537 100644
+index 9b921c389..68151537e 100644
 --- a/src/entrypoints/machinery/dispatch-if-siblings-done.test.ts
 +++ b/src/entrypoints/machinery/dispatch-if-siblings-done.test.ts
 @@ -129,7 +129,15 @@ describe("dispatch-if-siblings-done.ts", () => {
@@ -1843,7 +1843,7 @@ index 9b921c38..68151537 100644
        expect(r.status).toBe(0);
        expect(r.ghCalls.some((c) => c.includes("comment"))).toBe(false);
 diff --git a/src/entrypoints/machinery/dispatch-post-merge.test.ts b/src/entrypoints/machinery/dispatch-post-merge.test.ts
-index 95146796..d6ec43db 100644
+index 951467961..d6ec43db4 100644
 --- a/src/entrypoints/machinery/dispatch-post-merge.test.ts
 +++ b/src/entrypoints/machinery/dispatch-post-merge.test.ts
 @@ -17,20 +17,40 @@ import { wasLaunched } from "../../domain/work/thread.ts";
@@ -1959,7 +1959,7 @@ index 95146796..d6ec43db 100644
      const r = run("just a body with no tags", [{ match: ["api", "issues/"] }]);
      expect(r.status).toBe(0);
 diff --git a/src/entrypoints/machinery/dispatch-post-merge.ts b/src/entrypoints/machinery/dispatch-post-merge.ts
-index cc7d87b6..b12d3e63 100644
+index cc7d87b64..b12d3e635 100644
 --- a/src/entrypoints/machinery/dispatch-post-merge.ts
 +++ b/src/entrypoints/machinery/dispatch-post-merge.ts
 @@ -30,11 +30,18 @@
@@ -2030,7 +2030,7 @@ index cc7d87b6..b12d3e63 100644
          say(`Re-invoked ${addresseeName(handoff.agent)} on #${handoff.parentIssue} to judge the merge.`);
          writeStepOutput({ reinvoked: true });
 diff --git a/src/entrypoints/machinery/lib/thread-standing.ts b/src/entrypoints/machinery/lib/thread-standing.ts
-index bb55e5ed..1ca7545c 100644
+index bb55e5ed6..1ca7545c7 100644
 --- a/src/entrypoints/machinery/lib/thread-standing.ts
 +++ b/src/entrypoints/machinery/lib/thread-standing.ts
 @@ -35,7 +35,7 @@ import { readPullRequest } from "../../../adapters/github/pull-request.ts";
@@ -2117,7 +2117,7 @@ index bb55e5ed..1ca7545c 100644
    };
  }
 diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
-index 0fada13a..e8a00a38 100644
+index 0fada13ad..e8a00a38e 100644
 --- a/src/entrypoints/tools/mcp/lib/github/merge.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
 @@ -10,9 +10,8 @@
@@ -2185,7 +2185,7 @@ index 0fada13a..e8a00a38 100644
            merged: true,
            closed_issue: null,
 diff --git a/src/entrypoints/tools/mcp/lib/github/pr-read.ts b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
-index 41776990..3e99f089 100644
+index 417769904..3e99f0896 100644
 --- a/src/entrypoints/tools/mcp/lib/github/pr-read.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
 @@ -12,8 +12,8 @@ import { capText, fitItems } from "../../../../../shared/tool-output.ts";
@@ -2294,7 +2294,7 @@ index 41776990..3e99f089 100644
    // The tree, named: what this pull request delivers, whose child that is, and the
    // branch that parent owns. Those three are the whole basis of the exemption, so a
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index 2f541fe2..d70f172b 100644
+index 2f541fe24..d70f172b0 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -3773,6 +3773,9 @@ describe("mcp/github.ts", () => {
@@ -2398,7 +2398,7 @@ index 2f541fe2..d70f172b 100644
                { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
                // The pull request delivers #300 and tags NO origin agent: nothing
 diff --git a/src/workflows/atomaton-pr-closed.wac.ts b/src/workflows/atomaton-pr-closed.wac.ts
-index 6bc6b293..18462c94 100644
+index 6bc6b293d..18462c941 100644
 --- a/src/workflows/atomaton-pr-closed.wac.ts
 +++ b/src/workflows/atomaton-pr-closed.wac.ts
 @@ -69,8 +69,8 @@ import { LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
