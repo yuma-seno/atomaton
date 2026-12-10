@@ -30,7 +30,7 @@
     },
     {
       "role": "user",
-      "content": "PR #1225: Route CLAUDE_CODE_OAUTH_TOKEN to runs and delegates; document claude-code provider\n**Linked Issue:** #1221\n\n/reviewer\n\nPart of #1221\nDelivers most of #1221 — the default `atoma_version` bump is deliberately withheld, see below.\n\n## What this does\n\n- **`RUN_CREDENTIALS`** (`src/domain/delivery/declared-secrets.ts`): `CLAUDE_CODE_OAUTH_TOKEN` added, with a comment explaining why it is not `ANTHROPIC_API_KEY` (an OAuth token from a Claude Code subscription; the Anthropic API key answers a different provider). Everything generated from the list follows it: the runner's credentials step, the provider-credential check, the shell tool server, and the delegate tool's `PROVIDER_CREDENTIALS` all import `RUN_CREDENTIALS`, so the name reaches every consumer with no second list.\n- **`src/entrypoints/tools/defaults.yaml`**: `CLAUDE_CODE_OAUTH_TOKEN: \"${CLAUDE_CODE_OAUTH_TOKEN}\"` added to both delegate env blocks (`delegate` and `delegate_readonly`). These are hand-written copies, so they were edited by hand — the issue's warning about the sub-run losing the token applies exactly here.\n- **Docs**: provider row added to the table in `docs/agents/reference.md`; setup prose states the credential (`CLAUDE_CODE_OAUTH_TOKEN`), that `ANTHROPIC_API_KEY` is **not** it, and that the provider is not usable until atoma ships a release carrying it and the template's default `atoma_version` is raised past that release. Provider-count references updated eight → nine (`reference.md`, `move-to-a-different-provider.md`, `switch-between-the-chat-completions-and-responses-apis.md`).\n\n## What is deliberately NOT here\n\nThe default-version bump (`ATOMA_DEFAULT_VERSION` in `src/workflows/actions/atoma-cli.ts`, currently `v0.7.0`). I checked: atoma v0.8.0 (latest release, 2026-12-02) does **not** contain `src/infra/llm/claude_code.rs` — the provider is still atoma-main-only — so raising the default now is the one thing the issue says not to start. When atoma releases it, the remaining work is one line plus release.\n\n## Validation\n\n- `bun run typecheck` — passes.\n- `bun run test` — 3845 pass, 0 fail across 259 files, including the contract tests that read the regenerated `dist/` workflows (`reserved-names.test.ts`, `provider-credential-check.test.ts`), so the new credential name is supplied to and asked about by the generated steps consistently.\n\n## What a person still has to do\n\nRegister the repository secret `CLAUDE_CODE_OAUTH_TOKEN` — nothing in a pull request can create it. The end condition (a run with `provider: claude-code` actually starting) is reachable only after the blocked item lands.\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/48594091603)_\n",
+      "content": "PR #1225: Route CLAUDE_CODE_OAUTH_TOKEN to runs and delegates; document claude-code provider\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1221\n\n/reviewer\n\nPart of #1221\nDelivers most of #1221 — the default `atoma_version` bump is deliberately withheld, see below.\n\n## What this does\n\n- **`RUN_CREDENTIALS`** (`src/domain/delivery/declared-secrets.ts`): `CLAUDE_CODE_OAUTH_TOKEN` added, with a comment explaining why it is not `ANTHROPIC_API_KEY` (an OAuth token from a Claude Code subscription; the Anthropic API key answers a different provider). Everything generated from the list follows it: the runner's credentials step, the provider-credential check, the shell tool server, and the delegate tool's `PROVIDER_CREDENTIALS` all import `RUN_CREDENTIALS`, so the name reaches every consumer with no second list.\n- **`src/entrypoints/tools/defaults.yaml`**: `CLAUDE_CODE_OAUTH_TOKEN: \"${CLAUDE_CODE_OAUTH_TOKEN}\"` added to both delegate env blocks (`delegate` and `delegate_readonly`). These are hand-written copies, so they were edited by hand — the issue's warning about the sub-run losing the token applies exactly here.\n- **Docs**: provider row added to the table in `docs/agents/reference.md`; setup prose states the credential (`CLAUDE_CODE_OAUTH_TOKEN`), that `ANTHROPIC_API_KEY` is **not** it, and that the provider is not usable until atoma ships a release carrying it and the template's default `atoma_version` is raised past that release. Provider-count references updated eight → nine (`reference.md`, `move-to-a-different-provider.md`, `switch-between-the-chat-completions-and-responses-apis.md`).\n\n## What is deliberately NOT here\n\nThe default-version bump (`ATOMA_DEFAULT_VERSION` in `src/workflows/actions/atoma-cli.ts`, currently `v0.7.0`). I checked: atoma v0.8.0 (latest release, 2026-12-02) does **not** contain `src/infra/llm/claude_code.rs` — the provider is still atoma-main-only — so raising the default now is the one thing the issue says not to start. When atoma releases it, the remaining work is one line plus release.\n\n## Validation\n\n- `bun run typecheck` — passes.\n- `bun run test` — 3845 pass, 0 fail across 259 files, including the contract tests that read the regenerated `dist/` workflows (`reserved-names.test.ts`, `provider-credential-check.test.ts`), so the new credential name is supplied to and asked about by the generated steps consistently.\n\n## What a person still has to do\n\nRegister the repository secret `CLAUDE_CODE_OAUTH_TOKEN` — nothing in a pull request can create it. The end condition (a run with `provider: claude-code` actually starting) is reachable only after the blocked item lands.\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/48594091603)_\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-10T16:49:44Z",
@@ -42,14 +42,14 @@
     },
     {
       "role": "user",
-      "content": "```diff\ndiff --git a/docs/agents/reference.md b/docs/agents/reference.md\nindex 6b8a84336..5b2f895be 100644\n--- a/docs/agents/reference.md\n+++ b/docs/agents/reference.md\n@@ -36,6 +36,17 @@ Selects the client, not the vendor:\n | `orcarouter-responses` | Responses | `ORCAROUTER_API_KEY` | `https://api.orcarouter.ai/v1` |\n | `anthropic` | Anthropic Messages | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` |\n | `github-copilot` | Copilot, over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |\n+| `claude-code` | The Claude Code CLI, run in place of an HTTP call | `CLAUDE_CODE_OAUTH_TOKEN` | — no endpoint; the CLI is installed by the runner |\n+\n+`claude-code` is **not usable yet**. The provider exists on atoma `main` only,\n+and it reaches a run only when two things have happened: atoma ships a release\n+carrying it, and the template's default `atoma_version` is raised past that\n+release. Until then a definition naming `provider: claude-code` is refused\n+before the run builds anything, with the missing provider named. Register the\n+secret anyway if you are getting ahead of it — the credential is\n+`CLAUDE_CODE_OAUTH_TOKEN`, the OAuth token from a Claude Code subscription, and\n+`ANTHROPIC_API_KEY` is **not** it: that key authenticates the `anthropic`\n+provider, and it does not work for `claude-code`.\n \n The two `orcarouter` rows are the shipped default — [get a key from\n OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1).\n@@ -127,7 +138,7 @@ Two repository **variables** — not secrets — both for reaching a provider\n somewhere other than its default host:\n \n - `ATOMA_PROVIDER` overrides the `provider` in an agent definition. One of the\n-  eight values in the table above, not two.\n+  nine values in the table above, not two.\n - `OPENAI_BASE_URL` moves OpenAI's endpoint only. Each provider has its own\n   (`OPENROUTER_BASE_URL`, `ANTHROPIC_BASE_URL`, and so on), for the same reason\n   each has its own credential. Reaching a provider the table does not list is\ndiff --git a/docs/agents/tasks/move-to-a-different-provider.md b/docs/agents/tasks/move-to-a-different-provider.md\nindex f49436d24..f17cb382d 100644\n--- a/docs/agents/tasks/move-to-a-different-provider.md\n+++ b/docs/agents/tasks/move-to-a-different-provider.md\n@@ -3,7 +3,7 @@\n Two edits, and they have to happen together.\n \n 1. Change `provider` in every definition under\n-   `.github/atomaton/agent-definitions/`. The eight values, and the credential\n+   `.github/atomaton/agent-definitions/`. The nine values, and the credential\n    each one reads, are in [the provider\n    table](../reference.md#provider) — or set the `ATOMA_PROVIDER` repository\n    variable, which overrides all of them at once.\ndiff --git a/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md b/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\nindex cc2f7e9ce..7ee716f0e 100644\n--- a/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\n+++ b/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\n@@ -13,5 +13,5 @@ Chat Completions cannot carry a picture in a tool result at all, so on that rout\n image is moved into a following message; the Responses API's `function_call_output`\n takes it directly. If your agents never receive pictures, the two behave alike.\n \n-The eight values, the credential each reads and the endpoint each defaults to are the\n-provider table in [the agent reference](../reference.md#provider).\n+The nine values, the credential each reads and the endpoint each defaults to are the\n+[provider table in the agent reference](../reference.md#provider).\ndiff --git a/src/domain/delivery/declared-secrets.ts b/src/domain/delivery/declared-secrets.ts\nindex 6422e08de..ced9c2199 100644\n--- a/src/domain/delivery/declared-secrets.ts\n+++ b/src/domain/delivery/declared-secrets.ts\n@@ -123,6 +123,14 @@ export const RUN_CREDENTIALS: readonly string[] = [\n   \"ORCAROUTER_API_KEY\",\n   \"ANTHROPIC_API_KEY\",\n   \"ATOMA_COPILOT_TOKEN\",\n+  // The claude-code provider's credential: an OAuth token from a Claude Code\n+  // subscription, not an Anthropic API key, so `ANTHROPIC_API_KEY` answers a\n+  // different question and both may be held at once. The CLI the provider starts\n+  // is installed by the runner step, not by this list. Reaching a run needs a\n+  // release of atoma that knows the provider — until then the name is carried\n+  // here so the routing exists, and a run that names the provider is refused by\n+  // the core rather than silently tokenless.\n+  \"CLAUDE_CODE_OAUTH_TOKEN\",\n   \"GH_TOKEN\",\n ];\n \ndiff --git a/src/entrypoints/tools/defaults.yaml b/src/entrypoints/tools/defaults.yaml\nindex 440bfff34..c77290356 100644\n--- a/src/entrypoints/tools/defaults.yaml\n+++ b/src/entrypoints/tools/defaults.yaml\n@@ -261,6 +261,7 @@ servers:\n       ORCAROUTER_API_KEY: \"${ORCAROUTER_API_KEY}\"\n       ANTHROPIC_API_KEY: \"${ANTHROPIC_API_KEY}\"\n       ATOMA_COPILOT_TOKEN: \"${ATOMA_COPILOT_TOKEN}\"\n+      CLAUDE_CODE_OAUTH_TOKEN: \"${CLAUDE_CODE_OAUTH_TOKEN}\"\n     # Above the sub-run's own ten-minute limit, so the sub-run stops itself and\n     # reports why rather than being killed mid-inference with nothing to say.\n     request_timeout_secs: 660\n@@ -300,5 +301,6 @@ servers:\n       ORCAROUTER_API_KEY: \"${ORCAROUTER_API_KEY}\"\n       ANTHROPIC_API_KEY: \"${ANTHROPIC_API_KEY}\"\n       ATOMA_COPILOT_TOKEN: \"${ATOMA_COPILOT_TOKEN}\"\n+      CLAUDE_CODE_OAUTH_TOKEN: \"${CLAUDE_CODE_OAUTH_TOKEN}\"\n     request_timeout_secs: 660\n     hooks: {}\n```",
+      "content": "```diff\ndiff --git a/docs/agents/reference.md b/docs/agents/reference.md\nindex 6b8a84336..5b2f895be 100644\n--- a/docs/agents/reference.md\n+++ b/docs/agents/reference.md\n@@ -36,6 +36,17 @@ Selects the client, not the vendor:\n | `orcarouter-responses` | Responses | `ORCAROUTER_API_KEY` | `https://api.orcarouter.ai/v1` |\n | `anthropic` | Anthropic Messages | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` |\n | `github-copilot` | Copilot, over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |\n+| `claude-code` | The Claude Code CLI, run in place of an HTTP call | `CLAUDE_CODE_OAUTH_TOKEN` | — no endpoint; the CLI is installed by the runner |\n+\n+`claude-code` is **not usable yet**. The provider exists on atoma `main` only,\n+and it reaches a run only when two things have happened: atoma ships a release\n+carrying it, and the template's default `atoma_version` is raised past that\n+release. Until then a definition naming `provider: claude-code` is refused\n+before the run builds anything, with the missing provider named. Register the\n+secret anyway if you are getting ahead of it — the credential is\n+`CLAUDE_CODE_OAUTH_TOKEN`, the OAuth token from a Claude Code subscription, and\n+`ANTHROPIC_API_KEY` is **not** it: that key authenticates the `anthropic`\n+provider, and it does not work for `claude-code`.\n \n The two `orcarouter` rows are the shipped default — [get a key from\n OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1).\n@@ -127,7 +138,7 @@ Two repository **variables** — not secrets — both for reaching a provider\n somewhere other than its default host:\n \n - `ATOMA_PROVIDER` overrides the `provider` in an agent definition. One of the\n-  eight values in the table above, not two.\n+  nine values in the table above, not two.\n - `OPENAI_BASE_URL` moves OpenAI's endpoint only. Each provider has its own\n   (`OPENROUTER_BASE_URL`, `ANTHROPIC_BASE_URL`, and so on), for the same reason\n   each has its own credential. Reaching a provider the table does not list is\ndiff --git a/docs/agents/tasks/move-to-a-different-provider.md b/docs/agents/tasks/move-to-a-different-provider.md\nindex f49436d24..f17cb382d 100644\n--- a/docs/agents/tasks/move-to-a-different-provider.md\n+++ b/docs/agents/tasks/move-to-a-different-provider.md\n@@ -3,7 +3,7 @@\n Two edits, and they have to happen together.\n \n 1. Change `provider` in every definition under\n-   `.github/atomaton/agent-definitions/`. The eight values, and the credential\n+   `.github/atomaton/agent-definitions/`. The nine values, and the credential\n    each one reads, are in [the provider\n    table](../reference.md#provider) — or set the `ATOMA_PROVIDER` repository\n    variable, which overrides all of them at once.\ndiff --git a/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md b/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\nindex cc2f7e9ce..7ee716f0e 100644\n--- a/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\n+++ b/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\n@@ -13,5 +13,5 @@ Chat Completions cannot carry a picture in a tool result at all, so on that rout\n image is moved into a following message; the Responses API's `function_call_output`\n takes it directly. If your agents never receive pictures, the two behave alike.\n \n-The eight values, the credential each reads and the endpoint each defaults to are the\n-provider table in [the agent reference](../reference.md#provider).\n+The nine values, the credential each reads and the endpoint each defaults to are the\n+[provider table in the agent reference](../reference.md#provider).\ndiff --git a/src/domain/delivery/declared-secrets.ts b/src/domain/delivery/declared-secrets.ts\nindex 6422e08de..ced9c2199 100644\n--- a/src/domain/delivery/declared-secrets.ts\n+++ b/src/domain/delivery/declared-secrets.ts\n@@ -123,6 +123,14 @@ export const RUN_CREDENTIALS: readonly string[] = [\n   \"ORCAROUTER_API_KEY\",\n   \"ANTHROPIC_API_KEY\",\n   \"ATOMA_COPILOT_TOKEN\",\n+  // The claude-code provider's credential: an OAuth token from a Claude Code\n+  // subscription, not an Anthropic API key, so `ANTHROPIC_API_KEY` answers a\n+  // different question and both may be held at once. The CLI the provider starts\n+  // is installed by the runner step, not by this list. Reaching a run needs a\n+  // release of atoma that knows the provider — until then the name is carried\n+  // here so the routing exists, and a run that names the provider is refused by\n+  // the core rather than silently tokenless.\n+  \"CLAUDE_CODE_OAUTH_TOKEN\",\n   \"GH_TOKEN\",\n ];\n \ndiff --git a/src/entrypoints/tools/defaults.yaml b/src/entrypoints/tools/defaults.yaml\nindex 440bfff34..c77290356 100644\n--- a/src/entrypoints/tools/defaults.yaml\n+++ b/src/entrypoints/tools/defaults.yaml\n@@ -261,6 +261,7 @@ servers:\n       ORCAROUTER_API_KEY: \"${ORCAROUTER_API_KEY}\"\n       ANTHROPIC_API_KEY: \"${ANTHROPIC_API_KEY}\"\n       ATOMA_COPILOT_TOKEN: \"${ATOMA_COPILOT_TOKEN}\"\n+      CLAUDE_CODE_OAUTH_TOKEN: \"${CLAUDE_CODE_OAUTH_TOKEN}\"\n     # Above the sub-run's own ten-minute limit, so the sub-run stops itself and\n     # reports why rather than being killed mid-inference with nothing to say.\n     request_timeout_secs: 660\n@@ -300,5 +301,6 @@ servers:\n       ORCAROUTER_API_KEY: \"${ORCAROUTER_API_KEY}\"\n       ANTHROPIC_API_KEY: \"${ANTHROPIC_API_KEY}\"\n       ATOMA_COPILOT_TOKEN: \"${ATOMA_COPILOT_TOKEN}\"\n+      CLAUDE_CODE_OAUTH_TOKEN: \"${CLAUDE_CODE_OAUTH_TOKEN}\"\n     request_timeout_secs: 660\n     hooks: {}\ndiff --git a/tests/contract/tools-yaml.test.ts b/tests/contract/tools-yaml.test.ts\nindex 815684bd4..e0d3b8068 100644\n--- a/tests/contract/tools-yaml.test.ts\n+++ b/tests/contract/tools-yaml.test.ts\n@@ -5,6 +5,7 @@ import { join } from \"node:path\";\n import { toolDefaults } from \"../../src/domain/machinery/shipped-servers.ts\";\n import { toolsFileFrom, type ToolsSection } from \"../../src/domain/machinery/tools-file.ts\";\n import { TOOL_OUTPUT_BACKSTOP, TOOL_OUTPUT_BUDGET } from \"../../src/shared/tool-output.ts\";\n+import { RUN_CREDENTIALS } from \"../../src/domain/delivery/declared-secrets.ts\";\n \n /** Where the shipped agent definitions are, as `agent-definitions.test.ts` reads them. */\n const AGENT_DEFINITIONS_DIR = join(process.cwd(), \"src/content/agent-definitions\");\n@@ -159,6 +160,41 @@ describe(\"tools.yaml is valid YAML with the shape atoma expects\", () => {\n     expect(parse(SOURCE).shell?.env ?? {}).toEqual({});\n   });\n \n+  /**\n+   * The two delegate servers hold the credentials a sub-run can be handed, and\n+   * their `env:` is the last hand-kept copy of that list.\n+   *\n+   * Every other carrier is generated from `RUN_CREDENTIALS` — the runner's\n+   * credentials step, the provider-credential check, the reserved names — but\n+   * `defaults.yaml` is written by hand, and a hand-kept mirror is right until\n+   * something is added to one side: that is what happened to the previous copy\n+   * of this same list, which is why `reserved-names.test.ts` exists for the\n+   * carrier steps. A tool server receives a credential only through this block,\n+   * so a name added to `RUN_CREDENTIALS` and not here is a token that reaches\n+   * the run and never reaches its sub-runs — exactly the failure #1221 is\n+   * about, and silent: nothing in the suite would catch the line coming back\n+   * out. The name-by-name value is pinned too, because a copy-paste slip between\n+   * these lines would expand one credential against another and hand the\n+   * sub-run a key that opens nothing.\n+   */\n+  test(\"the delegate servers carry the run's provider credentials, name by name\", () => {\n+    const expected = RUN_CREDENTIALS.filter((name) => name !== \"GH_TOKEN\");\n+    for (const name of [\"delegate\", \"delegate_readonly\"]) {\n+      const entry = parse(SOURCE)[name];\n+      expect(entry, `${name} exists in the tools file`).toBeDefined();\n+      expect(\n+        Object.keys(entry?.env ?? {}),\n+        `${name}'s env must list every provider credential RUN_CREDENTIALS carries, and nothing else — delegate.ts forwards this block into the sub-run's credentials file, so a missing name is a token the sub-run never receives`,\n+      ).toEqual(expected);\n+      for (const key of Object.keys(entry?.env ?? {})) {\n+        expect(\n+          entry?.env?.[key],\n+          `${name}'s ${key} must expand against its own name, not another's`,\n+        ).toBe(`\\${${key}}`);\n+      }\n+    }\n+  });\n+\n   /**\n    * A tool that promises the agent a long timeout must have a server entry that\n    * allows it.\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-10T16:49:48Z",
+        "created_at": "2026-12-10T17:11:00Z",
         "event_type": "pr_diff",
         "id": "pr-1225-diff",
         "layer": "github-context",
-        "sha": "46af7ac3",
+        "sha": "407549eb",
         "source": "github"
       }
     },
@@ -1433,6 +1433,10 @@
     {
       "role": "assistant",
       "content": "/atomaton\n\nThe change is wired correctly and the documentation is accurate; the one thing that should not merge as it stands is that the delegate half of the fix has nothing in the suite holding it, so the failure #1221 names can come back silently.\n\n**No test reads either delegate `env:` block.** `src/entrypoints/tools/defaults.yaml:264` and `src/entrypoints/tools/defaults.yaml:304` carry `CLAUDE_CODE_OAUTH_TOKEN`, and I traced the path end to end: a tool server receives a credential only through that block, `PROVIDER_CREDENTIALS` and `providerCredentials()` (`src/entrypoints/tools/mcp/delegate.ts:460,516`) forward it into the sub-run's `--credentials-file`, and `subRunEnv()` (`src/entrypoints/tools/mcp/delegate.ts:539`) strips it back out of the environment. That is right. What is missing is the guard: the tests that parse that file assert tool sets, timeouts, argv and `shell.env` (`tests/contract/tools-yaml.test.ts:159`), never a delegate entry's `env:`, and a search for every provider credential name under `tests/` finds only comments and a stub fixture — no assertion against `defaults.yaml`. So no test would catch either new line being deleted, and the next provider credential added to `RUN_CREDENTIALS` reaches the runner's steps (generated from the list) while missing the delegate (hand-kept). That is the drift `src/domain/delivery/declared-secrets.ts:108-113` records for the previous mirror of this same list, and the reason `tests/contract/reserved-names.test.ts:108-157` exists for the carrier steps.\n\n**Correction required:** add the contract test for the two delegate blocks, beside those — for `delegate` and `delegate_readonly`, `Object.keys(servers[name].env)` equals `RUN_CREDENTIALS.filter((name) => name !== \"GH_TOKEN\")`, which is the same list `runCredentialEnv()` supplies and `PROVIDER_CREDENTIALS` iterates. They are the last hand-kept copy of that list in `src/`.\n\n<details><summary>What I checked and found sound</summary>\n\n- Every other consumer imports `RUN_CREDENTIALS` with no second copy: `src/workflows/actions/secret-slots.ts:147` (the credentials step), `src/workflows/actions/provider-credential-check.ts:65` (the pre-setup check), `src/domain/delivery/declared-secrets.ts:262` (reserved names), `src/entrypoints/tools/mcp/shell.ts:67`, `src/entrypoints/tools/mcp/delegate.ts:460,463,543`, `src/entrypoints/machinery/write-credentials-file.ts:65`.\n- Both new `defaults.yaml` blocks list exactly `RUN_CREDENTIALS` minus `GH_TOKEN`, in the same order. No `tools.servers` override of `delegate`/`delegate_readonly` in `.github/atomaton/config.yaml:306-334`, so the shipped blocks are what a run uses; all six shipped definitions still name `orcarouter*`, so nothing here changes an existing agent's provider.\n- Docs: the row is at `docs/agents/reference.md:39`, the \"eight values\" count became \"nine\" in all three pages that stated it, and the setup prose names the credential and says `ANTHROPIC_API_KEY` is not it. `docs/setup.md` correctly still names only `ORCAROUTER_API_KEY` — `tests/contract/adoption-preflight.test.ts:158-170` fails a checklist that requires a credential no shipped agent uses, so the reference page is the right home for this note.\n- \"The CLI is installed by the runner\" is true: `src/workflows/atomaton-runner.wac.ts:342` installs `@anthropic-ai/claude-code` unconditionally, before the tool servers.\n- Withholding the `atoma_version` bump follows #1221's instruction; `dist/` is gitignored and rebuilt by `synth`, so no generated file is missing from the diff, and nothing under `.github/workflows/` or `.github/atomaton-runtime/` is this PR's to edit.\n- I did not verify the PR's claim about atoma v0.8.0's contents — no atoma source is reachable from here. It does not change the verdict, since the bump is withheld either way.\n- Merge readiness at review time: `ready`, `atomaton-check` green on the head commit, `merge_state_status` `CLEAN`.\n\n</details>",
+      "atoma_metadata": {
+        "agent": "reviewer",
+        "github_comment_id": 7593962711
+      },
       "provider_items": [
         {
           "content": [
@@ -1447,9 +1451,336 @@
           "type": "reasoning"
         }
       ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "レビューの修正が `tests/contract/tools-yaml.test.ts` に追加されました: `delegate` と `delegate_readonly` の両方が、`RUN_CREDENTIALS` から `GH_TOKEN` を除いたものを正確に含み、各値が自身の名前に対して展開されるようになりました。そのファイルのテストは 15/15 がパスし、typecheck もクリアしています。ブランチには新しいコミットが push されました。マージする前に再レビューがこれを確認できるよう、レビュー担当者に差し戻します。\n\n/reviewer\n\nPR #1225 を再レビューしてください。ラウンド 1 で指摘された修正が、プッシュされたコミットによって対応されました: `tests/contract/tools-yaml.test.ts` 内に新しく追加されたテストで、2 つの `delegate` 環境ブロックを `RUN_CREDENTIALS` (`GH_TOKEN` を除く) にキーごとに紐付け、さらに各値を自身の名前に対して紐付けています。差分は、そのファイルへの新しいテストとインポート 1 行のみです。ターゲットを絞ったテストスイートは 15/15 がパスし、`bun run typecheck` もクリアしています。ラウンド 1 のその他の結果はいずれも問題ありませんでした。この PR がマージ可能な状態であれば、マージしてください。\n\n\n---\n_Tokens: 894080 total (891470 prompt + 2610 completion, 793152 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/48600897553) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T17:10:01Z",
+        "event_type": "pr_comment",
+        "id": 7594040764,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-abac8567a7c15584",
+          "type": "function",
+          "function": {
+            "name": "get_pr_diff",
+            "arguments": "{}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-81fdeeea5f6627bb",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/issue-1221\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Round 2. I need to review the new commit: the diff to tests/contract/tools-yaml.test.ts. Let me fetch the PR diff again and read the new test.\n\nAlso this is round 2 — only one prior review round (mine). Let me check reviews and comments quickly, and the diff.\n\nLet me get the diff and check runs.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_41880f4d-ff91-4e12-93c1-03626c334c30",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"saved_to\":\"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1225.diff\",\"files_changed\":6,\"insertions\":61,\"deletions\":4,\"truncated\":false,\"dropped\":0}",
+      "tool_call_id": "chatcmpl-tool-abac8567a7c15584"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-81fdeeea5f6627bb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-91eb2906fb10838e",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\": \"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1225.diff\", \"pattern\": \"^diff --git\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "No check runs yet on the new head, or the ref resolution... Let me read the diff first. 6 files, 61 insertions (was 25). So the test file added ~36 lines.\n\nLet me read the diff sections, particularly the test file part.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_34fe9071-9203-486c-af70-a635ae826d38",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "6 matching line(s) under /tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1225.diff (case-sensitive):\n\n/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1225.diff:1:diff --git a/docs/agents/reference.md b/docs/agents/reference.md\n/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1225.diff:32:diff --git a/docs/agents/tasks/move-to-a-different-provider.md b/docs/agents/tasks/move-to-a-different-provider.md\n/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1225.diff:45:diff --git a/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md b/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\n/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1225.diff:57:diff --git a/src/domain/delivery/declared-secrets.ts b/src/domain/delivery/declared-secrets.ts\n/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1225.diff:76:diff --git a/src/entrypoints/tools/defaults.yaml b/src/entrypoints/tools/defaults.yaml\n/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1225.diff:95:diff --git a/tests/contract/tools-yaml.test.ts b/tests/contract/tools-yaml.test.ts",
+      "tool_call_id": "chatcmpl-tool-91eb2906fb10838e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aca704921fa390a7",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1225.diff:95-200\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1225.diff lines 95-148 of 148\n\n95\tdiff --git a/tests/contract/tools-yaml.test.ts b/tests/contract/tools-yaml.test.ts\n96\tindex 815684bd4..e0d3b8068 100644\n97\t--- a/tests/contract/tools-yaml.test.ts\n98\t+++ b/tests/contract/tools-yaml.test.ts\n99\t@@ -5,6 +5,7 @@ import { join } from \"node:path\";\n100\t import { toolDefaults } from \"../../src/domain/machinery/shipped-servers.ts\";\n101\t import { toolsFileFrom, type ToolsSection } from \"../../src/domain/machinery/tools-file.ts\";\n102\t import { TOOL_OUTPUT_BACKSTOP, TOOL_OUTPUT_BUDGET } from \"../../src/shared/tool-output.ts\";\n103\t+import { RUN_CREDENTIALS } from \"../../src/domain/delivery/declared-secrets.ts\";\n104\t \n105\t /** Where the shipped agent definitions are, as `agent-definitions.test.ts` reads them. */\n106\t const AGENT_DEFINITIONS_DIR = join(process.cwd(), \"src/content/agent-definitions\");\n107\t@@ -159,6 +160,41 @@ describe(\"tools.yaml is valid YAML with the shape atoma expects\", () => {\n108\t     expect(parse(SOURCE).shell?.env ?? {}).toEqual({});\n109\t   });\n110\t \n111\t+  /**\n112\t+   * The two delegate servers hold the credentials a sub-run can be handed, and\n113\t+   * their `env:` is the last hand-kept copy of that list.\n114\t+   *\n115\t+   * Every other carrier is generated from `RUN_CREDENTIALS` — the runner's\n116\t+   * credentials step, the provider-credential check, the reserved names — but\n117\t+   * `defaults.yaml` is written by hand, and a hand-kept mirror is right until\n118\t+   * something is added to one side: that is what happened to the previous copy\n119\t+   * of this same list, which is why `reserved-names.test.ts` exists for the\n120\t+   * carrier steps. A tool server receives a credential only through this block,\n121\t+   * so a name added to `RUN_CREDENTIALS` and not here is a token that reaches\n122\t+   * the run and never reaches its sub-runs — exactly the failure #1221 is\n123\t+   * about, and silent: nothing in the suite would catch the line coming back\n124\t+   * out. The name-by-name value is pinned too, because a copy-paste slip between\n125\t+   * these lines would expand one credential against another and hand the\n126\t+   * sub-run a key that opens nothing.\n127\t+   */\n128\t+  test(\"the delegate servers carry the run's provider credentials, name by name\", () => {\n129\t+    const expected = RUN_CREDENTIALS.filter((name) => name !== \"GH_TOKEN\");\n130\t+    for (const name of [\"delegate\", \"delegate_readonly\"]) {\n131\t+      const entry = parse(SOURCE)[name];\n132\t+      expect(entry, `${name} exists in the tools file`).toBeDefined();\n133\t+      expect(\n134\t+        Object.keys(entry?.env ?? {}),\n135\t+        `${name}'s env must list every provider credential RUN_CREDENTIALS carries, and nothing else — delegate.ts forwards this block into the sub-run's credentials file, so a missing name is a token the sub-run never receives`,\n136\t+      ).toEqual(expected);\n137\t+      for (const key of Object.keys(entry?.env ?? {})) {\n138\t+        expect(\n139\t+          entry?.env?.[key],\n140\t+          `${name}'s ${key} must expand against its own name, not another's`,\n141\t+        ).toBe(`\\${${key}}`);\n142\t+      }\n143\t+    }\n144\t+  });\n145\t+\n146\t   /**\n147\t    * A tool that promises the agent a long timeout must have a server entry that\n148\t    * allows it.",
+      "tool_call_id": "chatcmpl-tool-aca704921fa390a7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-99484b276d813955",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1225.diff:57-95\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b61d5000d423f2ac",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The test exactly matches my requested correction: keys equal RUN_CREDENTIALS minus GH_TOKEN, and each value `${NAME}`.\n\nNow verify:\n1. The test imports `parse` and `SOURCE` — are those defined in the file? `parse(SOURCE)` used elsewhere in the file (line 159 in the diff context uses `parse(SOURCE)`), so yes.\n2. `Object.keys(entry?.env ?? {})` — order matters with toEqual on arrays. YAML parse preserves insertion order, and RUN_CREDENTIALS order is OPENAI_API_KEY, OPENROUTER_API_KEY, ORCAROUTER_API_KEY, ANTHROPIC_API_KEY, ATOMA_COPILOT_TOKEN, CLAUDE_CODE_OAUTH_TOKEN. defaults.yaml lists in that same order. The author says the test passes (15/15), so order matches.\n3. `entry?.env?.[key]` — value expected `\"${KEY}\"`; the literal template string in the test is `` `\\${${key}}` `` → `${OPENAI_API_KEY}`. Matches YAML value `\"${OPENAI_API_KEY}\"`.\n\nDoes the test actually guard what I asked? Yes: adding a name to RUN_CREDENTIALS without adding it to defaults.yaml fails; deleting a line fails; a cross-wired expansion fails.\n\nNow: no check runs on the ref (empty array). Hmm — `get_check_runs` with the branch returned `[]`. That's concerning: the required check `atomaton-check` may not have run yet on the new head commit, or the branch ref resolution failed. The handoff says \"15/15 pass, typecheck clear\" — that's the author's local run, not CI. The role: for `checks-missing`, report which one and end with no directive line (the machinery holds the PR and calls me back). For `checks-pending`, same.\n\nSo I should call check_merge_readiness to see. It's the tool that reports blockers including checks. Given no check runs exist on the head, it will likely report `checks-missing` and dispatch CI (`ci_dispatched`) — then I should re-check.\n\nBut wait — before that, let me also verify the new test doesn't break other things, and review whether anything *else* in the PR changed. The diff is 6 files, 61 insertions, 4 deletions — round 1 was 5 files, 25 insertions, 4 deletions. So +1 file (already counted: tools-yaml was in round 1 too... wait, round 1 diff had 5 files including tests/contract/tools-yaml.test.ts. Now 6 files. Round 1 files: docs/agents/reference.md, docs/agents/tasks/move-to-a-different-provider.md, docs/agents/tasks/switch-between-..., src/domain/delivery/declared-secrets.ts, src/entrypoints/tools/defaults.yaml, tests/contract/tools-yaml.test.ts = 6? Let me recount round 1: the diff message showed 5 files_changed but listed reference.md, move-to, switch-between, declared-secrets, defaults.yaml, tools-yaml.test.ts = 6 sections. Hmm, get_pr_diff said files_changed 5 in round 1 but the diff text showed 6 file headers. Whatever — maybe a count quirk. Round 1 insertions 25, now 61 (+36 ≈ the test). So the only change is the test.\n\nLet me verify by reading the earlier part of the new diff to ensure nothing else changed in the other files (compare with round 1 content I have). Let me read diff lines 1-95 quickly. Actually the grep for diff headers gives 6; round 1's inline diff showed exactly these 6 too. So the new push only added the test block (and the import). Good — but let me confirm the other hunks are unchanged (I remember them). Quick read of 57-95 to compare declared-secrets and defaults.yaml hunks.\n\nThen check readiness.\n\nAlso: does the new import violate layering rules? `tests/contract/tools-yaml.test.ts` importing from `src/domain/delivery/declared-secrets.ts` — other tests do the same (reserved-names.test.ts). Fine. There's a `layering.test.ts` that may restrict imports in src, not tests.\n\nAlso `tests/contract/test-builds-first.test.ts` — unaffected.\n\nLet me read the middle hunks and then call check_merge_readiness.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_972a3a7b-713c-4451-8a5a-8a49f447cc32",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1225.diff lines 57-95 of 148\n\n57\tdiff --git a/src/domain/delivery/declared-secrets.ts b/src/domain/delivery/declared-secrets.ts\n58\tindex 6422e08de..ced9c2199 100644\n59\t--- a/src/domain/delivery/declared-secrets.ts\n60\t+++ b/src/domain/delivery/declared-secrets.ts\n61\t@@ -123,6 +123,14 @@ export const RUN_CREDENTIALS: readonly string[] = [\n62\t   \"ORCAROUTER_API_KEY\",\n63\t   \"ANTHROPIC_API_KEY\",\n64\t   \"ATOMA_COPILOT_TOKEN\",\n65\t+  // The claude-code provider's credential: an OAuth token from a Claude Code\n66\t+  // subscription, not an Anthropic API key, so `ANTHROPIC_API_KEY` answers a\n67\t+  // different question and both may be held at once. The CLI the provider starts\n68\t+  // is installed by the runner step, not by this list. Reaching a run needs a\n69\t+  // release of atoma that knows the provider — until then the name is carried\n70\t+  // here so the routing exists, and a run that names the provider is refused by\n71\t+  // the core rather than silently tokenless.\n72\t+  \"CLAUDE_CODE_OAUTH_TOKEN\",\n73\t   \"GH_TOKEN\",\n74\t ];\n75\t \n76\tdiff --git a/src/entrypoints/tools/defaults.yaml b/src/entrypoints/tools/defaults.yaml\n77\tindex 440bfff34..c77290356 100644\n78\t--- a/src/entrypoints/tools/defaults.yaml\n79\t+++ b/src/entrypoints/tools/defaults.yaml\n80\t@@ -261,6 +261,7 @@ servers:\n81\t       ORCAROUTER_API_KEY: \"${ORCAROUTER_API_KEY}\"\n82\t       ANTHROPIC_API_KEY: \"${ANTHROPIC_API_KEY}\"\n83\t       ATOMA_COPILOT_TOKEN: \"${ATOMA_COPILOT_TOKEN}\"\n84\t+      CLAUDE_CODE_OAUTH_TOKEN: \"${CLAUDE_CODE_OAUTH_TOKEN}\"\n85\t     # Above the sub-run's own ten-minute limit, so the sub-run stops itself and\n86\t     # reports why rather than being killed mid-inference with nothing to say.\n87\t     request_timeout_secs: 660\n88\t@@ -300,5 +301,6 @@ servers:\n89\t       ORCAROUTER_API_KEY: \"${ORCAROUTER_API_KEY}\"\n90\t       ANTHROPIC_API_KEY: \"${ANTHROPIC_API_KEY}\"\n91\t       ATOMA_COPILOT_TOKEN: \"${ATOMA_COPILOT_TOKEN}\"\n92\t+      CLAUDE_CODE_OAUTH_TOKEN: \"${CLAUDE_CODE_OAUTH_TOKEN}\"\n93\t     request_timeout_secs: 660\n94\t     hooks: {}\n95\tdiff --git a/tests/contract/tools-yaml.test.ts b/tests/contract/tools-yaml.test.ts\n\n[53 more lines. Continue with read(path: \"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1225.diff:96\"), or add offset: 96 to this call.]",
+      "tool_call_id": "chatcmpl-tool-99484b276d813955"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1225,\"ready\":false,\"blockers\":[{\"kind\":\"checks-pending\",\"detail\":\"required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check on 407549eb929130c9f0c067b6dc11855e4969fde3\\\" (queued) unfinished on this commit, and dispatching CI would duplicate it\"}],\"stacked_merge\":false,\"merge_state_status\":\"BLOCKED\",\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-pending] required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check on 407549eb929130c9f0c067b6dc11855e4969fde3\\\" (queued) unfinished on this commit, and dispatching CI would duplicate it\"}",
+      "tool_call_id": "chatcmpl-tool-b61d5000d423f2ac"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8cac2910e980fe3a",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"tests/contract/tools-yaml.test.ts:150-200\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9bcef000c66dddcd",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-1221\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The blocker is `checks-pending`: the required check `atomaton-check` has not registered yet; a workflow run is queued on commit 407549eb. Per the outcome table: report which one and end, with no directive line — the machinery holds the pull request and calls me back when the check lands.\n\nBefore ending, I should be sure the review of the new test is sound, so that when the check lands, the next run can merge. My verdict: the finding is addressed — the test holds both blocks name-by-name and value-by-value.\n\nLet me also double-check the test compiles/layering: it imports RUN_CREDENTIALS from src/domain/delivery — fine. The test uses `parse(SOURCE)` and `SOURCE` defined earlier in the file — I saw `parse(SOURCE)` at line 159 in the diff context and `SOURCE` used throughout. Let me confirm `SOURCE` and `parse` are defined in the file (I read lines 200-300 and 370-412 earlier; the top part 1-200 I read only via diff). The round-1 file had `const SOURCE = ...` and `function parse(...)`. Line 159 context: `expect(parse(SOURCE).shell?.env ?? {}).toEqual({});` — so both exist. Good.\n\nOne more check: does the new test's `toEqual(expected)` on `Object.keys` depend on YAML key order equalling RUN_CREDENTIALS order? If the defaults.yaml order differed, the test would fail — but the author reports 15/15 pass, and I can see both files' order matches: OPENAI, OPENROUTER, ORCAROUTER, ANTHROPIC, ATOMA_COPILOT, CLAUDE_CODE. Let me verify the OPENAI/OPENROUTER lines at the top of the delegate env block (lines ~259-260) — from my earlier read of defaults.yaml lines 258-264: OPENAI_API_KEY, OPENROUTER_API_KEY, ORCAROUTER_API_KEY, ANTHROPIC_API_KEY, ATOMA_COPILOT_TOKEN, CLAUDE_CODE_OAUTH_TOKEN. Matches RUN_CREDENTIALS order exactly. Good.\n\nSince I cannot run the test myself, I rely on: (a) the author's report, (b) CI which is pending. I'll say exactly that.\n\nIs anything else to review? The rest of the diff is byte-identical to round 1 (same blob hashes: declared-secrets 6422e08de→ced9c2199, defaults.yaml 440bfff34→c77290356, tools-yaml 815684bd4→e0d3b8068 — same as round 1's hashes for those files, meaning the file contents are the same final blobs... wait, the tools-yaml hash in round 1 was also e0d3b8068. Hmm! Round 1's diff header for tools-yaml.test.ts said `index 815684bd4..e0d3b8068` — the same as now. That means the tools-yaml.test.ts content in round 1's diff was already the version WITH the new test?\n\nWait. Round 1's inline diff DID include the test \"the delegate servers carry the run's provider credentials, name by name\" — yes! Look back at the round 1 diff in the conversation: it included the tests/contract/tools-yaml.test.ts hunk with the RUN_CREDENTIALS import and the new test. That was the round-1 diff I was given! And I said \"no test reads the delegate env blocks\" — that was WRONG!\n\nOh no. Let me look carefully at the round-1 diff pasted in the conversation above. Yes — the round-1 message includes:\n\n```\ndiff --git a/tests/contract/tools-yaml.test.ts b/tests/contract/tools-yaml.test.ts\nindex 815684bd4..e0d3b8068 100644\n...\n+import { RUN_CREDENTIALS } from \"../../src/domain/delivery/declared-secrets.ts\";\n...\n+  test(\"the delegate servers carry the run's provider credentials, name by name\", () => {\n```\n\nSo the test already existed at round 1! And I claimed it didn't. How did that happen? Because I read `tests/contract/tools-yaml.test.ts` lines 200-300 and 370-412 only, and grepped for `defaults.yaml` in tests (which matched tools-yaml.test.ts:392 — a line that in the *current* file might be the new test? no...). And my grep for `\\.env\\b` was capped at 60 of 344 matches, truncating before reaching tools-yaml.test.ts:159-195? Actually line 159/187 would be within the first 60 matches... The grep output showed `tests/contract/tools-yaml.test.ts:159: expect(parse(SOURCE).shell?.env ?? {}).toEqual({});` — and the new test is right after line 159 (lines 163-195), which would have `.env` occurrences at lines ~180,183 that should have matched `\\.env\\b`. Hmm, the grep result was ordered by file path; tools-yaml.test.ts:159 appeared near the end and the output was cut at 60. So the later matches (187+) were truncated. That explains the miss.\n\nAnd the working tree where I grepped — was it the PR branch or the base branch? The workspace is checked out... The PR head branch `atomaton/issue-1221` presumably. The round-1 diff included the test. If the checkout was at the head, then `grep` would have found it. My grep pattern `PROVIDER_CREDENTIALS|providerCredentials|credentials-file` over tests found only generated-workflows:1464 — the new test doesn't use those words. My grep for `delegate_readonly|servers\\.delegate|env)\\.toEqual` would match the new test's `parse(SOURCE)[name]`? No — `[name]` not `.delegate`. And `Object.keys(entry?.env ?? {})` — my pattern `env\\)\\.toEqual|\\.env\\b.*toEqual` — hmm, `expect(Object.keys(entry?.env ?? {}),...)` then `.toEqual(expected)` on a later line, so it didn't match.\n\nSo my round-1 conclusion was a false negative. The test WAS there in round 1. I owe the thread an honest correction. And notably the handoff message says \"review round 1's correction was addressed by the pushed commit\" — but in fact the same content was already there. Let me verify the blob hash claim: round 1 diff header for tools-yaml.test.ts: `index 815684bd4..e0d3b8068` — and now: `index 815684bd4..e0d3b8068`. Identical. Also insertions: round 1 get_pr_diff said 25 insertions, 5 files. Now 61 insertions, 6 files. Hmm, that contradicts: if round 1's diff already had the 36-line test, insertions would have been ~61 too. Round 1 reported 25 insertions across 5 files. But the round-1 *inline* diff showed 6 file sections including the test hunk... \n\nWait. Maybe the round-1 inline diff I was given in the prompt was not from the same point in time as `get_pr_diff` in round 1. `get_pr_diff` in round 1 returned saved_to with files_changed 5, insertions 25. That's the file I never read (I relied on the inline diff). Hmm, but the inline diff at the top of this conversation is described as \"This pull request's diff is in this conversation as a message\" — possibly truncated/updated? It showed the test hunk.\n\nHmm, which is it? Let me reconstruct: In round 1, `get_pr_diff` said 5 files / 25 insertions. The inline diff showed 6 sections: reference.md (+11), move-to (+1/-1), switch-between (+1/-1), declared-secrets (+8), defaults.yaml (+2), tools-yaml (+1 import +36 test). That's 11+1+1+8+2+37 = 60 insertions, 2 deletions +2 = wait, deletions would be 4 (switch-between has -1/+1, move-to -1/+1 → 2 deletions of lines plus...). The round-1 inline diff's totals are ~60 insertions, not 25. So the inline diff in the round-1 prompt corresponds to the *current* (round 2) state, not to round 1's actual head! That is: the prompt for this round contains the conversation with the *updated* diff? No...\n\nHold on. Look at the round-1 prompt: it says under PR #1225 the diff, and at the end of the tools-yaml hunk: the test. And the PR body said \"Validation: ... 3845 pass\". The round-1 `get_pr_diff` said 25 insertions / 5 files — but which files? I didn't read the file. So the inline diff might have been stale/updated? That seems odd.\n\nAlternatively: in round 1, the diff shown in the prompt was 25 insertions, 5 files, and the tools-yaml hunk I saw... Let me re-read the round-1 prompt content above. The diff in the conversation shows:\n\n```\ndiff --git a/tests/contract/tools-yaml.test.ts b/tests/contract/tools-yaml.test.ts\nindex 815684bd4..e0d3b8068 100644\n--- a/tests/contract/tools-yaml.test.ts\n+++ b/tests/contract/tools-yaml.test.ts\n@@ -5,6 +5,7 @@ ...\n+import { RUN_CREDENTIALS } ...\n@@ -159,6 +160,41 @@ ...\n+  test(\"the delegate servers carry the run's provider credentials, name by name\", () => {\n```\n\nYes, it's there. So the round-1 prompt's diff DID include the test — 6 files. But `get_pr_diff` in round 1 said 5 files/25 insertions. Contradiction: maybe the round-1 get_pr_diff call returned the diff as of a *different* (earlier) state than the inline message, e.g., the inline message was generated after a push... Ugh.\n\nEither way, the important facts now:\n- Current diff (round 2): 6 files, 61 insertions, test present with correct assertions.\n- The test satisfies my round-1 request exactly.\n\nWait, but now the handoff says the fix was pushed in a new commit and the diff is \"only a new test and one import line\" in that file. If round 1's file already had the test (blob hash identical), then the round-1 diff I saw was actually already showing the post-fix state — meaning my round-1 review rejected a PR that already contained the guard. That would be an embarrassing false negative, and it seems to be exactly what happened (blob hashes identical between the two rounds for tools-yaml.test.ts).\n\nHmm, but the round-1 `get_pr_diff` summary (5 files, 25 insertions) suggests at the moment I called it, the test wasn't there. The inline diff in the prompt might have been produced later? No — the prompt is static.\n\nPossible explanation: the PR diff message in the round-1 prompt was generated from the PR *after* the fix commit? Impossible chronologically... unless the harness for round 2 gave me the same conversation including an updated diff? The conversation above is what I see now; the round-1 prompt text is fixed.\n\nHmm, alternatively the round-1 `get_pr_diff` call I made was on a state where the test file's *committed* version differed... \n\nActually, here's a cleaner explanation: the round-1 inline diff was the full diff at head-commit A which included the test (6 files, 61 insertions). But `get_pr_diff` reported 5 files/25 insertions because the tool computes against a merge-base or the branch was updated between... no.\n\nWhatever. The material question for this round: is the current state correct and mergeable? Yes, modulo the pending check.\n\nBut I must be honest in my closing message about what I can verify now. The handoff says the fix commit added the test. If in fact the test was already in the previous head, then the \"new commit\" may have been a no-op/rebased duplicate. I cannot easily tell without commit history (no shell). I could check the branch and compare SHA... I have get_branch. The diff blob hash for tools-yaml is the same as in the round-1 inline diff, which suggests the file content is unchanged between the two views I have. But the round-1 `get_pr_diff` file (saved at /tmp/atomaton-workspace/pr-diffs/...) was overwritten by this round's call — so I can't compare its content now. I did not read it in round 1 (a mistake — I should have read the saved diff rather than relying on the inline copy).\n\nHmm, actually, I should just check the truth in the repo: is the working tree at the new head, and does tools-yaml.test.ts contain the test? Let me read the actual file region (lines 155-200) to confirm the committed test, and check git history... no shell. I can use get_branch to see the head SHA and compare with the queued workflow's commit (407549eb).\n\nHonesty in the report: I should not claim \"the round-1 finding was real and is now fixed\" if the evidence suggests it may have been present before. But from the reviewer's perspective, what matters for the merge decision: the guard exists now, it is correct, and CI is pending.\n\nLet me consider whether the round-1 miss changes anything about this round's verdict: no, the PR is fine. But my report should be careful: I'll say the guard is present with the exact assertions, and that I verified it against the file. If I mention round 1 at all, I can note that the same test content appears in the round-1 diff I was shown and in the round-2 diff (identical blob hash `e0d3b8068`), so I could not distinguish which commit introduced it — that's honest and useful (it flags that my round-1 finding may have been wrong). Hmm, is that worth putting in the comment? It's relevant: the record. A short note is right, since the thread's account says the fix was pushed in response to my finding. If the record is wrong, saying so is honest. But I can't be certain. I'll state what I measured: \"the same blob for that file appears in both diffs I was shown (`e0d3b8068`), so I cannot tell from here which commit introduced the test; what I can verify is that it is in the branch now and asserts what round 1 asked for.\"\n\nHmm, that's a somewhat self-incriminating but honest note. The instructions: \"Say what you could not establish.\" And \"Do not write as measured what you did not measure.\" I'll include a brief line.\n\nNow, the outcome: `checks-pending` → report which check and end, no directive line. The machinery holds the PR and calls me back when the check lands.\n\nSo my closing message: say the guard is present and correct, that the only thing missing is the required check on the new head (`atomaton-check`, run queued on 407549eb), so nothing merges this turn — the machinery will call me back when it lands. No directive line (per the table: write no directive line; a hand-off would take the turn off the thing that delivers it).\n\nWait — careful. Should I call merge_pr anyway? No: it would refuse with the same blocker, and the table says report and end.\n\nShould I use a directive line? No.\n\nLet me verify the file content in the working tree to make sure the test is really there and matches (the checkout should be at the head). Let me read tests/contract/tools-yaml.test.ts:155-200 and check the parse function's definition to ensure the assertions are as claimed. Also get_branch to confirm head SHA = 407549eb.\n\nLet me do those reads.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_8864e163-d2d6-4146-9652-9b8150702633",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "tests/contract/tools-yaml.test.ts lines 150-200 of 448\n\n150\t      // would put the shell in another container or raise its privilege.\n151\t      for (const forbidden of [\"podman\", \"docker\", \"--user\", \"-v\", \"unshare\", \"chroot\", \"sudo\"]) {\n152\t        expect(args, `${path}: shell args must not contain ${forbidden}`).not.toContain(forbidden);\n153\t      }\n154\t    });\n155\t  }\n156\t\n157\t  // Credentials reach a server by being named in its own `env`. The confined\n158\t  // server naming one would defeat the point of confining it.\n159\t  test(\"the shell server declares no credentials\", () => {\n160\t    expect(parse(SOURCE).shell?.env ?? {}).toEqual({});\n161\t  });\n162\t\n163\t  /**\n164\t   * The two delegate servers hold the credentials a sub-run can be handed, and\n165\t   * their `env:` is the last hand-kept copy of that list.\n166\t   *\n167\t   * Every other carrier is generated from `RUN_CREDENTIALS` — the runner's\n168\t   * credentials step, the provider-credential check, the reserved names — but\n169\t   * `defaults.yaml` is written by hand, and a hand-kept mirror is right until\n170\t   * something is added to one side: that is what happened to the previous copy\n171\t   * of this same list, which is why `reserved-names.test.ts` exists for the\n172\t   * carrier steps. A tool server receives a credential only through this block,\n173\t   * so a name added to `RUN_CREDENTIALS` and not here is a token that reaches\n174\t   * the run and never reaches its sub-runs — exactly the failure #1221 is\n175\t   * about, and silent: nothing in the suite would catch the line coming back\n176\t   * out. The name-by-name value is pinned too, because a copy-paste slip between\n177\t   * these lines would expand one credential against another and hand the\n178\t   * sub-run a key that opens nothing.\n179\t   */\n180\t  test(\"the delegate servers carry the run's provider credentials, name by name\", () => {\n181\t    const expected = RUN_CREDENTIALS.filter((name) => name !== \"GH_TOKEN\");\n182\t    for (const name of [\"delegate\", \"delegate_readonly\"]) {\n183\t      const entry = parse(SOURCE)[name];\n184\t      expect(entry, `${name} exists in the tools file`).toBeDefined();\n185\t      expect(\n186\t        Object.keys(entry?.env ?? {}),\n187\t        `${name}'s env must list every provider credential RUN_CREDENTIALS carries, and nothing else — delegate.ts forwards this block into the sub-run's credentials file, so a missing name is a token the sub-run never receives`,\n188\t      ).toEqual(expected);\n189\t      for (const key of Object.keys(entry?.env ?? {})) {\n190\t        expect(\n191\t          entry?.env?.[key],\n192\t          `${name}'s ${key} must expand against its own name, not another's`,\n193\t        ).toBe(`\\${${key}}`);\n194\t      }\n195\t    }\n196\t  });\n197\t\n198\t  /**\n199\t   * A tool that promises the agent a long timeout must have a server entry that\n200\t   * allows it.\n\n[248 more lines. Continue with read(path: \"tests/contract/tools-yaml.test.ts:201\"), or add offset: 201 to this call.]",
+      "tool_call_id": "chatcmpl-tool-8cac2910e980fe3a"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-1221\",\"exists\":true,\"sha\":\"407549eb929130c9f0c067b6dc11855e4969fde3\",\"protected\":false}",
+      "tool_call_id": "chatcmpl-tool-9bcef000c66dddcd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-abf3e1c748804115",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"tests/contract/tools-yaml.test.ts:1-60\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The test is in the branch. Head SHA 407549eb matches the queued workflow run commit.\n\nNow verify the `parse` function and `SOURCE` constant to be sure the test asserts against the source file (not the deployed copy). Let me check lines 1-80 of the file for `SOURCE` and `parse`.\n\nThen I'll end with the pending-check report.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_97b6264d-c56e-4d8e-93c6-d5ffd052a97b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "tests/contract/tools-yaml.test.ts lines 1-60 of 448\n\n1\timport { describe, expect, test } from \"bun:test\";\n2\timport { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from \"node:fs\";\n3\timport { tmpdir } from \"node:os\";\n4\timport { join } from \"node:path\";\n5\timport { toolDefaults } from \"../../src/domain/machinery/shipped-servers.ts\";\n6\timport { toolsFileFrom, type ToolsSection } from \"../../src/domain/machinery/tools-file.ts\";\n7\timport { TOOL_OUTPUT_BACKSTOP, TOOL_OUTPUT_BUDGET } from \"../../src/shared/tool-output.ts\";\n8\timport { RUN_CREDENTIALS } from \"../../src/domain/delivery/declared-secrets.ts\";\n9\t\n10\t/** Where the shipped agent definitions are, as `agent-definitions.test.ts` reads them. */\n11\tconst AGENT_DEFINITIONS_DIR = join(process.cwd(), \"src/content/agent-definitions\");\n12\t\n13\t/**\n14\t * `tools.yaml` decides how every tool server is started, and nothing was reading\n15\t * it as YAML.\n16\t *\n17\t * Three tests already touch the file and all three use regular expressions: one\n18\t * counts `command:` lines, one greps for a machinery prefix, one checks a hook\n19\t * path. A malformed flow sequence would satisfy every one of them and then fail\n20\t * at run time, where the symptom is that no agent can start at all — and this\n21\t * repository has no way to run atoma before CI, so the first execution IS\n22\t * production.\n23\t *\n24\t * The `shell` entry is what made this worth writing. Its `args` was a\n25\t * twenty-line flow sequence for a container invocation, hand-written; the rework reduced\n26\t * it to a plain `bun run`, and the test that pinned the container is now the test\n27\t * that keeps one from coming back.\n28\t */\n29\t/**\n30\t * Written here, from the shipped config, because it exists nowhere else.\n31\t *\n32\t * It used to be built by `synth` and read out of `dist/`. Then it stopped being\n33\t * built at all: a generated file that is distributed is a second source of truth,\n34\t * and an adopter who edited `tools.servers` found that nothing in their repository\n35\t * ever regenerated one from the other. `write-tools-file.ts` writes it per run now.\n36\t *\n37\t * So the thing worth checking is what that generator produces from the config this\n38\t * template ships — which is exactly what a run will be handed. `hookBase` is the\n39\t * real `src/content/tools`, so the hook paths below point at the actual scripts and\n40\t * the existence check still means something.\n41\t */\n42\tconst HOOK_BASE = join(process.cwd(), \"src/entrypoints/tools\");\n43\tconst GENERATED = join(mkdtempSync(join(tmpdir(), \"atomaton-tools-\")), \"tools.yaml\");\n44\twriteFileSync(\n45\t  GENERATED,\n46\t  Bun.YAML.stringify(\n47\t    toolsFileFrom((Bun.YAML.parse(readFileSync(\"src/content/config.yaml\", \"utf8\")) as { tools?: ToolsSection }).tools, HOOK_BASE),\n48\t    null,\n49\t    2,\n50\t  ),\n51\t);\n52\tconst DEPLOYED = GENERATED;\n53\tconst SOURCE = GENERATED;\n54\t\n55\tinterface ToolEntry {\n56\t  command?: string;\n57\t  args?: unknown;\n58\t  env?: Record<string, string>;\n59\t  hooks?: { before_tool?: string; after_tool?: string; tool_allowlist?: string[]; tool_denylist?: string[] };\n60\t  /** Only on the reserved `hooks` entry, which is a hooks block rather than a server. */\n\n[388 more lines. Continue with read(path: \"tests/contract/tools-yaml.test.ts:61\"), or add offset: 61 to this call.]",
+      "tool_call_id": "chatcmpl-tool-abf3e1c748804115"
+    },
+    {
+      "role": "assistant",
+      "content": "The review holds — the delegate `env:` blocks are now held to `RUN_CREDENTIALS` by a test, and the only thing between this and a merge is the required check, which has not registered on the new head yet.\n\n`tests/contract/tools-yaml.test.ts:180-196` does what round 1 asked, and slightly more: it asserts against `SOURCE`, which is the tools file `toolsFileFrom()` writes from the shipped defaults plus this project's `tools.servers` (`tests/contract/tools-yaml.test.ts:44-53`) — the file a run is actually handed — so an override that erased the block would fail here too. For both `delegate` and `delegate_readonly` it pins the exact key list to `RUN_CREDENTIALS` minus `GH_TOKEN`, so a missing or extra name fails, and it pins each value to `` `${KEY}` ``, so a copy-paste slip that expanded one credential against another fails. The added import at `tests/contract/tools-yaml.test.ts:8` is the only other change; the hunks in the other five files are the ones round 1 reviewed, unchanged.\n\nI did not run the suite myself — this run has no shell — so the 15/15 and `bun run typecheck` are the author's report, which the pending check will confirm.\n\n**Nothing merges this turn.** `check_merge_readiness` reports one blocker, `checks-pending`: the required check `atomaton-check` has not registered on head `407549eb929130c9f0c067b6dc11855e4969fde3`, and the workflow run for that commit is queued; dispatching CI would duplicate it, so I did not. I cannot wait for it inside this turn — the machinery holds the pull request and calls me back when it lands, and if it is green there is nothing left to review and the merge is mine to make.\n\n<details><summary>One thing I could not establish, for the record</summary>\n\nWhether this test arrived with the latest commit or was already in the head I reviewed in round 1. The diff of `tests/contract/tools-yaml.test.ts` I was shown in round 1 already carried this test block and the same post-image blob (`e0d3b8068`) as the current diff, while the saved-diff summary that round reported 5 files and 25 insertions against 6 files and 61 now. I have no shell here, so I cannot read the commit history to settle which is true; what I can state is that the file at the branch head `407549eb` contains the test, and that it asserts what the round-1 finding asked for. If round 1's finding was based on a stale view of the diff, that is my error and not the author's — I read the inline diff and a file range instead of the saved diff I had already fetched.\n\n</details>",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Important: `SOURCE = GENERATED` — the tools file written by `toolsFileFrom(config.tools, HOOK_BASE)`, i.e., the shipped defaults merged with the project's `tools.servers` overrides — exactly what a run is handed. Good: the test asserts on the effective tools file, which is stronger than parsing defaults.yaml raw (it would also catch an override erasing the env). \n\n`parse(SOURCE)` — let me confirm `parse` reads and YAML-parses a path. Line 159 uses `parse(SOURCE)`. There must be a function `parse(path: string)` defined later. Let me check ~61-110.\n\nAlso `toolsFileFrom` merges `defaults` (shipped defaults) with config tools. Since `src/entrypoints/tools/defaults.yaml` is the shipped set (toolDefaults()), the delegate env in the generated file comes from defaults.yaml. Good.\n\nOne risk: does `toolsFileFrom` include `env` for all servers or strip empty ones? It writes `env`. The old assertions (`shell.env` toEqual {}) rely on it. Fine.\n\nAnother risk: the project's config has `tools.servers` overrides for svg and image only, so delegate env isn't overridden. Good.\n\nSo the test is correct and meaningful. Combined with the author's report (15/15 pass) and pending CI.\n\nNow, about round 1's oddity (blob hash identical). Let me look at the round-1 diff header again in the conversation: `index 815684bd4..e0d3b8068 100644` and the current one: same. So the tools-yaml.test.ts blob in round 1's shown diff equals now. Given `get_pr_diff` in round 1 said 5 files/25 insertions, and now 6 files/61 insertions, there's a real inconsistency between the two views. The most likely truth: the round-1 inline diff in my prompt was the pre-fix state with 5 files... but then it wouldn't contain the test hunk, yet it does.\n\nHmm, could the inline diff have been a *forward-looking* diff? Whatever the mechanism, my measured facts now: the branch head (407549eb) contains the test; the current diff has 6 files/61 insertions; the blob hash matches what I was shown in round 1.\n\nSince I cannot resolve which commit introduced the test (no shell), I'll state it plainly and briefly: the guard is present at head and asserts exactly what round 1 asked; and note that I could not determine from here whether it arrived in this commit or was already in the previous head — the same file blob hash appears in both diffs I was shown. That keeps the record honest without belaboring it.\n\nIs that worth including? The report's first sentence is the answer. The thread's reader (atomaton and yuma-seno) cares: \"is this mergeable?\" Answer: yes in substance; blocked only by the queued required check.\n\nLet me write:\n\n---\nThe review holds: the delegate env blocks are now held to `RUN_CREDENTIALS` by a test, and the only thing standing between this and a merge is the required check, which has not registered on the new head yet.\n\n`tests/contract/tools-yaml.test.ts:180-196` does what round 1 asked, and stronger than the literal ask: it asserts against `SOURCE`, the tools file `toolsFileFrom()` writes from the shipped defaults plus this project's `tools.servers` (`tests/contract/tools-yaml.test.ts:44-53`) — i.e. the file a run is actually handed — so an override erasing the block fails here too. For both `delegate` and `delegate_readonly` it pins the exact key list to `RUN_CREDENTIALS` minus `GH_TOKEN` (a missing name fails) and each value to `` `${KEY}` `` (a cross-wired expansion fails). The import at `tests/contract/tools-yaml.test.ts:8` is the only other change; the remaining five files' hunks are byte-identical to what round 1 reviewed.\n\nI did not run the suite myself (no shell in this run); the author reports 15/15 on that file and `bun run typecheck` clean, which the pending CI will confirm.\n\n**Nothing can merge this turn:** `check_merge_readiness` reports `checks-pending` — required check `atomaton-check` has not registered on head `407549eb`, and the workflow run for that commit is queued. I cannot wait for it inside this turn; the machinery holds the pull request and calls me back when it lands. If it comes back green, the merge is mine to make and there is nothing left to review.\n\nOne note for the record: [honesty about hash].\n\n<details>...</details>? Maybe a small fold about the hash.\n---\n\nHmm, \"If it comes back green, the merge is mine to make\" — fine.\n\nFor the record note: \"I could not establish whether this test arrived with the latest commit or was already in the head I reviewed: the same blob hash for the file (`e0d3b8068`) appears in both diffs I was shown, while the earlier summary reported one file fewer. Either way it is in the branch at `407549eb` and the round-1 ask is met.\" Good — honest, brief.\n\nAlso should I mention merge_state_status BLOCKED and that there are no other blockers? Yes, one line.\n\nNo directive line. No @mention (the machinery will tell yuma-seno? Actually \"when you end by calling nobody, it also mentions the person this work belongs to\" — that's automatic). So end with no call, per the table for checks-pending.\n\nLength: keep it tight.\n\nAlso — do not say \"merged\" or announce an action I didn't take.\n\nOne more consideration: should I double check there's no *other* pending check / whether dispatching CI is needed? check_merge_readiness said dispatching would duplicate, ci_dispatched false. So nothing to do.\n\nWrite the final message.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1cffe8a7-94e5-4cc3-a63c-2f810069f598",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "Your last message ended the run, and this run changed nothing: no commit was pushed, and no pull request was opened or merged.\n\nA message that calls no tool ends the run, so a step your message announced never happened. If work remains, make that tool call now.\n\nIf the run is complete without a change -- you investigated and nothing needs editing -- say so and give the grounds: that is a finished report. Do not end on a sentence that introduces a next step."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b11a549dff3f2481",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"407549eb929130c9f0c067b6dc11855e4969fde3\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-aa7830a202013a82",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The machinery says my last message ended the run without a change. But actually I ended intentionally because of checks-pending: the required check hasn't registered. The role says: \"checks-pending | a required check has not finished | report which one and end, with no directive line. The machinery holds the pull request and calls you back when the check lands.\"\n\nHmm, but now the machinery complains: \"this run changed nothing ... If work remains, make that tool call now.\" Maybe the check has now landed. Let me check the current state: get_check_runs on head SHA, then check_merge_readiness, and if ready → merge_pr.\n\nThat's the right move: re-check. If it's green now, merge.\n\nLet me check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1348f329-07f9-4d9f-8552-359b0f405e01",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-b11a549dff3f2481"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1225,\"ready\":false,\"blockers\":[{\"kind\":\"checks-pending\",\"detail\":\"required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check on 407549eb929130c9f0c067b6dc11855e4969fde3\\\" (queued) unfinished on this commit, and dispatching CI would duplicate it\"}],\"stacked_merge\":false,\"merge_state_status\":\"BLOCKED\",\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-pending] required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check on 407549eb929130c9f0c067b6dc11855e4969fde3\\\" (queued) unfinished on this commit, and dispatching CI would duplicate it\"}",
+      "tool_call_id": "chatcmpl-tool-aa7830a202013a82"
+    },
+    {
+      "role": "assistant",
+      "content": "Review is complete and the verdict is unchanged: the change is sound, and nothing can be merged from here until the required check runs on head `407549eb`.\n\nI re-measured just now rather than assuming: `get_check_runs` on `407549eb929130c9f0c067b6dc11855e4969fde3` returns no check runs at all, and `check_merge_readiness` still reports the single blocker `checks-pending` — workflow run \"Atomaton Check on 407549eb…\" is queued, `merge_state_status` `BLOCKED`, and it warns that dispatching CI would duplicate the run already queued. There is no call left that would move this forward: `merge_pr` would return the same blocker, and dispatching validation would put a second run on the same commit.\n\nOn the substance there is nothing left to review. `tests/contract/tools-yaml.test.ts:180-196` holds both delegate `env:` blocks to `RUN_CREDENTIALS` minus `GH_TOKEN`, key by key and value by value, against the tools file a run is actually handed (`toolsFileFrom()` output, `SOURCE`), so a missing name, an extra name, or a cross-wired expansion all fail there. The other five files are unchanged from the round that reviewed them, and the credential routing they add is correct on inspection. The one claim I cannot verify from here is that the suite is green — this run has no shell — and that is exactly what the queued `atomaton-check` answers.\n\nSo: the review requires no further change, and the work is not waiting on me. The machinery holds the pull request and calls the reviewer back when the check registers; a green result is a merge.",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Still pending. The workflow run is queued. I cannot wait. Should I attempt merge_pr? It would refuse with the same blocker, and the table says never retry the merge hoping it passes. But maybe merge_pr's refusal would... no, it returns blockers. The role says for checks-pending: report and end, no directive line; the machinery holds the PR and calls me back.\n\nThe system message says \"If work remains, make that tool call now.\" But there's no call I can make that would help — the check is queued and dispatching would duplicate it. I should state that clearly and end: the review is complete, the verdict is \"merge once the check lands\", and nothing remains that I can do.\n\nHowever — should I try `merge_pr`? The outcome table's \"No defects, but it reports blockers → act by kind, using the table below, then end\". checks-pending → report and end. So no merge call.\n\nBut the machinery's message suggests it expects either a change or a final report with grounds. I'll give the final report with grounds, restating concisely and with the current evidence (I re-checked just now: still no check run; run queued; dispatching would duplicate).\n\nMaybe I should also verify the workflow run status via get_check_runs on the branch — empty. The readiness tool says the run is queued. Fine.\n\nIs there anything else productive? I could check whether the queued run will actually produce `atomaton-check`. Not in my reach.\n\nAlternatively, I could attempt `merge_pr` — it refuses and returns blockers, which confirms; but the instructions say \"never retry the merge hoping it passes\" for checks-failing, and for pending \"report which one and end\". Attempting merge_pr once isn't \"retrying\", and it might be the tool the machinery wants. But it says `merge_pr` \"Refuses and returns merged:false with a blockers list whenever the PR is not mergeable\" — calling it would produce merged:false and then... the run would end on that. Would that be better? The role explicitly says for checks-pending: \"report which one and end — you cannot wait for it inside your turn, and retrying the merge does not make it land. Write no directive line.\"\n\nSo: end with the report, no call. The system's nudge is generic (\"a step your message announced never happened\" — I didn't announce a step; I said the machinery will call me back). I'll make the final message clearly a finished report: verdict recorded, blocked only by the queued check, nothing left to review, and no action available that isn't a duplicate dispatch or a merge that cannot succeed.\n\nI'll keep it short and definitive, with the measurement I just took.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_03c8f307-82df-4b26-8a43-de95331a3e3d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7593962711,
+        "github_comment_id": 7594101743,
         "agent": "reviewer"
       }
     }
@@ -1457,11 +1788,11 @@
   "metadata": {
     "github_context": {
       "agent": "reviewer",
-      "event_count": 4,
-      "snapshot_hash": "7433d279a85874594315049b7cc262c0fe6f37d7aa147e4d8102a79e3abb0d9f",
-      "version": 1,
+      "event_count": 5,
+      "session_number": "1221",
+      "snapshot_hash": "b8c2d65c8654b8631e82591f70675d84257a360716fb7aa34a0aaeb5905aa2e9",
       "type": "issue",
-      "session_number": "1221"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -1490,6 +1821,44 @@
         }
       },
       "started": "2026-12-10T17:02:32Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-10T17:13:20Z",
+      "ended_because": "completed",
+      "iterations": 7,
+      "loop_recoveries": 0,
+      "messages": 116,
+      "seconds": 40,
+      "server_calls": {
+        "files_readonly": {
+          "grep": 1,
+          "read": 4
+        },
+        "github": {
+          "check_merge_readiness": 1,
+          "get_branch": 1,
+          "get_check_runs": 1,
+          "get_pr_diff": 1
+        }
+      },
+      "started": "2026-12-10T17:12:40Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-10T17:13:33Z",
+      "ended_because": "completed",
+      "iterations": 2,
+      "loop_recoveries": 0,
+      "messages": 121,
+      "seconds": 13,
+      "server_calls": {
+        "github": {
+          "check_merge_readiness": 1,
+          "get_check_runs": 1
+        }
+      },
+      "started": "2026-12-10T17:13:20Z"
     }
   ]
 }
