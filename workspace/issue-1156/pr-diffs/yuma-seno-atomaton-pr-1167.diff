@@ -1,5 +1,5 @@
 diff --git a/src/adapters/adapters.test.ts b/src/adapters/adapters.test.ts
-index b2543635..227a3a00 100644
+index b2543635d..227a3a003 100644
 --- a/src/adapters/adapters.test.ts
 +++ b/src/adapters/adapters.test.ts
 @@ -583,13 +583,21 @@ describe("issue-branches.ts collectIssueBranches", () => {
@@ -28,7 +28,7 @@ index b2543635..227a3a00 100644
  
 diff --git a/src/adapters/github/branch-delivery.ts b/src/adapters/github/branch-delivery.ts
 new file mode 100644
-index 00000000..15e5070a
+index 000000000..15e5070a1
 --- /dev/null
 +++ b/src/adapters/github/branch-delivery.ts
 @@ -0,0 +1,105 @@
@@ -138,7 +138,7 @@ index 00000000..15e5070a
 +  return { known: true, destination: destination.branch, undelivered };
 +}
 diff --git a/src/adapters/github/issue-branches.ts b/src/adapters/github/issue-branches.ts
-index 6eeafa1c..b6a54e2f 100644
+index 6eeafa1c4..b6a54e2f3 100644
 --- a/src/adapters/github/issue-branches.ts
 +++ b/src/adapters/github/issue-branches.ts
 @@ -21,6 +21,15 @@ import { ordinalToResume, type OwnedBranch } from "../../domain/work/issue-branc
@@ -316,7 +316,7 @@ index 6eeafa1c..b6a54e2f 100644
  }
  
 diff --git a/src/content/agent-definitions/atomaton.md b/src/content/agent-definitions/atomaton.md
-index 3a39c821..c0fb67bb 100644
+index 3a39c821d..c0fb67bb1 100644
 --- a/src/content/agent-definitions/atomaton.md
 +++ b/src/content/agent-definitions/atomaton.md
 @@ -206,7 +206,10 @@ pull request, a published document, or a child issue's report on its way back to
@@ -332,7 +332,7 @@ index 3a39c821..c0fb67bb 100644
  ## Outcome
  
 diff --git a/src/content/agent-definitions/engineer.md b/src/content/agent-definitions/engineer.md
-index a65a7ac5..94af5e7e 100644
+index a65a7ac52..94af5e7ef 100644
 --- a/src/content/agent-definitions/engineer.md
 +++ b/src/content/agent-definitions/engineer.md
 @@ -163,4 +163,5 @@ beside code it no longer matches.
@@ -344,7 +344,7 @@ index a65a7ac5..94af5e7e 100644
 +  been delivered upward — deliver the branch, then ask again.
 diff --git a/src/domain/work/close-readiness.test.ts b/src/domain/work/close-readiness.test.ts
 new file mode 100644
-index 00000000..c2f86036
+index 000000000..c2f86036e
 --- /dev/null
 +++ b/src/domain/work/close-readiness.test.ts
 @@ -0,0 +1,70 @@
@@ -420,7 +420,7 @@ index 00000000..c2f86036
 +});
 diff --git a/src/domain/work/close-readiness.ts b/src/domain/work/close-readiness.ts
 new file mode 100644
-index 00000000..b886d3ee
+index 000000000..b886d3eee
 --- /dev/null
 +++ b/src/domain/work/close-readiness.ts
 @@ -0,0 +1,83 @@
@@ -508,29 +508,43 @@ index 00000000..b886d3ee
 +  ].join("\n");
 +}
 diff --git a/src/entrypoints/tools/lib/conclude-issue.ts b/src/entrypoints/tools/lib/conclude-issue.ts
-index 80943e62..6552dcb1 100644
+index abfbd38e2..9d17d5469 100644
 --- a/src/entrypoints/tools/lib/conclude-issue.ts
 +++ b/src/entrypoints/tools/lib/conclude-issue.ts
-@@ -7,6 +7,13 @@ import {
+@@ -7,6 +7,11 @@ import {
    type DispatchGateResult,
  } from "../../../adapters/aggregation.ts";
- import { closeRequestComment } from "../../../domain/work/close-request.ts";
+ import { conclusionComment, type CloseAsk } from "../../../domain/work/close-request.ts";
 +import {
 +  blockedCloseMessage,
 +  forceCloseComment,
 +} from "../../../domain/work/close-readiness.ts";
-+import {
-+  readBranchDelivery,
-+} from "../../../adapters/github/branch-delivery.ts";
++import { readBranchDelivery } from "../../../adapters/github/branch-delivery.ts";
  import { actorOfIsBot } from "../../../adapters/github/actor.ts";
  import { commentIdFromUrl } from "../../../adapters/github/ending-comment.ts";
  import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
-@@ -23,7 +30,14 @@ export interface ConcludeIssueResult {
-    * closed issue wakes its parent — not because one of them failed. See
-    * `domain/work/close-request.ts` for why the second is not a refusal.
+@@ -23,15 +28,27 @@ export interface ConcludeIssueResult {
+    * when the person branch found it — and the parent's aggregation gate has been
+    * asked. `"close-requested"` — it is open, its author is a person, and they were
+    * asked on the thread to close it. `"state-unreadable"` — nobody could read it, so
+-   * nothing was asked and the comment says so.
++   * nothing was asked and the comment says so. `"blocked"` — the branch gate refused
++   * the close (#1156): the issue's branch holds work no merged pull request has
++   * landed into the branch its work merges into, `message` says so, and the agent
++   * that called keeps its turn.
+    *
+-   * All three are conclusions, and the caller ends the session on any of them. The
+-   * distinction exists because they leave the world differently — only a closed issue
++   * All of these except `"blocked"` are conclusions, and the caller ends the session
++   * on any of them. `"blocked"` is not one: it is a refusal to act on, and it is what
++   * hands the close back to the agent in charge of the branch. The distinction
++   * otherwise exists because they leave the world differently — only a closed issue
+    * wakes its parent — not because one of them failed. See
+    * `domain/work/close-request.ts` for why the second is not a refusal, and for why
+    * the third exists at all (#1054).
     */
--  outcome: "closed" | "close-requested";
-+  outcome: "closed" | "close-requested" | "blocked";
+-  outcome: "closed" | "close-requested" | "state-unreadable";
++  outcome: "closed" | "close-requested" | "state-unreadable" | "blocked";
 +  /**
 +   * Why the close did not happen, when the outcome is `blocked`.
 +   *
@@ -541,15 +555,23 @@ index 80943e62..6552dcb1 100644
    /**
     * The comment this conclusion went out as, when GitHub gave one back.
     *
-@@ -55,8 +69,18 @@ export interface ConcludeIssueResult {
-  * issue is this function's question to ask, not its caller's to handle — see
-  * `domain/work/close-request.ts` for the reports that came out of answering it
-  * the other way.
+@@ -60,12 +77,22 @@ export interface ConcludeIssueResult {
+  * what closing it now means — asks them to close an open issue, reports one that is
+  * already closed, or says nobody could read it.
+  *
+- * No branch fails, and the caller ends the session on all of them. Who opened the
+- * issue is this function's question to ask, not its caller's to handle — see
+- * `domain/work/close-request.ts` for the reports that came out of answering it the
+- * other way, and for why the state is read before anything is written (#1054).
++ * The first three outcomes fail nothing, and the caller ends the session on them.
++ * Who opened the issue is this function's question to ask, not its caller's to handle
++ * — see `domain/work/close-request.ts` for the reports that came out of answering it
++ * the other way, and for why the state is read before anything is written (#1054).
 + *
 + * `force` is the agent asking to close over undelivered work. It is honoured
-+ * only as far as #1156 allows: the gate below still refuses to close, and
-+ * instead posts the warning that asks a person to decide. The no-force path
-+ * through the gate refuses outright and the run keeps its turn — the agent is
++ * only as far as #1156 allows: the gate on the bot path below still refuses to
++ * close, and instead posts the warning that asks a person to decide. The no-force
++ * path through the gate refuses outright and the run keeps its turn — the agent is
 + * the one caller that can deliver the branch.
   */
 -export async function concludeIssue(issue: number, summary: string): Promise<ConcludeIssueResult> {
@@ -561,65 +583,65 @@ index 80943e62..6552dcb1 100644
    const repo = process.env.GITHUB_REPOSITORY ?? "";
    // The exit code decides, not just the presence of output. An unread author is
    // not a human author: closing the issue outright and telling a person "this was
-@@ -104,6 +128,56 @@ export async function concludeIssue(issue: number, summary: string): Promise<Con
-     return { outcome: "close-requested", commentId: commentIdFromUrl(posted.stdout) };
-   }
- 
-+  // The delivery gate (#1156). An issue is closed as complete only when its own
-+  // branch has been taken in — a merged pull request from it, aimed at the
-+  // branch its work merges into, has landed its current tip. #1069 closed
-+  // without that check and left main without every commit its branch held, six
-+  // children's pull requests having merged into it and none out of it. The gate
-+  // lives on the bot-authored path only: this is the point the machinery itself
-+  // closes, and the person-opened path never closes.
-+  //
-+  // A read that failed stops the close rather than answering it, whichever read
-+  // it was — the branches, the pull requests, or the destination the work has
-+  // to reach. Closing an issue on a guess about whether its work landed is the
-+  // failure this exists for, in the one direction that loses work.
-+  const delivery = readBranchDelivery(repo, issue);
-+  if (!delivery.known) {
-+    throw new Error(
-+      `Could not read the branch delivery of issue #${issue} — its branches, and where their work ` +
-+        `has to land — so this cannot tell whether closing it would leave undelivered work behind: ` +
-+        `${delivery.why}`,
-+    );
-+  }
-+  const undelivered = delivery.undelivered;
-+  if (undelivered.length > 0) {
-+    const to = delivery.destination!;
-+    if (force) {
-+      // Force is not a close either (#1156): it asks a person. The comment is the
-+      // run's ending, as the person-opened path's is — the run is over, the issue
-+      // stays open, and the ball is with the reader.
-+      const request = forceCloseComment({
-+        notify: resolveNotify(repo, issue),
-+        issue,
-+        branches: undelivered,
-+        destination: to,
-+        body,
-+      });
-+      const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }));
-+      mustSucceed(posted, `comment on issue #${issue}`);
-+      console.error(`close held for a person: issue=#${issue} (branch undelivered, force asked)`);
-+      return { outcome: "close-requested", commentId: commentIdFromUrl(posted.stdout) };
+@@ -126,6 +153,56 @@ export async function concludeIssue(issue: number, summary: string): Promise<Con
+     // on this path — a close that already ran the gate answers `already-aggregated`,
+     // because the gate's marker is per closed sub-issue.
+   } else {
++    // The delivery gate (#1156). An issue is closed as complete only when its own
++    // branch has been taken in — a merged pull request from it, aimed at the
++    // branch its work merges into, has landed its current tip. #1069 closed
++    // without that check and left main without every commit its branch held, six
++    // children's pull requests having merged into it and none out of it. The gate
++    // lives on the bot-authored path only: this is the point the machinery itself
++    // closes, and the person-opened path never closes.
++    //
++    // A read that failed stops the close rather than answering it, whichever read
++    // it was — the branches, the pull requests, or the destination the work has
++    // to reach. Closing an issue on a guess about whether its work landed is the
++    // failure this exists for, in the one direction that loses work.
++    const delivery = readBranchDelivery(repo, issue);
++    if (!delivery.known) {
++      throw new Error(
++        `Could not read the branch delivery of issue #${issue} — its branches, and where their work ` +
++          `has to land — so this cannot tell whether closing it would leave undelivered work behind: ` +
++          `${delivery.why}`,
++      );
 +    }
-+    // Returned, not thrown: the caller turns it into the tool error, without the
-+    // "Failed to conclude" prefix a thrown error would carry — this is not a
-+    // failure to conclude, it is the conclusion being refused until the branch
-+    // is delivered.
-+    console.error(`close blocked: issue=#${issue} (${undelivered.join(", ")} undelivered)`);
-+    return {
-+      outcome: "blocked",
-+      message: blockedCloseMessage(issue, undelivered, to),
-+    };
-+  }
++    const undelivered = delivery.undelivered;
++    if (undelivered.length > 0) {
++      const to = delivery.destination!;
++      if (force) {
++        // Force is not a close either (#1156): it asks a person. The comment is the
++        // run's ending, as the person-opened path's is — the run is over, the issue
++        // stays open, and the ball is with the reader.
++        const request = forceCloseComment({
++          notify: resolveNotify(repo, issue),
++          issue,
++          branches: undelivered,
++          destination: to,
++          body,
++        });
++        const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }));
++        mustSucceed(posted, `comment on issue #${issue}`);
++        console.error(`close held for a person: issue=#${issue} (branch undelivered, force asked)`);
++        return { outcome: "close-requested", commentId: commentIdFromUrl(posted.stdout) };
++      }
++      // Returned, not thrown: the caller turns it into the tool error, without the
++      // "Failed to conclude" prefix a thrown error would carry — this is not a
++      // failure to conclude, it is the conclusion being refused until the branch
++      // is delivered.
++      console.error(`close blocked: issue=#${issue} (${undelivered.join(", ")} undelivered)`);
++      return {
++        outcome: "blocked",
++        message: blockedCloseMessage(issue, undelivered, to),
++      };
++    }
 +
-   // The conclusion itself. `audience: "model"` because this is what the parent agent
-   // reads when it aggregates what its children found — the summary is written for that
-   // reader, and was reaching it only because an untagged comment is included by
+     // The conclusion itself. `audience: "model"` because this is what the parent agent
+     // reads when it aggregates what its children found — the summary is written for that
+     // reader, and was reaching it only because an untagged comment is included by
 diff --git a/src/entrypoints/tools/mcp/atomaton.ts b/src/entrypoints/tools/mcp/atomaton.ts
-index d2be4461..11f9eeee 100644
+index d2be4461e..11f9eeee8 100644
 --- a/src/entrypoints/tools/mcp/atomaton.ts
 +++ b/src/entrypoints/tools/mcp/atomaton.ts
 @@ -85,6 +85,15 @@ const REQUEST_CLOSE_ISSUE_SCHEMA = z.object({
@@ -681,10 +703,10 @@ index d2be4461..11f9eeee 100644
      schema: REQUEST_CLOSE_ISSUE_SCHEMA,
      handler: handleRequestCloseIssue,
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index 6d56abce..5d3c1099 100644
+index b8cb3ff6b..faf0e1389 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
-@@ -6156,6 +6156,8 @@ describe("mcp/atomaton.ts", () => {
+@@ -6437,6 +6437,8 @@ describe("mcp/atomaton.ts", () => {
            FAKE_GH_RESPONSES: JSON.stringify([
              // Bot-authored: this tool closes the issue itself rather than asking a person.
              { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
@@ -693,7 +715,7 @@ index 6d56abce..5d3c1099 100644
              { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
              { match: ["issue", "close"], stdout: "" },
              // A root issue has no parent to aggregate, so nothing stalls and the session ends.
-@@ -6196,6 +6198,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -6477,6 +6479,7 @@ describe("mcp/atomaton.ts", () => {
            ATOMATON_RUN_DIR: dir,
            FAKE_GH_RESPONSES: JSON.stringify([
              { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
@@ -701,7 +723,7 @@ index 6d56abce..5d3c1099 100644
              { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
              { match: ["issue", "close"], stdout: "" },
              // No rule for the parent read, so the fake exits 1 and the gate cannot answer.
-@@ -6269,6 +6272,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -6550,6 +6553,7 @@ describe("mcp/atomaton.ts", () => {
                }),
              },
              { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
@@ -709,7 +731,7 @@ index 6d56abce..5d3c1099 100644
              { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
              { match: ["issue", "close"], stdout: "" },
            ]),
-@@ -6304,8 +6308,11 @@ describe("mcp/atomaton.ts", () => {
+@@ -6585,8 +6589,11 @@ describe("mcp/atomaton.ts", () => {
     * `request_close_issue` had two arguments for one judgement — a one-sentence
     * `reason` printed above the `summary` — and `launch_sub_agent` had a `summary`
     * that duplicated the comment the machinery posts. Both are gone, and this pins the
@@ -723,7 +745,7 @@ index 6d56abce..5d3c1099 100644
     */
    test("the session-ending schemas carry no reporting-only argument", async () => {
      const r = await sendRequest("atomaton.ts", {
-@@ -6314,7 +6321,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -6595,7 +6602,7 @@ describe("mcp/atomaton.ts", () => {
      const byName = new Map((r.result.tools as { name: string; inputSchema: any }[]).map((t) => [t.name, t]));
  
      const close = byName.get("request_close_issue")!.inputSchema;
@@ -732,7 +754,7 @@ index 6d56abce..5d3c1099 100644
      expect(close.required).toEqual(["summary"]);
  
      const launch = byName.get("launch_sub_agent")!.inputSchema;
-@@ -6366,11 +6373,13 @@ describe("mcp/atomaton.ts", () => {
+@@ -6647,11 +6654,13 @@ describe("mcp/atomaton.ts", () => {
      expect(d, "with the issue left to the person who asked").toContain(
        "leaving the issue open for them",
      );
@@ -750,7 +772,7 @@ index 6d56abce..5d3c1099 100644
      expect(d, "the summary is the comment it ends on").toContain(
        "posted as the comment this call ends on",
      );
-@@ -6423,6 +6432,290 @@ describe("mcp/atomaton.ts", () => {
+@@ -6704,6 +6713,290 @@ describe("mcp/atomaton.ts", () => {
      expect(r.result.content[0].text).toContain("launch_sub_agent");
    });
  
@@ -1042,7 +1064,7 @@ index 6d56abce..5d3c1099 100644
     * #1045: the reload's hand-off comment is posted BEFORE the dispatch, because it is the
     * ask the new run claims — a dispatch with no ask to name is refused, not sent. So when
 diff --git a/tests/e2e/request-close-issue-aggregation.e2e.test.ts b/tests/e2e/request-close-issue-aggregation.e2e.test.ts
-index b2d21022..2b68cd66 100644
+index b2d210226..2b68cd661 100644
 --- a/tests/e2e/request-close-issue-aggregation.e2e.test.ts
 +++ b/tests/e2e/request-close-issue-aggregation.e2e.test.ts
 @@ -83,6 +83,13 @@ describe.skipIf(!atomaAvailable)("E2E: the aggregation branch of request_close_i
