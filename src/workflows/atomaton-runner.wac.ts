@@ -78,6 +78,7 @@ import {
 } from "./runner/prepare.ts";
 import {
   chainContinuesStep,
+  decideReaskStep,
   finishStep,
   openUnderStep,
   postResultCommentStep,
@@ -768,9 +769,12 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   writeCredentialsStep,
   startStopWatcherStep,
   runAgentStep,
-  // Immediately after it: the second turn it decided on runs here, in the one step
-  // that holds a credential, and the ending is read in the step after that, which
-  // holds none. Every output the post steps consume is the last one's.
+  // Immediately after it, and before the turn it is about: the second turn is asked
+  // for only when the thread still says this run holds it, and that read needs the
+  // token this short step holds. The asking step then writes the credentials file and
+  // runs the turn; the ending is read in the step after that, which holds none. Every
+  // output the post steps consume is the last one's.
+  decideReaskStep,
   reaskStep,
   finishStep,
   // After the run and before the two steps that need it: the park is a fact about

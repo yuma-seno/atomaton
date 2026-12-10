@@ -9,17 +9,29 @@
  * abort is reached through the session's verdict rather than through an ending word
  * or an exit code.
  *
+ * ## The thread is the other half of the judgement (#1161)
+ *
+ * The decision takes the thread as it stands beside the record the run left, so every
+ * case below answers a thread read as well: this run's claim open on an open node is
+ * the one shape that lets the reason through. A thread that cannot be read, a claim a
+ * later run took, and a node that closed each ask nothing, whatever the run's own
+ * record says — those are pinned here.
+ *
  * The second turn is `sudo ... atoma run`, which tests cannot run, and nothing here
- * launches — that is the property, so no fake `sudo` is needed on PATH.
+ * launches — that is the property, so no fake `sudo` is needed.
  */
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hermeticEnv, scriptPath } from "./testing/harness.ts";
+import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
-/** The breaking ending: two calls, the fixture `check-ending` refuses. */
+const REPO = "yuma-seno/atomaton";
+const NODE = "42";
+/** This run's id: the one the claim it wrote at start carries. */
+const RUN = "4242";
+
+/** The breaking ending: two calls, so `endingCallProblem` refuses it. */
 const BREAKING = "Done.\n\n/engineer\n\n@alice, your call.";
 const PEOPLE = JSON.stringify({ humans: ["alice", "bob"], notify: "alice" });
 const SESSION = JSON.stringify({ messages: [{ role: "assistant", content: BREAKING }] });
@@ -57,9 +69,42 @@ const LOOP = JSON.stringify({
   atoma_runs: [{ ended_because: "failed", loop_abort: LOOP_ABORT }],
 });
 
+/**
+ * The claim this run wrote at start, as its comment reads on the thread.
+ *
+ * `atomaton:took=<ask> run=<id>` is the machinery's own marker — a bot comment, so the
+ * readers take the tag for the machinery speaking rather than for a quotation.
+ */
+function claimOf(run: string): FakeGhRule {
+  return {
+    match: ["--paginate", "/comments"],
+    stdout: JSON.stringify([
+      {
+        id: 901,
+        body: `<!-- atomaton:took=900 run=${run} -->\nAtomaton: claimed this turn.`,
+        user: { type: "Bot" },
+        created_at: "2026-12-10T10:17:43Z",
+        author_association: "CONTRIBUTOR",
+      },
+    ]),
+  };
+}
+
+/** The node's state, answered open unless a case says otherwise. */
+function nodeState(state: "open" | "closed"): FakeGhRule {
+  return {
+    match: [`repos/${REPO}/issues/${NODE}`],
+    // The comments read shares this prefix; this rule answers the state alone.
+    notMatch: ["/comments"],
+    stdout: JSON.stringify({ state }),
+  };
+}
+
 interface RunResult {
   status: number;
   stdout: string;
+  /** What the script logged: the decision, with the two facts only a person reads. */
+  log: string;
   /** The session's roles after the decision, in order. */
   messages: string[];
   /** What the machinery told the run, in order. */
@@ -74,53 +119,59 @@ function run(opts: {
   output?: string;
   /** The session atoma left; the breaking ending by default. */
   session?: string;
-  withStopFile?: boolean;
+  /** The claim this run holds on the thread, and whether it is this run's. */
+  thread?: FakeGhRule[];
   /** Arguments to leave out, to hold the caller's contract. */
   omit?: string;
 }): RunResult {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-decide-"));
-  // The definitions live under the machinery root's `.github/atomaton/`, exactly
-  // where a deployed tree carries them — the decision resolves them itself.
-  const defs = join(dir, ".github", "atomaton", "agent-definitions");
-  mkdirSync(defs, { recursive: true });
-  writeFileSync(join(defs, "engineer.md"), "---\nname: engineer\n---\n");
-  const runDir = join(dir, "run");
-  mkdirSync(runDir, { recursive: true });
-  writeFileSync(join(runDir, "session.json"), opts.session ?? SESSION);
-  writeFileSync(join(runDir, "atomaton_output.txt"), opts.output ?? BREAKING);
-  writeFileSync(join(runDir, "callees.json"), PEOPLE);
-  const stopFile = join(dir, "stop-requested");
-  if (opts.withStopFile) writeFileSync(stopFile, "stop");
+  try {
+    // The definitions live under the machinery root's `.github/atomaton/`, exactly
+    // where a deployed tree carries them — the decision resolves them itself.
+    const defs = join(dir, ".github", "atomaton", "agent-definitions");
+    mkdirSync(defs, { recursive: true });
+    writeFileSync(join(defs, "engineer.md"), "---\nname: engineer\n---\n");
+    const runDir = join(dir, "run");
+    mkdirSync(runDir, { recursive: true });
+    writeFileSync(join(runDir, "session.json"), opts.session ?? SESSION);
+    writeFileSync(join(runDir, "atomaton_output.txt"), opts.output ?? BREAKING);
+    writeFileSync(join(runDir, "callees.json"), PEOPLE);
 
-  const deadline = Math.floor(Date.now() / 1000) + (opts.deadlineOffsetSecs ?? 3600);
-  const args: Record<string, string> = {
-    "run-dir": runDir,
-    "stop-file": stopFile,
-    "deadline-at": String(deadline),
-    "min-budget-secs": "60",
-    "exit-code": opts.exitCode,
-  };
-  const argv = ["run", scriptPath("decide-reask.ts")];
-  for (const [flag, value] of Object.entries(args)) {
-    if (flag === opts.omit) continue;
-    argv.push(`--${flag}`, value);
+    const deadline = Math.floor(Date.now() / 1000) + (opts.deadlineOffsetSecs ?? 3600);
+    const args: Record<string, string> = {
+      "run-dir": runDir,
+      repo: REPO,
+      node: NODE,
+      run: RUN,
+      "deadline-at": String(deadline),
+      "min-budget-secs": "60",
+      "exit-code": opts.exitCode,
+    };
+    const argv: string[] = [];
+    for (const [flag, value] of Object.entries(args)) {
+      if (flag === opts.omit) continue;
+      argv.push(`--${flag}`, value);
+    }
+
+    const decided = runWithFakeGh(scriptPath("decide-reask.ts"), argv, {
+      rules: opts.thread ?? [claimOf(RUN), nodeState("open")],
+      env: { AGENT: "engineer", ATOMATON_MACHINERY_ROOT: dir },
+    });
+    const session = JSON.parse(readFileSync(join(runDir, "session.json"), "utf8")) as {
+      messages?: Array<{ role: string; content: string }>;
+    };
+    const messages = session.messages ?? [];
+    return {
+      status: decided.status ?? -1,
+      stdout: decided.stdout ?? "",
+      log: decided.stderr ?? "",
+      messages: messages.map((m) => m.role),
+      notes: messages.filter((m) => m.role === "user").map((m) => m.content),
+      keptSession: existsSync(join(runDir, "session_before_reask.json")),
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-
-  const decided = spawnSync("bun", argv, {
-    encoding: "utf8",
-    env: { ...hermeticEnv(), AGENT: "engineer", ATOMATON_MACHINERY_ROOT: dir },
-  });
-  const session = JSON.parse(readFileSync(join(runDir, "session.json"), "utf8")) as {
-    messages?: Array<{ role: string; content: string }>;
-  };
-  const messages = session.messages ?? [];
-  return {
-    status: decided.status ?? -1,
-    stdout: decided.stdout ?? "",
-    messages: messages.map((m) => m.role),
-    notes: messages.filter((m) => m.role === "user").map((m) => m.content),
-    keptSession: existsSync(join(runDir, "session_before_reask.json")),
-  };
 }
 
 describe("decide-reask.ts", () => {
@@ -135,10 +186,12 @@ describe("decide-reask.ts", () => {
   });
 
   test("and nor is a run the person stopped", () => {
-    const r = run({ exitCode: "0", withStopFile: true });
+    // atoma exits 2 for a stop, and the first turn was cut off mid-sentence: asking it
+    // to finish the sentence would be asking it to ignore the person who said stop.
+    const r = run({ exitCode: "2", session: STALLED, output: STALLED_TEXT });
     expect(r.status).toBe(0);
     expect(r.stdout).toContain("reask=\n");
-    expect(r.stdout).toContain("exit_code=0");
+    expect(r.stdout).toContain("exit_code=2");
     expect(r.messages).toEqual(["assistant"]);
   });
 
@@ -146,7 +199,7 @@ describe("decide-reask.ts", () => {
     const r = run({ exitCode: "0", deadlineOffsetSecs: -10 });
     expect(r.status).toBe(0);
     expect(r.stdout, "and there is no turn to hand a budget to").toContain("reask=\n");
-    expect(r.stdout).toContain("budget_secs=0");
+    expect(r.stdout).toContain("reask_budget=0");
     expect(r.stdout).toContain("ending_invalid=true");
     expect(r.stdout).toContain("exit_code=0");
     expect(r.messages, "nothing is injected when there is no time to ask").toEqual(["assistant"]);
@@ -157,16 +210,15 @@ describe("decide-reask.ts", () => {
     const r = run({ exitCode: "0" });
     expect(r.status, r.stdout).toBe(0);
     expect(r.stdout).toContain("reask=ending\n");
-    expect(r.stdout, "the budget decided for the second turn travels with the reason").toMatch(/budget_secs=[1-9]\d*\n/);
-    expect(r.stdout).toContain("injected=true");
+    expect(r.stdout, "the budget decided for the second turn travels with the reason").toMatch(/reask_budget=[1-9]\d*\n/);
+    expect(r.log, "the note was in the session before the asking step ran").toContain("injected=true");
     expect(r.stdout).toContain("exit_code=0");
     expect(r.messages, "the rejection is a user turn in the session").toContain("user");
+    expect(r.notes[0], "and it names both calls").toContain("/engineer");
     expect(r.keptSession, "the first ending is kept to restore from if the second turn dies").toBe(true);
   });
 
   test("a stalled run is continued the same way", () => {
-    // The judgement is `should-continue-stalled.ts`'s, and its own tests hold it;
-    // here it only has to be reachable, and to put its note in the session.
     const r = run({ exitCode: "0", session: STALLED, output: STALLED_TEXT });
     expect(r.status, r.stdout).toBe(0);
     expect(r.stdout).toContain("reask=stalled\n");
@@ -216,5 +268,36 @@ describe("decide-reask.ts", () => {
   test("a caller that leaves an argument out is refused, not defaulted", () => {
     const r = run({ exitCode: "0", omit: "min-budget-secs" });
     expect(r.status, "a missing bound cannot be read as a budget").toBe(2);
+  });
+
+  /**
+   * The thread's half of the judgement (#1161). Each of these is a run whose own record
+   * says "ask me again" — a stalled shape, which the case above pins as asked — and a
+   * thread that says this run is not the one to ask.
+   */
+  describe("the thread decides whether this run may be asked at all", () => {
+    const stalled = { exitCode: "0", session: STALLED, output: STALLED_TEXT };
+
+    test("a thread nobody can read asks nothing", () => {
+      const r = run({ ...stalled, thread: [{ match: ["--paginate", "/comments"], code: 1, stderr: "gh: Not Found" }] });
+      expect(r.status, r.stdout).toBe(0);
+      expect(r.stdout, "the run's own record is not enough on its own").toContain("reask=\n");
+      expect(r.messages, "and nothing is put in the session").toEqual(["assistant"]);
+      expect(r.keptSession).toBe(false);
+    });
+
+    test("a claim another run took asks nothing", () => {
+      const r = run({ ...stalled, thread: [claimOf("999"), nodeState("open")] });
+      expect(r.status, r.stdout).toBe(0);
+      expect(r.stdout).toContain("reask=\n");
+      expect(r.messages).toEqual(["assistant"]);
+    });
+
+    test("a closed node asks nothing", () => {
+      const r = run({ ...stalled, thread: [claimOf(RUN), nodeState("closed")] });
+      expect(r.status, r.stdout).toBe(0);
+      expect(r.stdout).toContain("reask=\n");
+      expect(r.messages).toEqual(["assistant"]);
+    });
   });
 });

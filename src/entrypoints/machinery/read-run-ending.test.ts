@@ -3,11 +3,12 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { endingFromSession, parseSession } from "./read-run-ending.ts";
+import { endedBecauseFromSession } from "../../domain/work/run-record.ts";
+import { parseSession } from "../../domain/work/session.ts";
 import { hermeticEnv, parseGithubOutput, scriptPath } from "./testing/harness.ts";
 
 /** What the script does with the bytes it read, so these exercise the real path. */
-const endingOfText = (raw: string) => endingFromSession(parseSession(raw));
+const endingOfText = (raw: string) => endedBecauseFromSession(parseSession(raw));
 
 /** A session as the core leaves it, with the run records it appends. */
 const sessionWith = (...endings: string[]) =>
@@ -32,7 +33,7 @@ describe("endingFromSession", () => {
   test("a session with no records has nothing to say", () => {
     expect(endingOfText(JSON.stringify({ messages: [] }))).toBeUndefined();
     expect(endingOfText(JSON.stringify({ atoma_runs: [] }))).toBeUndefined();
-    expect(endingFromSession(undefined)).toBeUndefined();
+    expect(endedBecauseFromSession(undefined)).toBeUndefined();
   });
 
   /** Anything unreadable is "no record", not a failure: the caller has a fallback. */
