@@ -30,6 +30,12 @@
  * nobody did — because this is the one stop that leaves no pull request behind, and
  * a WARN in an Actions log is not something the next person reads (#1202).
  *
+ * Finishing that branch is a person's job, and the comment says what it amounts to.
+ * It used to say "delete the branch and run the update again", which stopped being a
+ * retry once a close without a merge became the way a version is declined (#1227):
+ * deleting the branch of an open pull request closes it, and the next run reads that
+ * close as the decision rather than as a failure to start.
+ *
  * Nothing here decides policy. Whether a path is take/add/delete/merge is the
  * plan's answer (`domain/machinery/update-plan.ts`); whether a merge collides is
  * `git merge-file`'s measured answer (`lib/update-apply.ts`). A collision is not a
@@ -365,17 +371,43 @@ export function doneComment(plan: UpdatePlan, prNumber: number, merging: boolean
 }
 
 /**
+ * What a person does about a branch this run would not rewrite, in one sentence.
+ *
+ * Shared by the comment and the WARN, so the two cannot give two answers.
+ *
+ * The delete is where the two cases part, and #1227's decision is why they are asked
+ * apart. A close without a merge is now the declaration that a version is declined
+ * (`lib/declined-update.ts`), so with a pull request standing on the branch, deleting
+ * that branch closes it — and the branch is never created again for that version. With
+ * nothing standing on the branch there is no close to read, and the delete is the clean
+ * slate it always was.
+ */
+function nextStepOnBranch(target: string, branch: string, openPr: number): string {
+  if (openPr > 0) {
+    return (
+      `This one is a person's to finish on the branch: review what is on it, resolve what a resolver left, and ` +
+      `merge #${openPr} once it reads right — the update stands down here for as long as the tree differs from ` +
+      `its plan, so it will not do that for you. Deleting \`${branch}\` is not a reset: it closes #${openPr}, and ` +
+      `a close without a merge is how the next run reads "${target} was declined" — the branch is not created ` +
+      `again and ${target} is not applied here.`
+    );
+  }
+  return (
+    `This one is a person's to finish: review what is on the branch, and merge it from a pull request of its own ` +
+    `if none stands. Deleting \`${branch}\` and running the update again is a fresh start while nothing has been ` +
+    `opened on the branch — once a pull request has been, that delete closes it, and the next run reads the close ` +
+    `as ${target} being declined.`
+  );
+}
+
+/**
  * The comment an update leaves when it stands down at a branch this run did not write.
  *
  * The reason and the next step in one place. Nothing else in this run reaches anybody
  * on that path — no push, no pull request, no merge — so a WARN in the log is all the
  * record there would be, and the person watching the update is not reading the log.
- *
- * The advice is the update's existing one, and no more: deleting the branch would throw
- * away whatever a resolver committed there, so it stays a person's decision and the
- * comment names what that delete costs rather than offering to make it.
  */
-export function branchDisagreementComment(target: string, branch: string): string {
+export function branchDisagreementComment(target: string, branch: string, openPr: number): string {
   return withLLMContext(
     "exclude",
     [
@@ -384,8 +416,7 @@ export function branchDisagreementComment(target: string, branch: string): strin
       "That is a resolver's commit on the branch, or an application from a different base. Either way the branch " +
         "is not this run's to rewrite, so nothing was pushed, no pull request was touched and nothing upstream changed.",
       "",
-      `Delete \`${branch}\` and run the update again to re-apply the plan. Whatever was committed on it is the ` +
-        "only thing the delete takes with it, so read it first.",
+      nextStepOnBranch(target, branch, openPr),
     ].join("\n"),
   );
 }
@@ -402,8 +433,14 @@ export function branchDisagreementComment(target: string, branch: string): strin
  * WARN the caller has already logged is the whole of what this run can say, and nothing
  * is posted.
  */
-function reportBranchDisagreement(repo: string, target: string, branch: string, source: number): void {
-  const said = branchDisagreementComment(target, branch);
+function reportBranchDisagreement(
+  repo: string,
+  target: string,
+  branch: string,
+  openPr: number,
+  source: number,
+): void {
+  const said = branchDisagreementComment(target, branch, openPr);
   if (source > 0) {
     const told = commentOnDetailed(repo, source, said);
     if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
@@ -706,11 +743,19 @@ function main(): void {
       // A resolver's committed work, or an application from a different base. The
       // branch is not this run's to rewrite — and rewriting the pull request's body
       // from this run's plan would describe a tree the branch does not hold.
+      //
+      // Read AGAIN, for the reason the edit-or-open decision below is read again: that
+      // answer is from before the tree was applied, committed and pushed, and the other
+      // run for this release can have opened this branch's pull request in that window.
+      // What a person is told about deleting the branch depends on whether one stands
+      // there now — with one, the delete closes it and ends the version (#1227).
+      const standing = prOnHead(repo, branch, token);
+      const openPr = standing.kind === "open" ? standing.number : 0;
       log(
         `WARN ${branch} holds a tree this run did not produce, so nothing was pushed and no pull request was ` +
-          "touched; nothing upstream changed. Delete the branch and run the update again to re-apply the plan.",
+          `touched; nothing upstream changed. ${nextStepOnBranch(targetTag, branch, openPr)}`,
       );
-      reportBranchDisagreement(repo, targetTag, branch, source);
+      reportBranchDisagreement(repo, targetTag, branch, openPr, source);
       return;
     }
   }

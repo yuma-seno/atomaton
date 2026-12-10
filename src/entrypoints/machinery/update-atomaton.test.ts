@@ -1159,7 +1159,10 @@ describe("the branch the push lands on", () => {
     const writes = commentWrites(r.ghCalls);
     expect(writes.map((write) => write.number)).toEqual(["31"]);
     expect(writes[0]?.body).toContain("holds a tree this run did not produce");
-    expect(writes[0]?.body).toContain(`Delete \`${BRANCH}\` and run the update again`);
+    expect(writes[0]?.body, "and what a person does about it").toContain(`Deleting \`${BRANCH}\``);
+    // Nothing stands on this branch, so the delete really is the clean slate the old
+    // advice promised -- and the comment says which condition makes it one.
+    expect(writes[0]?.body).toContain("while nothing has been opened on the branch");
   });
 
   test("with nobody asking, the open notice is told instead", () => {
@@ -1171,7 +1174,63 @@ describe("the branch the push lands on", () => {
     const writes = commentWrites(r.ghCalls);
     expect(writes.map((write) => write.number)).toEqual(["12"]);
     expect(writes[0]?.body).toContain("holds a tree this run did not produce");
-    expect(writes[0]?.body).toContain(`Delete \`${BRANCH}\` and run the update again`);
+    expect(writes[0]?.body).toContain(`Deleting \`${BRANCH}\``);
+    expect(writes[0]?.body).toContain("while nothing has been opened on the branch");
+  });
+
+  /**
+   * The advice and the decline rule, in the order a person follows them (#1227's review).
+   *
+   * A stand-down used to end with "delete the branch and run the update again". That is
+   * no longer a retry when a pull request stands on the branch: deleting it closes the
+   * pull request, and a close without a merge is how the update now reads "this version
+   * was declined". So the advice would end the version it was trying to re-apply, and the
+   * branch it sends the person to delete is one the update never creates again.
+   *
+   * This pins both halves: the stand-down names the way that works (finish it on the
+   * branch) and says what a delete costs, and the run after the delete reads the closed
+   * pull request and leaves the version alone rather than re-applying it.
+   */
+  test("a stood-down branch whose pull request stands is not reset by deleting it", () => {
+    const { dir, bare, tip } = branchHoldingAResolversCommit();
+    const standing = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { openPr: 4 });
+    expect(standing.status).toBe(0);
+    expect(pushedTip(bare, BRANCH), "a standing pull request does not make the branch this run's").toBe(tip);
+
+    const said = commentWrites(standing.ghCalls);
+    expect(said.map((write) => write.number)).toEqual(["31"]);
+    const body = said[0]?.body ?? "";
+    expect(body).toContain("holds a tree this run did not produce");
+    // The way that works, named: finish it on the branch and merge the pull request that
+    // is standing on it, by hand.
+    expect(body).toContain("merge #4");
+    expect(body, "and why the delete is not a retry here").toContain(`Deleting \`${BRANCH}\` is not a reset`);
+    expect(body).toContain("closes #4");
+    expect(body, "the advice that would end the version is not given").not.toContain("run the update again");
+
+    // A person does what that advice used to say. GitHub closes the pull request with the
+    // branch, and the closed pull request is the answer the next run gets.
+    gitIn(dir, ["push", "--quiet", "origin", "--delete", BRANCH]);
+    expect(pushedTip(bare, BRANCH)).toBeNull();
+
+    const next = fixtureRepo(BASE_FILES, "v0.1.0");
+    gitIn(next.dir, ["remote", "set-url", "origin", bare]);
+    const after = run(next.dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { closedPr: 4 }, [
+      { match: ["api", "repos/owner/repo/issues/31/comments"], stdout: "[]" },
+    ]);
+    expect(after.status).toBe(0);
+    expect(pushedTip(bare, BRANCH), "a declined version does not get its branch back").toBeNull();
+    expect(
+      after.ghCalls.filter((call) => call[0] === "pr" && call[1] !== "list"),
+      "and no pull request is opened over it",
+    ).toEqual([]);
+    expect(after.stderr).toContain("declined");
+
+    // The news a person gets afterwards is the decline, not another round of the same
+    // stand-down: this is what the delete turned out to mean.
+    const told = commentWrites(after.ghCalls);
+    expect(told).toHaveLength(1);
+    expect(told[0]?.body).toContain("was declined here: pull request #4 was closed without being merged");
   });
 
   test("with neither, nothing is posted and the log is the whole of it", () => {

@@ -6,7 +6,8 @@
  * #1193): the update is not started again, no second pull request is opened for the
  * same branch, and the next release gets its own. The way back in needs no state of
  * its own — reopening the pull request puts an open one back on the branch, which is
- * what both callers resume on.
+ * what both callers resume on. A branch deleted along with the close has to be back
+ * first: a declined version is one the update no longer creates the branch for.
  *
  * ## Where the sentence goes, and why there are three places
  *
@@ -57,8 +58,9 @@ export function declinedUpdateComment(tag: string, branch: string, pr: number): 
       `So \`${branch}\` is not taken again: no second pull request is opened for it and no update is started — ` +
         "a newer release gets a branch and a pull request of its own.",
       "",
-      `To take ${tag} after all, reopen #${pr}: the branch still holds the plan, and an open pull request on ` +
-        "it is what the update resumes on.",
+      `To take ${tag} after all, reopen #${pr} — with \`${branch}\` restored first, if it was deleted with the ` +
+        "close. An open pull request on the branch is what the update resumes on, and it re-applies the plan " +
+        "there as long as the branch holds nothing else.",
     ].join("\n"),
   );
 }
