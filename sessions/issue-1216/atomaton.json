@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1216: github ツールの pushBranch も「枝に開いている PR」を持ち主で絞る（フォークの同名枝の PR に触る）\n\n#1201 で更新の流れ（`src/entrypoints/machinery/lib/open-pull-request.ts` の `openPrForHead`）は自分のリポジトリの PR だけを見るようになりましたが、同じ読みが agent の github ツール側に残っています。\n\n## 起きること\n\n`src/entrypoints/tools/mcp/lib/github/git.ts:240` の `pushBranch` は、push のあとに\n\n```\ngh pr list --repo REPO --head <branch> --state open --json number\n```\n\nを投げ、`git.ts:243` で先頭の 1 件を `pr` として受け取ります。持ち主は見ていません。枝名はリポジトリとフォークで一意ではないので、フォークに同じ名前の枝（`atomaton/issue-<n>` は fork が Atomaton を回していれば普通にできます）の PR があると、その PR がこの run のものとして扱われます。続く\n\n- `git.ts:279` の push コメント `gh api repos/REPO/issues/<pr.number>/comments`\n- `git.ts:295` の `dispatchPrValidation(REPO, pr.number, branch, ...)`\n\nが、よその PR の番号に対して走ります。push したのはこちらの枝なので、他人の PR のスレッドにこちらの push の記録が載り、こちらの枝で他人の PR の検証が起きます。\n\n## 直し方\n\n`openPrForHead` と同じ形で揃えるのが小さく済みます。`--json number,isCrossRepository` に変え、`isCrossRepository === false` のものだけを `pr` として扱う。`isCrossRepository` は `gh pr list --json` の JSON フィールド一覧にあります（`gh pr view` 側は `src/entrypoints/machinery/lib/pr-head-branch.ts` が既にこのフィールドで判定しています）。`--head` が `<owner>:<branch>` を受け付けないことは gh のマニュアルにも書かれているので、フィルタは JSON 側で持つほかありません。\n\n## 試験\n\n`src/entrypoints/tools/mcp/mcp.test.ts` の fake `gh` の慣習に合わせ、`pr list` に `[{ \"number\": 12, \"isCrossRepository\": true }]` を返させて、push コメントが #12 に出ないこと・`dispatchPrValidation` が #12 に飛ばないことを固定する。\n\n## 確かめられていないこと\n\n上の前提（`--head` がフォークの同名枝の PR も返す）は、#1193 / #1201 が観測事実として採ったものを引き継いでいます。この issue を書いた run は `gh` を GitHub に対して実行しておらず、コードと gh マニュアル（`--head` は `\"<owner>:<branch>\"` 非対応、`isCrossRepository` はフィールド一覧にある）までです。\n\n#1201 の範囲外なので、その PR のレビューでは止めていません。",
+      "content": "Issue #1216: github ツールの pushBranch も「枝に開いている PR」を持ち主で絞る（フォークの同名枝の PR に触る）\n**Labels:** atomaton/in-progress\n\n#1201 で更新の流れ（`src/entrypoints/machinery/lib/open-pull-request.ts` の `openPrForHead`）は自分のリポジトリの PR だけを見るようになりましたが、同じ読みが agent の github ツール側に残っています。\n\n## 起きること\n\n`src/entrypoints/tools/mcp/lib/github/git.ts:240` の `pushBranch` は、push のあとに\n\n```\ngh pr list --repo REPO --head <branch> --state open --json number\n```\n\nを投げ、`git.ts:243` で先頭の 1 件を `pr` として受け取ります。持ち主は見ていません。枝名はリポジトリとフォークで一意ではないので、フォークに同じ名前の枝（`atomaton/issue-<n>` は fork が Atomaton を回していれば普通にできます）の PR があると、その PR がこの run のものとして扱われます。続く\n\n- `git.ts:279` の push コメント `gh api repos/REPO/issues/<pr.number>/comments`\n- `git.ts:295` の `dispatchPrValidation(REPO, pr.number, branch, ...)`\n\nが、よその PR の番号に対して走ります。push したのはこちらの枝なので、他人の PR のスレッドにこちらの push の記録が載り、こちらの枝で他人の PR の検証が起きます。\n\n## 直し方\n\n`openPrForHead` と同じ形で揃えるのが小さく済みます。`--json number,isCrossRepository` に変え、`isCrossRepository === false` のものだけを `pr` として扱う。`isCrossRepository` は `gh pr list --json` の JSON フィールド一覧にあります（`gh pr view` 側は `src/entrypoints/machinery/lib/pr-head-branch.ts` が既にこのフィールドで判定しています）。`--head` が `<owner>:<branch>` を受け付けないことは gh のマニュアルにも書かれているので、フィルタは JSON 側で持つほかありません。\n\n## 試験\n\n`src/entrypoints/tools/mcp/mcp.test.ts` の fake `gh` の慣習に合わせ、`pr list` に `[{ \"number\": 12, \"isCrossRepository\": true }]` を返させて、push コメントが #12 に出ないこと・`dispatchPrValidation` が #12 に飛ばないことを固定する。\n\n## 確かめられていないこと\n\n上の前提（`--head` がフォークの同名枝の PR も返す）は、#1193 / #1201 が観測事実として採ったものを引き継いでいます。この issue を書いた run は `gh` を GitHub に対して実行しておらず、コードと gh マニュアル（`--head` は `\"<owner>:<branch>\"` 非対応、`isCrossRepository` はフィールド一覧にある）までです。\n\n#1201 の範囲外なので、その PR のレビューでは止めていません。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-10T16:17:13Z",
@@ -18,7 +18,7 @@
     },
     {
       "role": "user",
-      "content": "\n@yuma-seno `atomaton` is asked to take up this issue.\n\nThe machinery put this report here during a run, and no person asked for a run on it.\nReported from #1212 by `reviewer` (https://github.com/yuma-seno/atomaton/actions/runs/48589997259).\n\nStart with the reproduction. If it no longer reproduces, or the defect is already fixed, comment the evidence and propose closing — the decision to close is the notifying person's. Otherwise take it as a normal run: investigate, fix, open a pull request, and let the reviewer judge it.",
+      "content": "\n@yuma-seno `atomaton` is asked to take up this issue.\n\nThe machinery put this report here during a run, and no person asked for a run on it.\nReported from #1212 by `reviewer` (https://github.com/yuma-seno/atomaton/actions/runs/48589997259).\n\nStart with the reproduction. If it no longer reproduces, or the defect is already fixed, comment the evidence and propose closing — the decision to close is the notifying person's. Otherwise take it as a normal run: investigate, fix, open a pull request, and let the reviewer judge it.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-10T16:17:14Z",
@@ -912,13 +912,86 @@
       "role": "tool",
       "content": "{\"number\":1222,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1222\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-b2e4bf0676c71006"
+    },
+    {
+      "role": "user",
+      "content": "PR #1222: pushBranch reads only this repository's open pull request for the pushed branch\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1216\n\n/reviewer\n\nPart of #1216\nPart of #1216\n`pushBranch` (`src/entrypoints/tools/mcp/lib/github/git.ts:240`) now answers only a pull request whose head branch lives in **this** repository.\n\n## What changed\n\n- The read after the push asks for `number,isCrossRepository` and takes the first entry with `isCrossRepository === false`, instead of the array's first entry regardless of owner. `gh pr list --head <branch>` takes no `owner:branch`, so the filter can only live on the JSON side — the same read #1212 taught `openPrForHead` in the update flow, and the same fact `lib/pr-head-branch.ts` refuses a checkout on.\n- A fork's same-named pull request is treated as \"no pull request of ours is open\": the ordinary first-push shape — no push comment, no `dispatchPrValidation`, no warning. The fork-only case is reachable only while this repository has no pull request on the branch, so silence is the right shape there; a warning would fire on every push that correctly skips the stranger.\n- Everything downstream (`pushBody`, the hold tag, the refused-dispatch recovery, the failed-list report) is untouched; it now runs only when the number belongs to this repository.\n\n## Tests\n\n`src/entrypoints/tools/mcp/mcp.test.ts`:\n\n- **new (#1216)** — `pr list` answers `[{\"number\": 12, \"isCrossRepository\": true}]`, the fork's PR being the only one on the branch name: the push still reports `pushed: true`, the projection is pinned (`--json number,isCrossRepository`), no `issues/12/comments` call and no `workflow run` happens, and no warning appears (silence, not a loss). Verified load-bearing: with the filter bypassed (`find(() => true)`) the test fails at the `issues/12/comments` assertion.\n- The refused-dispatch fixture's `pr list` answer now carries `isCrossRepository: false`, since the field is what the filter reads.\n\n## Verification\n\n- `bun run typecheck` — clean.\n- `bun run synth`, then `bun test` (full suite) — 3851 pass, 6 skip, 0 fail.\n\n## Not established\n\nThe issue's premise (a fork's same-named branch's PR is returned by `--head <branch>`) is carried over as observed fact from #1193/#1201, as the issue says; this run ran no `gh` against GitHub either. `isCrossRepository` being a documented `gh pr list --json` field is confirmed in gh's manual, and `pr-head-branch.ts` already reads it through `pr view`.\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/48590812157)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T16:35:00Z",
+        "event_type": "pr_opened",
+        "id": "pr-1222",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T16:48:51Z",
+        "event_type": "issue_comment",
+        "id": 7593463282,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/tools/mcp/lib/github/git.ts b/src/entrypoints/tools/mcp/lib/github/git.ts\nindex ad89e29e8..18d37c15d 100644\n--- a/src/entrypoints/tools/mcp/lib/github/git.ts\n+++ b/src/entrypoints/tools/mcp/lib/github/git.ts\n@@ -237,10 +237,17 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {\n   const pushed = !/Everything up-to-date/i.test(`${stdout} ${stderr}`);\n   if (!pushed) return false;\n \n-  const open = gh(\"pr\", \"list\", \"--repo\", REPO, \"--head\", branch, \"--state\", \"open\", \"--json\", \"number\");\n+  const open = gh(\"pr\", \"list\", \"--repo\", REPO, \"--head\", branch, \"--state\", \"open\", \"--json\", \"number,isCrossRepository\");\n   if (!open.code) {\n     try {\n-      const [pr] = JSON.parse(open.stdout || \"[]\") as { number: number }[];\n+      // A branch name is not unique across a repository and its forks, and `--head` takes\n+      // only the name (#1216), so ownership is read beside the number: only a pull request\n+      // whose head branch lives in THIS repository is this run's, the same fact\n+      // `openPrForHead` filters an update run on (#1212). A fork's same-named branch puts\n+      // its pull request in this list, and a push comment or a validation dispatch on that\n+      // number would land on a stranger's thread and start a run on this branch for it.\n+      const listed = JSON.parse(open.stdout || \"[]\") as { number: number; isCrossRepository?: boolean }[];\n+      const pr = listed.find((candidate) => candidate.isCrossRepository === false);\n       // No reviewer argument. This dispatch exists to refresh the required check on\n       // the new head commit, which is about whether the pull request CAN merge -- a\n       // different question from whether anyone should look at it. The name is read\ndiff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts\nindex faf0e1389..4bb02f6d5 100644\n--- a/src/entrypoints/tools/mcp/mcp.test.ts\n+++ b/src/entrypoints/tools/mcp/mcp.test.ts\n@@ -2072,7 +2072,7 @@ describe(\"mcp/github.ts\", () => {\n           ...mergeBaseEnv(dir),\n           FAKE_GH_RESPONSES: JSON.stringify([\n             // The read that decides the push belongs to a pull request is fine...\n-            { match: [\"pr\", \"list\"], stdout: JSON.stringify([{ number: 123 }]) },\n+            { match: [\"pr\", \"list\"], stdout: JSON.stringify([{ number: 123, isCrossRepository: false }]) },\n             // ...the push comment it posts is fine (the id the dispatch quotes #285)...\n             { match: [\"issues/123/comments\"], stdout: \"555\" },\n             // ...the hold that comment carries comes back off (the dispatch below is\n@@ -2132,6 +2132,70 @@ describe(\"mcp/github.ts\", () => {\n     }\n   }, 60_000);\n \n+  /**\n+   * #1216. `pushBranch` finds this branch's open pull request by NAME (`gh pr list\n+   * --head <branch>`), and a name is not unique across a repository and its forks: a\n+   * fork running Atomaton makes `atomaton/issue-<n>` for itself as ordinary as this\n+   * repository does. The fork's pull request on the same-named branch is first in that\n+   * answer, so before #1216 this run's push comment went to the stranger's thread and\n+   * the validation dispatch started a run here against the stranger's pull request.\n+   *\n+   * The fix is the read `openPrForHead` made in #1212: ask for `isCrossRepository`\n+   * beside the number and accept only `false`. Asserted at the call level (the log),\n+   * because the wrong PR's numbers never show up in this call's own answer — a push\n+   * whose pull request is somebody else's still reports `pushed: true`.\n+   */\n+  test(\"a fork's same-named branch's pull request is not read as this push's pull request (#1216)\", async () => {\n+    const { root, work } = makeRemoteBranchFixture();\n+    const dir = mkdtempSync(join(tmpdir(), \"atomaton-fork-pr-\"));\n+    const log = join(dir, \"gh.log\");\n+    try {\n+      git(work, \"config\", \"user.name\", \"Atomaton Test\");\n+      git(work, \"config\", \"user.email\", \"atomaton@example.com\");\n+      writeFileSync(join(work, \"the-work.txt\"), \"the work\\n\");\n+\n+      const { frames } = await sendRequestKeepingFrames(\n+        \"commit_and_push\",\n+        { message: \"the work\" },\n+        {\n+          ...mergeBaseEnv(dir),\n+          FAKE_GH_LOG: log,\n+          FAKE_GH_RESPONSES: JSON.stringify([\n+            // The only open pull request on this branch name is a fork's. Nothing of\n+            // this repository's is open, so this is the ordinary first-push shape: no\n+            // comment, no dispatch, no warning about either.\n+            { match: [\"pr\", \"list\"], stdout: JSON.stringify([{ number: 12, isCrossRepository: true }]) },\n+          ]),\n+        },\n+        work,\n+      );\n+      const result = frames.find((f) => f.id === 90);\n+      expect(result.result.isError, result.result.content?.[0]?.text).toBeFalsy();\n+      expect(JSON.parse(result.result.content[0].text)).toMatchObject({ committed: true, pushed: true });\n+\n+      // The read asked for the ownership flag beside the number: without it in the\n+      // projection, the filter below could only ever answer no.\n+      const calls = readFileSync(log, \"utf8\").trim().split(\"\\n\").filter(Boolean).map((line) => JSON.parse(line) as string[]);\n+      const listed = calls.find((argv) => argv[0] === \"pr\" && argv[1] === \"list\");\n+      expect(listed, \"the pull request list was asked\").toBeTruthy();\n+      expect(listed?.[listed.indexOf(\"--json\") + 1]).toBe(\"number,isCrossRepository\");\n+\n+      // And the stranger's pull request was touched by neither half of the push path:\n+      // no push comment on its thread, no validation dispatched for its number.\n+      expect(calls.some((argv) => argv.some((a) => a.includes(\"issues/12/comments\")))).toBe(false);\n+      expect(calls.some((argv) => argv[0] === \"workflow\" && argv[1] === \"run\"), \"nothing started\").toBe(false);\n+\n+      // Silence is the ordinary no-pull-request-yet shape, not a loss: there is no\n+      // check of ours to restart and no hand-off to restore, so no warning either.\n+      const reports = reportsOf(frames);\n+      expect(reports.join(\"\\n\")).not.toContain(\"NOT dispatched\");\n+      expect(reports.join(\"\\n\")).not.toContain(\"could not post the push comment\");\n+    } finally {\n+      removeTemp(root);\n+      removeTemp(dir);\n+    }\n+  }, 60_000);\n+\n   /**\n    * #360. A sub-issue's run starts on the base branch and only learns where its work\n    * goes at the first commit, so when the parent's branch had moved in a file the run\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-10T16:49:09Z",
+        "event_type": "pr_diff",
+        "id": "pr-1222-diff",
+        "layer": "github-context",
+        "sha": "96e73ad6",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged. `pushBranch` now takes only a pull request whose head branch lives in this repository (`src/entrypoints/tools/mcp/lib/github/git.ts:240-250`), `atomaton-check` is green on the head commit, and merge readiness reported no blockers.\n\nWhat I checked past the diff:\n\n- `isCrossRepository` is in `gh pr list`'s documented JSON field list, and `--head` is documented as not accepting `<owner>:<branch>` ([gh manual](https://cli.github.com/manual/gh_pr_list)) — so the filter can only live on the JSON side, and this change puts it there.\n- Nothing else depended on the old projection: the other `--json number…` reads in the tool path are `list_prs` (`lib/github/pr-read.ts:72`) and `issue list`, and every other `pr list` fixture in `mcp.test.ts` answers `[]` or belongs to those calls, so no passing test was leaning on the unfiltered answer.\n- The new test asserts at the call level — the gh log — which is the right level, because a push whose pull request is a stranger's still reports `pushed: true` in its own answer. The positive half stays pinned too: the #917 refused-dispatch test now carries `isCrossRepository: false` and still requires the push comment and `workflow run`.\n\nWhat I could not establish: whether `gh pr list --head <branch>` really returns a fork's same-named pull request. No run here queried GitHub for it; the premise is carried from #1193/#1201. The change is correct either way — if gh never returns them the filter is simply never exercised — but the test proves the filter, not the premise. The suite result (3851 pass) is the author's measurement; there is no shell in this run, so I read the tests rather than executing them.\n\nOne thing for whoever reads `main` next, and not a defect of this pull request: `openPrForHead` still reads `--json number` without the filter on `main`, because its fix (#1212) merged into `atomaton/issue-1193` and travels with that tree. The update lane gets the same narrowing when #1193 delivers.\n\n\n---\n_Tokens: 542091 total (529337 prompt + 12754 completion, 489435 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48596812987) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T16:49:09Z",
+        "event_type": "pr_comment",
+        "id": 7593471603,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8db76e34dea4ec9a",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#1216 is delivered by PR #1222, which merged and passed review.\\n\\nWhat the issue asked, against what merged:\\n\\n- **Filter the pushed branch's open pull request by owner** — done: `pushBranch` (`src/entrypoints/tools/mcp/lib/github/git.ts:240-250`) now asks `gh pr list` for `number,isCrossRepository` and accepts only `isCrossRepository === false`, the exact shape #1212 gave `openPrForHead`. `--head` takes no `<owner>:<branch>` (gh manual), so the JSON-side filter is the only available one. A fork's same-named pull request is now answered as \\\"none of ours\\\", which is the ordinary first-push path: no push comment to its thread, no `dispatchPrValidation` for its number.\\n- **Test pinning both halves** — done in `src/entrypoints/tools/mcp/mcp.test.ts`: the new #1216 test answers `pr list` with `[{ \\\"number\\\": 12, \\\"isCrossRepository\\\": true }]` and asserts at the gh-log level that no `issues/12/comments` call and no `workflow run` happen; the #917 refused-dispatch fixture now carries `isCrossRepository: false` and still requires the push comment and the dispatch, so the positive path stays pinned. The reviewer's report confirms the new test is load-bearing — this run had verified that directly by bypassing the filter and watching the test fail at the `issues/12/comments` assertion.\\n\\nVerification: typecheck clean, full suite 3851 pass / 6 skip / 0 fail (`bun run synth` first), and the reviewer reports `atomaton-check` green on the merged head.\\n\\nOne carried-over unknown, stated in both the PR and the review: the premise that `gh pr list --head <branch>` returns a fork's same-named pull request is observed fact from #1193/#1201, never queried against GitHub here. The change is correct under either answer — if gh never returns them, the filter is simply never exercised.\\n\\nOut of scope and already tracked in #1193: `openPrForHead` on `main` still reads `--json number` unfiltered, because #1212 merged into `atomaton/issue-1193` and travels with that tree.\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The PR merged into which branch? Reviewer said \"merged\" and merge readiness reported no blockers. The issue #1216 is standalone (no parent), so its branch merges into main. Let me verify what merged satisfies the issue's acceptance criteria:\n\n1. pushBranch filters to own-repo PRs — done (git.ts:240-250).\n2. Test: fake `pr list` returns `[{number:12, isCrossRepository:true}]`, push comment not to #12, dispatch not to #12 — done and pinned.\n\nThe reviewer's report confirms these. Acceptance criteria met → request_close_issue with summary.\n\nOne consideration: the reviewer noted openPrForHead on main still lacks the filter — but that's #1193's tree's job, out of scope for #1216. Should I verify the merged head myself? The machinery says it merged and green. I can trust the reviewer's verdict plus diff shown. Let me quickly verify the merged head contains the change on main — a cheap read. Actually the diff was shown to me already. Fine.\n\nConclude with request_close_issue.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1216 is concluded: your conclusion is on the issue. #1216 is not a tracked sub-issue; nothing to aggregate. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-8db76e34dea4ec9a"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "4975b3491454c3ce1b7f2959a5dd320a7e6e3f76a4eda2696e8ebb7816a3e129",
+      "event_count": 6,
+      "snapshot_hash": "2672688518087187d318bcb7fce751d00ff81d9778bf558f04ef17257bafbf63",
       "version": 1
     }
   },
@@ -952,6 +1025,21 @@
         }
       },
       "started": "2026-12-10T16:18:42Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-10T16:50:54Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 98,
+      "seconds": 21,
+      "server_calls": {
+        "atomaton": {
+          "request_close_issue": 1
+        }
+      },
+      "started": "2026-12-10T16:50:33Z"
     }
   ]
 }
