@@ -1,9 +1,9 @@
 diff --git a/src/entrypoints/machinery/lib/declined-update.ts b/src/entrypoints/machinery/lib/declined-update.ts
 new file mode 100644
-index 00000000..ec7276ed
+index 00000000..32d8b10e
 --- /dev/null
 +++ b/src/entrypoints/machinery/lib/declined-update.ts
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,124 @@
 +/**
 + * declined-update.ts — the version a person closed a pull request on, and the one
 + * sentence both halves of the update lane leave behind for it.
@@ -12,7 +12,8 @@ index 00000000..ec7276ed
 + * #1193): the update is not started again, no second pull request is opened for the
 + * same branch, and the next release gets its own. The way back in needs no state of
 + * its own — reopening the pull request puts an open one back on the branch, which is
-+ * what both callers resume on.
++ * what both callers resume on. A branch deleted along with the close has to be back
++ * first: a declined version is one the update no longer creates the branch for.
 + *
 + * ## Where the sentence goes, and why there are three places
 + *
@@ -63,8 +64,9 @@ index 00000000..ec7276ed
 +      `So \`${branch}\` is not taken again: no second pull request is opened for it and no update is started — ` +
 +        "a newer release gets a branch and a pull request of its own.",
 +      "",
-+      `To take ${tag} after all, reopen #${pr}: the branch still holds the plan, and an open pull request on ` +
-+        "it is what the update resumes on.",
++      `To take ${tag} after all, reopen #${pr} — with \`${branch}\` restored first, if it was deleted with the ` +
++        "close. An open pull request on the branch is what the update resumes on, and it re-applies the plan " +
++        "there as long as the branch holds nothing else.",
 +    ].join("\n"),
 +  );
 +}
@@ -690,7 +692,7 @@ index 04b9f786..e192ad53 100644
        }
        if (dispatchUpdate(repo, 0)) {
 diff --git a/src/entrypoints/machinery/update-atomaton.test.ts b/src/entrypoints/machinery/update-atomaton.test.ts
-index b4a484cf..1b8f7de9 100644
+index f4ba0f4d..71c24477 100644
 --- a/src/entrypoints/machinery/update-atomaton.test.ts
 +++ b/src/entrypoints/machinery/update-atomaton.test.ts
 @@ -11,6 +11,7 @@ import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
@@ -813,7 +815,7 @@ index b4a484cf..1b8f7de9 100644
 +
 +  /** The comment this run posted, or undefined when it posted none. */
 +  const comments = (calls: string[][]): string[][] => calls.filter((call) => call[0] === "issue" && call[1] === "comment");
-+
+ 
 +  test("nothing is applied, pushed, opened or started", () => {
 +    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
 +    const r = run(dir, ["--source", "42"], { ATOMATON_UPDATE_TOKEN: "tok" }, { closedPr: 12 }, [thread([])]);
@@ -831,7 +833,7 @@ index b4a484cf..1b8f7de9 100644
 +    expect(r.stderr).toContain("#12");
 +    expect(r.stderr).toContain("declined");
 +  });
- 
++
 +  /**
 +   * The reason and the next step, once. The hourly notice is what would post the same
 +   * sentence every hour, and the marker is what the next run finds and stands down on.
@@ -916,7 +918,104 @@ index b4a484cf..1b8f7de9 100644
    // The release that cannot be started by an event, and the reason `apply-to-self`
    // does not get to report success over an unmergeable pull request. `pull_request_target`
    // runs the default branch's copy of its workflow, so the release that adds that
-@@ -1034,7 +1200,9 @@ describe("the branch the push lands on", () => {
+@@ -993,7 +1159,10 @@ describe("the branch the push lands on", () => {
+     const writes = commentWrites(r.ghCalls);
+     expect(writes.map((write) => write.number)).toEqual(["31"]);
+     expect(writes[0]?.body).toContain("holds a tree this run did not produce");
+-    expect(writes[0]?.body).toContain(`Delete \`${BRANCH}\` and run the update again`);
++    expect(writes[0]?.body, "and what a person does about it").toContain(`Deleting \`${BRANCH}\``);
++    // Nothing stands on this branch, so the delete really is the clean slate the old
++    // advice promised -- and the comment says which condition makes it one.
++    expect(writes[0]?.body).toContain("while nothing has been opened on the branch");
+   });
+ 
+   test("with nobody asking, the open notice is told instead", () => {
+@@ -1005,7 +1174,63 @@ describe("the branch the push lands on", () => {
+     const writes = commentWrites(r.ghCalls);
+     expect(writes.map((write) => write.number)).toEqual(["12"]);
+     expect(writes[0]?.body).toContain("holds a tree this run did not produce");
+-    expect(writes[0]?.body).toContain(`Delete \`${BRANCH}\` and run the update again`);
++    expect(writes[0]?.body).toContain(`Deleting \`${BRANCH}\``);
++    expect(writes[0]?.body).toContain("while nothing has been opened on the branch");
++  });
++
++  /**
++   * The advice and the decline rule, in the order a person follows them (#1227's review).
++   *
++   * A stand-down used to end with "delete the branch and run the update again". That is
++   * no longer a retry when a pull request stands on the branch: deleting it closes the
++   * pull request, and a close without a merge is how the update now reads "this version
++   * was declined". So the advice would end the version it was trying to re-apply, and the
++   * branch it sends the person to delete is one the update never creates again.
++   *
++   * This pins both halves: the stand-down names the way that works (finish it on the
++   * branch) and says what a delete costs, and the run after the delete reads the closed
++   * pull request and leaves the version alone rather than re-applying it.
++   */
++  test("a stood-down branch whose pull request stands is not reset by deleting it", () => {
++    const { dir, bare, tip } = branchHoldingAResolversCommit();
++    const standing = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { openPr: 4 });
++    expect(standing.status).toBe(0);
++    expect(pushedTip(bare, BRANCH), "a standing pull request does not make the branch this run's").toBe(tip);
++
++    const said = commentWrites(standing.ghCalls);
++    expect(said.map((write) => write.number)).toEqual(["31"]);
++    const body = said[0]?.body ?? "";
++    expect(body).toContain("holds a tree this run did not produce");
++    // The way that works, named: finish it on the branch and merge the pull request that
++    // is standing on it, by hand.
++    expect(body).toContain("merge #4");
++    expect(body, "and why the delete is not a retry here").toContain(`Deleting \`${BRANCH}\` is not a reset`);
++    expect(body).toContain("closes #4");
++    expect(body, "the advice that would end the version is not given").not.toContain("run the update again");
++
++    // A person does what that advice used to say. GitHub closes the pull request with the
++    // branch, and the closed pull request is the answer the next run gets.
++    gitIn(dir, ["push", "--quiet", "origin", "--delete", BRANCH]);
++    expect(pushedTip(bare, BRANCH)).toBeNull();
++
++    const next = fixtureRepo(BASE_FILES, "v0.1.0");
++    gitIn(next.dir, ["remote", "set-url", "origin", bare]);
++    const after = run(next.dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { closedPr: 4 }, [
++      { match: ["api", "repos/owner/repo/issues/31/comments"], stdout: "[]" },
++    ]);
++    expect(after.status).toBe(0);
++    expect(pushedTip(bare, BRANCH), "a declined version does not get its branch back").toBeNull();
++    expect(
++      after.ghCalls.filter((call) => call[0] === "pr" && call[1] !== "list"),
++      "and no pull request is opened over it",
++    ).toEqual([]);
++    expect(after.stderr).toContain("declined");
++
++    // The news a person gets afterwards is the decline, not another round of the same
++    // stand-down: this is what the delete turned out to mean.
++    const told = commentWrites(after.ghCalls);
++    expect(told).toHaveLength(1);
++    expect(told[0]?.body).toContain("was declined here: pull request #4 was closed without being merged");
+   });
+ 
+   test("with neither, nothing is posted and the log is the whole of it", () => {
+@@ -1026,7 +1251,8 @@ describe("the branch the push lands on", () => {
+    */
+   test("the same stand-down is not posted a second time onto the thread that asked", () => {
+     const { dir } = branchHoldingAResolversCommit();
+-    const said = branchDisagreementComment("v0.2.0", BRANCH);
++    // No pull request stands in this fixture, so the words are the no-pull-request ones.
++    const said = branchDisagreementComment("v0.2.0", BRANCH, 0);
+ 
+     const r = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, [
+       {
+@@ -1041,7 +1267,8 @@ describe("the branch the push lands on", () => {
+ 
+   test("the same stand-down is not posted a second time onto the notice either", () => {
+     const { dir } = branchHoldingAResolversCommit();
+-    const said = branchDisagreementComment("v0.2.0", BRANCH);
++    // No pull request stands in this fixture, so the words are the no-pull-request ones.
++    const said = branchDisagreementComment("v0.2.0", BRANCH, 0);
+ 
+     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, [
+       {
+@@ -1103,7 +1330,9 @@ describe("the branch the push lands on", () => {
      expect(r.status).toBe(1);
      expect(r.stderr).toContain(`could not read ${BRANCH} from origin`);
      expect(pushedTip(bare, BRANCH)).toBeNull();
@@ -928,7 +1027,7 @@ index b4a484cf..1b8f7de9 100644
  });
  
 diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
-index ef8e96e6..dab7e46c 100644
+index 6b1a0a4e..8a12768c 100644
 --- a/src/entrypoints/machinery/update-atomaton.ts
 +++ b/src/entrypoints/machinery/update-atomaton.ts
 @@ -6,6 +6,7 @@
@@ -939,7 +1038,20 @@ index ef8e96e6..dab7e46c 100644
   *     plan → apply to the tree → branch → commit → read the remote head
   *        → absent:         push → pull request
   *        → the same tree:  stand down (the other run for this release got there)
-@@ -92,7 +93,8 @@ import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+@@ -29,6 +30,12 @@
+  * nobody did — because this is the one stop that leaves no pull request behind, and
+  * a WARN in an Actions log is not something the next person reads (#1202).
+  *
++ * Finishing that branch is a person's job, and the comment says what it amounts to.
++ * It used to say "delete the branch and run the update again", which stopped being a
++ * retry once a close without a merge became the way a version is declined (#1227):
++ * deleting the branch of an open pull request closes it, and the next run reads that
++ * close as the decision rather than as a failure to start.
++ *
+  * Nothing here decides policy. Whether a path is take/add/delete/merge is the
+  * plan's answer (`domain/machinery/update-plan.ts`); whether a merge collides is
+  * `git merge-file`'s measured answer (`lib/update-apply.ts`). A collision is not a
+@@ -93,7 +100,8 @@ import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
  import { machineryPath } from "../../adapters/runner/machinery.ts";
  import { leftoversOf, planUpdate, verdictSentence, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
  import { defineScript } from "./lib/script-ref.ts";
@@ -949,7 +1061,84 @@ index ef8e96e6..dab7e46c 100644
  import { dispatchPrValidation, dispatchUpdateConflictAgent } from "../../adapters/actions/dispatch-targets.ts";
  import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
  import { tryGetUpdateConflictPolicy } from "../../adapters/runner/config.ts";
-@@ -614,6 +616,27 @@ function main(): void {
+@@ -363,18 +371,44 @@ export function doneComment(plan: UpdatePlan, prNumber: number, merging: boolean
+   );
+ }
+ 
++/**
++ * What a person does about a branch this run would not rewrite, in one sentence.
++ *
++ * Shared by the comment and the WARN, so the two cannot give two answers.
++ *
++ * The delete is where the two cases part, and #1227's decision is why they are asked
++ * apart. A close without a merge is now the declaration that a version is declined
++ * (`lib/declined-update.ts`), so with a pull request standing on the branch, deleting
++ * that branch closes it — and the branch is never created again for that version. With
++ * nothing standing on the branch there is no close to read, and the delete is the clean
++ * slate it always was.
++ */
++function nextStepOnBranch(target: string, branch: string, openPr: number): string {
++  if (openPr > 0) {
++    return (
++      `This one is a person's to finish on the branch: review what is on it, resolve what a resolver left, and ` +
++      `merge #${openPr} once it reads right — the update stands down here for as long as the tree differs from ` +
++      `its plan, so it will not do that for you. Deleting \`${branch}\` is not a reset: it closes #${openPr}, and ` +
++      `a close without a merge is how the next run reads "${target} was declined" — the branch is not created ` +
++      `again and ${target} is not applied here.`
++    );
++  }
++  return (
++    `This one is a person's to finish: review what is on the branch, and merge it from a pull request of its own ` +
++    `if none stands. Deleting \`${branch}\` and running the update again is a fresh start while nothing has been ` +
++    `opened on the branch — once a pull request has been, that delete closes it, and the next run reads the close ` +
++    `as ${target} being declined.`
++  );
++}
++
+ /**
+  * The comment an update leaves when it stands down at a branch this run did not write.
+  *
+  * The reason and the next step in one place. Nothing else in this run reaches anybody
+  * on that path — no push, no pull request, no merge — so a WARN in the log is all the
+  * record there would be, and the person watching the update is not reading the log.
+- *
+- * The advice is the update's existing one, and no more: deleting the branch would throw
+- * away whatever a resolver committed there, so it stays a person's decision and the
+- * comment names what that delete costs rather than offering to make it.
+  */
+-export function branchDisagreementComment(target: string, branch: string): string {
++export function branchDisagreementComment(target: string, branch: string, openPr: number): string {
+   return withLLMContext(
+     "exclude",
+     [
+@@ -383,8 +417,7 @@ export function branchDisagreementComment(target: string, branch: string): strin
+       "That is a resolver's commit on the branch, or an application from a different base. Either way the branch " +
+         "is not this run's to rewrite, so nothing was pushed, no pull request was touched and nothing upstream changed.",
+       "",
+-      `Delete \`${branch}\` and run the update again to re-apply the plan. Whatever was committed on it is the ` +
+-        "only thing the delete takes with it, so read it first.",
++      nextStepOnBranch(target, branch, openPr),
+     ].join("\n"),
+   );
+ }
+@@ -406,8 +439,14 @@ export function branchDisagreementComment(target: string, branch: string): strin
+  * WARN the caller has already logged is the whole of what this run can say, and nothing
+  * is posted.
+  */
+-function reportBranchDisagreement(repo: string, target: string, branch: string, source: number): void {
+-  const said = branchDisagreementComment(target, branch);
++function reportBranchDisagreement(
++  repo: string,
++  target: string,
++  branch: string,
++  openPr: number,
++  source: number,
++): void {
++  const said = branchDisagreementComment(target, branch, openPr);
+   const thread = source > 0 ? source : findOpenNotice(repo);
+   if (thread === null || thread <= 0) return;
+   if (alreadyReported(repo, thread, said)) {
+@@ -639,6 +678,27 @@ function main(): void {
      return;
    }
  
@@ -977,7 +1166,7 @@ index ef8e96e6..dab7e46c 100644
    const leftovers = leftoversOf(targetRelease.files.manifest, treePaths());
    const applied = applyPlan(machineryPath("."), plan, baseRelease.files.files, targetRelease.files.files, tree);
    if ("why" in applied) {
-@@ -626,7 +649,6 @@ function main(): void {
+@@ -651,7 +711,6 @@ function main(): void {
        `${applied.result.removed.length} removed, ${merged.length} merged, ${conflicts.length} conflicted`,
    );
  
@@ -985,7 +1174,29 @@ index ef8e96e6..dab7e46c 100644
    const branched = gitOrFail(["switch", "-C", branch], `create the branch ${branch}`);
    if ("fail" in branched) {
      console.error(`::error::${branched.fail}. The tree holds the applied plan but nothing has been committed.`);
-@@ -720,7 +742,18 @@ function main(): void {
+@@ -709,11 +768,19 @@ function main(): void {
+       // A resolver's committed work, or an application from a different base. The
+       // branch is not this run's to rewrite — and rewriting the pull request's body
+       // from this run's plan would describe a tree the branch does not hold.
++      //
++      // Read AGAIN, for the reason the edit-or-open decision below is read again: that
++      // answer is from before the tree was applied, committed and pushed, and the other
++      // run for this release can have opened this branch's pull request in that window.
++      // What a person is told about deleting the branch depends on whether one stands
++      // there now — with one, the delete closes it and ends the version (#1227).
++      const standing = prOnHead(repo, branch, token);
++      const openPr = standing.kind === "open" ? standing.number : 0;
+       log(
+         `WARN ${branch} holds a tree this run did not produce, so nothing was pushed and no pull request was ` +
+-          "touched; nothing upstream changed. Delete the branch and run the update again to re-apply the plan.",
++          `touched; nothing upstream changed. ${nextStepOnBranch(targetTag, branch, openPr)}`,
+       );
+-      reportBranchDisagreement(repo, targetTag, branch, source);
++      reportBranchDisagreement(repo, targetTag, branch, openPr, source);
+       return;
+     }
+   }
+@@ -745,7 +812,18 @@ function main(): void {
    const conflictAgent = policy.agent;
  
    const report: UpdateReport = { plan, conflicts, merged, leftovers };
@@ -1006,7 +1217,7 @@ index ef8e96e6..dab7e46c 100644
    if (existing > 0) {
      // Ambient on purpose: this rewrites the title and body of a pull request that
 diff --git a/src/entrypoints/tools/mcp/lib/github/git.ts b/src/entrypoints/tools/mcp/lib/github/git.ts
-index 18d37c15..e5446e34 100644
+index 6db3c2e9..537119ee 100644
 --- a/src/entrypoints/tools/mcp/lib/github/git.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/git.ts
 @@ -243,7 +243,7 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
@@ -1019,7 +1230,7 @@ index 18d37c15..e5446e34 100644
        // number would land on a stranger's thread and start a run on this branch for it.
        const listed = JSON.parse(open.stdout || "[]") as { number: number; isCrossRepository?: boolean }[];
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index 4bb02f6d..ca93e2af 100644
+index 96ffdfe1..bf19ab37 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -2140,7 +2140,7 @@ describe("mcp/github.ts", () => {
