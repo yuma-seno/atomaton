@@ -23,6 +23,8 @@
  *   - `openClaim` — the ask no ending has answered yet, and the run that took it;
  *   - `newestTurnEvent` — the newest comment that is a turn event, and which event;
  *   - `machineryHold` — the newest comment carrying the machinery's own hold;
+ *   - `standingStop` — the stop a person asked for that nothing has taken the turn
+ *     since (#1232);
  *   - `newestWord` — the newest comment that is a quotation's opposite: the thread's
  *     latest word as it was written, folded once so no group walks the comments again;
  *   - `nodeClosed` — whether the node closed, read only where closure is the
@@ -30,6 +32,25 @@
  *     asks nothing and reads `false`);
  *   - `checks` — the head's required checks, read only where a verdict flow stands
  *     behind the hand-off, and `undefined` when they could not be read.
+ *
+ * ## The stop that stands (#1232)
+ *
+ * A `!stop` leaves the machinery's `atomaton:stop=requested` receipt on the thread, and it
+ * is deliberately NOT a turn event. A stop a live run honours ends with that run's own
+ * ending, which is the event; a stop that no run is left to honour takes no turn either —
+ * the claim the stopped run took stays open, because only an ending answers a claim, so
+ * the shaping still says the ball is an agent's.
+ *
+ * `standingStop` is what the thread says about it instead: the newest stop with nothing
+ * after it that took the turn — no ending, no claim, no request. That is the window a stop
+ * leaves when nothing is there to honour it (a `!stop` that lands after the run exited
+ * `0`, measured on #1175): the thread reads "a run holds this node" while nothing is
+ * running. What reacts there is the run-side decision — `domain/work/reask-decision.ts`
+ * refuses the second turn on this fact — and the scheduled pass cannot: `patrol-turns.ts`
+ * stands down unless the ball is the machinery's, and a stop leaves it an agent's.
+ *
+ * A stop followed by anything that took the turn is not standing. The thread has moved on,
+ * and whether that ending honoured the stop is not a question this fold can answer.
  *
  * ## The facts beside the thread (#1144)
  *
@@ -292,6 +313,14 @@ export interface ThreadStandingReads {
   readonly mergeSignals?: (facts: ThreadFacts) => MergeSignalsRead;
   /** This node's children, and whether each posted its completion report here (#1144). */
   readonly siblings?: (facts: ThreadFacts) => SiblingsRead;
+  /**
+   * Whether a body is a stop a person asked for (#1232) — `STOP_TAG`'s receipt.
+   *
+   * Its own reader rather than a `TurnReaders` entry, because a stop is not a turn event:
+   * see `ThreadFacts.standingStop`. Left out by a caller with no question about a stop,
+   * which reads as one never standing.
+   */
+  readonly stopRequested?: (body: string) => boolean;
 }
 
 /** The thread's own facts, from the one walk the shaping takes. */
@@ -308,6 +337,18 @@ export interface ThreadFacts {
   readonly newestTurnEvent?: { readonly id: number; readonly event: TurnEvent };
   /** The newest comment carrying the machinery's own hold, when one does. */
   readonly machineryHold?: number;
+  /**
+   * A stop a person asked for that nothing has taken the turn since (#1232).
+   *
+   * Set when a stop is the newest word that could take the turn: no ending, no claim and
+   * no request came after it. That is a stop nothing is left to honour — the claim it was
+   * aimed at stays open and no run is watching — which is how a judgment can refuse to act
+   * for a run a person has already stopped.
+   *
+   * Absent when the path supplied no `stopRequested` reader: a caller with no question
+   * about a stop reads no stop.
+   */
+  readonly standingStop?: { readonly id: number };
   /**
    * The newest comment that is not a quotation, as it was written.
    *
@@ -378,7 +419,7 @@ export function readThreadStanding(reads: ThreadStandingReads): ThreadStanding {
   const nodeClosed = readOrFalse(reads.nodeClosed);
   const checks = readOrUndefined(reads.checks);
   if (thread === undefined) return { readable: false, nodeClosed, checks };
-  const facts = foldThread(thread, reads.readers);
+  const facts = foldThread(thread, reads);
   const runLiveness = readOrUnreadable(reads.runLiveness, unreadableLiveness, facts);
   const sessions = readOrUnreadable(reads.sessions, unreadableSessions, facts);
   const mergeSignals = readOrUnreadable(reads.mergeSignals, unreadableMergeSignals, facts);
@@ -396,10 +437,12 @@ export function readThreadStanding(reads: ThreadStandingReads): ThreadStanding {
 }
 
 /** The thread's own facts, from the one walk the shaping takes. */
-function foldThread(thread: readonly IdentifiedComment[], readers: TurnReaders): ThreadFacts {
+function foldThread(thread: readonly IdentifiedComment[], reads: ThreadStandingReads): ThreadFacts {
+  const readers = reads.readers;
   const shaped = shapedThread(thread, readers);
   const newest = newestTurnEvent(shaped.comments, readers);
   const hold = newestHold(shaped.comments, readers);
+  const stop = standingStop(shaped.comments, reads);
   const word = newestWord(shaped.comments);
   return {
     comments: shaped.comments,
@@ -408,6 +451,7 @@ function foldThread(thread: readonly IdentifiedComment[], readers: TurnReaders):
     ...(shaped.openClaim !== undefined ? { openClaim: shaped.openClaim } : {}),
     ...(newest !== undefined ? { newestTurnEvent: newest } : {}),
     ...(hold !== undefined ? { machineryHold: hold } : {}),
+    ...(stop !== undefined ? { standingStop: stop } : {}),
     ...(word !== undefined ? { newestWord: word } : {}),
   };
 }
@@ -443,6 +487,34 @@ function newestHold(comments: readonly IdentifiedComment[], readers: TurnReaders
     const entry = comments[index]!;
     if (entry.quoted) continue;
     if (readers.isMachineryHold(entry.body)) return entry.id;
+  }
+  return undefined;
+}
+
+/**
+ * The stop a person asked for that nothing has taken the turn since (#1232).
+ *
+ * One backward walk, and it answers nothing the moment it meets a word that owns the turn
+ * now: an ending, or any other turn event, or a claim — `atomaton:took`, which is how a run
+ * that started AFTER the stop makes it moot, since the watcher honours only stops written
+ * since its own start. What it finds is therefore a stop at the end of the thread's
+ * history rather than one anywhere in it.
+ *
+ * A quotation is stepped over: the preserved text of a removed comment carries the tags
+ * that comment carried, and those are somebody else's words (see `ThreadEntry.quoted`).
+ */
+function standingStop(
+  comments: readonly IdentifiedComment[],
+  reads: ThreadStandingReads,
+): { readonly id: number } | undefined {
+  const stop = reads.stopRequested;
+  if (stop === undefined) return undefined;
+  for (let index = comments.length - 1; index >= 0; index -= 1) {
+    const entry = comments[index]!;
+    if (entry.quoted) continue;
+    if (eventOf(entry, reads.readers) !== undefined) return undefined;
+    if (reads.readers.claim(entry.body) !== undefined) return undefined;
+    if (stop(entry.body)) return { id: entry.id };
   }
   return undefined;
 }

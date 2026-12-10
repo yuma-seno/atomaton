@@ -36,12 +36,20 @@
  * The stop used to be a file (`atoma run --stop-file`), tested for existence here. It is
  * now these thread facts. A run a person stopped exits `2`, which the exit code below
  * already refuses, and a stop on a parked node writes an ending that answers the claim —
- * so `openClaim` is gone and this refuses too. What the file caught and the thread does
- * not is a stop that landed *after* the turn finished: nothing on the thread takes the
- * ball away from a run that is still holding its claim, so a stop that arrives between
- * the last poll and this call is no longer seen here (measured on the shaping: the
- * stop request and its receipt leave `holder` at `agent` and the claim open). Reported
- * on #1175 rather than papered over with a second reader of the file.
+ * so `openClaim` is gone and this refuses too.
+ *
+ * The third shape is the one the file caught and the thread could not (#1232): a stop that
+ * lands after the turn finished and exited `0`. A stop does not close the claim — the claim
+ * is the run's, and only an ending answers it — so the ball still reads `agent` and
+ * `openClaim` stays open; the thread's own word about it is `standingStop`, and this
+ * refuses on that. All three shapes are refused here today, and the third one is read from
+ * the thread rather than from the file.
+ *
+ * What that leaves, as the boundary: nothing closes the claim for a run that is gone. The
+ * scheduled pass cannot — `patrol-turns.ts` stands down unless the ball is the machinery's,
+ * and a stop leaves it an agent's — so the label stays `in-progress` and no ending is
+ * written for a run nobody will hear from again. This decision is what reacts in that
+ * window, and it reacts only for the run that has just ended.
  */
 import { callCount, endingCallProblem } from "./ending-calls.ts";
 import type { RunRecord } from "./run-record.ts";
@@ -90,15 +98,21 @@ export function decideReask({ standing, record }: ReaskSubject): ReaskReason {
 
 /**
  * Whether the thread still says this run may act: it holds the open claim, the ball is
- * with an agent, and the node has not closed.
+ * with an agent, the node has not closed, and no person has stopped it since.
  *
  * The claim is the identity test, and it is why the run id is in the record: a claim
  * another run took is that run's turn, and asking this one again would put two reports
  * on a thread that has moved on.
+ *
+ * `standingStop` is the stop the run's own record cannot see (#1232): a `!stop` that
+ * landed after this run's last poll. The person's word is on the thread, the run exited
+ * `0` before it arrived, and the claim it was aimed at is still open — so nothing here
+ * asks again for a run somebody has stopped.
  */
 function thisRunHoldsTheTurn(standing: ThreadStanding, run: string): boolean {
   if (!standing.readable) return false;
   if (standing.nodeClosed) return false;
   if (standing.holder !== "agent") return false;
+  if (standing.standingStop !== undefined) return false;
   return standing.openClaim !== undefined && String(standing.openClaim.run) === run;
 }

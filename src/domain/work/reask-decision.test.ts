@@ -52,6 +52,9 @@ function standingOf(thread: readonly IdentifiedComment[] | undefined, over: { no
   return readThreadStanding({
     readers,
     thread: () => thread,
+    // The stop reader the machinery's entry supplies (`lib/thread-standing.ts`), so a
+    // fixture below can stand a `!stop` receipt on the thread and be read as one (#1232).
+    stopRequested: (body) => body.startsWith("STOP"),
     ...(over.nodeClosed === true ? { nodeClosed: () => true } : {}),
   });
 }
@@ -147,6 +150,22 @@ describe("decideReask", () => {
         exitCode: "1",
       });
       expect(decideReask({ standing: standingOf(claim(RUN)), record })).toBe("");
+    });
+  });
+
+  describe("a stop that landed after the turn ended (#1232)", () => {
+    /** The receipt a `!stop` leaves, with no run left to honour it. */
+    const STOP: IdentifiedComment = { id: 902, body: "STOP requested", isHuman: false };
+
+    test("a run a person stopped is not asked to finish its sentence", () => {
+      // Measured on #1175: the stop takes no turn, so the claim stays open and the ball
+      // still reads as this run's. The record alone would ask again.
+      expect(decideReask({ standing: standingOf([...claim(RUN), STOP]), record: stalledRecord() })).toBe("");
+    });
+
+    test("a run that claimed the turn after the stop is asked as before", () => {
+      // The stop is older than the claim: that run started after it and never saw it.
+      expect(decideReask({ standing: standingOf([STOP, ...claim(RUN)]), record: stalledRecord() })).toBe("stalled");
     });
   });
 });

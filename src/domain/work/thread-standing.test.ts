@@ -352,3 +352,44 @@ describe("ownHold", () => {
     expect(ownHold(plain, 1, 7)).toBeUndefined();
   });
 });
+
+describe("the stop a person asked for (#1232)", () => {
+  /** The stop receipt's body, as `STOP_TAG`'s prose reaches this reader. */
+  const stopRequested = (body: string) => body.startsWith("STOP");
+
+  /** Reads over a fixed thread with the stop reader supplied, as the machinery's entry does. */
+  const stoppingRead = (thread: readonly IdentifiedComment[] | undefined) =>
+    readThreadStanding({ thread: () => thread, readers, stopRequested });
+
+  /** A run's claim, then a stop that landed after it: the window #1175 measured. */
+  const stoppedRun = [entry(1, "DISPATCH engineer"), entry(2, "CLAIM 1 RUN 7"), entry(3, "STOP requested")];
+
+  test("a stop with nothing after it stands, and the claim it was aimed at still keeps the ball", () => {
+    // The two facts together are the whole window: the stop is the thread's newest word,
+    // and the turn it was aimed at still reads as an agent's because no ending answered it.
+    const standing = stoppingRead(stoppedRun);
+    expect(standing.readable && standing.standingStop).toEqual({ id: 3 });
+    expect(standing.readable && standing.holder).toBe("agent");
+    expect(standing.readable && standing.openClaim).toEqual({ ask: 1, run: 7 });
+  });
+
+  test("an ending after it has taken the turn, so the stop no longer stands", () => {
+    const standing = stoppingRead([...stoppedRun, entry(4, "RETURNED ANSWERS 1")]);
+    expect(standing.readable && standing.standingStop).toBeUndefined();
+  });
+
+  test("a claim written after the stop makes it moot: that run started after it", () => {
+    const standing = stoppingRead([entry(1, "STOP requested"), entry(2, "DISPATCH engineer"), entry(3, "CLAIM 2 RUN 9")]);
+    expect(standing.readable && standing.standingStop).toBeUndefined();
+  });
+
+  test("a quotation carrying the tag is somebody else's words, not a stop standing here", () => {
+    const standing = stoppingRead([entry(1, "DISPATCH engineer"), entry(2, "STOP requested", { quoted: true })]);
+    expect(standing.readable && standing.standingStop).toBeUndefined();
+  });
+
+  test("a caller that supplies no stop reader reads no stop", () => {
+    const standing = readThreadStanding({ thread: () => stoppedRun, readers });
+    expect(standing.readable && standing.standingStop).toBeUndefined();
+  });
+});
