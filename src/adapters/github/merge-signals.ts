@@ -377,12 +377,6 @@ export function stackedMergeOf(repo: string, body: string, baseRefName: string):
 }
 
 /**
- * GitHub's view of one pull request, plus the check runs on its head commit.
- *
- * `throwOnFailure` is injected rather than imported so the caller keeps ownership
- * of how a hard failure surfaces — an MCP server turns it into a tool error.
- */
-/**
  * How long a validation hold on the pull request still counts as a validation in flight.
  *
  * The hold is the only trace a validation leaves between the dispatch and its first
@@ -432,6 +426,12 @@ function readValidationInFlight(repo: string, number: number): boolean {
   return newest !== undefined && Date.now() - newest < VALIDATION_IN_FLIGHT_MS;
 }
 
+/**
+ * GitHub's view of one pull request, plus the check runs on its head commit.
+ *
+ * `throwOnFailure` is injected rather than imported so the caller keeps ownership
+ * of how a hard failure surfaces — an MCP server turns it into a tool error.
+ */
 export function gatherMergeSignals(
   repo: string,
   num: number,
@@ -505,7 +505,7 @@ export function gatherMergeSignals(
   // Check runs hang off the commit the RUN records, which is the pull request's head
   // only when the run was dispatched AT the pull request's branch. The checks are
   // dispatched at the DEFAULT branch now and name the head commit in their title, so
-  // their own runs are found by `readCheckRunsNamingHead` below rather than here. What
+  // their own runs are found by `readCiRunsNamingHead` below rather than here. What
   // this read answers is every check run that landed on the commit -- the mirror
   // validation writes, and a project's own `pull_request` CI.
   const sha = view.headRefOid ?? "";
