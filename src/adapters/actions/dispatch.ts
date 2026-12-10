@@ -509,6 +509,9 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
  * Best-effort: a thread that will not read leaves the ask as it is and the dispatch goes
  * on anyway. The dead ask is a residue, and refusing the dispatch over a cleanup that
  * could not be made would hand the node back to the very state this exists to end.
+ *
+ * The ask a dispatch is ITSELF the run for never arrives here (#1207) — see
+ * `refuseOutstandingRequest`.
  */
 function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
   const log = d.log ?? ((message: string) => console.error(message));
@@ -594,6 +597,16 @@ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
  * `markerId` is excluded from that read as well. The marker this dispatch has just
  * posted is the newest request on the thread, and judging it would judge this dispatch's
  * own "a run is coming" instead of the ask behind it.
+ *
+ * ## Unless this dispatch is the run that command is waiting for (#1207)
+ *
+ * An ask is not dead when this dispatch is the run it asked for: the patrol re-dispatches
+ * the agent of a person's stranded command, so the run it starts IS that command's
+ * execution. Settling it told the person their command would never be run in the same
+ * second the run for it started, and deleted their comment as the evidence. So a person's
+ * ask naming this dispatch's own agent is left alone and the dispatch goes ahead; an ask for
+ * a different agent is settled as before, because the dispatch is then not its execution.
+ * #986's machinery markers still settle — see the branch below for why.
  *
  * ## Why the marker is confirmed before the check is trusted
  *
@@ -735,6 +748,23 @@ function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefine
     return "refused-outstanding";
   }
   if (read.verdict === "release" && read.standing !== undefined) {
+    // The one released ask that is not dead: a person's command asking for the agent this
+    // dispatch is about to start (#1207). The patrol re-dispatches the agent of a stranded
+    // command, so the run starting here IS the run that command waits for — and a
+    // take-down would tell its author it will never be run, seconds before it is.
+    //
+    // Nothing is written in its place: the marker above is the newer request, so the
+    // command stops standing on its own (`newestRequest`), and a `supersededBy` record
+    // cannot name a run that does not exist yet. A MACHINERY marker for the same agent
+    // settles as before — the run claims the NEW marker, so the old one really was never
+    // taken up.
+    if (read.standing.human && read.standing.agent === d.agent) {
+      log(
+        `${d.context}: the request #${read.standing.ask} standing on #${d.number} asks for ${d.agent}, ` +
+          `which is the run this dispatch is starting, so it is left on the thread and ${d.agent} was started`,
+      );
+      return undefined;
+    }
     settleDeadAsk(d, read.standing);
     log(
       `${d.context}: the request #${read.standing.ask} standing on #${d.number} has no run coming for it, ` +

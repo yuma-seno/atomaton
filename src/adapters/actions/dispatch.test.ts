@@ -809,6 +809,41 @@ console.log(outcome);
     expect(body).toContain("No run exists for this request");
   });
 
+  /**
+   * #1207: the dispatch that IS the run a stranded command is waiting for must not settle
+   * that command.
+   *
+   * The patrol re-dispatches the agent a person's command named, and that dispatch meets
+   * the same command on the thread with the same `release` verdict the patrol acted on.
+   * Settling it deleted the command and told its author it would never be run — in the very
+   * call that started the run executing it. Nothing has to be written in the old command's
+   * place: the marker above it is the newer request, so the command stops standing on its
+   * own.
+   */
+  test("a dead ask this dispatch is the run for is left on the thread, and the dispatch goes", () => {
+    const dead = { id: 300, body: "/reviewer", user: { type: "User" }, created_at: ago(70) };
+    const { outcome, ghCalls } = runHandoff({
+      target: 400,
+      state: "open",
+      thread: [dead],
+      env: { GITHUB_RUN_ID: "900" },
+      // `askRead` is what a settling dispatch would read the command's body with: without
+      // it the take-down would fail on an unreadable comment and take nothing down, and
+      // the assertions below would pass on the code this test exists against.
+      beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, "/reviewer", "User")],
+    });
+    expect(outcome).toBe("dispatched");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
+    // The command stays: it is the instruction the run that just started is working from.
+    expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/300"))).toBe(false);
+    // And nothing on the thread says the run for it is not coming.
+    const bodies = ghCalls
+      .filter((call) => call[0] === "issue" && call[1] === "comment")
+      .map((call) => call[call.indexOf("--body") + 1] ?? "");
+    expect(bodies.join("\n")).not.toContain("will never be run");
+    expect(bodies.join("\n")).not.toContain("never taken up");
+  });
+
   test("a machinery ask nobody is coming for is settled with its wrapped-up record", () => {
     const dead = {
       id: 300,
