@@ -37,7 +37,35 @@ const INTERESTING = /error|fail|panic|exception|unauthorized|warn/i;
 const EXCERPT_LINES = 5;
 
 /**
- * The excerpt, redacted, or nothing.
+ * What a terminal writes that a code fence cannot render.
+ *
+ * The excerpt is lifted out of a log and quoted into a markdown comment, and a log is a
+ * terminal's output: the WARN and ERROR lines #1179 quotes arrived coloured, so the
+ * comment that reached the thread showed the parameter bytes (`[2m`, `[33m`) in front of
+ * every word. And this body is read back and compared byte for byte with what was written
+ * (`lib/posted-comment.ts`), where an ESC a read path spells `^[` is a difference that
+ * reported a comment already on the thread as a write that never landed.
+ *
+ * ESC introduces three shapes: `[` CSI (colours, cursor moves), `]` OSC (hyperlinks,
+ * titles) and the two-byte forms; the last alternative takes an introduction this does
+ * not know along with its final byte. C0 and C1 controls go with the sequences — a tab
+ * is the one a log line may legitimately keep — because they are terminal instructions
+ * too, and none of them means anything inside a fence.
+ */
+const TERMINAL_ESCAPE = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\|$)|\u001b\[[0-?]*[ -/]*[@-~]|\u001b[()#][0-9A-Za-z]|\u001b[ -~]/g;
+
+/** Everything a terminal uses for control, except the tab and the line break `logExcerpt` splits on. */
+const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
+
+/**
+ * One log line as text a comment can hold: no terminal formatting, no control characters.
+ */
+function plainText(line: string): string {
+  return line.replace(TERMINAL_ESCAPE, "").replace(CONTROL, "");
+}
+
+/**
+ * The excerpt, redacted and made plain, or nothing.
  *
  * The LAST matching lines rather than the first: a log opens with start-up chatter and
  * ends with why it stopped, so the tail is the part that answers the question.
@@ -50,7 +78,9 @@ export function logExcerpt(text: string): string {
     .split("\n")
     .filter((line) => INTERESTING.test(line))
     .slice(-EXCERPT_LINES)
-    .map((line) => redact(line))
+    // Plain first, then redacted: an escape sequence between the halves of a credential is
+    // the one way a value the redactor knows by shape gets past it.
+    .map((line) => redact(plainText(line)))
     .join("\n")
     .trim();
 }
