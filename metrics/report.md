@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 729 | 6% | 190 | 5,108 | 15 | 12.5 |
-| Last 30 days | 1,727 | 7.6% | 213 | 5,108 | 14 | 13.2 |
-| Last year | 2,397 | 6.9% | 236 | 10,246 | 14 | 14.6 |
-| All time | 2,397 | 6.9% | 236 | 10,246 | 14 | 14.6 |
+| Last 7 days | 728 | 6% | 191 | 5,108 | 15 | 12.5 |
+| Last 30 days | 1,726 | 7.6% | 213 | 5,108 | 14 | 13.2 |
+| Last year | 2,396 | 6.9% | 237 | 10,246 | 14 | 14.6 |
+| All time | 2,396 | 6.9% | 237 | 10,246 | 14 | 14.6 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,7 +21,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 2,232 |
+| `completed` | 2,231 |
 | `failed` | 131 |
 | `stopped` | 31 |
 | `context_limit` | 3 |
@@ -34,7 +34,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| messages per session | 114 | 259 | 355 | 403 | 46,321 |
+| messages per session | 114 | 259 | 355 | 403 | 46,312 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -55,7 +55,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | `get_issue_comments` | 326 | 0 | 0 | 0% |
 | `get_check_runs` | 310 | 16 | 0 | 5.2% |
 | `get_pr` | 304 | 0 | 0 | 0% |
-| `fetch` | 270 | 18 | 0 | 6.7% |
+| `fetch` | 268 | 18 | 0 | 6.7% |
 | `get_issue` | 260 | 0 | 0 | 0% |
 | `check_merge_readiness` | 240 | 3 | 0 | 1.3% |
 | `commit_and_push` | 216 | 11 | 0 | 5.1% |
@@ -113,7 +113,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| messages per session | 112 | 253 | 397 | 598 | 105,061 |
+| messages per session | 112 | 253 | 397 | 598 | 105,052 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -131,7 +131,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `read` | 13,811 | 102 | 11 | 0.7% |
 | `grep` | 7,191 | 76 | 20 | 1.1% |
 | `edit` | 3,799 | 95 | 0 | 2.5% |
-| `fetch` | 1,168 | 93 | 0 | 8% |
+| `fetch` | 1,166 | 93 | 0 | 8% |
 | `load_skill` | 992 | 0 | 0 | 0% |
 | `get_check_runs` | 742 | 30 | 0 | 4% |
 | `get_pr` | 722 | 1 | 2 | 0.1% |
@@ -205,7 +205,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| messages per session | 115 | 276 | 463 | 731 | 149,963 |
+| messages per session | 115 | 276 | 463 | 731 | 149,954 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -223,7 +223,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `read` | 19,123 | 130 | 11 | 0.7% |
 | `grep` | 11,113 | 179 | 37 | 1.6% |
 | `edit` | 5,838 | 129 | 0 | 2.2% |
-| `fetch` | 1,928 | 149 | 0 | 7.7% |
+| `fetch` | 1,926 | 149 | 0 | 7.7% |
 | `shell__shell_execute` | 1,548 | 19 | 20 | 1.2% |
 | `get_check_runs` | 1,049 | 42 | 0 | 4% |
 | `get_issue_comments` | 1,044 | 1 | 11 | 0.1% |
@@ -339,7 +339,7 @@ Neither figure covers 78 sessions with no run record at all — without one, nei
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| messages per session | 108 | 273 | 459 | 731 | 150,287 |
+| messages per session | 108 | 273 | 459 | 731 | 150,278 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -357,7 +357,7 @@ Neither figure covers 78 sessions with no run record at all — without one, nei
 | `read` | 19,123 | 130 | 11 | 0.7% |
 | `grep` | 11,113 | 179 | 37 | 1.6% |
 | `edit` | 5,838 | 129 | 0 | 2.2% |
-| `fetch` | 1,928 | 149 | 0 | 7.7% |
+| `fetch` | 1,926 | 149 | 0 | 7.7% |
 | `shell__shell_execute` | 1,548 | 19 | 20 | 1.2% |
 | `get_check_runs` | 1,049 | 42 | 0 | 4% |
 | `get_issue_comments` | 1,044 | 1 | 11 | 0.1% |
