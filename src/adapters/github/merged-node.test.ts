@@ -48,11 +48,6 @@ describe("mergedNodeWord", () => {
   });
 
   /**
-   * #304, at the source: a body quoting a tag in a fenced sample is documenting the
-   * format, not carrying the tag — and a handoff decided on a quotation re-invokes
-   * whoever the sample happened to name.
-   */
-  /**
    * Whose word this is. The answer decides which issue `merge_pr` closes and which agent
    * is started on it, so a person who can comment on the pull request must not be able to
    * set it — the machinery's comments are the machinery's, and the statement is the
@@ -66,7 +61,7 @@ describe("mergedNodeWord", () => {
     expect(mergedNodeWord(handoffBodies(thread, "just a body with no tags"))).toEqual({ parentIssue: 17 });
   });
 
-  test("the machinery's comments are, oldest first in the read and newest first in the fold", () => {
+  test("the newest of the machinery's comments is the word", () => {
     const thread = [
       { id: 1, body: ORIGIN, user: { type: "Bot" } },
       { id: 2, body: "<!-- atomaton:origin-agent=reviewer -->", user: { type: "Bot" } },
@@ -74,6 +69,11 @@ describe("mergedNodeWord", () => {
     expect(mergedNodeWord(handoffBodies(thread, "no tags here"))).toEqual({ originAgent: "reviewer" });
   });
 
+  /**
+   * #304, at the source: a body quoting a tag in a fenced sample is documenting the
+   * format, not carrying the tag — and a handoff decided on a quotation re-invokes
+   * whoever the sample happened to name.
+   */
   test("a tag inside a fenced sample is not a tag, and the next body still answers", () => {
     const quoted = ["For the record the tag looks like:", "```html", "<!-- atomaton:parent-issue=99 -->", "```"].join(
       "\n",
