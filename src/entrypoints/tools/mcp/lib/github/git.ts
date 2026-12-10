@@ -237,10 +237,17 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
   const pushed = !/Everything up-to-date/i.test(`${stdout} ${stderr}`);
   if (!pushed) return false;
 
-  const open = gh("pr", "list", "--repo", REPO, "--head", branch, "--state", "open", "--json", "number");
+  const open = gh("pr", "list", "--repo", REPO, "--head", branch, "--state", "open", "--json", "number,isCrossRepository");
   if (!open.code) {
     try {
-      const [pr] = JSON.parse(open.stdout || "[]") as { number: number }[];
+      // A branch name is not unique across a repository and its forks, and `--head` takes
+      // only the name (#1216), so ownership is read beside the number: only a pull request
+      // whose head branch lives in THIS repository is this run's, the same fact
+      // `openPrForHead` filters an update run on (#1212). A fork's same-named branch puts
+      // its pull request in this list, and a push comment or a validation dispatch on that
+      // number would land on a stranger's thread and start a run on this branch for it.
+      const listed = JSON.parse(open.stdout || "[]") as { number: number; isCrossRepository?: boolean }[];
+      const pr = listed.find((candidate) => candidate.isCrossRepository === false);
       // No reviewer argument. This dispatch exists to refresh the required check on
       // the new head commit, which is about whether the pull request CAN merge -- a
       // different question from whether anyone should look at it. The name is read
