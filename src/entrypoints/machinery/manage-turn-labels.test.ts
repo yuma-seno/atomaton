@@ -236,12 +236,16 @@ describe("manage-turn-labels.ts", () => {
   });
 
   /**
-   * The write itself (#1154): a label on a pull request goes through the REST issues
-   * endpoints, the road `Issues: write` authorizes. `gh issue edit` runs GraphQL's
-   * `addLabelsToLabelable` / `removeLabelsFromLabelable` instead, which take the
-   * labelable's own type — `pull-requests: write` — and the close-event strip holds
-   * `pull-requests: read` on purpose, so its removals were refused every time and, since
-   * #1125 made the read-back decide, failed the step.
+   * The write itself (#1154): a label goes through the REST issues endpoints, never
+   * `gh issue edit`. `POST .../issues/{n}/labels` carries the names in the body and
+   * `DELETE .../issues/{n}/labels/<URL-encoded name>` takes one off, so a name with a
+   * slash in it travels encoded.
+   *
+   * The endpoint is not what a pull request's labels are authorized by: with
+   * `issues: write` and `pull-requests: read`, real closes refused these calls with
+   * `Resource not accessible by integration` (403) just as they refused the GraphQL ones.
+   * The permission was the answer — see `src/workflows/actions/permissions.ts` — and these
+   * tests pin the argv, not the permission.
    */
   describe("the writes are the REST issues endpoints (#1154)", () => {
     test("a named repository is carried in the path, and the label name in it is encoded", () => {
