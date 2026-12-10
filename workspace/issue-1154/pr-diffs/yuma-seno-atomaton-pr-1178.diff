@@ -1,0 +1,145 @@
+diff --git a/src/entrypoints/machinery/lib/turn-labels.ts b/src/entrypoints/machinery/lib/turn-labels.ts
+index 9ebb133a..436ef1d4 100644
+--- a/src/entrypoints/machinery/lib/turn-labels.ts
++++ b/src/entrypoints/machinery/lib/turn-labels.ts
+@@ -58,16 +58,20 @@
+  *
+  * ## The road the writes take (#1154)
+  *
+- * A label write to a pull request goes through the issues endpoints. Every pull request is
+- * an issue, and GitHub authorizes `POST`/`DELETE /repos/{owner}/{repo}/issues/{n}/labels`
+- * against the issues permissions for a pull request number too — `Issues: write` is enough.
+- * `gh issue edit` drives GraphQL instead, whose `addLabelsToLabelable` /
+- * `removeLabelsFromLabelable` mutations take the labelable's own type, so a pull request
+- * needs `pull-requests: write`. The close-event strip runs with `pull-requests: read` on
+- * purpose, so on a pull request that road was a refusal every time: silent while a failed
+- * edit was only a warning, and a failing step since #1125 made the read-back decide.
+- * `patrol-turns` holds `pull-requests: read` for the mirror reason and moves the same
+- * labels, so one road for both is what lets either permission stay as narrow as it is.
++ * A label write goes through the REST issues endpoints — `POST .../issues/{n}/labels` with
++ * the names in the body to put one on, `DELETE .../issues/{n}/labels/<URL-encoded name>`
++ * to take one off — and never `gh issue edit`, whose GraphQL mutations
++ * (`addLabelsToLabelable` / `removeLabelsFromLabelable`) are typed by the labelable and so
++ * need `pull-requests: write` for a pull request.
++ *
++ * Changing the endpoint is not what makes a pull request's labels writable: with
++ * `issues: write` and `pull-requests: read`, two real closes refused the REST calls this
++ * module makes with `Resource not accessible by integration` (403), exactly as they had
++ * refused the GraphQL ones (#1154). A pull request's labels need `pull-requests: write`,
++ * which is why `atomaton-pr-closed` now takes the shared permission set whole
++ * (`src/workflows/actions/permissions.ts`). The REST road stays because it is one road for
++ * both node kinds and is what these calls' tests pin — not because it changes what a pull
++ * request is allowed to have written.
+  *
+  * `with-person` also looks at the pull request's head commit (`lib/handoff-validation.ts`):
+  * a required status check missing from it is a merge the person cannot make and
+diff --git a/src/entrypoints/machinery/manage-turn-labels.test.ts b/src/entrypoints/machinery/manage-turn-labels.test.ts
+index e71a78f0..a6879e12 100644
+--- a/src/entrypoints/machinery/manage-turn-labels.test.ts
++++ b/src/entrypoints/machinery/manage-turn-labels.test.ts
+@@ -236,12 +236,16 @@ describe("manage-turn-labels.ts", () => {
+   });
+ 
+   /**
+-   * The write itself (#1154): a label on a pull request goes through the REST issues
+-   * endpoints, the road `Issues: write` authorizes. `gh issue edit` runs GraphQL's
+-   * `addLabelsToLabelable` / `removeLabelsFromLabelable` instead, which take the
+-   * labelable's own type — `pull-requests: write` — and the close-event strip holds
+-   * `pull-requests: read` on purpose, so its removals were refused every time and, since
+-   * #1125 made the read-back decide, failed the step.
++   * The write itself (#1154): a label goes through the REST issues endpoints, never
++   * `gh issue edit`. `POST .../issues/{n}/labels` carries the names in the body and
++   * `DELETE .../issues/{n}/labels/<URL-encoded name>` takes one off, so a name with a
++   * slash in it travels encoded.
++   *
++   * The endpoint is not what a pull request's labels are authorized by: with
++   * `issues: write` and `pull-requests: read`, real closes refused these calls with
++   * `Resource not accessible by integration` (403) just as they refused the GraphQL ones.
++   * The permission was the answer — see `src/workflows/actions/permissions.ts` — and these
++   * tests pin the argv, not the permission.
+    */
+   describe("the writes are the REST issues endpoints (#1154)", () => {
+     test("a named repository is carried in the path, and the label name in it is encoded", () => {
+diff --git a/src/workflows/actions/permissions.ts b/src/workflows/actions/permissions.ts
+index 8e3cd2de..c0375ba6 100644
+--- a/src/workflows/actions/permissions.ts
++++ b/src/workflows/actions/permissions.ts
+@@ -7,15 +7,19 @@
+  * before this existed, that was 6 independently hand-copied object literals
+  * with no compiler link between them, free to silently drift apart (e.g. one
+  * file's permissions getting tightened/loosened without the others noticing).
+- * Three are legitimate exceptions, and two of them are one key: `atomaton-pr-closed`
+- * drops `pull-requests` to `read` (its PR metadata stays read-only, and since #352 its
+- * close jobs also strip the turn labels, which is `issues: write` from the shared set,
+- * not PR access), and `atomaton-pr-entry` drops `contents` to `read` (it starts a
+- * workflow and comments, and writes nothing to the repository -- on a
+- * `pull_request_target` trigger that difference is what a future edit could reach).
+- * Spread `ATOMATON_WORKFLOW_PERMISSIONS` and override just that key there, rather than
++ * One is a legitimate exception in a single key: `atomaton-pr-entry` drops `contents` to
++ * `read` (it starts a workflow and comments, and writes nothing to the repository -- on a
++ * `pull_request_target` trigger that difference is what a future edit could reach). Spread
++ * `ATOMATON_WORKFLOW_PERMISSIONS` and override just that key there, rather than
+  * duplicating the whole object.
+  *
++ * `atomaton-pr-closed` used to be a second such exception, dropping `pull-requests` to
++ * `read` on the belief that stripping the turn labels off a closed pull request was
++ * `issues: write` from this set. Two real closes said otherwise: with `issues: write` and
++ * `pull-requests: read` the write was refused `Resource not accessible by integration`
++ * (403), whichever endpoint it went through (#1154). It takes the set whole now, and a
++ * workflow that writes a pull request's labels needs the same.
++ *
+  * `atomaton-deploy-entry` declares its own two keys instead (`contents: read`,
+  * `actions: write`) and must not be given the shared set: a `push` run takes its
+  * workflow file from the pushed commit, so every permission it holds is one a pushed
+diff --git a/src/workflows/atomaton-patrol.wac.ts b/src/workflows/atomaton-patrol.wac.ts
+index 4204ab61..465977c6 100644
+--- a/src/workflows/atomaton-patrol.wac.ts
++++ b/src/workflows/atomaton-patrol.wac.ts
+@@ -46,17 +46,22 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
+     schedule: [{ cron: "*/30 * * * *" }],
+     workflow_dispatch: {},
+   },
+-  // Narrower than ATOMATON_WORKFLOW_PERMISSIONS — no `contents: write` and no
+-  // `pull-requests: write` — because the pass reads a tree and writes comments, labels and
+-  // dispatches, and nothing else. The five keys are what it actually reaches:
++  // Narrower than ATOMATON_WORKFLOW_PERMISSIONS: no `contents: write` and no
++  // `pull-requests: write`, because the pass reads a tree, writes comments, moves the two
++  // turn labels and dispatches. The five keys are what it reaches:
+   // `contents: read` for the checkout it runs from, `issues: write` for the comments and
+-  // the two turn labels (labels on a pull request are issues-level, the same note
+-  // `atomaton-pr-closed` records), `actions: write` for the dispatch, and
++  // the two turn labels, `actions: write` for the dispatch, and
+   // `pull-requests: read` + `checks: read` for the hand-over at the escalation — which
+   // runs the same `ensureMergeableAtHandoff` a run's own hand-off does, and that reads the
+   // pull request, its base branch's rules and its head's check runs to repair the #632
+   // merge (a pull request handed to a person with a required check missing from its head).
+   // Without those two the repair degrades to a warning on exactly the state it exists for.
++  //
++  // Known gap (#1154): a pull request's labels are not `issues: write`. With
++  // `pull-requests: read` the escalation's own label move -- the hand-over on a pull
++  // request -- is refused `Resource not accessible by integration`, the way
++  // `atomaton-pr-closed`'s strip was before it took `pull-requests: write`. This file was
++  // left as it is, because widening it is a decision that has not been taken.
+   permissions: {
+     contents: "read",
+     issues: "write",
+diff --git a/src/workflows/atomaton-pr-closed.wac.ts b/src/workflows/atomaton-pr-closed.wac.ts
+index c75c1374..0dd56dfa 100644
+--- a/src/workflows/atomaton-pr-closed.wac.ts
++++ b/src/workflows/atomaton-pr-closed.wac.ts
+@@ -404,7 +404,14 @@ export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
+   on: {
+     pull_request_target: { types: ["closed"] },
+   },
+-  permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, "pull-requests": "read" },
++  // The shared set, `pull-requests: write` included. This workflow used to drop that one
++  // key to `read`, on the belief that stripping the turn labels from a closed pull request
++  // was `issues: write` from the shared set. It is not: with `issues: write` and
++  // `pull-requests: read` the label write was refused `Resource not accessible by
++  // integration` (403) on a real close, on both roads -- GraphQL's labelable mutations and
++  // the REST issues endpoints (#1154). The strip is the only thing here that writes to a
++  // pull request; everything else in these jobs writes comments and reads.
++  permissions: ATOMATON_WORKFLOW_PERMISSIONS,
+ }).addJobs([
+   parseJob,
+   resolveParentJob,
