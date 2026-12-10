@@ -411,10 +411,13 @@ describe("claim-turn.ts sweeps the commands this claim was not for", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-"));
     const outputFile = join(dir, "github_output");
     try {
-      const result = runWithFakeGh(scriptPath("claim-turn.ts"), ["--number", "5", "--ask", "55", "--run-id", "7"], {
-        rules,
-        env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
-      });
+      const result = runWithFakeGh(
+        scriptPath("claim-turn.ts"),
+        // The run's own agent: the sweep compares it with the agent an older command
+        // names (#1207), and the runner always passes it.
+        ["--number", "5", "--ask", "55", "--run-id", "7", "--agent", "engineer"],
+        { rules, env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile } },
+      );
       return { ...result, output: readFileSync(outputFile, "utf8") };
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -458,6 +461,39 @@ describe("claim-turn.ts sweeps the commands this claim was not for", () => {
     expect(posted[0]).toContain("atomaton:supersede=40 by=55 run=7");
     expect(posted[0]).toContain("@mocha");
     expect(posted[0]).toContain("A newer command on this issue/PR");
+  });
+
+  /**
+   * #1207: the patrol restarts the agent a person's stranded command named, and the run it
+   * starts claims the dispatch MARKER — so the command it is executing is older than the
+   * ask, and the sweep removed it, telling its author their command would never be run in
+   * the run started for it. A command naming this run's own agent is not one the claim
+   * proves abandoned: it is the request this run answers.
+   */
+  test("a command asking for the agent this run is stays — this run is its execution", () => {
+    const same = { id: 40, body: "/engineer\nfix the CI", user: { type: "User" } };
+    const r = run([
+      // The DELETE first, as `base` does: a rule for the comment's own path would answer a
+      // DELETE on that path too, and this test's point is a DELETE that never happens.
+      { match: ["api", "--method", "DELETE"], stdout: "" },
+      { match: ["api", "issues/comments/40"], stdout: JSON.stringify({ body: same.body, login: "mocha", type: "User" }) },
+      {
+        match: ["api", "issues/5/comments", "--paginate"],
+        attempt: 1,
+        stdout: listing([same, { id: 55, body: MARKER, user: { type: "Bot" } }]),
+      },
+      { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing([same, claimedMarker]) },
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing([same, claimedMarker]) },
+      // The take-down's own fresh read of the thread, which a sweep that decided to remove
+      // the command would make before removing it. Unused by the code this test wants.
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing([same, claimedMarker]) },
+      { match: ["issue", "comment"], stdout: "" },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("claimed=true");
+    expect(deletes(r.ghCalls)).toEqual([]);
+    expect(notices(r.ghCalls)).toEqual([]);
   });
 
   test("the ask being claimed is never removed, whoever wrote it", () => {

@@ -243,6 +243,8 @@ describe("strandedAskExit", () => {
   const NOW = Date.parse("2026-09-06T12:00:00Z");
   const ask = (over: Partial<StandingAsk> = {}): StandingAsk => ({
     ask: 500,
+    agent: "engineer",
+    human: false,
     at: new Date(NOW - 90 * 60_000).toISOString(),
     claimed: false,
     answered: false,
