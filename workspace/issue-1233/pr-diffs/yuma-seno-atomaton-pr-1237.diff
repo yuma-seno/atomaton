@@ -19,7 +19,7 @@ index a8d0b3a50..29cd64ba7 100644
  
  # The pass that runs every half hour and looks for a turn nobody is taking up: an
 diff --git a/docs/README.md b/docs/README.md
-index 3b17661fa..a9b244410 100644
+index 3b17661fa..c45be4e85 100644
 --- a/docs/README.md
 +++ b/docs/README.md
 @@ -48,7 +48,7 @@ and links only: the reason behind a step is at the other end of that step's link
@@ -41,6 +41,15 @@ index 3b17661fa..a9b244410 100644
  
  **`records/`** — the session and the working files a run leaves behind.
  [What a run leaves behind](records/how-it-works.md) ·
+@@ -143,7 +142,7 @@ The cause and what to do about it are on the page, once.
+ | Manual command reports invalid syntax | [When a run does not start, or does not stop](work/when-it-breaks.md) |
+ | Comment disappeared during run | [When a run does not start, or does not stop](work/when-it-breaks.md) |
+ | `atomaton/in-progress` label remains | [When a run does not start, or does not stop](work/when-it-breaks.md) |
+-| Repeated handoffs stop automatically | [When a run does not start, or does not stop](work/when-it-breaks.md) |
++| Runs keep repeating without changing anything, and the chain stopped | [When a run does not start, or does not stop](work/when-it-breaks.md) |
+ | Agent repeatedly reproduces stale or invalid tool behaviour | [When a run does not start, or does not stop](work/when-it-breaks.md) |
+ | Parent atomaton not re-invoked after sub-issue completion | [When a run does not start, or does not stop](work/when-it-breaks.md) |
+ | A handoff names the next agent but no run starts | [When a run does not start, or does not stop](work/when-it-breaks.md) |
 diff --git a/docs/config/reference.md b/docs/config/reference.md
 index 55508c169..f240fb421 100644
 --- a/docs/config/reference.md
@@ -54,10 +63,10 @@ index 55508c169..f240fb421 100644
  | `chain.labels.in_progress` | [work](../work/reference.md#chainlabels) |
  | `chain.labels.launched` | [work](../work/reference.md#chainlabels) |
 diff --git a/docs/work/boundaries.md b/docs/work/boundaries.md
-index 6a8aee20a..bac99b4e1 100644
+index 6a8aee20a..e66597dbd 100644
 --- a/docs/work/boundaries.md
 +++ b/docs/work/boundaries.md
-@@ -44,24 +44,29 @@ day, and a guess that was too large would be silently ignored by the job timeout
+@@ -44,24 +44,30 @@ day, and a guess that was too large would be silently ignored by the job timeout
  
  ## What bounds a chain of runs
  
@@ -89,18 +98,34 @@ index 6a8aee20a..bac99b4e1 100644
 -next. Posting `/<agent>` resumes it.
 +**There is no token or cost ceiling**: the bound is on runs that repeat without
 +changing anything, not on what they spend.
- 
--`chain.after_runs_without_change` is counted from the comments, like the handoff
--limit, so nothing is stored: each result comment records what its run did.
++
 +When the limit is hit, the run still finishes and still reports. Only the handoff is
 +withheld, and a comment says why it stopped and which agent would have run next.
 +Posting `/<agent>` resumes it.
 +
 +The count is derived from the comments, so nothing is stored: each result comment
 +records what its run did.
+ 
+-`chain.after_runs_without_change` is counted from the comments, like the handoff
+-limit, so nothing is stored: each result comment records what its run did.
  **Anything else in the thread ends the count** — a person's comment, a notice from
  the machinery, or a run that did change something. That is deliberate, and it makes
  this under-fire rather than over-fire: a run that ends by opening a pull request
+diff --git a/docs/work/how-it-works/what-starts-a-run.md b/docs/work/how-it-works/what-starts-a-run.md
+index 8f8f4b1d9..d0196caa8 100644
+--- a/docs/work/how-it-works/what-starts-a-run.md
++++ b/docs/work/how-it-works/what-starts-a-run.md
+@@ -52,8 +52,8 @@ rebuilds is
+ An agent asks in the same words. A handoff is a standalone `/agent-name` line in
+ the agent's own output with the request on the lines after it, and the first such
+ line is the one adopted. The name must have a definition in `agent-definitions/`,
+-or it is ignored and nothing is dispatched. How many handoffs may happen before a
+-person is asked instead is
++or it is ignored and nothing is dispatched. What stops a chain of runs that is going
++nowhere is
+ [what bounds a chain of runs](../boundaries.md#what-bounds-a-chain-of-runs).
+ 
+ ## The workflows behind it
 diff --git a/docs/work/how-it-works/why-there-are-two-counters.md b/docs/work/how-it-works/why-there-are-two-counters.md
 deleted file mode 100644
 index 21fba0149..000000000
@@ -815,6 +840,24 @@ index 9d20b703c..85fc85cda 100644
   */
  import { isAgentName } from "./agent-name.ts";
  
+diff --git a/src/domain/work/limits.ts b/src/domain/work/limits.ts
+index e0a1dece8..0b14d6a66 100644
+--- a/src/domain/work/limits.ts
++++ b/src/domain/work/limits.ts
+@@ -12,10 +12,10 @@
+  *
+  * ## Why it is one function
+  *
+- * It was written four times — `resolveHandoffLimit`, `resolveReloadLimit`,
+- * `resolveNoProgressLimit`, and `reloadsSoFar` — each with its own copy of the same
++ * It was written three times — `resolveReloadLimit`, `resolveNoProgressLimit` and
++ * `reloadsSoFar` — each with its own copy of the same
+  * `Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback` expression and
+- * its own comment pointing at the others. The comments agreed; the code was four
++ * its own comment pointing at the others. The comments agreed; the code was three
+  * chances to disagree.
+  *
+  * `reloadsSoFar` is the same rule with a fallback of `0` rather than a named default,
 diff --git a/src/domain/work/progress.test.ts b/src/domain/work/progress.test.ts
 index e7acf2808..2c598b8f4 100644
 --- a/src/domain/work/progress.test.ts
