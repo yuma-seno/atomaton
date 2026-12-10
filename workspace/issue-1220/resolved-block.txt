@@ -1,0 +1,114 @@
+  /**
+   * #1216. `pushBranch` finds this branch's open pull request by NAME (`gh pr list
+   * --head <branch>`), and a name is not unique across a repository and its forks: a
+   * fork running Atomaton makes `atomaton/issue-<n>` for itself as ordinary as this
+   * repository does. The fork's pull request on the same-named branch is first in that
+   * answer, so before #1216 this run's push comment went to the stranger's thread and
+   * the validation dispatch started a run here against the stranger's pull request.
+   *
+   * The fix is the read `openPrForHead` made in #1212: ask for `isCrossRepository`
+   * beside the number and accept only `false`. Asserted at the call level (the log),
+   * because the wrong PR's numbers never show up in this call's own answer — a push
+   * whose pull request is somebody else's still reports `pushed: true`.
+   */
+  test("a fork's same-named branch's pull request is not read as this push's pull request (#1216)", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-fork-pr-"));
+    const log = join(dir, "gh.log");
+    try {
+      git(work, "config", "user.name", "Atomaton Test");
+      git(work, "config", "user.email", "atomaton@example.com");
+      writeFileSync(join(work, "the-work.txt"), "the work\n");
+
+      const { frames } = await sendRequestKeepingFrames(
+        "commit_and_push",
+        { message: "the work" },
+        {
+          ...mergeBaseEnv(dir),
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // The only open pull request on this branch name is a fork's. Nothing of
+            // this repository's is open, so this is the ordinary first-push shape: no
+            // comment, no dispatch, no warning about either.
+            { match: ["pr", "list"], stdout: JSON.stringify([{ number: 12, isCrossRepository: true }]) },
+          ]),
+        },
+        work,
+      );
+      const result = frames.find((f) => f.id === 90);
+      expect(result.result.isError, result.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(result.result.content[0].text)).toMatchObject({ committed: true, pushed: true });
+
+      // The read asked for the ownership flag beside the number: without it in the
+      // projection, the filter below could only ever answer no.
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      const listed = calls.find((argv) => argv[0] === "pr" && argv[1] === "list");
+      expect(listed, "the pull request list was asked").toBeTruthy();
+      expect(listed?.[listed.indexOf("--json") + 1]).toBe("number,isCrossRepository");
+
+      // And the stranger's pull request was touched by neither half of the push path:
+      // no push comment on its thread, no validation dispatched for its number.
+      expect(calls.some((argv) => argv.some((a) => a.includes("issues/12/comments")))).toBe(false);
+      expect(calls.some((argv) => argv[0] === "workflow" && argv[1] === "run"), "nothing started").toBe(false);
+
+      // Silence is the ordinary no-pull-request-yet shape, not a loss: there is no
+      // check of ours to restart and no hand-off to restore, so no warning either.
+      const reports = reportsOf(frames);
+      expect(reports.join("\n")).not.toContain("NOT dispatched");
+      expect(reports.join("\n")).not.toContain("could not post the push comment");
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * #1220. The push comment failing used to warn without gh's own words, so a rate limit
+   * and a permission gap looked identical to the run that hit one, and the missing
+   * dispatch behind it was invisible to everyone else. The sibling `gh pr list` failure
+   * below this test has carried gh's output since #917; this is the same rule for the
+   * comment that was never posted.
+   */
+  test("a failed push comment carries gh's error in the warning, and no dispatch follows it", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-push-comment-fails-"));
+    const log = join(dir, "gh.log");
+    try {
+      git(work, "config", "user.name", "Atomaton Test");
+      git(work, "config", "user.email", "atomaton@example.com");
+      writeFileSync(join(work, "the-work.txt"), "the work\n");
+
+      const { frames } = await sendRequestKeepingFrames(
+        "commit_and_push",
+        { message: "the work" },
+        {
+          ...mergeBaseEnv(dir),
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // The read that decides the push belongs to a pull request is fine. The
+            // ownership flag rides along since #1216 — without it the filter in
+            // `pushBranch` finds nothing and the warning under test is never reached.
+            { match: ["pr", "list"], stdout: JSON.stringify([{ number: 123, isCrossRepository: false }]) },
+            // ...and the push comment it would post is what fails, with the status and
+            // body gh would put on stderr.
+            { match: ["issues/123/comments"], code: 1, stderr: "gh: HTTP 422: Validation Failed (not held for review)" },
+          ]),
+        },
+        work,
+      );
+      const result = frames.find((f) => f.id === 90);
+      // The push itself is out either way; the comment is downstream of it.
+      expect(result.result.isError, result.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(result.result.content[0].text)).toMatchObject({ committed: true, pushed: true });
+
+      const reports = reportsOf(frames);
+      const commentReport = reports.find((line) => line.includes("could not post the push comment"));
+      expect(commentReport, reports.join("\n")).toBeTruthy();
+      // The point of the change: gh's own words reach the run, so the cause is readable.
+      expect(commentReport).toContain("HTTP 422: Validation Failed (not held for review)");
+      const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("could not post the push comment"));
+      expect(notice.params.level).toBe("warning");
+
+      // No ask was created, so the dispatch is skipped, not sent to claim a comment
+      // that is not there.
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((argv) => argv[0] === "workflow" && argv[1] === "run")).toBe(false);
