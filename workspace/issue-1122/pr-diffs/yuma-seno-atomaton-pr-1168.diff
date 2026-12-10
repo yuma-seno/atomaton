@@ -1,0 +1,2424 @@
+diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
+index 0b4a9e16..f446b464 100644
+--- a/src/adapters/actions/dispatch-targets.ts
++++ b/src/adapters/actions/dispatch-targets.ts
+@@ -158,11 +158,19 @@ export function dispatchPrValidation(
+  * Both halves move together or neither holds. `prompt-template.md`'s "After a
+  * pull request you opened has merged" paragraph is the other half.
+  */
+-export function dispatchPostMergeAgent(repo: string, subIssueNum: number, agent: string): boolean {
++export function dispatchPostMergeAgent(
++  repo: string,
++  subIssueNum: number,
++  agent: string,
++  notify?: string,
++): boolean {
+   return (
+     dispatchDirective(repo, subIssueNum, agent, {
+       context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
+-      notify: resolveNotify(repo, subIssueNum),
++      // The tag the merged pull request carries, when it carried one: that is the person
++      // the merge's outcome is for (#1149). The issue's own answer is the fallback, which
++      // is what this always used and what a pull request opened without the tag still gets.
++      notify: notify ?? resolveNotify(repo, subIssueNum),
+       directive:
+         "Atomaton: the pull request for this issue merged. Decide whether what merged satisfies what " +
+         "this issue asked for. Say which acceptance criteria are met and which are not; conclude the " +
+diff --git a/src/adapters/adapters.test.ts b/src/adapters/adapters.test.ts
+index b2543635..9b3d7fc6 100644
+--- a/src/adapters/adapters.test.ts
++++ b/src/adapters/adapters.test.ts
+@@ -99,6 +99,7 @@ describe("sibling-check.ts countOpenSiblings", () => {
+         links(child(10, "OPEN"), child(11, "OPEN")),
+         thread(10, true),
+         thread(11, true),
++        reports(),
+       ]),
+     ).toBe("2");
+   });
+@@ -118,15 +119,89 @@ describe("sibling-check.ts countOpenSiblings", () => {
+    */
+   test("a sub-issue that was never launched does not block the count", () => {
+     expect(
+-      count(`{ repo: "owner/repo", parent: 5 }`, [links(child(10, "OPEN")), thread(10, false)]),
++      count(`{ repo: "owner/repo", parent: 5 }`, [links(child(10, "OPEN")), thread(10, false), reports()]),
+     ).toBe("0");
+   });
+ 
+-  test("exclude drops a specific issue number regardless of its live open state", () => {
++  /**
++   * The parent's thread, with the reports that stand on it (#1149).
++   *
++   * A child whose closing run posted its report here is done, whatever GitHub still says
++   * of its state — the same answer the gate used to be TOLD by the caller that woke it.
++   */
++  const reports = (...children: number[]): FakeGhRule => ({
++    match: ["api", "issues/5/comments"],
++    stdout: JSON.stringify(
++      children.map((child, index) => ({
++        id: 900 + index,
++        body:
++          "<!-- atomaton:llm-context=include -->\n<details><summary>Report</summary>\n\n" +
++          `**Sub-issue #${child}**\n\nWhat it did.\n\n</details>`,
++        user: { type: "Bot" },
++      })),
++    ),
++  });
++
++  /** The links `issueLinks` reads for ONE child, whose own pull request merged. */
++  const mergedPullRequestOf = (number: number): FakeGhRule => ({
++    match: ["graphql", `number=${number}`],
++    stdout: JSON.stringify({
++      data: {
++        repository: {
++          issueOrPullRequest: {
++            __typename: "Issue",
++            closedByPullRequestsReferences: {
++              nodes: [{ number: 900 + number, title: "the work", state: "MERGED", merged: true, body: "" }],
++            },
++            subIssues: { nodes: [] },
++          },
++        },
++      },
++    }),
++  });
++
++  test("a child that posted its completion report here does not block the count", () => {
++    expect(
++      count(`{ repo: "owner/repo", parent: 5 }`, [
++        links(child(10, "OPEN"), child(11, "OPEN")),
++        thread(10, true),
++        thread(11, true),
++        reports(10),
++      ]),
++    ).toBe("1");
++  });
++
++  test("a child whose own pull request merged does not block, closed or not", () => {
+     expect(
+-      count(`{ repo: "owner/repo", parent: 5, exclude: 10 }`, [
++      count(`{ repo: "owner/repo", parent: 5 }`, [
++        // Before `links`, because rules are first-match and that one answers every
++        // graphql call: the evidence has to be the answer the CHILD's read gets.
++        mergedPullRequestOf(10),
+         links(child(10, "OPEN"), child(11, "OPEN")),
++        thread(10, true),
+         thread(11, true),
++        reports(),
++      ]),
++    ).toBe("1");
++  });
++
++  test("a person quoting a report's shape does not make a child done", () => {
++    expect(
++      count(`{ repo: "owner/repo", parent: 5 }`, [
++        links(child(10, "OPEN")),
++        thread(10, true),
++        {
++          match: ["api", "issues/5/comments"],
++          stdout: JSON.stringify([
++            {
++              id: 901,
++              body:
++                "<!-- atomaton:llm-context=include -->\n<details><summary>Report</summary>\n\n" +
++                "**Sub-issue #10**\n\n</details>",
++              user: { type: "User" },
++            },
++          ]),
++        },
+       ]),
+     ).toBe("1");
+   });
+@@ -135,6 +210,34 @@ describe("sibling-check.ts countOpenSiblings", () => {
+    * This number decides whether the atomaton is re-invoked. A list nobody could
+    * read counted as zero would dispatch it while its children are still working.
+    */
++  /**
++   * The other read the count makes, and the same rule: a parent's thread nobody could
++   * read is not a parent whose children have reported. Counting zero would dispatch the
++   * parent over work that is still going.
++   */
++  test("a parent's thread that could not be read throws rather than counting zero", () => {
++    const configDir = makeConfigDir({});
++    const { file, dir } = makeShim(`
++      import { countOpenSiblings } from "${importable(join(GITHUB_DIR, "sibling-check.ts"))}";
++      console.log(countOpenSiblings({ repo: "owner/repo", parent: 5 }));
++    `);
++    try {
++      const r = runWithFakeGh(file, [], {
++        cwd: configDir,
++        rules: [
++          links(child(10, "OPEN")),
++          thread(10, true),
++          { match: ["api", "issues/5/comments"], code: 1, stdout: "gh: server error" },
++        ],
++      });
++      expect(r.status).not.toBe(0);
++      expect(r.stdout.trim()).toBe("");
++    } finally {
++      rmSync(configDir, { recursive: true, force: true });
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++
+   test("links that could not be read throw rather than counting zero", () => {
+     const configDir = makeConfigDir({});
+     const { file, dir } = makeShim(`
+diff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts
+index 57604a08..ec090061 100644
+--- a/src/adapters/aggregation.test.ts
++++ b/src/adapters/aggregation.test.ts
+@@ -287,6 +287,9 @@ describe("aggregation.ts dispatch gate", () => {
+   test("siblings still open is `waiting`, and nothing is claimed", () => {
+     const { kind, ghCalls } = runGate([
+       ...subIssues(11),
++      // The parent's thread, which the count reads for the child's completion report
++      // (#1149). No report stands on it, so #11 is still the parent's to wait for.
++      thread([]),
+     ]);
+     expect(kind).toBe("waiting");
+     expect(wroteMarker(ghCalls)).toBe(false);
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index c5815f9b..9cf3d1c8 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -10,7 +10,7 @@
+  * the things `adapters/` holds, and there is no separate `app/` layer.
+  *
+  * Three call sites need this exact gate, previously reimplemented
+- * independently with subtly different retry/exclude/idempotency behavior:
++ * independently with subtly different retry/idempotency behavior:
+  *
+  * - `dispatchOrchestratorIfSubIssueReady` below, reached from the MCP server
+  *   whenever an agent closes a sub-issue (atomaton-side, post-close). The close
+@@ -96,13 +96,6 @@ export interface DispatchGateOptions {
+    * after OUR OWN close of `closedNum`.
+    */
+   retry?: boolean;
+-  /**
+-   * Exclude `closedNum` from the sibling count regardless of its live
+-   * open/closed state -- needed when called from a PR-merge event, where
+-   * `closedNum` may not be reflected as closed yet at all (native
+-   * "Closes #N" auto-close is unreliable under the Actions GITHUB_TOKEN).
+-   */
+-  exclude?: boolean;
+   /**
+    * Post the "N sub-task(s) still in progress" line when siblings remain. Omit to
+    * post nothing in that case, which is the manual-close fallback's behaviour: a
+@@ -239,8 +232,10 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
+   }
+ }
+ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Promise<DispatchGateResult> {
+-  const excludeNum = opts.exclude ? opts.closedNum : undefined;
+-  const count = () => countOpenSiblings({ repo: opts.repo, parent: opts.parent, exclude: excludeNum });
++  // No exclusion (#1149). The count reads each sibling's own record — its completion
++  // report on this thread, or its merged pull request — so the child whose completion
++  // woke this gate is already counted as done, whichever event said so.
++  const count = () => countOpenSiblings({ repo: opts.repo, parent: opts.parent });
+ 
+   // `countOpenSiblings` throws when the sub-issue links could not be read, while every other
+   // failure in this module is a return value. That exception used to escape the
+diff --git a/src/adapters/github/merge-execution.test.ts b/src/adapters/github/merge-execution.test.ts
+index f81d38b0..03275b4a 100644
+--- a/src/adapters/github/merge-execution.test.ts
++++ b/src/adapters/github/merge-execution.test.ts
+@@ -47,6 +47,10 @@ const READY_READS = [
+   { match: ["rules/branches/main"], stdout: "[]" },
+   { match: ["pulls/7/files"], stdout: "" },
+   { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
++  // The thread, which the judgment reads beside the pull request (#1149). Empty: nothing
++  // has been said on it, so no run has handed the turn to anybody. Last, because a case
++  // that overrides the merge state does so by replacing the FIRST rule.
++  { match: ["api", "issues/7/comments"], stdout: "[]" },
+ ];
+ 
+ interface Answer {
+@@ -146,6 +150,33 @@ describe("executeMerge", () => {
+     }
+   });
+ 
++  /**
++   * #1149, as the property that matters: this path reads the thread, and a thread nobody
++   * could read is a refusal rather than a merge. Before the judgment took the canonical
++   * read, nothing here read the thread at all, so this case could not be written.
++   */
++  test("a thread that cannot be read refuses the merge, and nothing is merged", () => {
++    const { configDir, log, calls, cleanUp } = fixture();
++    try {
++      const answer = run(
++        [
++          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
++          ...READY_READS.filter((rule) => !rule.match.includes("issues/7/comments")),
++          { match: ["api", "issues/7/comments", "--paginate"], code: 1, stdout: "gh: server error" },
++          { match: ["pr", "merge"], stdout: "" },
++        ],
++        { actor: "agent" },
++        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
++      );
++      expect(answer.ok).toBe(true);
++      expect(answer.stage).toBe("not-ready");
++      expect(answer.blockers).toEqual(["thread-unreadable"]);
++      expect(merged(calls()), "the merge call was made anyway").toBe(false);
++    } finally {
++      cleanUp();
++    }
++  });
++
+   test("a ready pull request is merged, the merged branch deleted, and the deploy dispatched", () => {
+     const { configDir, log, calls, cleanUp } = fixture();
+     try {
+diff --git a/src/adapters/github/merge-execution.ts b/src/adapters/github/merge-execution.ts
+index 546849b9..afd44529 100644
+--- a/src/adapters/github/merge-execution.ts
++++ b/src/adapters/github/merge-execution.ts
+@@ -35,15 +35,17 @@
+ 
+ import { gh, ghAs, ghRead, ghReadAs } from "./gh.ts";
+ import type { UpdateToken } from "./update-token.ts";
+-import { gatherMergeSignals, type PullRequestRefs } from "./merge-signals.ts";
++import type { PullRequestRefs } from "./merge-signals.ts";
++import { mergeInputOn } from "./merge-standing.ts";
+ import { dispatchCd } from "../actions/dispatch-targets.ts";
+ import {
+   decideMergeReadiness,
+   formatBlockers,
+   type MergeActor,
++  type MergeDeclaration,
+   type MergeReadiness,
+-  type MergeSignals,
+ } from "../../domain/delivery/merge-readiness.ts";
++import type { MergeStanding, ThreadStanding } from "../../domain/work/thread-standing.ts";
+ 
+ function log(message: string): void {
+   console.error(`[atomaton-merge] ${message}`);
+@@ -81,7 +83,10 @@ export interface MergeRequest {
+  * a verdict.
+  */
+ export interface MergeExecution {
+-  signals: MergeSignals;
++  /** The thread as it stood, and the pull request beside it — what the verdict read. */
++  standing: ThreadStanding;
++  /** The project's own declarations, and the tree facts the same read produced. */
++  declared: MergeDeclaration;
+   refs: PullRequestRefs;
+   readiness: MergeReadiness;
+   stage: "not-ready" | "refused" | "merged";
+@@ -89,6 +94,19 @@ export interface MergeExecution {
+   detail: string;
+ }
+ 
++/**
++ * The pull request as GitHub reported it, or `undefined` on a standing that carries none.
++ *
++ * Only the machinery's identity check reads this directly; the verdict reads it through
++ * `decideMergeReadiness`, which refuses on the same absence with a blocker an agent can
++ * act on.
++ */
++function verdictOn(standing: ThreadStanding): MergeStanding | undefined {
++  if (!standing.readable) return undefined;
++  const read = standing.mergeSignals;
++  return read?.read === true ? read.signals : undefined;
++}
++
+ /**
+  * Merge one pull request, through the gate, or do not merge it.
+  *
+@@ -99,18 +117,22 @@ export interface MergeExecution {
+ export function executeMerge(request: MergeRequest): MergeExecution {
+   const { repo, number, actor, token } = request;
+ 
+-  const { signals, refs } = gatherMergeSignals(repo, number, request.throwOnFailure);
+-  const readiness = decideMergeReadiness(signals, actor);
++  // Read at this call, once: the thread, and the pull request beside it. The judgment
++  // cannot be reached without it, and nothing here reads either half separately — which
++  // is the whole of #1149 for this path.
++  const { standing, declared, refs } = mergeInputOn(repo, number, request.throwOnFailure);
++  const verdict = verdictOn(standing);
++  const readiness = decideMergeReadiness(standing, declared, actor);
+   if (!readiness.ready) {
+     log(`refusing #${number} (as ${actor}): ${readiness.blockers.map((b) => b.kind).join(", ")}`);
+-    return { signals, refs, readiness, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
++    return { standing, declared, refs, readiness, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
+   }
+ 
+   if (actor === "machinery") {
+-    const permission = machineryMayMerge(signals, refs, () => mergeIdentity(token));
++    const permission = machineryMayMerge(verdict, refs, () => mergeIdentity(token));
+     if (!permission.ok) {
+       log(`refusing #${number} for the machinery: ${permission.detail}`);
+-      return { signals, refs, readiness, stage: "refused", detail: permission.detail };
++      return { standing, declared, refs, readiness, stage: "refused", detail: permission.detail };
+     }
+   }
+ 
+@@ -124,7 +146,8 @@ export function executeMerge(request: MergeRequest): MergeExecution {
+   log(`merge #${number}: rc=${result.code}, out=${JSON.stringify(result.stdout)}, err=${JSON.stringify(result.stderr)}`);
+   if (result.code) {
+     return {
+-      signals,
++      standing,
++      declared,
+       refs,
+       readiness,
+       stage: "refused",
+@@ -148,7 +171,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
+     dispatchCd(refs.baseRefName);
+   }
+ 
+-  return { signals, refs, readiness, stage: "merged", detail: "" };
++  return { standing, declared, refs, readiness, stage: "merged", detail: "" };
+ }
+ 
+ /**
+@@ -175,10 +198,21 @@ export function executeMerge(request: MergeRequest): MergeExecution {
+  * `identity` is injected so this is decidable without a token in the loop.
+  */
+ export function machineryMayMerge(
+-  signals: MergeSignals,
++  signals: MergeStanding | undefined,
+   refs: PullRequestRefs,
+   identity: () => string,
+ ): { ok: true } | { ok: false; detail: string } {
++  // A standing carrying no pull request cannot say who opened it, and an unread answer is
++  // not a yes. The judgment refuses the same absence above; this is the second reader of
++  // it, and it refuses in its own words rather than assuming the first ran.
++  if (signals === undefined) {
++    return {
++      ok: false,
++      detail:
++        "the machinery merges only the pull requests it opened itself, and what this one says of itself " +
++        "could not be read — so whether it is one of them is unknown",
++    };
++  }
+   if (signals.authoredByAgent) return { ok: true };
+   const mine = identity();
+   if (!mine) {
+diff --git a/src/adapters/github/merge-signals.test.ts b/src/adapters/github/merge-signals.test.ts
+index 32ff4c82..a49cd4f0 100644
+--- a/src/adapters/github/merge-signals.test.ts
++++ b/src/adapters/github/merge-signals.test.ts
+@@ -71,7 +71,7 @@ const REST_OF_THE_READS = [
+ interface Answer {
+   ok: boolean;
+   error?: string;
+-  refs?: { headRefName: string; baseRefName: string; headRefOid: string; authorLogin: string; labels: string[] };
++  refs?: { headRefName: string; baseRefName: string; headRefOid: string; authorLogin: string };
+   verdict?: string;
+   evidence?: { mergeStateStatus: string; state: string };
+   isOpen?: boolean;
+@@ -95,7 +95,10 @@ function gather(rules: unknown[], env: Record<string, string>): Answer {
+     let answer;
+     try {
+       const r = gatherMergeSignals("o/r", 7, (message) => { throw new Error(message); });
+-      answer = { ok: true, refs: r.refs, ...r.signals };
++      // Both halves, flattened: what these cases are about is what one read of a pull
++      // request answers, and the split into the standing's facts and the project's
++      // declaration is the judgment's business rather than this file's (#1149).
++      answer = { ok: true, refs: r.refs, ...r.standing, ...r.declared };
+     } catch (error) {
+       answer = { ok: false, error: String((error && error.message) || error) };
+     }
+@@ -150,7 +153,6 @@ describe("how gatherMergeSignals reads one pull request", () => {
+         baseRefName: "main",
+         headRefOid: "abc123",
+         authorLogin: "engineer",
+-        labels: [],
+       });
+       // Asked twice, which is the whole point: the failure was outlasted rather than
+       // handed to the caller.
+@@ -197,11 +199,11 @@ describe("how gatherMergeSignals reads one pull request", () => {
+         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+       );
+       expect(answer.ok).toBe(true);
+-      // The one read whose absence is representable: `unknown` blocks the merge and
+-      // says mergeability could not be determined. The word is still carried, for the
+-      // blocker to quote.
++      // The one read whose absence is representable: `unknown` blocks the merge and says
++      // mergeability could not be determined. The raw word is not carried any more
++      // (#1149) — the standing holds the verdict it was translated into, and the blocker
++      // says in prose that GitHub could not compute one.
+       expect(answer.verdict).toBe("unknown");
+-      expect(answer.evidence).toEqual({ mergeStateStatus: "UNKNOWN", state: "OPEN" });
+     } finally {
+       cleanUp();
+     }
+diff --git a/src/adapters/github/merge-signals.ts b/src/adapters/github/merge-signals.ts
+index 0f34083b..5683aa9b 100644
+--- a/src/adapters/github/merge-signals.ts
++++ b/src/adapters/github/merge-signals.ts
+@@ -11,6 +11,16 @@
+  * gh plumbing, the tool schemas, the tool handlers, the dispatch helpers AND this.
+  * Three GitHub calls that exist only to feed one pure function do not belong in a
+  * server's tool registry.
++ *
++ * ## Two halves, because only one of them moves (#1149)
++ *
++ * What comes back is `standing` — the pull request's own attributes, the runs on its
++ * head and the verdict the forge computed, as `domain/work/thread-standing.ts` carries
++ * them — and `declared`: this project's configuration, and the tree facts derived from
++ * the pull request's statement of what it delivers. The first is read facts and the
++ * second is the project's word, and `decideMergeReadiness` takes them as the two things
++ * they are. `adapters/github/merge-standing.ts` is where the first half is folded with
++ * the thread, so the judgment over it is made at one call.
+  */
+ import { ghRead } from "./gh.ts";
+ import { actorOfIsBot } from "./actor.ts";
+@@ -24,10 +34,11 @@ import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts"
+ import {
+   governedPathsIn,
+   type ActiveRun,
+-  type MergeSignals,
++  type MergeDeclaration,
+   type MergeVerdict,
+   type StackedMerge,
+ } from "../../domain/delivery/merge-readiness.ts";
++import type { MergeStanding } from "../../domain/work/thread-standing.ts";
+ import {
+   standingVerdicts,
+   type ReportedCheckRun,
+@@ -57,15 +68,6 @@ export interface PullRequestRefs {
+    * authored by the very identity it merges as. Nothing in the verdict reads it.
+    */
+   authorLogin: string;
+-  /**
+-   * The labels the pull request carries, from the same read as the rest.
+-   *
+-   * `merge.gates` are matched against these while the signals are assembled, so nothing
+-   * this interface feeds reads them. They are here for the standing (#1144), which carries
+-   * the pull request's own attributes beside the thread so a judgment over it is not
+-   * looking at a second read of the same pull request taken seconds later.
+-   */
+-  labels: readonly string[];
+ }
+ 
+ interface PullRequestView {
+@@ -383,7 +385,7 @@ export function gatherMergeSignals(
+   repo: string,
+   num: number,
+   throwOnFailure: (message: string) => never,
+-): { signals: MergeSignals; refs: PullRequestRefs } {
++): { standing: MergeStanding; declared: MergeDeclaration; refs: PullRequestRefs } {
+   /**
+    * The check runs' read — the one `gh` call left in this module that is not the pull
+    * request itself.
+@@ -482,22 +484,18 @@ export function gatherMergeSignals(
+   const gateProblems = [...gates.problems, ...governedPathProblems()];
+   if (changed.problem) gateProblems.push(changed.problem);
+ 
++  // The labels travel on the standing (#1149), from this same read: `merge.gates` are
++  // matched against them here, and a judgment that needs them beside the thread gets
++  // them from what was read rather than from a second look at the pull request.
++  const labels = (view.labels ?? []).map((label) => label.name ?? "").filter(Boolean);
++
+   const gateMatches: MergeGateMatch[] = changed.problem
+     ? []
+-    : [
+-        ...matchMergeGates(gates.gates, {
+-          changedFiles: changed.files,
+-          labels: (view.labels ?? []).map((label) => label.name ?? "").filter(Boolean),
+-          title: view.title ?? "",
+-        }),
+-      ];
++    : [...matchMergeGates(gates.gates, { changedFiles: changed.files, labels, title: view.title ?? "" })];
+ 
+   return {
+-    signals: {
++    standing: {
+       verdict: mergeVerdict(mergeStateStatus),
+-      // The words behind the two answers above, for a blocker to quote. Nothing in
+-      // `merge-readiness.ts` reads them.
+-      evidence: { mergeStateStatus, state },
+       isOpen: state.toUpperCase() === "OPEN",
+       isDraft: view.isDraft ?? false,
+       // Defaults to treating the author as a person. If the field is missing the
+@@ -516,6 +514,9 @@ export function gatherMergeSignals(
+       // and "none required" lead to the same place, and it says so rather than
+       // relying on a shared empty list to mean both.
+       requiredChecks: required.known ? required.contexts : [],
++      labels,
++    },
++    declared: {
+       // An issue-tree fact, not a base-branch name. It used to be
+       // `isIssueBranch(baseRefName)`, the same prefix test `dispatchCd` asks before
+       // deploying a merge — but a name is something anyone can write, and this is
+@@ -551,7 +552,6 @@ export function gatherMergeSignals(
+       baseRefName,
+       headRefOid: sha,
+       authorLogin: view.author?.login ?? "",
+-      labels: (view.labels ?? []).map((label) => label.name ?? "").filter(Boolean),
+     },
+   };
+ }
+diff --git a/src/adapters/github/merge-standing.ts b/src/adapters/github/merge-standing.ts
+new file mode 100644
+index 00000000..fcd2a437
+--- /dev/null
++++ b/src/adapters/github/merge-standing.ts
+@@ -0,0 +1,69 @@
++/**
++ * merge-standing.ts — the merge judgment's input, taken at the moment of the act (#1149).
++ *
++ * `domain/work/thread-standing.ts` is the canonical read: the thread folded once, and the
++ * facts beside it read over that fold at the same call. `domain/delivery/merge-readiness.ts`
++ * decides on what it returns, so a merge refuses on what the pull request says AND on what
++ * its thread says — and neither is a snapshot the caller took earlier.
++ *
++ * ## Why one read, put together here
++ *
++ * The pull request is read for two things: the standing's `mergeSignals` fact, and the
++ * tree facts the declaration carries (`stackedMerge`, the governed paths, the project's
++ * own gates). Those are one `gatherMergeSignals` call, and this is the only place the two
++ * halves are separated, so the judgment over a merge cannot see a pull request read at one
++ * moment beside a thread read at another.
++ *
++ * ## Layering
++ *
++ * An adapter, not the machinery's entry (`entrypoints/machinery/lib/thread-standing.ts`):
++ * `adapters/github/merge-execution.ts` is the one module that merges, so the fold it
++ * decides on is made here rather than reached upward into an entrypoint.
++ */
++import type { MergeDeclaration } from "../../domain/delivery/merge-readiness.ts";
++import {
++  readThreadStanding,
++  type MergeStanding,
++  type ThreadStanding,
++} from "../../domain/work/thread-standing.ts";
++import { gatherMergeSignals, type PullRequestRefs } from "./merge-signals.ts";
++import { readers, threadOrUnreadable } from "./thread.ts";
++
++/** What a merge is decided on: the node as it stands, and this project's declaration. */
++export interface MergeInput {
++  /** The thread as it stands, with what GitHub says of the pull request beside it. */
++  readonly standing: ThreadStanding;
++  /** The project's own configuration, and the tree facts derived from the same read. */
++  readonly declared: MergeDeclaration;
++  /** The branches and head commit the merge itself needs. */
++  readonly refs: PullRequestRefs;
++}
++
++/**
++ * Read the merge's input, once.
++ *
++ * `throwOnFailure` is the caller's, as it is for `gatherMergeSignals`: a failure to read
++ * the pull request at all ends the call, while a failure to read the THREAD arrives as
++ * the standing's `readable: false` — a fact the judgment stands down on rather than an
++ * exception, because it can still say what it could not read.
++ */
++export function mergeInputOn(
++  repo: string,
++  number: number,
++  throwOnFailure: (message: string) => never,
++): MergeInput {
++  const { standing, declared, refs } = gatherMergeSignals(repo, number, throwOnFailure);
++  const signals: MergeStanding = standing;
++  return {
++    standing: readThreadStanding({
++      readers,
++      thread: () => threadOrUnreadable(repo, number),
++      // The read above already happened, at this call. Handing it in is the point: the
++      // canonical read exists to make the read happen at the act, not to make it happen
++      // twice.
++      mergeSignals: () => ({ source: "merge-signals", read: true, signals }),
++    }),
++    declared,
++    refs,
++  };
++}
+diff --git a/src/adapters/github/merged-node.test.ts b/src/adapters/github/merged-node.test.ts
+new file mode 100644
+index 00000000..729fdfed
+--- /dev/null
++++ b/src/adapters/github/merged-node.test.ts
+@@ -0,0 +1,83 @@
++/**
++ * merged-node.test.ts — what the node that was just merged says about the handoff (#1149).
++ *
++ * The fold is pure, and it is the part with the rule in it: the newest place a tag was
++ * written wins, the statement a pull request was opened with counts, and a tag quoted
++ * inside a fenced sample is not a tag. The read around it — body, then thread — is pinned
++ * where it is used, by `dispatch-post-merge.test.ts` (which also proves the event
++ * payload's copy is no longer read) and by the merge tool's own tests.
++ */
++import { describe, expect, test } from "bun:test";
++import { handoffBodies, mergedNodeWord } from "./merged-node.ts";
++
++const PARENT = "<!-- atomaton:parent-issue=17 -->";
++const ORIGIN = "<!-- atomaton:origin-agent=engineer -->";
++const NOTIFY = "<!-- atomaton:notify=hws-yuma-seno -->";
++
++describe("mergedNodeWord", () => {
++  test("reads all three tags out of the statement a pull request was opened with", () => {
++    expect(mergedNodeWord([`${PARENT}\n${ORIGIN}\n${NOTIFY}\nPart of #17`])).toEqual({
++      parentIssue: 17,
++      originAgent: "engineer",
++      notify: "hws-yuma-seno",
++    });
++  });
++
++  test("answers nothing at all when no body carries a tag", () => {
++    expect(mergedNodeWord(["Part of #17", "an ordinary remark"])).toEqual({});
++  });
++
++  /**
++   * The reason the thread is read first: a tag written on the thread after the pull
++   * request was opened is the newer word about the same node, and the handoff should
++   * follow what the node says now rather than what it said when it was opened.
++   */
++  test("a tag on the thread is newer than the one in the statement", () => {
++    expect(
++      mergedNodeWord([
++        "<!-- atomaton:origin-agent=reviewer -->",
++        `${PARENT}\n${ORIGIN}`,
++      ]),
++    ).toEqual({ parentIssue: 17, originAgent: "reviewer" });
++  });
++
++  test("each answer is the newest body that carries it, not the newest body overall", () => {
++    // The newest body carries only the origin agent: the parent is still the one the
++    // statement named, and it is not lost because a later body was silent about it.
++    expect(mergedNodeWord([ORIGIN, PARENT])).toEqual({ parentIssue: 17, originAgent: "engineer" });
++  });
++
++  /**
++   * Whose word this is. The answer decides which issue `merge_pr` closes and which agent
++   * is started on it, so a person who can comment on the pull request must not be able to
++   * set it — the machinery's comments are the machinery's, and the statement is the
++   * author's.
++   */
++  test("a person's comment is not the node's word about its handoff", () => {
++    const thread = [
++      { id: 1, body: "<!-- atomaton:parent-issue=99 -->\n<!-- atomaton:origin-agent=engineer -->", user: { type: "User" } },
++      { id: 2, body: PARENT, user: { type: "Bot" } },
++    ];
++    expect(mergedNodeWord(handoffBodies(thread, "just a body with no tags"))).toEqual({ parentIssue: 17 });
++  });
++
++  test("the newest of the machinery's comments is the word", () => {
++    const thread = [
++      { id: 1, body: ORIGIN, user: { type: "Bot" } },
++      { id: 2, body: "<!-- atomaton:origin-agent=reviewer -->", user: { type: "Bot" } },
++    ];
++    expect(mergedNodeWord(handoffBodies(thread, "no tags here"))).toEqual({ originAgent: "reviewer" });
++  });
++
++  /**
++   * #304, at the source: a body quoting a tag in a fenced sample is documenting the
++   * format, not carrying the tag — and a handoff decided on a quotation re-invokes
++   * whoever the sample happened to name.
++   */
++  test("a tag inside a fenced sample is not a tag, and the next body still answers", () => {
++    const quoted = ["For the record the tag looks like:", "```html", "<!-- atomaton:parent-issue=99 -->", "```"].join(
++      "\n",
++    );
++    expect(mergedNodeWord([quoted, PARENT])).toEqual({ parentIssue: 17 });
++  });
++});
+diff --git a/src/adapters/github/merged-node.ts b/src/adapters/github/merged-node.ts
+new file mode 100644
+index 00000000..80092960
+--- /dev/null
++++ b/src/adapters/github/merged-node.ts
+@@ -0,0 +1,142 @@
++/**
++ * merged-node.ts — what the node that was just merged says about the handoff after it
++ * (#1149).
++ *
++ * The post-merge handoff needs three things: which issue the merged pull request delivers,
++ * which agent opened it, and who to notify. All three are written into the pull request's
++ * body when it is opened — `atomaton:parent-issue`, `atomaton:origin-agent`, `atomaton:notify`
++ * — and the two paths that decide the handoff each read them their own way: the workflow
++ * out of the `PR_BODY` its event carried, and the merge tool out of a fresh read of the
++ * body alone.
++ *
++ * The payload is a copy, taken when the event fired, and a body is one place a tag can
++ * stand rather than the node's whole word. So the answer is read from the node itself, at
++ * the moment of the decision: its thread, newest first, and then the statement it was
++ * opened with.
++ *
++ * ## Why the opening statement counts as the thread
++ *
++ * A node's comments are what its thread SAYS now, and the body is what it said to open
++ * with — both are the node as GitHub holds it now, which is the point. The tags live in the
++ * body because that is where `create_pr` writes them, and a reader that refused the body
++ * would refuse every pull request this machinery opens. What is gone is the payload's copy.
++ *
++ * ## Whose word it is
++ *
++ * Only the machinery's comments and the pull request's own statement. A person's comment
++ * is not a statement about the handoff, and this word decides which issue is closed and
++ * which agent is started on it — see `bodiesOn`.
++ *
++ * ## What is deliberately not read
++ *
++ * The `/agent` line a pull request carries names the agent it was handed to — the reviewer
++ * — not the agent that opened it, so it is not an origin agent and re-invoking it after the
++ * merge would ask the wrong run to judge the delivery. The tag is the record of who opened
++ * it; where no tag exists, the handoff closes the issue itself rather than guessing
++ * (`domain/work/handoff.ts`).
++ */
++import { readPullRequest } from "./pull-request.ts";
++import { NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG } from "./tags.ts";
++import { actorOfUserType } from "./actor.ts";
++import { listComments, type Comment } from "./thread.ts";
++
++/** The handoff's three answers, each as the newest body that carries it. */
++export interface MergedNodeWord {
++  /** The issue the merged pull request delivers, from `atomaton:parent-issue`. */
++  readonly parentIssue?: number;
++  /** The agent that opened it, from `atomaton:origin-agent`, unresolved against the roster. */
++  readonly originAgent?: string;
++  /** Who the post-merge dispatch should tell, from `atomaton:notify`. */
++  readonly notify?: string;
++}
++
++/**
++ * Read the merged node's word.
++ *
++ * The pull request's own statement is the one read whose failure ends the call: a node
++ * whose body nobody could read may carry every one of the three tags, and a handoff decided
++ * on a failed read would close an issue nobody judged. The thread is the softer half — a
++ * comment read that fails is logged, and the statement still answers — because every tag
++ * this machinery writes for a pull request is in the body, so the thread holds refinements
++ * rather than the record.
++ */
++export function mergedNodeOn(
++  repo: string,
++  number: number,
++  throwOnFailure: (message: string) => never,
++): MergedNodeWord {
++  const pr = readPullRequest<{ body?: string }>(repo, number, ["body"]);
++  if (!pr.known) return throwOnFailure(pr.why);
++  return mergedNodeWord(bodiesOn(repo, number, pr.value.body ?? ""));
++}
++
++/**
++ * The machinery's comments, newest first, then the statement the node was opened with.
++ *
++ * A person's comment is not one of them, and that is the whole point of reading the
++ * thread through `listComments` rather than taking every body: what the fold answers with
++ * decides which issue is closed and which agent is started on it (`merge_pr`) or told about
++ * it (`dispatch-post-merge.ts`), so a stranger with comment access could otherwise set
++ * `atomaton:parent-issue` and have the machinery close that issue. The pull request body is
++ * the author's, and the machinery's own comments are the machinery's; those two are the
++ * node's word about its handoff. `reportedChildren` reads the parent's thread by the same
++ * rule.
++ *
++ * A quotation is already harmless: a comment quoting a tag fences it, and `readProse`
++ * skips a fenced sample (#304).
++ */
++function bodiesOn(repo: string, number: number, statement: string): string[] {
++  try {
++    return handoffBodies(listComments(repo, number), statement);
++  } catch (error) {
++    console.error(
++      `::warning::could not read the thread on #${number}, so its handoff is read from the pull ` +
++        `request alone: ${(error as Error).message}`,
++    );
++    return handoffBodies([], statement);
++  }
++}
++
++/**
++ * The bodies the fold reads, from a thread and the statement it was opened with: the
++ * machinery's comments newest first, then the statement.
++ *
++ * Separated from the read so the rule about WHOSE word counts is testable without a `gh`
++ * in the loop, which is where the harm is — see `bodiesOn`.
++ */
++export function handoffBodies(comments: readonly Comment[], statement: string): string[] {
++  return [
++    ...comments
++      .filter((comment) => actorOfUserType(comment.user?.type) !== "person")
++      .map((comment) => comment.body ?? "")
++      .reverse(),
++    statement,
++  ];
++}
++
++/**
++ * The three answers, out of the node's bodies in the order they stand.
++ *
++ * `bodies` is newest first and the opening statement last, so each answer is the newest
++ * place it was written: a tag posted on the thread after the pull request was opened is a
++ * later word about the same node, and the statement is what it was opened with. `readProse`
++ * is the same reader each tag has always had, so a body quoting one in a fenced sample is
++ * still not carrying it (#304) — this changes where the tag is read from, not what reading
++ * one means.
++ */
++export function mergedNodeWord(bodies: readonly string[]): MergedNodeWord {
++  let parentIssue: number | undefined;
++  let originAgent: string | undefined;
++  let notify: string | undefined;
++  for (const body of bodies) {
++    parentIssue ??= PARENT_ISSUE_TAG.readProse(body);
++    originAgent ??= ORIGIN_AGENT_TAG.readProse(body);
++    notify ??= NOTIFY_TAG.readProse(body);
++    if (parentIssue !== undefined && originAgent !== undefined && notify !== undefined) break;
++  }
++  return {
++    ...(parentIssue !== undefined ? { parentIssue } : {}),
++    ...(originAgent !== undefined ? { originAgent } : {}),
++    ...(notify !== undefined ? { notify } : {}),
++  };
++}
+diff --git a/src/adapters/github/sibling-check.ts b/src/adapters/github/sibling-check.ts
+index 6387a559..e4eee928 100644
+--- a/src/adapters/github/sibling-check.ts
++++ b/src/adapters/github/sibling-check.ts
+@@ -1,7 +1,7 @@
+ /**
+- * sibling-check.ts — Count open sub-issues (siblings) still linked to a
+- * parent issue. The one canonical implementation, used directly (no more
+- * subprocess spawn) by adapters/aggregation.ts's shared dispatch gate.
++ * sibling-check.ts — Count the sub-issues (siblings) still working under a parent
++ * issue. The one canonical implementation, used directly (no more subprocess spawn) by
++ * adapters/aggregation.ts's shared dispatch gate.
+  *
+  * ## Where the children come from
+  *
+@@ -14,6 +14,25 @@
+  * while `parentIssueOf` followed the new one. Both confident, neither aware of the
+  * other. See `adapters/github/parent-issue.ts`.
+  *
++ * ## What counts as done (#1149)
++ *
++ * A child is finished when the record says so, not when a caller says it knows:
++ *
++ *   - its completion report stands on the parent's thread — the child's own closing run
++ *     wrote what it did, and that is the one statement of completion anywhere in the
++ *     system that the child made itself;
++ *   - or its own pull request merged. A sub-issue's pull request merges into its parent's
++ *     branch, and a reopened or not-yet-auto-closed child whose change is already in that
++ *     branch is not work anybody should wait for.
++ *
++ * The gate used to be told, instead, to drop one specific child (`exclude`), because it
++ * was called from the pull request's close event and native "Closes #N" auto-close is
++ * unreliable under the Actions `GITHUB_TOKEN`: the caller knew the child's work was done
++ * while GitHub still reported it open. That made completion a fact of WHICH EVENT woke the
++ * gate — so a close that arrived by another route (a person merging, a re-invocation that
++ * closed the issue) found the same child counted as working, and a merge event that fired
++ * before the child existed found nothing to exclude. Both are now read where they stand.
++ *
+  * ## Why "launched" is read from the thread
+  *
+  * A sub-issue that was never dispatched must not block the count, or the atomaton is
+@@ -23,36 +42,29 @@
+  * "launched" while nothing had been. The dispatch marker is written by `dispatchRunner`
+  * only when it is about to start a run, so the thread is the accurate record.
+  *
+- * The cost is one comment read per open child. The labels used to arrive free with the
+- * links, but a label that can be wrong is not free.
++ * The cost is one comment read per open child, plus one for the parent's own thread. The
++ * labels used to arrive free with the links, but a label that can be wrong is not free.
+  */
+ import { getLabel } from "../../adapters/runner/config.ts";
+ import { issueLinks } from "./issue-links.ts";
++import { reportedChildren } from "./sub-issue-report.ts";
+ import { wasLaunchedOn } from "./thread.ts";
+ 
+ export interface CountOpenSiblingsOptions {
+   repo: string;
+   parent: number;
+   label?: string;
+-  /**
+-   * Drop this specific issue number from the count regardless of its live
+-   * open/closed state on GitHub -- used right after a PR merges its linked
+-   * sub-issue, when the caller already KNOWS that sub-issue's work is done
+-   * even though native "Closes #N" auto-close (or an async
+-   * re-invocation-driven close) may not have landed yet, so relying on the
+-   * live search index alone would under-report completion.
+-   */
+-  exclude?: number;
+ }
+ 
+ /**
+- * Only counts siblings that have actually been dispatched. Sub-issues created but not
+- * yet launched (e.g. a later phase in a dependency-ordered plan) must NOT block
+- * re-invocation of the atomaton, otherwise the count can never reach zero.
++ * How many sub-issues under `parent` are still the parent's to wait for.
+  *
+  * Throws when the children could not be read, and that is the point: this number
+  * decides whether the atomaton is re-invoked, and a list nobody could read
+- * counted as zero would dispatch it while its children are still working.
++ * counted as zero would dispatch it while its children are still working. The same rule
++ * one level down: a report or a pull request that could not be read is not one that
++ * said "done", so the child stays counted — the direction that starts nothing rather
++ * than the one that starts a run over work that is still going.
+  */
+ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
+   const label = opts.label || getLabel("sub_issue");
+@@ -62,11 +74,32 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
+     throw new Error(`countOpenSiblings: could not read the sub-issues of #${opts.parent}: ${links.unavailable}`);
+   }
+ 
+-  return links.children.filter(
+-    (child) =>
+-      child.state === "open" &&
+-      child.labels.includes(label) &&
+-      child.number !== opts.exclude &&
+-      wasLaunchedOn(opts.repo, child.number),
+-  ).length;
++  const open = links.children.filter((child) => child.state === "open" && child.labels.includes(label));
++  // Nothing to ask about, so nothing is read: a parent whose children are all closed
++  // costs one request, not one per child plus its own thread.
++  if (open.length === 0) return 0;
++
++  const reported = reportedChildren(opts.repo, opts.parent);
++
++  return open.filter((child) => {
++    // A child nobody started is not work in progress: a later phase of a plan sits
++    // unlaunched until the phase before it finishes.
++    if (!wasLaunchedOn(opts.repo, child.number)) return false;
++    if (reported.has(child.number)) return false;
++    return !mergedPullRequestOf(opts.repo, child.number);
++  }).length;
++}
++
++/**
++ * Whether the child's own pull request merged.
++ *
++ * Read from the child's links rather than from its state, because the two disagree for as
++ * long as it takes native auto-close to land — and under the Actions `GITHUB_TOKEN` that
++ * can be forever. An unreadable link list answers `false`: the child then stays counted,
++ * and the gate waits instead of releasing a parent whose child may still be working.
++ */
++function mergedPullRequestOf(repo: string, child: number): boolean {
++  const links = issueLinks(repo, child);
++  if (links.unavailable !== undefined) return false;
++  return links.pullRequests.some((pr) => pr.state === "done");
+ }
+diff --git a/src/adapters/github/sub-issue-report.ts b/src/adapters/github/sub-issue-report.ts
+index 139ccd33..b6eadd19 100644
+--- a/src/adapters/github/sub-issue-report.ts
++++ b/src/adapters/github/sub-issue-report.ts
+@@ -121,8 +121,17 @@ export function subIssueReportBody(report: SubIssueReport): string {
+  */
+ const REPORT_FOLD_OPEN = "<details><summary>Report</summary>";
+ 
++/**
++ * The opening every report carries, up to the child's number.
++ *
++ * One spelling for the writer and both finders: `subIssueReportHeaderLines` completes it
++ * and `reportedChildOf` parses the number off the end, so a change to the fold or to the
++ * heading cannot leave one of them matching a shape nobody writes.
++ */
++const REPORT_OPENING = `${LLM_CONTEXT_TAG.write("include")}\n${REPORT_FOLD_OPEN}\n\n**Sub-issue #`;
++
+ function subIssueReportHeaderLines(child: number): string[] {
+-  return [LLM_CONTEXT_TAG.write("include"), REPORT_FOLD_OPEN, "", `**Sub-issue #${child}**`];
++  return [`${REPORT_OPENING}${child}**`];
+ }
+ 
+ /**
+@@ -160,6 +169,37 @@ export interface SubIssueComment {
+   body: string;
+ }
+ 
++/**
++ * Every child whose report stands on `parent`'s thread.
++ *
++ * One read of the thread for all of them, where `findSubIssueReport` reads it once per
++ * child: the aggregation gate asks about every open sibling at once, and a parent with
++ * five of them would otherwise read the same thread five times to answer one question.
++ *
++ * The rule is the finder's, spelled once: a report is a body that opens with the header
++ * `subIssueReportBody` writes, and a person's words are theirs even when they quote that
++ * shape. Throws when the thread cannot be read — "no child has reported" and "nobody
++ * could look" must not be the same answer to a gate that decides whether a parent is
++ * re-invoked.
++ */
++export function reportedChildren(repo: string, parent: number): ReadonlySet<number> {
++  const reported = new Set<number>();
++  for (const comment of listComments(repo, parent)) {
++    if (actorOfUserType(comment.user?.type) === "person") continue;
++    const child = reportedChildOf(comment.body ?? "");
++    if (child !== undefined) reported.add(child);
++  }
++  return reported;
++}
++
++/** The child a body is a completion report about, or `undefined` when it is not one. */
++function reportedChildOf(body: string): number | undefined {
++  const text = body.trimStart();
++  if (!text.startsWith(REPORT_OPENING)) return undefined;
++  const digits = /^(\d+)\*\*/.exec(text.slice(REPORT_OPENING.length));
++  return digits === null ? undefined : Number(digits[1]);
++}
++
+ /**
+  * `child`'s report on its parent, if the child's closing run has posted it yet.
+  *
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index 87f17a03..ed8ce33c 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -298,6 +298,27 @@ export function keptCommentIds(comments: readonly Comment[]): Set<number> {
+   return new Set(shapedThread(entries, readers).comments.map((entry) => entry.id));
+ }
+ 
++/**
++ * A node's thread entries, or `undefined` when the thread could not be read.
++ *
++ * The one place "a failed thread read is a fact, not an exception" is spelled for the
++ * canonical read (`domain/work/thread-standing.ts`): a judgment over it answers
++ * `readable: false` and stands down, which is a different answer from a thread that says
++ * nothing. Every other reader here throws instead, because its own answer for a failure
++ * is its own to give; this one has exactly one answer and it is the judgment's.
++ */
++export function threadOrUnreadable(
++  repo: string,
++  number: string | number,
++): readonly WatchComment[] | undefined {
++  try {
++    return readRunWatchThread(repo, number).entries;
++  } catch (error) {
++    console.error(`::warning::could not read the thread on #${number}: ${(error as Error).message}`);
++    return undefined;
++  }
++}
++
+ /**
+  * A node's comments, oldest first, as one read.
+  *
+diff --git a/src/domain/delivery/merge-readiness.test.ts b/src/domain/delivery/merge-readiness.test.ts
+index c930e711..3b7b4e17 100644
+--- a/src/domain/delivery/merge-readiness.test.ts
++++ b/src/domain/delivery/merge-readiness.test.ts
+@@ -4,8 +4,10 @@ import {
+   decideMergeReadiness,
+   formatBlockers,
+   governedPathsIn,
+-  type MergeSignals,
++  type MergeDeclaration,
+ } from "./merge-readiness.ts";
++import type { ReadableStanding, MergeStanding, ThreadStanding } from "../work/thread-standing.ts";
++import type { TurnReaders } from "../work/thread.ts";
+ import type { CheckVerdict } from "./standing-verdict.ts";
+ 
+ /**
+@@ -32,12 +34,31 @@ function standing(
+   };
+ }
+ 
+-function signals(overrides: Partial<MergeSignals> = {}): MergeSignals {
++/**
++ * One case's facts, as the two halves the judgment takes: what GitHub said of the pull
++ * request (the standing's `mergeSignals`), and what this project declares (#1149).
++ *
++ * They are one object here because a test is about what makes a merge ready and writing
++ * the split into every case would say the same thing eighty times. `standingOf` and
++ * `declarationOf` below are the split, and they are the only places it appears.
++ */
++type Signals = MergeStanding & MergeDeclaration;
++
++const DECLARED_KEYS = [
++  "stackedMerge",
++  "mergePolicy",
++  "governancePaths",
++  "governanceUnknown",
++  "gateMatches",
++  "gateProblems",
++] as const;
++
++/** The readers this judgment never uses: the standing arrives already folded. */
++const NO_READERS = {} as TurnReaders;
++
++function signals(overrides: Partial<Signals> = {}): Signals {
+   return {
+     verdict: "clear",
+-    // The words the forge reported, carried for a blocker to quote and read by no
+-    // rule here — so they stay put while a test changes the verdict.
+-    evidence: { mergeStateStatus: "CLEAN", state: "OPEN" },
+     isOpen: true,
+     isDraft: false,
+     // The agent path is what most of these cases are about, so it is the default
+@@ -60,10 +81,48 @@ function signals(overrides: Partial<MergeSignals> = {}): MergeSignals {
+     governancePaths: [],
+     gateMatches: [],
+     gateProblems: [],
++    labels: [],
+     ...overrides,
+   };
+ }
+ 
++/** The reading half, as the canonical read hands it over. */
++function standingOf(s: Signals, over: Partial<ReadableStanding> = {}): ReadableStanding {
++  const { verdict, isOpen, isDraft, authoredByAgent, checks, activeRuns, requiredChecks, requiredChecksEnforceable, labels } = s;
++  return {
++    readable: true,
++    nodeClosed: false,
++    checks: undefined,
++    comments: [],
++    readers: NO_READERS,
++    // The ordinary case: an agent holds this pull request's turn. Whether the ball is a
++    // person's is its own test below, because it is a fact of the THREAD and not of the
++    // pull request.
++    holder: "agent",
++    mergeSignals: {
++      source: "merge-signals",
++      read: true,
++      signals: { verdict, isOpen, isDraft, authoredByAgent, checks, activeRuns, requiredChecks, requiredChecksEnforceable, labels },
++    },
++    runLiveness: undefined,
++    sessions: undefined,
++    siblings: undefined,
++    ...over,
++  };
++}
++
++/** The declared half — this project's word, and nothing read from the pull request. */
++function declarationOf(s: Signals): MergeDeclaration {
++  return {
++    stackedMerge: s.stackedMerge,
++    mergePolicy: s.mergePolicy,
++    governancePaths: s.governancePaths,
++    governanceUnknown: s.governanceUnknown,
++    gateMatches: s.gateMatches,
++    gateProblems: s.gateProblems,
++  };
++}
++
+ /**
+  * The verdict, as an agent asked for it.
+  *
+@@ -71,9 +130,10 @@ function signals(overrides: Partial<MergeSignals> = {}): MergeSignals {
+  * who it is has not decided what to ask — and almost every case here is the agent
+  * path. The machinery's own cases pass the actor explicitly.
+  */
+-const decide = (s: MergeSignals) => decideMergeReadiness(s, "agent");
++const decide = (s: Signals, over: Partial<ReadableStanding> = {}) =>
++  decideMergeReadiness(standingOf(s, over), declarationOf(s), "agent");
+ 
+-const kinds = (s: MergeSignals) => decide(s).blockers.map((b) => b.kind);
++const kinds = (s: Signals) => decide(s).blockers.map((b) => b.kind);
+ 
+ describe("decideMergeReadiness", () => {
+   test("a clear verdict with an auto policy is ready", () => {
+@@ -466,7 +526,7 @@ describe("decideMergeReadiness", () => {
+   /** A stacked merge's facts, as `merge-signals.ts` reads them from the tree. */
+   const stackedIntoParent = { deliveryIssue: 301, parentIssue: 300, baseRefName: "atomaton/issue-300" };
+ 
+-  const everythingTheThreeChecksReport: Partial<MergeSignals> = {
++  const everythingTheThreeChecksReport: Partial<Signals> = {
+     mergePolicy: "manual",
+     governanceUnknown: "gh pr view failed: 502",
+     governancePaths: [".github/workflows/ci.yml"],
+@@ -531,10 +591,11 @@ describe("decideMergeReadiness", () => {
+    * here is the ordinary machinery merge, not an exception.
+    */
+   test("the machinery's merge is not stopped by the four questions an agent's merge is asked", () => {
+-    const result = decideMergeReadiness(
+-      signals({ ...everythingTheThreeChecksReport, authoredByAgent: false }),
+-      "machinery",
+-    );
++    // Every one of the four, live: a `manual` policy, governed paths, a gate that matched
++    // and a gate that could not be read. Without them the case passes on an empty board and
++    // would go on passing if the exemption were deleted.
++    const caseSignals = signals({ ...everythingTheThreeChecksReport, authoredByAgent: false });
++    const result = decideMergeReadiness(standingOf(caseSignals), declarationOf(caseSignals), "machinery");
+     expect(result.blockers).toEqual([]);
+     expect(result.ready).toBe(true);
+   });
+@@ -543,18 +604,95 @@ describe("decideMergeReadiness", () => {
+   // a draft, a check that has not passed and a stale mirror describe the merge, not the
+   // merger, and nothing in the actor's name makes them go away.
+   test("the machinery's merge is still stopped by everything the merge itself would do", () => {
+-    const kinds = decideMergeReadiness(
+-      signals({
+-        verdict: "conflicting",
+-        isDraft: true,
+-        authoredByAgent: false,
+-        checks: [standing("check", "failing", { stale: true })],      }),
+-      "machinery",
+-    ).blockers.map((b) => b.kind);
++    const caseSignals = signals({
++      verdict: "conflicting",
++      isDraft: true,
++      authoredByAgent: false,
++      checks: [standing("check", "failing", { stale: true })],
++    });
++    const kinds = decideMergeReadiness(standingOf(caseSignals), declarationOf(caseSignals), "machinery").blockers.map(
++      (b) => b.kind,
++    );
+     expect(kinds).toEqual(["draft", "conflicting", "checks-stale"]);
+   });
+ });
+ 
++/**
++ * The judgment's input is the canonical read, taken at the moment of the act (#1149).
++ *
++ * Two things follow from that and are pinned here: a read that did not happen is not a
++ * pull request with nothing standing in its way, and the thread's own word is now part of
++ * the answer — the one fact no gate above reads.
++ */
++describe("the read the judgment is made on", () => {
++  test("a thread nobody could read stands the judgment down, and dispatches nothing", () => {
++    const result = decideMergeReadiness(
++      { readable: false, nodeClosed: false, checks: undefined },
++      declarationOf(signals()),
++      "agent",
++    );
++    expect(result.ready).toBe(false);
++    expect(result.blockers.map((b) => b.kind)).toEqual(["thread-unreadable"]);
++    // A recovery run against a pull request nobody has read is the same guess in another
++    // direction: it starts work on a head the judgment could not see.
++    expect(result.needsCiDispatch).toBe(false);
++    expect(result.needsValidationDispatch).toBe(false);
++  });
++
++  test("a path that never read the pull request stands down instead of answering `nothing blocks`", () => {
++    const result = decideMergeReadiness(
++      standingOf(signals(), { mergeSignals: undefined }),
++      declarationOf(signals()),
++      "agent",
++    );
++    expect(result.blockers.map((b) => b.kind)).toEqual(["mergeability-unknown"]);
++    expect(result.needsValidationDispatch).toBe(false);
++  });
++
++  test("a pull request the read could not reach stands down with the reason", () => {
++    const result = decideMergeReadiness(
++      standingOf(signals(), {
++        mergeSignals: { source: "merge-signals", read: false, why: "gh pr view failed: 502" },
++      }),
++      declarationOf(signals()),
++      "agent",
++    );
++    expect(result.blockers[0]?.kind).toBe("mergeability-unknown");
++    expect(result.blockers[0]?.detail).toContain("502");
++  });
++
++  /**
++   * The thread's turn, which every other gate in this file answers about the pull request
++   * instead. A run that ended `returned` — a refusal, a review handed back — handed the
++   * decision to a person, and an agent merging it takes the decision that person was
++   * given.
++   */
++  test("a thread that handed the pull request back to a person is not merged by an agent", () => {
++    const handedBack = { holder: "person" as const, newestTurnEvent: { id: 4, event: "returned" as const } };
++    const result = decide(signals(), handedBack);
++    expect(result.blockers.map((b) => b.kind)).toEqual(["awaiting-person"]);
++    expect(result.blockers[0]?.detail).toContain("person");
++  });
++
++  /**
++   * The case that would make the rule above refuse everything: a pull request whose
++   * thread is empty reads `person` too, because nothing has made it an agent's. Nothing
++   * turned there, so nothing was handed back.
++   */
++  test("an empty thread has handed nothing back", () => {
++    expect(decide(signals(), { holder: "person" }).blockers).toEqual([]);
++  });
++
++  test("the machinery's merge is not stopped by whose turn it is", () => {
++    const caseSignals = signals({ authoredByAgent: false });
++    const standing = standingOf(caseSignals, {
++      holder: "person",
++      newestTurnEvent: { id: 4, event: "returned" },
++    });
++    expect(decideMergeReadiness(standing, declarationOf(caseSignals), "machinery").blockers).toEqual([]);
++  });
++});
++
+ describe("governedPathsIn", () => {
+   test("claims everything under a named directory", () => {
+     const files = [".github/workflows/ci.yml", ".github/atomaton/config.yaml", "src/index.ts"];
+diff --git a/src/domain/delivery/merge-readiness.ts b/src/domain/delivery/merge-readiness.ts
+index 5dbaae75..2297dfbd 100644
+--- a/src/domain/delivery/merge-readiness.ts
++++ b/src/domain/delivery/merge-readiness.ts
+@@ -29,12 +29,29 @@
+  * module makes every merge — `adapters/github/merge-execution.ts` — and this verdict
+  * is reached inside it. Every path to the merge API goes through that module, which
+  * `tests/contract/merge-sites.test.ts` holds.
++ *
++ * ## What it is given (#1149)
++ *
++ * The canonical read, `domain/work/thread-standing.ts`'s `ThreadStanding`, plus the
++ * project's own declaration. The pull request's attributes and the runs on its head
++ * arrive as that standing's `mergeSignals` fact — read by the entry, at the call, in
++ * the same fold that reads the thread — rather than as a second read taken here or a
++ * payload handed in. What is beside the thread on the standing is the thread's own
++ * words: whose turn the node is on, and the open claim. So the merge refuses on what
++ * the pull request says AND on what its thread says, and neither is a snapshot the
++ * caller took earlier.
++ *
++ * What is not a read of the pull request's state stays in `MergeDeclaration`: this
++ * project's own `merge.policy` and `merge.gates`, the governed paths, and the tree facts
++ * the pull request's statement of parentage yields. Those are read once and cannot go
++ * stale as the thread moves, which is what makes them a different kind of input from the
++ * standing rather than a second helping of it.
+  */
+ 
+ import type { MergePolicy } from "./declared-config.ts";
+ import type { MergeGateMatch } from "./merge-gates.ts";
++import type { CheckStanding, MergeStanding, ThreadStanding } from "../work/thread-standing.ts";
+ import { pathClaimedBy } from "./path-patterns.ts";
+-import { standingFor, type CheckVerdict } from "./standing-verdict.ts";
+ 
+ /**
+  * A workflow run on the head commit that has not finished.
+@@ -115,93 +132,24 @@ export interface StackedMerge {
+   baseRefName: string;
+ }
+ 
+-export interface MergeSignals {
+-  /**
+-   * What the forge's computed merge state came to, evaluated against the active
+-   * ruleset. This is the verdict; everything else here only explains it.
+-   */
+-  verdict: MergeVerdict;
+-  /** Whether the pull request is still open. A closed one is not mergeable. */
+-  isOpen: boolean;
+-  /**
+-   * The words the forge reported, carried only for a blocker to quote back.
+-   *
+-   * No rule here reads either of them: `verdict` and `isOpen` above are the answers
+-   * this module decides on, and they were worked out at the read that translated them
+-   * (`adapters/github/merge-signals.ts`).
+-   */
+-  evidence: {
+-    mergeStateStatus: string;
+-    state: string;
+-  };
+-  /**
+-   * Whether the pull request is a draft, read from the pull request itself.
+-   *
+-   * Not derived from `verdict`. GitHub documents a draft as one of its merge-state
+-   * values, but reports a clean state for one in practice, so the `draft` case below
+-   * never fired and a draft was reported ready to merge. `isDraft` is an attribute
+-   * of the pull request rather than a computed verdict, so it does not move.
+-   */
+-  isDraft: boolean;
+-  /**
+-   * Whether the pull request was opened by an agent rather than by a person.
+-   *
+-   * Read from the author's type, not from a name, so it does not depend on which
+-   * identity a deployment runs under.
+-   *
+-   * `merge.policy` bounds how much an agent decides on its own, and the work it
+-   * was meant to bound is the agent's own. A person opening a pull request is
+-   * proposing something and asking what a reviewer makes of it; merging it for
+-   * them takes that decision away, and does it before they have read the review.
+-   * So the policy applies to agent-authored pull requests, and a person's own
+-   * stays theirs to merge.
+-   */
+-  authoredByAgent: boolean;
+-  /**
+-   * What is standing for every name the head commit carries a run of — one entry per
+-   * name, from `domain/delivery/standing-verdict.ts`.
+-   *
+-   * The same reading `handoff-validation.ts` dispatches on and `validate-pull-request.ts`
+-   * writes the mirror from. Nothing here decides which run speaks for a name, and a
+-   * `stale` entry is a required check the ruleset reads an older verdict for (#807): the
+-   * caller's validation rewrites the mirror, and a merge is refused in the window before
+-   * it has run.
+-   */
+-  checks: CheckVerdict[];
+-  /**
+-   * Workflow runs on the head commit that have not finished, of any workflow.
+-   *
+-   * Consulted only where a required context has no check run yet: that absence means
+-   * "no run exists" only when nothing is running on the commit. See `ActiveRun`.
+-   *
+-   * Empty means none was found. The adapter reads this from GitHub on every call
+-   * rather than only when a context is absent, so empty is never "not asked" — a
+-   * read that fails degrades to empty as well, which is the pre-existing behaviour
+-   * (a `checks-missing` blocker and one dispatch attempt), so the failure costs a
+-   * duplicate run at worst and never a missing one.
+-   */
+-  activeRuns: ActiveRun[];
+-  /**
+-   * Status check contexts the ruleset requires, from
+-   * `GET /repos/{owner}/{repo}/rules/branches/{branch}`. Empty when the branch
+-   * has no such rule.
+-   */
+-  requiredChecks: string[];
+-  /**
+-   * Whether GitHub will refuse a merge on this repository's behalf.
+-   *
+-   * False when branch rules are not available at all -- they are a paid feature on a
+-   * private repository, and this template is adopted by people on a free account. It
+-   * is not the same as an empty `requiredChecks`: that can be a deliberate choice on
+-   * a repository where a rule COULD be added, and GitHub still reports a merge as
+-   * blocked for the other reasons a ruleset carries.
+-   *
+-   * It matters because `UNSTABLE` -- a failing check that no rule requires -- is
+-   * mergeable when a ruleset decided so, and is simply an unguarded red build when no
+-   * ruleset can exist. Same signal from GitHub, opposite meanings, and only this
+-   * tells them apart.
+-   */
+-  requiredChecksEnforceable: boolean;
++/**
++ * The half of the merge judgment's input that does not move while the thread does
++ * (#1149).
++ *
++ * Two things are here: this project's own word about a merge — `merge.policy`, the
++ * governed paths, `merge.gates` — and the facts about what the pull request DELIVERS,
++ * which are its changed files and its statement of which issue it belongs to. Neither is
++ * an answer to "what is true of this pull request right now": its state, the runs on its
++ * head and the verdict the forge computed are the other half, and arrive through the
++ * standing's `mergeSignals` fact, read at the call.
++ *
++ * The split is not cosmetic. A declaration is read once and cannot go stale, while every
++ * fact on the standing can — and only the standing is therefore read at the moment of
++ * the act.
++ */
++export interface MergeDeclaration {
++  /** `merge.policy` from config.yaml. Atomaton's own gate, not GitHub's. */
++  mergePolicy: MergePolicy;
+   /**
+    * The issue-tree fact that makes this a stacked merge — a sub-issue's pull request
+    * into its parent issue's branch, which is the normal shape of a tree's delivery —
+@@ -226,8 +174,6 @@ export interface MergeSignals {
+    * `adapters/github/merge-signals.ts` for what each unreadable one answers.
+    */
+   stackedMerge: StackedMerge | null;
+-  /** `merge.policy` from config.yaml. Atomaton's own gate, not GitHub's. */
+-  mergePolicy: MergePolicy;
+   /**
+    * Paths this pull request changes that govern how agents run — workflows,
+    * agent definitions, tool configuration, rulesets.
+@@ -269,6 +215,7 @@ export interface MergeSignals {
+   gateProblems: string[];
+ }
+ 
++
+ export type BlockerKind =
+   | "not-open"
+   | "draft"
+@@ -285,7 +232,9 @@ export type BlockerKind =
+   | "governance-change"
+   | "merge-gate"
+   | "gate-config-invalid"
+-  | "governance-unknown";
++  | "governance-unknown"
++  | "thread-unreadable"
++  | "awaiting-person";
+ 
+ export interface Blocker {
+   kind: BlockerKind;
+@@ -444,16 +393,27 @@ function describeActiveRuns(activeRuns: readonly ActiveRun[]): string {
+   return `${named.length === 1 ? "workflow run" : "workflow runs"} ${named.join(", ")}${more}`;
+ }
+ 
++/**
++ * One required context's standing, from the checks the standing carried.
++ *
++ * `absent` when the head carries no run of that name — the same answer
++ * `standing-verdict.ts` gives, arrived at here because the standing carries the
++ * verdicts it already computed rather than the runs they were computed from.
++ */
++function checkOn(checks: readonly CheckStanding[], context: string): CheckStanding {
++  return checks.find((check) => check.name === context) ?? { name: context, standing: "absent" };
++}
++
+ /**
+  * Explain a `blocked` verdict in terms of the required checks, so a refusal names
+  * the check to fix rather than restating that the forge said no.
+  */
+-function explainRequiredChecks(signals: MergeSignals): Blocker[] {
++function explainRequiredChecks(signals: MergeStanding): Blocker[] {
+   const blockers: Blocker[] = [];
+ 
+   for (const context of signals.requiredChecks) {
+-    const standing = standingFor(signals.checks, context);
+-    if (standing.standing === "absent") {
++    const check = checkOn(signals.checks, context);
++    if (check.standing === "absent") {
+       // Absent is two different situations, and the difference is whether a run for
+       // this commit is in flight. GitHub creates the context when the producing job
+       // reaches it, so a commit that is being validated right now has its workflow
+@@ -472,16 +432,16 @@ function explainRequiredChecks(signals: MergeSignals): Blocker[] {
+           detail: `required check "${context}" has not run on the head commit`,
+         });
+       }
+-    } else if (standing.standing === "pending") {
++    } else if (check.standing === "pending") {
+       blockers.push({
+         kind: "checks-pending",
+-        detail: `required check "${context}" is ${standing.evidence.status}`,
++        detail: `required check "${context}" is ${check.evidence?.status ?? "pending"}`,
+       });
+-    } else if (standing.standing === "failing") {
+-      const where = standing.detailsUrl ? ` (${standing.detailsUrl})` : "";
++    } else if (check.standing === "failing") {
++      const where = check.detailsUrl ? ` (${check.detailsUrl})` : "";
+       blockers.push({
+         kind: "checks-failing",
+-        detail: `required check "${context}" concluded ${standing.evidence.conclusion}${where}`,
++        detail: `required check "${context}" concluded ${check.evidence?.conclusion ?? "failure"}${where}`,
+       });
+     }
+   }
+@@ -500,13 +460,60 @@ function explainRequiredChecks(signals: MergeSignals): Blocker[] {
+  */
+ export type MergeActor = "agent" | "machinery";
+ 
+-export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor): MergeReadiness {
++/**
++ * The answer when the judgment cannot reach a verdict at all — one blocker, and no
++ * recovery dispatch.
++ *
++ * `needsCiDispatch` and `needsValidationDispatch` are false deliberately: both start a
++ * run against a head nobody has read, and a read that failed is not evidence about that
++ * head. The caller reports the blocker and asks again.
++ */
++function stoodDown(blocker: Blocker): MergeReadiness {
++  return { ready: false, blockers: [blocker], needsCiDispatch: false, needsValidationDispatch: false };
++}
++
++export function decideMergeReadiness(
++  standing: ThreadStanding,
++  declared: MergeDeclaration,
++  actor: MergeActor,
++): MergeReadiness {
++  // A thread nobody could read is not a thread that says nothing (#1149). The judgment
++  // stands down, the same rule every other judgment over the canonical read follows:
++  // the node's newest word is part of what this decides, and a read that failed is not
++  // the absence of one.
++  if (!standing.readable) {
++    return stoodDown({
++      kind: "thread-unreadable",
++      detail:
++        "the pull request's thread could not be read, so what it says now is unknown; " +
++        "nothing is merged on a guess — ask again once the read works",
++    });
++  }
++
++  // The read facts, from the standing that was made at this call. `undefined` means the
++  // path never asked, and a path that never asked has not answered whether this pull
++  // request may merge — so it is the same refusal as a read that failed, said once.
++  const read = standing.mergeSignals;
++  if (read === undefined) {
++    return stoodDown({
++      kind: "mergeability-unknown",
++      detail: "the pull request's own state was not read on this path, so no verdict is possible",
++    });
++  }
++  if (read.read === false) {
++    return stoodDown({
++      kind: "mergeability-unknown",
++      detail: `the pull request could not be read (${read.why}); retry shortly`,
++    });
++  }
++  const signals = read.signals;
++
+   const blockers: Blocker[] = [];
+ 
+   if (!signals.isOpen) {
+     blockers.push({
+       kind: "not-open",
+-      detail: `pull request state is ${signals.evidence.state}, not OPEN`,
++      detail: "the pull request is closed, not open",
+     });
+   }
+ 
+@@ -535,7 +542,7 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor):
+           blockers.push({
+             kind: "checks-failing",
+             detail:
+-              `check "${run.name}" concluded ${run.evidence.conclusion}${where}. ` +
++              `check "${run.name}" concluded ${run.evidence?.conclusion ?? "failure"}${where}. ` +
+               "Branch rules are unavailable on this repository, so GitHub does not " +
+               "block this merge and Atomaton does.",
+           });
+@@ -584,7 +591,7 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor):
+     default:
+       blockers.push({
+         kind: "mergeability-unknown",
+-        detail: `GitHub reports mergeStateStatus=${signals.evidence.mergeStateStatus ?? "null"}; retry shortly`,
++        detail: "GitHub could not compute a merge state for this pull request; retry shortly",
+       });
+   }
+ 
+@@ -594,7 +601,7 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor):
+   // then refused. CI reached `passing` afterwards and the mirror has not caught up, so
+   // the verdict the ruleset would read is the older one — and that is the refusal.
+   for (const context of signals.requiredChecks) {
+-    if (!standingFor(signals.checks, context).stale) continue;
++    if (checkOn(signals.checks, context).stale !== true) continue;
+     blockers.push({
+       kind: "checks-stale",
+       detail:
+@@ -629,6 +636,30 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor):
+     });
+   }
+ 
++  // The thread's own word, which nothing else here reads (#1149). Every gate above is
++  // about the pull request and its head; this is about whose the node's turn is. A run
++  // that ended `returned` — a refusal, a review handed back — gave the pull request to a
++  // person, and merging it for them takes the decision they were handed, the same harm
++  // `human-authored` above prevents from the other side.
++  //
++  // `newestTurnEvent` is what makes that different from a thread nobody has spoken on: a
++  // pull request whose comments are empty also reads `person` (nothing has made it an
++  // agent's), and refusing ITS merge would refuse every merge made before the first
++  // comment — which is most of them. Nothing turned here means nobody handed anything
++  // back, so nothing is owed.
++  //
++  // Only the agent's merge is asked: a machinery merge is the update and the release,
++  // which are the machinery's own pull requests.
++  const handedBack = standing.holder === "person" && standing.newestTurnEvent !== undefined;
++  if (actor === "agent" && handedBack) {
++    blockers.push({
++      kind: "awaiting-person",
++      detail:
++        "the thread's newest turn event handed this pull request back to a person; " +
++        "review it and report, but leave the merge to them",
++    });
++  }
++
+   // Everything below describes one merge: the one that carries the work to the
+   // base branch. A stacked merge is a checkpoint in the tree, not a delivery --
+   // nothing ships, no run obeys it yet, and the parent's own pull request carries
+@@ -643,11 +674,11 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor):
+   //
+   // `actor === "agent"` and not the tree: everything inside is about what an agent
+   // may merge, and the machinery's merges are the delivery merges themselves.
+-  if (actor === "agent" && !signals.stackedMerge) {
+-    if (signals.mergePolicy !== "auto") {
++  if (actor === "agent" && !declared.stackedMerge) {
++    if (declared.mergePolicy !== "auto") {
+       blockers.push({
+         kind: "merge-policy",
+-        detail: `merge.policy is '${signals.mergePolicy}', not 'auto'; a human performs the merge`,
++        detail: `merge.policy is '${declared.mergePolicy}', not 'auto'; a human performs the merge`,
+       });
+     }
+ 
+@@ -667,18 +698,18 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor):
+     // changed files are what decides whether this touches governance, so not
+     // having them means the question is open, and an open question about the
+     // machinery agents run on is a person's to close.
+-    if (signals.governanceUnknown) {
++    if (declared.governanceUnknown) {
+       blockers.push({
+         kind: "governance-unknown",
+         detail:
+           "whether this pull request changes how agents themselves run could not be determined " +
+-          `(${signals.governanceUnknown}), so the merge falls to a person`,
++          `(${declared.governanceUnknown}), so the merge falls to a person`,
+       });
+     }
+ 
+-    if (signals.governancePaths.length > 0) {
+-      const shown = signals.governancePaths.slice(0, 5).join(", ");
+-      const rest = signals.governancePaths.length - 5;
++    if (declared.governancePaths.length > 0) {
++      const shown = declared.governancePaths.slice(0, 5).join(", ");
++      const rest = declared.governancePaths.length - 5;
+       blockers.push({
+         kind: "governance-change",
+         detail:
+@@ -688,7 +719,7 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor):
+           // reason to touch a generated workflow is to change what CI or a
+           // deployment does, and under Atomaton that is not where those live -- so
+           // name the place it does live rather than only refusing the merge.
+-          (signals.governancePaths.some(isGeneratedWorkflow)
++          (declared.governancePaths.some(isGeneratedWorkflow)
+             ? ". If the intent was to change what CI or deployment does, that belongs in " +
+               "`.github/atomaton/config.yaml` (`checks.jobs`, `deploy.on_merge`) rather than in a " +
+               "workflow file — an agent can write config and cannot write a workflow. If this is an " +
+@@ -706,7 +737,7 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor):
+     //
+     // The reason is relayed verbatim, in whatever language it was written in. It is
+     // addressed to the person who will merge, and they wrote it.
+-    for (const match of signals.gateMatches) {
++    for (const match of declared.gateMatches) {
+       const shown = match.evidence.slice(0, 5).join(", ");
+       const rest = match.evidence.length - 5;
+       const because = shown ? ` (matched ${shown}${rest > 0 ? `, +${rest} more` : ""})` : "";
+@@ -722,7 +753,7 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor):
+     // if a broken declaration merely disappeared, the way to merge past a gate
+     // would be to break it, and the diff that breaks it would be merged by the
+     // agent the gate was meant to stop.
+-    for (const problem of signals.gateProblems) {
++    for (const problem of declared.gateProblems) {
+       blockers.push({
+         kind: "gate-config-invalid",
+         detail:
+diff --git a/src/domain/work/thread-standing.ts b/src/domain/work/thread-standing.ts
+index 53a1d86b..9a690316 100644
+--- a/src/domain/work/thread-standing.ts
++++ b/src/domain/work/thread-standing.ts
+@@ -69,25 +69,27 @@ import type { RunPresenceRead, RunStatusRead } from "./stale-lock.ts";
+ import type { NodeState } from "./work-tree.ts";
+ 
+ /**
+- * What the judgment reads of one check on the head — `delivery`'s `StandingVerdict` is a
++ * What a judgment reads of one required check — `delivery`'s `StandingVerdict` is a
+  * superset of it. A separate shape rather than an import, because the layering this
+  * repository declares runs `work → work` only: `delivery` depends on `work`, so the
+  * arrow cannot turn back here.
+  *
+- * `name` is here because it is what a standing is ABOUT: a rule that requires a context
+- * can only be answered by the check carrying that context, and a list of standings with
+- * no names is a list that can only be counted. Counting them was a real defect — the head
+- * carries a run of every workflow that touches it, so a green non-required check made an
+- * absent required one look present (#1145 review).
+- *
+- * `delivery`'s `stale` is not here: only a verdict that is not `passing` can be stale
+- * (`standing-verdict.ts` marks it so when a mirror lags CI's own run), so a reader that
+- * asks "has this landed" answers it from `standing` alone.
++ * `name` is required because a verdict without its context answers no question a
++ * required check asks: the ruleset requires NAMES, and a judgment that must say which
++ * one stands in the way cannot get it back from a word about "a check" (#1149). The
++ * three fields below it are the evidence a refusal quotes, and each is optional because
++ * a caller may hold the rule without the words behind it.
+  */
+ export interface CheckStanding {
+-  /** The check name — the context a ruleset requires. */
++  /** The context the ruleset requires. */
+   readonly name: string;
+   readonly standing: "pending" | "passing" | "failing" | "absent";
++  /** The run's own words, for a refusal to quote. */
++  readonly evidence?: { readonly status?: string; readonly conclusion?: string | null };
++  /** Where a reader can see the run — carried by the mirror's verdict when it has one. */
++  readonly detailsUrl?: string;
++  /** Whether this verdict is older than CI's own run of the same name (#807). */
++  readonly stale?: boolean;
+ }
+ 
+ /**
+diff --git a/src/entrypoints/machinery/aggregate-sub-issues.test.ts b/src/entrypoints/machinery/aggregate-sub-issues.test.ts
+index b966fa9c..f5e4b8fa 100644
+--- a/src/entrypoints/machinery/aggregate-sub-issues.test.ts
++++ b/src/entrypoints/machinery/aggregate-sub-issues.test.ts
+@@ -51,6 +51,9 @@ describe("aggregate-sub-issues.ts", () => {
+               match: ["api", "issues/1/comments"],
+               stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
+             },
++            // The parent's thread, which the count reads for #1's completion report
++            // (#1149). Nothing has reported there, so #1 is still outstanding.
++            { match: ["api", "issues/5/comments", "--paginate"], stdout: "[]" },
+           ],
+         },
+       );
+diff --git a/src/entrypoints/machinery/aggregate-sub-issues.ts b/src/entrypoints/machinery/aggregate-sub-issues.ts
+index e2683242..06b2e0ba 100644
+--- a/src/entrypoints/machinery/aggregate-sub-issues.ts
++++ b/src/entrypoints/machinery/aggregate-sub-issues.ts
+@@ -55,16 +55,15 @@ async function main(): Promise<void> {
+ 
+   console.error(`PR merged (sub-issue #${closedNum}, parent #${parent}). Checking siblings...`);
+ 
++  // Nothing is excluded (#1149). This used to say "we already KNOW this sub-issue's work
++  // is done, whatever GitHub's live state says" and drop `closedNum` from the count — a
++  // completion the CALLER asserted, which only this route could assert. The count reads
++  // the child's own record now: its merged pull request, or its completion report on the
++  // parent's thread. Both are true whoever woke this gate and whenever they woke it.
+   const result = await dispatchOrchestratorIfReady({
+     repo,
+     parent: Number(parent),
+     closedNum: Number(closedNum),
+-    // We already KNOW this sub-issue's work is done (its PR just merged)
+-    // regardless of whether GitHub's live issue state reflects that yet
+-    // (native "Closes #N" auto-close is unreliable under the Actions
+-    // GITHUB_TOKEN) -- excluding it makes this check reliably correct on
+-    // its first (and normally only) run instead of depending on that timing.
+-    exclude: true,
+     progress: true,
+   });
+ 
+diff --git a/src/entrypoints/machinery/dispatch-if-siblings-done.test.ts b/src/entrypoints/machinery/dispatch-if-siblings-done.test.ts
+index 9b921c38..68151537 100644
+--- a/src/entrypoints/machinery/dispatch-if-siblings-done.test.ts
++++ b/src/entrypoints/machinery/dispatch-if-siblings-done.test.ts
+@@ -129,7 +129,15 @@ describe("dispatch-if-siblings-done.ts", () => {
+       const r = runWithFakeGh(
+         scriptPath("dispatch-if-siblings-done.ts"),
+         ["--repo", "owner/repo", "--parent", "5", "--closed-num", "9"],
+-        { cwd: configDir, rules: [...subIssues(1)] },
++        {
++          cwd: configDir,
++          rules: [
++            ...subIssues(1),
++            // The parent's thread, which the count reads for #1's completion report
++            // (#1149). Nothing has reported there, so #1 is still the parent's to wait for.
++            { match: ["api", "issues/5/comments", "--paginate"], stdout: "[]" },
++          ],
++        },
+       );
+       expect(r.status).toBe(0);
+       expect(r.ghCalls.some((c) => c.includes("comment"))).toBe(false);
+diff --git a/src/entrypoints/machinery/dispatch-post-merge.test.ts b/src/entrypoints/machinery/dispatch-post-merge.test.ts
+index 95146796..d6ec43db 100644
+--- a/src/entrypoints/machinery/dispatch-post-merge.test.ts
++++ b/src/entrypoints/machinery/dispatch-post-merge.test.ts
+@@ -17,20 +17,40 @@ import { wasLaunched } from "../../domain/work/thread.ts";
+  * Its answer is written to `$GITHUB_OUTPUT` as `reinvoked=`, which is what the
+  * aggregate job's `if:` reads, so that is what these assert.
+  */
+-function run(body: string, rules: { match: string[]; stdout?: string; code?: number }[]) {
++function run(
++  body: string,
++  rules: { match: string[]; stdout?: string; code?: number }[],
++  options: { thread?: (string | { body: string; type: string })[]; payload?: string } = {},
++) {
+   const configDir = makeConfigDir({});
+   const outDir = mkdtempSync(join(tmpdir(), "atomaton-post-merge-"));
+   const outputFile = join(outDir, "github_output");
+   try {
++    // The merged node, as the script reads it (#1149): its own statement, and its thread
++    // newest first. `payload` is what the closed event carried — no longer read, and the
++    // test below that puts the tags there proves it.
++    const node = [
++      { match: ["pr", "view", "20", "body"], stdout: JSON.stringify({ body }) },
++      {
++        match: ["api", "issues/20/comments", "--paginate"],
++        stdout: JSON.stringify(
++          (options.thread ?? []).map((entry, index) => ({
++            id: 900 + index,
++            body: typeof entry === "string" ? entry : entry.body,
++            user: { type: typeof entry === "string" ? "Bot" : entry.type },
++          })),
++        ),
++      },
++    ];
+     const result = runWithFakeGh(scriptPath("dispatch-post-merge.ts"), [], {
+       cwd: configDir,
+-      rules,
++      rules: [...node, ...rules],
+       env: {
+-        PR_BODY: body,
+         PR_NUMBER: "20",
+         OWNER: "owner",
+         REPO: "repo",
+         GITHUB_OUTPUT: outputFile,
++        ...(options.payload === undefined ? {} : { PR_BODY: options.payload }),
+       },
+     });
+     const output = readFileSync(outputFile, "utf8");
+@@ -45,6 +65,9 @@ const open = { match: ["api", "issues/"], stdout: JSON.stringify({ state: "open"
+ const closed = { match: ["api", "issues/"], stdout: JSON.stringify({ state: "closed", state_reason: "completed" }) };
+ 
+ /** A PR body from an issue run: the two tags `create_pr` injects. */
++const PARENT = "<!-- atomaton:parent-issue=17 -->";
++const ORIGIN = "<!-- atomaton:origin-agent=engineer -->";
++
+ const BODY = [
+   "<!-- atomaton:parent-issue=17 -->",
+   "<!-- atomaton:origin-agent=engineer -->",
+@@ -100,6 +123,57 @@ describe("dispatch-post-merge.ts", () => {
+     expect(readers.requestedAgent(body)).toBe("engineer");
+   });
+ 
++  /**
++   * The payload's copy is not the record (#1149).
++   *
++   * A workflow event carries the pull request's body as it was when the event fired. The
++   * tags are read from the node now — its thread, then the statement it was opened with —
++   * so a body that only the PAYLOAD has names nobody, and a tag on the thread is found
++   * even though the body it was written to says nothing.
++   */
++  test("does not decide on the payload's copy of the body", () => {
++    const r = run("just a body with no tags", [{ match: ["api", "issues/"] }], { payload: BODY });
++    expect(r.status).toBe(0);
++    expect(r.output).toContain("reinvoked=false");
++    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
++  });
++
++  test("re-invokes the agent a tag on the thread names, when the body names none", () => {
++    const r = run("just a body with no tags", [
++      { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
++      {
++        match: ["api", "issues/17/comments", "--paginate"],
++        stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
++      },
++      { match: ["issue", "comment"] },
++      { match: ["workflow", "run"] },
++      open,
++    ], {
++      thread: [
++        "<!-- atomaton:parent-issue=17 -->",
++        "<!-- atomaton:origin-agent=engineer -->",
++      ],
++    });
++    expect(r.status).toBe(0);
++    expect(r.output).toContain("reinvoked=true");
++    const dispatch = r.ghCalls.find((c) => c[0] === "workflow" && c[1] === "run") ?? [];
++    expect(dispatch.join(" ")).toContain("agent=engineer");
++  });
++
++  /**
++   * Whose word the handoff reads. A person with comment access can write any tag into a
++   * comment; this word closes an issue and starts an agent on it, so it is the machinery's
++   * and the pull request author's, never a stranger's.
++   */
++  test("a person's comment does not decide the handoff", () => {
++    const r = run("just a body with no tags", [{ match: ["api", "issues/"] }], {
++      thread: [{ body: `${PARENT}\n${ORIGIN}`, type: "User" }],
++    });
++    expect(r.status).toBe(0);
++    expect(r.output).toContain("reinvoked=false");
++    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
++  });
++
+   test("does not re-invoke anyone when the pull request has no parent", () => {
+     const r = run("just a body with no tags", [{ match: ["api", "issues/"] }]);
+     expect(r.status).toBe(0);
+diff --git a/src/entrypoints/machinery/dispatch-post-merge.ts b/src/entrypoints/machinery/dispatch-post-merge.ts
+index cc7d87b6..b12d3e63 100644
+--- a/src/entrypoints/machinery/dispatch-post-merge.ts
++++ b/src/entrypoints/machinery/dispatch-post-merge.ts
+@@ -30,11 +30,18 @@
+  * the dispatch failed, and aggregating is the fallback either way — the same fallback
+  * `mergePr` takes when its own `dispatchPostMergeAgent` returns false.
+  *
+- * Env: PR_BODY, PR_NUMBER, OWNER, REPO
++ * ## Where the tags come from (#1149)
++ *
++ * Not from the event payload's copy of the pull request body. `mergedNodeOn` reads the
++ * node that was merged — its thread, then the statement it was opened with — at this
++ * call, so the parent it names and the agent it names are what the node says now. The
++ * `PR_BODY` this step used to be handed is gone from the workflow with it.
++ *
++ * Env: PR_NUMBER, OWNER, REPO
+  */
+ 
+ import { dispatchPostMergeAgent } from "../../adapters/actions/dispatch-targets.ts";
+-import { ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG } from "../../adapters/github/tags.ts";
++import { mergedNodeOn } from "../../adapters/github/merged-node.ts";
+ import { readTargetState } from "../../adapters/github/target-state.ts";
+ import { decidePostMergeHandoff } from "../../domain/work/handoff.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+@@ -45,24 +52,30 @@ import { writeStepOutput } from "./lib/step-output.ts";
+ export const ref = defineScript(import.meta.url);
+ 
+ function main(): void {
+-  const body = process.env.PR_BODY ?? "";
+   const prNumber = (process.env.PR_NUMBER ?? "").trim();
+   const repo = `${process.env.OWNER ?? ""}/${process.env.REPO ?? ""}`;
+ 
+   const say = (message: string): void => console.error(message);
+ 
+-  // Both read out of the prose: a pull request body quoting either tag in a fenced
+-  // sample is not carrying it (#304).
+-  const parentIssue = PARENT_ISSUE_TAG.readProse(body);
++  // The node that was merged, read now: its thread, then the statement it was opened
++  // with. Both tags are read out of the prose as they always were -- a body quoting one
++  // in a fenced sample is not carrying it (#304) -- so what changed is the source, not
++  // the reading. A node nobody could read ends the step: closing an issue on a failed
++  // read is a decision nobody made.
++  const word = mergedNodeOn(repo, Number(prNumber), (why) => {
++    say(`could not read merged pull request #${prNumber}: ${why}`);
++    process.exit(1);
++  });
++  const parentIssue = word.parentIssue;
+   // The tag is a NAME; the destination is what the roster answers for it. Resolved
+-  // here, where the body is read, so the decision below can only ever re-invoke an
++  // here, where the tag is read, so the decision below can only ever re-invoke an
+   // agent a run could actually start -- and a tag naming a deleted agent falls through
+   // to the aggregation the same way an absent one does.
+   //
+   // `acceptedAddressee`, not `addresseeOf`: this route STARTS a run, so it takes #823's
+   // writer answer -- when the roster cannot be read it re-invokes what the tag names,
+   // as it did before there was any check at all.
+-  const originAgent = acceptedAddressee(agentResolver()(ORIGIN_AGENT_TAG.readProse(body) ?? ""));
++  const originAgent = acceptedAddressee(agentResolver()(word.originAgent ?? ""));
+   // Read, not assumed. A pull request body names its parent only when it was opened
+   // from an issue run; a root pull request has none, and there is nobody to re-invoke.
+   //
+@@ -90,7 +103,7 @@ function main(): void {
+       writeStepOutput({ reinvoked: false });
+       return;
+     case "reinvoke-origin-agent": {
+-      const dispatched = dispatchPostMergeAgent(repo, handoff.parentIssue, addresseeName(handoff.agent));
++      const dispatched = dispatchPostMergeAgent(repo, handoff.parentIssue, addresseeName(handoff.agent), word.notify);
+       if (dispatched) {
+         say(`Re-invoked ${addresseeName(handoff.agent)} on #${handoff.parentIssue} to judge the merge.`);
+         writeStepOutput({ reinvoked: true });
+diff --git a/src/entrypoints/machinery/lib/thread-standing.ts b/src/entrypoints/machinery/lib/thread-standing.ts
+index bb55e5ed..1ca7545c 100644
+--- a/src/entrypoints/machinery/lib/thread-standing.ts
++++ b/src/entrypoints/machinery/lib/thread-standing.ts
+@@ -35,7 +35,7 @@ import { readPullRequest } from "../../../adapters/github/pull-request.ts";
+ import { readRunStatus } from "../../../adapters/github/run-status.ts";
+ import { findSubIssueReport } from "../../../adapters/github/sub-issue-report.ts";
+ import { readTargetState } from "../../../adapters/github/target-state.ts";
+-import { readRunWatchThread, readers } from "../../../adapters/github/thread.ts";
++import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
+ import { sessionDir } from "../../../domain/machinery/data-layout.ts";
+ import type { NodeType } from "../../../domain/work/node-type.ts";
+ import type { WatchComment } from "../../../domain/work/run-report.ts";
+@@ -99,7 +99,7 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
+   const sessions = source.sessions;
+   return readThreadStanding({
+     readers,
+-    thread: () => readThread(source.repo, number),
++    thread: () => threadOrUnreadable(source.repo, number),
+     ...(source.nodeClosed === false ? {} : { nodeClosed: () => nodeIsClosed(source.repo, number) }),
+     ...(source.checks === true ? { checks: () => checksHaveConclusion(source.repo, number) } : {}),
+     ...(source.runLiveness === true
+@@ -113,16 +113,6 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
+   });
+ }
+ 
+-/** The node's comments, or `undefined` with the reason in the log when the read failed. */
+-function readThread(repo: string, number: string): readonly WatchComment[] | undefined {
+-  try {
+-    return readRunWatchThread(repo, number).entries;
+-  } catch (error) {
+-    console.error(`::warning::could not read the thread on #${number}: ${(error as Error).message}`);
+-    return undefined;
+-  }
+-}
+-
+ /** Whether the node closed. An unreadable state is not a closed one. */
+ function nodeIsClosed(repo: string, number: string): boolean {
+   const state = readTargetState(number, repo);
+@@ -175,35 +165,14 @@ function sessionsOn(type: NodeType, number: string): SessionLedger {
+  * the same rule.
+  */
+ function mergeStandingOn(repo: string, number: number): MergeSignalsRead {
+-  const { signals, refs } = gatherMergeSignals(repo, number, (why) => {
++  const { standing } = gatherMergeSignals(repo, number, (why) => {
+     throw new Error(why);
+   });
+-  return {
+-    source: "merge-signals",
+-    read: true,
+-    signals: {
+-      verdict: signals.verdict,
+-      isOpen: signals.isOpen,
+-      isDraft: signals.isDraft,
+-      authoredByAgent: signals.authoredByAgent,
+-      // Carried whole, names included: the judgment matches a required context by NAME,
+-      // and a standing with no name can only be counted (#1145 review).
+-      checks: signals.checks,
+-      activeRuns: signals.activeRuns,
+-      requiredChecks: signals.requiredChecks,
+-      requiredChecksEnforceable: signals.requiredChecksEnforceable,
+-      labels: refs.labels,
+-    },
+-  };
++  return { source: "merge-signals", read: true, signals: standing };
+ }
+ 
+ /**
+- * How the children stand, whether each has posted its report here, and what pull requests
+- * are attached under the node.
+- *
+- * Both lists because a turn parks on either — a child it started, or the pull request it
+- * opened — and the reader this replaces folded the two (`openUnderOf`). The pull requests
+- * are the same `issueLinks` answer, reduced to the two facts a park reads.
++ * How the children stand, and whether each has posted its report here.
+  *
+  * `issueLinks` reports a failed read as `unavailable` instead of throwing, which is its
+  * answer and not this one's to invent: it becomes the read's own "could not look", so a
+@@ -223,6 +192,8 @@ function siblingsOn(repo: string, parent: number): SiblingsRead {
+       state: child.state,
+       reported: findSubIssueReport(repo, parent, child.number) !== undefined,
+     })),
++    // The pull requests attached under the node, which a turn parks on just as it parks
++    // on a child (`create_pr` waits on what it opened, #1145 review).
+     pullRequests: links.pullRequests.map((pr) => ({ number: pr.number, state: pr.state })),
+   };
+ }
+diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
+index 0fada13a..e8a00a38 100644
+--- a/src/entrypoints/tools/mcp/lib/github/merge.ts
++++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
+@@ -10,9 +10,8 @@
+  */
+ 
+ import { logOp } from "../../../../../adapters/runner/ops-log.ts";
+-import { ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG } from "../../../../../adapters/github/tags.ts";
++import { mergedNodeOn } from "../../../../../adapters/github/merged-node.ts";
+ import { decidePostMergeHandoff } from "../../../../../domain/work/handoff.ts";
+-import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
+ import { isIssueRun, isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
+ import { dispatchPostMergeAgent, dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
+ import { formatBlockers } from "../../../../../domain/delivery/merge-readiness.ts";
+@@ -48,13 +47,13 @@ export async function mergePr(): Promise<string> {
+   // This call site supplies the actor (an agent), and nothing here builds a merge
+   // command — which is what `tests/contract/merge-sites.test.ts` holds.
+   const execution = executeMerge({ repo: REPO, number: num, actor: "agent", throwOnFailure: mcpFail });
+-  const { signals, refs } = execution;
++  const { declared, refs } = execution;
+   const { headRefName } = refs;
+   const readiness = execution.readiness;
+   // On every answer, refusal and merge alike: a stacked merge skipped the three
+   // checks that ask whether an agent may merge at all, and an answer that says
+   // "merged" in one word is the one nobody can audit afterwards.
+-  const stackedMerge = stackedMergeFields(signals);
++  const stackedMerge = stackedMergeFields(declared);
+   if (execution.stage === "not-ready") {
+     log(`mergePr: refusing PR #${num} — ${readiness.blockers.map((b) => b.kind).join(", ")}`);
+     // Validation, not the check workflow directly: only the mirror it writes satisfies a
+@@ -83,18 +82,20 @@ export async function mergePr(): Promise<string> {
+   if (execution.stage === "refused") mcpFail(execution.detail);
+   logOp("merge_pr", { number: num });
+ 
+-  const d = readPullRequestOrThrow<{ body?: string }>(REPO, num, "body");
+-  const body = d.body ?? "";
+-  // Prose only: a body quoting either tag in a fenced sample is not carrying it (#304).
+-  const parentIssue = PARENT_ISSUE_TAG.readProse(body);
++  // The node that was just merged, read now — its thread, then the statement it was
++  // opened with (#1149). This used to re-read the pull request's body alone, and the
++  // workflow's half used the event payload's copy of it; one source now, and the newer of
++  // the two places a tag can stand. Both are still read out of the prose (#304), so what
++  // changed is where they are read from.
++  const word = mergedNodeOn(REPO, num, mcpFail);
+ 
+   const handoff = decidePostMergeHandoff({
+-    parentIssue,
+-    parentAlreadyClosed: parentIssue !== undefined && isIssueClosed(parentIssue),
++    parentIssue: word.parentIssue,
++    parentAlreadyClosed: word.parentIssue !== undefined && isIssueClosed(word.parentIssue),
+     // Resolved here, where the tag is read: the decision re-invokes a destination, and
+     // a tag naming an agent with no definition re-invokes nobody (the close-directly
+     // fallback below, the same route an absent tag takes).
+-    originAgent: acceptedAddressee(agentResolver()(ORIGIN_AGENT_TAG.readProse(body) ?? "")),
++    originAgent: acceptedAddressee(agentResolver()(word.originAgent ?? "")),
+   });
+ 
+   switch (handoff.kind) {
+@@ -117,7 +118,7 @@ export async function mergePr(): Promise<string> {
+         note: "GitHub closed the parent itself, from a \"Closes #N\" line. Nothing further was needed.",
+       });
+     case "reinvoke-origin-agent":
+-      if (dispatchPostMergeAgent(REPO, handoff.parentIssue, addresseeName(handoff.agent))) {
++      if (dispatchPostMergeAgent(REPO, handoff.parentIssue, addresseeName(handoff.agent), word.notify)) {
+         return JSON.stringify({
+           merged: true,
+           closed_issue: null,
+diff --git a/src/entrypoints/tools/mcp/lib/github/pr-read.ts b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
+index 41776990..3e99f089 100644
+--- a/src/entrypoints/tools/mcp/lib/github/pr-read.ts
++++ b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
+@@ -12,8 +12,8 @@ import { capText, fitItems } from "../../../../../shared/tool-output.ts";
+ import { readPullRequestDiff, readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
+ import { savePrDiff } from "./pr-diff.ts";
+ import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
+-import { decideMergeReadiness, formatBlockers, type MergeSignals } from "../../../../../domain/delivery/merge-readiness.ts";
+-import { gatherMergeSignals } from "../../../../../adapters/github/merge-signals.ts";
++import { decideMergeReadiness, formatBlockers, type MergeDeclaration } from "../../../../../domain/delivery/merge-readiness.ts";
++import { mergeInputOn, type MergeInput } from "../../../../../adapters/github/merge-standing.ts";
+ import { readTargetState } from "../../../../../adapters/github/target-state.ts";
+ import { logOp } from "../../../../../adapters/runner/ops-log.ts";
+ import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
+@@ -240,9 +240,11 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
+   //
+   // The reason is cut short because it is a `gh` message, which can be a whole stderr —
+   // and this log is read back by `summarize-run.ts` on every run.
+-  let gathered: ReturnType<typeof gatherMergeSignals>;
++  let gathered: MergeInput;
+   try {
+-    gathered = gatherMergeSignals(REPO, num, mcpFail);
++    // The thread and the pull request, read once at this call (#1149): the verdict below is
++    // over what the node says now, not over a snapshot taken when the tool was written.
++    gathered = mergeInputOn(REPO, num, mcpFail);
+   } catch (error) {
+     const reason = error instanceof Error ? error.message : String(error);
+     logOp("merge-readiness", {
+@@ -254,12 +256,12 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
+     });
+     throw error;
+   }
+-  const { signals, refs } = gathered;
++  const { standing, declared, refs } = gathered;
+   const headRefName = refs.headRefName;
+   // As an agent: this is the answer a run is given, and it is the stricter one — the
+   // machinery's exemptions are for the merges the machinery makes itself, not for a
+   // report about somebody else's pull request.
+-  const readiness = decideMergeReadiness(signals, "agent");
++  const readiness = decideMergeReadiness(standing, declared, "agent");
+ 
+   // Validation, not the check workflow directly: the required context is written by the
+   // mirror validation writes, and a check run of a dispatch counts for nothing on its
+@@ -327,24 +329,36 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
+     );
+   }
+ 
++  // The pull request as the standing carried it, when it carried any: a standing that
++  // could not read the pull request reports the blocker above and nothing here, rather
++  // than an empty list that would read as "nothing is required".
++  const read = standing.readable ? standing.mergeSignals : undefined;
++  const pulled = read?.read === true ? read.signals : undefined;
++
+   return JSON.stringify({
+     number: num,
+     ready: readiness.ready,
+     blockers: readiness.blockers,
+-    ...stackedMergeFields(signals),
+-    // The branch protection this verdict came from, so a refusal is auditable
+-    // rather than an assertion: `merge_state_status` is GitHub's own evaluation
+-    // and `required_checks` is what the ruleset currently demands. Both the field
+-    // and the two under `checks` are the words GitHub reported, out of the evidence
+-    // the decision carries but does not read — the tool result is unchanged by the
+-    // domain having a verdict of its own.
+-    merge_state_status: signals.evidence.mergeStateStatus,
+-    required_checks: signals.requiredChecks,
+-    checks: signals.checks.map((c) => ({
+-      name: c.name,
+-      status: c.evidence.status,
+-      conclusion: c.evidence.conclusion,
+-    })),
++    ...stackedMergeFields(declared),
++    // The branch protection this verdict came from, so a refusal is auditable rather
++    // than an assertion: `required_checks` is what the ruleset currently demands, and the
++    // entries under `checks` are the runs that answer for those names.
++    //
++    // `merge_state_status` used to be here — GitHub's raw word, out of an `evidence`
++    // object no rule read. It is gone with the object (#1149): the standing carries the
++    // verdict the word was translated into (`standing.mergeSignals`), not the word, and a
++    // field re-derived from the verdict to keep a name in this answer would be a copy
++    // pretending to be a read.
++    ...(pulled === undefined
++      ? {}
++      : {
++          required_checks: pulled.requiredChecks,
++          checks: pulled.checks.map((c) => ({
++            name: c.name,
++            status: c.evidence?.status ?? "",
++            conclusion: c.evidence?.conclusion ?? null,
++          })),
++        }),
+     // Which recovery this was, if any: the two are one dispatch but not one reason.
+     ci_dispatched: dispatched && readiness.needsCiDispatch,
+     validation_dispatched: dispatched && readiness.needsValidationDispatch,
+@@ -366,11 +380,11 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
+  * a stacked pull request can merge without a person. A run that later asks "why did
+  * nothing stop this?" has this field to read.
+  */
+-export function stackedMergeFields(signals: MergeSignals): {
++export function stackedMergeFields(declared: MergeDeclaration): {
+   stacked_merge: boolean;
+   stacked_merge_note?: string;
+ } {
+-  const stacked = signals.stackedMerge;
++  const stacked = declared.stackedMerge;
+   if (!stacked) return { stacked_merge: false };
+   // The tree, named: what this pull request delivers, whose child that is, and the
+   // branch that parent owns. Those three are the whole basis of the exemption, so a
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 2f541fe2..d70f172b 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -3773,6 +3773,9 @@ describe("mcp/github.ts", () => {
+             { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+             { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
+             { match: ["pulls/802/files"], stdout: "" },
++            // The thread, which the merge judgment reads beside the pull request (#1149):
++            // empty, so nothing on it hands this pull request to a person.
++            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+             {
+               match: ["graphql", "num=300"],
+               stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 299 } } } } }),
+@@ -3828,6 +3831,9 @@ describe("mcp/github.ts", () => {
+         { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+         { match: ["rules/branches/main"], stdout: "[]" },
+         { match: ["pulls/802/files"], stdout: "" },
++        // The thread, which the merge judgment reads beside the pull request (#1149):
++        // empty, so nothing on it hands this pull request to a person.
++        { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+       ];
+       const blockersFor = async (config: Record<string, unknown>) => {
+         const configDir = makeConfigDir(config);
+@@ -3907,6 +3913,9 @@ describe("mcp/github.ts", () => {
+               ]),
+             },
+             { match: ["pulls/802/files"], stdout: "" },
++            // The thread, which the merge judgment reads beside the pull request (#1149):
++            // empty, so nothing on it hands this pull request to a person.
++            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+             { match: ["workflow", "run"], stdout: "" },
+           ],
+           { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+@@ -4021,6 +4030,9 @@ describe("mcp/github.ts", () => {
+               ]),
+             },
+             { match: ["pulls/802/files"], stdout: "" },
++            // The thread, which the merge judgment reads beside the pull request (#1149):
++            // empty, so nothing on it hands this pull request to a person.
++            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+             { match: ["workflow", "run", "atomaton-validate-pr.yml"], stdout: "" },
+             ...confirmedComment(802),
+           ],
+@@ -4106,6 +4118,9 @@ describe("mcp/github.ts", () => {
+               ]),
+             },
+             { match: ["pulls/803/files"], stdout: "" },
++            // The thread, which the merge judgment reads beside the pull request (#1149):
++            // empty, so nothing on it hands this pull request to a person.
++            { match: ["api", "issues/803/comments", "--paginate"], stdout: "[]" },
+             { match: ["workflow", "run"], stdout: "" },
+             ...confirmedComment(803),
+           ],
+@@ -4177,6 +4192,9 @@ describe("mcp/github.ts", () => {
+               ]),
+             },
+             { match: ["pulls/802/files"], stdout: "" },
++            // The thread, which the merge judgment reads beside the pull request (#1149):
++            // empty, so nothing on it hands this pull request to a person.
++            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+             { match: ["workflow", "run"], stdout: "" },
+             ...confirmedComment(802),
+           ],
+@@ -4259,6 +4277,9 @@ describe("mcp/github.ts", () => {
+               ]),
+             },
+             { match: ["pulls/802/files"], stdout: "" },
++            // The thread, which the merge judgment reads beside the pull request (#1149):
++            // empty, so nothing on it hands this pull request to a person.
++            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+             { match: ["workflow", "run"], stdout: "" },
+             // The hold only: the dispatch was accepted, so the write happens and is
+             // refused. GitHub's own words are what the caller is told.
+@@ -4328,6 +4349,9 @@ describe("mcp/github.ts", () => {
+               ]),
+             },
+             { match: ["pulls/802/files"], stdout: "" },
++            // The thread, which the merge judgment reads beside the pull request (#1149):
++            // empty, so nothing on it hands this pull request to a person.
++            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+             // GitHub refusing the dispatch. The fake answers on stdout whatever the code.
+             { match: ["workflow", "run"], code: 1, stdout: "HTTP 404: Not Found" },
+             { match: ["pr", "comment"], stdout: "" },
+@@ -4570,6 +4594,9 @@ describe("mcp/github.ts", () => {
+               { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+               { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
+               { match: ["pulls/802/files"], stdout: "" },
++              // The thread, which the merge judgment reads beside the pull request (#1149):
++              // empty, so nothing on it hands this pull request to a person.
++              { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+               {
+                 match: ["graphql", "num=300"],
+                 stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 299 } } } } }),
+@@ -4701,6 +4728,9 @@ describe("mcp/github.ts", () => {
+               { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+               { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
+               { match: ["pulls/802/files"], stdout: "" },
++              // The thread, which the merge judgment reads beside the pull request (#1149):
++              // empty, so nothing on it hands this pull request to a person.
++              { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+               { match: ["pr", "merge", "802"], stdout: "" },
+               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
+               // The pull request delivers #300 and tags NO origin agent: nothing
+diff --git a/src/workflows/atomaton-pr-closed.wac.ts b/src/workflows/atomaton-pr-closed.wac.ts
+index 6bc6b293..18462c94 100644
+--- a/src/workflows/atomaton-pr-closed.wac.ts
++++ b/src/workflows/atomaton-pr-closed.wac.ts
+@@ -69,8 +69,8 @@ import { LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
+ //          rejection side reads its output too)
+ //     \-> resolve-parent --> notify-parent (merged)
+ //                        \-> aggregate-sub-issues (merged)
+-//   reinvoke-origin-agent (merged; no `needs` -- it decides from the pull request's
+-//          own body, and carries its merge gate itself for the reason recorded on it)
++//   reinvoke-origin-agent (merged; no `needs` -- it reads the merged node's thread and
++//          body itself, and carries its merge gate itself for the reason recorded on it)
+ //   dispatch-rejected (NOT merged, and the pull request's head branch is this
+ //          repository's -- the membership gate that keeps a fork's forged body
+ //          from starting anything)
+@@ -190,7 +190,8 @@ const reinvokeStep = new TypedOutputsStep(
+     shell: "bash",
+     env: {
+       GH_TOKEN: "${{ github.token }}",
+-      PR_BODY: githubEvent<PullRequestClosedEvent>((e) => e.pull_request.body),
++      // No `PR_BODY`: the script reads the merged node — its thread, then the statement
++      // it was opened with — rather than the event's copy of the pull request body (#1149).
+       PR_NUMBER: githubEvent<PullRequestClosedEvent>((e) => e.pull_request.number),
+       OWNER: "${{ github.repository_owner }}",
+       REPO: githubEvent<PullRequestClosedEvent>((e) => e.repository.name),
