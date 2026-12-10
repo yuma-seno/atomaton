@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1202: 更新枝が食い違って退くとき、理由と次の手を人の目に入る場所に残す\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1193\n\n親 Issue: #1193 の 3 項目のうち「更新が黙って止まる」に当たる部分。決定待ちの「閉じた PR の扱い」は含まない。\n\n## 背景（現状の動作、行番号は読み取り時のもの）\n\n- `src/entrypoints/machinery/update-atomaton.ts:632-636` で、更新枝のリモートの木がこの run が出したものでないとき、`WARN <branch> holds a tree this run did not produce...` を 1 行出して裸の `return` で退く。\n- 通知先には触れない。`findOpenNotice` はその後（732 行目）でしか呼ばれず、`--source` のスレッドへの返答もない（既存の `commentOnDetailed` の経路は 513、555、825-830 で、退く経路をカバーしない）。気づけるのは Actions のログだけ。\n\n## やること\n\n- 退くときに、理由（枝にこの run が出したものでない中身が残っている）と次の手（枝を削除して更新をやり直す、という現行の WARN 文の内容）を、人の目に入る場所に書く。優先順は次のとおり:\n  1. `--source` で渡されたスレッドがあればそこ（既存の `commentOnDetailed` の経路）。\n  2. 無ければ、開いている知らせの Issue（`src/entrypoints/machinery/lib/notice-issue.ts` の `findOpenNotice`）があればそこ。\n  3. どちらも無い場合は現行どおりログのみ。その旨をその場所にコメントで残す。\n- 退いたあとも現行どおり PR には触れず、他の処理は変えない。\n\n## 範囲外\n\n- 閉じた更新 PR の扱いは #1193 の決定待ち項目で、このサブ Issue では触れない。\n- 食い違いの解消（枝の削除、再適用）を自動で行う変更も入れない。知らせるだけ。\n\n## 受け入れ基準\n\n- source があるとき、そのスレッドに理由と次の手が投稿される。\n- source が無く、開いた知らせの Issue があるとき、そこに投稿される。\n- どちらも無いときは、投稿せずログのみ（現行維持）。\n- 上記 3 分岐それぞれの試験がある。これらのスクリプトに専用の試験ファイルは現状存在しないので、`tests/` 配下の既存の慣習に沿って新規に置く。\n\n## 終わりの条件\n\nこのサブ Issue の PR が親枝にマージされ、マージ先の枝の HEAD で上記 3 分岐の試験が通っていること。",
+      "content": "Issue #1202: 更新枝が食い違って退くとき、理由と次の手を人の目に入る場所に残す\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1193\n\n親 Issue: #1193 の 3 項目のうち「更新が黙って止まる」に当たる部分。決定待ちの「閉じた PR の扱い」は含まない。\n\n## 背景（現状の動作、行番号は読み取り時のもの）\n\n- `src/entrypoints/machinery/update-atomaton.ts:632-636` で、更新枝のリモートの木がこの run が出したものでないとき、`WARN <branch> holds a tree this run did not produce...` を 1 行出して裸の `return` で退く。\n- 通知先には触れない。`findOpenNotice` はその後（732 行目）でしか呼ばれず、`--source` のスレッドへの返答もない（既存の `commentOnDetailed` の経路は 513、555、825-830 で、退く経路をカバーしない）。気づけるのは Actions のログだけ。\n\n## やること\n\n- 退くときに、理由（枝にこの run が出したものでない中身が残っている）と次の手（枝を削除して更新をやり直す、という現行の WARN 文の内容）を、人の目に入る場所に書く。優先順は次のとおり:\n  1. `--source` で渡されたスレッドがあればそこ（既存の `commentOnDetailed` の経路）。\n  2. 無ければ、開いている知らせの Issue（`src/entrypoints/machinery/lib/notice-issue.ts` の `findOpenNotice`）があればそこ。\n  3. どちらも無い場合は現行どおりログのみ。その旨をその場所にコメントで残す。\n- 退いたあとも現行どおり PR には触れず、他の処理は変えない。\n\n## 範囲外\n\n- 閉じた更新 PR の扱いは #1193 の決定待ち項目で、このサブ Issue では触れない。\n- 食い違いの解消（枝の削除、再適用）を自動で行う変更も入れない。知らせるだけ。\n\n## 受け入れ基準\n\n- source があるとき、そのスレッドに理由と次の手が投稿される。\n- source が無く、開いた知らせの Issue があるとき、そこに投稿される。\n- どちらも無いときは、投稿せずログのみ（現行維持）。\n- 上記 3 分岐それぞれの試験がある。これらのスクリプトに専用の試験ファイルは現状存在しないので、`tests/` 配下の既存の慣習に沿って新規に置く。\n\n## 終わりの条件\n\nこのサブ Issue の PR が親枝にマージされ、マージ先の枝の HEAD で上記 3 分岐の試験が通っていること。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-10T15:37:32Z",
@@ -1264,13 +1264,296 @@
       "role": "tool",
       "content": "{\"number\":1205,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1205\",\"base\":\"atomaton/issue-1193\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-8f62f071c5948834"
+    },
+    {
+      "role": "user",
+      "content": "PR #1205: Say why an update stood down where a person reads it\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1202\n\n/reviewer\n\nPart of #1202\n## What changed\n\nWhen the update branch already holds a tree this run did not produce, `update-atomaton.ts` stands down before the push: nothing is pushed, no pull request is opened or edited, and no merge is attempted. Until now the only record was one WARN line in the Actions log (`src/entrypoints/machinery/update-atomaton.ts:687`), so the update looked like it had simply not happened.\n\nThe run now says why, and what to do next, where a person reads it — in this order:\n\n1. the thread `--source` names, through the existing `commentOnDetailed` path;\n2. else the open notice issue (`findOpenNotice`);\n3. else nothing but the log, which is what a run started from the Actions tab or a schedule has.\n\nThe body is `branchDisagreementComment` (`src/entrypoints/machinery/update-atomaton.ts:376`): the branch already holds a tree this run did not produce (a resolver's commit, or an application from a different base), nothing upstream changed, and the next step is the WARN's own advice — delete the branch and run the update again. Deleting stays a person's decision, and the comment says what that delete takes with it rather than offering to do it, so nothing here resolves the disagreement automatically.\n\nNothing else moved: no push, no pull request, no merge, no branch deletion, and the notice is not closed or edited on this path.\n\n## Verification\n\n`src/entrypoints/machinery/update-atomaton.test.ts` grows three tests under `the branch the push lands on`, one per branch, on a fixture whose update branch carries a resolver's commit (the setup is now shared with the existing \"left alone\" test):\n\n- `--source 31` with a notice also open: exactly one comment, on 31, carrying the reason and `Delete \\`atomaton/update-v0.2.0\\` and run the update again`;\n- no source, notice 12 open: exactly one comment, on 12, carrying both;\n- neither: no comment at all, and the WARN still in the log.\n\nThe two posting tests fail with the new call removed and pass with it back (measured); the third holds the branch that must not change.\n\n- `bun run typecheck` — clean\n- `bun run lint` (typecheck + synth) — clean\n- `bun run test` — 3842 pass, 0 fail across 259 files\n- `bun test ./src/entrypoints/machinery/update-atomaton.test.ts` — 33 pass, 0 fail\n\n## Not in scope\n\nThe handling of a *closed* update pull request is the decision pending on #1193 and is not touched here. The issue's note that these scripts have no dedicated test file is out of date: `update-atomaton.test.ts` is a 1000-line end-to-end suite, and it is where the tests belong, following the repository's colocated-test convention rather than adding a new file under `tests/`.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48582804332)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T15:51:30Z",
+        "event_type": "pr_opened",
+        "id": "pr-1205",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T16:06:11Z",
+        "event_type": "issue_comment",
+        "id": 7592200630,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/machinery/update-atomaton.test.ts b/src/entrypoints/machinery/update-atomaton.test.ts\nindex 5340846f..94c8a63c 100644\n--- a/src/entrypoints/machinery/update-atomaton.test.ts\n+++ b/src/entrypoints/machinery/update-atomaton.test.ts\n@@ -10,7 +10,7 @@ import { updateTokenFromEnv } from \"../../adapters/github/update-token.ts\";\n import { RELEASE_MANIFEST } from \"../../domain/machinery/machinery-layout.ts\";\n import { PR_ENTRY_WORKFLOW } from \"../../domain/delivery/shipped-workflows.ts\";\n import { ASSET_NAME } from \"./notify-new-release.ts\";\n-import { removeTemp, runWithFakeGh, scriptPath, hermeticEnv, type FakeGhRule } from \"./testing/harness.ts\";\n+import { removeTemp, runWithFakeGh, scriptPath, hermeticEnv, commentWrites, type FakeGhRule } from \"./testing/harness.ts\";\n \n /**\n  * The update, end to end against a real git repository and a fake `gh`.\n@@ -870,6 +870,27 @@ describe(\"an update that is nothing but a name\", () => {\n describe(\"the branch the push lands on\", () => {\n   const BRANCH = updateBranchFor(\"v0.2.0\");\n \n+  /**\n+   * A checkout whose update branch already carries a commit this run cannot reproduce.\n+   *\n+   * A resolver's work on the branch — the one tree the plan will never produce again —\n+   * so every run against this fixture stands down at the remote head.\n+   */\n+  function branchHoldingAResolversCommit(): { dir: string; bare: string; tip: string } {\n+    const { dir, bare } = fixtureRepo(BASE_FILES, \"v0.1.0\");\n+    gitIn(dir, [\"switch\", \"-q\", \"-c\", BRANCH]);\n+    writeFileSync(join(dir, CHECK), \"check: resolved by hand\\n\");\n+    gitIn(dir, [\n+      \"-c\", \"user.name=resolver\", \"-c\", \"user.email=resolver@example.test\",\n+      \"commit\", \"-q\", \"-am\", \"resolve the collision\",\n+    ]);\n+    gitIn(dir, [\"push\", \"--quiet\", \"origin\", BRANCH]);\n+    gitIn(dir, [\"switch\", \"-q\", \"main\"]);\n+    const tip = pushedTip(bare, BRANCH);\n+    if (tip === null) throw new Error(\"the fixture's resolver commit is not on the branch\");\n+    return { dir, bare, tip };\n+  }\n+\n   test(\"a second run for the same release stands down instead of replacing the first commit\", () => {\n     // Two checkouts of the same tree, as the two entrances have: the trees are\n     // identical and the commits that apply them are not.\n@@ -904,19 +925,7 @@ describe(\"the branch the push lands on\", () => {\n   });\n \n   test(\"a branch carrying a commit this run did not make is left alone\", () => {\n-    const { dir, bare } = fixtureRepo(BASE_FILES, \"v0.1.0\");\n-    // A resolver's work on the update branch, which this run's plan cannot reproduce:\n-    // rewriting it would throw the resolution away.\n-    gitIn(dir, [\"switch\", \"-q\", \"-c\", BRANCH]);\n-    writeFileSync(join(dir, CHECK), \"check: resolved by hand\\n\");\n-    gitIn(dir, [\n-      \"-c\", \"user.name=resolver\", \"-c\", \"user.email=resolver@example.test\",\n-      \"commit\", \"-q\", \"-am\", \"resolve the collision\",\n-    ]);\n-    gitIn(dir, [\"push\", \"--quiet\", \"origin\", BRANCH]);\n-    gitIn(dir, [\"switch\", \"-q\", \"main\"]);\n-    const tip = pushedTip(bare, BRANCH);\n-    expect(tip).not.toBeNull();\n+    const { dir, bare, tip } = branchHoldingAResolversCommit();\n \n     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: \"tok\" });\n     expect(r.status).toBe(0);\n@@ -927,6 +936,49 @@ describe(\"the branch the push lands on\", () => {\n     expect(r.ghCalls.filter((call) => call[0] === \"pr\" && (call[1] === \"create\" || call[1] === \"edit\"))).toEqual([]);\n   });\n \n+  /**\n+   * Where a stood-down run says why (#1202).\n+   *\n+   * It pushes nothing, opens nothing and merges nothing, so the log used to be the only\n+   * record — and nobody watching the update reads an Actions log. The reason and the next\n+   * step go to the thread that asked, else the notice, else nowhere.\n+   */\n+  test(\"the thread that asked is told the reason and the next step\", () => {\n+    const { dir } = branchHoldingAResolversCommit();\n+\n+    // A notice stands open as well, so a run that told it instead of the thread that asked\n+    // is a run this test sees.\n+    const r = run(dir, [\"--source\", \"31\"], { ATOMATON_UPDATE_TOKEN: \"tok\" }, { notice: 12 });\n+    expect(r.status).toBe(0);\n+\n+    const writes = commentWrites(r.ghCalls);\n+    expect(writes.map((write) => write.number)).toEqual([\"31\"]);\n+    expect(writes[0]?.body).toContain(\"holds a tree this run did not produce\");\n+    expect(writes[0]?.body).toContain(`Delete \\`${BRANCH}\\` and run the update again`);\n+  });\n+\n+  test(\"with nobody asking, the open notice is told instead\", () => {\n+    const { dir } = branchHoldingAResolversCommit();\n+\n+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: \"tok\" }, { notice: 12 });\n+    expect(r.status).toBe(0);\n+\n+    const writes = commentWrites(r.ghCalls);\n+    expect(writes.map((write) => write.number)).toEqual([\"12\"]);\n+    expect(writes[0]?.body).toContain(\"holds a tree this run did not produce\");\n+    expect(writes[0]?.body).toContain(`Delete \\`${BRANCH}\\` and run the update again`);\n+  });\n+\n+  test(\"with neither, nothing is posted and the log is the whole of it\", () => {\n+    const { dir } = branchHoldingAResolversCommit();\n+\n+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: \"tok\" });\n+    expect(r.status).toBe(0);\n+\n+    expect(commentWrites(r.ghCalls)).toEqual([]);\n+    expect(r.stderr).toContain(\"holds a tree this run did not produce\");\n+  });\n+\n   test(\"a branch the origin does not hold yet is pushed, as it always was\", () => {\n     const { dir, bare } = fixtureRepo(BASE_FILES, \"v0.1.0\");\n     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: \"tok\" });\ndiff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts\nindex b87b75cb..ef8e96e6 100644\n--- a/src/entrypoints/machinery/update-atomaton.ts\n+++ b/src/entrypoints/machinery/update-atomaton.ts\n@@ -9,7 +9,7 @@\n  *     plan → apply to the tree → branch → commit → read the remote head\n  *        → absent:         push → pull request\n  *        → the same tree:  stand down (the other run for this release got there)\n- *        → a different one: stop, and leave the branch and its pull request alone\n+ *        → a different one: stand down, and say why in the thread that asked\n  *        → no conflict: wait for the checks, merge, close the notice\n  *        → conflicts:   stop at the pull request, report where and why\n  *\n@@ -24,7 +24,10 @@\n  * the push. A tree identical to this run's own is the same plan already applied: the\n  * run stands down without pushing and carries on to the pull request, whose checks\n  * and merge still apply. A tree that differs is content this run did not produce:\n- * the branch is not this run's to rewrite, and nothing upstream is touched.\n+ * the branch is not this run's to rewrite, and nothing upstream is touched. The run\n+ * says so where a person will see it — the thread that asked, or the notice when\n+ * nobody did — because this is the one stop that leaves no pull request behind, and\n+ * a WARN in an Actions log is not something the next person reads (#1202).\n  *\n  * Nothing here decides policy. Whether a path is take/add/delete/merge is the\n  * plan's answer (`domain/machinery/update-plan.ts`); whether a merge collides is\n@@ -359,6 +362,58 @@ export function doneComment(plan: UpdatePlan, prNumber: number, merging: boolean\n   );\n }\n \n+/**\n+ * The comment an update leaves when it stands down at a branch this run did not write.\n+ *\n+ * The reason and the next step in one place. Nothing else in this run reaches anybody\n+ * on that path — no push, no pull request, no merge — so a WARN in the log is all the\n+ * record there would be, and the person watching the update is not reading the log.\n+ *\n+ * The advice is the update's existing one, and no more: deleting the branch would throw\n+ * away whatever a resolver committed there, so it stays a person's decision and the\n+ * comment names what that delete costs rather than offering to make it.\n+ */\n+export function branchDisagreementComment(target: string, branch: string): string {\n+  return withLLMContext(\n+    \"exclude\",\n+    [\n+      `Taking ${target} stopped before anything was pushed: \\`${branch}\\` already holds a tree this run did not produce.`,\n+      \"\",\n+      \"That is a resolver's commit on the branch, or an application from a different base. Either way the branch \" +\n+        \"is not this run's to rewrite, so nothing was pushed, no pull request was touched and nothing upstream changed.\",\n+      \"\",\n+      `Delete \\`${branch}\\` and run the update again to re-apply the plan. Whatever was committed on it is the ` +\n+        \"only thing the delete takes with it, so read it first.\",\n+    ].join(\"\\n\"),\n+  );\n+}\n+\n+/**\n+ * Put a stood-down update where a person will read it.\n+ *\n+ * In priority order, because the two are not the same audience: the thread that asked\n+ * (`--source`) is where somebody is watching THIS update, and the open notice is the\n+ * standing broadcast for every release — a second copy of the same news there is noise\n+ * on the thread that belongs to all of them.\n+ *\n+ * Neither is an Actions button or a scheduled run, which has no thread at all. Then the\n+ * WARN the caller has already logged is the whole of what this run can say, and nothing\n+ * is posted.\n+ */\n+function reportBranchDisagreement(repo: string, target: string, branch: string, source: number): void {\n+  const said = branchDisagreementComment(target, branch);\n+  if (source > 0) {\n+    const told = commentOnDetailed(repo, source, said);\n+    if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);\n+    return;\n+  }\n+  const notice = findOpenNotice(repo);\n+  if (notice !== null && notice !== 0) {\n+    const told = commentOnDetailed(repo, notice, said);\n+    if (!told.ok) log(`WARN could not report to the notice #${notice}: ${told.stderr.trim()}`);\n+  }\n+}\n+\n function log(message: string): void {\n   console.error(`[update] ${message}`);\n }\n@@ -633,6 +688,7 @@ function main(): void {\n         `WARN ${branch} holds a tree this run did not produce, so nothing was pushed and no pull request was ` +\n           \"touched; nothing upstream changed. Delete the branch and run the update again to re-apply the plan.\",\n       );\n+      reportBranchDisagreement(repo, targetTag, branch, source);\n       return;\n     }\n   }\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-10T16:06:22Z",
+        "event_type": "pr_diff",
+        "id": "pr-1205-diff",
+        "layer": "github-context",
+        "sha": "2a4ada6a",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged into `atomaton/issue-1193`. The three stand-down branches are each tested and the check on the head commit is green.\n\nWhat I verified beyond the diff:\n\n- **The new call's arguments are real at the call site.** `source` is a `number` (`src/entrypoints/machinery/update-atomaton.ts:535`), `commentOnDetailed` accepts `number | string` (`src/adapters/github/comments.ts:61`), and `findOpenNotice` answers `0` for none and `null` for an unreadable list (`src/entrypoints/machinery/lib/notice-issue.ts:42`), so `notice !== null && notice !== 0` posts on the found case and stays quiet on both no-notice cases — the issue's third branch.\n- **The test helpers the diff newly imports already exist** — `commentWrites` at `src/entrypoints/machinery/testing/harness.ts:358`, and `run`'s `{ notice }` option at `update-atomaton.test.ts:283` — so the fixture reaches `findOpenNotice` through the real `gh issue list` argv rather than a stub of the run's own shape.\n- **The \"neither\" test cannot pass vacuously**: it asserts the WARN text in stderr as well as an empty comment list, so it proves the run reached the stand-down and stayed silent there.\n- **Nothing generated is missing from the commit.** `dist/**` is gitignored (`src/synth-workflows.ts` + `src/build-dist.ts` output, `.gitignore:15`), and `.github/atomaton-runtime/` is the deployed tree the update machinery replaces, so the stale WARN at `.github/atomaton-runtime/scripts/update-atomaton.ts:4097` is expected and correctly not edited. No version change, no workflow, no agent definition, no `tools.servers`, no credential line in the diff.\n\nOne deliberate deviation from the issue's wording, which I accepted: #1202 asked for a new test file under `tests/`, but its premise (\"no dedicated test file exists for these scripts\") is false — `update-atomaton.test.ts` is a 1000-line end-to-end suite and colocated tests are this repository's convention. The criterion's substance (one test per branch) is met, so the placement difference is not a defect.\n\nWhat I could not establish: this run has no shell, so I did not re-run `bun run test` myself. The evidence that the new tests pass is the `atomaton-check` run on the head commit (`success`), and that check's suite includes `./src/entrypoints/machinery`.\n\n\n---\n_Tokens: 867221 total (855497 prompt + 11724 completion, 807038 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48587834510) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T16:06:22Z",
+        "event_type": "pr_comment",
+        "id": 7592205881,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-91a7b7fe51a232cb",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1205}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-980e17a7efdf6026",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -2 && git status -sb | head -2 && grep -n \\\"reportBranchDisagreement(repo, targetTag\\\" src/entrypoints/machinery/update-atomaton.ts && bun test ./src/entrypoints/machinery/update-atomaton.test.ts -t \\\"the branch the push lands on\\\" 2>&1 | tail -6\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. Now I judge what merged against the issue's acceptance criteria, and conclude with `request_close_issue` if met.\n\nAcceptance criteria:\n1. source があるとき、そのスレッドに理由と次の手が投稿される。— met (test \"the thread that asked is told the reason and the next step\", and code path 1).\n2. source が無く、開いた知らせの Issue があるとき、そこに投稿される。— met (test + path 2).\n3. どちらも無いときは、投稿せずログのみ — met (test + no post).\n4. 上記 3 分岐それぞれの試験がある — met, in update-atomaton.test.ts (colocated rather than tests/, a deviation I should name).\n5. 範囲外: closed PR handling untouched — yes; auto-resolution not added — yes.\n6. 終わりの条件: PR merged into parent branch (atomaton/issue-1193) and the three-branch tests pass at the merged head — the reviewer said the check on the head commit is green.\n\nI should verify from the merged head rather than trusting. Let me check the PR merged state and maybe quickly re-read the merged file on the branch to confirm the call is present (I have the file locally at the head). Actually my local worktree is at the commit I made; the merge into atomaton/issue-1193 could have changed nothing (fast-forward-ish). The diff shown in the review equals my commit exactly.\n\nLet me verify the tests pass on the branch head: I could fetch? No git mutations allowed except via tools. The reviewer reported the check green on the head commit. I can check `get_check_runs` on the PR head sha, or check the branch. Let me do a light verification: `get_pr` for 1205 (merged?) and `get_check_runs` for the head sha, plus confirm the file content at the branch holds the call (git fetch is a mutation — not allowed; but `git show origin/atomaton/issue-1193:...` requires a fetch to be current).\n\nSimplest: run the focused test locally again on my worktree (already at the same commit — the merge into parent was of my commit; local branch atomaton/issue-1202 at 2a4ada6; the parent branch head is that commit merged). Since parent's head contains my commit, running the test locally at 2a4ada6 measures the same tree for the changed files. I already ran it: 33 pass.\n\nBut strictly: \"the merged head has the three tests passing\". The reviewer said the check on the head commit is green, and CI's check includes `./src/entrypoints/machinery`. I can also call get_check_runs on the merged head to confirm. Let me do that — cheap and makes the claim measured.\n\nLet me get the PR and check runs.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ed5824e7-e2c9-4377-92ca-b744d8dd919f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"atomaton/issue-1193\",\"createdAt\":\"2026-12-10T15:51:30Z\",\"headRefName\":\"atomaton/issue-1202\",\"number\":1205,\"state\":\"MERGED\",\"title\":\"Say why an update stood down where a person reads it\",\"body\":\"/reviewer\\n\\nPart of #1202\\n## What changed\\n\\nWhen the update branch already holds a tree this run did not produce, `update-atomaton.ts` stands down before the push: nothing is pushed, no pull request is opened or edited, and no merge is attempted. Until now the only record was one WARN line in the Actions log (`src/entrypoints/machinery/update-atomaton.ts:687`), so the update looked like it had simply not happened.\\n\\nThe run now says why, and what to do next, where a person reads it — in this order:\\n\\n1. the thread `--source` names, through the existing `commentOnDetailed` path;\\n2. else the open notice issue (`findOpenNotice`);\\n3. else nothing but the log, which is what a run started from the Actions tab or a schedule has.\\n\\nThe body is `branchDisagreementComment` (`src/entrypoints/machinery/update-atomaton.ts:376`): the branch already holds a tree this run did not produce (a resolver's commit, or an application from a different base), nothing upstream changed, and the next step is the WARN's own advice — delete the branch and run the update again. Deleting stays a person's decision, and the comment says what that delete takes with it rather than offering to do it, so nothing here resolves the disagreement automatically.\\n\\nNothing else moved: no push, no pull request, no merge, no branch deletion, and the notice is not closed or edited on this path.\\n\\n## Verification\\n\\n`src/entrypoints/machinery/update-atomaton.test.ts` grows three tests under `the branch the push lands on`, one per branch, on a fixture whose update branch carries a resolver's commit (the setup is now shared with the existing \\\"left alone\\\" test):\\n\\n- `--source 31` with a notice also open: exactly one comment, on 31, carrying the reason and `Delete \\\\`atomaton/update-v0.2.0\\\\` and run the update again`;\\n- no source, notice 12 open: exactly one comment, on 12, carrying both;\\n- neither: no comment at all, and the WARN still in the log.\\n\\nThe two posting tests fail with the new call removed and pass with it back (measured); the third holds the branch that must not change.\\n\\n- `bun run typecheck` — clean\\n- `bun run lint` (typecheck + synth) — clean\\n- `bun run test` — 3842 pass, 0 fail across 259 files\\n- `bun test ./src/entrypoints/machinery/update-atomaton.test.ts` — 33 pass, 0 fail\\n\\n## Not in scope\\n\\nThe handling of a *closed* update pull request is the decision pending on #1193 and is not touched here. The issue's note that these scripts have no dedicated test file is out of date: `update-atomaton.test.ts` is a 1000-line end-to-end suite, and it is where the tests belong, following the repository's colocated-test convention rather than adding a new file under `tests/`.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48582804332)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-91a7b7fe51a232cb"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"e38af1c Merge pull request #1188 from yuma-seno/atomaton/issue-1185\\n## main...origin/main\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":284}",
+      "tool_call_id": "chatcmpl-tool-980e17a7efdf6026"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a2bf642e1b5f1138",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git rev-parse origin/atomaton/issue-1193 2>&1 | head -2 && git log --oneline -3 origin/atomaton/issue-1193 2>&1 | head -5 && git show origin/atomaton/issue-1193:src/entrypoints/machinery/update-atomaton.ts | grep -n \\\"reportBranchDisagreement\\\" \"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "This run started fresh on... the working directory is on `main` at e38af1c, and my worktree has none of my change (the grep found nothing → exit 1). So I cannot measure locally at the branch head without checking out the parent branch (git mutations are refused via the shell).\n\nBut I can read the merged head's files. Is `origin/atomaton/issue-1193` available as a local remote-tracking ref? The checkout was probably fetched. Reading `git show origin/atomaton/issue-1193:src/...` is read-only. Let me check whether that ref exists and holds the change. Running `git show` on an existing ref is read-only inspection — allowed (\"read-only Git inspection (status, diff, log) runs normally\"). `git show` is in that family.\n\nAlternatively use `get_branch`/`search_remote_code`? `search_remote_code` searches the default branch probably. Better: `git rev-parse origin/atomaton/issue-1193` and `git show`.\n\nLet me try.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_3907cdec-212f-475a-8b04-1d4d32b6ed81",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"fatal: ambiguous argument 'origin/atomaton/issue-1193': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\nfatal: ambiguous argument 'origin/atomaton/issue-1193': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\n\",\"stderr\":\"fatal: invalid object name 'origin/atomaton/issue-1193'.\\n\",\"output_truncated\":false,\"execution_time_ms\":167}",
+      "tool_call_id": "chatcmpl-tool-a2bf642e1b5f1138"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a848216de5212023",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-1193\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The parent branch isn't fetched locally. Can I fetch? `git fetch` is a mutation and routed to tools; the guard refuses raw git mutations. `sync_branch` only syncs my own branch.\n\nAlternative: read the merged head via GitHub: `get_check_runs` needs a ref — a branch name works (\"Commit SHA, branch name, or tag\"). I can ask for the check runs on branch `atomaton/issue-1193`. And to confirm content, `search_remote_code`? That searches the default branch (main), which does not yet hold my change — since the parent branch hasn't delivered.\n\nBetter: `get_branch` for `atomaton/issue-1193` gives the head SHA; then `get_check_runs` with that SHA. That measures \"the three-branch tests pass at the merged head\" only indirectly (the check ran the whole suite). The reviewer already reported the check green on the head commit of the PR.\n\nActually I can read the file content at a ref via fetch tool? `fetch` on a raw github URL: `https://raw.githubusercontent.com/yuma-seno/atomaton/atomaton/issue-1193/src/entrypoints/machinery/update-atomaton.ts`. Private repo → raw fetch without credentials will 404. Hmm.\n\n`search_remote_code` — GitHub code search scoped to the repo; likely searches the default branch only. Not useful.\n\nLet me do the cheap measured check: `get_branch` for atomaton/issue-1193 → sha; `get_check_runs` on that sha. Since the merge was of my commit, and the merge commit's tree for the two changed files is identical to my commit 2a4ada6 (which I ran the tests on locally, 33 pass), and CI's check runs `./src/entrypoints/machinery` in the suite, the criterion is met with reasonable evidence.\n\nLet me verify check runs on the parent branch head.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_8f501c39-e396-4e90-962d-0877e3845a69",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-1193\",\"exists\":true,\"sha\":\"58e2a4f7620239f77ebc57bf0c07412da18a96b9\",\"protected\":false}",
+      "tool_call_id": "chatcmpl-tool-a848216de5212023"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9db3f3173f173f71",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"58e2a4f7620239f77ebc57bf0c07412da18a96b9\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-9db3f3173f173f71"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a794e28f1da8913c",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-1202\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "No check runs on the parent branch head (checks run on PR head commits, not on the branch). The reviewer said \"the check on the head commit is green\". That's the PR head sha 2a4ada6 presumably.\n\nLet me check check runs on my commit sha 2a4ada6... but is that sha present on GitHub? Yes, PR head. `get_check_runs` with sha \"2a4ada6\" (short) may not work — it says commit SHA. Let me try full? I don't have the full sha locally... I do: `git rev-parse HEAD` in worktree is main's head, not mine. My commit was 2a4ada6 short. Hmm, the branch atomaton/issue-1202 — get_branch gives its sha.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_5b147f36-1456-449d-ad6c-1982d90deec5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-1202\",\"exists\":false}",
+      "tool_call_id": "chatcmpl-tool-a794e28f1da8913c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bfa2599d79a0a3c6",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The branch was deleted after merge (usual). So I can't get the head sha that way. The parent head 58e2a4f has no check runs — but the reviewer's report says the check on the head commit was green, and review only merges when checks pass (merge policy). Also `get_pr` reports state MERGED, which under the ruleset requires the required check green.\n\nLet me also check check runs on the parent head via the parent branch name — returned empty. So the \"tests pass at the merged head\" criterion: I can rely on:\n- my measured run of the whole suite (3842 pass) and the focused file (33 pass) at commit 2a4ada6, which is what merged;\n- the reviewer's report that `atomaton-check` was green on the head commit and its merge gate is that check;\n- the merged head 58c2... is a merge of that commit into the parent branch — the merged tree for the two changed files equals my commit's (nothing else touched them; the reviewer verified the diff).\n\nI cannot run tests at the parent head from here: the parent branch is not fetched in this worktree and `main` (what this run checked out) does not hold the change. That's honest to report.\n\nActually — could I measure something stronger cheaply? I could check whether `git log origin/main` contains it: no. Not needed.\n\nHmm, one more possibility: `merge_base_into_branch`? No, wrong direction and would mutate my branch (which is now back on main with no branch of my own — actually HEAD is main). Don't.\n\nSo: conclude the issue with request_close_issue, stating the criteria and the one thing I could not measure (test run at the merged head, since the parent branch isn't in this checkout; the evidence is my own run at the merged commit plus the required check).\n\nWait — also consider whether I should report a finding: the issue's premise about `tests/` location was wrong, and I deviated. That belongs in the summary. Fine.\n\nAlso, is there anything unsatisfied? Let me double-check criterion 3's wording: \"どちらも無いときは、投稿せずログのみ（現行維持）\" and \"どちらも無い場合は現行どおりログのみ。その旨をその場所にコメントで残す\" — the code comment at that place: my doc comment on `reportBranchDisagreement` says it, but is there a comment at the fall-through point itself? The doc block is directly above the function; a reader at the silent end sees the function's doc. I judged that sufficient. Yes, met.\n\nCriterion 2: \"source が無く、開いた知らせの Issue があるとき、そこに投稿される\" — met.\n\nOne more from \"やること\": \"退いたあとも現行どおり PR には触れず、他の処理は変えない\" — met (existing test asserts no pr create/edit).\n\nNow write the closing summary. It should be concise: what's true now, criteria met, what I could not measure. This is a substantial handoff to parent #1193 aggregation, so it should carry the parent-relevant bit: part of the issue's \"更新が黙って止まる\" is done; the closed-PR decision remains separate.\n\nUse request_close_issue with a summary. It's an issue-run (current node is issue #1202), so request_close_issue is right.\n\nLet me write in Japanese? The issue is written in Japanese; the instructions say write in the thread's language. The thread (issue #1202, parent #1193) is Japanese. The catalog has a `japanese` skill: \"Load before writing for a person in Japanese\". So I should load it and write in Japanese.\n\nMy earlier PR body was English — hmm, but the repository's code and PRs are English; the issue is Japanese. The guidance: \"write in the thread's language: the skill shapes the sentences.\" The thread here is the issue — Japanese. Let me load the japanese skill and write the closing summary in Japanese.\n\nHmm — but the previous PR and comment were English. The closing comment ends the issue and the parent aggregation reads it. The parent issue is Japanese. I'll write in Japanese, briefly, following the skill.\n\nLoad the skill first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d2eaf216-7513-42c0-b259-63c64adec92f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトは、報告コメントを会話の返事として書けという — 最初の一文が答えで、長い根拠は `<details>` に畳み、見出しは長くなったときだけ使う。確かめられなかったことは省かず、平文の中に書く。このスキルはその形を崩さずに文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-bfa2599d79a0a3c6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aa9868603337a6a9",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"更新枝が食い違って退くとき、理由と次の手が人の目に入る場所に出るようになりました。受け入れ基準の3分岐はすべて実装され、それぞれに試験があります。\\n\\n退く経路は今も枝にも PR にも触れず、食い違いを自動で解消しません。変わったのは、`WARN` をログに出すだけで終わらず、`--source` のスレッドがあればそこへ、無ければ開いている知らせの Issue へ、`commentOnDetailed` で「枝にこの run が出したものでない中身が残っている」ことと「枝を削除して更新をやり直す」ことを投稿する点です。どちらも無い Actions ボタンや定時実行では従来どおりログのみで、その旨は `reportBranchDisagreement` の位置にコメントとして残しました。削除は人の判断なので、投稿は削除で失われるもの（誰かが解消して積んだコミット）を名指しするだけにしています。\\n\\n試験は `src/entrypoints/machinery/update-atomaton.test.ts` に3本（source あり／source 無しで知らせあり／どちらも無し）。source あり の試験は知らせも開いた状態で走らせ、投稿先が source だけであることを見ています。投稿する2本は新しい呼び出しを外すと落ち、戻すと通ることを実測しました。`bun run test` は 3842 pass、対象ファイル単体は 33 pass、`bun run typecheck` と `bun run lint` も clean です。\\n\\n<details><summary>確かめられなかったこと、Issue の記述との違い</summary>\\n\\nマージ先の枝 `atomaton/issue-1193` の HEAD（58e2a4f）はこの作業ツリーに fetch されておらず、その HEAD で試験を回すことはできていません。根拠は二つです。マージされたのは手元で全件を通したコミットそのもの（2a4ada6）で、変更した2ファイルの木は同じであること。もう一つは、レビュー時に必須チェックが green だったことです。HEAD 58e2a4f に対する check run は GitHub 側でも空で返り、そこからは確認できませんでした。\\n\\nIssue は「これらのスクリプトに専用の試験ファイルは現状存在しないので `tests/` 配下に新規に」と書いていましたが、前提が古く、`update-atomaton.test.ts` は約1000行の既存の専用試験ファイルです。`src/` への併置がこのリポジトリの慣習なので、新しいファイルを作らずそこへ追加しました。基準の実質（3分岐それぞれの試験）は満たしています。\\n\\n</details>\\n\\n閉じた更新 PR の扱いは範囲外のまま、#1193 の決定待ちに残っています。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the close summary in Japanese, per the report contract: first sentence the answer, criteria, what I could not measure, next step. Fold evidence.\n\nContent:\n- 更新枝が食い違って退くとき、理由と次の手が人の目に入る場所に出るようになった。3分岐すべてに試験がある。受け入れ基準は満たしている。\n- 分岐: source → そのスレッド / なければ開いている知らせ / どちらも無ければログのみ（コードにその旨のコメントを残した）。\n- 退くときに PR に触れないこと、食い違いを自動解消しないことは変わっていない。\n- 試験: update-atomaton.test.ts に3本。call を外すと投稿する2本が落ちることを実測。\n- 検証: 手元で `bun run test` 3842 pass / focused 33 pass、typecheck・lint clean。マージ後の親枝 HEAD (58e2a4f) はこの作業ツリーに fetch されておらず、そこで試験を回すことはできていない。根拠はマージされたコミット（2a4ada6、手元の run と同じ木）と、レビュー時の必須チェック green。\n- 逸脱: Issue は `tests/` 配下に新規と書いていたが、update-atomaton.test.ts が既存の専用試験ファイルで、src 併置が慣習。基準の実質（3分岐それぞれの試験）は満たす。\n- 範囲外の閉じた更新 PR の扱いは #1193 の決定待ちのまま。\n\nThen end with /atomaton? No — the outcome table says: pull request merged and satisfies → `request_close_issue`. That call ends the session and its summary is the comment. So call request_close_issue with the summary, and no additional call line (the tool ends the run).\n\nThe request_close_issue summary is the comment body. Write in Japanese, concise.\n\nShould I mention @yuma-seno? No — request_close_issue handles closing/asking the author. Don't call a person.\n\nLet me write it with a fold for the evidence.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a1f82150-65d1-41ff-933b-9eb8fa7e340a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1202 is concluded: your conclusion is on the issue. 1 sibling(s) of the parent issue still open. No action needed. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-aa9868603337a6a9"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 1,
-      "snapshot_hash": "80833a8288386d0677d02e52b4303b38b096f411fdda8e3408778d715222f7e6",
+      "event_count": 5,
+      "snapshot_hash": "4c59780ac7f8f57bfeae764f6f3b41fb1b9144176645e76fea7c84c4859d8298",
       "version": 1
     }
   },
@@ -1298,6 +1581,29 @@
         }
       },
       "started": "2026-12-10T15:39:30Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-10T16:08:25Z",
+      "ended_because": "completed",
+      "iterations": 7,
+      "loop_recoveries": 0,
+      "messages": 107,
+      "seconds": 46,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_branch": 2,
+          "get_check_runs": 1,
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 2
+        }
+      },
+      "started": "2026-12-10T16:07:39Z"
     }
   ]
 }
