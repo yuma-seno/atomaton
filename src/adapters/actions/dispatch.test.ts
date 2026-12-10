@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { importable, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
+import { importable, runWithFakeGh, scriptPath, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
+import { claimOnMarkerBody } from "../../entrypoints/machinery/claim-turn.ts";
 
 /**
  * dispatch.test.ts — how `dispatchRunner` classifies a dispatch in the ops log.
@@ -842,6 +843,76 @@ console.log(outcome);
       .map((call) => call[call.indexOf("--body") + 1] ?? "");
     expect(bodies.join("\n")).not.toContain("will never be run");
     expect(bodies.join("\n")).not.toContain("never taken up");
+  });
+
+  /**
+   * #1207, end to end: the dispatch AND the claim of the run it starts.
+   *
+   * The dispatch's own half is the test above, but it is not the whole behaviour: the run
+   * it starts claims the MARKER, and `claim-turn.ts` sweeps every person's command older
+   * than the ask it took up — so the command the dispatch had just spared was removed
+   * seconds later by the run's first step, with the same "will never be run" notice, and
+   * the thread a person read afterwards was unchanged from before the fix. This runs both
+   * steps, on the thread the dispatch itself leaves behind.
+   */
+  test("the run this dispatch starts leaves the command it executes alone", () => {
+    const dead = { id: 300, body: "/reviewer", user: { type: "User" }, created_at: ago(70) };
+    const handoff = runHandoff({
+      target: 400,
+      state: "open",
+      thread: [dead],
+      env: { GITHUB_RUN_ID: "900" },
+      beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, "/reviewer", "User")],
+    });
+    expect(handoff.outcome).toBe("dispatched");
+
+    // The two facts the run starts from, taken from the calls the dispatch made rather
+    // than restated here: the marker it posted, and the ask it told the runner to claim.
+    const markerPost = handoff.ghCalls.find((call) => call.includes("POST"));
+    const markerBody = (markerPost?.find((arg) => arg.startsWith("body=")) ?? "").slice("body=".length);
+    expect(markerBody).toContain("atomaton:dispatch=reviewer");
+    // The run claims the MARKER, not the command — which is why the command is older than
+    // the ask the claim sweeps from, and why the sweep has to know what it is executing.
+    const runnerCall = handoff.ghCalls.find((call) => call[0] === "workflow") ?? [];
+    expect(runnerCall.find((arg) => arg.startsWith("ask="))).toBe("ask=555");
+
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-after-dispatch-"));
+    const outputFile = join(dir, "github_output");
+    const marker = { id: 555, body: markerBody, user: { type: "Bot" } };
+    const claimed = { id: 555, body: claimOnMarkerBody(markerBody, { ask: 555, run: 900 }), user: { type: "Bot" } };
+    const thread = JSON.stringify([dead, marker]);
+    const afterClaim = JSON.stringify([dead, claimed]);
+    try {
+      const claim = runWithFakeGh(
+        scriptPath("claim-turn.ts"),
+        ["--number", "400", "--ask", "555", "--run-id", "900", "--agent", "reviewer", "--type", "issue", "--repo", "owner/repo"],
+        {
+          rules: [
+            // The DELETE first: a rule for the comment's own path answers a DELETE on it too.
+            { match: ["api", "--method", "DELETE"], stdout: "" },
+            {
+              match: ["api", "issues/comments/300"],
+              stdout: JSON.stringify({ body: "/reviewer", login: "mocha", type: "User" }),
+            },
+            { match: ["api", "issues/400/comments", "--paginate"], attempt: 1, stdout: thread },
+            { match: ["api", "issues/comments/555", "--method", "PATCH"], stdout: "" },
+            { match: ["api", "issues/400/comments", "--paginate"], attempt: 2, stdout: afterClaim },
+            { match: ["api", "issues/400/comments", "--paginate"], attempt: 3, stdout: afterClaim },
+            // The take-down's own fresh read, which a sweep that removed the command would
+            // make before it removed it. Unused by the code this test wants.
+            { match: ["api", "issues/400/comments", "--paginate"], attempt: 4, stdout: afterClaim },
+            { match: ["issue", "comment"], stdout: "" },
+          ],
+          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
+        },
+      );
+      expect(claim.status).toBe(0);
+      expect(readFileSync(outputFile, "utf8")).toContain("claimed=true");
+      expect(claim.ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
+      expect(claim.ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("a machinery ask nobody is coming for is settled with its wrapped-up record", () => {
