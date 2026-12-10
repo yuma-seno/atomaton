@@ -192,5 +192,8 @@ function siblingsOn(repo: string, parent: number): SiblingsRead {
       state: child.state,
       reported: findSubIssueReport(repo, parent, child.number) !== undefined,
     })),
+    // The pull requests attached under the node, which a turn parks on just as it parks
+    // on a child (`create_pr` waits on what it opened, #1145 review).
+    pullRequests: links.pullRequests.map((pr) => ({ number: pr.number, state: pr.state })),
   };
 }

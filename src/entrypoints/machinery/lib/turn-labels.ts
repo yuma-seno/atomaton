@@ -70,6 +70,7 @@
 import { gh, mustSucceed } from "../../../adapters/github/gh.ts";
 import { getLabel } from "../../../adapters/runner/config.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
+import type { TurnLabelPhase } from "../../../domain/work/turn-labels.ts";
 import { ensureMergeableAtHandoff } from "./handoff-validation.ts";
 
 /**
@@ -84,13 +85,12 @@ import { ensureMergeableAtHandoff } from "./handoff-validation.ts";
  */
 const VERIFY_DELAYS_MS: readonly number[] = [1_000, 2_000, 4_000];
 
-export type TurnLabelPhase =
-  /** A run took the turn: `in-progress` on, `waiting-for-person` off. */
-  | "running"
-  /** The turn came back to a person: `in-progress` off, `waiting-for-person` on. */
-  | "with-person"
-  /** The node is closed (#352): both come off, neither goes on. */
-  | "closed";
+/**
+ * Which of the three states the node should show. Named in `domain/work/turn-labels.ts`
+ * (#1122 group 3), where the projection that answers it lives; re-exported here so a
+ * caller of the applier names the same vocabulary as the function that decided it.
+ */
+export type { TurnLabelPhase };
 
 export function applyTurnLabels(
   phase: TurnLabelPhase,
