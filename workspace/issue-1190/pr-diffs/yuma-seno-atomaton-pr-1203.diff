@@ -1,0 +1,57 @@
+diff --git a/src/shared/redaction.test.ts b/src/shared/redaction.test.ts
+index c245302a2..790fcca19 100644
+--- a/src/shared/redaction.test.ts
++++ b/src/shared/redaction.test.ts
+@@ -17,6 +17,32 @@ describe("redact", () => {
+     }
+   });
+ 
++  // A key is one credential across its header, body and footer. Redacting the
++  // header alone leaves the key itself in the output, which is what gets
++  // published on a public repository.
++  test("redacts a PEM private key block whole", () => {
++    const body = [
++      "MIIEowIBAAKCAQEA1c8kq0v9u0m7Jk3TFi1yQ2FvY2xZ8wN4pR6sT0uX2yA3bC4dE5",
++      "G6hI7jK8lM9nO0pQ1rS2tU3vW4xY5zA6bC7dE8fG9hI0jK1lM2nO3pQ4rS5tU6vW7",
++      "xY8zA9bC0dE1fG2hI3jK4lM5nO6pQ7rS8tU9vW0xY1zA2bC3dE4fG5hI6jK7lM8",
++    ];
++    const block = (kind: string) => {
++      const line = (edge: string) => `-----${edge} ${kind ? `${kind} ` : ""}PRIVATE KEY-----`;
++      return [line("BEGIN"), ...body, line("END")].join("\n");
++    };
++    for (const kind of ["RSA", "EC", "OPENSSH", "", "ENCRYPTED"]) {
++      const text = `before\n${block(kind)}\nafter`;
++      expect(redact(text), kind || "no kind").toBe(`before\n${REDACTED}\nafter`);
++    }
++  });
++
++  // A key cut off before its footer is still a key: the body has to go with the
++  // header, and the rest of the log after it has to stay readable.
++  test("redacts a PEM private key whose footer is missing", () => {
++    const text = ["-----BEGIN RSA PRIVATE KEY-----", "MIIEowIBAAKCAQEA1c8kq0v9u0m7", "rest of the log"].join("\n");
++    expect(redact(text)).toBe([REDACTED, "rest of the log"].join("\n"));
++  });
++
+   // The output has to stay readable, or people stop trusting it and read the raw
+   // log instead — which is the thing this exists to make unnecessary.
+   test("leaves ordinary output alone", () => {
+diff --git a/src/shared/redaction.ts b/src/shared/redaction.ts
+index 542af551e..f285fa16d 100644
+--- a/src/shared/redaction.ts
++++ b/src/shared/redaction.ts
+@@ -31,7 +31,14 @@ const PATTERNS: readonly RegExp[] = [
+   /\bASIA[0-9A-Z]{16}\b/g, // AWS temporary access key id
+   /\bxox[abposr]-[A-Za-z0-9-]{10,}/g, // Slack
+   /\bAIza[0-9A-Za-z_-]{35}\b/g, // Google API key
+-  /-----BEGIN [A-Z ]*PRIVATE KEY-----/g, // any PEM private key
++  // A PEM private key is one credential across three parts: the header line,
++  // the base64 body and the footer. Redacting the header alone leaves the key
++  // itself in the output, so the block goes as a whole. The second branch is for
++  // a key whose footer never reached the text: it takes the body lines, which is
++  // where the key material is. Body lines run 64 to 76 characters (openssl pads
++  // to 64, ssh-keygen to 70), so the floor keeps that guess from eating the
++  // ordinary single-word lines a log is full of.
++  /-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|(?:\r?\n[A-Za-z0-9+/=]{16,})*)/g,
+ ];
+ 
+ export const REDACTED = "[redacted]";
