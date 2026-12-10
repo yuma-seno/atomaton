@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1185: 旧版ツリーの PR で人の依頼が無言で宙に浮き、patrol の回収も escalation も届かない\n\n実測（2026-12-10、atomaton PR #1168 と hisho PR #146）です。両 PR の head ツリーは v0.37.0 で、配布済み main は v0.38.3 でした。人の /reviewer コメントで Validate PR が起動しましたが、deliverable チェックが「cannot check: v0.37.0's release asset carries no .github/atomaton-runtime/config-declaration.json」で即死し、reviewer 起動に到達しませんでした。\n\n問題は2点です。\n\n1. この失敗は判定まで進まないため、人のコマンドを取り下げる処理も失敗通知も走らず、スレッドには何も残らないまま依頼だけが宙に浮きます。「誰もボールを持っていない状態は無い」の違反です。旧版ツリーを新版が判定できないこと自体はよいとしても、依頼が無言で stranded になる形は直してください。\n\n2. patrol は両方を拾って再 dispatch を試みていましたが、pull-requests: read のため marker 投稿が 403 で起動できませんでした。権限の方は #1154 で修正済みです。残る構造の問題は、試行記録のコメントが投稿できないと試行回数が数えられず、3回で人へ知らせる escalation に永遠に到達しないことです。記録の投稿失敗時にも escalation へ届く形にしてください。\n\n受け入れシナリオ：旧版ツリーの PR に人が /reviewer と書いたとき、依頼が無言で消えず、起動されるか、起動できない理由がスレッドに残ること。patrol の試行記録が投稿できない場合も、有限回で人へ知らされること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1185",
+        "author": "yuma-seno",
+        "created_at": "2026-12-10T13:19:20Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7587346347,
+        "author": "yuma-seno",
+        "created_at": "2026-12-10T13:19:22Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "c4cffff529c8724d2525515815acbc38fd36ec87d010611388f3b84fe0178762",
+      "event_count": 2,
+      "agent": "engineer"
+    }
+  }
+}
