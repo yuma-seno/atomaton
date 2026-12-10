@@ -527,6 +527,114 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
 });
 
 /**
+ * A park a resumed run took back up, with the machinery's notice landing after the claim
+ * (#1210).
+ *
+ * The measured thread, in order: the ask, the run that took it and parked on its
+ * children, the re-invoked parent claiming the parked ask back, and the take-down of a
+ * command that parent's own turn removed. The claim is not a turn event and neither is
+ * the notice, so the park's `waiting` ending is still the newest event while the notice
+ * is the newest comment. Read as "parked, and the newest word is not a claim", that pair
+ * made `/stop` write "Nothing is running on this node" over a run that was — one turn
+ * with two endings, and the machinery's the one that was false.
+ */
+describe("request-stop.ts and a park a resumed run took back up (#1210)", () => {
+  const ARGS = ["--number", "987", "--comment-id", "9001", "--commenter", "octocat"];
+  const NOW = Date.now();
+  const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+  const ASK = 500;
+
+  const SCENE = [
+    { id: ASK, body: "<!-- atomaton:dispatch=engineer -->", created_at: minutesAgo(90), user: { type: "Bot" } },
+    // The run that took the ask and parked on the agents under this node.
+    { id: 501, body: "<!-- atomaton:took=500 run=4000 -->", created_at: minutesAgo(89), user: { type: "Bot" } },
+    {
+      id: 502,
+      body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=500 run=4000 -->\nWaiting on the children.",
+      created_at: minutesAgo(85),
+      user: { type: "Bot" },
+    },
+    // The re-invoked parent, claiming the parked ask under a run of its own.
+    { id: 503, body: "<!-- atomaton:took=500 run=4001 -->", created_at: minutesAgo(3), user: { type: "Bot" } },
+    // And the notice that parent's turn drew: newest on the thread, and a quotation, so
+    // no reader folds it into the turn — which is why it must not decide the park either.
+    {
+      id: 504,
+      body: [
+        "<!-- atomaton:llm-context=exclude -->",
+        "<!-- atomaton:quotes=9100 -->",
+        "@octocat Your `!resume` command will never be run, so the comment carrying it was removed.",
+        "A newer command on this issue/PR is the one the machinery took up, so this one was never going to be acted on.",
+      ].join("\n"),
+      created_at: minutesAgo(2),
+      user: { type: "Bot" },
+    },
+  ];
+
+  const thread = { match: ["api", "issues/987/comments", "--paginate"], stdout: JSON.stringify(SCENE) };
+  const NODE = {
+    match: ["api", "issues/987"],
+    notMatch: ["labels"],
+    stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }),
+  };
+  const NO_PRS = { match: ["pr", "list", "parent-issue="], stdout: "[]" };
+  const NO_LINKS = {
+    match: ["api", "graphql"],
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          issueOrPullRequest: {
+            __typename: "Issue",
+            parent: null,
+            subIssues: { nodes: [] },
+            closedByPullRequestsReferences: { nodes: [] },
+            timelineItems: { nodes: [] },
+          },
+        },
+      },
+    }),
+  };
+  const NO_RUNS = { match: ["run", "list"], stdout: "[]" };
+  const WRITES = [
+    { match: ["--method", "DELETE"] },
+    { match: ["issue", "comment"] },
+    { match: ["api", "labels"] },
+    { match: ["label"] },
+  ];
+
+  function stop() {
+    const configDir = makeConfigDir({});
+    try {
+      return runWithFakeGh(scriptPath("request-stop.ts"), ARGS, {
+        cwd: configDir,
+        env: { GITHUB_REPOSITORY: "owner/repo" },
+        rules: [...COMMENT_READBACK_RULES, thread, NODE, NO_PRS, NO_LINKS, NO_RUNS, ...WRITES],
+      });
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  }
+  const posted = (r: ReturnType<typeof stop>) => commentWrites(r.ghCalls).map((write) => write.body);
+  const moved = (r: ReturnType<typeof stop>) => [...addedLabels(r.ghCalls), ...removedLabels(r.ghCalls)];
+
+  test("the stop reaches the run that holds the node, and writes no ending of its own", () => {
+    const r = stop();
+    expect(r.status).toBe(0);
+    const bodies = posted(r);
+    // The receipt alone: no park-ended ending, and no stranded-ask record either — a run
+    // took this ask, which is what makes it no wait to settle.
+    expect(bodies).toHaveLength(1);
+    expect(bodies.every((body) => ENDED_TAG.readProse(body) === undefined)).toBe(true);
+    expect(bodies.every((body) => !HANDOVER_TAG.has(body))).toBe(true);
+    // The receipt's sentence about the run is the true one: it stops after the step it is
+    // on, and its own report is the ending this turn will have.
+    expect(bodies[0]).toContain("will stop after its current step");
+    // And the turn stays the run's: nothing here hands the node to a person.
+    expect(moved(r)).toEqual([]);
+  });
+});
+
+/**
  * #998: the stranded-ask exit is a handover — "no run ever took the request, so the
  * turn is a person's" — and it passes the shared handover judgment before it writes.
  * The park exit is the documented exception: the person's `/stop` is what the

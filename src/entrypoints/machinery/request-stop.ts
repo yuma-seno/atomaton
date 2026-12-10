@@ -163,14 +163,18 @@ export function commandsAfterStop(original: string): string[] {
  *
  * Both gates are about not writing an ending a lie would cost:
  *
- *   - `parked` — the newest event is a `waiting` ending. A live run's thread has an
- *     `asked` or nothing newest, and an ending written here would release the guard
- *     while the run is still going: the interruption window 案1 exists to close,
- *     reopened by the stop itself.
- *   - `!claimed` — the newest comment is not itself a claim. A re-invoked parent
- *     claims the parked ask without writing a turn event, so `parked` stays true
- *     while its run works; `claimed` is what says a live run holds the ball, and
- *     its own ending will answer the claim in time.
+ *   - `parked` — the newest event is a `waiting` ending that no later claim has taken
+ *     back up. A live run's thread has an `asked` or nothing newest, and a park a resumed
+ *     run took back up is not parked — an ending written here would release the guard
+ *     while that run is still going: the interruption window 案1 exists to close, reopened
+ *     by the stop itself.
+ *   - `!claimed` — no claim took the park back up. A re-invoked parent claims the parked
+ *     ask without writing a turn event, and its own ending will answer the claim in time.
+ *
+ * The two are one comparison in `openClaimOn` (`parkReading`), read by position so that a
+ * notice the resumed turn drew afterwards cannot resurrect the park (#1210). `parkExit`
+ * checks each gate on the shape it is handed rather than re-reading the thread, so a
+ * caller holding the park and the claim as two facts gets the same answer.
  *
  * The ending's `run` is 0: no run wrote it, the person did. Everything else about
  * the shape is an ordinary ending, because the readers are the same readers.

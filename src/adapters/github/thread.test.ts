@@ -506,3 +506,82 @@ describe("parkedOn", () => {
     ).toBe(false);
   });
 });
+
+/**
+ * A park read by POSITION, with the notice a resumed run drew afterwards (#1210).
+ *
+ * The measured thread, in order: the ask, the run that took it and parked on its
+ * children, the re-invoked run that claimed the parked ask back, and then the take-down
+ * the machinery posted because that run's own turn removed a person's command. The claim
+ * is not a turn event and neither is the notice, so the park's `waiting` ending is still
+ * the newest EVENT while the notice is the newest COMMENT — the pair that used to read
+ * the node as parked with nobody on it, and had `/stop` write "nothing is running" over a
+ * run that was.
+ */
+describe("a park a later notice followed (#1210)", () => {
+  const ASK = 500;
+  const scene = [
+    comment(30, "2026-10-24T09:00:00Z", "<!-- atomaton:dispatch=engineer -->"),
+    comment(31, "2026-10-24T09:01:00Z", "<!-- atomaton:took=500 run=4000 -->"),
+    comment(
+      32,
+      "2026-10-24T09:30:00Z",
+      [
+        "<!-- atomaton:agent=engineer -->",
+        "<!-- atomaton:ended=waiting answers=500 run=4000 -->",
+        "Waiting on the children.",
+      ].join("\n"),
+    ),
+    // The re-invoked parent, claiming the parked ask under a run of its own.
+    comment(33, "2026-10-24T10:00:00Z", "<!-- atomaton:took=500 run=4001 -->"),
+    // And the machinery's own notice, newest on the thread: a quotation, so no reader
+    // folds it into the turn — which is exactly why it must not decide the park either.
+    comment(
+      34,
+      "2026-10-24T10:00:05Z",
+      [
+        "<!-- atomaton:llm-context=exclude -->",
+        "<!-- atomaton:quotes=9100 -->",
+        "@someone Your `!resume` command will never be run, so the comment carrying it was removed.",
+        "A newer command on this issue/PR is the one the machinery took up, so this one was never going to be acted on.",
+      ].join("\n"),
+    ),
+  ];
+
+  /** Both answers a park's readers give, read through the adapter with the fake `gh`. */
+  function read(comments: unknown[]): { parkedOn: boolean; openClaim: unknown } {
+    const script = `
+      const { openClaimOn, parkedOn } = await import(${JSON.stringify(SRC)});
+      process.stdout.write(
+        JSON.stringify({ parkedOn: parkedOn("o/r", 7), openClaim: openClaimOn("o/r", 7) }),
+      );
+    `;
+    const proc = Bun.spawnSync({
+      cmd: [process.execPath, "-e", script],
+      stdout: "pipe",
+      stderr: "pipe",
+      env: {
+        ...process.env,
+        ATOMATON_FAKE_GH: FAKE_GH_IMPL,
+        FAKE_GH_RESPONSES: JSON.stringify([{ match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) }]),
+        GH_TOKEN: "fake-gh-must-be-used",
+        GITHUB_TOKEN: "fake-gh-must-be-used",
+      },
+    });
+    const out = proc.stdout.toString();
+    if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);
+    return JSON.parse(out);
+  }
+
+  test("the resumed run's claim is the ball, wherever the notice landed", () => {
+    const answers = read(scene);
+    expect(answers.openClaim).toEqual({ ask: ASK, run: 4001, parked: false, claimed: true });
+    expect(answers.parkedOn).toBe(false);
+  });
+
+  test("the same park without the resumed claim is still a park", () => {
+    const answers = read(scene.filter((entry) => (entry as { id: number }).id !== 33));
+    expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });
+    expect(answers.parkedOn).toBe(true);
+  });
+});
