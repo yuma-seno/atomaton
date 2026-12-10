@@ -293,7 +293,8 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {
 }
 
 /**
- * The check runs going for this commit that are running SOMEWHERE ELSE.
+ * The runs of the CI workflow that name this commit in their title, and whether any of
+ * them exists at all.
  *
  * Since #813 the check workflow is dispatched at the default branch with the pull
  * request's head commit as its input, so the run -- and every check run it produces --
@@ -301,36 +302,46 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {
  * commit under test is in the run's title instead, which is the same value
  * `validate-pull-request.ts` matches on to recognise the run it started.
  *
- * Without this read the whole CI window looks like `checks-missing`: the required
- * context is not written until the run finishes, nothing is active on the commit, so the
- * gate reports "nobody started it" and dispatches a second run on every call. The gate
- * is asking "is anything running that will write this context", and after #813 the
- * answer includes a run that names this commit in its title.
+ * `active` is the unfinished ones: without it the whole CI window looks like
+ * `checks-missing` — the required context is not written until the run finishes, nothing
+ * is active on the commit, so the gate reports "nobody started it" and dispatches a
+ * second run on every call. The gate is asking "is anything running that will write this
+ * context", and after #813 the answer includes a run that names this commit in its title.
  *
- * Degrades to an empty list, for the same reason as `readActiveRuns`: an unfinished
- * question must not refuse a merge.
+ * `namesHead` is the durable half of the same read: a run that has FINISHED still names
+ * the commit, so it answers "has a CI dispatch ever covered this head" long after
+ * `active` has emptied. That is what stops the recovery dispatch for a commit nothing was
+ * ever started for (#1229) from starting a second run once the first has concluded — an
+ * unfinished run alone cannot, and neither can a check run written an hour ago.
+ *
+ * Degrades to empty and `false`, for the same reason as `readActiveRuns`: an unfinished
+ * question must not refuse a merge, and a failed read here costs one duplicate validation
+ * at worst.
  */
-function readCheckRunsNamingHead(repo: string, sha: string): ActiveRun[] {
+function readCiRunsNamingHead(repo: string, sha: string): { active: ActiveRun[]; namesHead: boolean } {
   const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
   const { code, stdout, stderr } = ghRead("api", `repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`);
   if (code) {
     log(`WARN could not list the runs of ${workflow} that name ${sha}: ${stderr || stdout}`);
-    return [];
+    return { active: [], namesHead: false };
   }
   let answer: WorkflowRunsResponse;
   try {
     answer = stdout ? (JSON.parse(stdout) as WorkflowRunsResponse) : {};
   } catch {
     log(`WARN could not parse the runs of ${workflow}`);
-    return [];
+    return { active: [], namesHead: false };
   }
-  return (answer?.workflow_runs ?? [])
-    .filter((run) => (run.display_title ?? "").includes(sha))
-    .filter((run) => (run.status ?? "completed") !== "completed")
-    .map((run) => ({
-      name: run.name ?? "(unnamed workflow)",
-      evidence: { status: run.status ?? "unknown" },
-    }));
+  const naming = (answer?.workflow_runs ?? []).filter((run) => (run.display_title ?? "").includes(sha));
+  return {
+    active: naming
+      .filter((run) => (run.status ?? "completed") !== "completed")
+      .map((run) => ({
+        name: run.name ?? "(unnamed workflow)",
+        evidence: { status: run.status ?? "unknown" },
+      })),
+    namesHead: naming.length > 0,
+  };
 }
 
 /**
@@ -458,7 +469,8 @@ export function gatherMergeSignals(
   // absence into `checks-pending`, and a conditional read would put the condition in
   // two places. `signals.checks` is what the caller reads; this is what decides
   // whether an absence there is a missing run or a run that has not registered.
-  const activeRuns = sha ? [...readActiveRuns(repo, sha), ...readCheckRunsNamingHead(repo, sha)] : [];
+  const ciRuns = sha ? readCiRunsNamingHead(repo, sha) : { active: [], namesHead: false };
+  const activeRuns = sha ? [...readActiveRuns(repo, sha), ...ciRuns.active] : [];
 
   const baseRefName = view.baseRefName ?? "";
   const state = view.state ?? "UNKNOWN";
@@ -501,6 +513,11 @@ export function gatherMergeSignals(
       requiredChecksEnforceable: required.known ? required.enforceable : true,
       checks,
       activeRuns,
+      // Anything at all that says a run was started for this commit: a check run of any
+      // name, a run still going on it, or a CI run whose title names it. See
+      // `MergeSignals.headStarted` — the last is the only one that survives a completed
+      // CI run dispatched at the default branch.
+      headStarted: checks.length > 0 || activeRuns.length > 0 || ciRuns.namesHead,
       // An unreadable rule list only costs specificity here: `mergeStateStatus`
       // is still GitHub's verdict, and `decideMergeReadiness` falls back to its
       // generic `blocked` blocker. So this is the one caller for which "unknown"

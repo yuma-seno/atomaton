@@ -31,6 +31,11 @@ function fakeGhSeam(): Record<string, string> {
     ATOMATON_FAKE_GH: FAKE_GH_IMPL,
     GH_TOKEN: "fake-gh-must-be-used",
     GITHUB_TOKEN: "fake-gh-must-be-used",
+    // `create_pr` retries a refused validation dispatch (see `pr-write.ts`). The seam
+    // removes the wait so a fixture that refuses every attempt answers in milliseconds
+    // rather than holding the suite for the backoff; the number of attempts is unchanged,
+    // and `create_pr`'s own retry test counts them.
+    ATOMATON_PR_DISPATCH_RETRY_MS: "0",
   };
 }
 
@@ -897,9 +902,80 @@ describe("mcp/github.ts", () => {
         work,
       );
       expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
-      expect(JSON.parse(response.result.content[0].text).validation_dispatched).toBe(false);
+      const answer = JSON.parse(response.result.content[0].text) as { validation_dispatched: boolean; note?: string };
+      expect(answer.validation_dispatched).toBe(false);
+      // The recovery has to work from where the run is: this branch holds its final
+      // commit, so `commit_and_push` dispatches nothing (#1229). The note names the tool
+      // that does recover it, and says what that dispatch cannot restore.
+      expect(answer.note).toContain("check_merge_readiness(pull_number: 123)");
+      expect(answer.note).not.toContain("Retry with commit_and_push");
       const recorded = existsSync(join(dir, "ending-comment.json"));
       expect(recorded, "a run that continues leaves no record behind").toBe(false);
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * The dispatch that failed on #1229 was landing in a window where the calls around it
+   * were failing too — three consecutive `gh pr create` calls answered
+   * `GraphQL: Something went wrong`, and the fourth, about twenty seconds later, worked.
+   * A refusal of the dispatch is the one failure `create_pr` cannot leave to the caller's
+   * next call: the pull request exists, so the honest answer would be a success with no
+   * CI and no agent behind it. So it asks again, and here the second ask is the one that
+   * lands.
+   */
+  test("create_pr retries a refused validation dispatch before it gives up", async () => {
+    const { root, seed, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-pr-dispatch-retry-"));
+    const log = join(dir, "gh.log");
+    try {
+      git(seed, "branch", "atomaton/issue-12");
+      git(seed, "push", "origin", "atomaton/issue-12");
+      git(work, "fetch", "origin");
+
+      const response = await sendRequest(
+        "github.ts",
+        {
+          jsonrpc: "2.0", id: 25, method: "tools/call",
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+        },
+        {
+          BRANCH: "atomaton/issue-1",
+          TYPE: "issue",
+          NUMBER: "1",
+          AGENT: "engineer",
+          ATOMATON_RUN_DIR: dir,
+          ATOMATON_OPS_LOG: join(dir, "ops.log"),
+          ATOMATON_RUN_URL: "https://github.com/owner/repo/actions/runs/42",
+          ...fakeGhSeam(),
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            { match: ["pr", "list"], stdout: "[]" },
+            { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
+            // The first ask is refused, the way the GitHub window refused it; the second
+            // is accepted.
+            { match: ["workflow", "run"], attempt: 1, code: 1, stdout: "gh: Something went wrong (HTTP 502)" },
+            { match: ["workflow", "run"], stdout: "" },
+            ...confirmedComment(123),
+            { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1#issuecomment-777" },
+            { match: ["pr", "comment"], stdout: "" },
+          ]),
+        },
+        work,
+      );
+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(response.result.content[0].text).validation_dispatched).toBe(true);
+      const dispatched = readFileSync(log, "utf8")
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as string[])
+        .filter((argv) => argv[0] === "workflow" && argv[1] === "run");
+      expect(dispatched, "the refusal, then the attempt that landed").toHaveLength(2);
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -3958,6 +4034,17 @@ describe("mcp/github.ts", () => {
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
             { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
             { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+            // The ordinary stacked head: a validation ran for it, so the CI run that names
+            // it is still there after it concluded. Nothing is dispatched -- the recovery
+            // for a head nothing was ever started for is its own test below.
+            {
+              match: ["actions/workflows/atomaton-check.yml/runs"],
+              stdout: JSON.stringify({
+                workflow_runs: [
+                  { name: "Atomaton Check", display_title: "Atomaton Check on abc123", status: "completed" },
+                ],
+              }),
+            },
             { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
             { match: ["pulls/802/files"], stdout: "" },
             {
@@ -3985,6 +4072,105 @@ describe("mcp/github.ts", () => {
         expect(answer.stacked_merge_note).toContain("#299");
         expect(answer.stacked_merge_note).toContain("atomaton/issue-299");
       } finally {
+        removeTemp(configDir);
+      }
+    });
+
+    /**
+     * #1229: the dispatch a lost `create_pr` left behind, reachable from a tool a run can
+     * call.
+     *
+     * On a stacked pull request — base is a work branch, so the ruleset requires no check
+     * — `create_pr` answered `validation_dispatched: false` and the recovery it named,
+     * `commit_and_push`, does nothing: a branch holding its final commit has nothing to
+     * push, and the dispatch lives behind the push. The head commit then carried no check
+     * run and no CI run naming it, so `checks-missing` had nothing to report either, and
+     * the reviewer was never started.
+     *
+     * The head nothing was ever started for is the state this tool now recovers: one
+     * validation is dispatched, the hold says what it is, and the repeat call — after a
+     * run names the head — dispatches nothing. That second half is what keeps the recovery
+     * from being a loop, which the validation workflow's own concurrency group would only
+     * collapse by canceling and restarting what it just started.
+     */
+    test("a stacked head nothing was ever started for is dispatched a validation, once", async () => {
+      const configDir = makeConfigDir({});
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-unstarted-"));
+      const headView = {
+        isDraft: false,
+        author: { is_bot: true },
+        state: "OPEN",
+        headRefOid: "abc123",
+        headRefName: "atomaton/issue-300",
+        baseRefName: "atomaton/issue-299",
+        title: "Deliver #300",
+        labels: [],
+        body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
+      };
+      const rules = (ciRuns: unknown[]) => [
+        { match: ["pr", "view", "802", "isDraft,author"], stdout: JSON.stringify(headView) },
+        { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+        { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+        { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+        { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: ciRuns }) },
+        { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
+        { match: ["pulls/802/files"], stdout: "" },
+        {
+          match: ["graphql", "num=300"],
+          stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 299 } } } } }),
+        },
+        { match: ["workflow", "run"], stdout: "" },
+        ...confirmedComment(802),
+      ];
+      const calls = (log: string) =>
+        readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      const readiness = async (name: string, ciRuns: unknown[]) => {
+        const log = join(dir, name);
+        const r = await call("check_merge_readiness", {}, rules(ciRuns), {
+          TYPE: "pr",
+          NUMBER: "802",
+          ATOMATON_MACHINERY_ROOT: configDir,
+          FAKE_GH_LOG: log,
+        });
+        return { answer: JSON.parse(r.result.content[0].text) as {
+          ready: boolean;
+          summary: string;
+          ci_dispatched: boolean;
+          validation_dispatched: boolean;
+        }, log };
+      };
+      try {
+        const first = await readiness("first.log", []);
+        // Still mergeable: the ruleset requires nothing and GitHub would merge it. What is
+        // missing is the run that was going to look at the change, and that is not a gate.
+        expect(first.answer.ready).toBe(true);
+        expect(first.answer.validation_dispatched).toBe(true);
+        expect(first.answer.ci_dispatched).toBe(false);
+        expect(first.answer.summary).toContain("Validation has been started");
+        const firstCalls = calls(first.log);
+        const dispatched = firstCalls.find((argv) => argv[0] === "workflow" && argv[1] === "run");
+        expect(dispatched, "the workflow that runs CI and routes the verdict").toContain("atomaton-validate-pr.yml");
+        expect(dispatched).toContain("number=802");
+        expect(dispatched).toContain("branch=atomaton/issue-300");
+        // The hold, read the way the guard reads it rather than by its prose (#971).
+        const hold = firstCalls.find(
+          (argv) =>
+            argv[0] === "api" &&
+            argv.includes("POST") &&
+            (argv[argv.indexOf("-f") + 1] ?? "").includes("atomaton:hold=validation"),
+        );
+        expect(hold, "the pull request is held for the run this dispatch started").toBeDefined();
+
+        const second = await readiness("second.log", [
+          { name: "Atomaton Check", display_title: "Atomaton Check on abc123", status: "completed" },
+        ]);
+        expect(second.answer.validation_dispatched).toBe(false);
+        expect(
+          calls(second.log).some((argv) => argv[0] === "workflow" && argv[1] === "run"),
+          "a head a run already names is not dispatched a second one",
+        ).toBe(false);
+      } finally {
+        removeTemp(dir);
         removeTemp(configDir);
       }
     });

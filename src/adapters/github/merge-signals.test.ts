@@ -38,6 +38,9 @@ const PR_VIEW = {
   body: "<!-- atomaton:parent-issue=7 -->\nPart of #7\n",
 };
 
+/** The check runs on the head commit: none by default. */
+const CHECK_RUNS_ON_HEAD = { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) };
+
 /** Every read `gatherMergeSignals` makes after the pull request view, answered. */
 const RUNS_ON_HEAD = { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) };
 
@@ -55,7 +58,7 @@ const CHECK_WORKFLOW_RUNS = {
 
 const REST_OF_THE_READS = [
   { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
-  { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+  CHECK_RUNS_ON_HEAD,
   RUNS_ON_HEAD,
   CHECK_WORKFLOW_RUNS,
   { match: ["rules/branches/main"], stdout: "[]" },
@@ -86,6 +89,7 @@ interface Answer {
   governanceUnknown?: string;
   stackedMerge?: { deliveryIssue: number; parentIssue: number; baseRefName: string } | null;
   activeRuns?: { name: string; evidence: { status: string } }[];
+  headStarted?: boolean;
   gateProblems?: string[];
 }
 
@@ -405,6 +409,83 @@ describe("how gatherMergeSignals reads one pull request", () => {
       // Names the workflow rather than listing every run of the repository: the answer
       // wanted is one workflow's, and an unfiltered page is not bounded by it.
       expect(ghCalls(log).some((argv) => argv.join(" ").includes("actions/workflows/atomaton-check.yml/runs"))).toBe(true);
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
+  // "Has anything ever been started for this head" is a different question from "is
+  // anything running": the recovery dispatch for an unvalidated head must stop once the
+  // first run has concluded, and by then `activeRuns` is empty again.
+  test("a head nothing has ever been started for is answered as such", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS,
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.ok).toBe(true);
+      expect(answer.checks).toEqual([]);
+      expect(answer.activeRuns).toEqual([]);
+      expect(answer.headStarted).toBe(false);
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
+  // The durable half: a CI run dispatched at the default branch has finished, so nothing
+  // is running on the commit and no check of that run landed on it either — and the run's
+  // title still names the head, which is the only surviving evidence that it was
+  // validated.
+  test("a finished CI run that names the head still counts as having started", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS.filter((rule) => rule !== CHECK_WORKFLOW_RUNS),
+          {
+            match: ["actions/workflows/atomaton-check.yml/runs"],
+            stdout: JSON.stringify({
+              workflow_runs: [
+                { name: "Atomaton Check", display_title: "Atomaton Check on abc123", status: "completed" },
+              ],
+            }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.ok).toBe(true);
+      expect(answer.activeRuns).toEqual([]);
+      expect(answer.headStarted).toBe(true);
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
+  test("a check run on the head counts as having started", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS.filter((rule) => rule !== CHECK_RUNS_ON_HEAD),
+          {
+            match: ["commits/abc123/check-runs"],
+            stdout: JSON.stringify({
+              check_runs: [
+                { name: "atomaton-check", status: "completed", conclusion: "success", external_id: "atomaton-mirror" },
+              ],
+            }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.ok).toBe(true);
+      expect(answer.headStarted).toBe(true);
     } finally {
       cleanUp();
     }
