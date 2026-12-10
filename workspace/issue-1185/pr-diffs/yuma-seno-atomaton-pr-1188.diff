@@ -1,5 +1,5 @@
 diff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts
-index 78e25888..c8d673fe 100644
+index 78e258885..c8d673fe3 100644
 --- a/src/domain/work/pr-validation.test.ts
 +++ b/src/domain/work/pr-validation.test.ts
 @@ -343,6 +343,53 @@ describe("a dispatch no form could make", () => {
@@ -57,7 +57,7 @@ index 78e25888..c8d673fe 100644
   * A role nobody is configured for.
   *
 diff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts
-index 0747f58d..048dfa2b 100644
+index 0747f58d5..048dfa2b2 100644
 --- a/src/domain/work/pr-validation.ts
 +++ b/src/domain/work/pr-validation.ts
 @@ -67,8 +67,18 @@ export function conclusionPassed(conclusion: string | null): boolean {
@@ -121,10 +121,10 @@ index 0747f58d..048dfa2b 100644
    // of what this verdict knows. Judged like the broken deliverable below (failing checks,
    // a brief) but with its own name and its own sentence, because the two are different
 diff --git a/src/entrypoints/machinery/config-failure-modes.test.ts b/src/entrypoints/machinery/config-failure-modes.test.ts
-index d8b18b90..75170faa 100644
+index d8b18b909..7a6db1907 100644
 --- a/src/entrypoints/machinery/config-failure-modes.test.ts
 +++ b/src/entrypoints/machinery/config-failure-modes.test.ts
-@@ -316,6 +316,45 @@ describe("validate-deliverable.ts", () => {
+@@ -316,6 +316,50 @@ describe("validate-deliverable.ts", () => {
    // There is no listing to judge config.yaml against, so the answer is the exit that says
    // the check did not happen — not a problem line about the config, and not a raw ENOTDIR
    // escaping from the helper past `collect`.
@@ -135,11 +135,12 @@ index d8b18b90..75170faa 100644
 +   * verdict script can only say it if this one wrote it down. Written before the exit, and
 +   * onto the path the caller named rather than into the log.
 +   */
-+  test("a check that could not be performed writes down why", () => {
++  test("a check that could not be performed writes down why, and still writes the report", () => {
 +    const dir = emptyDir();
 +    const reason = join(dir, "cannot-check");
++    const report = join(dir, "problems");
 +    try {
-+      const r = run("validate-deliverable.ts", ["--root", dir, "--cannot-check", reason]);
++      const r = run("validate-deliverable.ts", ["--root", dir, "--report", report, "--cannot-check", reason]);
 +      expect(r.status).toBe(2);
 +      const written = readFileSync(reason, "utf8");
 +      expect(written).toContain(RELEASE_MANIFEST);
@@ -147,6 +148,10 @@ index d8b18b90..75170faa 100644
 +      // One line: the caller puts it in a sentence, and a log's line breaks are not a
 +      // sentence's.
 +      expect(written.trim().split("\n")).toHaveLength(1);
++      // And the report exists and is empty. It is the file the next step refuses to run
++      // without, so a reason written alone would move this failure one step later — where
++      // nothing is written on the thread at all (#1185).
++      expect(readFileSync(report, "utf8")).toBe("");
 +    } finally {
 +      removeTemp(dir);
 +    }
@@ -171,7 +176,7 @@ index d8b18b90..75170faa 100644
      const { dir } = withConfig("base_branch: main\n");
      withManifest(dir);
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
-index f2e0bf04..74cecc6c 100644
+index f2e0bf04c..74cecc6c8 100644
 --- a/src/entrypoints/machinery/patrol-turns.test.ts
 +++ b/src/entrypoints/machinery/patrol-turns.test.ts
 @@ -223,6 +223,10 @@ function rulesForNodes(nodes: NodeFixture[]): FakeGhRule[] {
@@ -312,7 +317,7 @@ index f2e0bf04..74cecc6c 100644
      const live: FakeGhRule = {
        match: ["run", "list"],
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index ba9450e3..de3d5a4a 100644
+index ba9450e3f..de3d5a4a0 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
 @@ -79,6 +79,24 @@
@@ -453,7 +458,7 @@ index ba9450e3..de3d5a4a 100644
    return "redispatched";
  }
 diff --git a/src/entrypoints/machinery/validate-deliverable.ts b/src/entrypoints/machinery/validate-deliverable.ts
-index c6cedf58..29b8d232 100644
+index c6cedf588..ac0703f46 100644
 --- a/src/entrypoints/machinery/validate-deliverable.ts
 +++ b/src/entrypoints/machinery/validate-deliverable.ts
 @@ -66,7 +66,7 @@
@@ -465,7 +470,7 @@ index c6cedf58..29b8d232 100644
   *
   * Exit codes are three-valued because the caller has to tell two failures apart:
   *
-@@ -74,10 +74,14 @@
+@@ -74,10 +74,18 @@
   *   1  problems found — they are printed, and written to `--report` if given
   *   2  the check could not be performed (no such root, atoma would not run)
   *
@@ -473,6 +478,10 @@ index c6cedf58..29b8d232 100644
 - * 2 as a broken job, because a validation that did not happen must not read as one
 - * that passed. Run by hand — `bun run .github/scripts/validate-deliverable.ts` —
 - * it is the same check the pull request is judged by.
++ * Both files are written on every path, exit 2 included: `--report` empty means "no problem
++ * list was produced" and `--cannot-check` empty means "the check ran" (#1185). Only an ABSENT
++ * file means the step never ran at all.
++ *
 + * `atomaton-validate-pr.yml` treats 1 as a red check handed back to the engineer. Exit 2
 + * — the check did not happen — is not a broken job any more: `--cannot-check` carries the
 + * sentence the check could not answer with, and `validate-pull-request.ts` turns it into a
@@ -484,7 +493,7 @@ index c6cedf58..29b8d232 100644
   */
  import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
  import { tmpdir } from "node:os";
-@@ -99,6 +103,12 @@ export interface ValidateDeliverableArgs {
+@@ -99,6 +107,12 @@ export interface ValidateDeliverableArgs {
    atoma?: string;
    /** File to write the problems into, one per line. Written empty when there are none. */
    report?: string;
@@ -497,7 +506,34 @@ index c6cedf58..29b8d232 100644
  }
  
  export const ref = defineScript<ValidateDeliverableArgs>(import.meta.url);
-@@ -406,6 +416,7 @@ function main(): void {
+@@ -399,6 +413,26 @@ function collect(root: string, atoma: string): string[] {
+   return problems;
+ }
+ 
++/**
++ * Write the two files the caller reads, in one place.
++ *
++ * Both are written on every path that reaches this function, INCLUDING the one where the
++ * check could not be performed (#1185). The two are different answers carried by two files:
++ * `--report` is the problem list and `--cannot-check` is the reason there is no list. An
++ * absent file still means "this step did not run" for both, which is why the cannot-check
++ * path writes an empty report rather than skipping it.
++ */
++function writeReports(opts: {
++  report: string | undefined;
++  cannotCheck: string | undefined;
++  problems: readonly string[];
++  /** Why the check could not be performed. Absent means it was, and found `problems`. */
++  reason?: string;
++}): void {
++  if (opts.report) writeFileSync(opts.report, opts.problems.map((problem) => `${problem}\n`).join(""));
++  if (opts.cannotCheck) writeFileSync(opts.cannotCheck, opts.reason === undefined ? "" : `${opts.reason}\n`);
++}
++
+ function main(): void {
+   const { values } = parseArgs({
+     args: Bun.argv.slice(2),
+@@ -406,6 +440,7 @@ function main(): void {
        root: { type: "string" },
        atoma: { type: "string" },
        report: { type: "string" },
@@ -505,51 +541,80 @@ index c6cedf58..29b8d232 100644
      },
    });
  
-@@ -417,13 +428,18 @@ function main(): void {
+@@ -417,13 +452,18 @@ function main(): void {
      problems = collect(root, atoma);
    } catch (error) {
      if (!(error instanceof CannotCheck)) throw error;
-+    // Written before the exit, so the caller has a sentence to put on the thread: the exit
-+    // code alone says "not checked", and the question the pull request asks next is why.
-+    if (values["cannot-check"]) writeFileSync(values["cannot-check"], `${error.message}\n`);
++    // BOTH files before the exit, and the report empty. The caller refuses to run without the
++    // report — an absent file there means the step never ran — so writing only the reason
++    // would move this failure one step later instead of ending it: the job would die at "no
++    // deliverable report", with nothing on the thread, which is exactly what #1185 is about.
++    // Empty is the true problem list (the check produced none), and the reason is the file
++    // that says why there is no list.
++    writeReports({ report: values.report, cannotCheck: values["cannot-check"], problems: [], reason: error.message });
      console.error(`[atomaton-validate-deliverable] cannot check: ${error.message}`);
      process.exit(2);
    }
  
-   // Written even when empty. An absent report file means the step did not run,
+-  // Written even when empty. An absent report file means the step did not run,
 -  // which the caller must not be able to confuse with a clean one.
-+  // which the caller must not be able to confuse with a clean one. The empty
-+  // `--cannot-check` says the opposite of an absent one: this check DID run.
-   if (values.report) writeFileSync(values.report, problems.map((problem) => `${problem}\n`).join(""));
-+  if (values["cannot-check"]) writeFileSync(values["cannot-check"], "");
+-  if (values.report) writeFileSync(values.report, problems.map((problem) => `${problem}\n`).join(""));
++  writeReports({ report: values.report, cannotCheck: values["cannot-check"], problems });
  
    if (problems.length === 0) {
      console.log(`The deliverable in ${root} is internally consistent.`);
 diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
-index 434a7e82..6a7b3fbc 100644
+index 434a7e824..73020ff44 100644
 --- a/src/entrypoints/machinery/validate-pull-request.test.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.test.ts
-@@ -320,6 +320,8 @@ describe("notifyCiWaiting, through the whole script", () => {
+@@ -1,10 +1,12 @@
+ import { describe, expect, test } from "bun:test";
++import { spawnSync } from "node:child_process";
+ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+ import { dirname, join } from "node:path";
+ import { tmpdir } from "node:os";
+ import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
+ import { LLM_CONTEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
+ import {
++  hermeticEnv,
+   makeConfigDir,
+   parseGithubOutput,
+   removeTemp,
+@@ -320,6 +322,16 @@ describe("notifyCiWaiting, through the whole script", () => {
      agents?: string[];
      extraRules?: FakeGhRule[];
      headTree?: Record<string, string>;
 +    /** What `validate-deliverable.ts` would have said when it could not check the tree. */
 +    cannotCheck?: string;
++    /**
++     * The two files a real `validate-deliverable.ts` run wrote, used as they are.
++     *
++     * The fixture below writes both unconditionally, which is what the producer does on
++     * every path — and that is exactly the kind of agreement a fixture can fake (#1185).
++     * A test about the two halves composing runs the producer instead.
++     */
++    produced?: { report: string; cannotCheck: string };
    } = {}): Validation {
      const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
      const thread = options.thread ?? [];
-@@ -377,6 +379,10 @@ describe("notifyCiWaiting, through the whole script", () => {
+@@ -375,8 +387,14 @@ describe("notifyCiWaiting, through the whole script", () => {
+     // `dispatch-targets.test.ts` is where those are asserted.
+     const configDir = makeConfigDir({});
      try {
-       const report = join(dir, "deliverable-report");
-       writeFileSync(report, "");
-+      // The other answer the same check gives: empty is "it ran", and a sentence is why it
-+      // could not. Absent would mean the step never ran, which the script refuses.
-+      const cannotCheck = join(dir, "deliverable-cannot-check");
-+      writeFileSync(cannotCheck, options.cannotCheck ?? "");
+-      const report = join(dir, "deliverable-report");
+-      writeFileSync(report, "");
++      const report = options.produced?.report ?? join(dir, "deliverable-report");
++      const cannotCheck = options.produced?.cannotCheck ?? join(dir, "deliverable-cannot-check");
++      if (options.produced === undefined) {
++        writeFileSync(report, "");
++        // The other answer the same check gives: empty is "it ran", and a sentence is why it
++        // could not. Absent would mean the step never ran, which the script refuses.
++        writeFileSync(cannotCheck, options.cannotCheck ?? "");
++      }
        const defDir = join(dir, "agent-definitions");
        mkdirSync(defDir);
        // A `/<agent>` line is only a request when a definition exists for it, so a
-@@ -400,6 +406,7 @@ describe("notifyCiWaiting, through the whole script", () => {
+@@ -400,6 +418,7 @@ describe("notifyCiWaiting, through the whole script", () => {
            "--branch", "atomaton/issue-7",
            "--def-dir", defDir,
            "--deliverable-report", report,
@@ -557,7 +622,7 @@ index 434a7e82..6a7b3fbc 100644
            "--head-tree", headTreeDir,
            "--asked-by-person", asked ? "true" : "false",
            ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
-@@ -593,6 +600,49 @@ describe("notifyCiWaiting, through the whole script", () => {
+@@ -593,6 +612,88 @@ describe("notifyCiWaiting, through the whole script", () => {
      expect(v.out).toEqual({});
    }, WAIT);
  
@@ -596,6 +661,45 @@ index 434a7e82..6a7b3fbc 100644
 +    expect(v.out.cannot_check).toBe("true");
 +  }, WAIT);
 +
++  /**
++   * The two halves composed, on the state this issue is actually about (#1185).
++   *
++   * Every other test here hands the verdict script a report file the producer's exit-2 path
++   * used not to write — a fixture writing both files cannot tell "the refusals compose" from
++   * "the workflow still dies at the next step". Measured by the reviewer of the first version
++   * of this change: the deliverable step passed on the reason and `validate-pull-request.ts`
++   * exited 1 at "no deliverable report", with nothing written — the state #1185 reports.
++   *
++   * So the producer runs for real, on a tree that cannot say which release it is, and its two
++   * files are the verdict script's two inputs.
++   */
++  test("what the producer writes for a tree it cannot check is what the verdict script reads", () => {
++    const tree = mkdtempSync(join(tmpdir(), "atomaton-composed-"));
++    const report = join(tree, "deliverable-problems");
++    const cannotCheck = join(tree, "deliverable-cannot-check");
++    try {
++      // No `.github/atomaton-release.json`: the rules a config is judged by are the release's,
++      // and this tree names none — the shape of a pull request from an older release.
++      const produced = spawnSync(
++        "bun",
++        ["run", scriptPath("validate-deliverable.ts"), "--root", tree, "--report", report, "--cannot-check", cannotCheck],
++        { encoding: "utf8", env: hermeticEnv() },
++      );
++      expect(produced.status, produced.stderr).toBe(2);
++      // Both, and the report empty: the next step refuses to run without it.
++      expect(readFileSync(report, "utf8")).toBe("");
++      expect(readFileSync(cannotCheck, "utf8")).toContain("is missing");
++
++      const v = runValidation({ asked: false, produced: { report, cannotCheck } });
++      expect(v.comments.length, "the reason reaches the thread").toBe(1);
++      expect(v.comments[0]).toContain("could not be checked");
++      expect(v.out.cannot_check).toBe("true");
++      expect(dispatchedCi(v.ghCalls)).toBe(false);
++    } finally {
++      removeTemp(tree);
++    }
++  }, WAIT);
++
 +  // The ordinary validation, where the check ran: the file exists and is empty, and nothing
 +  // about it reaches the verdict.
 +  test("a check that ran says nothing about itself", () => {
@@ -607,7 +711,7 @@ index 434a7e82..6a7b3fbc 100644
    test("a run already going for this commit is announced, with its run URL", () => {
      const v = runValidation({ existing: ciActionRun("in_progress", null) });
      const notice = waiting(v.comments);
-@@ -766,6 +816,25 @@ describe("notifyCiWaiting, through the whole script", () => {
+@@ -766,6 +867,25 @@ describe("notifyCiWaiting, through the whole script", () => {
        expect(notice).toContain("nothing was dispatched");
      }, WAIT);
  
@@ -634,7 +738,7 @@ index 434a7e82..6a7b3fbc 100644
        const v = runValidation({ ...redVerdict, thread: [COMMAND(9)], ask: 9, extraRules: askRules(9) });
        expect(v.out.next_agent).toBe("");
 diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index 0dde77fb..57835428 100644
+index 0dde77fb8..578354282 100644
 --- a/src/entrypoints/machinery/validate-pull-request.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.ts
 @@ -96,6 +96,15 @@
@@ -765,7 +869,7 @@ index 0dde77fb..57835428 100644
  }
  
 diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
-index 4c887802..d3812c93 100644
+index 4c887802a..d3812c932 100644
 --- a/src/workflows/atomaton-validate-pr.wac.ts
 +++ b/src/workflows/atomaton-validate-pr.wac.ts
 @@ -74,14 +74,35 @@ const PR_HEAD_DIR = "pr-head";
@@ -851,7 +955,7 @@ index 4c887802..d3812c93 100644
          shell: "bash",
          env: {
 diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
-index 8ff4a07e..f408b357 100644
+index 8ff4a07ed..f408b3575 100644
 --- a/tests/contract/generated-workflows.test.ts
 +++ b/tests/contract/generated-workflows.test.ts
 @@ -634,6 +634,51 @@ describe("generated workflows", () => {
