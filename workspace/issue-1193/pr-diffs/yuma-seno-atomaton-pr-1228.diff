@@ -1,9 +1,9 @@
 diff --git a/src/entrypoints/machinery/lib/declined-update.ts b/src/entrypoints/machinery/lib/declined-update.ts
 new file mode 100644
-index 00000000..a2ef11ec
+index 00000000..ec7276ed
 --- /dev/null
 +++ b/src/entrypoints/machinery/lib/declined-update.ts
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,122 @@
 +/**
 + * declined-update.ts — the version a person closed a pull request on, and the one
 + * sentence both halves of the update lane leave behind for it.
@@ -14,12 +14,19 @@ index 00000000..a2ef11ec
 + * its own — reopening the pull request puts an open one back on the branch, which is
 + * what both callers resume on.
 + *
-+ * ## Why the sentence is posted here rather than by each caller
++ * ## Where the sentence goes, and why there are three places
 + *
-+ * Both callers reach the same state and have the same thing to say about it; the only
-+ * difference is where. So the route is the one `update-atomaton.ts`'s
-+ * `reportBranchDisagreement` uses — the thread that asked, otherwise the open notice —
-+ * and it lives here so the two cannot drift into two spellings of the same decision.
++ * The route starts the way `update-atomaton.ts`'s `reportBranchDisagreement` does — the
++ * thread that asked, otherwise the open notice — and it lives here so the two callers
++ * cannot drift into two spellings of the same decision.
++ *
++ * The third is the closed pull request itself, and it is not a curiosity: a notice is
++ * written only where the update was NOT taken automatically, so the modes that open an
++ * update pull request at all (`pr`, `pr-agent`) normally have none — the pull request is
++ * what those modes have instead of a notice. With only the first two, the ordinary
++ * declined version would leave its reason in an Actions log, which is exactly the place
++ * a person does not read. So the pull request that was closed is the fallback, and it is
++ * the thread the person who closed it is looking at.
 + *
 + * ## Why it is posted once
 + *
@@ -53,8 +60,8 @@ index 00000000..a2ef11ec
 +      declinedUpdateMarker(tag),
 +      `${tag} was declined here: pull request #${pr} was closed without being merged.`,
 +      "",
-+      `So \`${branch}\` is left as that pull request left it. Nothing was pushed, no second pull request was ` +
-+        "opened for it, and no update was started — a newer release gets a branch and a pull request of its own.",
++      `So \`${branch}\` is not taken again: no second pull request is opened for it and no update is started — ` +
++        "a newer release gets a branch and a pull request of its own.",
 +      "",
 +      `To take ${tag} after all, reopen #${pr}: the branch still holds the plan, and an open pull request on ` +
 +        "it is what the update resumes on.",
@@ -75,21 +82,18 @@ index 00000000..a2ef11ec
 +
 +/**
 + * Say it where a person will read it — the thread that asked first, the open notice
-+ * second — and say it only if that thread does not already carry this version's marker.
++ * second, the closed pull request last — and say it only if that thread does not already
++ * carry this version's marker.
 + *
 + * A `--source` thread with no marker left by a previous run is a fresh ask on a thread
 + * of its own, so each ask is answered; the hourly notice is the one thread that would
 + * otherwise collect the same sentence once an hour.
 + */
 +export function reportDeclinedUpdate(repo: string, declined: DeclinedUpdate): void {
-+  const target = declined.source > 0 ? declined.source : (findOpenNotice(repo) ?? 0);
-+  if (target === 0) {
-+    // An Actions-button run has no thread, and a repository whose update is taken
-+    // automatically may have no notice open at all. The WARN the caller logs is then
-+    // the whole of what this run can say, and nothing is posted.
-+    log(`nothing to report the decline of ${declined.tag} to: no thread asked and no notice is open`);
-+    return;
-+  }
++  // The notice is searched for only when nobody asked: it is the slower question, and
++  // an ask already names the thread.
++  const notice = declined.source > 0 ? 0 : (findOpenNotice(repo) ?? 0);
++  const target = declined.source > 0 ? declined.source : notice > 0 ? notice : declined.pr;
 +  const marker = declinedUpdateMarker(declined.tag);
 +  if (alreadySaid(repo, target, marker)) {
 +    log(`#${target} already carries the news that ${declined.tag} was declined; nothing was posted`);
@@ -512,7 +516,7 @@ index 7d09f813..a9734449 100644
 +  return NONE;
  }
 diff --git a/src/entrypoints/machinery/notify-new-release.test.ts b/src/entrypoints/machinery/notify-new-release.test.ts
-index f1206910..bd96be0b 100644
+index f1206910..4b7e17b8 100644
 --- a/src/entrypoints/machinery/notify-new-release.test.ts
 +++ b/src/entrypoints/machinery/notify-new-release.test.ts
 @@ -702,7 +702,7 @@ describe("when the repository asked for the update to be taken", () => {
@@ -524,7 +528,7 @@ index f1206910..bd96be0b 100644
        ATOMATON_UPDATE_TOKEN: "tok",
      });
      expect(r.status).toBe(0);
-@@ -710,6 +710,70 @@ describe("when the repository asked for the update to be taken", () => {
+@@ -710,6 +710,116 @@ describe("when the repository asked for the update to be taken", () => {
      expect(notices(r.ghCalls), "the pull request is already the thread").toEqual([]);
    });
  
@@ -538,13 +542,59 @@ index f1206910..bd96be0b 100644
 +  test("a closed update pull request is not dispatched again", () => {
 +    const r = announce(
 +      behindWith(PR_MODE),
-+      [{ match: ["pr", "list"], stdout: JSON.stringify([{ number: 4, state: "CLOSED", isCrossRepository: false }]) }],
++      [
++        { match: ["pr", "list"], stdout: JSON.stringify([{ number: 4, state: "CLOSED", isCrossRepository: false }]) },
++        { match: ["api", "repos/owner/repo/issues/4/comments"], stdout: "[]" },
++        { match: ["issue", "comment"], stdout: "" },
++      ],
 +      { ATOMATON_UPDATE_TOKEN: "tok" },
 +    );
 +    expect(r.status).toBe(0);
 +    expect(started(r.ghCalls), "a declined version is not started again").toEqual([]);
 +    expect(notices(r.ghCalls), "the pull request that was closed is the thread").toEqual([]);
 +    expect(r.stderr).toContain("declined");
++
++    // Nothing was asked and `pr` mode writes no notice while the pull request stands, so
++    // the closed pull request itself is where the reason has to land: it is the only
++    // thread this configuration has (#1227's criterion 2, met where the update runs).
++    const said = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
++    expect(said).toHaveLength(1);
++    expect(said[0]).toContain("4");
++    const body = flagValue(said[0] ?? [], "--body");
++    expect(body).toContain("declined");
++    expect(body, "and what taking the version anyway looks like").toContain("reopen");
++  });
++
++  /**
++   * The same fallback, seen from the cron's side: the sentence is on the closed pull
++   * request once, and the next run finds its own marker there and stands down. `pr` mode
++   * writes no notice, so this is the ordinary shape of a declined version.
++   */
++  test("the decline is reported once on the closed pull request, however often the cron runs", () => {
++    const cron = (bodies: string[]) =>
++      announce(
++        behindWith(PR_MODE),
++        [
++          { match: ["pr", "list"], stdout: JSON.stringify([{ number: 4, state: "CLOSED", isCrossRepository: false }]) },
++          {
++            match: ["api", "repos/owner/repo/issues/4/comments"],
++            stdout: JSON.stringify(bodies.map((body, index) => ({ id: index + 1, body, user: { type: "Bot" } }))),
++          },
++          { match: ["issue", "comment"], stdout: "" },
++        ],
++        { ATOMATON_UPDATE_TOKEN: "tok" },
++      );
++    const said = (calls: string[][]) => calls.filter((call) => call[0] === "issue" && call[1] === "comment");
++
++    const first = cron([]);
++    expect(first.status).toBe(0);
++    const posted = said(first.ghCalls);
++    expect(posted).toHaveLength(1);
++    expect(posted[0]).toContain("4");
++
++    const second = cron([flagValue(posted[0] ?? [], "--body")]);
++    expect(second.status).toBe(0);
++    expect(said(second.ghCalls), "the same state is not the same news twice").toEqual([]);
 +  });
 +
 +  /**
@@ -640,7 +690,7 @@ index 04b9f786..e192ad53 100644
        }
        if (dispatchUpdate(repo, 0)) {
 diff --git a/src/entrypoints/machinery/update-atomaton.test.ts b/src/entrypoints/machinery/update-atomaton.test.ts
-index b4a484cf..00249d0c 100644
+index b4a484cf..1b8f7de9 100644
 --- a/src/entrypoints/machinery/update-atomaton.test.ts
 +++ b/src/entrypoints/machinery/update-atomaton.test.ts
 @@ -11,6 +11,7 @@ import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
@@ -702,7 +752,44 @@ index b4a484cf..00249d0c 100644
      ]);
      expect(r.status).toBe(0);
      expect(r.stderr, "the pull request it passed over is named").toContain("#12");
-@@ -419,7 +436,108 @@ describe("a clean update", () => {
+@@ -407,6 +424,36 @@ describe("a clean update", () => {
+     expect(created[0]).toContain(updateBranchFor("v0.2.0"));
+   });
+ 
++  /**
++   * Two runs for one release is this script's ordinary case — the release applies it
++   * inline and the notice dispatches the same update — so the run that reads first can
++   * still be applying, committing and pushing when the other one's pull request appears
++   * on the branch. The edit-or-open decision is therefore taken from a read of its own at
++   * the point of use: reusing the answer from the top of the run opens a second pull
++   * request, which GitHub refuses.
++   */
++  test("a pull request the other run opened while this one pushed is edited, not duplicated", () => {
++    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
++    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
++      // The first read is the declined question, answered before the other run got there.
++      { match: ["pr", "list"], attempt: 1, stdout: "[]" },
++      // The second is the decision itself, answered after it did.
++      {
++        match: ["pr", "list"],
++        attempt: 2,
++        stdout: JSON.stringify([{ number: 9, state: "OPEN", isCrossRepository: false }]),
++      },
++    ]);
++    expect(r.status).toBe(0);
++    expect(
++      r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create"),
++      "the pull request the other run opened stands",
++    ).toEqual([]);
++    const edited = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "edit");
++    expect(edited).toHaveLength(1);
++    expect(edited[0]).toContain("9");
++  });
++
+   /** The other half of that read: this repository's own pull request is updated in place. */
+   test("the pull request this repository already has is edited, not opened again", () => {
+     const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+@@ -419,7 +466,126 @@ describe("a clean update", () => {
      expect(edited[0]).toContain(updateTitle("v0.2.0"));
      expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create")).toEqual([]);
    });
@@ -726,7 +813,7 @@ index b4a484cf..00249d0c 100644
 +
 +  /** The comment this run posted, or undefined when it posted none. */
 +  const comments = (calls: string[][]): string[][] => calls.filter((call) => call[0] === "issue" && call[1] === "comment");
- 
++
 +  test("nothing is applied, pushed, opened or started", () => {
 +    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
 +    const r = run(dir, ["--source", "42"], { ATOMATON_UPDATE_TOKEN: "tok" }, { closedPr: 12 }, [thread([])]);
@@ -744,7 +831,7 @@ index b4a484cf..00249d0c 100644
 +    expect(r.stderr).toContain("#12");
 +    expect(r.stderr).toContain("declined");
 +  });
-+
+ 
 +  /**
 +   * The reason and the next step, once. The hourly notice is what would post the same
 +   * sentence every hour, and the marker is what the next run finds and stands down on.
@@ -781,6 +868,24 @@ index b4a484cf..00249d0c 100644
 +  });
 +
 +  /**
++   * The last venue, and the one this configuration always has: `update.on_new_release:
++   * pr-agent` writes no notice while a pull request stands, so an update started from
++   * the Actions button (no `--source`) has nowhere else to put the reason. The pull
++   * request the person closed is the thread they are looking at.
++   */
++  test("with neither a thread nor a notice, it is said on the pull request that was closed", () => {
++    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
++    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { closedPr: 12 }, [
++      { match: ["api", "repos/owner/repo/issues/12/comments"], stdout: "[]" },
++    ]);
++    expect(r.status).toBe(0);
++    const said = comments(r.ghCalls);
++    expect(said).toHaveLength(1);
++    expect(said[0]).toContain("12");
++    expect(said[0]?.[said[0].indexOf("--body") + 1] ?? "").toContain(declinedUpdateMarker("v0.2.0"));
++  });
++
++  /**
 +   * A merge is the release APPLIED, not a decline, so it decides nothing about the
 +   * version. The tree is still on the old release in this fixture, which is the state a
 +   * merged pull request whose merge did not land would leave.
@@ -811,7 +916,7 @@ index b4a484cf..00249d0c 100644
    // The release that cannot be started by an event, and the reason `apply-to-self`
    // does not get to report success over an unmergeable pull request. `pull_request_target`
    // runs the default branch's copy of its workflow, so the release that adds that
-@@ -1034,7 +1152,9 @@ describe("the branch the push lands on", () => {
+@@ -1034,7 +1200,9 @@ describe("the branch the push lands on", () => {
      expect(r.status).toBe(1);
      expect(r.stderr).toContain(`could not read ${BRANCH} from origin`);
      expect(pushedTip(bare, BRANCH)).toBeNull();
@@ -823,7 +928,7 @@ index b4a484cf..00249d0c 100644
  });
  
 diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
-index ef8e96e6..f87ced36 100644
+index ef8e96e6..dab7e46c 100644
 --- a/src/entrypoints/machinery/update-atomaton.ts
 +++ b/src/entrypoints/machinery/update-atomaton.ts
 @@ -6,6 +6,7 @@
@@ -844,33 +949,35 @@ index ef8e96e6..f87ced36 100644
  import { dispatchPrValidation, dispatchUpdateConflictAgent } from "../../adapters/actions/dispatch-targets.ts";
  import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
  import { tryGetUpdateConflictPolicy } from "../../adapters/runner/config.ts";
-@@ -614,6 +616,25 @@ function main(): void {
+@@ -614,6 +616,27 @@ function main(): void {
      return;
    }
  
 +  // A pull request a person closed without merging is a decision about THIS version:
-+  // the branch is left as that pull request left it — not applied, not committed, not
-+  // pushed — no second pull request is opened and no update is started. Reopening the
-+  // pull request is the way back, and needs no state of its own: an open one on the
-+  // branch is what the ordinary path below resumes on.
-+  //
-+  // Asked here, before the plan is written into the tree, so a declined version does
-+  // not rewrite the branch the person just closed the pull request of.
++  // no second pull request is opened and no update is started for it. Reopening the pull
++  // request is the way back, and needs no state of its own: an open one on the branch is
++  // what the ordinary path below resumes on.
 +  const branch = updateBranchFor(targetTag);
++  const standDownDeclined = (closed: number): void => {
++    log(
++      `pull request #${closed} on ${branch} was closed without being merged, so ${targetTag} is declined: ` +
++        "no pull request is opened for it and no update is started",
++    );
++    reportDeclinedUpdate(repo, { tag: targetTag, branch, pr: closed, source });
++  };
++
++  // Asked here, before the plan is written into the tree, so a declined version does not
++  // rewrite the branch the person just closed the pull request of.
 +  const onHead = prOnHead(repo, branch, token);
 +  if (onHead.kind === "closed") {
-+    log(
-+      `pull request #${onHead.number} on ${branch} was closed without being merged, so ${targetTag} is ` +
-+        "declined: nothing was applied, pushed or opened, and no update was started",
-+    );
-+    reportDeclinedUpdate(repo, { tag: targetTag, branch, pr: onHead.number, source });
++    standDownDeclined(onHead.number);
 +    return;
 +  }
 +
    const leftovers = leftoversOf(targetRelease.files.manifest, treePaths());
    const applied = applyPlan(machineryPath("."), plan, baseRelease.files.files, targetRelease.files.files, tree);
    if ("why" in applied) {
-@@ -626,7 +647,6 @@ function main(): void {
+@@ -626,7 +649,6 @@ function main(): void {
        `${applied.result.removed.length} removed, ${merged.length} merged, ${conflicts.length} conflicted`,
    );
  
@@ -878,14 +985,23 @@ index ef8e96e6..f87ced36 100644
    const branched = gitOrFail(["switch", "-C", branch], `create the branch ${branch}`);
    if ("fail" in branched) {
      console.error(`::error::${branched.fail}. The tree holds the applied plan but nothing has been committed.`);
-@@ -720,7 +740,9 @@ function main(): void {
+@@ -720,7 +742,18 @@ function main(): void {
    const conflictAgent = policy.agent;
  
    const report: UpdateReport = { plan, conflicts, merged, leftovers };
 -  const existing = openPrForHead(repo, branch, token);
-+  // The same answer the declined check above took, read once: `closed` returned there,
-+  // so what is left is the pull request to edit or the absence to open one on.
-+  const existing = onHead.kind === "open" ? onHead.number : 0;
++  // Asked AGAIN here, and not carried down from the top: that answer was from before the
++  // tree was applied, committed and pushed, and two runs for one release is this script's
++  // ordinary case (see the push above) -- the other one can have opened this branch's
++  // pull request in that window, and a person can have closed it, so the reuse would be a
++  // second `pr create` refused as a duplicate, or an edit of a pull request that was just
++  // declined. The edit-or-open decision is about now.
++  const atUse = prOnHead(repo, branch, token);
++  if (atUse.kind === "closed") {
++    standDownDeclined(atUse.number);
++    return;
++  }
++  const existing = atUse.kind === "open" ? atUse.number : 0;
    let prNumber: number;
    if (existing > 0) {
      // Ambient on purpose: this rewrites the title and body of a pull request that
