@@ -685,7 +685,7 @@
       "content": "```diff\ndiff --git a/src/entrypoints/tools/mcp/lib/github/git.ts b/src/entrypoints/tools/mcp/lib/github/git.ts\nindex 18d37c15..6db3c2e9 100644\n--- a/src/entrypoints/tools/mcp/lib/github/git.ts\n+++ b/src/entrypoints/tools/mcp/lib/github/git.ts\n@@ -288,7 +288,15 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {\n           \"--jq\", \".id\",\n         );\n         if (posted.code === 0) pushAsk = posted.stdout.trim() || undefined;\n-        else report(\"warning\", \"could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched\");\n+        // gh's own words are the only way to tell a rate limit from a permission gap from\n+        // a 404 — they fail identically from here — so the warning carries them, the way\n+        // the sibling `gh pr list` failure below does (#1220).\n+        else\n+          report(\n+            \"warning\",\n+            `could not post the push comment (${(posted.stderr || posted.stdout || \"\").trim().slice(0, 300)}), ` +\n+              \"so the dispatched run would have no ask to claim; validation was NOT dispatched\",\n+          );\n       }\n       if (pr && pushAsk !== undefined && pushBody !== undefined) {\n         // This function's boolean says whether the PUSH moved the remote, not whether\ndiff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts\nindex 4bb02f6d..96ffdfe1 100644\n--- a/src/entrypoints/tools/mcp/mcp.test.ts\n+++ b/src/entrypoints/tools/mcp/mcp.test.ts\n@@ -2196,6 +2196,62 @@ describe(\"mcp/github.ts\", () => {\n     }\n   }, 60_000);\n \n+  /**\n+   * #1220. The push comment failing used to warn without gh's own words, so a rate limit\n+   * and a permission gap looked identical to the run that hit one, and the missing\n+   * dispatch behind it was invisible to everyone else. The sibling `gh pr list` failure\n+   * below this test has carried gh's output since #917; this is the same rule for the\n+   * comment that was never posted.\n+   */\n+  test(\"a failed push comment carries gh's error in the warning, and no dispatch follows it\", async () => {\n+    const { root, work } = makeRemoteBranchFixture();\n+    const dir = mkdtempSync(join(tmpdir(), \"atomaton-push-comment-fails-\"));\n+    const log = join(dir, \"gh.log\");\n+    try {\n+      git(work, \"config\", \"user.name\", \"Atomaton Test\");\n+      git(work, \"config\", \"user.email\", \"atomaton@example.com\");\n+      writeFileSync(join(work, \"the-work.txt\"), \"the work\\n\");\n+\n+      const { frames } = await sendRequestKeepingFrames(\n+        \"commit_and_push\",\n+        { message: \"the work\" },\n+        {\n+          ...mergeBaseEnv(dir),\n+          FAKE_GH_RESPONSES: JSON.stringify([\n+            // The read that decides the push belongs to a pull request is fine. The\n+            // ownership flag rides along since #1216 — without it the filter in\n+            // `pushBranch` finds nothing and the warning under test is never reached.\n+            { match: [\"pr\", \"list\"], stdout: JSON.stringify([{ number: 123, isCrossRepository: false }]) },\n+            // ...and the push comment it would post is what fails, with the status and\n+            // body gh would put on stderr.\n+            { match: [\"issues/123/comments\"], code: 1, stderr: \"gh: HTTP 422: Validation Failed (not held for review)\" },\n+          ]),\n+        },\n+        work,\n+      );\n+      const result = frames.find((f) => f.id === 90);\n+      // The push itself is out either way; the comment is downstream of it.\n+      expect(result.result.isError, result.result.content?.[0]?.text).toBeFalsy();\n+      expect(JSON.parse(result.result.content[0].text)).toMatchObject({ committed: true, pushed: true });\n+\n+      const reports = reportsOf(frames);\n+      const commentReport = reports.find((line) => line.includes(\"could not post the push comment\"));\n+      expect(commentReport, reports.join(\"\\n\")).toBeTruthy();\n+      // The point of the change: gh's own words reach the run, so the cause is readable.\n+      expect(commentReport).toContain(\"HTTP 422: Validation Failed (not held for review)\");\n+      const notice = frames.find((f) => f.method === \"notifications/message\" && `${f.params?.data}`.includes(\"could not post the push comment\"));\n+      expect(notice.params.level).toBe(\"warning\");\n+\n+      // No ask was created, so the dispatch is skipped, not sent to claim a comment\n+      // that is not there.\n+      const calls = readFileSync(log, \"utf8\").trim().split(\"\\n\").filter(Boolean).map((line) => JSON.parse(line) as string[]);\n+      expect(calls.some((argv) => argv[0] === \"workflow\" && argv[1] === \"run\")).toBe(false);\n+    } finally {\n+      removeTemp(root);\n+      removeTemp(dir);\n+    }\n+  }, 60_000);\n+\n   /**\n    * #360. A sub-issue's run starts on the base branch and only learns where its work\n    * goes at the first commit, so when the parent's branch had moved in a file the run\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-10T17:05:28Z",
+        "created_at": "2026-12-10T17:20:47Z",
         "event_type": "pr_diff",
         "id": "pr-1224-diff",
         "layer": "github-context",
@@ -1021,22 +1021,111 @@
     {
       "role": "assistant",
       "content": "PR #1224 は main にマージされました — 必要な `atomaton-check` は成功、マージ状態は CLEAN、レビュアーによる2つの指摘事項（main とのマージ競合、および #1216 の `isCrossRepository` フィルターを満たすための `pr list` fixture の更新）は解決済みです。Issue #1220 は、マージした変更が要求を満たしているかどうかを判断するために再評価されます。",
-      "reasoning_content": "Merged. The machinery says the parent issue #1220 is reinvoked as atomaton — meaning I (atomaton) will be re-invoked on issue #1220 to judge whether what merged satisfies the issue. My session now... the merge_pr call returned; per the role contract for a PR run, the outcome is merge_pr and the post-merge dispatch. The machinery will re-invoke atomaton on the issue. So my session should end here with a brief report? The description says merge_pr \"continues Atomaton's issue handoff... On success this may merge the PR, close its linked issue, and dispatch follow-up work.\"\n\nI shouldn't write a long message now — the merge already happened and follow-up is dispatched. But a message with no tool call ends the run and becomes the comment. I should write a short closing as the comment body.",
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7594287347,
-        "agent": "atomaton"
+        "agent": "atomaton",
+        "github_comment_id": 7594287347
+      },
+      "reasoning_content": "Merged. The machinery says the parent issue #1220 is reinvoked as atomaton — meaning I (atomaton) will be re-invoked on issue #1220 to judge whether what merged satisfies the issue. My session now... the merge_pr call returned; per the role contract for a PR run, the outcome is merge_pr and the post-merge dispatch. The machinery will re-invoke atomaton on the issue. So my session should end here with a brief report? The description says merge_pr \"continues Atomaton's issue handoff... On success this may merge the PR, close its linked issue, and dispatch follow-up work.\"\n\nI shouldn't write a long message now — the merge already happened and follow-up is dispatched. But a message with no tool call ends the run and becomes the comment. I should write a short closing as the comment body.",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T17:20:31Z",
+        "event_type": "issue_comment",
+        "id": 7594277926,
+        "layer": "github-context",
+        "source": "github"
       }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9ce57044c9f2bf8f",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1224}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-adf7939b26f038b0",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git log --oneline -2 origin/main && git diff origin/main HEAD --stat | tail -3\", \"working_directory\": \"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "reasoning_content": "I'm re-invoked on issue #1220. The question: does what merged satisfy the issue's ask? The issue asked for the push-comment failure warning to include the reason (API status and body) rather than a bare warning line.\n\nThe branch to read: the PR merged into main (issue #1220 is a root issue, so its branch merges to main/default branch). PR #1224 merged into main. Read the merged head of main: check `src/entrypoints/tools/mcp/lib/github/git.ts` on main now carries the fix.\n\nAcceptance criteria from the issue:\n- push 後のコメント投稿が失敗したとき、その理由（API の status と本文）を warning に含める。\n\nCheck what merged: PR #1224 changed the warning to carry `posted.stderr || posted.stdout` sliced to 300. gh's stderr includes HTTP status and the error body. That satisfies the ask.\n\nThe issue also implicitly noted the root cause was unknown (implementation vs transient). The fix doesn't diagnose the original failure, but it makes the reason visible next time. That's what was asked (\"期待: ... warning に含めてください\").\n\nOne caveat: the fix lives in src/ and reaches the deployed runtime only when the next release is applied — the reviewer noted `.github/atomaton-runtime/tools/mcp/github.ts:23222` is the deployed copy which lags by a deploy. So on this repository's live runs, the improved warning won't appear until a release is applied and the update machinery takes it. That's a real limitation to state but doesn't fail the acceptance criterion — the ask was about the machinery source; the deploy path is the release process (a person's decision).\n\nVerify the merged state on main. Let me check the check out — my worktree is on atomaton/issue-1220, which was merged. I could read the file as merged. Verify via git log / git show of main's head? `git log` read-only is fine. But my worktree branch atomaton/issue-1220 has exactly the merged content (merged as-is, fast-forward or merge commit). Let me verify PR #1224's merge state and confirm main's head contains the change.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-10T16:43:05Z\",\"headRefName\":\"atomaton/issue-1220\",\"number\":1224,\"state\":\"MERGED\",\"title\":\"commit_and_push: the failed push-comment warning carries gh's error\",\"body\":\"/reviewer\\n\\nPart of #1220\\n## What\\n\\n`commit_and_push`'s post-push comment — the comment the dispatched validation run claims its ask from — used to fail with a one-line warning that carried no reason: gh's stderr was dropped at `src/entrypoints/tools/mcp/lib/github/git.ts:284`. A rate limit, a permission gap and a 404 were indistinguishable to the run that hit one, and the validation that was never dispatched stayed invisible to everyone else — the situation #1220 reproduced on a second push to an open pull request.\\n\\nThe warning now carries gh's own output, sliced to 300 characters the way the sibling `gh pr list` failure (same function, #917) already does:\\n\\n```\\ncould not post the push comment (gh: HTTP 422: Validation Failed …), so the dispatched run would have no ask to claim; validation was NOT dispatched\\n```\\n\\nThe behaviour around the failure is unchanged and deliberate: no comment means no ask to claim, so the dispatch is still skipped rather than sent to claim a comment that is not there.\\n\\n## Test\\n\\nNew test in `src/entrypoints/tools/mcp/mcp.test.ts` fixtures the comment POST failing with gh's status and body, and pins both halves:\\n\\n- the warning reaches the run carrying gh's error text (`HTTP 422: Validation Failed …`), at warning level;\\n- no `workflow run` follows a comment that was never posted.\\n\\n`bun test src/entrypoints/tools/mcp/mcp.test.ts`: 249 pass, 0 fail. `bun run typecheck`: clean.\\n\\nPart of #1220\\n---\\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/48594580192)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-9ce57044c9f2bf8f"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"8da45fd Merge pull request #1226 from yuma-seno/atomaton/issue-1223\\n src/entrypoints/machinery/update-atomaton.test.ts | 71 +----------------------\\n src/entrypoints/machinery/update-atomaton.ts      | 39 +++----------\\n 2 files changed, 8 insertions(+), 102 deletions(-)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":232}",
+      "tool_call_id": "chatcmpl-tool-adf7939b26f038b0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-abab82a7c93b09cb",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git show origin/main:src/entrypoints/tools/mcp/lib/github/git.ts | grep -n \\\"could not post the push comment\\\" && git show origin/main:src/entrypoints/tools/mcp/lib/github/git.ts | sed -n '285,300p'\", \"working_directory\": \"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "reasoning_content": "PR #1224 is MERGED into main. Main has since moved (another merge #1226). Verify the merged change is on main: check that main's tree contains the fixed warning. Grep origin/main.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"297:            `could not post the push comment (${(posted.stderr || posted.stdout || \\\"\\\").trim().slice(0, 300)}), ` +\\n        const posted = gh(\\n          \\\"api\\\", `repos/${REPO}/issues/${pr.number}/comments`, \\\"--method\\\", \\\"POST\\\",\\n          \\\"-f\\\", `body=${pushBody}`,\\n          \\\"--jq\\\", \\\".id\\\",\\n        );\\n        if (posted.code === 0) pushAsk = posted.stdout.trim() || undefined;\\n        // gh's own words are the only way to tell a rate limit from a permission gap from\\n        // a 404 — they fail identically from here — so the warning carries them, the way\\n        // the sibling `gh pr list` failure below does (#1220).\\n        else\\n          report(\\n            \\\"warning\\\",\\n            `could not post the push comment (${(posted.stderr || posted.stdout || \\\"\\\").trim().slice(0, 300)}), ` +\\n              \\\"so the dispatched run would have no ask to claim; validation was NOT dispatched\\\",\\n          );\\n      }\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":165}",
+      "tool_call_id": "chatcmpl-tool-abab82a7c93b09cb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8c01e6c58db5ee05",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"**#1220 は解決済みです** — PR #1224 が main にマージされ、依頼されていた内容を満たしました。\\n\\n**何が解決したかの確認**（マージ済み main の head で確認済み、`git show origin/main` で直接読みました）:\\n\\n- `commit_and_push` の push 後コメント投稿が失敗したときの warning が、gh の出力を 300 文字まで含むようになりました（`src/entrypoints/tools/mcp/lib/github/git.ts` の pushBranch 内）。gh の stderr には HTTP status とエラー本文が含まれるため、「API の status と本文を warning に含める」という期待どおりです。これは同じ関数内の `gh pr list` 失敗時の warning（#917）と同じ体裁です。\\n- 失敗時の dispatch をスキップする挙動は変えていません。投稿されたコメントがない（= 引き取る ask がない）場合に dispatch しても、run は ask を claim できません。意図的な現状維持で、PR 本文にもその理由を書きました。\\n- 修正を固定するテストを追加しました: push コメントの POST 失敗を fixture し、warning に gh のエラー本文（`HTTP 422: Validation Failed …`）が乗ること、warning レベルで届くこと、コメントが投稿されていない場合に dispatch が送られないことの 3 点。マージ後のフルスイートは 250 pass / 0 fail、`bun run typecheck` もクリーンです。\\n\\n**2 点、留意事項として書いておきます**（両方とも #1220 の依頼範囲外で、解決を妨げるものではありません）:\\n\\n1. この修正は `src/` の変更なので、このリポジトリの実行環境（`.github/atomaton-runtime/` の配備済みコピー）に届くのは次回リリース適用後です。同じ失敗がそれまで再現しても、warning は現状の1行のまま出ます。\\n2. レビューで指摘された隣接の欠落: `create_pr` の冒頭コメント投稿失敗（`src/entrypoints/tools/mcp/lib/github/pr-write.ts` の当該箇所）と `commentOnWithId` は GitHub の応答を捨てており、同じ問題が残っています。#1220 の依頼には含めませんでしたが、必要なら次の issue として起票してください。\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The fix is on main. The acceptance criterion: \"push 後のコメント投稿が失敗したときは、その理由（API の status と本文）を warning に含めてください\" — met. The warning carries gh's stderr/stdout, which holds the HTTP status and error body, and a test pins it (verified 250 pass / 0 fail on the merged tree, typecheck clean, reviewer verified the resolution).\n\nOne limitation to state: the deployed copy under `.github/atomaton-runtime/` lags by a release — the improved warning won't appear in live runs until the next release is applied. That's not part of the ask (the ask was the machinery's behaviour), but a person should know the fix is dormant until a release ships. Also the reviewer noted the same gap remains on `create_pr`'s opening-comment failure path (`pr-write.ts:760`) and `commentOnWithId` — that was explicitly named \"not in #1220's ask\", so it doesn't block, but worth restating in the conclusion as the known adjacent gap.\n\nConclude: call request_close_issue with the summary. The verdict is delivered as a comment on the issue. I'm on issue #1220 (root). request_close_issue posts the summary and decides close vs ask author.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1220 is concluded: your conclusion is on the issue. #1220 is not a tracked sub-issue; nothing to aggregate. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-8c01e6c58db5ee05"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 5,
-      "snapshot_hash": "e7b238b7ecfc68479aa6830b2f977d4b7cdd84fdaff0fff5d7c2f904a213c98e",
-      "version": 1,
+      "event_count": 6,
+      "session_number": "1220",
+      "snapshot_hash": "7b9be1c6431545fdaa5ab7c290026442d833e09018b89d38a0544c403602551f",
       "type": "issue",
-      "session_number": "1220"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -1105,6 +1194,27 @@
         }
       },
       "started": "2026-12-10T17:19:53Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-10T17:22:40Z",
+      "ended_because": "completed",
+      "iterations": 3,
+      "loop_recoveries": 0,
+      "messages": 112,
+      "seconds": 39,
+      "server_calls": {
+        "atomaton": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 2
+        }
+      },
+      "started": "2026-12-10T17:22:01Z"
     }
   ]
 }
