@@ -1,0 +1,807 @@
+[Skip to content](#start-of-content)
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+-
+-
+-
+-
+-
+-
+
+## Navigation Menu
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatoma%2Freleases)
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatoma%2Freleases)
+
+[Sign up](/signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E%2Freleases%2Findex&source=header-repo&source_repo=yuma-seno%2Fatoma)Appearance settings
+
+ You signed in with another tab or window. Reload to refresh your session.
+ You signed out in another tab or window. Reload to refresh your session.
+ You switched accounts on another tab or window. Reload to refresh your session.
+
+ Dismiss alert
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+## Repository navigation
+
+# Releases
+
+Releases · yuma-seno/atoma
+
+## atoma v0.8.0
+
+ [atoma v0.8.0](/yuma-seno/atoma/releases/tag/v0.8.0)
+
+ [Latest](/yuma-seno/atoma/releases/latest)
+
+ [Latest](/yuma-seno/atoma/releases/latest)
+
+#
+ Choose a tag to compare
+
+## Sorry, something went wrong.
+
+ Filter
+
+ Loading
+
+-
+
+## Sorry, something went wrong.
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## No results found
+
+ [View all tags](/yuma-seno/atoma/tags)
+
+ [image: @github-actions]
+ [github-actions](/apps/github-actions)
+
+ released this
+
+ 02 Dec 04:30
+
+ [v0.8.0](/yuma-seno/atoma/tree/v0.8.0)
+
+ [f5ed463](/yuma-seno/atoma/commit/f5ed463205572e68e6ab6b14147abc1417a3e7ad)
+
+ This commit was created on GitHub.com and signed with GitHub’s **verified signature**.
+
+ GPG key ID: B5690EEEBB952194
+
+ Verified
+
+ [Learn about vigilant mode](https://docs.github.com/github/authenticating-to-github/displaying-verification-statuses-for-all-of-your-commits).
+
+## What's Changed
+
+- config: install the pinned Rust 1.95.0 before a run starts by @github-actions[bot] in [#49](https://github.com/yuma-seno/atoma/pull/49)
+
+- Take Atomaton v0.26.0 onto this tree by [@yuma-seno](https://github.com/yuma-seno) in [#51](https://github.com/yuma-seno/atoma/pull/51)
+
+- config: detection_scope を marked に設定 by [@yuma-seno](https://github.com/yuma-seno) in [#52](https://github.com/yuma-seno/atoma/pull/52)
+
+- Take Atomaton v0.29.0 onto .github/ by [@yuma-seno](https://github.com/yuma-seno) in [#54](https://github.com/yuma-seno/atoma/pull/54)
+
+- Take Atomaton v0.31.1 onto this tree by [@yuma-seno](https://github.com/yuma-seno) in [#56](https://github.com/yuma-seno/atoma/pull/56)
+
+- config.yaml: `checks` を v0.31.1 の `checks.jobs` 記法へ移行 by @github-actions[bot] in [#58](https://github.com/yuma-seno/atoma/pull/58)
+
+- Take Atomaton v0.31.2 onto this tree by [@yuma-seno](https://github.com/yuma-seno) in [#60](https://github.com/yuma-seno/atoma/pull/60)
+
+- Take Atomaton v0.32.0 onto this tree by [@yuma-seno](https://github.com/yuma-seno) in [#62](https://github.com/yuma-seno/atoma/pull/62)
+
+- Pass a tool result to the next call by $ref, and run a turn's calls together by @github-actions[bot] in [#64](https://github.com/yuma-seno/atoma/pull/64)
+
+- Remove the `$ref` result-passing feature, keep same-turn concurrency by @github-actions[bot] in [#66](https://github.com/yuma-seno/atoma/pull/66)
+
+- v0.32.1 の kebab 名 script 4 件を先行配備する by [@yuma-seno](https://github.com/yuma-seno) in [#70](https://github.com/yuma-seno/atoma/pull/70)
+
+- config: on_new_release を pr-agent にそろえ、説明コメントを配布物に合わせる by [@yuma-seno](https://github.com/yuma-seno) in [#69](https://github.com/yuma-seno/atoma/pull/69)
+
+- Take Atomaton v0.32.1 onto this tree by [@yuma-seno](https://github.com/yuma-seno) in [#68](https://github.com/yuma-seno/atoma/pull/68)
+
+- release: declare 0.8.0 by @github-actions[bot] in [#71](https://github.com/yuma-seno/atoma/pull/71)
+
+**Full Changelog**: [v0.7.0...v0.8.0](https://github.com/yuma-seno/atoma/compare/v0.7.0...v0.8.0)
+
+### Contributors
+
+-
+
+ yuma-seno
+
+ Assets
+ 6
+
+ Loading
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## atoma v0.7.0
+
+ [atoma v0.7.0](/yuma-seno/atoma/releases/tag/v0.7.0)
+
+#
+ Choose a tag to compare
+
+## Sorry, something went wrong.
+
+ Filter
+
+ Loading
+
+-
+
+## Sorry, something went wrong.
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## No results found
+
+ [View all tags](/yuma-seno/atoma/tags)
+
+ [image: @github-actions]
+ [github-actions](/apps/github-actions)
+
+ released this
+
+ 26 Nov 16:13
+
+ [v0.7.0](/yuma-seno/atoma/tree/v0.7.0)
+
+ [707ff8b](/yuma-seno/atoma/commit/707ff8b7c2d82ee24c5caa8021c6a1e3fb19e20a)
+
+ This commit was created on GitHub.com and signed with GitHub’s **verified signature**.
+
+ GPG key ID: B5690EEEBB952194
+
+ Verified
+
+ [Learn about vigilant mode](https://docs.github.com/github/authenticating-to-github/displaying-verification-statuses-for-all-of-your-commits).
+
+## What's Changed
+
+- Take Atomaton v0.25.1 onto this tree by [@yuma-seno](https://github.com/yuma-seno) in [#43](https://github.com/yuma-seno/atoma/pull/43)
+
+- Hand a looping run one recovery note before the guard stops it by @github-actions[bot] in [#46](https://github.com/yuma-seno/atoma/pull/46)
+
+- release: declare 0.7.0 by @github-actions[bot] in [#48](https://github.com/yuma-seno/atoma/pull/48)
+
+**Full Changelog**: [v0.6.0...v0.7.0](https://github.com/yuma-seno/atoma/compare/v0.6.0...v0.7.0)
+
+### Contributors
+
+-
+
+ yuma-seno
+
+ Assets
+ 6
+
+ Loading
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## atoma v0.6.0
+
+ [atoma v0.6.0](/yuma-seno/atoma/releases/tag/v0.6.0)
+
+#
+ Choose a tag to compare
+
+## Sorry, something went wrong.
+
+ Filter
+
+ Loading
+
+-
+
+## Sorry, something went wrong.
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## No results found
+
+ [View all tags](/yuma-seno/atoma/tags)
+
+ [image: @github-actions]
+ [github-actions](/apps/github-actions)
+
+ released this
+
+ 25 Nov 17:32
+
+ [v0.6.0](/yuma-seno/atoma/tree/v0.6.0)
+
+ [8e504f3](/yuma-seno/atoma/commit/8e504f3503471894ef8493db0e7dbbfb653115f6)
+
+ This commit was created on GitHub.com and signed with GitHub’s **verified signature**.
+
+ GPG key ID: B5690EEEBB952194
+
+ Verified
+
+ [Learn about vigilant mode](https://docs.github.com/github/authenticating-to-github/displaying-verification-statuses-for-all-of-your-commits).
+
+## What's Changed
+
+- Take Atomaton v0.25.0 onto this tree by [@yuma-seno](https://github.com/yuma-seno) in [#39](https://github.com/yuma-seno/atoma/pull/39)
+
+- Name the repeated call in a loop abort, and carry the verdict in the run's record by @github-actions[bot] in [#41](https://github.com/yuma-seno/atoma/pull/41)
+
+- release: declare 0.6.0 by @github-actions[bot] in [#42](https://github.com/yuma-seno/atoma/pull/42)
+
+**Full Changelog**: [v0.5.0...v0.6.0](https://github.com/yuma-seno/atoma/compare/v0.5.0...v0.6.0)
+
+### Contributors
+
+-
+
+ yuma-seno
+
+ Assets
+ 6
+
+ Loading
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## atoma v0.5.0
+
+ [atoma v0.5.0](/yuma-seno/atoma/releases/tag/v0.5.0)
+
+#
+ Choose a tag to compare
+
+## Sorry, something went wrong.
+
+ Filter
+
+ Loading
+
+-
+
+## Sorry, something went wrong.
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## No results found
+
+ [View all tags](/yuma-seno/atoma/tags)
+
+ [image: @github-actions]
+ [github-actions](/apps/github-actions)
+
+ released this
+
+ 23 Nov 07:50
+
+ [v0.5.0](/yuma-seno/atoma/tree/v0.5.0)
+
+ [072e469](/yuma-seno/atoma/commit/072e4696225ea6eb4219af4df4c15328c4cdd793)
+
+ This commit was created on GitHub.com and signed with GitHub’s **verified signature**.
+
+ GPG key ID: B5690EEEBB952194
+
+ Verified
+
+ [Learn about vigilant mode](https://docs.github.com/github/authenticating-to-github/displaying-verification-statuses-for-all-of-your-commits).
+
+## What's Changed
+
+- Report a failed Responses reply as the provider's error, not an empty answer by [@yuma-seno](https://github.com/yuma-seno) in [#27](https://github.com/yuma-seno/atoma/pull/27)
+
+- Adopt the Atomaton machinery (v0.24.1) into .github/ by [@yuma-seno](https://github.com/yuma-seno) in [#28](https://github.com/yuma-seno/atoma/pull/28)
+
+- Move CI/CD into Atomaton's checks and deploy by @github-actions[bot] in [#30](https://github.com/yuma-seno/atoma/pull/30)
+
+- Take Atomaton v0.24.2 onto this tree by [@yuma-seno](https://github.com/yuma-seno) in [#31](https://github.com/yuma-seno/atoma/pull/31)
+
+- Drop ci.yml and release.yml, now that config.yaml runs both by [@yuma-seno](https://github.com/yuma-seno) in [#32](https://github.com/yuma-seno/atoma/pull/32)
+
+- Load skills as agentskills.io folders instead of loose Markdown files by @github-actions[bot] in [#34](https://github.com/yuma-seno/atoma/pull/34)
+
+- Add the Release workflow: one button from version declaration to published release by [@yuma-seno](https://github.com/yuma-seno) in [#36](https://github.com/yuma-seno/atoma/pull/36)
+
+- release: declare 0.5.0 by @github-actions[bot] in [#37](https://github.com/yuma-seno/atoma/pull/37)
+
+## New Contributors
+
+- @github-actions[bot] made their first contribution in [#30](https://github.com/yuma-seno/atoma/pull/30)
+
+**Full Changelog**: [v0.4.8...v0.5.0](https://github.com/yuma-seno/atoma/compare/v0.4.8...v0.5.0)
+
+### Contributors
+
+-
+
+ yuma-seno
+
+ Assets
+ 6
+
+ Loading
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## atoma v0.4.8
+
+ [atoma v0.4.8](/yuma-seno/atoma/releases/tag/v0.4.8)
+
+#
+ Choose a tag to compare
+
+## Sorry, something went wrong.
+
+ Filter
+
+ Loading
+
+-
+
+## Sorry, something went wrong.
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## No results found
+
+ [View all tags](/yuma-seno/atoma/tags)
+
+ [image: @github-actions]
+ [github-actions](/apps/github-actions)
+
+ released this
+
+ 09 Nov 11:36
+
+ [v0.4.8](/yuma-seno/atoma/tree/v0.4.8)
+
+ [7576585](/yuma-seno/atoma/commit/757658588ef42c5d4639f5f59249b4c5fdd93aff)
+
+ This commit was created on GitHub.com and signed with GitHub’s **verified signature**.
+
+ GPG key ID: B5690EEEBB952194
+
+ Verified
+
+ [Learn about vigilant mode](https://docs.github.com/github/authenticating-to-github/displaying-verification-statuses-for-all-of-your-commits).
+
+## What's Changed
+
+- Keep the system prompt through a compaction, and count its summary by [@yuma-seno](https://github.com/yuma-seno) in [#23](https://github.com/yuma-seno/atoma/pull/23)
+
+- atoma: 0.4.8 by [@yuma-seno](https://github.com/yuma-seno) in [#24](https://github.com/yuma-seno/atoma/pull/24)
+
+**Full Changelog**: [v0.4.7...v0.4.8](https://github.com/yuma-seno/atoma/compare/v0.4.7...v0.4.8)
+
+### Contributors
+
+-
+
+ yuma-seno
+
+ Assets
+ 6
+
+ Loading
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## atoma v0.4.7
+
+ [atoma v0.4.7](/yuma-seno/atoma/releases/tag/v0.4.7)
+
+#
+ Choose a tag to compare
+
+## Sorry, something went wrong.
+
+ Filter
+
+ Loading
+
+-
+
+## Sorry, something went wrong.
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## No results found
+
+ [View all tags](/yuma-seno/atoma/tags)
+
+ [image: @github-actions]
+ [github-actions](/apps/github-actions)
+
+ released this
+
+ 07 Nov 08:10
+
+ [v0.4.7](/yuma-seno/atoma/tree/v0.4.7)
+
+ [3f56a92](/yuma-seno/atoma/commit/3f56a92f4bc1b2bcedeba0bddbb2a0c629f04455)
+
+ This commit was created on GitHub.com and signed with GitHub’s **verified signature**.
+
+ GPG key ID: B5690EEEBB952194
+
+ Verified
+
+ [Learn about vigilant mode](https://docs.github.com/github/authenticating-to-github/displaying-verification-statuses-for-all-of-your-commits).
+
+## What's Changed
+
+- Ask a stopped introduction to make the call it announced by [@yuma-seno](https://github.com/yuma-seno) in [#21](https://github.com/yuma-seno/atoma/pull/21)
+
+- atoma: 0.4.7 by [@yuma-seno](https://github.com/yuma-seno) in [#22](https://github.com/yuma-seno/atoma/pull/22)
+
+**Full Changelog**: [v0.4.6...v0.4.7](https://github.com/yuma-seno/atoma/compare/v0.4.6...v0.4.7)
+
+### Contributors
+
+-
+
+ yuma-seno
+
+ Assets
+ 6
+
+ Loading
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## atoma v0.4.6
+
+ [atoma v0.4.6](/yuma-seno/atoma/releases/tag/v0.4.6)
+
+#
+ Choose a tag to compare
+
+## Sorry, something went wrong.
+
+ Filter
+
+ Loading
+
+-
+
+## Sorry, something went wrong.
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## No results found
+
+ [View all tags](/yuma-seno/atoma/tags)
+
+ [image: @github-actions]
+ [github-actions](/apps/github-actions)
+
+ released this
+
+ 06 Nov 17:03
+
+ [v0.4.6](/yuma-seno/atoma/tree/v0.4.6)
+
+ [8affdd1](/yuma-seno/atoma/commit/8affdd1b927140d3916baffda65fdbfc98b3d8fd)
+
+ This commit was created on GitHub.com and signed with GitHub’s **verified signature**.
+
+ GPG key ID: B5690EEEBB952194
+
+ Verified
+
+ [Learn about vigilant mode](https://docs.github.com/github/authenticating-to-github/displaying-verification-statuses-for-all-of-your-commits).
+
+## What's Changed
+
+- Name the built-in skill tool the way models write it by [@yuma-seno](https://github.com/yuma-seno) in [#19](https://github.com/yuma-seno/atoma/pull/19)
+
+- atoma: 0.4.6 by [@yuma-seno](https://github.com/yuma-seno) in [#20](https://github.com/yuma-seno/atoma/pull/20)
+
+**Full Changelog**: [v0.4.5...v0.4.6](https://github.com/yuma-seno/atoma/compare/v0.4.5...v0.4.6)
+
+### Contributors
+
+-
+
+ yuma-seno
+
+ Assets
+ 6
+
+ Loading
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## atoma v0.4.5
+
+ [atoma v0.4.5](/yuma-seno/atoma/releases/tag/v0.4.5)
+
+#
+ Choose a tag to compare
+
+## Sorry, something went wrong.
+
+ Filter
+
+ Loading
+
+-
+
+## Sorry, something went wrong.
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## No results found
+
+ [View all tags](/yuma-seno/atoma/tags)
+
+ [image: @github-actions]
+ [github-actions](/apps/github-actions)
+
+ released this
+
+ 06 Nov 13:26
+
+ [v0.4.5](/yuma-seno/atoma/tree/v0.4.5)
+
+ [30eb35a](/yuma-seno/atoma/commit/30eb35af4b807ec0c8e6a07eb212c7f4ef02d823)
+
+ This commit was created on GitHub.com and signed with GitHub’s **verified signature**.
+
+ GPG key ID: B5690EEEBB952194
+
+ Verified
+
+ [Learn about vigilant mode](https://docs.github.com/github/authenticating-to-github/displaying-verification-statuses-for-all-of-your-commits).
+
+## What's Changed
+
+- Compact with one kept batch, and name the context stop by [@yuma-seno](https://github.com/yuma-seno) in [#17](https://github.com/yuma-seno/atoma/pull/17)
+
+- atoma: 0.4.5 by [@yuma-seno](https://github.com/yuma-seno) in [#18](https://github.com/yuma-seno/atoma/pull/18)
+
+**Full Changelog**: [v0.4.4...v0.4.5](https://github.com/yuma-seno/atoma/compare/v0.4.4...v0.4.5)
+
+### Contributors
+
+-
+
+ yuma-seno
+
+ Assets
+ 6
+
+ Loading
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## atoma v0.4.4
+
+ [atoma v0.4.4](/yuma-seno/atoma/releases/tag/v0.4.4)
+
+#
+ Choose a tag to compare
+
+## Sorry, something went wrong.
+
+ Filter
+
+ Loading
+
+-
+
+## Sorry, something went wrong.
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## No results found
+
+ [View all tags](/yuma-seno/atoma/tags)
+
+ [image: @github-actions]
+ [github-actions](/apps/github-actions)
+
+ released this
+
+ 25 Oct 08:33
+
+ [v0.4.4](/yuma-seno/atoma/tree/v0.4.4)
+
+ [cb7de13](/yuma-seno/atoma/commit/cb7de130532c8fd7d1f3b5b72664863e3ad908df)
+
+ This commit was created on GitHub.com and signed with GitHub’s **verified signature**.
+
+ GPG key ID: B5690EEEBB952194
+
+ Verified
+
+ [Learn about vigilant mode](https://docs.github.com/github/authenticating-to-github/displaying-verification-statuses-for-all-of-your-commits).
+
+## What's Changed
+
+- Hand the compaction's hooks to the loop -- they were shadowed before it by [@yuma-seno](https://github.com/yuma-seno) in [#14](https://github.com/yuma-seno/atoma/pull/14)
+
+- atoma: 0.4.4 by [@yuma-seno](https://github.com/yuma-seno) in [#15](https://github.com/yuma-seno/atoma/pull/15)
+
+**Full Changelog**: [v0.4.3...v0.4.4](https://github.com/yuma-seno/atoma/compare/v0.4.3...v0.4.4)
+
+### Contributors
+
+-
+
+ yuma-seno
+
+ Assets
+ 6
+
+ Loading
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## atoma v0.4.3
+
+ [atoma v0.4.3](/yuma-seno/atoma/releases/tag/v0.4.3)
+
+#
+ Choose a tag to compare
+
+## Sorry, something went wrong.
+
+ Filter
+
+ Loading
+
+-
+
+## Sorry, something went wrong.
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+## No results found
+
+ [View all tags](/yuma-seno/atoma/tags)
+
+ [image: @github-actions]
+ [github-actions](/apps/github-actions)
+
+ released this
+
+ 24 Oct 21:14
+
+ [v0.4.3](/yuma-seno/atoma/tree/v0.4.3)
+
+ [28c8702](/yuma-seno/atoma/commit/28c8702fd12b8bee517517935fce0867bfa024a5)
+
+ This commit was created on GitHub.com and signed with GitHub’s **verified signature**.
+
+ GPG key ID: B5690EEEBB952194
+
+ Verified
+
+ [Learn about vigilant mode](https://docs.github.com/github/authenticating-to-github/displaying-verification-statuses-for-all-of-your-commits).
+
+## What's Changed
+
+- Compact an over-budget session in place ([#12](https://github.com/yuma-seno/atoma/issues/12)) by [@yuma-seno](https://github.com/yuma-seno) in [#13](https://github.com/yuma-seno/atoma/pull/13)
+
+**Full Changelog**: [v0.4.2...v0.4.3](https://github.com/yuma-seno/atoma/compare/v0.4.2...v0.4.3)
+
+### Contributors
+
+-
+
+ yuma-seno
+
+ Assets
+ 6
+
+ Loading
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+ Previous [1](/yuma-seno/atoma/releases?page=1) [2](/yuma-seno/atoma/releases?page=2) [Next](/yuma-seno/atoma/releases?page=2)
+
+ Previous [Next](/yuma-seno/atoma/releases?page=2)
+
+ You can’t perform that action at this time.
