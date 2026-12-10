@@ -46,27 +46,22 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
     schedule: [{ cron: "*/30 * * * *" }],
     workflow_dispatch: {},
   },
-  // Narrower than ATOMATON_WORKFLOW_PERMISSIONS: no `contents: write` and no
-  // `pull-requests: write`, because the pass reads a tree, writes comments, moves the two
-  // turn labels and dispatches. The five keys are what it reaches:
-  // `contents: read` for the checkout it runs from, `issues: write` for the comments and
-  // the two turn labels, `actions: write` for the dispatch, and
-  // `pull-requests: read` + `checks: read` for the hand-over at the escalation — which
-  // runs the same `ensureMergeableAtHandoff` a run's own hand-off does, and that reads the
-  // pull request, its base branch's rules and its head's check runs to repair the #632
-  // merge (a pull request handed to a person with a required check missing from its head).
-  // Without those two the repair degrades to a warning on exactly the state it exists for.
-  //
-  // Known gap (#1154): a pull request's labels are not `issues: write`. With
-  // `pull-requests: read` the escalation's own label move -- the hand-over on a pull
-  // request -- is refused `Resource not accessible by integration`, the way
-  // `atomaton-pr-closed`'s strip was before it took `pull-requests: write`. This file was
-  // left as it is, because widening it is a decision that has not been taken.
+  // Narrower than ATOMATON_WORKFLOW_PERMISSIONS -- no `contents: write` -- because the
+  // pass reads a tree and writes nothing to it. The five keys are what it reaches:
+  // `contents: read` for the checkout it runs from; `issues: write` for the comments and
+  // the turn labels on an issue; `actions: write` for the dispatch; `pull-requests: write`
+  // for the same two labels on a pull request -- a pull request's labels are not
+  // `issues: write`, which is what refused this workflow's hand-over until #1154 -- and
+  // for the escalation's own hand-over, which runs the same `ensureMergeableAtHandoff` a
+  // run's own hand-off does: it reads the pull request, its base branch's rules and its
+  // head's check runs to repair the #632 merge (a pull request handed to a person with a
+  // required check missing from its head), and without that read the repair degrades to a
+  // warning on exactly the state it exists for.
   permissions: {
     contents: "read",
     issues: "write",
     actions: "write",
-    "pull-requests": "read",
+    "pull-requests": "write",
     checks: "read",
   },
   concurrency: { group: "atomaton-patrol", "cancel-in-progress": false },

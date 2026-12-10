@@ -69,7 +69,8 @@
  * module makes with `Resource not accessible by integration` (403), exactly as they had
  * refused the GraphQL ones (#1154). A pull request's labels need `pull-requests: write`,
  * which is why `atomaton-pr-closed` now takes the shared permission set whole
- * (`src/workflows/actions/permissions.ts`). The REST road stays because it is one road for
+ * (`src/workflows/actions/permissions.ts`) and `atomaton-patrol` declares that one key at
+ * `write` in its narrower set. The REST road stays because it is one road for
  * both node kinds and is what these calls' tests pin — not because it changes what a pull
  * request is allowed to have written.
  *
