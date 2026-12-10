@@ -2338,7 +2338,7 @@
     },
     {
       "role": "user",
-      "content": "PR #1188: Judge a tree whose rules cannot be established; keep the patrol's count reachable\n**Labels:** atomaton/waiting-for-person\n**Linked Issue:** #1185\n\n/reviewer\n\nPart of #1185\nA pull request from an older release's tree no longer strands a person's `/reviewer` silently, and the patrol now reaches a person when it cannot write its attempt record.\n\n**Problem 1 — a tree whose rules cannot be established.** `validate-deliverable.ts` exits 2 when the release the tree names carries no config declaration. The workflow step failed the job on that, which killed it before `validate-pull-request.ts` ran at all: nothing was written on the pull request — no check, no comment — and a person's `/reviewer` stayed there looking like a request still waiting for its turn (measured on atomaton #1168 and hisho #146, both on a v0.37.0 tree against a v0.38.3 default branch).\n\n- `--cannot-check FILE` (`src/entrypoints/machinery/validate-deliverable.ts:428`) carries the reason: `writeReports` writes **both** files on every path through the script, `--report` empty and `--cannot-check` carrying the sentence, before the exit. Absent still means \"the step never ran\"; empty now means the opposite for each file.\n- `validate-pull-request.ts` reads it and passes it into the verdict (`src/domain/work/pr-validation.ts:311`).\n- New verdict `deliverable-unchecked`: failing checks (nothing may merge on a check that did not happen), CI not dispatched, and one summary carrying the reason plus the agent a person can ask for. It dispatches nobody — there is no defect for an agent to fix. The existing take-down then withdraws a person's command with that reason (`src/entrypoints/machinery/validate-pull-request.ts:1352`).\n- The deliverable step keeps failing only for exit 2 with **no reason written**: a check that did not happen and does not say why.\n- The no-conclusion hand-back (`expire-checks-wait.ts`) is now gated on `cannot_check != 'true'`: empty `conclusion` means \"a run never finished\" there and \"CI was never asked for\" here.\n\n**Problem 2 — the patrol's count could never advance.** The attempt count is the posted `atomaton:patrol=redispatched` comments, so a record that failed to post counted nothing and the next pass re-dispatched from zero forever, with the escalation at `PATROL_ATTEMPT_LIMIT` unreachable (`src/entrypoints/machinery/patrol-turns.ts:466`).\n\n- An attempt that began no run (`failed`, `unconfirmed`) and could not be recorded is the chain's last: the pass escalates immediately, and `atomaton:patrol=escalated` is what stops the next pass.\n- The escalation body says which failure brought it, so a person is not told the patrol tried three times when it could not count at all.\n- An attempt that **did** start a run is not escalated: its marker is the thread's next clock and the run claiming it is what the node waits on, so \"nothing is running here\" would be the false hand-over `handbackStands` exists to catch (#998). The log says the count is short an attempt.\n\n**Review round.** The first version wrote only the reason on exit 2, and `validate-pull-request.ts` refuses to run without the report — so the job still died before any check, comment or take-down, on exactly this tree. Fixed in `writeReports`, and the fixture that hid it (it wrote both files itself, so it agreed with a producer that did not) is replaced for the case that matters by a test that runs the producer for real on a tree with no release manifest and feeds its two files to the verdict script. That test fails against the previous commit and passes now.\n\n**Verification.** `bun run typecheck`, `bun run synth`, and `bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks` — 3814 pass, 0 fail. `scan-secrets.ts` could not run here: `gh` exited 4 resolving the gitleaks release, so nothing was scanned (its own message says that is not a credential in the branch). New tests:\n\n- `decideValidationOutcome` with a cannot-check reason: blocks the merge, dispatches nobody, carries the reason, is not read as a tree with problems.\n- The whole script with a cannot-check file: fails the checks, posts one comment, dispatches no CI, and takes a person's `/reviewer` down with the reason.\n- **Composition**: the producer's real exit-2 output fed to the verdict script — both files exist, the report empty, and the reason reaches the thread.\n- The producer's two files: a reason on exit 2 (report empty), and everything empty on a verdict.\n- The patrol with the record post refused: one escalation in the same pass, a person's turn moved, and the body read back through `patrolRecords` as \"a person has been told\". Plus the `dispatched` case (logged, nobody told) and the thread refusing every comment (logged).\n- Contract: the reason reaches the verdict script and the no-conclusion hand-back is gated on the verdict.\n\n**Not settled here, on purpose.** When the thread refuses *every* comment, no comment can reach a person — the pass logs that rather than pretending, because there is nothing else on the node that a later run reads. And the other exit-2 path out of the same script — a dispatch declaration that cannot be read, `src/entrypoints/machinery/validate-pull-request.ts:1052` — still ends the run with nothing written; that is a transient read failure rather than a tree that will never be judgeable, and taking a person's command down over it would be the wrong answer.\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48554980671)_\n",
+      "content": "PR #1188: Judge a tree whose rules cannot be established; keep the patrol's count reachable\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1185\n\n/reviewer\n\nPart of #1185\nA pull request from an older release's tree no longer strands a person's `/reviewer` silently, and the patrol now reaches a person when it cannot write its attempt record.\n\n**Problem 1 — a tree whose rules cannot be established.** `validate-deliverable.ts` exits 2 when the release the tree names carries no config declaration. The workflow step failed the job on that, which killed it before `validate-pull-request.ts` ran at all: nothing was written on the pull request — no check, no comment — and a person's `/reviewer` stayed there looking like a request still waiting for its turn (measured on atomaton #1168 and hisho #146, both on a v0.37.0 tree against a v0.38.3 default branch).\n\n- `--cannot-check FILE` (`src/entrypoints/machinery/validate-deliverable.ts:428`) carries the reason: `writeReports` writes **both** files on every path through the script, `--report` empty and `--cannot-check` carrying the sentence, before the exit. Absent still means \"the step never ran\"; empty now means the opposite for each file.\n- `validate-pull-request.ts` reads it and passes it into the verdict (`src/domain/work/pr-validation.ts:311`).\n- New verdict `deliverable-unchecked`: failing checks (nothing may merge on a check that did not happen), CI not dispatched, and one summary carrying the reason plus the agent a person can ask for. It dispatches nobody — there is no defect for an agent to fix. The existing take-down then withdraws a person's command with that reason (`src/entrypoints/machinery/validate-pull-request.ts:1352`).\n- The deliverable step keeps failing only for exit 2 with **no reason written**: a check that did not happen and does not say why.\n- The no-conclusion hand-back (`expire-checks-wait.ts`) is now gated on `cannot_check != 'true'`: empty `conclusion` means \"a run never finished\" there and \"CI was never asked for\" here.\n\n**Problem 2 — the patrol's count could never advance.** The attempt count is the posted `atomaton:patrol=redispatched` comments, so a record that failed to post counted nothing and the next pass re-dispatched from zero forever, with the escalation at `PATROL_ATTEMPT_LIMIT` unreachable (`src/entrypoints/machinery/patrol-turns.ts:466`).\n\n- An attempt that began no run (`failed`, `unconfirmed`) and could not be recorded is the chain's last: the pass escalates immediately, and `atomaton:patrol=escalated` is what stops the next pass.\n- The escalation body says which failure brought it, so a person is not told the patrol tried three times when it could not count at all.\n- An attempt that **did** start a run is not escalated: its marker is the thread's next clock and the run claiming it is what the node waits on, so \"nothing is running here\" would be the false hand-over `handbackStands` exists to catch (#998). The log says the count is short an attempt.\n\n**Review round.** The first version wrote only the reason on exit 2, and `validate-pull-request.ts` refuses to run without the report — so the job still died before any check, comment or take-down, on exactly this tree. Fixed in `writeReports`, and the fixture that hid it (it wrote both files itself, so it agreed with a producer that did not) is replaced for the case that matters by a test that runs the producer for real on a tree with no release manifest and feeds its two files to the verdict script. That test fails against the previous commit and passes now.\n\n**Verification.** `bun run typecheck`, `bun run synth`, and `bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks` — 3814 pass, 0 fail. `scan-secrets.ts` could not run here: `gh` exited 4 resolving the gitleaks release, so nothing was scanned (its own message says that is not a credential in the branch). New tests:\n\n- `decideValidationOutcome` with a cannot-check reason: blocks the merge, dispatches nobody, carries the reason, is not read as a tree with problems.\n- The whole script with a cannot-check file: fails the checks, posts one comment, dispatches no CI, and takes a person's `/reviewer` down with the reason.\n- **Composition**: the producer's real exit-2 output fed to the verdict script — both files exist, the report empty, and the reason reaches the thread.\n- The producer's two files: a reason on exit 2 (report empty), and everything empty on a verdict.\n- The patrol with the record post refused: one escalation in the same pass, a person's turn moved, and the body read back through `patrolRecords` as \"a person has been told\". Plus the `dispatched` case (logged, nobody told) and the thread refusing every comment (logged).\n- Contract: the reason reaches the verdict script and the no-conclusion hand-back is gated on the verdict.\n\n**Not settled here, on purpose.** When the thread refuses *every* comment, no comment can reach a person — the pass logs that rather than pretending, because there is nothing else on the node that a later run reads. And the other exit-2 path out of the same script — a dispatch declaration that cannot be read, `src/entrypoints/machinery/validate-pull-request.ts:1052` — still ends the run with nothing written; that is a transient read failure rather than a tree that will never be judgeable, and taking a person's command down over it would be the wrong answer.\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48554980671)_\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-10T13:51:20Z",
@@ -2365,7 +2365,7 @@
       "content": "```diff\ndiff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts\nindex 78e258885..c8d673fe3 100644\n--- a/src/domain/work/pr-validation.test.ts\n+++ b/src/domain/work/pr-validation.test.ts\n@@ -343,6 +343,53 @@ describe(\"a dispatch no form could make\", () => {\n   });\n });\n \n+/**\n+ * A deliverable check that could not be performed at all (#1185).\n+ *\n+ * The tree is a release whose rules cannot be established — an asset that carries no\n+ * config declaration — so nothing about it was checked. That is nobody's defect and it is\n+ * still nobody's pass: the merge is blocked, and the thread is told why by the brief and by\n+ * the take-down, which is the part that was missing when the job simply died.\n+ */\n+describe(\"a deliverable check that could not be performed\", () => {\n+  const reason = \"v0.37.0's release asset carries no .github/atomaton-runtime/config-declaration.json\";\n+\n+  test(\"blocks the merge, and dispatches nobody: there is no defect for an agent to fix\", () => {\n+    const outcome = decideValidationOutcome({ conclusion: \"\", ...agents, hold: free, cannotCheck: reason });\n+    expect(outcome.verdict).toBe(\"deliverable-unchecked\");\n+    expect(contextsPassed(outcome.verdict)).toBe(false);\n+    expect(outcome.next).toBeUndefined();\n+  });\n+\n+  // The reason IS the brief: whoever reads the pull request next needs the sentence the\n+  // check could not answer with, and the agent a person can ask for.\n+  test(\"the summary carries the reason, and names who a person can ask\", () => {\n+    const outcome = decideValidationOutcome({ conclusion: \"\", ...agents, hold: free, cannotCheck: reason });\n+    expect(outcome.summary).toContain(reason);\n+    expect(outcome.summary).toContain(\"/engineer\");\n+    expect(outcome.summary).not.toContain(\"internally consistent\");\n+  });\n+\n+  test(\"whitespace is not a reason\", () => {\n+    expect(decideValidationOutcome({ conclusion: \"\", ...agents, hold: free, cannotCheck: \"  \" }).verdict).toBe(\n+      \"no-conclusion\",\n+    );\n+  });\n+\n+  // A tree that cannot be judged is not a tree with problems: the check never produced a\n+  // list, so a verdict claiming one would send its reader to a problem that does not exist.\n+  test(\"it is not read as a tree with problems\", () => {\n+    const outcome = decideValidationOutcome({\n+      conclusion: \"\",\n+      ...agents,\n+      hold: free,\n+      cannotCheck: reason,\n+      deliverableProblems: [\"engineer.md: mcp_servers 'shell': not found in tools file\"],\n+    });\n+    expect(outcome.verdict).toBe(\"deliverable-unchecked\");\n+  });\n+});\n+\n /**\n  * A role nobody is configured for.\n  *\ndiff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts\nindex 0747f58d5..048dfa2b2 100644\n--- a/src/domain/work/pr-validation.ts\n+++ b/src/domain/work/pr-validation.ts\n@@ -67,8 +67,18 @@ export function conclusionPassed(conclusion: string | null): boolean {\n  *                        started and there is no run to judge. Failing checks and a brief\n  *                        like the one above, and the reason names what is wrong -- it is\n  *                        not the pull request's `.github/atomaton/`.\n+ * `deliverable-unchecked` the rules the tree would be judged by could not be established,\n+ *                        so the deliverable check could not be performed and CI was never\n+ *                        dispatched. Nobody's defect, and nobody's pass either: a check\n+ *                        that did not happen must not read as one that found nothing.\n  */\n-export type ValidationVerdict = \"passed\" | \"failed\" | \"no-conclusion\" | \"deliverable-invalid\" | \"dispatch-refused\";\n+export type ValidationVerdict =\n+  | \"passed\"\n+  | \"failed\"\n+  | \"no-conclusion\"\n+  | \"deliverable-invalid\"\n+  | \"dispatch-refused\"\n+  | \"deliverable-unchecked\";\n \n /**\n  * The sentence a verdict that starts nobody hands the turn with, kept apart from\n@@ -203,6 +213,18 @@ export interface ValidationInput {\n    * pull request's own tree is broken sends its reader to the wrong tree.\n    */\n   dispatchRefused?: string;\n+  /**\n+   * Why the deliverable check could not be performed at all, from\n+   * `validate-deliverable.ts`. Absent is the normal case.\n+   *\n+   * The third answer beside the two above, and separate for their reason: a broken\n+   * deliverable is the pull request's own defect, a refused dispatch is the default\n+   * branch's workflow, and this one is neither — a tree from a release whose rules cannot\n+   * be established (an asset published before the rules were version data at all), so\n+   * nothing about the tree was checked. It is nobody's defect and still nobody's pass, so\n+   * the verdict blocks the merge like the others and says why instead of reading as clean.\n+   */\n+  cannotCheck?: string;\n }\n \n /**\n@@ -286,6 +308,20 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco\n   // the only thing that can carry a name.\n   const handedOn = next.next !== undefined;\n \n+  // First of all, because it is the one answer that was never about the work: the rules the\n+  // tree would be judged by could not be established, so there is no problem list and no\n+  // run, and a sentence saying either would send its reader to the wrong thing. Nothing is\n+  // dispatched on it -- there is no defect for an agent to fix, and the request the thread\n+  // carries cannot be answered by starting one of them -- so `next` is not spread and the\n+  // person-ward clause is always the summary's own.\n+  const cannotCheck = (input.cannotCheck ?? \"\").trim();\n+  if (cannotCheck) {\n+    return {\n+      verdict: \"deliverable-unchecked\",\n+      summary: `The deliverable could not be checked: ${cannotCheck}. CI was not run, and nothing was dispatched.${askFor(engineerAgent)}`,\n+    };\n+  }\n+\n   // No form was valid, so there is no run and no conclusion -- and the reason is the whole\n   // of what this verdict knows. Judged like the broken deliverable below (failing checks,\n   // a brief) but with its own name and its own sentence, because the two are different\ndiff --git a/src/entrypoints/machinery/config-failure-modes.test.ts b/src/entrypoints/machinery/config-failure-modes.test.ts\nindex d8b18b909..7a6db1907 100644\n--- a/src/entrypoints/machinery/config-failure-modes.test.ts\n+++ b/src/entrypoints/machinery/config-failure-modes.test.ts\n@@ -316,6 +316,50 @@ describe(\"validate-deliverable.ts\", () => {\n   // There is no listing to judge config.yaml against, so the answer is the exit that says\n   // the check did not happen — not a problem line about the config, and not a raw ENOTDIR\n   // escaping from the helper past `collect`.\n+  /**\n+   * \"The check did not happen\" has to be a sentence somebody can put on the thread (#1185).\n+   *\n+   * The exit code alone says not-checked; the pull request's next question is why, and the\n+   * verdict script can only say it if this one wrote it down. Written before the exit, and\n+   * onto the path the caller named rather than into the log.\n+   */\n+  test(\"a check that could not be performed writes down why, and still writes the report\", () => {\n+    const dir = emptyDir();\n+    const reason = join(dir, \"cannot-check\");\n+    const report = join(dir, \"problems\");\n+    try {\n+      const r = run(\"validate-deliverable.ts\", [\"--root\", dir, \"--report\", report, \"--cannot-check\", reason]);\n+      expect(r.status).toBe(2);\n+      const written = readFileSync(reason, \"utf8\");\n+      expect(written).toContain(RELEASE_MANIFEST);\n+      expect(written).toContain(\"is missing\");\n+      // One line: the caller puts it in a sentence, and a log's line breaks are not a\n+      // sentence's.\n+      expect(written.trim().split(\"\\n\")).toHaveLength(1);\n+      // And the report exists and is empty. It is the file the next step refuses to run\n+      // without, so a reason written alone would move this failure one step later — where\n+      // nothing is written on the thread at all (#1185).\n+      expect(readFileSync(report, \"utf8\")).toBe(\"\");\n+    } finally {\n+      removeTemp(dir);\n+    }\n+  });\n+\n+  // The other answer, and the one that must never be confused with the above: the check ran,\n+  // found problems, and has nothing to say about why it could not be performed.\n+  test(\"a check that ran leaves the reason empty\", () => {\n+    const dir = emptyDir();\n+    withManifest(dir);\n+    const reason = join(dir, \"cannot-check\");\n+    try {\n+      const r = run(\"validate-deliverable.ts\", [\"--root\", dir, \"--cannot-check\", reason]);\n+      expect(r.status).toBe(1);\n+      expect(readFileSync(reason, \"utf8\")).toBe(\"\");\n+    } finally {\n+      removeTemp(dir);\n+    }\n+  });\n+\n   test(\"reports a tree whose agent definitions are not a directory as one it cannot check\", () => {\n     const { dir } = withConfig(\"base_branch: main\\n\");\n     withManifest(dir);\ndiff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts\nindex f2e0bf04c..74cecc6c8 100644\n--- a/src/entrypoints/machinery/patrol-turns.test.ts\n+++ b/src/entrypoints/machinery/patrol-turns.test.ts\n@@ -223,6 +223,10 @@ function rulesForNodes(nodes: NodeFixture[]): FakeGhRule[] {\n  */\n function rules(comments: unknown[], extra: FakeGhRule[] = []): FakeGhRule[] {\n   return [\n+    // A test's own answers, FIRST: this is where one refuses a specific write — the marker\n+    // the dispatch posts, the record it leaves after it — and a rule placed after the\n+    // catch-alls below could never do that. `run list` overrides land here too.\n+    ...extra,\n     { match: [\"api\", \"issues?state=open\"], stdout: JSON.stringify([{ number: 5 }]) },\n     { match: [\"api\", \"issues/5/comments\", \"POST\"], stdout: \"1001\" },\n     { match: [\"api\", \"issues/5/comments\"], stdout: JSON.stringify(comments) },\n@@ -236,7 +240,6 @@ function rules(comments: unknown[], extra: FakeGhRule[] = []): FakeGhRule[] {\n     { match: [\"issue\", \"comment\"], stdout: \"\" },\n     { match: [\"label\", \"create\"], stdout: \"\" },\n     { match: [\"api\", \"labels\"], stdout: \"\" },\n-    ...extra,\n     { match: [\"run\", \"list\"], stdout: \"[]\" },\n     // One answer for both readings of the node: `readTargetState` wants `state`, and\n     // `resolveNotify` wants the requester, and neither is disturbed by the other's field.\n@@ -294,6 +297,12 @@ describe(\"the patrol's record is not a turn event\", () => {\n   const bodies = [\n     [\"redispatched\", redispatchRecordBody(\"reviewer\", 1)],\n     [\"escalated\", escalationBody({ agent: \"reviewer\", type: \"issue\", attempts: 3, notify: \"alice\" })],\n+    // The escalation a pass writes when it could not record its attempt (#1185): a second\n+    // sentence, and the same rule about what a record may contain.\n+    [\n+      \"escalated after an unrecorded attempt\",\n+      escalationBody({ agent: \"reviewer\", type: \"issue\", attempts: 1, notify: \"alice\", recordFailed: true }),\n+    ],\n   ] as const;\n \n   for (const [name, body] of bodies) {\n@@ -525,6 +534,104 @@ describe(\"patrol-turns.ts\", () => {\n     expect(addedLabels(r.ghCalls)).toContain(\"atomaton/waiting-for-person\");\n   });\n \n+  /**\n+   * The count is the comments, so an attempt that cannot be recorded is an attempt nothing\n+   * can count: the next pass would read zero and dispatch again, for as long as the posting\n+   * keeps failing, and the limit above would never be reached (#1185).\n+   *\n+   * Measured on two pull requests whose marker the patrol was refused permission to post:\n+   * the dispatch failed, the record failed, and every pass after it tried the same thing\n+   * again. So an attempt that started nothing and could not be recorded is the last one this\n+   * chain gets, and the person is told in that same pass — in words that say the count is\n+   * what could not be kept, rather than claiming three tries this pass never saw.\n+   */\n+  test(\"a record that cannot be posted reaches a person in the same pass\", () => {\n+    const r = run(\n+      PASS,\n+      rules([markerVisible(), marker(900, \"reviewer\", 3)], [\n+        // The 403 the reporter measured, on the dispatch's marker: without it in the thread\n+        // the dispatch stands down (`unconfirmed`), so nothing is started. This is the state\n+        // the whole test is about — an attempt that began no run and left no record.\n+        {\n+          match: [\"api\", \"issues/5/comments\", \"POST\"],\n+          code: 1,\n+          stderr: \"gh: Resource not accessible by integration (HTTP 403)\",\n+        },\n+        // The same refusal for the record alone: the tag is in the body, so this matches\n+        // the post that carries it and not the escalation's.\n+        {\n+          match: [\"issue\", \"comment\", \"patrol=redispatched\"],\n+          code: 1,\n+          stderr: \"gh: Resource not accessible by integration (HTTP 403)\",\n+        },\n+      ]),\n+    );\n+    expect(r.status).toBe(0);\n+    const notice = posted(r.ghCalls).find((body) => body.includes(\"atomaton:patrol=escalated\"));\n+    expect(notice, \"one unrecorded attempt and a person is told, not a fourth attempt\").toBeDefined();\n+    expect(notice).toContain(\"@alice\");\n+    expect(notice).toContain(\"could not record the attempt\");\n+    expect(addedLabels(r.ghCalls)).toContain(\"atomaton/waiting-for-person\");\n+    // The notice is the chain's record now, which is what stops the next pass: the body it\n+    // carries reads, through the same fold every pass uses, as \"a person has been told\".\n+    const asRecord: IdentifiedComment = { id: 950, body: notice ?? \"\", isHuman: false };\n+    expect(patrolRecords([asRecord]).escalated).toBe(true);\n+  });\n+\n+  /**\n+   * A run that DID start is not a person's turn, whatever happened to the record (#998).\n+   *\n+   * The marker the dispatch posted is the thread's next clock and the run that claims it is\n+   * what the node waits on, so handing it to a person with \"nothing is running here\" would be\n+   * the false hand-over the shared judgment exists to catch. What is lost is the attempt's\n+   * place in the count, and the pass says that in its log.\n+   */\n+  test(\"a record that cannot be posted after a run started is logged, and nobody is told\", () => {\n+    const r = run(\n+      PASS,\n+      rules([markerVisible(), marker(900, \"reviewer\", 3)], [\n+        {\n+          match: [\"issue\", \"comment\", \"patrol=redispatched\"],\n+          code: 1,\n+          stderr: \"gh: Resource not accessible by integration (HTTP 403)\",\n+        },\n+      ]),\n+    );\n+    expect(r.status).toBe(0);\n+    expect(dispatched(r.ghCalls), \"the run is on its way\").toBeDefined();\n+    expect(posted(r.ghCalls).some((body) => body.includes(\"atomaton:patrol=escalated\"))).toBe(false);\n+    expect(r.stdout).toContain(\"this attempt is missing from the count\");\n+  });\n+\n+  /**\n+   * The boundary, stated rather than hidden: when the thread refuses every comment, no\n+   * comment can tell anybody anything. What the pass can still do is say so, in the one\n+   * place left — its own log — instead of looking like a pass that had nothing to report.\n+   */\n+  test(\"when no comment can be written at all, the pass says so\", () => {\n+    const r = run(\n+      PASS,\n+      rules([markerVisible(), marker(900, \"reviewer\", 3)], [\n+        {\n+          match: [\"api\", \"issues/5/comments\", \"POST\"],\n+          code: 1,\n+          stderr: \"gh: Resource not accessible by integration (HTTP 403)\",\n+        },\n+        // Every post the ship makes, and not the thread READ: that one is `gh api` and\n+        // matches \"issue\" and \"comment\" by substring, so `--repo` is what tells the two\n+        // apart.\n+        {\n+          match: [\"issue\", \"comment\", \"--repo\"],\n+          code: 1,\n+          stderr: \"gh: Resource not accessible by integration (HTTP 403)\",\n+        },\n+      ]),\n+    );\n+    expect(r.status).toBe(0);\n+    expect(r.stderr).toContain(\"could not record on #5\");\n+    expect(r.stdout).toContain(\"nothing on this thread will stop the next pass\");\n+  });\n+\n   test(\"a run that is queued or running is a run that may still come\", () => {\n     const live: FakeGhRule = {\n       match: [\"run\", \"list\"],\ndiff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts\nindex ba9450e3f..de3d5a4a0 100644\n--- a/src/entrypoints/machinery/patrol-turns.ts\n+++ b/src/entrypoints/machinery/patrol-turns.ts\n@@ -79,6 +79,24 @@\n  * made on is seconds old by the time the notice writes, and a thread that moved under it\n  * is not one to hand to a person over.\n  *\n+ * ## When the record cannot be written\n+ *\n+ * The limit is only reachable if the attempts can be counted, and the count is the comments —\n+ * so a pass whose `redispatched` record did not land has counted nothing, and the next pass\n+ * would re-dispatch the same request from zero, every half hour, forever (#1185). An attempt\n+ * that began no run and could not be recorded is therefore the last one the chain gets: the\n+ * pass escalates at once, and `escalated` — the escalation's own record — is what stops the\n+ * pass after it. It gives up sooner than the limit says, which is the only bounded answer\n+ * available to a node whose budget cannot be written down.\n+ *\n+ * An attempt that DID start a run is not that failure. Its marker is the thread's next clock\n+ * and the run that claims it is what the node waits on, so handing the node to a person there\n+ * would be the false hand-over the section above exists to catch. The log says the count is\n+ * missing an attempt; nothing else changes.\n+ *\n+ * The escalation body says which of the two brought it, so a person is not told the patrol\n+ * tried three times when it could not count at all.\n+ *\n  * ## The count is the records\n  *\n  * There is no counter field on the tag. What \"three attempts\" means here is three\n@@ -238,15 +256,30 @@ export function escalationBody(args: {\n   type: \"issue\" | \"pr\";\n   attempts: number;\n   notify: string;\n+  /**\n+   * The attempt's record could not be posted, so `attempts` is what this pass could see\n+   * rather than a count the thread holds (#1185).\n+   *\n+   * It changes the sentence and not the hand-over: what a person has to know either way is\n+   * that nothing is coming, and this one also has to know the patrol stopped early because\n+   * it could not keep the count — otherwise \"1 time\" reads as a patrol that gave up\n+   * immediately.\n+   */\n+  recordFailed?: boolean;\n }): string {\n   const what = args.type === \"pr\" ? \"pull request\" : \"issue\";\n+  const tried =\n+    args.recordFailed === true\n+      ? `Atomaton: the patrol tried to start \\`${args.agent}\\` on this ${what} and could not record the ` +\n+        \"attempt, so it stopped there rather than start a run it could not keep count of.\"\n+      : `Atomaton: the patrol re-dispatched \\`${args.agent}\\` on this ${what} ${args.attempts} ` +\n+        `time${args.attempts === 1 ? \"\" : \"s\"} and nothing started.`;\n   return withLLMContext(\n     \"exclude\",\n     [\n       PATROL_TAG.write(PATROL_ESCALATED),\n       \"\",\n-      `Atomaton: the patrol re-dispatched \\`${args.agent}\\` on this ${what} ${args.attempts} times and ` +\n-        \"nothing started.\",\n+      tried,\n       \"\",\n       `@${args.notify} — nothing is running here, and the patrol has stopped trying. Start it by hand, ` +\n         `or close this ${what} if the work is no longer wanted.`,\n@@ -287,6 +320,8 @@ function escalate(args: {\n   agent: string;\n   attempts: number;\n   ask: number;\n+  /** This escalation is the pass's last resort after an attempt it could not record. */\n+  recordFailed?: boolean;\n }): boolean {\n   const { repo, number, type, agent, attempts, ask } = args;\n   const standing = threadStandingOn({ repo, number, nodeClosed: false });\n@@ -300,7 +335,26 @@ function escalate(args: {\n     log(`#${number}: the escalation stands down — ${verdict.why}`);\n     return false;\n   }\n-  const posted = postBody(repo, number, escalationBody({ agent, type, attempts, notify: resolveNotify(repo, number) }));\n+  const posted = postBody(\n+    repo,\n+    number,\n+    escalationBody({\n+      agent,\n+      type,\n+      attempts,\n+      notify: resolveNotify(repo, number),\n+      recordFailed: args.recordFailed === true,\n+    }),\n+  );\n+  // Nothing is written as a fallback when the notice does not land, and the label is not moved\n+  // either: `atomaton:patrol=escalated` IS the record telling the next pass that a person has\n+  // been told, so anything the fold does not read would be a claim nobody received.\n+  //\n+  // In the ordinary case that costs nothing — the count is on the thread, so the next pass\n+  // escalates again rather than dispatching. Where the escalation came from an attempt nothing\n+  // could record, the retry is all there is, and the log is where that is stated: a node nothing\n+  // may write a comment to cannot be told anything, which is a permission to fix rather than a\n+  // state to work around here.\n   if (!posted) return false;\n   applyTurnLabels(\"with-person\", repo, String(number));\n   return true;\n@@ -409,7 +463,40 @@ function patrolNode(repo: string, node: OpenNode, ownRunId: number | undefined):\n     log(`#${number}: ${agent} was not started — ${outcome}`);\n     return \"refused\";\n   }\n-  postBody(repo, number, redispatchRecordBody(agent, records.attempts + 1));\n+  // The count IS those records, so an attempt that could not be recorded is an attempt the\n+  // next pass cannot see — and what that costs depends on whether anything started (#1185).\n+  //\n+  // When nothing did (`failed`, `unconfirmed`: the two the comment above counts as attempts)\n+  // the lost count is the whole failure. The next pass would read zero and try the same thing\n+  // again, every half hour, and the limit above would never be reached: that is the residue\n+  // the reporter measured on two pull requests whose marker the patrol could not post. So\n+  // this attempt is the last one the chain gets, and the escalation's own record —\n+  // `escalated` — is what stops the next pass.\n+  //\n+  // When the run did start, a person is NOT told: the marker the dispatch posted is the\n+  // thread's next clock and the run that claims it is what the node waits on, so \"nothing is\n+  // running here\" would be the false hand-over `handbackStands` exists to catch (#998). What\n+  // is lost there is the count, which the log says.\n+  const attempt = records.attempts + 1;\n+  if (!postBody(repo, number, redispatchRecordBody(agent, attempt))) {\n+    if (outcome === \"dispatched\") {\n+      log(\n+        `#${number}: ${agent} was re-dispatched and the attempt could not be recorded — the marker it posted is ` +\n+          \"what the next pass reads, and this attempt is missing from the count\",\n+      );\n+      return \"redispatched\";\n+    }\n+    const told = escalate({ repo, number, type, agent, attempts: attempt, ask, recordFailed: true });\n+    if (told) {\n+      log(`#${number}: ${agent} was attempted and the attempt could not be recorded, so a person was told instead`);\n+      return \"escalated\";\n+    }\n+    log(\n+      `#${number}: ${agent} was attempted and neither its record nor the escalation could be written — ` +\n+        \"nothing on this thread will stop the next pass\",\n+    );\n+    return \"redispatched\";\n+  }\n   log(`#${number}: ${agent} ${outcome === \"dispatched\" ? \"re-dispatched\" : `attempted and ${outcome}`}`);\n   return \"redispatched\";\n }\ndiff --git a/src/entrypoints/machinery/validate-deliverable.ts b/src/entrypoints/machinery/validate-deliverable.ts\nindex c6cedf588..ac0703f46 100644\n--- a/src/entrypoints/machinery/validate-deliverable.ts\n+++ b/src/entrypoints/machinery/validate-deliverable.ts\n@@ -66,7 +66,7 @@\n  *\n  * ## Usage\n  *\n- *   validate-deliverable.ts [--root .] [--atoma atoma] [--report FILE]\n+ *   validate-deliverable.ts [--root .] [--atoma atoma] [--report FILE] [--cannot-check FILE]\n  *\n  * Exit codes are three-valued because the caller has to tell two failures apart:\n  *\n@@ -74,10 +74,18 @@\n  *   1  problems found — they are printed, and written to `--report` if given\n  *   2  the check could not be performed (no such root, atoma would not run)\n  *\n- * `atomaton-validate-pr.yml` treats 1 as a red check handed back to the engineer and\n- * 2 as a broken job, because a validation that did not happen must not read as one\n- * that passed. Run by hand — `bun run .github/scripts/validate-deliverable.ts` —\n- * it is the same check the pull request is judged by.\n+ * Both files are written on every path, exit 2 included: `--report` empty means \"no problem\n+ * list was produced\" and `--cannot-check` empty means \"the check ran\" (#1185). Only an ABSENT\n+ * file means the step never ran at all.\n+ *\n+ * `atomaton-validate-pr.yml` treats 1 as a red check handed back to the engineer. Exit 2\n+ * — the check did not happen — is not a broken job any more: `--cannot-check` carries the\n+ * sentence the check could not answer with, and `validate-pull-request.ts` turns it into a\n+ * failing check and a comment on the thread (#1185). A job that died here instead left the\n+ * person's `/<agent>` command with nothing behind it and nothing said about it, which is\n+ * the one state the machinery is built to avoid. Run by hand — `bun run\n+ * .github/scripts/validate-deliverable.ts` — it is the same check the pull request is\n+ * judged by.\n  */\n import { existsSync, mkdtempSync, readFileSync, writeFileSync } from \"node:fs\";\n import { tmpdir } from \"node:os\";\n@@ -99,6 +107,12 @@ export interface ValidateDeliverableArgs {\n   atoma?: string;\n   /** File to write the problems into, one per line. Written empty when there are none. */\n   report?: string;\n+  /**\n+   * File to write the reason the check could not be performed into. Written empty whenever\n+   * it was performed, whatever the answer — so \"empty\" and \"absent\" mean what they mean for\n+   * `report`: this check ran and found nothing to say, versus this check never ran.\n+   */\n+  \"cannot-check\"?: string;\n }\n \n export const ref = defineScript<ValidateDeliverableArgs>(import.meta.url);\n@@ -399,6 +413,26 @@ function collect(root: string, atoma: string): string[] {\n   return problems;\n }\n \n+/**\n+ * Write the two files the caller reads, in one place.\n+ *\n+ * Both are written on every path that reaches this function, INCLUDING the one where the\n+ * check could not be performed (#1185). The two are different answers carried by two files:\n+ * `--report` is the problem list and `--cannot-check` is the reason there is no list. An\n+ * absent file still means \"this step did not run\" for both, which is why the cannot-check\n+ * path writes an empty report rather than skipping it.\n+ */\n+function writeReports(opts: {\n+  report: string | undefined;\n+  cannotCheck: string | undefined;\n+  problems: readonly string[];\n+  /** Why the check could not be performed. Absent means it was, and found `problems`. */\n+  reason?: string;\n+}): void {\n+  if (opts.report) writeFileSync(opts.report, opts.problems.map((problem) => `${problem}\\n`).join(\"\"));\n+  if (opts.cannotCheck) writeFileSync(opts.cannotCheck, opts.reason === undefined ? \"\" : `${opts.reason}\\n`);\n+}\n+\n function main(): void {\n   const { values } = parseArgs({\n     args: Bun.argv.slice(2),\n@@ -406,6 +440,7 @@ function main(): void {\n       root: { type: \"string\" },\n       atoma: { type: \"string\" },\n       report: { type: \"string\" },\n+      \"cannot-check\": { type: \"string\" },\n     },\n   });\n \n@@ -417,13 +452,18 @@ function main(): void {\n     problems = collect(root, atoma);\n   } catch (error) {\n     if (!(error instanceof CannotCheck)) throw error;\n+    // BOTH files before the exit, and the report empty. The caller refuses to run without the\n+    // report — an absent file there means the step never ran — so writing only the reason\n+    // would move this failure one step later instead of ending it: the job would die at \"no\n+    // deliverable report\", with nothing on the thread, which is exactly what #1185 is about.\n+    // Empty is the true problem list (the check produced none), and the reason is the file\n+    // that says why there is no list.\n+    writeReports({ report: values.report, cannotCheck: values[\"cannot-check\"], problems: [], reason: error.message });\n     console.error(`[atomaton-validate-deliverable] cannot check: ${error.message}`);\n     process.exit(2);\n   }\n \n-  // Written even when empty. An absent report file means the step did not run,\n-  // which the caller must not be able to confuse with a clean one.\n-  if (values.report) writeFileSync(values.report, problems.map((problem) => `${problem}\\n`).join(\"\"));\n+  writeReports({ report: values.report, cannotCheck: values[\"cannot-check\"], problems });\n \n   if (problems.length === 0) {\n     console.log(`The deliverable in ${root} is internally consistent.`);\ndiff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts\nindex 434a7e824..73020ff44 100644\n--- a/src/entrypoints/machinery/validate-pull-request.test.ts\n+++ b/src/entrypoints/machinery/validate-pull-request.test.ts\n@@ -1,10 +1,12 @@\n import { describe, expect, test } from \"bun:test\";\n+import { spawnSync } from \"node:child_process\";\n import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from \"node:fs\";\n import { dirname, join } from \"node:path\";\n import { tmpdir } from \"node:os\";\n import { FAKE_GH_IMPL } from \"./testing/fake-gh-env.ts\";\n import { LLM_CONTEXT_TAG, REPORT_HEAD_TAG } from \"../../adapters/github/tags.ts\";\n import {\n+  hermeticEnv,\n   makeConfigDir,\n   parseGithubOutput,\n   removeTemp,\n@@ -320,6 +322,16 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n     agents?: string[];\n     extraRules?: FakeGhRule[];\n     headTree?: Record<string, string>;\n+    /** What `validate-deliverable.ts` would have said when it could not check the tree. */\n+    cannotCheck?: string;\n+    /**\n+     * The two files a real `validate-deliverable.ts` run wrote, used as they are.\n+     *\n+     * The fixture below writes both unconditionally, which is what the producer does on\n+     * every path — and that is exactly the kind of agreement a fixture can fake (#1185).\n+     * A test about the two halves composing runs\n```\n\n*[Diff truncated at 30000 characters due to size]*",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-10T14:34:21Z",
+        "created_at": "2026-12-10T14:40:45Z",
         "event_type": "pr_diff",
         "id": "pr-1188-diff",
         "layer": "github-context",
@@ -3021,6 +3021,10 @@
     {
       "role": "assistant",
       "content": "Nothing is left for me to change: the reviewer's blocker is fixed on the branch head CI just passed, so what #1188 needs is a review of that head, not more work. Your `/engineer` took the turn that the push-validation would have handed to the reviewer, which is why no review of the fix exists yet.\n\n**State, measured just now.** Branch head `c068507` (\"Write the report on the cannot-check path too\"), tree clean and local agreeing with `origin/atomaton/issue-1185`; `get_check_runs atomaton/issue-1185` reports `atomaton-check` completed `success`; PR #1188 is `OPEN` against `main`; `get_pr_reviews 1188` reports `total: 0` — the review on record is the 14:05 one whose blocker this commit fixes.\n\n**What that commit does.** `writeReports` (`src/entrypoints/machinery/validate-deliverable.ts:412`) writes both files on every path through the script: exit 2 now leaves an empty `--report` and the reason in `--cannot-check`, so `validate-pull-request.ts` gets past its \"no deliverable report\" check and reaches the failing check run, the comment and the take-down. The producer-side test asserts the empty report, and the composition test (`src/entrypoints/machinery/validate-pull-request.test.ts:641`) runs the producer on a tree with no release manifest and feeds its two files to the verdict script — it fails with `ENOENT: … /deliverable-problems` against the parent commit and passes here.\n\n<details><summary>Verification run, and the one check that did not</summary>\n\n`bun run typecheck` and `bun run synth` clean. The full check set from `checks.jobs` (`./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks`): 3814 pass, 0 fail. `scan-secrets.ts` did not run in this environment — `gh` exited 4 resolving the gitleaks release, twice — so nothing was scanned there; CI's own run of it is what will say.\n</details>\n\n/reviewer\nReview PR #1188 at head `c068507` and apply the merge policy. The blocker from your 14:05 review is addressed: `writeReports` writes both `--report` and `--cannot-check` on the exit-2 path, and the composition test runs the producer for real instead of a fixture writing the files it did not. Check that the unchecked verdict in `src/domain/work/pr-validation.ts:311` cannot pass the check, and that the patrol's record-failure path in `src/entrypoints/machinery/patrol-turns.ts:466` still refuses to hand a node to a person when a run did start.",
+      "atoma_metadata": {
+        "agent": "engineer",
+        "github_comment_id": 7589508434
+      },
       "provider_items": [
         {
           "content": [
@@ -3035,19 +3039,494 @@
           "type": "reasoning"
         }
       ],
-      "finish_reason": "stop",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\nThe change is sound at head `c068507`, but GitHub reports the branch conflicting with `main` (`merge_state_status: DIRTY`), so it cannot merge as it stands: bring the base in with `merge_base_into_branch`, resolve what it leaves, `commit_and_push`, and the next validation hands it back to me.\n\n**The review found no merge-blocking defect.** The blocker from my 14:05 round is fixed at the head: `writeReports` (`src/entrypoints/machinery/validate-deliverable.ts:425-434`) is used on both paths, so the exit-2 catch at `:461` leaves an empty `--report` beside the reason, and `validate-pull-request.ts` now gets past `:1067` and reaches the check runs, the comment and the take-down.\n\nI verified the two questions you flagged:\n\n- The unchecked verdict cannot pass: `contextsPassed` returns `true` only for `\"passed\"` (`src/domain/work/pr-validation.ts:247-249`), and `deliverable-unchecked` is returned before every other branch at `:317-323`, so it writes failing contexts and dispatches nobody.\n- The patrol still refuses to hand a node to a person when a run did start: the `dispatched` case returns at `src/entrypoints/machinery/patrol-turns.ts:482-487`, before `escalate` at `:489`.\n\nThe new composition test does what it says — it spawns the producer on a tree with no release manifest, asserts exit 2 with an empty report, and feeds those two files to the verdict script (`src/entrypoints/machinery/validate-pull-request.test.ts:676-699`), which is the path the old fixture faked. `atomaton-check` on this head is `success`.\n\nNot measured: `scan-secrets.ts` still does not run here (`gh` exits 4 resolving the gitleaks release), so nothing was scanned by me; CI's own run is the record.\n\n\n---\n_Tokens: 787507 total (783116 prompt + 4391 completion, 691739 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48570014363) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
       "atoma_metadata": {
-        "github_comment_id": 7589508434,
-        "agent": "engineer"
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T14:39:39Z",
+        "event_type": "pr_comment",
+        "id": 7589627253,
+        "layer": "github-context",
+        "source": "github"
       }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ba25aeb8c07a3738",
+          "type": "function",
+          "function": {
+            "name": "merge_base_into_branch",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer says: no merge-blocking defect, but the branch conflicts with main (`merge_state_status: DIRTY`). Task: `merge_base_into_branch`, resolve conflicts, `commit_and_push`, and the next validation hands it back.\n\nLet me do it: call `merge_base_into_branch`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ad82f92f-4914-4ffb-80a9-0953998deceb",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"conflicts\",\"branch\":\"atomaton/issue-1185\",\"base\":\"main\",\"base_sha\":\"1eeecdbfe09f66ee0b3799ec96b63ec5d832cc2c\",\"files\":[\"src/domain/work/pr-validation.ts\",\"src/entrypoints/machinery/validate-pull-request.ts\",\"src/workflows/atomaton-validate-pr.wac.ts\"],\"note\":\"Nothing was committed. The conflicts are in the worktree: a text file with git's markers, and every one of them with both sides in the index (`git show :2:<path>` for this branch, `git show :3:<path>` for the base). Resolve each and declare it in resolved_paths on commit_and_push, which closes the merge.\"}",
+      "tool_call_id": "chatcmpl-tool-ba25aeb8c07a3738"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-afccf949f5551ce0",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --short && grep -n \\\"^<<<<<<<\\\\|^=======\\\\|^>>>>>>>\\\" src/domain/work/pr-validation.ts src/entrypoints/machinery/validate-pull-request.ts src/workflows/atomaton-validate-pr.wac.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Three conflicted files. Let me look at each conflict in the worktree.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_dec06266-cbcb-4ce0-a0d4-d08b88437b6c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"M  .github/atomaton-release.json\\nM  .github/atomaton-runtime/config-declaration.json\\nM  .github/atomaton-runtime/scripts/patrol-turns.ts\\nM  .github/workflows/atomaton-patrol.yml\\nM  package.json\\nM  src/adapters/github/run-status.test.ts\\nM  src/adapters/github/run-status.ts\\nM  src/domain/work/pr-validation.test.ts\\nUU src/domain/work/pr-validation.ts\\nM  src/entrypoints/machinery/expire-checks-wait.test.ts\\nM  src/entrypoints/machinery/expire-checks-wait.ts\\nM  src/entrypoints/machinery/guard-comment-during-run.test.ts\\nM  src/entrypoints/machinery/validate-pull-request.test.ts\\nUU src/entrypoints/machinery/validate-pull-request.ts\\nUU src/workflows/atomaton-validate-pr.wac.ts\\nM  tests/contract/awaiting-checks.test.ts\\nsrc/domain/work/pr-validation.ts:217:<<<<<<< HEAD\\nsrc/domain/work/pr-validation.ts:229:=======\\nsrc/domain/work/pr-validation.ts:239:>>>>>>> refs/remotes/origin/main\\nsrc/entrypoints/machinery/validate-pull-request.ts:1222:<<<<<<< HEAD\\nsrc/entrypoints/machinery/validate-pull-request.ts:1226:=======\\nsrc/entrypoints/machinery/validate-pull-request.ts:1230:>>>>>>> refs/remotes/origin/main\\nsrc/workflows/atomaton-validate-pr.wac.ts:160:<<<<<<< HEAD\\nsrc/workflows/atomaton-validate-pr.wac.ts:162:=======\\nsrc/workflows/atomaton-validate-pr.wac.ts:167:>>>>>>> refs/remotes/origin/main\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":171}",
+      "tool_call_id": "chatcmpl-tool-afccf949f5551ce0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b4fe118997ee0b04",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 200,250p src/domain/work/pr-validation.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Note: the merge brought in main's changes, including `.github/atomaton-runtime/scripts/patrol-turns.ts`, `.github/workflows/atomaton-patrol.yml`, `package.json`, etc. Those are main's changes merged in — normal for a merge commit (they're part of the base's history). They appear as \"M \" staged; that's expected content from main.\n\nWait, careful: `.github/atomaton-runtime/` and `.github/workflows/` are generated and replaced wholesale on upgrade — but they were changed on main and I'm merging main in, so they come along as part of the merge. That's fine (not my edit).\n\nAlso `package.json` changed on main (version bump probably) — as part of the merge, keep main's. Version conflicts? No conflict reported, so it just took main's.\n\nNow the three conflicts. Let me view each.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_22e7d826-ae08-4475-91a5-c8145473e08d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"   * other order, a broken deliverable would report as `no-conclusion` — a\\n   * verdict that deliberately dispatches nobody, because there is no defect to\\n   * hand anyone. Here there is one, and its author is the agent that just wrote it.\\n   */\\n  deliverableProblems?: readonly string[];\\n  /**\\n   * Why the check workflow could not be started, when `ciDispatchArgs` refused every\\n   * form. Absent is the normal case.\\n   *\\n   * Separate from `deliverableProblems` on purpose: both mean \\\"CI was not run\\\", and the\\n   * headline this domain renders for the other one is `.github/atomaton/ is not\\n   * internally consistent` -- which is false here. A refusal is about the DEFAULT\\n   * branch's copy of the workflow, or about a read that failed, and a brief claiming the\\n   * pull request's own tree is broken sends its reader to the wrong tree.\\n   */\\n  dispatchRefused?: string;\\n  /**\\n<<<<<<< HEAD\\n   * Why the deliverable check could not be performed at all, from\\n   * `validate-deliverable.ts`. Absent is the normal case.\\n   *\\n   * The third answer beside the two above, and separate for their reason: a broken\\n   * deliverable is the pull request's own defect, a refused dispatch is the default\\n   * branch's workflow, and this one is neither — a tree from a release whose rules cannot\\n   * be established (an asset published before the rules were version data at all), so\\n   * nothing about the tree was checked. It is nobody's defect and still nobody's pass, so\\n   * the verdict blocks the merge like the others and says why instead of reading as clean.\\n   */\\n  cannotCheck?: string;\\n=======\\n   * GitHub's status word for the run the wait was on — `queued`, `in_progress`, or\\n   * `completed` for a run that ended without a conclusion. \\\"\\\" means no run of the check\\n   * workflow could be found for this commit at all.\\n   *\\n   * Only the `no-conclusion` verdict reads it, and it reads it for the one thing the\\n   * conclusion cannot say: whether the run never started, was still going, ended without\\n   * an answer, or was not there at all. See `noConclusionLead`.\\n   */\\n  ciRunStatus?: string;\\n>>>>>>> refs/remotes/origin/main\\n}\\n\\n/**\\n * Whether the required contexts are written as passing.\\n *\\n * One rule, in one direction: a context passes when the verdict is `passed` and on\\n * no other verdict. It used to be a list of check runs on the outcome, one per\\n * context, each carrying this same answer — so the outcome restated the verdict\\n * once per required context, and the caller could read either.\\n *\\n * It read the wrong one. `checks.every((c) => c.conclusion === \\\"success\\\")` is\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":141}",
+      "tool_call_id": "chatcmpl-tool-b4fe118997ee0b04"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a4eb1a5160069484",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 1195,1245p src/entrypoints/machinery/validate-pull-request.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Simple: both sides added a new field to `ValidationInput`. Keep both: `cannotCheck` (mine) then `ciRunStatus` (main's). Order is mine-then-theirs; any order works.\n\nResolution:\n```\n  dispatchRefused?: string;\n  /**\n   * Why the deliverable check could not be performed at all, ...\n   */\n  cannotCheck?: string;\n  /**\n   * GitHub's status word for the run the wait was on ...\n   */\n  ciRunStatus?: string;\n}\n```\n\nLet me view the base version (`:3`) to copy exact text for main's part — I have it above from the conflict block. Good.\n\nNext conflict: validate-pull-request.ts:1222.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_42bc8cad-a1ad-4d6b-877d-4661d79a4b70",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"  if (!required.known) {\\n    log(`cannot validate: ${required.why}`);\\n    process.exit(1);\\n  }\\n  const requiredContexts = required.contexts;\\n  log(`required contexts on ${baseRef}: ${requiredContexts.join(\\\", \\\") || \\\"(none)\\\"}`);\\n  if (!required.enforceable) {\\n    // Not a misconfiguration and not something to fix: a free account cannot have\\n    // branch rules on a private repository, and this template is meant to be adopted\\n    // by people who have one. The verdict below is still decided by what CI actually\\n    // concluded, so a red run still fails and still posts its brief. What is gone is\\n    // GitHub refusing the merge -- merge_pr holds that line instead, and says so.\\n    log(`::notice::${required.why}. Atomaton enforces the CI result itself when merging.`);\\n  } else if (requiredContexts.length === 0) {\\n    // A different situation, and worth saying once: the rules ARE readable and\\n    // require nothing. That is usually a ruleset nobody imported rather than a\\n    // decision, so it reads as a warning where the case above reads as a notice.\\n    log(\\n      `::warning::${baseRef} requires no status checks, so CI results gate nothing here. ` +\\n        \\\"Import .github/atomaton/rulesets/main.json if that was not intended.\\\",\\n    );\\n  }\\n\\n  // Not dispatched at all when the deliverable itself is inconsistent. CI would\\n  // either fail for an unrelated-looking reason or pass and say nothing, and the\\n  // verdict is decided either way: `decideValidationOutcome` reads the problems\\n  // first and never looks at a conclusion.\\n<<<<<<< HEAD\\n  const ci =\\n    deliverableProblems.length > 0 || cannotCheck !== \\\"\\\"\\n      ? { conclusion: \\\"\\\", runUrl: \\\"\\\", refused: \\\"\\\", runStillInFlight: false }\\n=======\\n  const ci: CiWait =\\n    deliverableProblems.length > 0\\n      ? { conclusion: \\\"\\\", runId: 0, runStatus: \\\"\\\", runUrl: \\\"\\\", refused: \\\"\\\" }\\n>>>>>>> refs/remotes/origin/main\\n      : runCiAndWait(\\n          repo,\\n          values.number ?? \\\"\\\",\\n          workflow,\\n          branch,\\n          headSha,\\n          Number(values[\\\"timeout-seconds\\\"] ?? \\\"2400\\\"),\\n          isTrue(values[\\\"asked-by-person\\\"]),\\n        );\\n  const { conclusion, runId, runStatus, runUrl } = ci;\\n\\n  // A no-conclusion with a URL to name is the wait that ran out against a run that never\\n  // reached one, which is a different sentence addressed at a different reader than the\\n  // failed run's brief is — and the words have to be the run's own: a run GitHub still had\\n  // queued had not started, and the line calling it \\\"in progress\\\" was the lie #1158\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":147}",
+      "tool_call_id": "chatcmpl-tool-a4eb1a5160069484"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a18462c284a602e1",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 130,200p src/workflows/atomaton-validate-pr.wac.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Main changed the CiWait shape: added `runId` and `runStatus` (removed `runStillInFlight`). My side: added `cannotCheck !== \"\"` to the condition.\n\nResolution: keep the condition with both terms, and use main's new shape:\n\n```ts\n  const ci: CiWait =\n    deliverableProblems.length > 0 || cannotCheck !== \"\"\n      ? { conclusion: \"\", runId: 0, runStatus: \"\", runUrl: \"\", refused: \"\" }\n```\n\nNow the workflow conflict at line 160.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_3e19ad3b-c787-40ed-8c0a-a14e6ffcd905",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"  {\\n    name: \\\"Run CI and write its result where the ruleset looks\\\",\\n    id: \\\"validate\\\",\\n    shell: \\\"bash\\\",\\n    env: { GH_TOKEN: \\\"${{ github.token }}\\\" },\\n    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, validatePullRequestRef, {\\n      repo: \\\"${{ github.repository }}\\\",\\n      number: \\\"${{ inputs.number }}\\\",\\n      branch: \\\"${{ inputs.branch }}\\\",\\n      // The definitions the pull request's own `/<agent>` line is resolved against.\\n      // The machinery's, not the pull request's: a name is checked against what\\n      // this repository can actually dispatch, and a pull request that renamed an\\n      // agent in its own tree has not renamed it here yet.\\n      \\\"def-dir\\\": machineryPath(WORKTREE_MACHINERY, AGENT_DEFINITIONS_DIR),\\n      \\\"asked-by-person\\\": \\\"${{ inputs.asked_by_person }}\\\",\\n      // The ask this validation was started for (#822). The dispatch step below has\\n      // carried it since #285; the validation itself did not receive it, so a verdict\\n      // that dispatched nobody had no way to take the person's command down — and the\\n      // command stayed on the thread as a request nobody would answer.\\n      ask: \\\"${{ inputs.ask }}\\\",\\n      \\\"deliverable-report\\\": DELIVERABLE_REPORT,\\n      // Why the check could not be performed, when it could not: a verdict of its own,\\n      // and the one that stops a person's command being left with nothing behind it.\\n      \\\"cannot-check\\\": CANNOT_CHECK_REPORT,\\n      // The pull request's own tree, read here for conflict markers. A tree carrying\\n      // them is waiting for somebody to resolve it rather than failing at the work, and\\n      // this is where the pull request is told which of the two it is (#674).\\n      \\\"head-tree\\\": PR_HEAD_DIR,\\n    })}\\\\n`,\\n  },\\n<<<<<<< HEAD\\n  [\\\"next_agent\\\", \\\"conclusion\\\", \\\"verdict_passed\\\", \\\"hand_to_person\\\", \\\"summary\\\", \\\"cannot_check\\\"] as const,\\n=======\\n  // `ci_run` is the run this wait was on, and one reader below needs it: the expiry that\\n  // follows a no-conclusion verdict reads that run again at its own moment, because this\\n  // step's read is already seconds old by then (#1158).\\n  [\\\"next_agent\\\", \\\"conclusion\\\", \\\"verdict_passed\\\", \\\"hand_to_person\\\", \\\"summary\\\", \\\"ci_run\\\"] as const,\\n>>>>>>> refs/remotes/origin/main\\n);\\n\\nexport const atomatonValidatePr = new Workflow(\\\"atomaton-validate-pr\\\", {\\n  name: \\\"Atomaton Validate PR\\\",\\n  // Cast for the same upstream reason atomaton-runner.wac.ts casts: the generated\\n  // `WorkflowDispatchInput.default` type is a json-schema-to-typescript quirk.\\n  // Structurally this is valid `workflow_dispatch` YAML.\\n  on: {\\n    workflow_dispatch: {\\n      inputs: {\\n        number: { description: \\\"Pull request number\\\", required: true, type: \\\"string\\\" },\\n        branch: { description: \\\"Head branch of the pull request\\\", required: true, type: \\\"string\\\" },\\n        // No `reviewer` and no `engineer`. Both names are read from the pull\\n        // request itself -- the `/<agent>` line in its body, and the\\n        // `atomaton:origin-agent` tag naming whoever opened it -- so a dispatch\\n        // argument would be a second answer that goes stale the moment the pull\\n        // request is validated again. See `validate-pull-request.ts`.\\n        ask: {\\n          description: \\\"Ask comment id the dispatched run claims (atomaton:took, #285); the answers-request check verifies the wait against it\\\",\\n          required: false,\\n          type: \\\"string\\\",\\n          default: \\\"\\\",\\n        },\\n        asked_by_person: {\\n          description: \\\"Whether a person asked for this run, which decides whether the CI-waiting comment is posted for them\\\",\\n          required: false,\\n          type: \\\"string\\\",\\n          default: \\\"false\\\",\\n        },\\n      },\\n    },\\n  } as unknown as GWT.Workflow[\\\"on\\\"],\\n  permissions: {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":144}",
+      "tool_call_id": "chatcmpl-tool-a18462c284a602e1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b7b8b6c5d7c4360e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'EOF'\\np = \\\"src/domain/work/pr-validation.ts\\\"\\ns = open(p).read()\\nold = '''  /**\\n<<<<<<< HEAD\\n   * Why the deliverable check could not be performed at all, from\\n   * `validate-deliverable.ts`. Absent is the normal case.\\n   *\\n   * The third answer beside the two above, and separate for their reason: a broken\\n   * deliverable is the pull request's own defect, a refused dispatch is the default\\n   * branch's workflow, and this one is neither — a tree from a release whose rules cannot\\n   * be established (an asset published before the rules were version data at all), so\\n   * nothing about the tree was checked. It is nobody's defect and still nobody's pass, so\\n   * the verdict blocks the merge like the others and says why instead of reading as clean.\\n   */\\n  cannotCheck?: string;\\n=======\\n   * GitHub's status word for the run the wait was on — `queued`, `in_progress`, or\\n   * `completed` for a run that ended without a conclusion. \\\"\\\" means no run of the check\\n   * workflow could be found for this commit at all.\\n   *\\n   * Only the `no-conclusion` verdict reads it, and it reads it for the one thing the\\n   * conclusion cannot say: whether the run never started, was still going, ended without\\n   * an answer, or was not there at all. See `noConclusionLead`.\\n   */\\n  ciRunStatus?: string;\\n>>>>>>> refs/remotes/origin/main\\n}'''\\nnew = '''  /**\\n   * Why the deliverable check could not be performed at all, from\\n   * `validate-deliverable.ts`. Absent is the normal case.\\n   *\\n   * The third answer beside the two above, and separate for their reason: a broken\\n   * deliverable is the pull request's own defect, a refused dispatch is the default\\n   * branch's workflow, and this one is neither — a tree from a release whose rules cannot\\n   * be established (an asset published before the rules were version data at all), so\\n   * nothing about the tree was checked. It is nobody's defect and still nobody's pass, so\\n   * the verdict blocks the merge like the others and says why instead of reading as clean.\\n   */\\n  cannotCheck?: string;\\n  /**\\n   * GitHub's status word for the run the wait was on — `queued`, `in_progress`, or\\n   * `completed` for a run that ended without a conclusion. \\\"\\\" means no run of the check\\n   * workflow could be found for this commit at all.\\n   *\\n   * Only the `no-conclusion` verdict reads it, and it reads it for the one thing the\\n   * conclusion cannot say: whether the run never started, was still going, ended without\\n   * an answer, or was not there at all. See `noConclusionLead`.\\n   */\\n  ciRunStatus?: string;\\n}'''\\nassert s.count(old) == 1\\ns = s.replace(old, new, 1)\\nopen(p,\\\"w\\\").write(s)\\n\\np = \\\"src/entrypoints/machinery/validate-pull-request.ts\\\"\\ns = open(p).read()\\nold = '''<<<<<<< HEAD\\n  const ci =\\n    deliverableProblems.length > 0 || cannotCheck !== \\\"\\\"\\n      ? { conclusion: \\\"\\\", runUrl: \\\"\\\", refused: \\\"\\\", runStillInFlight: false }\\n=======\\n  const ci: CiWait =\\n    deliverableProblems.length > 0\\n      ? { conclusion: \\\"\\\", runId: 0, runStatus: \\\"\\\", runUrl: \\\"\\\", refused: \\\"\\\" }\\n>>>>>>> refs/remotes/origin/main\\n'''\\nnew = '''  const ci: CiWait =\\n    deliverableProblems.length > 0 || cannotCheck !== \\\"\\\"\\n      ? { conclusion: \\\"\\\", runId: 0, runStatus: \\\"\\\", runUrl: \\\"\\\", refused: \\\"\\\" }\\n'''\\nassert s.count(old) == 1\\ns = s.replace(old, new, 1)\\nopen(p,\\\"w\\\").write(s)\\n\\np = \\\"src/workflows/atomaton-validate-pr.wac.ts\\\"\\ns = open(p).read()\\nold = '''<<<<<<< HEAD\\n  [\\\"next_agent\\\", \\\"conclusion\\\", \\\"verdict_passed\\\", \\\"hand_to_person\\\", \\\"summary\\\", \\\"cannot_check\\\"] as const,\\n=======\\n  // `ci_run` is the run this wait was on, and one reader below needs it: the expiry that\\n  // follows a no-conclusion verdict reads that run again at its own moment, because this\\n  // step's read is already seconds old by then (#1158).\\n  [\\\"next_agent\\\", \\\"conclusion\\\", \\\"verdict_passed\\\", \\\"hand_to_person\\\", \\\"summary\\\", \\\"ci_run\\\"] as const,\\n>>>>>>> refs/remotes/origin/main\\n'''\\nnew = '''  // `ci_run` is the run this wait was on, and one reader below needs it: the expiry that\\n  // follows a no-conclusion verdict reads that run again at its own moment, because this\\n  // step's read is already seconds old by then (#1158).\\n  //\\n  // `cannot_check` is the other absence (#1185): `conclusion` is empty for a verdict that\\n  // could not judge the tree as well as one whose run never finished, and the expiry step\\n  // reads this to stay away from the half it has nothing to say about.\\n  [\\\"next_agent\\\", \\\"conclusion\\\", \\\"verdict_passed\\\", \\\"hand_to_person\\\", \\\"summary\\\", \\\"ci_run\\\", \\\"cannot_check\\\"] as const,\\n'''\\nassert s.count(old) == 1\\ns = s.replace(old, new, 1)\\nopen(p,\\\"w\\\").write(s)\\nEOF\\ngrep -rn \\\"^<<<<<<<\\\\|^>>>>>>>\\\" src/domain/work/pr-validation.ts src/entrypoints/machinery/validate-pull-request.ts src/workflows/atomaton-validate-pr.wac.ts; echo \\\"markers: none above means clean\\\"\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Both added a step output. Resolution: union of both lists plus my `cannot_check`, with main's comment kept.\n\n```ts\n  // `ci_run` is the run this wait was on, and one reader below needs it: the expiry that\n  // follows a no-conclusion verdict reads that run again at its own moment, because this\n  // step's read is already seconds old by then (#1158).\n  //\n  // `cannot_check` is the other absence (#1185): ... \n  [\n    \"next_agent\",\n    \"conclusion\",\n    \"verdict_passed\",\n    \"hand_to_person\",\n    \"summary\",\n    \"ci_run\",\n    \"cannot_check\",\n  ] as const,\n```\n\nCareful: does main's version also have the `expire-checks-wait` step's `if:` that my change modified? My change added `cannot_check != 'true'` to that condition. Since the merge auto-merged elsewhere, did that hunk survive? The `if:` hunk wasn't reported conflicted — but main may have rewritten that step (line number shifts, `ci_run`). I must verify after resolving that my gate is still there — or re-add it if main's version of that step differs.\n\nLet me check whether `cannot_check` is used anywhere else in the current worktree file (the merged state).\n\nAlso, main's new `expire-checks-wait` reads `ci_run`, and the step may now be `ExpireWaitStep`. Let me look at that region after resolution.\n\nAlso: does main's `runCiAndWait` return `runId`/`runStatus`, and my code at the failure-brief area use `runStillInFlight`? Main removed `runStillInFlight`, adding `runStatus`. My diff didn't touch those; but my branch's code (from the old base) used `runStillInFlight` somewhere — that would now be a type error. Since the merge auto-merged, there may be leftover references to `runStillInFlight` in my file... no: the file is a merge of both; git merged the non-conflicting hunks, taking main's version where main changed. If main renamed `runStillInFlight` → `runStatus` in the same file, those hunks merged cleanly and my side had no changes there → main's version stands. Only where both sides changed the same region did it conflict. So fine; typecheck will confirm.\n\nLet me resolve all three now.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e4fef223-5712-4637-840a-f4bb23f16431",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"markers: none above means clean\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":157}",
+      "tool_call_id": "chatcmpl-tool-b7b8b6c5d7c4360e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8203907e3cac2237",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"cannot_check\\\\|ci_run\\\\|expire-checks-wait\\\" src/workflows/atomaton-validate-pr.wac.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now I need to check that my `cannot_check` gate on the expiry step survived the merge (main rewrote that step for #1158). Let me look at the current state of that step.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_702de356-1415-473b-ba56-6580ee596cea",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"10:import { ref as expireChecksWaitRef } from \\\"../entrypoints/machinery/expire-checks-wait.ts\\\";\\n160:  // `ci_run` is the run this wait was on, and one reader below needs it: the expiry that\\n164:  // `cannot_check` is the other absence (#1185): `conclusion` is empty for a verdict that\\n167:  [\\\"next_agent\\\", \\\"conclusion\\\", \\\"verdict_passed\\\", \\\"hand_to_person\\\", \\\"summary\\\", \\\"ci_run\\\", \\\"cannot_check\\\"] as const,\\n360:      // lives: `expire-checks-wait.ts` hands back with `handoffCheck: false`, for the same\\n377:          `${validateStep.rawOutputs.cannot_check} != 'true' && ` +\\n390:          CI_RUN: validateStep.outputs.ci_run,\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":152}",
+      "tool_call_id": "chatcmpl-tool-8203907e3cac2237"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a2dba0c82e1ae757",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 350,400p src/workflows/atomaton-validate-pr.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"      // `next_agent == ''` is the fact the notice claims, and it is what keeps the other\\n      // two verdicts that reached no CI answer out of here. `conclusion` is empty for\\n      // them too — `deliverable-invalid` never ran CI at all and `dispatch-refused` is\\n      // what it says — but both of them carry a next agent and the dispatch step above\\n      // starts it. Telling a person \\\"nothing is running now\\\" while that run starts, and\\n      // writing `waiting-for-person` under a run that is about to write `running`, is two\\n      // labels settling in whichever order the runs finish.\\n      //\\n      // `handsToPerson` is `passed`-only on purpose (red dispatches the fix, and the\\n      // hand-off check would loop — see above), so this is where that rule's other side\\n      // lives: `expire-checks-wait.ts` hands back with `handoffCheck: false`, for the same\\n      // reason red is excluded there.\\n      //\\n      // Not for a person's command either: `asked_by_person` means somebody typed\\n      // `/<agent>`, and #822's take-down already names them — a second notice would be\\n      // the same fact twice, with the labels moved under a run that person just asked\\n      // for.\\n      //\\n      // The ask rides along (#961): the wait's own ending is the comment it names, and\\n      // the expiry re-reads the thread against it before it says a person's turn came —\\n      // a wait that went stale behind a newer dispatch, claim or verdict stands down\\n      // instead of posting a notice nothing running disagrees with.\\n      new TypedOutputsStep({\\n        name: \\\"Hand the node back: the checks this wait was for never concluded\\\",\\n        if:\\n          `${validateStep.rawOutputs.next_agent} == '' && ` +\\n          `${validateStep.rawOutputs.conclusion} == '' && ` +\\n          `${validateStep.rawOutputs.cannot_check} != 'true' && ` +\\n          `\\\\${{ inputs.asked_by_person }} != 'true'`,\\n        shell: \\\"bash\\\",\\n        env: {\\n          GH_TOKEN: \\\"${{ github.token }}\\\",\\n          REPO: \\\"${{ github.repository }}\\\",\\n          NUMBER: \\\"${{ inputs.number }}\\\",\\n          ASK: \\\"${{ inputs.ask }}\\\",\\n          // The run the validation waited on. The expiry reads it again at the moment it\\n          // writes, so the notice says what that run is doing then — the validation's own\\n          // read is seconds old by the time this step runs, and a notice that described\\n          // what waits usually do was wrong about a run still sitting in the queue\\n          // (#1158).\\n          CI_RUN: validateStep.outputs.ci_run,\\n        },\\n        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, expireChecksWaitRef, {\\n          repo: \\\"\\\\${REPO}\\\",\\n          number: \\\"\\\\${NUMBER}\\\",\\n          why: \\\"no-conclusion\\\",\\n          ask: \\\"\\\\${ASK}\\\",\\n          \\\"ci-run\\\": \\\"\\\\${CI_RUN}\\\",\\n        })}\\\\n`,\\n      }),\\n    ],\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":142}",
+      "tool_call_id": "chatcmpl-tool-a2dba0c82e1ae757"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8411d383dde4ee0d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck 2>&1 | tail -10\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "My gate survived and main's `ci_run` env is there. Good.\n\nNow typecheck + synth + tests. Also the merge brought in main's changes to `src/entrypoints/machinery/expire-checks-wait.ts`, `run-status.ts`, etc. — the tests must still pass with my additions.\n\nFirst, does `expire-checks-wait` take a `ci-run` flag (yes). Does my test/contract change still align? The contract test asserted `cannot_check != 'true'` — still there.\n\nLet me typecheck and synth.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b5ec940d-4b91-4547-a250-3c69b2f842e1",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":5494}",
+      "tool_call_id": "chatcmpl-tool-8411d383dde4ee0d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aca797209ecf9b80",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run synth 2>&1 | tail -5 && grep -n \\\"cannot-check\\\\|cannot_check\\\" dist/.github/workflows/atomaton-validate-pr.yml\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"build-dist: bundled 83 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/machinery -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/scripts\\nbuild-dist: bundled 14 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/tools -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/tools\\nbuild-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-runtime/config-declaration.json for v0.38.4\\nbuild-dist: wrote .github/atomaton-release.json for v0.38.4 (152 files)\\n120:          bun run \\\"./.github/atomaton-runtime/scripts/validate-deliverable.ts\\\" --root \\\"pr-head\\\" --report \\\"${RUNNER_TEMP}/atomaton-deliverable-problems.txt\\\" --cannot-check \\\"${RUNNER_TEMP}/atomaton-deliverable-cannot-check.txt\\\" || STATUS=$?\\n121:          if [ \\\"$STATUS\\\" -gt 1 ] && [ ! -s \\\"${RUNNER_TEMP}/atomaton-deliverable-cannot-check.txt\\\" ]; then\\n131:          bun run \\\"./.github/atomaton-runtime/scripts/validate-pull-request.ts\\\" --repo \\\"${{ github.repository }}\\\" --number \\\"${{ inputs.number }}\\\" --branch \\\"${{ inputs.branch }}\\\" --def-dir \\\"./.github/atomaton/agent-definitions\\\" --asked-by-person \\\"${{ inputs.asked_by_person }}\\\" --ask \\\"${{ inputs.ask }}\\\" --deliverable-report \\\"${RUNNER_TEMP}/atomaton-deliverable-problems.txt\\\" --cannot-check \\\"${RUNNER_TEMP}/atomaton-deliverable-cannot-check.txt\\\" --head-tree \\\"pr-head\\\"\\n167:        if: steps.validate.outputs.next_agent == '' && steps.validate.outputs.conclusion == '' && steps.validate.outputs.cannot_check != 'true' && ${{ inputs.asked_by_person }} != 'true'\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":699}",
+      "tool_call_id": "chatcmpl-tool-aca797209ecf9b80"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b3601970a5671055",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && timeout 2400 bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks 2>&1 | tail -30\", \"timeout_seconds\": 2500}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) shell-guard.ts > routing to the MCP tool that does the job > the claude CLI named rather than run is allowed [15.55ms]\\n(pass) shell-guard.ts > routing to the MCP tool that does the job > a routed program is refused whatever shell construct invokes it [106.51ms]\\n(pass) shell-guard.ts > routing to the MCP tool that does the job > a routed name in a loop header or an argument is still just a name [59.44ms]\\n(pass) shell-guard.ts > routing to the MCP tool that does the job > a substitution inside double quotes still runs [7.42ms]\\n(pass) shell-guard.ts > routing to the MCP tool that does the job > a heredoc body is data, and a command after it is still a command [31.11ms]\\n(pass) shell-guard.ts > routing to the MCP tool that does the job > allows safe commands [7.87ms]\\n(pass) shell-guard.ts > routing to the MCP tool that does the job > no longer inspects interpreters, eval, or obfuscated spellings [56.31ms]\\n(pass) shell-guard.ts > raw Git mutations > are routed to the github tools [34.85ms]\\n(pass) shell-guard.ts > raw Git mutations > a merge names the tool that brings a base into a branch [7.34ms]\\n(pass) shell-guard.ts > raw Git mutations > a read-only spelling of a mutating subcommand is allowed [57.57ms]\\n(pass) shell-guard.ts > raw Git mutations > the write spellings of those same subcommands stay refused [57.62ms]\\n(pass) shell-guard.ts > raw Git mutations > a mutating git command inside a substitution is refused [24.09ms]\\n(pass) shell-guard.ts > raw Git mutations > read-only Git inspection stays allowed [30.94ms]\\n(pass) shell-guard.ts > reading another process's environment > is refused whatever reads it [36.69ms]\\n(pass) shell-guard.ts > reading another process's environment > leaves the rest of /proc alone [24.31ms]\\n(pass) shell-guard.ts > reading another process's environment > does not catch the word environment [9.12ms]\\n(pass) shell-guard.ts > working_directory > outside the repository is refused [7.04ms]\\n(pass) shell-guard.ts > working_directory > inside the repository is fine [9.04ms]\\n(pass) shell-guard.ts > the arguments the guard no longer inspects > declared variables and stdin text are passed through [25.08ms]\\n(pass) shell-guard.ts > a delegated sub-run's shell > raw git changes are refused, and the files tools and the caller are named [30.21ms]\\n(pass) shell-guard.ts > a delegated sub-run's shell > the routing refusals name no tool the sub-run lacks [55.30ms]\\n(pass) shell-guard.ts > a delegated sub-run's shell > read-only Git inspection stays allowed [22.90ms]\\n(pass) shell-guard.ts > a delegated sub-run's shell > searching is not counted, and leaves nothing on disk [161.61ms]\\n(pass) shell-guard.ts > a delegated sub-run's shell > the rules that are not routing still hold [21.94ms]\\n(pass) shell-guard.ts > unparseable input is refused [6.64ms]\\n\\n 3829 pass\\n 0 fail\\n 12636 expect() calls\\nRan 3829 tests across 258 files. [572.16s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":572318}",
+      "tool_call_id": "chatcmpl-tool-b3601970a5671055"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-88f2ff556c2741e1",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"Bring main in: keep both fields, both step outputs\\n\\nMain added a `ciRunStatus` input and a `runId`/`runStatus` wait, this branch added\\n`cannotCheck` beside them; main added `ci_run` to the validate step's outputs, this\\nbranch added `cannot_check`. Neither replaces the other, so the resolution is the union\\nin both places, and the CI wait keeps main's shape with this branch's second reason for\\nskipping it.\\n\\nThe expiry gate this branch added survives inside main's rewritten step: a verdict that\\ncould not judge the tree is still not a wait that never concluded.\\n\", \"resolved_paths\": [\"src/domain/work/pr-validation.ts\", \"src/entrypoints/machinery/validate-pull-request.ts\", \"src/workflows/atomaton-validate-pr.wac.ts\"]}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All 3829 pass after the merge (more tests now, because main added tests).\n\nNow commit the merge with `resolved_paths` naming the three conflicted files. `commit_and_push` closes the merge; the message should record the reason.\n\nNote: the merge also staged main's regenerated `.github/` files and `package.json` — those come from main, part of the merge, correct.\n\nMessage: \"Bring main into the branch; resolve the two fields and the step output both sides added\".\n\nLet me commit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0a954c90-c8c4-42e9-b5e2-d8209cc5bd15",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true,\"merge_head\":\"1eeecdbfe09f66ee0b3799ec96b63ec5d832cc2c\"}",
+      "tool_call_id": "chatcmpl-tool-88f2ff556c2741e1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8fe0f6a7b65516ea",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1188}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1188,\"ready\":false,\"blockers\":[{\"kind\":\"mergeability-unknown\",\"detail\":\"GitHub reports mergeStateStatus=UNKNOWN; retry shortly\"}],\"stacked_merge\":false,\"merge_state_status\":\"UNKNOWN\",\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [mergeability-unknown] GitHub reports mergeStateStatus=UNKNOWN; retry shortly\"}",
+      "tool_call_id": "chatcmpl-tool-8fe0f6a7b65516ea"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8b10e2255ddb7a4f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"sleep 25; echo waited\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Mergeability unknown — GitHub is recomputing after the push. That's transient; the conflict is resolved locally and pushed (merge_head = 1eeecdb = main's sha).\n\nLet me re-check once to see if it settles; but even if it stays UNKNOWN, the reviewer will check next. Since a push triggers re-validation, which hands back to the reviewer, the work is delivered.\n\nLet me re-check merge readiness once more after a short wait.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d6df3f69-0de3-4096-a413-2e0c2ee9d720",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"waited\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":25148}",
+      "tool_call_id": "chatcmpl-tool-8b10e2255ddb7a4f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a801b356110763e2",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1188}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1188,\"ready\":false,\"blockers\":[{\"kind\":\"checks-pending\",\"detail\":\"required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check on 994fce3b27a060fe5c4677387d6880753a03b3f5\\\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it\"}],\"stacked_merge\":false,\"merge_state_status\":\"BLOCKED\",\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-pending] required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check on 994fce3b27a060fe5c4677387d6880753a03b3f5\\\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it\"}",
+      "tool_call_id": "chatcmpl-tool-a801b356110763e2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-89673b5ff0ecb6f1",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -3 && git status --short | head -5 && git status -sb | head -1\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now the blockers list only `checks-pending`: CI is running on the merge commit `994fce3`, and the merge conflict is gone (`BLOCKED` only because the check hasn't finished). So the conflict was resolved and pushed; CI is in flight, and on green the validation hands it back to the reviewer.\n\nI can't wait. The work is delivered: merge commit pushed, conflict resolved, CI in flight, and the reviewer is the PR's next holder.\n\nNothing else to do in this run. The reviewer asked \"bring the base in with merge_base_into_branch, resolve what it leaves, commit_and_push, and the next validation hands it back to me.\" I did exactly that. So end with a report — should I call `/reviewer`? The reviewer said \"the next validation hands it back to me\" — so the validation dispatches it. No call needed. Ending with no call means the machinery tells the person nothing is running. That's correct.\n\nWrite the final report: what conflicted, how resolved, verification, state.\n\nAlso note: `scan-secrets` still can't run — mention briefly? It was already noted. I'll keep it short.\n\nLet me confirm local state is clean and in sync for accuracy.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d84deec6-9630-418f-bc43-db5dd8a89878",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"994fce3b Bring main in: keep both fields, both step outputs\\nc0685072 Write the report on the cannot-check path too\\n1eeecdbf Merge pull request #1169 from yuma-seno/atomaton/issue-1158\\n## atomaton/issue-1185...origin/atomaton/issue-1185\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":152}",
+      "tool_call_id": "chatcmpl-tool-89673b5ff0ecb6f1"
+    },
+    {
+      "role": "assistant",
+      "content": "The conflict is gone: main is merged in at `994fce3` on `atomaton/issue-1185`, the tree is clean, local and remote agree, and the only thing `check_merge_readiness` now reports is `checks-pending` — `atomaton-check` running on that commit, which is what hands the pull request back to you when it finishes.\n\n**What conflicted, and how each was resolved.** All three were the same shape — both sides adding a member — so every resolution is the union, not a choice:\n\n- `src/domain/work/pr-validation.ts:214` — main's `ciRunStatus?: string` kept beside this branch's `cannotCheck?: string`, both doc comments intact.\n- `src/entrypoints/machinery/validate-pull-request.ts:1222` — main's typed `CiWait` with `runId`/`runStatus` taken as the shape, with this branch's second reason for skipping the wait: `deliverableProblems.length > 0 || cannotCheck !== \"\"`.\n- `src/workflows/atomaton-validate-pr.wac.ts:160` — the validate step's outputs are now `next_agent, conclusion, verdict_passed, hand_to_person, summary, ci_run, cannot_check`, with main's `ci_run` comment kept and one added for `cannot_check`.\n\nThe expiry gate this branch adds survived inside main's rewritten step: the generated `atomaton-validate-pr.yml:167` still carries `steps.validate.outputs.cannot_check != 'true'` next to this branch's deliverable-step plumbing at `:120-121`.\n\n**Verified after the merge, not before.** `bun run typecheck` clean, `bun run synth` clean (regenerated `dist/` at v0.38.4, `--cannot-check` present in the generated workflow), and the full check set: 3829 pass, 0 fail — more tests than before the merge because main's own came with it. `scan-secrets.ts` still cannot run in this environment (`gh` exits 4 resolving the gitleaks release), so CI's run of it remains the record on that.\n\nThe push also brought main's release and runtime files along as part of the merge; I edited none of them.",
+      "finish_reason": "stop"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 6,
+      "event_count": 7,
       "session_number": "1185",
-      "snapshot_hash": "45c365d9b6f7cb2bb0318d79f91f6270cd7ed4db91321f7eb9a995b87c551b82",
+      "snapshot_hash": "1b4b1b5d7b81f9d7804bc15803e8341fe411b4028f81e0790c39251b0636b724",
       "type": "issue",
       "version": 1
     }
@@ -3154,6 +3633,26 @@
         }
       },
       "started": "2026-12-10T14:35:56Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-10T14:53:29Z",
+      "ended_because": "completed",
+      "iterations": 17,
+      "loop_recoveries": 0,
+      "messages": 257,
+      "seconds": 670,
+      "server_calls": {
+        "github": {
+          "check_merge_readiness": 2,
+          "commit_and_push": 1,
+          "merge_base_into_branch": 1
+        },
+        "shell": {
+          "bash": 12
+        }
+      },
+      "started": "2026-12-10T14:42:19Z"
     }
   ]
 }
