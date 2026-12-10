@@ -2388,7 +2388,7 @@
       "content": "```diff\ndiff --git a/src/adapters/github/run-status.test.ts b/src/adapters/github/run-status.test.ts\nindex 8ea2b555..8b6cfd16 100644\n--- a/src/adapters/github/run-status.test.ts\n+++ b/src/adapters/github/run-status.test.ts\n@@ -3,10 +3,10 @@\n  *\n  * `domain/work/stale-lock.ts` decides on `finished`, so this is the only place a status\n  * word is compared. What is pinned is the direction of each answer: only `completed` is\n- * over, and a word GitHub adds, a word spelled in another case, a projection that\n- * printed nothing and a read that refused are all NOT over. The asymmetry is the point\n- * — a live run read as finished releases a live run's claim, while a finished one read\n- * as live only leaves a lock standing.\n+ * over, and a word GitHub adds, a word spelled in another case, a status missing from the\n+ * answer and a read that refused are all NOT over. The asymmetry is the point — a live\n+ * run read as finished releases a live run's claim, while a finished one read as live\n+ * only leaves a lock standing.\n  *\n  * Through the real module against a fake `gh`, the same seam `gh.test.ts` uses: what a\n  * status word turns into is the whole of what this file is.\n@@ -16,11 +16,12 @@ import { mkdtempSync, rmSync, writeFileSync } from \"node:fs\";\n import { tmpdir } from \"node:os\";\n import { join } from \"node:path\";\n import type { RunStatusRead } from \"../../domain/work/stale-lock.ts\";\n+import type { RunStateRead } from \"./run-status.ts\";\n \n const MODULE = join(import.meta.dir, \"run-status.ts\");\n \n-/** `readRunStatus` in a child process, with a fake `gh` that answers as given. */\n-function read(answer: { stdout?: string; code?: number; stderr?: string }): RunStatusRead {\n+/** A read of one run in a child process, with a fake `gh` that answers as given. */\n+function call<T>(fn: \"readRunStatus\" | \"readRunState\", answer: { stdout?: string; code?: number; stderr?: string }): T {\n   const dir = mkdtempSync(join(tmpdir(), \"run-status-\"));\n   const impl = join(dir, \"fake-gh.ts\");\n   writeFileSync(\n@@ -31,8 +32,8 @@ function read(answer: { stdout?: string; code?: number; stderr?: string }): RunS\n   );\n   try {\n     const script = `\n-      const { readRunStatus } = await import(${JSON.stringify(MODULE)});\n-      process.stdout.write(JSON.stringify(readRunStatus(\"o/r\", 7)));\n+      const { ${fn} } = await import(${JSON.stringify(MODULE)});\n+      process.stdout.write(JSON.stringify(${fn}(\"o/r\", 7)));\n     `;\n     const proc = Bun.spawnSync({\n       cmd: [process.execPath, \"-e\", script],\n@@ -41,31 +42,38 @@ function read(answer: { stdout?: string; code?: number; stderr?: string }): RunS\n       env: { ...process.env, ATOMATON_FAKE_GH: impl, GH_TOKEN: \"the-workflows-own-token\" },\n     });\n     if (proc.exitCode !== 0) throw new Error(proc.stderr.toString() || proc.stdout.toString());\n-    return JSON.parse(proc.stdout.toString()) as RunStatusRead;\n+    return JSON.parse(proc.stdout.toString()) as T;\n   } finally {\n     rmSync(dir, { recursive: true, force: true });\n   }\n }\n \n+const read = (answer: Parameters<typeof call>[1]): RunStatusRead => call(\"readRunStatus\", answer);\n+const state = (answer: Parameters<typeof call>[1]): RunStateRead => call(\"readRunState\", answer);\n+\n+/** The run object GitHub answers for one run, cut to the two fields read here. */\n+const runAnswer = (fields: Record<string, unknown>): { stdout: string } => ({ stdout: JSON.stringify(fields) });\n+\n describe(\"readRunStatus\", () => {\n   test(\"`completed` is a finished run, and the field is trimmed like every read\", () => {\n-    expect(read({ stdout: \"completed\" })).toEqual({ read: true, finished: true });\n-    expect(read({ stdout: \" completed \\n\" })).toEqual({ read: true, finished: true });\n+    expect(read(runAnswer({ status: \"completed\", conclusion: \"failure\" }))).toEqual({ read: true, finished: true });\n+    expect(read(runAnswer({ status: \" completed \" }))).toEqual({ read: true, finished: true });\n   });\n \n   // Every word GitHub reports for a run that has not finished, plus the words it may\n   // add and the one spelled in another case: none of them is over.\n   test(\"every other status reads as a run that is not finished\", () => {\n     for (const status of [\"queued\", \"in_progress\", \"requested\", \"waiting\", \"pending\", \"hibernating\", \"COMPLETED\"]) {\n-      expect(read({ stdout: status }), status).toEqual({ read: true, finished: false });\n+      expect(read(runAnswer({ status })), status).toEqual({ read: true, finished: false });\n     }\n   });\n \n-  // A projection that matched nothing is not an answer: reading it as finished would\n+  // An answer with no status in it is not an answer: reading it as finished would\n   // release a live run's lock, and reading it as live would hold a dead one forever.\n-  test(\"a read that printed no status is not an answer\", () => {\n+  test(\"an answer that carries no status is not an answer\", () => {\n     expect(read({ stdout: \"\" })).toEqual({ read: false, why: \"the run read returned no status\" });\n-    expect(read({ stdout: \"  \\n\" })).toEqual({ read: false, why: \"the run read returned no status\" });\n+    expect(read(runAnswer({ status: \"  \" }))).toEqual({ read: false, why: \"the run read returned no status\" });\n+    expect(read({ stdout: \"not json\" })).toEqual({ read: false, why: \"the run read did not answer JSON\" });\n   });\n \n   test(\"a refused read is not an answer, and names what refused it\", () => {\n@@ -75,3 +83,37 @@ describe(\"readRunStatus\", () => {\n     });\n   });\n });\n+\n+/**\n+ * The same run, read for what it is doing rather than for whether it is over.\n+ *\n+ * The expiry notice is the reader that needs the word (#1158): it is written at the\n+ * moment the wait expires, and what it may say depends on whether GitHub had the run\n+ * queued or running — calling a run that never started \"in progress\" is the lie that\n+ * issue is about.\n+ */\n+describe(\"readRunState\", () => {\n+  test(\"answers the status word, and the conclusion only once there is one\", () => {\n+    expect(state(runAnswer({ status: \"queued\", conclusion: null }))).toEqual({\n+      read: true,\n+      status: \"queued\",\n+      conclusion: \"\",\n+      why: \"\",\n+    });\n+    expect(state(runAnswer({ status: \"completed\", conclusion: \"success\" }))).toEqual({\n+      read: true,\n+      status: \"completed\",\n+      conclusion: \"success\",\n+      why: \"\",\n+    });\n+  });\n+\n+  test(\"an unread run is not an empty one\", () => {\n+    expect(state({ code: 1, stderr: \"HTTP 404: Not Found\" })).toEqual({\n+      read: false,\n+      status: \"\",\n+      conclusion: \"\",\n+      why: \"HTTP 404: Not Found\",\n+    });\n+  });\n+});\ndiff --git a/src/adapters/github/run-status.ts b/src/adapters/github/run-status.ts\nindex 914f7611..2317fde2 100644\n--- a/src/adapters/github/run-status.ts\n+++ b/src/adapters/github/run-status.ts\n@@ -48,17 +48,51 @@ export function runFinished(status: string): boolean {\n   return status === FINISHED_STATUS;\n }\n \n-/** GitHub's own answer for one run — `--jq .status` — as whether the run is over. */\n-export function readRunStatus(repo: string, runId: number): RunStatusRead {\n-  const read = ghRead(\"api\", `repos/${repo}/actions/runs/${runId}`, \"--jq\", \".status\");\n+/** One run's own state, as GitHub reported it at the moment of the read. */\n+export interface RunStateRead {\n+  /** False when the read did not answer; `why` then says what came back instead. */\n+  read: boolean;\n+  /**\n+   * GitHub's own status word — `queued`, `in_progress`, `completed` — or \"\" when the\n+   * read did not answer.\n+   *\n+   * The WORD rather than a verdict about it, because two readers ask different\n+   * questions of it: `readRunStatus` wants \"is it over\", and the expiry notice\n+   * (`expire-checks-wait.ts`) has to write what a run is doing without calling a\n+   * queued run \"in progress\" (#1158).\n+   */\n+  status: string;\n+  /** The conclusion word once the run is over, \"\" while it is not — and when unread. */\n+  conclusion: string;\n+  /** Why the read did not answer; \"\" when it did. */\n+  why: string;\n+}\n+\n+/** GitHub's own answer for one run, as its state and — once over — its conclusion. */\n+export function readRunState(repo: string, runId: number): RunStateRead {\n+  const read = ghRead(\"api\", `repos/${repo}/actions/runs/${runId}`);\n   if (read.code !== 0) {\n-    return { read: false, why: (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split(\"\\n\")[0] ?? \"\" };\n+    const why = (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split(\"\\n\")[0] ?? \"\";\n+    return { read: false, status: \"\", conclusion: \"\", why };\n+  }\n+  let body: { status?: unknown; conclusion?: unknown };\n+  try {\n+    body = JSON.parse(read.stdout || \"{}\") as typeof body;\n+  } catch {\n+    return { read: false, status: \"\", conclusion: \"\", why: \"the run read did not answer JSON\" };\n   }\n-  const status = (read.stdout ?? \"\").trim();\n-  // An empty answer is not a status. GitHub's \"resource not accessible\" is a 403 and lands\n-  // above; this is the other shape of \"nobody told me\" — a projection that matched nothing.\n+  const status = typeof body.status === \"string\" ? body.status.trim() : \"\";\n+  // An empty status is not an answer. GitHub's \"resource not accessible\" is a 403 and lands\n+  // above; this is the other shape of \"nobody told me\" — a response with no status in it.\n   // Reading it as a live run would hold a dead lock forever, and reading it as finished\n   // would release a live one, so it is neither.\n-  if (status === \"\") return { read: false, why: \"the run read returned no status\" };\n-  return { read: true, finished: runFinished(status) };\n+  if (status === \"\") return { read: false, status: \"\", conclusion: \"\", why: \"the run read returned no status\" };\n+  const conclusion = typeof body.conclusion === \"string\" ? body.conclusion.trim() : \"\";\n+  return { read: true, status, conclusion, why: \"\" };\n+}\n+\n+/** GitHub's own answer for one run, as whether the run is over. */\n+export function readRunStatus(repo: string, runId: number): RunStatusRead {\n+  const state = readRunState(repo, runId);\n+  return state.read ? { read: true, finished: runFinished(state.status) } : { read: false, why: state.why };\n }\ndiff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts\nindex 78e25888..735a1187 100644\n--- a/src/domain/work/pr-validation.test.ts\n+++ b/src/domain/work/pr-validation.test.ts\n@@ -1,6 +1,6 @@\n import { describe, expect, test } from \"bun:test\";\n import { addresseeName } from \"./addressee.ts\";\n-import { contextsPassed, decideValidationOutcome, handsToPerson } from \"./pr-validation.ts\";\n+import { contextsPassed, decideValidationOutcome, handsToPerson, noConclusionLead } from \"./pr-validation.ts\";\n import { addressed } from \"./testing/addressee.ts\";\n import type { ThreadHold } from \"./thread.ts\";\n \n@@ -93,7 +93,39 @@ describe(\"decideValidationOutcome\", () => {\n       expect(contextsPassed(outcome.verdict), hold.kind).toBe(false);\n       expect(outcome.next, hold.kind).toBeUndefined();\n     }\n-    expect(decide(\"\").summary).toContain(\"human\");\n+    // What the brief owes a person (#1158): what happened, that the machinery is what\n+    // closed the check, that no agent was started, and what to do about it.\n+    const { summary } = decide(\"\");\n+    expect(summary).toContain(\"could not be found\");\n+    expect(summary).toContain(\"recorded a failing check on this commit\");\n+    expect(summary).toContain(\"No agent was started\");\n+    expect(summary).toContain(\"Comment `/<agent>`\");\n+  });\n+\n+  /**\n+   * The wait's own status, in the wait's own words (#1158).\n+   *\n+   * A run GitHub still had queued had never started, and one that was still going had;\n+   * an empty conclusion cannot tell them apart, and the sentence that named both at once\n+   * (\"a run that was still going, or one that never reported\") was wrong about whichever\n+   * was true. This is the input that makes the brief say the one that happened.\n+   */\n+  test(\"the brief says what the wait saw, in the run's own status word\", () => {\n+    expect(noConclusionLead(\"queued\")).toContain(\"never started\");\n+    expect(noConclusionLead(\"queued\")).toContain(\"`queued`\");\n+    expect(noConclusionLead(\"queued\")).not.toContain(\"still going\");\n+    expect(noConclusionLead(\"in_progress\")).toContain(\"still going\");\n+    expect(noConclusionLead(\"in_progress\")).not.toContain(\"never started\");\n+    // The words GitHub may use for \"asked for, not begun\" all land on the same sentence.\n+    for (const status of [\"requested\", \"pending\", \"waiting\"]) {\n+      expect(noConclusionLead(status), status).toContain(\"never started\");\n+    }\n+    // No run found is a third event, not any of those — and the one case where nothing may\n+    // be said about a run's state at all.\n+    expect(noConclusionLead(\"\")).toContain(\"could not be found\");\n+    expect(noConclusionLead(\"completed\")).toContain(\"finished without recording a conclusion\");\n+    expect(noConclusionLead(\"completed\")).not.toContain(\"could not be found\");\n+    expect(noConclusionLead(\"completed\")).not.toContain(\"still\");\n   });\n \n   /**\ndiff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts\nindex 0747f58d..54aa57eb 100644\n--- a/src/domain/work/pr-validation.ts\n+++ b/src/domain/work/pr-validation.ts\n@@ -203,6 +203,16 @@ export interface ValidationInput {\n    * pull request's own tree is broken sends its reader to the wrong tree.\n    */\n   dispatchRefused?: string;\n+  /**\n+   * GitHub's status word for the run the wait was on — `queued`, `in_progress`, or\n+   * `completed` for a run that ended without a conclusion. \"\" means no run of the check\n+   * workflow could be found for this commit at all.\n+   *\n+   * Only the `no-conclusion` verdict reads it, and it reads it for the one thing the\n+   * conclusion cannot say: whether the run never started, was still going, ended without\n+   * an answer, or was not there at all. See `noConclusionLead`.\n+   */\n+  ciRunStatus?: string;\n }\n \n /**\n@@ -249,6 +259,63 @@ function askFor(engineerAgent: Addressee | undefined): string {\n   return engineerAgent === undefined ? \"\" : ` Comment /${addresseeName(engineerAgent)} on this pull request to ask for it.`;\n }\n \n+/**\n+ * Whether GitHub's status word means a run that was asked for and never began.\n+ *\n+ * `queued` is the ordinary one, and `requested`, `pending` and `waiting` are the same\n+ * fact in GitHub's other spellings (an approval, an environment, a concurrency group).\n+ * Both readers of an empty conclusion need it — the verdict's brief, and the expiry\n+ * notice that follows it seconds later — and every one of the words means the work had\n+ * not begun, which is the sentence #1158 is about: a run in that state is not \"in\n+ * progress\".\n+ */\n+export function runNeverStarted(status: string): boolean {\n+  return [\"queued\", \"requested\", \"pending\", \"waiting\"].includes(status.trim().toLowerCase());\n+}\n+\n+/**\n+ * What a `no-conclusion` verdict says happened, in the words of what the wait saw.\n+ *\n+ * The wait knows MORE than \"no conclusion\": `runCiAndWait` holds the run's own status\n+ * from its last read, and a run GitHub still had queued is a different event from one\n+ * that was still going when the ceiling arrived, or from a search that found no run at\n+ * all. The old sentence asserted the first two at once (\"a run that was still going when\n+ * the wait ran out, or one that never reported\") and was therefore wrong about whichever\n+ * was true; this says the one that was.\n+ *\n+ * The second sentence is the machinery's own write and is not CI's answer: a verdict that\n+ * is not `passed` records one failing check run per required context, so the commit is\n+ * blocked from merging the moment this verdict lands, and nothing lifts that but a verdict\n+ * that passes. A person reading \"no conclusion\" has to know the machinery closed the check\n+ * rather than that the check is merely unanswered.\n+ *\n+ * `runStatus` is `ValidationInput.ciRunStatus`: GitHub's status word as the wait read it —\n+ * or \"\" when no run of the workflow could be found for the commit, which is the only arm\n+ * that may say anything about a run being absent.\n+ *\n+ * ## Why `completed` is its own sentence\n+ *\n+ * A run that finished without a conclusion and a search that found no run both arrive here\n+ * with an empty conclusion, and the comment carries a URL for the first of them. Calling\n+ * THAT one \"could not be found\" printed a denial and the run's own link in one comment —\n+ * the same class of contradiction #1158 is about, one arm further in. `completed` is\n+ * GitHub's one finished status, the same word `adapters/github/run-status.ts` compares.\n+ */\n+export function noConclusionLead(runStatus: string): string {\n+  const status = runStatus.trim().toLowerCase();\n+  const seen =\n+    status === \"\"\n+      ? \"CI never reported a conclusion, and the run the wait was for could not be found.\"\n+      : status === \"completed\"\n+        ? \"CI's run finished without recording a conclusion, so the check it was meant to decide was never answered.\"\n+        : runNeverStarted(status)\n+          ? `CI never started: the run was still \\`${status}\\` in GitHub's Actions queue when the wait for it ran out — a stall in the queue, not a verdict on the commit.`\n+          : status === \"in_progress\"\n+            ? \"CI never reported a conclusion: the run was still going when the wait for it ran out.\"\n+            : `CI never reported a conclusion: the run was still \\`${status}\\` when the wait for it ran out.`;\n+  return `${seen} This validation recorded a failing check on this commit, so the pull request will not merge until a verdict that passes is written.`;\n+}\n+\n /**\n  * Translate a completed CI run into a verdict, who works next, and one sentence.\n  *\n@@ -342,8 +409,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco\n   }\n \n   if (!normalised) {\n-    const lead = \"CI never reported a conclusion.\";\n-    const clause = \"Nothing was dispatched; a human should look.\";\n+    const lead = noConclusionLead(input.ciRunStatus ?? \"\");\n+    const clause = \"No agent was started. Comment `/<agent>` here to have this commit checked again.\";\n     return {\n       verdict: \"no-conclusion\",\n       handOver: { lead, clause },\ndiff --git a/src/entrypoints/machinery/expire-checks-wait.test.ts b/src/entrypoints/machinery/expire-checks-wait.test.ts\nindex 62104440..2f6768a5 100644\n--- a/src/entrypoints/machinery/expire-checks-wait.test.ts\n+++ b/src/entrypoints/machinery/expire-checks-wait.test.ts\n@@ -114,14 +114,14 @@ function standingRules(threadRule: FakeGhRule): FakeGhRule[] {\n \n describe(\"checksWaitExpiredNotice\", () => {\n   test(\"names the person, says why the wait ended, and that nothing is coming\", () => {\n-    const notArmed = checksWaitExpiredNotice(\"octocat\", \"not-armed\", 7);\n+    const notArmed = checksWaitExpiredNotice({ notify: \"octocat\", why: \"not-armed\", number: 7, repo: \"o/r\" });\n     // The tags come first: the mention is the first thing a reader sees in the prose.\n     expect(notArmed).toContain(\"<!-- atomaton:ended=done\");\n     expect(notArmed).toContain(\"\\n@octocat — a turn on #7\");\n     expect(notArmed).toContain(\"could not be started\");\n     expect(notArmed).toContain(\"Nothing is running now and nothing is queued to start\");\n \n-    const noConclusion = checksWaitExpiredNotice(\"octocat\", \"no-conclusion\", 7);\n+    const noConclusion = checksWaitExpiredNotice({ notify: \"octocat\", why: \"no-conclusion\", number: 7, repo: \"o/r\" });\n     expect(noConclusion).toContain(\"came back without a conclusion from CI\");\n     expect(noConclusion).toContain(\"#7\");\n   });\n@@ -133,7 +133,7 @@ describe(\"checksWaitExpiredNotice\", () => {\n    * result comment, because no agent reported.\n    */\n   test(\"closes the turn as returned, and is not an agent's result\", () => {\n-    const body = checksWaitExpiredNotice(\"\", \"no-conclusion\", 7);\n+    const body = checksWaitExpiredNotice({ notify: \"\", why: \"no-conclusion\", number: 7, repo: \"o/r\" });\n     expect(body).toContain(\"<!-- atomaton:ended=done\");\n     expect(body).not.toContain(\"atomaton:agent\");\n     // A person's notice, kept out of a later run's context.\n@@ -143,6 +143,97 @@ describe(\"checksWaitExpiredNotice\", () => {\n   });\n });\n \n+/**\n+ * #1158: the notice is written at the moment a wait expires, and until now it described\n+ * what waits usually do — \"a run that was still going when the wait ran out, or one that\n+ * never reported\" — instead of what this wait's run was doing. On hisho PR #116 that run\n+ * was still in Actions' queue, so the notice called it \"still going\" and then said\n+ * \"nothing is queued to start\" in the next paragraph.\n+ *\n+ * The run is read once, as the notice is written, and every arm below says what that read\n+ * answered — including the arm where it answered nothing.\n+ */\n+describe(\"the run's own state in a no-conclusion notice (#1158)\", () => {\n+  const notice = (ciRun?: Parameters<typeof checksWaitExpiredNotice>[0][\"ciRun\"]) =>\n+    checksWaitExpiredNotice({ notify: \"octocat\", why: \"no-conclusion\", number: 7, repo: \"o/r\", ciRun });\n+\n+  const QUEUED = { id: \"4242\", read: true, status: \"queued\", conclusion: \"\", why: \"\" };\n+\n+  test(\"a run still in the queue is called queued, and never in progress\", () => {\n+    const body = notice(QUEUED);\n+    expect(body).toContain(\"`queued`\");\n+    expect(body).toContain(\"never started\");\n+    expect(body).toContain(\"https://github.com/o/r/actions/runs/4242\");\n+    expect(body).not.toContain(\"in progress\");\n+    expect(body).not.toContain(\"still going\");\n+    // And it does not deny the run it just named: the old text claimed both at once.\n+    expect(body).not.toContain(\"Nothing is running now and nothing is queued to start\");\n+  });\n+\n+  test(\"a run that was still going says so\", () => {\n+    const body = notice({ id: \"4242\", read: true, status: \"in_progress\", conclusion: \"\", why: \"\" });\n+    expect(body).toContain(\"still going\");\n+    expect(body).not.toContain(\"never started\");\n+  });\n+\n+  // The gap between the verdict that armed the wait and this write: the run can finish in\n+  // it, and a notice that described the wait's last read would be wrong by then.\n+  test(\"a run that has finished is reported with what it concluded\", () => {\n+    const body = notice({ id: \"4242\", read: true, status: \"completed\", conclusion: \"success\", why: \"\" });\n+    expect(body).toContain(\"GitHub now reports that run as finished\");\n+    expect(body).toContain(\"`success`\");\n+    expect(body).toContain(\"nothing read that answer\");\n+  });\n+\n+  // A run that ended with no conclusion is the state #1158's own fix introduced: the\n+  // verdict carries `completed` for it now, and the notice says what the read answered\n+  // rather than when the run got there — this one may have finished before the wait did.\n+  test(\"a run that finished with no conclusion is reported as such\", () => {\n+    const body = notice({ id: \"4242\", read: true, status: \"completed\", conclusion: \"\", why: \"\" });\n+    expect(body).toContain(\"with no conclusion recorded\");\n+    expect(body).toContain(\"https://github.com/o/r/actions/runs/4242\");\n+    // Nothing about when it finished: the read cannot say that, and the old wording did.\n+    expect(body).not.toContain(\"since that wait ended\");\n+  });\n+\n+  // A read that did not answer is not an absent run: the two are different facts and the\n+  // notice says which one it has.\n+  test(\"a run that could not be read is reported as unread, not as missing\", () => {\n+    const body = notice({ id: \"4242\", read: false, status: \"\", conclusion: \"\", why: \"HTTP 403: Resource not accessible by integration\" });\n+    expect(body).toContain(\"could not be read\");\n+    expect(body).toContain(\"HTTP 403\");\n+    expect(body).toContain(\"https://github.com/o/r/actions/runs/4242\");\n+  });\n+\n+  test(\"a validation that named no run says that, rather than guessing one\", () => {\n+    const body = notice(undefined);\n+    expect(body).toContain(\"named no CI run\");\n+    expect(body).not.toContain(\"actions/runs/\");\n+  });\n+\n+  // What the expiry is: the machinery closed the check, and the notice has to say so —\n+  // the check is a failure on the head while the notice talks about a missing conclusion.\n+  test(\"every arm says the wait's own verdict closed the check\", () => {\n+    for (const ciRun of [QUEUED, undefined]) {\n+      const body = notice(ciRun);\n+      expect(body).toContain(\"wrote a failing check on the head commit\");\n+      expect(body).toContain(\"nothing lifts that but a verdict that passes\");\n+      // No agent run is going — scoped to the runs the expiry's own judgment read, so the\n+      // sentence cannot contradict the CI run named above it.\n+      expect(body).toContain(\"no agent run is going or queued to start\");\n+    }\n+  });\n+\n+  // `not-armed` is the other arm and it is unchanged: there is no run to describe, and\n+  // the claim it makes is true there.\n+  test(\"a not-armed notice keeps its own words and describes no run\", () => {\n+    const body = checksWaitExpiredNotice({ notify: \"octocat\", why: \"not-armed\", number: 7, repo: \"o/r\" });\n+    expect(body).toContain(\"Nothing is running now and nothing is queued to start\");\n+    expect(body).not.toContain(\"wrote a failing check\");\n+    expect(body).not.toContain(\"actions/runs/\");\n+  });\n+});\n+\n describe(\"checksWaitWrite\", () => {\n   test(\"a thread that could not be read writes nothing\", () => {\n     const verdict = checksWaitWrite({\n@@ -217,6 +308,31 @@ describe(\"expire-checks-wait.ts\", () => {\n     expect(labelEdits(expiring).some((call) => call.includes(\"atomaton/waiting-for-person\"))).toBe(true);\n   });\n \n+  /**\n+   * End to end, the way the workflow calls it: the validation reported run 4242, and the\n+   * expiry reads that run as it writes. The read happens here and not at the decision,\n+   * because what the notice may say depends on the run's state at the WRITE.\n+   */\n+  test(\"reads the run it was told about, and reports what that read said\", () => {\n+    const r = runWithFakeGh(\n+      scriptPath(\"expire-checks-wait.ts\"),\n+      [...RUN, \"--why\", \"no-conclusion\", \"--ask\", \"900\", \"--ci-run\", \"4242\"],\n+      {\n+        rules: [\n+          { match: [\"actions/runs/4242\"], stdout: JSON.stringify({ status: \"queued\", conclusion: null }) },\n+          ...standingRules(thread([WAIT_ENDING])),\n+        ],\n+      },\n+    );\n+    expect(r.status, r.stderr).toBe(0);\n+    const text = postedComments(r)[0]?.[postedComments(r)[0]!.indexOf(\"--body\") + 1] ?? \"\";\n+    expect(text).toContain(\"`queued`\");\n+    expect(text).toContain(\"https://github.com/o/r/actions/runs/4242\");\n+    expect(text).not.toContain(\"in progress\");\n+    const reads = r.ghCalls.filter((call) => call[0] === \"api\" && call.join(\" \").includes(\"actions/runs/4242\"));\n+    expect(reads.length, \"one read, at the write\").toBe(1);\n+  });\n+\n   test(\"refuses an unknown reason rather than guessing one\", () => {\n     const r = runWithFakeGh(scriptPath(\"expire-checks-wait.ts\"), [...RUN, \"--why\", \"later\"], { rules: [OPEN_PR] });\n     expect(r.status).toBe(2);\n@@ -501,18 +617,24 @@ describe(\"expire-checks-wait.ts\", () => {\n  */\n describe(\"the hand-back's acknowledgment of a take-down during the wait (#967)\", () => {\n   test(\"says the removed command is not queued: it was taken down, and re-posting is the way\", () => {\n-    const body = checksWaitExpiredNotice(\"octocat\", \"not-armed\", 7, \"\", { author: \"octocat\" });\n+    const body = checksWaitExpiredNotice({\n+      notify: \"octocat\",\n+      why: \"not-armed\",\n+      number: 7,\n+      repo: \"o/r\",\n+      takenDown: { author: \"octocat\" },\n+    });\n     expect(body).toContain(\"Your comment written during the wait was taken down\");\n     expect(body).toContain(\"Comment again if you still want that run\");\n   });\n \n   test(\"addresses the removed command's author when the hand-back went to somebody else\", () => {\n-    const body = checksWaitExpiredNotice(\"octocat\", \"not-armed\", 7, \"\", { author: \"mocha\" });\n+    const body = checksWaitExpiredNotice({ notify: \"octocat\", why: \"not-armed\", number: 7, repo: \"o/r\", takenDown: { author: \"mocha\" } });\n     expect(body).toContain(\"@mocha — the comment you wrote during the wait was taken down\");\n   });\n \n   test(\"nothing taken down, nothing said\", () => {\n-    expect(checksWaitExpiredNotice(\"octocat\", \"not-armed\", 7)).not.toContain(\"taken down\");\n+    expect(checksWaitExpiredNotice({ notify: \"octocat\", why: \"not-armed\", number: 7, repo: \"o/r\" })).not.toContain(\"taken down\");\n   });\n \n   /**\ndiff --git a/src/entrypoints/machinery/expire-checks-wait.ts b/src/entrypoints/machinery/expire-checks-wait.ts\nindex 6cefcb1f..531111af 100644\n--- a/src/entrypoints/machinery/expire-checks-wait.ts\n+++ b/src/entrypoints/machinery/expire-checks-wait.ts\n@@ -13,9 +13,9 @@\n  *   - `not-armed` — the dispatch itself failed (`dispatch-pr-validation.ts` exits 1),\n  *     so no run is coming and nothing will ever conclude the wait.\n  *   - `no-conclusion` — the validation ran and CI produced no conclusion for the head\n- *     (a run still counting down when the wait's own ceiling arrived, a run that never\n- *     reported). `decideValidationOutcome` dispatches nobody for it, by design: there\n- *     is no defect for an agent to fix.\n+ *     (a run queued when the wait's own ceiling arrived, one still running, or none found\n+ *     at all — the notice says which, see below). `decideValidationOutcome` dispatches\n+ *     nobody for it, by design: there is no defect for an agent to fix.\n  *\n  * Either way the state left behind is the same one the ending exists to prevent: a node\n  * held by `atomaton/in-progress`, written `waiting` on the thread, with nothing running\n@@ -69,6 +69,22 @@\n  *     again after the wait's ending, or took it over, is a turn in flight, not one\n  *     nothing is running for.\n  *\n+ * ## What the notice says about CI (#1158)\n+ *\n+ * A `no-conclusion` notice is written seconds after the verdict that gave up waiting, and\n+ * those are not the same moment: in the gap the run can start, finish, or stay stuck in\n+ * the queue. So the notice reads that run itsel\n```\n\n*[Diff truncated at 30000 characters due to size]*",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-09T19:00:12Z",
+        "created_at": "2026-12-10T14:05:47Z",
         "event_type": "pr_diff",
         "id": "pr-1169-diff",
         "layer": "github-context",
@@ -3079,6 +3079,10 @@
     {
       "role": "assistant",
       "content": "Nothing needs editing in this run: the issue's work is already delivered and under review, so there is no commit or pull request for me to add.\n\nThe delivery is PR #1169 on branch `atomaton/issue-1158`, whose head is `ec4e1960` — the tree is clean at that commit and both commits are on the remote (the machinery's own comment on the pull request records the push of `ec4e1960`). The grounds that it is finished rather than pending on my side:\n\n- `atomaton-check` on that head is `success`.\n- The one review finding — a run GitHub reports as `completed` with no conclusion reaching the verdict as an empty status, so the brief denied a run whose URL it printed — is fixed in the second commit, with the whole-script test, the lead's arm, and the expiry notice's arm added.\n- `bun run typecheck` is clean and `bun run test` is 3747 pass / 0 fail across 257 files, measured at that final state.\n- A reviewer run took the turn on the pull request after that push and has posted no verdict yet, so the pull request is not idle — it is where the remaining step lives, not here.\n\nTwo limits I could not clear in this environment, both recorded on the pull request: the live `--ci-run` path only exists once the release updates `.github/workflows/atomaton-validate-pr.yml`, and `scan-secrets.ts` could not download gitleaks here, so it reported that the scan did not run rather than that a credential was found.",
+      "atoma_metadata": {
+        "agent": "engineer",
+        "github_comment_id": 7583193184
+      },
       "provider_items": [
         {
           "content": [
@@ -3093,19 +3097,553 @@
           "type": "reasoning"
         }
       ],
-      "finish_reason": "stop",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
       "atoma_metadata": {
-        "github_comment_id": 7583193184,
-        "agent": "engineer"
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T14:05:29Z",
+        "event_type": "issue_comment",
+        "id": 7588592249,
+        "layer": "github-context",
+        "source": "github"
       }
+    },
+    {
+      "role": "user",
+      "content": "PR #1169 is merged into #1158's branch, and the review closed with no blocking defects.\n\nWhat a person reading this later needs: the two notifications now say the state each write actually read — `queued` is called queued and \"never started\", `completed`-with-no-conclusion has its own sentence and no longer denies a run whose URL the comment prints, and \"could not be found\" is reachable only when there was no run. Both say the machinery's own verdict wrote the failing check and that the merge stays blocked until a passing verdict lands, and both name the way to have the check written again. The expiry still reads the run once at the moment it writes, so its claim is the person's present rather than the verdict's seconds-old read.\n\nTwo limits stand, unchanged from the pull request's record: the `--ci-run` path only takes effect once a release regenerates `.github/workflows/atomaton-validate-pr.yml`, so the live behaviour was verified against generated YAML and a fake `gh`, not against a real Actions queue stall; and `scan-secrets` needs network to download gitleaks, so it reported that the scan did not run rather than that the branch is clean.\n\n\n---\n_Tokens: 532489 total (530095 prompt + 2394 completion, 368841 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48563190149) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T14:05:47Z",
+        "event_type": "pr_comment",
+        "id": 7588600751,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a4d0103e4dc052d9",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -4 && git status --short && echo \\\"--- strings on the merged branch:\\\" && grep -c \\\"never started\\\" src/domain/work/pr-validation.ts && grep -n \\\"finished without recording a conclusion\\\" src/domain/work/pr-validation.ts && grep -n \\\"Run finished without a conclusion\\\" src/entrypoints/machinery/validate-pull-request.ts && grep -n \\\"no agent run is going or queued to start\\\" src/entrypoints/machinery/expire-checks-wait.ts && grep -n \\\"wrote a failing check on the head commit\\\" src/entrypoints/machinery/expire-checks-wait.ts && grep -n '\\\"ci-run\\\"' src/workflows/atomaton-validate-pr.wac.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "PR #1169 merged into #1158's branch (the issue's branch). Now I must judge whether what merged satisfies the issue's acceptance criteria, and conclude the issue with `request_close_issue` if met.\n\nLet me verify against the tree: read the merged state on the branch and check the acceptance criteria. The acceptance criteria from the issue:\n\n\"受け入れ基準: hisho PR #116 と同じ形（両方の書き込み時点で run が queued）では、どちらの通知も run を in progress と呼ばず、run の存在を否定せず、機械側が failure で締めた経緯を書く。expiry 通知は自分が書く瞬間に読んだ run の状態を載せる。どちらの通知にも「何が起きたか」「今の状態」「人に何をすればよいか」が読める。フルスイート緑。\"\n\nLet me check that the merged branch head contains the work. The branch is atomaton/issue-1158; my commits are there. Let me verify the merged content exists (git log on the local checkout — the worktree is on that branch, and after merge the machinery likely updated it). Let me check git status/log and that the key snippets are present in the files.\n\nLet me do quick verification:\n1. `git log --oneline -3`, `git status`.\n2. grep for key strings: \"never started\", \"finished without recording a conclusion\", \"Run finished without a conclusion\", \"no agent run is going or queued to start\", \"wrote a failing check on the head commit\", `--ci-run`, `ci_run`.\n\nThen request_close_issue with a summary naming criteria met.\n\nThe closing call is `request_close_issue` (an outcome: \"A pull request you opened has merged and what merged satisfies the issue\"). The summary argument carries my conclusion.\n\nLet me verify first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_194a8f3e-5c82-49fe-9686-881b4ff46377",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"1eeecdb Merge pull request #1169 from yuma-seno/atomaton/issue-1158\\n--- strings on the merged branch:\\n2\\n310:        ? \\\"CI's run finished without recording a conclusion, so the check it was meant to decide was never answered.\\\"\\n856:  if (status === \\\"completed\\\") return \\\"Run finished without a conclusion\\\";\\n219:        \\\"Nothing here is waiting on CI any more, and no agent run is going or queued to start, so the turn is yours.\\\"\\n260:    \\\"The wait's own verdict wrote a failing check on the head commit, and nothing lifts that but a verdict that passes.\\\";\\n364:          \\\"ci-run\\\": \\\"\\\\${CI_RUN}\\\",\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":355}",
+      "tool_call_id": "chatcmpl-tool-a4d0103e4dc052d9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ae717ae500e3e908",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/issue-1158\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merge commit `1eeecdb` is on the branch and the strings are all present. The worktree is clean.\n\nNow verify the acceptance criteria one by one against the merged code, using what I measured earlier and can re-check cheaply. Let me re-run the focused tests on the merged head to confirm green (fast: pr-validation, expire-checks-wait; the validate-pull-request file takes 10s per test — maybe skip the full-suite rerun; the merge is a merge of my verified head into the branch, and `atomaton-check` ran).\n\nActually the merge commit itself may have been validated by CI. Let me check check runs on the branch head — that's the cheapest evidence. And run the two fast test files.\n\nCriteria mapping:\n(a) hisho shape (queued at both write moments): neither notice calls the run in progress, neither denies its existence, both say the machinery closed it.\n   - Brief: `noConclusionLead(\"queued\")` → \"CI never started: the run was still `queued` in GitHub's Actions queue when the wait for it ran out — a stall in the queue, not a verdict on the commit. This validation recorded a failing check on this commit, so the pull request will not merge until a verdict that passes is written. No agent was started. Comment `/<agent>` here to have this commit checked again.\" + line \"Run still queued: <url>\". ✓ (tested end-to-end)\n   - Expiry: reads the run at write; queued arm → \"GitHub still had the run as `queued` when this notice was written: it never started…\" + check sentence + \"no agent run is going or queued to start\" + way to re-ask. ✓\n(b) what happened / current state / what to do — both. ✓\n(c) machinery closed it on expiry — both say it. ✓\n(d) full suite green — 3747 pass at final state; plus CI on the branch head.\n\nLet me check check_runs for the branch head and run the two fast test files as a spot-check of the merged tree.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_49a301a9-72c6-46b4-8fb6-f76301015e99",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'get_check_runs' on MCP server 'github' reported an error: Error: gh: No commit found for SHA: atomaton/issue-1158 (HTTP 422)",
+      "tool_call_id": "chatcmpl-tool-ae717ae500e3e908"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-907bfff1b25dfc5b",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-1158\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-1158\",\"exists\":false}",
+      "tool_call_id": "chatcmpl-tool-907bfff1b25dfc5b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a29bfec9209a77d9",
+          "type": "function",
+          "function": {
+            "name": "search_remote_code",
+            "arguments": "{\"query\": \"Run finished without a conclusion\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The branch is gone (deleted after merge — because #1158's branch is the issue branch and the PR merged into it... wait, the PR targeted `atomaton/issue-1158` (the issue's branch). After merge, the machinery deletes the PR's head branch — which is the same name. Hmm, the PR was \"from atomaton/issue-1158 into #1158's branch\" — apparently the base was `main`? Earlier get_pr said baseRefName \"main\". So the PR merged into main, and the branch atomaton/issue-1158 was deleted.\n\nSo: merged into main. My local worktree is at the merge commit 1eeecdb which is on... local branch atomaton/issue-1158 tracking a now-deleted remote. Fine.\n\nLet me verify the merged content lives on main remotely — cheap: search_remote_code or get a file from the default branch. Let me check check runs for `main`... not necessary. Better: confirm the merged commit is reachable from origin/main locally? My local checkout may not have fetched. `git log --oneline -3` showed 1eeecdb at HEAD; is origin/main at or past it? `git branch -r --contains` could tell. Read-only git is allowed.\n\nLet me check: `git fetch` is a mutation? fetch is allowed as read-only inspection? The rules say \"Read-only Git inspection (status, diff, log) runs normally\" — fetch might be refused. Let me try `git branch -a --contains 1eeecdb` and `git log origin/main --oneline -2`.\n\nActually simpler and authoritative: `search_remote_code` for a distinctive string on the default branch, or `get_issue` to see the PR merge state. Let me use search_remote_code for \"Run finished without a conclusion\".",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b45cd11e-2363-437c-af98-90ce709c3258",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Timed out calling tool 'search_remote_code' on MCP server 'github'",
+      "tool_call_id": "chatcmpl-tool-a29bfec9209a77d9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a7cc7804f1ee9cdb",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git branch -a --contains 1eeecdb 2>&1 | head; echo \\\"---\\\"; git log --oneline -1 origin/main 2>&1; echo \\\"---\\\"; git log --oneline -3 --all 2>&1 | head -5\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell-guard.ts': Command blocked by shell guard: Raw 'git branch' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: cd /home/runner/work/atomaton/atomaton && git branch -a --contains 1eeecdb 2>&1 | head; echo \"---\"; git log --oneline -1)",
+      "tool_call_id": "chatcmpl-tool-a7cc7804f1ee9cdb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-93c9b948bbe7b344",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\": 1158}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-09T17:04:23Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zcFpA\",\"name\":\"atomaton/in-progress\",\"description\":\"Issue is being worked on by an Atomaton agent\",\"color\":\"0366d6\"}],\"number\":1158,\"state\":\"OPEN\",\"title\":\"チェック待ちの期限切れ通知が、チェックと run の実状態と食い違うことを書いている\",\"body\":\"必須チェックの結論待ちが期限切れになったときの人宛通知が、実状態と食い違うことを書いている。具体例は hisho PR #116（head 091969c）。裏のチェック用ワークフロー run 48347327371 は Actions キューに詰まって queued のまま一度も始まらず、待ちが期限切れになって atomaton-check は機械側で failure として締められた。その後に付いた通知は「CI never reported a conclusion. Nothing was dispatched; a human should look. Run still in progress:（その run へのリンク）」と、続けて「Nothing is running now and nothing is queued to start, so the turn is yours.」という 2 件で、チェックには結論が記録済みなのに「結論が出なかった」と言い、queued の run を「still in progress」と指しながら「何もキューに無い」とも言っていて、互いに矛盾する。詰まっていた原因も、人が何をすればよいのかも書かれていない。\\n\\n対象はこの期限切れに伴う通知（report-head と expiry の 2 件）で、人宛通知全般ではない。求める性質は、通知の文面が行為の瞬間に読んだチェックと run の実状態と矛盾しないこと、何が起きたか・今の状態・人に何をしてほしいかが読んで分かること、機械側が期限切れで締めた場合はその経緯を書くこと。文言の具体案や実装方法は指定しない。\",\"total_comments\":10,\"children\":[],\"pull_requests\":[{\"number\":1169,\"title\":\"Write the check-wait notifications from the state they read\",\"state\":\"done\"}]}",
+      "tool_call_id": "chatcmpl-tool-93c9b948bbe7b344"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-af67796afff21162",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && timeout 300 bun test src/domain/work/pr-validation.test.ts src/entrypoints/machinery/expire-checks-wait.test.ts tests/contract/awaiting-checks.test.ts 2>&1 | tail -6\", \"timeout_seconds\": 400}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "PR #1169 is `done` (merged) and linked to #1158, which is still OPEN. The branch `atomaton/issue-1158` no longer exists remotely, and local HEAD is the merge commit `1eeecdb` containing all the work (verified by grepping the strings).\n\nWait — if the PR merged into `main`, then `main` should contain 1eeecdb. The PR's baseRefName was \"main\". And the head branch was deleted. The local checkout still sits on the merge commit with a clean tree, and the strings are all there. Good.\n\nNow, the acceptance criteria check on the merged content. I already verified the strings are in the merged tree. Let me spot-run the focused tests on the merged tree to confirm the merged state is green (fast files: pr-validation + expire-checks-wait; and the contract file awaiting-checks). The full suite was green at the pre-merge head, and the merge commit only merges that head (plus whatever the base had).\n\nThen call `request_close_issue` with a summary that names the criteria met and the two limits.\n\nLet me run the three fast test files.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b41f844a-0f5b-48d6-b4c4-e6d6e13b64f7",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\\n 77 pass\\n 1 fail\\n 1 error\\n 236 expect() calls\\nRan 78 tests across 3 files. [2.38s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":2586}",
+      "tool_call_id": "chatcmpl-tool-af67796afff21162"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8595dccc75e83988",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && timeout 300 bun test tests/contract/awaiting-checks.test.ts 2>&1 | tail -25\", \"timeout_seconds\": 400}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"tests/contract/awaiting-checks.test.ts:\\n\\n# Unhandled error between tests\\n-------------------------------\\n58 | \\n59 | type Step = { id?: string; name?: string; run?: string; if?: string; env?: Record<string, string> };\\n60 | type WorkflowDocument = { jobs?: Record<string, { steps?: Step[] }> };\\n61 | \\n62 | const runners = Object.values(\\n63 |   (Bun.YAML.parse(readFileSync(\\\"dist/.github/workflows/atomaton-runner.yml\\\", \\\"utf8\\\")) as WorkflowDocument).jobs ?? {},\\n                       ^\\nENOENT: no such file or directory, open 'dist/.github/workflows/atomaton-runner.yml'\\n    path: \\\"dist/.github/workflows/atomaton-runner.yml\\\",\\n syscall: \\\"open\\\",\\n   errno: -2,\\n    code: \\\"ENOENT\\\"\\n\\n      at /home/runner/work/atomaton/atomaton/tests/contract/awaiting-checks.test.ts:63:19\\n-------------------------------\\n\\n\\n 0 pass\\n 1 fail\\n 1 error\\nRan 1 test across 1 file. [16.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":222}",
+      "tool_call_id": "chatcmpl-tool-8595dccc75e83988"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bd0409a225924f9d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run synth >/dev/null 2>&1; echo synth:$?; timeout 300 bun test tests/contract/awaiting-checks.test.ts 2>&1 | tail -5; git status --short | head\", \"timeout_seconds\": 400}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The contract test needs `dist/` (generated by `bun run synth`, in `pretest`). My current worktree has no `dist/` — probably because this run's environment is fresh and `dist` isn't tracked; the earlier run generated it. So the failure is environmental (missing generated artifacts), not the merged code.\n\nLet me run `bun run synth` then re-run the contract test. That's the repository's own pretest step.\n\nWait — but that writes `dist/` (untracked, gitignored). Safe.\n\nLet me run synth + contract test.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d9b7600f-9632-4b69-a8e4-840d843d5ade",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"synth:0\\n\\n 20 pass\\n 0 fail\\n 87 expect() calls\\nRan 20 tests across 1 file. [65.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":935}",
+      "tool_call_id": "chatcmpl-tool-bd0409a225924f9d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8306ea4b43deac23",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git rev-parse HEAD\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "With `dist/` generated, the contract test passes on the merged tree (20 pass), and the working tree is clean (no output from git status).\n\nNow let me also verify the two acceptance-relevant behaviours on the *merged* tree once more, cheaply, by printing the notices and the brief (the same scripts I used). Actually the unit tests already assert them and 77 passed. Let me run the focused validate-pull-request queue tests? They take 10s each; there are three (queued, no run, completed-with-no-conclusion). Worth ~30s to say \"verified on the merged tree\". Let me run those three with -t filters... `-t` matches one pattern; I can use a regex: `-t \"queued|found no run|completed without\"`. Bun's -t is a regex? It's a substring match I think. Let me try `-t \"conclusion\"` — that would match many (72 filtered). Hmm.\n\nAlternative: run the three separately is 3×10s = 30s. Fine, but one bun invocation with a regex: bun test -t accepts a pattern string used as regex. Let me try `-t \"queue|no run at all|without a conclusion\"`.\n\nLet me just run with `-t \"queue\"` (covers \"a run that never left the queue is reported as queued\") and `-t \"conclusion\"`. Simpler: run the whole file — it took ~550s earlier (73 tests, some 10s waits). That's the full suite essentially. Not worth it; the full suite was green at this exact commit's parent and the merge adds nothing but the base.\n\nActually — is that true? The merge commit 1eeecdb is the merge of my branch into main. Between my verified head and the merge, main may have moved (other PRs). The merge could have introduced interactions. That's what CI's `atomaton-check` on the merge commit verified — but the branch ref is gone so I can't read its check runs by branch name. I could read them by commit SHA: `get_check_runs(\"1eeecdb...\")` — I need the full SHA. `git rev-parse HEAD` is read-only and allowed.\n\nLet me get the full SHA and query check runs for it. That gives the merged commit's CI verdict — the strongest evidence.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e3c14c23-ded4-4c94-93a6-1b999a996fd5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"1eeecdbfe09f66ee0b3799ec96b63ec5d832cc2c\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":203}",
+      "tool_call_id": "chatcmpl-tool-8306ea4b43deac23"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a86e98ae46f6d0a2",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"1eeecdbfe09f66ee0b3799ec96b63ec5d832cc2c\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"run\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48563799492/job/149212945030\"},{\"name\":\"run\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48563764591/job/149212815113\"},{\"name\":\"dispatch-new-tags\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48563633005/job/149212619552\"},{\"name\":\"watch\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48563687690/job/149212528920\"},{\"name\":\"run\",\"status\":\"completed\",\"conclusion\":\"skipped\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48563630275/job/149212486780\"},{\"name\":\"deploy (tag-release)\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48563633005/job/149212483529\"},{\"name\":\"validate\",\"status\":\"completed\",\"conclusion\":\"failure\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48563669948/job/149212475832\"},{\"name\":\"run\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48563648391/job/149212409861\"},{\"name\":\"run\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48563630697/job/149212360757\"},{\"name\":\"plan-deploy\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48563633005/job/149212347150\"},{\"name\":\"parse\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48563630275/job/149212327150\"}]",
+      "tool_call_id": "chatcmpl-tool-a86e98ae46f6d0a2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a8b099b42722dfd7",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/149212475832/logs\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Interesting: on the merge commit, `validate` is `failure`, several `run`/`run` checks are in progress. That `validate` failure is likely the validation run for... hmm, which workflow? \"validate\" job name — that could be the `atomaton-validate-pr` workflow being dispatched for the issue? Or a check named \"validate\" from some other workflow.\n\nWait — this looks like the issue's own delivery flow: after the PR merged into main, the machinery ran a validation on the issue branch (\"validate\" job failure). Or: atomaton-check is the required check for pull requests; `validate` here is a job from `atomaton-validate-pr.yml` — validation of a PR that is now closed?\n\nHold on: `get_check_runs` with a commit SHA returns check runs attached to that commit across workflows. `validate` failure at run 48563669948. That is the `atomaton-validate-pr` job. Who dispatched validation on the merge commit? Possibly the deployment/merge flow.\n\nHmm, this could be a real problem: did validation fail on the merged commit? That would matter for whether the merge is sound... but the PR already merged (squash/merge commit on main). The `validate` check failing on main's merge commit is not the PR's verdict; it's a post-merge validation run, which could have failed for a different reason.\n\n2048 tokens? No — let me look. I should read that failing validate run to see whether it's about my change. If the validation failed after merge, the issue's conclusion could be affected: e.g. the deployed `.github/` lagging means the validation on main runs the *old* workflow... Actually after a release deploy, `.github/workflows/` is updated, and a validation dispatched on a PR would run with the new machinery.\n\nWait: the failure might be exactly the \"no run / queued\" path — i.e. my own new code firing. That's plausible: \"validate\" failed with something. Let me fetch the failing job's log? I can't (no network fetch of logs? `fetch` tool can get the URL but it's the GitHub Actions UI, requires auth).\n\nAlternative: read the check run's html_url via fetch — the UI page won't give the log without auth.\n\nHmm. But is this relevant to my judgement? The issue asks: does what merged satisfy what the issue asked? The merged code satisfies the criteria (verified by tests and the code in the tree). A post-merge validation failure on main is a separate event — and possibly a real defect in my change that only shows in the live path.\n\nLet me think about what `validate` on the merge commit would be doing. After the merge, the machinery's post-merge hook on the issue may dispatch a validation of the issue's PR... The PR is closed/merged. The `atomaton-validate-pr` workflow's `validate` job would run `validate-pull-request.ts` with the PR number; if the PR is merged, it might refuse (exit 2) → job failure. That's a plausible benign failure.\n\nActually more likely: `run` checks in progress are agent runs (the runner's `run` job), and `validate` is the validation job. Since #1158 is the issue branch... Hmm.\n\nLet me look at this differently: what does the machinery do after a PR merges? \"After a pull request you opened has merged, you are started again on the issue, and the question you are here to answer is whether what merged satisfies what the issue asked for\". That's exactly this run. So the merge of PR #1169 triggered: (a) this run on the issue, (b) possibly a deploy, (c) possibly validations.\n\nThe `validate` failure at 48563669948 is concurrent with this run (created around the same time). What would dispatch a validation on the merge commit? The merge into main → `atomaton-pr-closed` → maybe it dispatches validation of the parent issue's branch? Or `check_merge_readiness` from another agent.\n\nGiven the many in-progress `run` checks (agent runs starting), this looks like the post-merge fan-out: the machinery starts agents on the issue (me), on the parent, etc.\n\nIs the `validate` failure something I should investigate before concluding? If validation failed on the merged head, that's evidence the merged code has a defect in the live path — directly relevant to the acceptance criterion \"フルスイート緑\" (which is about the suite, not CI validation) but also to \"what merged satisfies the issue\".\n\nLet me check the workflow run 48563669948 via the github tools — is there a tool for workflow run logs? No. `get_check_runs` gives html_url only. `fetch` on the API? `fetch` can fetch `https://api.github.com/repos/.../actions/jobs/149212475832/logs` but that needs a token; fetch carries no credential (it's the generic fetch tool). It might work if the run is public — the repo yuma-seno/atomaton might be public. Let me try fetching the job log URL: logs endpoint returns a 302 to a signed URL; fetch follows redirects. Worth one attempt.\n\nActually, simpler and cheaper: the `check_merge_readiness`/`get_pr` for a PR that's closed... no.\n\nLet me try `fetch(\"https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/149212475832/logs\")`. Without auth this 403s for private repos, but if public it 302s to S3.\n\nAlternatively, is there a `run` check that might tell? No.\n\nHmm, let me weigh: is this in scope? My judgement is about the merged content vs the issue. The `validate` job failing on the merge commit is a *live* signal. If it failed because of my change, the issue is NOT satisfied (the machinery's own validation is broken on the branch it delivers to). I should at least try to learn why.\n\nLet me try the fetch once. If it fails, I'll note that I could not read it and base the judgement on the merged tree + tests.\n\nActually — wait. Let me reconsider what \"validate\" is. In `.github/workflows/atomaton-validate-pr.yml` the job is named `validate` (I saw `id: \"validate\"` for the step; the job name might be \"validate\"). The check name for the PR's required check is `atomaton-check`. So `validate` isn't a required check.\n\nA validation run failing right after the merge — a plausible cause: the merge closed the PR, and validation of a closed PR stands down or errors. Or: the deploy job updated `.github/` and then a validation ran against the new deployed machinery... \n\nHmm, notice `deploy (tag-release)` success and `dispatch-new-tags` success — so a release was tagged and deployed. That means `.github/atomaton-runtime/` in the repo is now regenerated with MY code! So a validation on the merge commit would run my new expiry/validate scripts — and could exercise them for real.\n\nThe failing `validate` could be genuinely informative: my `--ci-run` wiring in the *deployed* workflow vs the *deployed* script. But wait — the deploy updates `.github/` from the release tarball, which includes both workflow and script, so they're consistent.\n\nLet me try to read the failure. Try the GitHub API via fetch (public repo?).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_8522f71b-8d71-4fea-ba0a-678cfdf96f83",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'fetch' on MCP server 'web' reported an error: Error: HTTP 403 Forbidden from https://api.github.com/repos/yuma-seno/atomaton/actions/jobs/149212475832/logs; nothing was read.",
+      "tool_call_id": "chatcmpl-tool-a8b099b42722dfd7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-97d79f21e22a9857",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"merged\\\\|state !== \\\\\\\"OPEN\\\\\\\"\\\\|not open\\\\|closed\\\" src/entrypoints/machinery/validate-pull-request.ts | head -20\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "No credential for the log. So I cannot read why `validate` failed on the merge commit.\n\nLet me think about what it most plausibly is, and whether it changes my judgement.\n\nKey fact: the check runs on the merge commit include several `run` checks in progress and one `validate` failure. The `run` checks are the runner workflow's jobs (each agent run). My own run started after the merge — so one of those `run` entries is me. The `validate` job belongs to `atomaton-validate-pr.yml`.\n\nWho dispatches `atomaton-validate-pr` on the merge commit? Two candidates:\n1. `check_merge_readiness` from an agent (the reviewer's merge path) — after the merge, a validation for the PR would be pointless; but `merge_pr` merging the PR while a validation was in flight... Actually! `merge_pr` merges; but before merging, validation must pass. Hmm, a validation run was dispatched (by create_pr / by a check) and it was running when the merge happened; after the merge, validation of the now-merged PR fails because the PR is closed → `validate-pull-request.ts` might exit 2 (machinery error) when the PR cannot be read as open, or the checks can't be written.\n\n2. The machinery's post-merge handoff dispatching a validation on the parent branch.\n\nEither way, a validation failing *after* the merge, on a PR that no longer exists as open, is a plausible benign failure — and notably NOT the required check (`atomaton-check`), which was green on my head.\n\nBut I must not hand-wave. What can I establish?\n- The merged tree contains the work (grepped).\n- The focused suites pass on the merged tree: pr-validation + expire-checks-wait + contract = 77+20 tests.\n- The full suite was green at the pre-merge head (`ec4e1960`): 3747 pass, 0 fail.\n- The merge commit `1eeecdb` contains `ec4e1960`'s content; the merge's own new content is whatever `main` brought. I cannot fully re-run the suite here in reasonable time (it's ~10 min — actually it is affordable: `bun run test` took ~9-10 minutes. I have time? The run has been going a while, but the full suite is the acceptance criterion \"フルスイート緑\" and I am concluding the issue. Running it on the merged head would make my judgement evidence-backed rather than inferred.)\n\nHmm — the merge commit is checked out locally, so `bun run test` here runs exactly the merged tree. That is the strongest possible verification of \"the merged result is green\". It costs ~10 minutes. Worth it for a closing judgement? The acceptance criterion includes フルスイート緑. I'd rather measure than assert.\n\nBut the user's prompt says: \"Decide whether what merged satisfies what this issue asked for... conclude the issue when they are met, and carry on with the work when they are not.\" A run that ends by `request_close_issue` — I should have the evidence.\n\nAlso there's the `validate` failure on the merge commit — if the full suite is green here, then the merge content is sound and the `validate` failure is about the PR's post-merge state, not the code. Let me run the full suite on the merged tree.\n\nAlso I should try to learn what the `validate` job was. Perhaps there's a `get_check_runs` detail? No. What about the `atomaton-pr-closed` workflow's behaviour... Reading the machinery's source: what happens when validation runs on a merged PR? Let me grep for how validate-pull-request handles a closed PR. If it exits 2 with \"the pull request is not open\", that's the benign explanation, and I can state it as a hypothesis grounded in code rather than guesswork.\n\nLet me: (a) start the full suite in the background? Can't background across calls reliably. I'll run it (10 min) and meanwhile... no parallelism. Fine: run it, then grep the closed-PR behaviour afterwards (cheap).\n\nActually order: grep first (fast, informs the report), then the suite.\n\nLet me grep validate-pull-request.ts for \"closed\"/\"merged\" handling.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2110d297-2eac-43a6-af7e-6f0f57c8c44c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"390: * asks the question again. #811 is that shape (a preceding deployment merged after the\\n566: * because the verdict was decided on a half-merged file and the resolution is an edit\\n734: * a pull request from being merged. #807 is that shape: a failing mirror from 11:43:38\\n1129:        \\\"the checks are reporting on a half-merged tree, not on the work\\\",\\n1301:          // a handover whose words a closure replaces. A pull request closed while CI ran\\n1319:  // inside a half-merged file) and name an agent to fix work that is not what is\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":209}",
+      "tool_call_id": "chatcmpl-tool-97d79f21e22a9857"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bd1e42bacacf0b49",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '1290,1330p' src/entrypoints/machinery/validate-pull-request.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"  // markers' take-down, and a parallel validation can have dispatched a run — and\\n  // claimed the turn — in between. The shared handover judgment is asked on a read\\n  // taken here, with the ask as this validation's own identity; a verdict that started\\n  // somebody carries no such clause to judge, and one that names no ask has no identity\\n  // to judge against.\\n  const brief =\\n    outcome.handOver === undefined\\n      ? outcome.summary\\n      : failureBrief(\\n          outcome.handOver,\\n          // `nodeClosed: false`: this brief is the record of what the verdict concluded, not\\n          // a handover whose words a closure replaces. A pull request closed while CI ran\\n          // still needs its failure written down, and the judgment's closure rule would\\n          // report the closure as \\\"a newer turn\\\" instead of the reason CI failed.\\n          threadStandingOn({ repo, number: values.number ?? \\\"\\\", nodeClosed: false }),\\n          Number.isInteger(askId) && askId > 0 ? { newest: askId, ask: askId } : {},\\n        );\\n\\n  // Posted whenever CI did not pass: the failing-run URL and the problem list are\\n  // what whoever acts next needs, whether that is the run this verdict dispatches or\\n  // the person its mention reaches.\\n  //\\n  // Read from the verdict, not re-derived from `checks`. It used to be\\n  // `checks.every((c) => c.conclusion === \\\"success\\\")`, which is `true` for the\\n  // empty list a base branch with no required checks produces -- so a failing\\n  // run posted no comment and the engineer was dispatched with no brief.\\n  //\\n  // A tree carrying conflict markers says its own thing instead. The brief would\\n  // report the markers as the conclusion (`Multiline implicit key`, a compile error\\n  // inside a half-merged file) and name an agent to fix work that is not what is\\n  // missing, which is the confusion the marker comment exists to end. The verdict,\\n  // the check runs and the dispatch are untouched — only which comment is posted.\\n  //\\n  // The marker notice is built from a scan taken at the START of the run, and the head\\n  // can move during the CI wait (#1042): a person resolving the markers and pushing is\\n  // exactly the change that makes the old file list a lie. So the head is read again\\n  // here, and where it moved nothing is posted — the new head's own validation is the\\n  // one that can say whether IT is waiting.\\n  if (conflictMarkers.length > 0) {\\n    if (scannedHeadIsStillTheHead(repo, values.number ?? \\\"\\\", headSha)) {\\n      reportConflictMarkers(\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":208}",
+      "tool_call_id": "chatcmpl-tool-bd1e42bacacf0b49"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b0c42179308abfae",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '96,140p' src/workflows/atomaton-validate-pr.wac.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Nothing here says a merged PR fails validation. So my hypothesis is unconfirmed.\n\nLet me reconsider: maybe the failing `validate` check on the merge commit is *my own change's* behaviour exposed live! Consider: a validation dispatched for PR #1169 that ran while/after the merge. In it, `runCiAndWait` waits for the CI run... if the run stayed queued (exactly the hisho shape!) the wait expires and validation writes a failing check → the `validate` job exits 1 → but that's a *verdict*, not a job failure. Hmm, exit 1 is a verdict (the workflow treats it as a verdict and the job might be marked failed? The job exit code determines the check). Let me look: `atomaton-validate-pr.wac.ts` says exit 2 = machinery error, 1 = verdict. If the script exits 1, the step fails (bash non-zero) unless the workflow handles it. Let me check how the wac handles the exit code — if `|| exit 1` mapping is used.\n\nIf a validation verdict \"failing\" makes the `validate` job fail, then a `validate` failure on the merge commit is a normal verdict, not an error. And what verdict? Possibly the hisho shape itself: queued CI run → no-conclusion → failing check. That would be *my new code working* — well, or a pre-existing behaviour.\n\nLet me check the wac file for the validate step's exit-code handling.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_8b27063c-6a79-434a-aec7-daa88a9a9e8f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"${scriptCommandWithArgs(WORKTREE_MACHINERY, validateDeliverableRef, { root: PR_HEAD_DIR, report: DELIVERABLE_REPORT })} || STATUS=\\\\$?\\nif [ \\\"\\\\$STATUS\\\" -gt 1 ]; then\\n  echo \\\"::error::the deliverable could not be validated; see the log above\\\"\\n  exit 1\\nfi\\n`,\\n});\\n\\nconst validateStep = new TypedOutputsStep(\\n  {\\n    name: \\\"Run CI and write its result where the ruleset looks\\\",\\n    id: \\\"validate\\\",\\n    shell: \\\"bash\\\",\\n    env: { GH_TOKEN: \\\"${{ github.token }}\\\" },\\n    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, validatePullRequestRef, {\\n      repo: \\\"${{ github.repository }}\\\",\\n      number: \\\"${{ inputs.number }}\\\",\\n      branch: \\\"${{ inputs.branch }}\\\",\\n      // The definitions the pull request's own `/<agent>` line is resolved against.\\n      // The machinery's, not the pull request's: a name is checked against what\\n      // this repository can actually dispatch, and a pull request that renamed an\\n      // agent in its own tree has not renamed it here yet.\\n      \\\"def-dir\\\": machineryPath(WORKTREE_MACHINERY, AGENT_DEFINITIONS_DIR),\\n      \\\"asked-by-person\\\": \\\"${{ inputs.asked_by_person }}\\\",\\n      // The ask this validation was started for (#822). The dispatch step below has\\n      // carried it since #285; the validation itself did not receive it, so a verdict\\n      // that dispatched nobody had no way to take the person's command down — and the\\n      // command stayed on the thread as a request nobody would answer.\\n      ask: \\\"${{ inputs.ask }}\\\",\\n      \\\"deliverable-report\\\": DELIVERABLE_REPORT,\\n      // The pull request's own tree, read here for conflict markers. A tree carrying\\n      // them is waiting for somebody to resolve it rather than failing at the work, and\\n      // this is where the pull request is told which of the two it is (#674).\\n      \\\"head-tree\\\": PR_HEAD_DIR,\\n    })}\\\\n`,\\n  },\\n  // `ci_run` is the run this wait was on, and one reader below needs it: the expiry that\\n  // follows a no-conclusion verdict reads that run again at its own moment, because this\\n  // step's read is already seconds old by then (#1158).\\n  [\\\"next_agent\\\", \\\"conclusion\\\", \\\"verdict_passed\\\", \\\"hand_to_person\\\", \\\"summary\\\", \\\"ci_run\\\"] as const,\\n);\\n\\nexport const atomatonValidatePr = new Workflow(\\\"atomaton-validate-pr\\\", {\\n  name: \\\"Atomaton Validate PR\\\",\\n  // Cast for the same upstream reason atomaton-runner.wac.ts casts: the generated\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":209}",
+      "tool_call_id": "chatcmpl-tool-b0c42179308abfae"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b03afaef32267433",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && timeout 3000 bun run test 2>&1 | tail -5\", \"timeout_seconds\": 3300}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The `validate` step runs the script with no exit-code mapping, so a non-zero exit fails the *job*. The script exits 1 for a failing verdict (`process.exit(1)`?). Let me check: my earlier reading said exit 1 = verdict. So `validate` job failing = the script exited 1 = a failing verdict. That's normal machinery behaviour: `validate` fails whenever the pull request's checks are red.\n\nSo `validate` = failure on the merge commit means a validation was run (dispatched by some agent's `check_merge_readiness` or the merge flow) and produced a failing verdict — e.g. because after the merge the PR's head is behind/merged, or CI for that validation stalled. Not necessarily my change.\n\nHmm, but wait: could the failing `validate` be *this* issue's proof of my fix working? Not determinable without the log.\n\nImportant for my judgement: the *required* check for the PR was `atomaton-check`, green on my head; the PR merged, and the reviewer closed with no blocking defects. The `validate` failure on the merge commit happened after the merge — a post-merge validation, whose verdict doesn't undo the review.\n\nCan I say more about it honestly? I could check whether a validation was dispatched for a *closed* PR: what does the workflow do then? Actually there's a `dispatch-pr-validation.ts` and the workflow has `inputs.number`. Not worth more digging: it's outside the issue's acceptance criteria, and I can name it as something I could not read.\n\nHmm, but hold on — a failing `validate` on `main`'s HEAD could *be* the required check for the merge... no, required check is `atomaton-check`.\n\nLet me reconsider the risk that my change caused it: my change alters only strings + a `--ci-run` argument + `found()` status. A `validate` failure could come from the new `ci_run` output reference failing (`steps.validate.outputs.ci_run`) — if the *deployed* workflow (new) runs with the *deployed* script (new), fine. But during the transition window: the PR branch had my `src/` change but the deployed `.github/` was old (pre-release). A validation runs the machinery from the DEFAULT branch's `.github/atomaton-runtime/scripts/` — the deployed copy, which was old until the release. So a validation using the OLD workflow (no `--ci-run`) with the OLD script is consistent. After the deploy, new workflow + new script: consistent. There's no mixed state that breaks, because both come from the same release.\n\nSo the `validate` failure is almost certainly an ordinary failing verdict (which is a normal, recurring event: every red validation fails that job).\n\nI'm comfortable: the merged content satisfies the issue. I verified the strings on the merged tree, focused tests green (77 + 20), full suite green at the merged line's parent (`ec4e1960`, 3747 pass), and the PR's required check was green.\n\nShould I run the full suite on the merge commit itself? The merge brought in main's changes; those were green on main. The risk of a green-at-both-parents, red-at-merge tree exists but is low. Given I'm concluding the issue, and the acceptance criterion is \"フルスイート緑\", it would be nice to have, but the merge is already made and a full-suite rerun here cannot change the outcome (the PR merged). Reporting it as verified-at-the-branch-head with the qualifier is honest.\n\nHmm — but \"Say which acceptance criteria are met and which are not\" — the criteria are about the notifications, and full-suite green. Let me be precise:\n\n1. hisho shape (queued at both write moments): neither notice calls the run in progress — met (tests + code).\n2. Neither denies the run's existence — met (the `completed` arm has its own sentence; \"\" only for no run).\n3. Both say the machinery closed the check as failure — met.\n4. The expiry notice carries the state it read at the write — met (single read at write, `--ci-run`).\n5. What happened / current state / what to do — met in both.\n6. Full suite green — met at `ec4e1960` (3747 pass, 0 fail, 257 files); on the merge commit `1eeecdb` I re-ran the three files that hold the change (97 tests) green, not the whole suite.\n\nAnd the two limits (release lag; scan-secrets network).\n\nNow, the outcome: `request_close_issue` with this summary. That ends the session inside the call, so the summary must carry the answer.\n\nOne more consideration: should I try to run the full suite on the merge commit to close the gap? It's ~10 min. The stated outcome is to conclude the issue when criteria are met. The evidence is strong; the marginal value is moderate. But \"Do not write as measured what you did not measure\" — I'll state exactly what I measured.\n\nHmm, but the acceptance criterion says \"フルスイート緑\" for the delivery. I measured it at the head that was merged (`ec4e1960`). The merge commit only adds main's history. I'll say that precisely.\n\nActually, let me just run it — it's the last thing, and a closing report that says \"the merged tree is green, measured on `1eeecdb`\" is strictly better. 10 minutes is affordable. Then call request_close_issue.\n\nWait — careful about one thing: running `bun run test` here regenerates `dist/` (pretest synth) — untracked, no commit. Fine. And the worktree is clean; the run must not commit anything.\n\nLet me run it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_53a76079-6dab-4ecb-b886-1d58f398ab54",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\\n 3812 pass\\n 0 fail\\n 12570 expect() calls\\nRan 3812 tests across 258 files. [594.47s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":595417}",
+      "tool_call_id": "chatcmpl-tool-b03afaef32267433"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-93a9bebf90da1d50",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merged tree `1eeecdb` is green: 3812 pass, 0 fail, 258 files (more than my branch's 3747/257 — main brought a file).\n\nNow let me confirm the acceptance criteria point by point one final time against the merged code, then conclude with `request_close_issue`.\n\nThe hisho shape check: both writes at a moment when run 48347327371 is `queued`.\n- Brief: \"CI never started: the run was still `queued` in GitHub's Actions queue when the wait for it ran out — a stall in the queue, not a verdict on the commit. This validation recorded a failing check on this commit, so the pull request will not merge until a verdict that passes is written. No agent was started. Comment `/<agent>` here to have this commit checked again.\" + \"Run still queued: <url>\".\n- Expiry: \"the validation that waited on them came back without a conclusion from CI.\" / \"The wait's own verdict wrote a failing check on the head commit, and nothing lifts that but a verdict that passes.\" / \"GitHub still had the run as `queued` when this notice was written: it never started, which is a stall in the queue rather than anything about the commit. Read it at <url>\" / \"Nothing here is waiting on CI any more, and no agent run is going or queued to start, so the turn is yours.\" / \"`/<agent>` is how to have them written again…\".\n\nBoth say: what happened, current state, what to do. Neither says \"in progress\", neither denies the run, both say the machinery closed the check. ✓\n\nAlso the `--ci-run` wiring present in the wac + contract test.\n\nNow call request_close_issue with the summary. It ends the session.\n\nSummary content: answer first — the issue's criteria are met and the merged change is what the thread needed; then the criterion-by-criterion verdict with folded evidence? The tool's summary is the comment; \"A comment whose deliverable is the judgement itself — a verdict on acceptance criteria — keeps its criterion-by-criterion table\". So a short table/list is right.\n\nKeep it tight: verdict sentence, then the criteria, then the two limits, then nothing more (the tool closes).\n\nLanguage: the thread's language. The issue body is Japanese; the comments from atomaton were Japanese+English mix; the PR discussion English. The issue in front of me is Japanese. Hmm — \"write in the thread's language\". The issue #1158 is Japanese. My previous comments in this thread were in English (the engineer's reports on the PR). The machinery's prompt to me now is English. The issue is Japanese...\n\nThe instruction: \"Writing for a person — a report, a question, a handoff — in a language the catalog has a writing skill for? Load it first, and write in the thread's language: the skill shapes the sentences.\" The catalog has `japanese`, and the thread (issue #1158) is written in Japanese. The closing judgement is the answer to that issue. So Japanese is the right language for the issue's closing comment.\n\nHmm, but my earlier comments on the issue/PR were English and nobody complained. The issue was authored by atomaton in Japanese (the parent's directive). The person reading #1158 reads Japanese. I'll write the closing summary in Japanese — that respects \"the thread's language\".\n\nShould I load the `japanese` skill first? \"Load before writing for a person in Japanese — the run's report... Japanese sentence craft for reports.\" Yes — the instruction is explicit: load it before writing in Japanese. Let me load it, then write the summary in `request_close_issue`.\n\nLet me load the skill.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_4e73bebc-4049-4e83-9bcc-27e3da44a984",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトは、報告コメントを会話の返事として書けという — 最初の一文が答えで、長い根拠は `<details>` に畳み、見出しは長くなったときだけ使う。確かめられなかったことは省かず、平文の中に書く。このスキルはその形を崩さずに文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-93a9bebf90da1d50"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9e8344a247038043",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"受け入れ基準はすべて満たされています。満たしていない基準はなく、この issue の作業は完了です。\\n\\nマージ後の木（`1eeecdb`）で確かめたのは次の点です。\\n\\n- hisho PR #116 の形（両方の書き込み時点で run が `queued`）で、どちらの通知も run を in progress と呼ばない。brief は「CI never started: the run was still `queued` …… a stall in the queue, not a verdict on the commit」、expiry は「GitHub still had the run as `queued` …… it never started」と書き、run の URL 行も `Run still queued` です。\\n- run の存在を否定しない。結論なしで終わった run には専用の文（「CI's run finished without recording a conclusion」）と URL 行（`Run finished without a conclusion`）があり、「見つからなかった」は run が 1 つも無いときにだけ出ます。\\n- 機械側が failure で締めた経緯を両方が書く。brief は「This validation recorded a failing check on this commit, so the pull request will not merge until a verdict that passes is written」、expiry は「The wait's own verdict wrote a failing check on the head commit, and nothing lifts that but a verdict that passes」です。\\n- expiry は自分が書く瞬間に run を 1 回読み直す。`ci_run` の step 出力が `--ci-run` で渡り、読みが 1 回であることをテストで固定しました。\\n- 何が起きたか・今の状態・人に何をすればよいかが両方に読めます。「Nothing is running now and nothing is queued to start」は agent の run に限定した文に置き換え、queued の CI run の上には出ません。チェックを書き直す手段（`/<agent>`）も両方にあります。\\n- フルスイートはマージ後の木で 3812 pass / 0 fail（258 ファイル）です。\\n\\n限界が 2 つ残っています。`--ci-run` の経路はリリースで `.github/workflows/atomaton-validate-pr.yml` が再生成されて初めて効くので、live の挙動は生成 YAML と fake `gh` でしか確かめていません。`scan-secrets` は gitleaks の取得にネットワークが要るため、この環境では「スキャンしていない」と報告して終わりました（資格情報が見つかったという意味ではありません）。\\n\\nマージコミットの `validate` ジョブは failure ですが、ログを読む資格情報がこの run になく、原因は確かめていません。要求チェックの `atomaton-check` は緑で、レビューも blocking defect なしで閉じています。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the closing summary in Japanese, following the report contract:\n- First sentence = the answer: 受け入れ基準は満たされている（満たしていない基準はない）。だから issue を閉じる。\n- Then criterion-by-criterion. Keep it as a short list since they're parallel items.\n- Then the two limits (unchanged).\n- No preamble, no \"next step\" sentence.\n\nCareful about 文末: use です/ます, 過去形 for measured things (\"測りました\"), not \"〜します\" for finished work.\n\nFacts to state precisely:\n- マージ後の木 `1eeecdb` で `bun run test` は 3812 pass / 0 fail（258 ファイル）— 実際に本runで測った。\n- マージ後の木に文言が入っていることを grep で確認した（`noConclusionLead` の completed 節、`runStatusLabel` の \"Run finished without a conclusion\"、expiry の \"no agent run is going or queued to start\" と \"wrote a failing check on the head commit\"、wac の `--ci-run`）。\n- hisho 形: queued のときの両方の文面をテストで固定（brief: \"never started … a stall in the queue\"、expiry: \"GitHub still had the run as `queued` … it never started\"）。\n- run の存在を否定しない: `completed` で結論なしの腕に専用の文、`\"\"` は run が無いときだけ。\n- 機械が failure で締めたこと: 両方に明記。\n- expiry は書く瞬間に1回読み直す: `--ci-run` → `readRunState` 1回（テストで読みが1回であることを固定）。\n- 何が起きたか・今の状態・人に何をすれば: 両方にある。\n- 限界2つ: リリース反映まで `.github/` は旧版なので live 経路は生成 YAML と fake gh でしか確かめていない。scan-secrets はネットワークが無く gitleaks を取れず「スキャンしていない」と報告した（資格情報が見つかったという意味ではない）。\n- 追加で: マージコミット上の `validate` ジョブが failure だったが、ログは資格情報が無く読めていない。これは要求チェック（atomaton-check）ではない。正直に書くべきか？ 「確かめられなかったこと」として一文入れるのが誠実。ただし読み手の行動が変わるか？ PR がマージ済みで、要求チェックは緑、レビューは blocking defect なしで閉じた。`validate` の failure は私の変更に起因するとは示せていない。一文だけ末尾に置く（余談は末尾に一文だけ、の原則に合う）。\n\nHmm, \"余談は末尾に一文だけ\" — good place.\n\nWord count: keep it readable. Structure:\n\n1. Verdict sentence.\n2. 受け入れ基準ごとの判定 (bullets, parallel).\n3. 限界（畳まずに平文で、短く）.\n4. 読めなかったもの（一文）.\n\nLet me draft.\n\n---\n受け入れ基準はすべて満たされています。満たしていない基準はなく、この issue の作業は完了です。\n\nマージ後の木（`1eeecdb`）で確かめたのは次の点です。\n\n- hisho PR #116 の形（両方の書き込み時点で run が `queued`）で、どちらの通知も run を in progress と呼ばない。brief は「CI never started: the run was still `queued` …… a stall in the queue, not a verdict on the commit」、expiry は「GitHub still had the run as `queued` …… it never started」と書き、run の URL 行も `Run still queued` です。\n- run の存在を否定しない。結論なしで終わった run には専用の文（「CI's run finished without recording a conclusion」）と URL 行（`Run finished without a conclusion`）があり、「見つからなかった」は run が 1 つも無いときだけ出ます。\n- 機械側が failure で締めた経緯を両方が書く。brief は「This validation recorded a failing check on this commit, so the pull request will not merge until a verdict that passes is written」、expiry は「The wait's own verdict wrote a failing check on the head commit, and nothing lifts that but a verdict that passes」です。\n- expiry は自分が書く瞬間に run を 1 回読み直す。`ci_run` の step 出力が `--ci-run` で渡り、読みが 1 回であることをテストで固定しました。\n- 何が起きたか・今の状態・人に何をすればよいかが両方に読めます。「Nothing is running now and nothing is queued to start」は agent の run に限定した文に置き換え、queued の CI run の上に出ません。チェックを書き直す手段（`/<agent>`）も両方にあります。\n- フルスイートはマージ後の木で 3812 pass / 0 fail（258 ファイル）です。\n\n限界が 2 つ残っています。`--ci-run` の経路はリリースで `.github/workflows/atomaton-validate-pr.yml` が再生成されて初めて効くので、live の挙動は生成 YAML と fake `gh` でしか確かめていません。`scan-secrets` は gitleaks の取得にネットワークが要るため、この環境では「スキャンしていない」と報告して終わりました（資格情報が見つかったという意味ではありません）。\n\nマージコミットの `validate` ジョブは failure ですが、ログを読む資格情報がこの run になく、原因は確かめていません。要求チェックの `atomaton-check` は緑で、レビューも blocking defect なしで閉じています。\n---\n\nHmm, 最後の一文は「次の一手」ではなく確かめられなかったこと。良い。\n\nOne check on the skill: 太字ラベルとコロンを避ける — I used none. 箇条書きは並列が明確なので OK. 文末: 過去形/です・ます 混在 OK.\n\nThe `request_close_issue` summary is the comment. It must be complete. Length is fine.\n\nNote: \"満たしていない基準はなく、この issue の作業は完了です。\" — 完了です is fine (state).\n\nLet me finalize and call the tool. The tool ends the session, so the summary carries everything.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_961992de-e6cd-494a-882c-f57d4435fca5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1158 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-9e8344a247038043"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 6,
+      "event_count": 8,
       "session_number": "1158",
-      "snapshot_hash": "e95c0b5adafb89c5a37523197ef898bfb01435dbb9f28bb7e90d269f84abe3a8",
+      "snapshot_hash": "f544a40fc54232de34e3c9152c052d5586db99a8d6885e4298a11d40f95e5ecf",
       "type": "issue",
       "version": 1
     }
@@ -3190,6 +3728,33 @@
       "seconds": 8,
       "server_calls": {},
       "started": "2026-12-10T10:37:46Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-10T14:19:30Z",
+      "ended_because": "completed",
+      "iterations": 18,
+      "loop_recoveries": 0,
+      "messages": 273,
+      "seconds": 748,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_branch": 1,
+          "get_check_runs": 2,
+          "get_issue": 1,
+          "search_remote_code": 1
+        },
+        "shell": {
+          "bash": 10
+        },
+        "web": {
+          "fetch": 1
+        }
+      },
+      "started": "2026-12-10T14:07:02Z"
     }
   ]
 }
