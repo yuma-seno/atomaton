@@ -3,15 +3,19 @@
  * one the update makes before it edits.
  *
  * Two things decide whether an hourly cron starts an update once per release or once
- * per hour: the answer, and the identity the question is asked as. The answer is
- * pinned through the update's own fixtures (`update-atomaton.test.ts`); this pins the
- * identity, because a `gh pr list` that is refused comes back as "no pull request is
- * open" -- the answer that dispatches -- and argv look identical either way.
+ * per hour: the answer, and the identity the question is asked as. The answer is pinned
+ * through the update's own fixtures (`update-atomaton.test.ts`); this pins the
+ * identity, because a `gh pr list` that is refused comes back as "no pull request is on
+ * the branch" -- the answer that dispatches -- and argv look identical either way.
  *
  * The third is whose pull request the answer is. `--head` matches a branch NAME, and a
  * fork holds names of its own: `atomaton/update-<tag>` in somebody's fork is the same
  * string as this repository's branch, and a read that answered with it would have the
  * update rewrite and merge a stranger's pull request.
+ *
+ * The fourth is which of three things the branch holds (#1227). An open pull request is
+ * the one to edit; one a person closed without merging is the decision to leave the
+ * version alone; and a merged one is neither, because a merge is the release applied.
  *
  * The seam is the fake `gh`'s own environment, one function deep (`ghReadAs` builds the
  * child's env). Nothing above it can see which token a read carried, or what GitHub
@@ -21,16 +25,16 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openPrForHead } from "./open-pull-request.ts";
+import { prOnHead, type PrOnHead } from "./open-pull-request.ts";
 
 const LIB = join(import.meta.dir, "open-pull-request.ts");
 const TOKEN_MODULE = join(import.meta.dir, "../../../adapters/github/update-token.ts");
 
 /** What `gh pr list` answers for a pull request whose head branch is this repository's. */
-const OURS = [{ number: 4, isCrossRepository: false }];
+const OURS = [{ number: 4, state: "OPEN", isCrossRepository: false }];
 
 interface Ran {
-  number: number;
+  answer: PrOnHead;
   token: string;
   argv: string[];
   stderr: string;
@@ -39,11 +43,11 @@ interface Ran {
 /**
  * Ask the real module, with a fake `gh` that records what it was given.
  *
- * `answer` is the JSON `gh pr list --json number,isCrossRepository` prints, so a test
- * says whose branch each pull request's head is. `refuse` makes the fake exit non-zero
- * with a permission message, which is what a private repository answers a job without
- * `pull-requests`. The token is minted the way a caller has to: through the boundary,
- * inside the child, from the secret.
+ * `answer` is the JSON `gh pr list --json number,isCrossRepository,state` prints, so a
+ * test says whose branch each pull request's head is and what became of it. `refuse`
+ * makes the fake exit non-zero with a permission message, which is what a private
+ * repository answers a job without `pull-requests`. The token is minted the way a caller
+ * has to: through the boundary, inside the child, from the secret.
  */
 function search(token: string, options: { answer?: unknown[]; refuse?: boolean } = {}): Ran {
   const dir = mkdtempSync(join(tmpdir(), "open-pr-"));
@@ -59,11 +63,11 @@ function search(token: string, options: { answer?: unknown[]; refuse?: boolean }
   );
   try {
     const script = `
-      const { openPrForHead } = await import(${JSON.stringify(LIB)});
+      const { prOnHead } = await import(${JSON.stringify(LIB)});
       const { updateTokenFromEnv } = await import(${JSON.stringify(TOKEN_MODULE)});
       const token = updateTokenFromEnv({ ATOMATON_UPDATE_TOKEN: ${JSON.stringify(token)} });
       if (token === null) throw new Error("the fixture secret is empty");
-      process.stdout.write(JSON.stringify({ number: openPrForHead("o/r", "atomaton/update-v0.2.0", token) }));
+      process.stdout.write(JSON.stringify({ answer: prOnHead("o/r", "atomaton/update-v0.2.0", token) }));
     `;
     const proc = Bun.spawnSync({
       cmd: [process.execPath, "-e", script],
@@ -72,24 +76,24 @@ function search(token: string, options: { answer?: unknown[]; refuse?: boolean }
       env: { ...process.env, ATOMATON_FAKE_GH: impl, GH_TOKEN: "the-ambient-token" },
     });
     if (proc.exitCode !== 0) throw new Error(proc.stderr.toString() || proc.stdout.toString());
-    const { number } = JSON.parse(proc.stdout.toString()) as { number: number };
+    const { answer } = JSON.parse(proc.stdout.toString()) as { answer: PrOnHead };
     const ran = JSON.parse(readFileSync(seen, "utf8")) as { token: string; argv: string[] };
-    return { number, stderr: proc.stderr.toString(), ...ran };
+    return { answer, stderr: proc.stderr.toString(), ...ran };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-describe("openPrForHead", () => {
+describe("prOnHead", () => {
   /**
    * The notice's case. Its workflow declares `contents: read` and `issues: write`
    * and nothing else, so the ambient token cannot make this call on a private
-   * repository -- and this module answers a refused read with `0`, which the notice
+   * repository -- and this module answers a refused read with "none", which the notice
    * reads as "dispatch".
    */
   test("the read is made as the update token, not the ambient identity", () => {
     const r = search("the-pat");
-    expect(r.number).toBe(4);
+    expect(r.answer).toEqual({ kind: "open", number: 4 });
     expect(r.token).toBe("the-pat");
     expect(r.argv.slice(0, 2)).toEqual(["pr", "list"]);
     // The field the answer is filtered on has to be in the projection: without it every
@@ -98,14 +102,20 @@ describe("openPrForHead", () => {
   });
 
   /**
-   * The update's case, and the one this read exists to get right. A fork can hold
-   * `atomaton/update-<tag>` too, so the same branch name appears in this repository's
-   * list while the pull request belongs to somebody else -- and `0` is what keeps the
-   * update from rewriting its title and body and merging it.
+   * The read that makes a closed pull request visible at all. Asking for the `open`
+   * ones only is what let a declined version be opened again on the next run (#1227):
+   * the close was not in the answer, so the branch looked like one nobody had touched.
    */
+  test("closed pull requests are asked for, or a declined version is invisible", () => {
+    const r = search("the-pat");
+    expect(r.argv[r.argv.indexOf("--state") + 1]).toBe("all");
+    expect(r.argv[r.argv.indexOf("--json") + 1]).toContain("state");
+  });
+
+  /** The update's case, and the one this read exists to get right. */
   test("a fork's pull request on the same branch name is not this repository's", () => {
-    const r = search("the-pat", { answer: [{ number: 12, isCrossRepository: true }] });
-    expect(r.number).toBe(0);
+    const r = search("the-pat", { answer: [{ number: 12, state: "OPEN", isCrossRepository: true }] });
+    expect(r.answer).toEqual({ kind: "none" });
     // And it says which pull request it passed over, so a run that opens its own
     // over that branch can be read afterwards for the reason.
     expect(r.stderr).toContain("WARN");
@@ -117,37 +127,72 @@ describe("openPrForHead", () => {
   test("this repository's own pull request is answered beside a fork's", () => {
     const r = search("the-pat", {
       answer: [
-        { number: 12, isCrossRepository: true },
-        { number: 9, isCrossRepository: false },
+        { number: 12, state: "OPEN", isCrossRepository: true },
+        { number: 9, state: "OPEN", isCrossRepository: false },
       ],
     });
-    expect(r.number).toBe(9);
+    expect(r.answer).toEqual({ kind: "open", number: 9 });
   });
 
   /**
-   * A read that failed is not an answer of "none", and the callers act on `0` by
+   * The state #1227 is about. The close is the decision: the caller reads it as "this
+   * version was declined", which is why the branch's later runs open nothing.
+   */
+  test("a pull request closed without being merged is answered as closed", () => {
+    const r = search("the-pat", { answer: [{ number: 4, state: "CLOSED", isCrossRepository: false }] });
+    expect(r.answer).toEqual({ kind: "closed", number: 4 });
+  });
+
+  /**
+   * A merged pull request is the release APPLIED, not declined. Reading it as a close
+   * would leave a repository unable to take the version it already has -- and the
+   * update's own early exit is what normally decides this, so a wrong answer here is
+   * the one nothing else catches.
+   */
+  test("a merged pull request is not a decline", () => {
+    const r = search("the-pat", { answer: [{ number: 4, state: "MERGED", isCrossRepository: false }] });
+    expect(r.answer).toEqual({ kind: "none" });
+  });
+
+  /**
+   * The way back in, and why it needs no state of its own: reopening the pull request
+   * puts an OPEN one back on the branch, and an open one outranks the closed entry
+   * GitHub still lists beside it.
+   */
+  test("an open pull request outranks the closed one on the same branch", () => {
+    const r = search("the-pat", {
+      answer: [
+        { number: 4, state: "CLOSED", isCrossRepository: false },
+        { number: 4, state: "OPEN", isCrossRepository: false },
+      ],
+    });
+    expect(r.answer).toEqual({ kind: "open", number: 4 });
+  });
+
+  /**
+   * A read that failed is not an answer of "none", and the callers act on "none" by
    * opening or dispatching. The reason it was given goes to the log, where the run
    * that acted on it can be read afterwards.
    */
-  test("a refused read is 0 and says why, rather than looking like a clean answer", () => {
+  test("a refused read is none and says why, rather than looking like a clean answer", () => {
     const r = search("the-pat", { refuse: true });
-    expect(r.number).toBe(0);
+    expect(r.answer).toEqual({ kind: "none" });
     expect(r.stderr).toContain("WARN");
     expect(r.stderr).toContain("403");
   });
 
   /**
    * The fallback this used to have — `token = ""`, read as the ambient identity — was
-   * the way a caller that forgot the argument got "no pull request is open" instead of
-   * an error. The parameter is the update lane's own type now, so it is a compile
-   * error, and this is the assertion that keeps it one: if `string` ever satisfies the
-   * parameter again, `@ts-expect-error` has nothing to expect and `bun run typecheck`
-   * fails on this line.
+   * the way a caller that forgot the argument got "no pull request is on the branch"
+   * instead of an error. The parameter is the update lane's own type now, so it is a
+   * compile error, and this is the assertion that keeps it one: if `string` ever
+   * satisfies the parameter again, `@ts-expect-error` has nothing to expect and
+   * `bun run typecheck` fails on this line.
    */
   test("a plain string is not a token this read may be made with", () => {
     const ask = () =>
       // @ts-expect-error — `GITHUB_TOKEN` is a `string`; the update lane's credential is not one.
-      openPrForHead("o/r", "atomaton/update-v0.2.0", "the-ambient-token");
+      prOnHead("o/r", "atomaton/update-v0.2.0", "the-ambient-token");
     expect(typeof ask).toBe("function");
   });
 });

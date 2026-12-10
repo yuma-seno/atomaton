@@ -6,6 +6,7 @@
  * `notify-new-release.ts`) computes a plan and renders it read-only; this script
  * runs the same plan for real, on the checkout the workflow ran it in:
  *
+ *     a pull request a person closed on the branch? → stop: the version is declined
  *     plan → apply to the tree → branch → commit → read the remote head
  *        → absent:         push → pull request
  *        → the same tree:  stand down (the other run for this release got there)
@@ -92,7 +93,8 @@ import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { leftoversOf, planUpdate, verdictSentence, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import { openPrForHead } from "./lib/open-pull-request.ts";
+import { prOnHead } from "./lib/open-pull-request.ts";
+import { reportDeclinedUpdate } from "./lib/declined-update.ts";
 import { dispatchPrValidation, dispatchUpdateConflictAgent } from "../../adapters/actions/dispatch-targets.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { tryGetUpdateConflictPolicy } from "../../adapters/runner/config.ts";
@@ -614,6 +616,25 @@ function main(): void {
     return;
   }
 
+  // A pull request a person closed without merging is a decision about THIS version:
+  // the branch is left as that pull request left it — not applied, not committed, not
+  // pushed — no second pull request is opened and no update is started. Reopening the
+  // pull request is the way back, and needs no state of its own: an open one on the
+  // branch is what the ordinary path below resumes on.
+  //
+  // Asked here, before the plan is written into the tree, so a declined version does
+  // not rewrite the branch the person just closed the pull request of.
+  const branch = updateBranchFor(targetTag);
+  const onHead = prOnHead(repo, branch, token);
+  if (onHead.kind === "closed") {
+    log(
+      `pull request #${onHead.number} on ${branch} was closed without being merged, so ${targetTag} is ` +
+        "declined: nothing was applied, pushed or opened, and no update was started",
+    );
+    reportDeclinedUpdate(repo, { tag: targetTag, branch, pr: onHead.number, source });
+    return;
+  }
+
   const leftovers = leftoversOf(targetRelease.files.manifest, treePaths());
   const applied = applyPlan(machineryPath("."), plan, baseRelease.files.files, targetRelease.files.files, tree);
   if ("why" in applied) {
@@ -626,7 +647,6 @@ function main(): void {
       `${applied.result.removed.length} removed, ${merged.length} merged, ${conflicts.length} conflicted`,
   );
 
-  const branch = updateBranchFor(targetTag);
   const branched = gitOrFail(["switch", "-C", branch], `create the branch ${branch}`);
   if ("fail" in branched) {
     console.error(`::error::${branched.fail}. The tree holds the applied plan but nothing has been committed.`);
@@ -720,7 +740,9 @@ function main(): void {
   const conflictAgent = policy.agent;
 
   const report: UpdateReport = { plan, conflicts, merged, leftovers };
-  const existing = openPrForHead(repo, branch, token);
+  // The same answer the declined check above took, read once: `closed` returned there,
+  // so what is left is the pull request to edit or the absence to open one on.
+  const existing = onHead.kind === "open" ? onHead.number : 0;
   let prNumber: number;
   if (existing > 0) {
     // Ambient on purpose: this rewrites the title and body of a pull request that
