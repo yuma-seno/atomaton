@@ -21622,8 +21622,8 @@
   {
     "path": "sessions/issue-1221/atomaton.json",
     "agent": "atomaton",
-    "messages": 120,
-    "calls": 64,
+    "messages": 129,
+    "calls": 66,
     "failed": 4,
     "refused": 2,
     "skills": [
@@ -21638,7 +21638,7 @@
       "read": 21,
       "load_skill": 1,
       "glob": 1,
-      "fetch": 3,
+      "fetch": 5,
       "bash": 5,
       "edit": 11,
       "get_branch": 1,
@@ -21705,6 +21705,21 @@
           }
         },
         "started": "2026-12-10T17:08:37Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-10T17:24:41Z",
+        "ended_because": "completed",
+        "iterations": 3,
+        "loop_recoveries": 0,
+        "messages": 129,
+        "seconds": 44,
+        "server_calls": {
+          "web": {
+            "fetch": 2
+          }
+        },
+        "started": "2026-12-10T17:23:57Z"
       }
     ]
   },
@@ -22006,6 +22021,54 @@
           }
         },
         "started": "2026-12-10T17:01:26Z"
+      }
+    ]
+  },
+  {
+    "path": "sessions/issue-1227/reviewer.json",
+    "agent": "reviewer",
+    "messages": 68,
+    "calls": 41,
+    "failed": 0,
+    "refused": 0,
+    "skills": [
+      "conventions"
+    ],
+    "reported": true,
+    "tools": {
+      "load_skill": 1,
+      "get_pr": 1,
+      "get_pr_diff": 1,
+      "get_pr_reviews": 1,
+      "list_pr_review_comments": 1,
+      "grep": 18,
+      "get_check_runs": 1,
+      "read": 17
+    },
+    "acts": {},
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-10T17:24:27Z",
+        "ended_because": "completed",
+        "iterations": 20,
+        "loop_recoveries": 0,
+        "messages": 68,
+        "seconds": 198,
+        "server_calls": {
+          "files_readonly": {
+            "grep": 18,
+            "read": 17
+          },
+          "github": {
+            "get_check_runs": 1,
+            "get_pr": 1,
+            "get_pr_diff": 1,
+            "get_pr_reviews": 1,
+            "list_pr_review_comments": 1
+          }
+        },
+        "started": "2026-12-10T17:21:09Z"
       }
     ]
   },
