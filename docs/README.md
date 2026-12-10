@@ -142,7 +142,7 @@ The cause and what to do about it are on the page, once.
 | Manual command reports invalid syntax | [When a run does not start, or does not stop](work/when-it-breaks.md) |
 | Comment disappeared during run | [When a run does not start, or does not stop](work/when-it-breaks.md) |
 | `atomaton/in-progress` label remains | [When a run does not start, or does not stop](work/when-it-breaks.md) |
-| Repeated handoffs stop automatically | [When a run does not start, or does not stop](work/when-it-breaks.md) |
+| Runs keep repeating without changing anything, and the chain stopped | [When a run does not start, or does not stop](work/when-it-breaks.md) |
 | Agent repeatedly reproduces stale or invalid tool behaviour | [When a run does not start, or does not stop](work/when-it-breaks.md) |
 | Parent atomaton not re-invoked after sub-issue completion | [When a run does not start, or does not stop](work/when-it-breaks.md) |
 | A handoff names the next agent but no run starts | [When a run does not start, or does not stop](work/when-it-breaks.md) |

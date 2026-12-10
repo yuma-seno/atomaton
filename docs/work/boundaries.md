@@ -67,6 +67,7 @@ Posting `/<agent>` resumes it.
 
 The count is derived from the comments, so nothing is stored: each result comment
 records what its run did.
+
 **Anything else in the thread ends the count** — a person's comment, a notice from
 the machinery, or a run that did change something. That is deliberate, and it makes
 this under-fire rather than over-fire: a run that ends by opening a pull request
