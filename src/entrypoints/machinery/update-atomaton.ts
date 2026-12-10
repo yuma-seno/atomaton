@@ -9,7 +9,7 @@
  *     plan → apply to the tree → branch → commit → read the remote head
  *        → absent:         push → pull request
  *        → the same tree:  stand down (the other run for this release got there)
- *        → a different one: stop, and leave the branch and its pull request alone
+ *        → a different one: stand down, and say why in the thread that asked
  *        → no conflict: wait for the checks, merge, close the notice
  *        → conflicts:   stop at the pull request, report where and why
  *
@@ -24,7 +24,10 @@
  * the push. A tree identical to this run's own is the same plan already applied: the
  * run stands down without pushing and carries on to the pull request, whose checks
  * and merge still apply. A tree that differs is content this run did not produce:
- * the branch is not this run's to rewrite, and nothing upstream is touched.
+ * the branch is not this run's to rewrite, and nothing upstream is touched. The run
+ * says so where a person will see it — the thread that asked, or the notice when
+ * nobody did — because this is the one stop that leaves no pull request behind, and
+ * a WARN in an Actions log is not something the next person reads (#1202).
  *
  * Nothing here decides policy. Whether a path is take/add/delete/merge is the
  * plan's answer (`domain/machinery/update-plan.ts`); whether a merge collides is
@@ -359,6 +362,58 @@ export function doneComment(plan: UpdatePlan, prNumber: number, merging: boolean
   );
 }
 
+/**
+ * The comment an update leaves when it stands down at a branch this run did not write.
+ *
+ * The reason and the next step in one place. Nothing else in this run reaches anybody
+ * on that path — no push, no pull request, no merge — so a WARN in the log is all the
+ * record there would be, and the person watching the update is not reading the log.
+ *
+ * The advice is the update's existing one, and no more: deleting the branch would throw
+ * away whatever a resolver committed there, so it stays a person's decision and the
+ * comment names what that delete costs rather than offering to make it.
+ */
+export function branchDisagreementComment(target: string, branch: string): string {
+  return withLLMContext(
+    "exclude",
+    [
+      `Taking ${target} stopped before anything was pushed: \`${branch}\` already holds a tree this run did not produce.`,
+      "",
+      "That is a resolver's commit on the branch, or an application from a different base. Either way the branch " +
+        "is not this run's to rewrite, so nothing was pushed, no pull request was touched and nothing upstream changed.",
+      "",
+      `Delete \`${branch}\` and run the update again to re-apply the plan. Whatever was committed on it is the ` +
+        "only thing the delete takes with it, so read it first.",
+    ].join("\n"),
+  );
+}
+
+/**
+ * Put a stood-down update where a person will read it.
+ *
+ * In priority order, because the two are not the same audience: the thread that asked
+ * (`--source`) is where somebody is watching THIS update, and the open notice is the
+ * standing broadcast for every release — a second copy of the same news there is noise
+ * on the thread that belongs to all of them.
+ *
+ * Neither is an Actions button or a scheduled run, which has no thread at all. Then the
+ * WARN the caller has already logged is the whole of what this run can say, and nothing
+ * is posted.
+ */
+function reportBranchDisagreement(repo: string, target: string, branch: string, source: number): void {
+  const said = branchDisagreementComment(target, branch);
+  if (source > 0) {
+    const told = commentOnDetailed(repo, source, said);
+    if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
+    return;
+  }
+  const notice = findOpenNotice(repo);
+  if (notice !== null && notice !== 0) {
+    const told = commentOnDetailed(repo, notice, said);
+    if (!told.ok) log(`WARN could not report to the notice #${notice}: ${told.stderr.trim()}`);
+  }
+}
+
 function log(message: string): void {
   console.error(`[update] ${message}`);
 }
@@ -633,6 +688,7 @@ function main(): void {
         `WARN ${branch} holds a tree this run did not produce, so nothing was pushed and no pull request was ` +
           "touched; nothing upstream changed. Delete the branch and run the update again to re-apply the plan.",
       );
+      reportBranchDisagreement(repo, targetTag, branch, source);
       return;
     }
   }
