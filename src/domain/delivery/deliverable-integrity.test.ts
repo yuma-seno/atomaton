@@ -7,7 +7,14 @@
  * its own, which is why it needed a check.
  */
 import { describe, expect, test } from "bun:test";
-import { configProblems, knownConfigKeys } from "./deliverable-integrity.ts";
+import { readFileSync } from "node:fs";
+import { readConfigDeclaration, type ConfigDeclaration } from "./declared-config.ts";
+import {
+  DEPLOYED_CONFIG_DECLARATION,
+  configDeclaration,
+  configProblems,
+  knownConfigKeys,
+} from "./deliverable-integrity.ts";
 import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW } from "./shipped-workflows.ts";
 
 /**
@@ -28,13 +35,14 @@ const SOUND = {
   tools: { secrets: [] },
 };
 
-const facts = (config: unknown) => ({
+const facts = (config: unknown, declaration?: ConfigDeclaration) => ({
   config,
   agentNames: ["engineer", "atomaton", "reviewer"],
   workflowFiles: [DEFAULT_CI_WORKFLOW, DEFAULT_CD_WORKFLOW, "atomaton-runner.yml"],
+  ...(declaration === undefined ? {} : { declaration }),
 });
 
-const problemsFor = (config: unknown) => configProblems(facts(config));
+const problemsFor = (config: unknown, declaration?: ConfigDeclaration) => configProblems(facts(config, declaration));
 
 describe("a sound deliverable", () => {
   test("reports nothing", () => {
@@ -413,5 +421,110 @@ describe("knownConfigKeys", () => {
     const keys = knownConfigKeys();
     expect(keys).toContain("tools.servers.*.*");
     expect(keys.filter((key) => key.startsWith("tools.servers.*.") && key !== "tools.servers.*.*")).toEqual([]);
+  });
+});
+
+/**
+ * The rules are the DECLARATION's, not this file's.
+ *
+ * `validate-deliverable.ts` judges a pull request's tree by the release that tree says
+ * it is. An update pull request carries a release newer than the validator on the
+ * default branch, and before this the older validator called every key the newer
+ * release had added a typo — so the update could never get the check its own merge
+ * required (#1150, which sat red for a whole release window and was merged with the
+ * `patrol` block deleted as the workaround).
+ *
+ * The cases below are that failure and the line it must not cross: the same tree, judged
+ * by a declaration that has the key, passes; with a typo or an illegal value it still
+ * fails. Nothing here needs the newer release to exist — the declaration is the data a
+ * release ships, and these are written by hand the way one would be.
+ */
+describe("a tree judged by another release's declaration", () => {
+  /** The deployed rules with one top-level key taken out: a release before `patrol`. */
+  function withoutPatrol(): ConfigDeclaration {
+    const { patrol: _removed, ...children } = DEPLOYED_CONFIG_DECLARATION.schema.children ?? {};
+    return { ...DEPLOYED_CONFIG_DECLARATION, schema: { children } };
+  }
+
+  /** A release that declares one key more than this one does, and one more job key. */
+  function newerRelease(): ConfigDeclaration {
+    return {
+      ...DEPLOYED_CONFIG_DECLARATION,
+      version: "v99.0.0",
+      schema: {
+        children: { ...DEPLOYED_CONFIG_DECLARATION.schema.children, future_setting: null },
+      },
+      entryKeys: {
+        ...DEPLOYED_CONFIG_DECLARATION.entryKeys,
+        checks: [...DEPLOYED_CONFIG_DECLARATION.entryKeys.checks, "timeout"],
+      },
+    };
+  }
+
+  // The exact shape of #1150: a key a newer release reads, written in that release's
+  // tree, judged by the release before it.
+  test("an older declaration reports the newer release's key as a typo", () => {
+    const problems = problemsFor({ ...SOUND, patrol: { mode: "off" } }, withoutPatrol());
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("`patrol`");
+    expect(problems[0]).toContain("not a setting Atomaton reads");
+  });
+
+  test("the declaration that has the key judges the same tree consistent", () => {
+    expect(problemsFor({ ...SOUND, patrol: { mode: "off" } }, configDeclaration())).toEqual([]);
+    expect(problemsFor({ ...SOUND, future_setting: true }, newerRelease())).toEqual([]);
+  });
+
+  // And the line: driving the judgement from data must not turn it into a rubber stamp.
+  test("a misspelt key still fails under the newer declaration", () => {
+    const problems = problemsFor({ ...SOUND, futre_setting: true }, newerRelease());
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("`futre_setting`");
+  });
+
+  test("a value the newer declaration does not carry still fails", () => {
+    const problems = problemsFor({ ...SOUND, patrol: { mode: "disabled" } }, newerRelease());
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("`patrol.mode` is 'disabled', which is not a mode.");
+  });
+
+  // The vocabulary of an ENTRY is version data too: a key a newer release's job entries
+  // accept is a key, and one that is not declared anywhere is a typo.
+  test("an entry key is judged by the newer declaration's vocabulary", () => {
+    const job = { name: "c", commands: ["bun test"], timeout: 10 };
+    expect(problemsFor({ ...SOUND, checks: { jobs: [job] } }, newerRelease())).toEqual([]);
+    expect(problemsFor({ ...SOUND, checks: { jobs: [{ ...job, comand: "x" }] } }, newerRelease()).length).toBeGreaterThan(
+      0,
+    );
+  });
+});
+
+/**
+ * The file a release ships and the rules this code judges by are the same rules.
+ *
+ * Two copies exist on purpose — a validator must be able to judge its own release with
+ * nothing downloaded, and a validator of an older release has to read a newer one's
+ * rules out of its asset — and they are both produced by `configDeclaration` at build
+ * time. This holds the built artifact to that: if the shipped file ever stops describing
+ * what the deployed validator would do with the same config, every update pull request
+ * would be judged by rules nobody wrote.
+ */
+describe("the shipped declaration", () => {
+  test("reads back as this code's own rules", () => {
+    const shipped = readConfigDeclaration(
+      JSON.parse(readFileSync("dist/.github/atomaton-runtime/config-declaration.json", "utf8")),
+    );
+    expect(shipped).not.toBeNull();
+    const { version, ...rules } = shipped as ConfigDeclaration;
+    expect(version).toBeTruthy();
+    expect(rules).toEqual(DEPLOYED_CONFIG_DECLARATION);
+  });
+
+  // A declaration is data from outside this source tree when it arrives in an asset, so
+  // every field is checked before it can steer anything.
+  test("a document that is not one is refused rather than half-read", () => {
+    for (const value of [null, [], {}, { version: "v1.0.0" }, { schema: {} }, "declaration"]) {
+      expect(readConfigDeclaration(value), JSON.stringify(value)).toBeNull();
+    }
   });
 });

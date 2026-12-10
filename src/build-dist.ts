@@ -40,9 +40,17 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { RELEASE_MANIFEST, SCRIPTS_DIR, sourceOf, TOOLS_DIR, USER_ROOT } from "./domain/machinery/machinery-layout.ts";
+import {
+  CONFIG_DECLARATION,
+  RELEASE_MANIFEST,
+  SCRIPTS_DIR,
+  sourceOf,
+  TOOLS_DIR,
+  USER_ROOT,
+} from "./domain/machinery/machinery-layout.ts";
 import { buildManifest } from "./domain/machinery/release-manifest.ts";
 import { mainRuleset } from "./domain/delivery/main-ruleset.ts";
+import { configDeclaration } from "./domain/delivery/deliverable-integrity.ts";
 
 /**
  * Packages left out of the bundle and installed on the runner instead.
@@ -236,7 +244,7 @@ function copyStaticAtomatonContent(): void {
  * See `domain/machinery/release-manifest.ts` for the two questions this answers.
  */
 function writeManifest(): void {
-  const version = `v${(JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")) as { version: string }).version}`;
+  const version = releaseVersion();
   const files: string[] = [];
   const walk = (dir: string, prefix: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -252,10 +260,36 @@ function writeManifest(): void {
   console.log(`build-dist: wrote ${RELEASE_MANIFEST} for ${version} (${manifest.files.length} files)`);
 }
 
+/** The release this build is, as the tag names it — `package.json` is where a release says so. */
+function releaseVersion(): string {
+  return `v${(JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")) as { version: string }).version}`;
+}
+
+/**
+ * Write this release's config declaration beside the scripts that read it.
+ *
+ * The deployed validator carries its own declaration compiled in, because it must be
+ * able to judge a tree of its own version with nothing downloaded. This file is for the
+ * validator of an OLDER release, judging a pull request that takes THIS one: it reads
+ * the declaration out of this release's asset, and the asset is this directory zipped
+ * up. Written from the same function the compiled copy is (`configDeclaration`), so the
+ * two cannot describe different rules.
+ *
+ * Before the manifest, because the manifest lists what the release ships — a file
+ * written after that walk is in the archive and not in the list.
+ */
+function writeConfigDeclaration(): void {
+  const path = into(CONFIG_DECLARATION);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify(configDeclaration(releaseVersion()), null, 2)}\n`);
+  console.log(`build-dist: wrote ${CONFIG_DECLARATION} for ${releaseVersion()}`);
+}
+
 async function main(): Promise<void> {
   await bundleTree(from(SCRIPTS_DIR), into(SCRIPTS_DIR), new Set(["lib", "testing"]));
   await bundleTree(from(TOOLS_DIR), into(TOOLS_DIR), new Set(["lib"]));
   copyStaticAtomatonContent();
+  writeConfigDeclaration();
   writeManifest();
 }
 

@@ -1,10 +1,11 @@
 /**
  * declared-config.ts — `AtomatonConfig`, the shape of `.github/atomaton/config.yaml`,
- * and the closed sets of values its keys accept.
+ * the closed sets of values its keys accept, and the `ConfigDeclaration` a release
+ * carries so a validator of another version can judge the same file.
  *
  * The definition and nothing else: `adapters/runner/config.ts` reads the file, and
- * `domain/delivery/deliverable-integrity.ts` holds the runtime mirror of the key
- * names a pull request is validated against.
+ * `domain/delivery/deliverable-integrity.ts` holds the runtime key tree a pull request
+ * is validated against and builds the declaration from it.
  *
  * A closed set of values is one runtime list here, with the type derived from it
  * (`NEW_RELEASE_MODES`, `NEW_RELEASE_SCOPES`, `MERGE_POLICIES`, `CHAIN_LABELS`). The
@@ -366,3 +367,266 @@ export interface AtomatonConfig {
   };
 }
 
+/**
+ * One level of the key tree a declaration carries: the recognised names, or `null` for
+ * a value whose interior config.yaml does not describe.
+ *
+ * `null` is not "anything goes" — it is "the key is recognised and something else
+ * decides what may be in it". `merge.gates` and `deploy.on_merge` are both `null` here
+ * and both validated by their own resolver.
+ */
+export interface ConfigSection {
+  /** Keys recognised by name. */
+  readonly children?: Readonly<Record<string, ConfigSection | null>>;
+  /**
+   * Present when any name is legal at this level, and the shape each one takes.
+   *
+   * `chain.labels` is the case that needs it: four names with meanings, and an index
+   * signature for a project's own.
+   */
+  readonly anyName?: ConfigSection | null;
+}
+
+/**
+ * A level whose names the compiler cannot enumerate.
+ *
+ * Two things make one: `Record<string, …>`, whose keys are `string` rather than a list
+ * a mapped type can walk, and `chain.labels`, whose index signature puts a project's
+ * own names beside the four that mean something. What may be inside them is written by
+ * hand rather than derived, so each carries a comment saying what it holds.
+ */
+interface ArbitraryNames extends ConfigSection {
+  readonly anyName: ConfigSection | null;
+}
+
+/**
+ * One value of [`AtomatonConfig`], as the declaration's key tree describes it.
+ *
+ * A scalar, a list, and a value only passed through (`checks.jobs` is `unknown`) are
+ * all `null`: the key is recognised, and something else decides what may be in it. An
+ * object becomes a level of named children, each child derived the same way from its
+ * own type. An index signature becomes [`ArbitraryNames`].
+ *
+ * `unknown` is asked about first, because `NonNullable<unknown>` is `{}` and the object
+ * test below would otherwise read it as a level with no keys.
+ */
+export type SectionFor<T> = unknown extends T
+  ? null
+  : NonNullable<T> extends readonly unknown[]
+    ? null
+    : NonNullable<T> extends object
+      ? string extends keyof NonNullable<T>
+        ? ArbitraryNames
+        : { readonly children: { readonly [K in keyof NonNullable<T>]-?: SectionFor<NonNullable<T>[K]> } }
+      : null;
+
+/**
+ * The declaration's key tree, derived from [`AtomatonConfig`]'s.
+ *
+ * This is what makes the tree in `CONFIG_SCHEMA` a mirror the compiler holds rather
+ * than one somebody has to keep in step: it is annotated with this, so a key renamed in
+ * the interface and not in the tree fails `bun run typecheck` instead of becoming a
+ * typo reported to an adopter for a setting the code reads.
+ */
+export type ConfigSchema = {
+  readonly children: { readonly [K in keyof AtomatonConfig]-?: SectionFor<AtomatonConfig[K]> };
+};
+
+/** One closed set of values, and the word a message calls one of them. */
+export interface ConfigValueRule {
+  /** The dotted path the value sits at, e.g. `patrol.mode`. */
+  readonly path: string;
+  /** Every value the path accepts. The first is what an absent key means. */
+  readonly values: readonly string[];
+  /** What one of them is called in a message: `mode`, `scope`, `policy`. */
+  readonly noun: string;
+}
+
+/**
+ * A key in `agents` every config must set, and the one value it may take instead of an
+ * agent's name.
+ *
+ * One list, read by the check, so a key added here is reported with the same sentence
+ * as the others. Each names a workflow that reacts to a condition rather than to a
+ * request, which is why it has no thread to read a name from — see
+ * `AtomatonConfig.agents`.
+ */
+export interface RequiredAgentKey {
+  readonly key: string;
+  /** A value that may be written instead of a name, when the key offers one. */
+  readonly also?: string;
+}
+
+/** A section that is a list of Atomaton's or a workflow of the project's, never both. */
+export interface AlternativeSection {
+  /** The section: `checks` or `deploy`. */
+  readonly section: string;
+  /** The lists inside it, each of which is an alternative to `your_workflow`. */
+  readonly lists: readonly string[];
+}
+
+/**
+ * The keys one level of an entry accepts, for the levels a resolver reads.
+ *
+ * The interior of `checks.jobs` and `deploy.on_*` is one entry per list item, and
+ * `merge.gates` has two levels of its own. A key added to any of them is a key a newer
+ * release accepts and an older resolver would report as a typo, so which keys a level
+ * accepts is part of what a version declares.
+ */
+export interface EntryKeySets {
+  readonly checks: readonly string[];
+  /** By the key of the list in `deploy`: `on_merge`, `on_tag`, `on_demand`. */
+  readonly deploy: Readonly<Record<string, readonly string[]>>;
+  readonly gates: { readonly gate: readonly string[]; readonly when: readonly string[] };
+}
+
+/**
+ * Every rule that can differ between releases, as data.
+ *
+ * ## Why this exists
+ *
+ * A pull request's `config.yaml` is judged by the validator on the DEFAULT BRANCH, and
+ * an update pull request's tree is a NEWER release than that validator. Judged by the
+ * older release's rules, a key the newer release added is "not a setting Atomaton
+ * reads", so the update pull request cannot get the check its own merge requires. That
+ * is the defect this type answers: the rules that can differ are named here as values,
+ * and the newer release ships its own.
+ *
+ * ## What it is not
+ *
+ * Not a second validator, and not a way for a tree to declare itself valid. It is
+ * produced by the release's own source (`configDeclaration`), and a validator judging
+ * another version reads it from THAT VERSION'S release asset — never from the tree under
+ * review, whose own claim is only which version it is. The judging code and the
+ * permission to judge stay on the default branch.
+ *
+ * What it carries is the VOCABULARY: which key paths exist, which values each closed
+ * set accepts, which keys are required, which lists exclude one another, and which keys
+ * the entry-level resolvers accept. What a name MEANS — that a job needs commands, that
+ * a pattern cannot have a wildcard in the middle — stays in the judging code, because a
+ * rule about a value's form is not something a release adds without the code that reads
+ * it.
+ */
+export interface ConfigDeclaration {
+  /**
+   * The release these rules belong to, as its tag names it.
+   *
+   * Present in the file a release ships, where it is what binds the rules to the tag
+   * they were downloaded by. Absent from the one this code derives for itself: a source
+   * tree is not a release, and judging a config never needs to name one.
+   */
+  readonly version?: string;
+  /** Every key path, with `*` for a level where any name is legal. */
+  readonly schema: ConfigSection;
+  readonly values: readonly ConfigValueRule[];
+  readonly requiredAgents: readonly RequiredAgentKey[];
+  readonly alternatives: readonly AlternativeSection[];
+  readonly entryKeys: EntryKeySets;
+}
+
+/** Whether a parsed document is a mapping. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * A key tree, or null when the value is not one.
+ *
+ * A node is an object with `children`, `anyName`, or both; a child is a node or `null`
+ * for a leaf. Anything else — a string where a level should be, a name this type does
+ * not know — is refused rather than half-read, because the tree decides which keys are
+ * typos and a malformed one would either accept everything or reject valid keys.
+ */
+function sectionFrom(value: unknown): ConfigSection | null | undefined {
+  if (value === null) return null;
+  if (!isRecord(value)) return undefined;
+  const section: { children?: Record<string, ConfigSection | null>; anyName?: ConfigSection | null } = {};
+  for (const [name, child] of Object.entries(value)) {
+    if (name === "children") {
+      if (!isRecord(child)) return undefined;
+      const children: Record<string, ConfigSection | null> = {};
+      for (const [key, node] of Object.entries(child)) {
+        const parsed = sectionFrom(node);
+        if (parsed === undefined) return undefined;
+        children[key] = parsed;
+      }
+      section.children = children;
+    } else if (name === "anyName") {
+      const parsed = sectionFrom(child);
+      if (parsed === undefined) return undefined;
+      section.anyName = parsed;
+    } else {
+      return undefined;
+    }
+  }
+  return section.children === undefined && section.anyName === undefined ? undefined : section;
+}
+
+function strings(value: unknown): string[] | null {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string") ? (value as string[]) : null;
+}
+
+/**
+ * A declaration read out of a release, or null when it is not one.
+ *
+ * A validator in an older release reads a NEWER release's declaration — data from
+ * outside its own source, so every field is checked before anything walks it. Null
+ * means "this cannot be trusted", and the caller answers that with "could not check"
+ * rather than with a verdict about the tree.
+ */
+export function readConfigDeclaration(value: unknown): ConfigDeclaration | null {
+  if (!isRecord(value)) return null;
+  const { version, schema, values, requiredAgents, alternatives, entryKeys } = value;
+  if (version !== undefined && (typeof version !== "string" || version.trim() === "")) return null;
+
+  const tree = sectionFrom(schema);
+  if (tree === undefined || tree === null) return null;
+
+  if (!Array.isArray(values)) return null;
+  const valueRules: ConfigValueRule[] = [];
+  for (const rule of values) {
+    if (!isRecord(rule)) return null;
+    const allowed = strings(rule.values);
+    if (typeof rule.path !== "string" || typeof rule.noun !== "string" || allowed === null) return null;
+    valueRules.push({ path: rule.path, values: allowed, noun: rule.noun });
+  }
+
+  if (!Array.isArray(requiredAgents)) return null;
+  const required: RequiredAgentKey[] = [];
+  for (const entry of requiredAgents) {
+    if (!isRecord(entry) || typeof entry.key !== "string") return null;
+    if (entry.also !== undefined && typeof entry.also !== "string") return null;
+    required.push(entry.also === undefined ? { key: entry.key } : { key: entry.key, also: entry.also });
+  }
+
+  if (!Array.isArray(alternatives)) return null;
+  const sections: AlternativeSection[] = [];
+  for (const entry of alternatives) {
+    if (!isRecord(entry) || typeof entry.section !== "string") return null;
+    const lists = strings(entry.lists);
+    if (lists === null) return null;
+    sections.push({ section: entry.section, lists });
+  }
+
+  if (!isRecord(entryKeys)) return null;
+  const checks = strings(entryKeys.checks);
+  if (checks === null || !isRecord(entryKeys.deploy) || !isRecord(entryKeys.gates)) return null;
+  const deploy: Record<string, readonly string[]> = {};
+  for (const [key, list] of Object.entries(entryKeys.deploy)) {
+    const keys = strings(list);
+    if (keys === null) return null;
+    deploy[key] = keys;
+  }
+  const gate = strings(entryKeys.gates.gate);
+  const when = strings(entryKeys.gates.when);
+  if (gate === null || when === null) return null;
+
+  return {
+    ...(version === undefined ? {} : { version }),
+    schema: tree,
+    values: valueRules,
+    requiredAgents: required,
+    alternatives: sections,
+    entryKeys: { checks, deploy, gates: { gate, when } },
+  };
+}

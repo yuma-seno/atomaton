@@ -194,6 +194,24 @@ export const SCRIPTS_DIR = `${RUNTIME_ROOT}/scripts`;
 export const RELEASE_MANIFEST = ".github/atomaton-release.json";
 
 /**
+ * The config declaration a release carries, for a validator judging a tree of another
+ * version.
+ *
+ * A pull request's `.github/atomaton/config.yaml` is judged by the validator on the
+ * DEFAULT BRANCH. An ordinary pull request changes nothing about which release the tree
+ * is, so that validator's own rules are the right ones; an update pull request's tree
+ * carries a newer release, and the validator on the default branch is the older one. It
+ * cannot know a key the newer release added unless the newer release says so, and this
+ * is where it says so: written by `build-dist.ts` from the same typed source the
+ * deployed validator derives its own copy from, and read out of the release asset of
+ * the tree's own tag.
+ *
+ * In the runtime root rather than `.github/atomaton/`, for the reason the whole root
+ * exists: it is a rule the machinery is judged by, not a setting a project edits.
+ */
+export const CONFIG_DECLARATION = `${RUNTIME_ROOT}/config-declaration.json`;
+
+/**
  * The variable that says which tree every path above resolves against.
  *
  * Named here because it belongs to this layout: the paths are relative, and this is
