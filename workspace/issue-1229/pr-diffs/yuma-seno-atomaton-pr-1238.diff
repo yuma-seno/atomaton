@@ -1,8 +1,17 @@
 diff --git a/src/adapters/github/merge-signals.test.ts b/src/adapters/github/merge-signals.test.ts
-index d810d0a3..b6f503d6 100644
+index d810d0a32..7361b8e67 100644
 --- a/src/adapters/github/merge-signals.test.ts
 +++ b/src/adapters/github/merge-signals.test.ts
-@@ -38,6 +38,9 @@ const PR_VIEW = {
+@@ -22,6 +22,8 @@ import { hermeticEnv, makeConfigDir, removeTemp } from "../../entrypoints/machin
+  * `ATOMATON_*` variables would otherwise leak into it.
+  */
+ const SRC = join(import.meta.dir, "merge-signals.ts");
++/** The marker the machinery writes when it has asked for a run on a pull request (#965). */
++import { HOLD_TAG } from "./tags.ts";
+ 
+ /** The fields `gatherMergeSignals` asks for, as GitHub answers them. */
+ const PR_VIEW = {
+@@ -38,6 +40,9 @@ const PR_VIEW = {
    body: "<!-- atomaton:parent-issue=7 -->\nPart of #7\n",
  };
  
@@ -12,24 +21,40 @@ index d810d0a3..b6f503d6 100644
  /** Every read `gatherMergeSignals` makes after the pull request view, answered. */
  const RUNS_ON_HEAD = { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) };
  
-@@ -55,7 +58,7 @@ const CHECK_WORKFLOW_RUNS = {
+@@ -53,11 +58,21 @@ const CHECK_WORKFLOW_RUNS = {
+   stdout: JSON.stringify({ workflow_runs: [] }),
+ };
  
++/**
++ * The pull request's thread, answered empty by default.
++ *
++ * Read only when nothing else says the head was started (`readValidationInFlight`), which
++ * is the state several of these fixtures are in — so it is answered here rather than left
++ * to the fake's no-matching-rule failure, which would decide the test by accident.
++ */
++const THREAD_ON_THE_PULL_REQUEST = { match: ["api", "issues/7/comments"], stdout: "[]" };
++
  const REST_OF_THE_READS = [
    { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
 -  { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
 +  CHECK_RUNS_ON_HEAD,
    RUNS_ON_HEAD,
    CHECK_WORKFLOW_RUNS,
++  THREAD_ON_THE_PULL_REQUEST,
    { match: ["rules/branches/main"], stdout: "[]" },
-@@ -86,6 +89,7 @@ interface Answer {
+   { match: ["pulls/7/files"], stdout: "" },
+   // #7 is a root issue, so its pull request delivers straight to the base branch. The
+@@ -86,7 +101,9 @@ interface Answer {
    governanceUnknown?: string;
    stackedMerge?: { deliveryIssue: number; parentIssue: number; baseRefName: string } | null;
    activeRuns?: { name: string; evidence: { status: string } }[];
 +  headStarted?: boolean;
    gateProblems?: string[];
++  validationInFlight?: boolean;
  }
  
-@@ -410,6 +414,83 @@ describe("how gatherMergeSignals reads one pull request", () => {
+ function gather(rules: unknown[], env: Record<string, string>): Answer {
+@@ -410,6 +427,134 @@ describe("how gatherMergeSignals reads one pull request", () => {
      }
    }, 30_000);
  
@@ -50,6 +75,8 @@ index d810d0a3..b6f503d6 100644
 +      expect(answer.checks).toEqual([]);
 +      expect(answer.activeRuns).toEqual([]);
 +      expect(answer.headStarted).toBe(false);
++      // Nothing is on its way either: the thread carries no hold.
++      expect(answer.validationInFlight).toBe(false);
 +    } finally {
 +      cleanUp();
 +    }
@@ -110,14 +137,79 @@ index d810d0a3..b6f503d6 100644
 +    }
 +  }, 30_000);
 +
++  // The window nothing else can see (#1229): between the dispatch and the CI run it
++  // starts, a validation of this head has left no trace on the commit at all, and if a
++  // second read of the same state cannot see it, the second dispatch CANCELS the first.
++  // The hold on the pull request is the one record that a dispatch went out.
++  const holdsOnThePullRequest = (ageMs: number, authorType = "Bot") => ({
++    match: ["api", "issues/7/comments"],
++    stdout: JSON.stringify([
++      {
++        id: 9001,
++        body: `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
++        created_at: new Date(Date.now() - ageMs).toISOString(),
++        user: { type: authorType },
++      },
++    ]),
++  });
++  const gathered = (thread: { match: string[]; stdout: string }) => {
++    const { configDir, log, cleanUp } = fixture();
++    try {
++      return gather(
++        [
++          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
++          ...REST_OF_THE_READS.filter((rule) => rule !== THREAD_ON_THE_PULL_REQUEST),
++          thread,
++        ],
++        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
++      );
++    } finally {
++      cleanUp();
++    }
++  };
++
++  test("a hold on the pull request is a validation in flight, even though nothing is on the head", () => {
++    const answer = gathered(holdsOnThePullRequest(60_000));
++    expect(answer.ok).toBe(true);
++    expect(answer.headStarted).toBe(false);
++    expect(answer.validationInFlight).toBe(true);
++  });
++
++  // The other side of the bound: a hold that has stood long enough with nothing at all on
++  // the head stands for a dispatch that went nowhere, and there a re-dispatch is the
++  // recovery rather than a duplicate.
++  test("a hold older than the window does not keep the head in flight", () => {
++    expect(gathered(holdsOnThePullRequest(45 * 60_000)).validationInFlight).toBe(false);
++  });
++
++  test("a person quoting the marker has not dispatched anything", () => {
++    expect(gathered(holdsOnThePullRequest(60_000, "User")).validationInFlight).toBe(false);
++  });
++
    // A read that only refines a blocker must not take the merge path down with it. The
    // degraded answer is the one this module gave before the read existed — no run known
    // to be going, so a `checks-missing` blocker and one dispatch attempt.
 diff --git a/src/adapters/github/merge-signals.ts b/src/adapters/github/merge-signals.ts
-index f4d500fd..ce3f6fcb 100644
+index f4d500fd9..5d813bf2c 100644
 --- a/src/adapters/github/merge-signals.ts
 +++ b/src/adapters/github/merge-signals.ts
-@@ -293,7 +293,8 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {
+@@ -13,12 +13,13 @@
+  * server's tool registry.
+  */
+ import { ghRead } from "./gh.ts";
+-import { actorOfIsBot } from "./actor.ts";
++import { actorOfIsBot, actorOfUserType } from "./actor.ts";
++import { listComments, type Comment } from "./thread.ts";
+ import { readPullRequest } from "./pull-request.ts";
+ import { readBranchRules } from "./branch-rules.ts";
+ import { branchOfIssue } from "./branch-names.ts";
+ import { parentIssueOf } from "./parent-issue.ts";
+-import { PARENT_ISSUE_TAG } from "./tags.ts";
++import { HOLD_TAG, PARENT_ISSUE_TAG } from "./tags.ts";
+ import { getGovernedPaths, getMergeGates, getMergePolicy, getWorkflowName } from "../../adapters/runner/config.ts";
+ import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+ import {
+@@ -293,7 +294,8 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {
  }
  
  /**
@@ -127,7 +219,7 @@ index f4d500fd..ce3f6fcb 100644
   *
   * Since #813 the check workflow is dispatched at the default branch with the pull
   * request's head commit as its input, so the run -- and every check run it produces --
-@@ -301,36 +302,46 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {
+@@ -301,36 +303,46 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {
   * commit under test is in the run's title instead, which is the same value
   * `validate-pull-request.ts` matches on to recognise the run it started.
   *
@@ -191,33 +283,115 @@ index f4d500fd..ce3f6fcb 100644
  }
  
  /**
-@@ -458,7 +469,8 @@ export function gatherMergeSignals(
+@@ -370,6 +382,56 @@ export function stackedMergeOf(repo: string, body: string, baseRefName: string):
+  * `throwOnFailure` is injected rather than imported so the caller keeps ownership
+  * of how a hard failure surfaces — an MCP server turns it into a tool error.
+  */
++/**
++ * How long a validation hold on the pull request still counts as a validation in flight.
++ *
++ * The hold is the only trace a validation leaves between the dispatch and its first
++ * effect: it runs at the default branch, so it appears neither in `actions/runs?head_sha=`
++ * — the CI run it starts has not been started yet — nor among the head's check runs, which
++ * it writes when it concludes. That window is the workflow's own start-up, checkout and
++ * install included, plus whatever queue it waited in.
++ *
++ * Twenty minutes is past both and short of a shift. A hold older than this with nothing at
++ * all on the head stands for a dispatch that went nowhere, and there a re-dispatch is the
++ * recovery rather than a duplicate.
++ */
++const VALIDATION_IN_FLIGHT_MS = 20 * 60_000;
++
++/**
++ * Whether a validation of this pull request has been dispatched and not yet concluded.
++ *
++ * Read from the hold markers on the pull request (#965): the machinery's own statement
++ * that it has asked for a run here. Every site that dispatches validation writes one, and
++ * each only after the dispatch was ACCEPTED — `commit_and_push` strips the marker back off
++ * its push comment when the dispatch is refused, `create_pr` and `check_merge_readiness`
++ * post theirs after the dispatch succeeds. So a hold still standing is a dispatch that went
++ * out, which is the one fact about a validation in progress that nothing else records.
++ *
++ * The MARKER, not the wording, and the machinery's comments only: a person quoting one in
++ * prose has not dispatched anything.
++ *
++ * Degrades to `false`, the direction that costs one duplicate validation rather than
++ * holding a head nothing is going to validate.
++ */
++function readValidationInFlight(repo: string, number: number): boolean {
++  let comments: Comment[];
++  try {
++    comments = listComments(repo, number);
++  } catch (e) {
++    log(`WARN could not read the thread on #${number} to see whether a validation is in flight: ${e}`);
++    return false;
++  }
++  let newest: number | undefined;
++  for (const comment of comments) {
++    if (actorOfUserType(comment.user?.type) === "person") continue;
++    if (!HOLD_TAG.hasProse(comment.body ?? "")) continue;
++    const written = Date.parse(comment.created_at ?? "");
++    if (!Number.isFinite(written)) continue;
++    if (newest === undefined || written > newest) newest = written;
++  }
++  return newest !== undefined && Date.now() - newest < VALIDATION_IN_FLIGHT_MS;
++}
++
+ export function gatherMergeSignals(
+   repo: string,
+   num: number,
+@@ -458,7 +520,13 @@ export function gatherMergeSignals(
    // absence into `checks-pending`, and a conditional read would put the condition in
    // two places. `signals.checks` is what the caller reads; this is what decides
    // whether an absence there is a missing run or a run that has not registered.
 -  const activeRuns = sha ? [...readActiveRuns(repo, sha), ...readCheckRunsNamingHead(repo, sha)] : [];
 +  const ciRuns = sha ? readCiRunsNamingHead(repo, sha) : { active: [], namesHead: false };
 +  const activeRuns = sha ? [...readActiveRuns(repo, sha), ...ciRuns.active] : [];
++  // Whether anything at all says a run was started for this commit: a check run of any
++  // name, a run still going on it, or a CI run whose title names it. See
++  // `MergeSignals.headStarted` — the last is the only one that survives a completed CI
++  // run dispatched at the default branch.
++  const headStarted = checks.length > 0 || activeRuns.length > 0 || ciRuns.namesHead;
  
    const baseRefName = view.baseRefName ?? "";
    const state = view.state ?? "UNKNOWN";
-@@ -501,6 +513,11 @@ export function gatherMergeSignals(
+@@ -501,6 +569,12 @@ export function gatherMergeSignals(
        requiredChecksEnforceable: required.known ? required.enforceable : true,
        checks,
        activeRuns,
-+      // Anything at all that says a run was started for this commit: a check run of any
-+      // name, a run still going on it, or a CI run whose title names it. See
-+      // `MergeSignals.headStarted` — the last is the only one that survives a completed
-+      // CI run dispatched at the default branch.
-+      headStarted: checks.length > 0 || activeRuns.length > 0 || ciRuns.namesHead,
++      headStarted,
++      // Asked only where it can change the answer, because a pull request's thread is the
++      // most expensive read in this module and the hold can only speak for a head that
++      // nothing else covers: a validation's own first effect is to start the CI run that
++      // `headStarted` above reads, and until then the hold is the only sign it exists.
++      validationInFlight: headStarted ? false : readValidationInFlight(repo, num),
        // An unreadable rule list only costs specificity here: `mergeStateStatus`
        // is still GitHub's verdict, and `decideMergeReadiness` falls back to its
        // generic `blocked` blocker. So this is the one caller for which "unknown"
+diff --git a/src/content/agent-definitions/engineer.md b/src/content/agent-definitions/engineer.md
+index 94af5e7ef..9a3c496f2 100644
+--- a/src/content/agent-definitions/engineer.md
++++ b/src/content/agent-definitions/engineer.md
+@@ -70,8 +70,12 @@ If it is not engineer-ready, do not edit. Return `/atomaton` on the first line,
+    or `""` to hand the pull request to a person, told so on it and given the turn
+    once CI is green. Then read `validation_dispatched` in the result — when it is
+    true the session ends there and you are re-invoked later; when it is false
+-   nothing was scheduled, the session is still open, and saying so is the last
+-   useful thing this run can do.
++   nothing was scheduled and the session stays open, so call
++   `check_merge_readiness(pull_number=<the pull request>)`, which dispatches a
++   validation for a head commit nothing has started for, and report what it
++   answered. That dispatch names no ask, so it does not restart the reviewer
++   hand-off; a person running `/reviewer` on the pull request does, and saying so
++   is what tells them.
+ 
+ ## Outcome
+ 
 diff --git a/src/domain/delivery/merge-readiness.test.ts b/src/domain/delivery/merge-readiness.test.ts
-index c930e711..f3c98b9e 100644
+index c930e7113..2d67e76d2 100644
 --- a/src/domain/delivery/merge-readiness.test.ts
 +++ b/src/domain/delivery/merge-readiness.test.ts
-@@ -47,6 +47,10 @@ function signals(overrides: Partial<MergeSignals> = {}): MergeSignals {
+@@ -47,6 +47,13 @@ function signals(overrides: Partial<MergeSignals> = {}): MergeSignals {
      // Nothing is running on the head commit unless a test says so: the ordinary case is
      // a commit whose runs have all finished.
      activeRuns: [],
@@ -225,10 +399,13 @@ index c930e711..f3c98b9e 100644
 +    // it, and `headStarted` is the adapter's reading of that plus the CI runs naming the
 +    // commit. A commit nothing was ever started for is its own test.
 +    headStarted: true,
++    // Nothing is on its way either, unless a test says so: the ordinary answer is that
++    // whatever ran has concluded.
++    validationInFlight: false,
      requiredChecks: ["check"],
      // The ordinary repository: GitHub can and does refuse a merge itself. The case
      // where it cannot is a paid feature a free private repository lacks, and it has
-@@ -378,6 +382,59 @@ describe("decideMergeReadiness", () => {
+@@ -378,6 +385,70 @@ describe("decideMergeReadiness", () => {
      expect(result.needsValidationDispatch).toBe(false);
    });
  
@@ -270,6 +447,17 @@ index c930e711..f3c98b9e 100644
 +    expect(result.needsValidationDispatch).toBe(false);
 +  });
 +
++  // The repeat call (#1229's review): a validation dispatched a minute ago has not written
++  // anything yet, and the workflow CANCELS a running validation rather than joining it, so
++  // starting a second one destroys the first instead of being redundant.
++  test("a validation already on its way is not dispatched a second one", () => {
++    const result = decide(
++      signals({ verdict: "clear", requiredChecks: [], checks: [], headStarted: false, validationInFlight: true }),
++    );
++    expect(result.ready).toBe(true);
++    expect(result.needsValidationDispatch).toBe(false);
++  });
++
 +  // The two recoveries are one dispatch, so only one of them may claim it: a head with a
 +  // required check missing is CI's answer, and reporting `validation_dispatched` beside
 +  // `ci_dispatched` for the same call would make one run read as two.
@@ -289,10 +477,10 @@ index c930e711..f3c98b9e 100644
    // run started against it is thrown away.
    test("a dispatch is not requested when the commit has to change first", () => {
 diff --git a/src/domain/delivery/merge-readiness.ts b/src/domain/delivery/merge-readiness.ts
-index 5dbaae75..44f1b173 100644
+index 5dbaae75a..f53bff7d1 100644
 --- a/src/domain/delivery/merge-readiness.ts
 +++ b/src/domain/delivery/merge-readiness.ts
-@@ -181,6 +181,21 @@ export interface MergeSignals {
+@@ -181,6 +181,39 @@ export interface MergeSignals {
     * duplicate run at worst and never a missing one.
     */
    activeRuns: ActiveRun[];
@@ -311,10 +499,28 @@ index 5dbaae75..44f1b173 100644
 +   * that a dispatch is not a duplicate.
 +   */
 +  headStarted: boolean;
++  /**
++   * Whether a validation of this pull request has been dispatched and has not concluded.
++   *
++   * One fact, and no read of the head can answer it: a validation runs at the default
++   * branch, so between the dispatch and its first effect — the CI run it starts, which
++   * names the head in its title — there is a minute or two in which nothing on the commit
++   * says it was ever asked for. The pull request's hold marker is that window's only
++   * record, and this is what reads it.
++   *
++   * #1229's recovery is what needs it: a second dispatch in that window does not add a
++   * run, it CANCELS one — `atomaton-validate-pr.yml` goes out with a per-pull-request
++   * concurrency group and `cancel-in-progress: true`, so the run it replaces is killed
++   * before it writes the mirror, and the CI run it had started is left with no verdict
++   * coming. False is the safe answer here, and the adapter answers it for everything it
++   * cannot establish: no hold, a hold older than its bound, or a timestamp it could not
++   * read. One duplicate validation is cheaper than a head nothing will ever validate.
++   */
++  validationInFlight: boolean;
    /**
     * Status check contexts the ruleset requires, from
     * `GET /repos/{owner}/{repo}/rules/branches/{branch}`. Empty when the branch
-@@ -363,15 +378,25 @@ export interface MergeReadiness {
+@@ -363,15 +396,29 @@ export interface MergeReadiness {
     */
    needsCiDispatch: boolean;
    /**
@@ -345,10 +551,14 @@ index 5dbaae75..44f1b173 100644
 +   * with no reviewer ever started. `needsCiDispatch` stands down here rather than
 +   * stacking: one validation answers both, and `ci_dispatched` beside this is what says
 +   * which recovery it was.
++   *
++   * `validationInFlight` holds both reasons down while a dispatch of this pull request is
++   * still on its way: the run that would answer either question is already coming, and a
++   * second one would cancel it.
     */
    needsValidationDispatch: boolean;
  }
-@@ -738,8 +763,15 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor):
+@@ -738,8 +785,21 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor):
    // here: a stale mirror is a required check that is failing or pending, so that set
    // holds in exactly the state this exists for, and the dispatch never happened. Only a
    // head that is going to change stops it.
@@ -357,16 +567,22 @@ index 5dbaae75..44f1b173 100644
 +  // It is subordinate to `needsCiDispatch` rather than an alternative to it: a commit
 +  // with a required check missing is the CI recovery's, and saying both had fired would
 +  // make one dispatch read as two.
++  //
++  // `!validationInFlight` is the repeat call: a validation dispatched a minute ago is
++  // already answering whichever question is open here, and the workflow replaces a running
++  // validation rather than joining it — so the second dispatch destroys the first instead
++  // of being redundant.
    const needsValidationDispatch =
 -    blockers.some((b) => b.kind === "checks-stale") && !blockers.some((b) => HEAD_WILL_CHANGE.has(b.kind));
 +    !needsCiDispatch &&
++    !signals.validationInFlight &&
 +    (blockers.some((b) => b.kind === "checks-stale") || !signals.headStarted) &&
 +    !blockers.some((b) => HEAD_WILL_CHANGE.has(b.kind));
  
    return { ready: blockers.length === 0, blockers, needsCiDispatch, needsValidationDispatch };
  }
 diff --git a/src/entrypoints/tools/mcp/lib/github/pr-read.ts b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
-index 41776990..1b611d26 100644
+index 417769904..1b611d262 100644
 --- a/src/entrypoints/tools/mcp/lib/github/pr-read.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
 @@ -263,9 +263,12 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
@@ -411,7 +627,7 @@ index 41776990..1b611d26 100644
   * What a merge into a work branch did NOT check, said in the answer rather than
   * left to be inferred.
 diff --git a/src/entrypoints/tools/mcp/lib/github/pr-write.ts b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
-index 8095673f..7d3aa061 100644
+index 8095673fb..2ace57173 100644
 --- a/src/entrypoints/tools/mcp/lib/github/pr-write.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
 @@ -231,6 +231,53 @@ function injectParentIssue(body: string, reviewer: string): string {
@@ -490,13 +706,13 @@ index 8095673f..7d3aa061 100644
 -                  "so CI was NOT started: no required check will be written and no agent is scheduled to " +
 -                  "continue. Retry with commit_and_push, which posts the comment and dispatches validation " +
 -                  "again, or report this so a person can start it.",
-+              "The pull request exists, but CI could not be started" +
-+              ` after ${DISPATCH_RETRY_DELAYS_MS.length + 1} attempts, so no required check will be written and no ` +
-+              "agent is scheduled to continue. " +
 +              (waitingCommentError === undefined
-+                ? ""
-+                : `The comment saying this run is waiting on #${node} could not be posted (${waitingCommentError}), ` +
-+                  "so the dispatch had no ask to name. ") +
++                ? "The pull request exists, but CI could not be started after " +
++                  `${DISPATCH_RETRY_DELAYS_MS.length + 1} attempts, so no required check will be written and no ` +
++                  "agent is scheduled to continue. "
++                : `The pull request exists, but the comment saying this run is waiting on #${node} could not be ` +
++                  `posted (${waitingCommentError}), and a dispatch that names no ask is refused — so validation ` +
++                  "was NOT attempted: no required check will be written and no agent is scheduled to continue. ") +
 +              `Call check_merge_readiness(pull_number: ${num}): a head commit nothing has started for is dispatched ` +
 +              "a validation, which writes the check. That dispatch names no ask, so it does not restart the " +
 +              "reviewer hand-off — a person typing /reviewer on the pull request does. Pushing again does not " +
@@ -514,7 +730,7 @@ index 8095673f..7d3aa061 100644
  
    // Nobody coming, said out loud. The same silent failure `create_pr` guards against: a
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index 96ffdfe1..c86accd4 100644
+index 96ffdfe12..d4249eaab 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -31,6 +31,11 @@ function fakeGhSeam(): Record<string, string> {
@@ -616,7 +832,20 @@ index 96ffdfe1..c86accd4 100644
    /**
     * `create_pr` PARKS the turn (#351). The session ends inside the call and the work
     * it started runs on the pull request, so the node keeps its `atomaton/in-progress`
-@@ -3958,6 +4034,17 @@ describe("mcp/github.ts", () => {
+@@ -1200,6 +1276,12 @@ describe("mcp/github.ts", () => {
+       expect(answer.validation_dispatched).toBe(false);
+       expect(answer.note).toContain("could not be posted");
+       expect(answer.note).toContain("HTTP 422");
++      // No dispatch was ATTEMPTED here, and the note says that rather than claiming the
++      // retries this branch never made (#1229's review). What it does claim is the
++      // recovery, which is the same call the retried branch names.
++      expect(answer.note).toContain("was NOT attempted");
++      expect(answer.note).not.toContain("after 3 attempts");
++      expect(answer.note).toContain("check_merge_readiness(pull_number: 123)");
+       const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+       expect(
+         calls.some((argv) => argv[0] === "workflow" && argv[1] === "run"),
+@@ -3958,6 +4040,17 @@ describe("mcp/github.ts", () => {
              { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
              { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
              { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
@@ -634,7 +863,7 @@ index 96ffdfe1..c86accd4 100644
              { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
              { match: ["pulls/802/files"], stdout: "" },
              {
-@@ -3989,6 +4076,105 @@ describe("mcp/github.ts", () => {
+@@ -3989,6 +4082,131 @@ describe("mcp/github.ts", () => {
        }
      });
  
@@ -649,11 +878,14 @@ index 96ffdfe1..c86accd4 100644
 +     * run and no CI run naming it, so `checks-missing` had nothing to report either, and
 +     * the reviewer was never started.
 +     *
-+     * The head nothing was ever started for is the state this tool now recovers: one
-+     * validation is dispatched, the hold says what it is, and the repeat call — after a
-+     * run names the head — dispatches nothing. That second half is what keeps the recovery
-+     * from being a loop, which the validation workflow's own concurrency group would only
-+     * collapse by canceling and restarting what it just started.
++     * Three calls, and each one is a different reason the answer is what it is. The first
++     * finds nothing and dispatches. The second is the same head a moment later: a
++     * validation is on its way and has written nothing yet, and dispatching again does not
++     * add a run — `atomaton-validate-pr.yml` goes out with a per-pull-request concurrency
++     * group and `cancel-in-progress: true`, so the second dispatch CANCELS the first
++     * before it writes the mirror. The only record of that window is the hold the first
++     * call posted, which is what the second call must read. The third is after the CI run
++     * that validation starts, which names the head and outlives the run itself.
 +     */
 +    test("a stacked head nothing was ever started for is dispatched a validation, once", async () => {
 +      const configDir = makeConfigDir({});
@@ -669,12 +901,22 @@ index 96ffdfe1..c86accd4 100644
 +        labels: [],
 +        body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
 +      };
-+      const rules = (ciRuns: unknown[]) => [
++      /** The hold `check_merge_readiness` posts after an accepted dispatch, as it reads back. */
++      const hold = {
++        id: 9001,
++        body: `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
++        created_at: new Date().toISOString(),
++        user: { type: "Bot" },
++      };
++      const rules = (state: { ciRuns?: unknown[]; thread?: unknown[] }) => [
 +        { match: ["pr", "view", "802", "isDraft,author"], stdout: JSON.stringify(headView) },
 +        { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
 +        { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
 +        { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
-+        { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: ciRuns }) },
++        {
++          match: ["actions/workflows/atomaton-check.yml/runs"],
++          stdout: JSON.stringify({ workflow_runs: state.ciRuns ?? [] }),
++        },
 +        { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
 +        { match: ["pulls/802/files"], stdout: "" },
 +        {
@@ -683,54 +925,67 @@ index 96ffdfe1..c86accd4 100644
 +        },
 +        { match: ["workflow", "run"], stdout: "" },
 +        ...confirmedComment(802),
++        // Last: the POST above matches the same path with `--method POST` in it, and a rule
++        // is answered in the order this array holds them.
++        { match: ["api", "issues/802/comments"], stdout: JSON.stringify(state.thread ?? []) },
 +      ];
 +      const calls = (log: string) =>
 +        readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
-+      const readiness = async (name: string, ciRuns: unknown[]) => {
++      const readiness = async (name: string, state: { ciRuns?: unknown[]; thread?: unknown[] }) => {
 +        const log = join(dir, name);
-+        const r = await call("check_merge_readiness", {}, rules(ciRuns), {
++        const r = await call("check_merge_readiness", {}, rules(state), {
 +          TYPE: "pr",
 +          NUMBER: "802",
 +          ATOMATON_MACHINERY_ROOT: configDir,
 +          FAKE_GH_LOG: log,
 +        });
-+        return { answer: JSON.parse(r.result.content[0].text) as {
-+          ready: boolean;
-+          summary: string;
-+          ci_dispatched: boolean;
-+          validation_dispatched: boolean;
-+        }, log };
++        return {
++          answer: JSON.parse(r.result.content[0].text) as {
++            ready: boolean;
++            summary: string;
++            ci_dispatched: boolean;
++            validation_dispatched: boolean;
++          },
++          dispatched: calls(log).filter((argv) => argv[0] === "workflow" && argv[1] === "run"),
++          log,
++        };
 +      };
 +      try {
-+        const first = await readiness("first.log", []);
++        const first = await readiness("first.log", {});
 +        // Still mergeable: the ruleset requires nothing and GitHub would merge it. What is
 +        // missing is the run that was going to look at the change, and that is not a gate.
 +        expect(first.answer.ready).toBe(true);
 +        expect(first.answer.validation_dispatched).toBe(true);
 +        expect(first.answer.ci_dispatched).toBe(false);
 +        expect(first.answer.summary).toContain("Validation has been started");
-+        const firstCalls = calls(first.log);
-+        const dispatched = firstCalls.find((argv) => argv[0] === "workflow" && argv[1] === "run");
-+        expect(dispatched, "the workflow that runs CI and routes the verdict").toContain("atomaton-validate-pr.yml");
-+        expect(dispatched).toContain("number=802");
-+        expect(dispatched).toContain("branch=atomaton/issue-300");
++        expect(first.dispatched, "one validation, for this pull request and this branch").toHaveLength(1);
++        expect(first.dispatched[0]).toContain("atomaton-validate-pr.yml");
++        expect(first.dispatched[0]).toContain("number=802");
++        expect(first.dispatched[0]).toContain("branch=atomaton/issue-300");
 +        // The hold, read the way the guard reads it rather than by its prose (#971).
-+        const hold = firstCalls.find(
-+          (argv) =>
-+            argv[0] === "api" &&
-+            argv.includes("POST") &&
-+            (argv[argv.indexOf("-f") + 1] ?? "").includes("atomaton:hold=validation"),
-+        );
-+        expect(hold, "the pull request is held for the run this dispatch started").toBeDefined();
-+
-+        const second = await readiness("second.log", [
-+          { name: "Atomaton Check", display_title: "Atomaton Check on abc123", status: "completed" },
-+        ]);
-+        expect(second.answer.validation_dispatched).toBe(false);
 +        expect(
-+          calls(second.log).some((argv) => argv[0] === "workflow" && argv[1] === "run"),
-+          "a head a run already names is not dispatched a second one",
-+        ).toBe(false);
++          calls(first.log).find(
++            (argv) =>
++              argv[0] === "api" &&
++              argv.includes("POST") &&
++              (argv[argv.indexOf("-f") + 1] ?? "").includes("atomaton:hold=validation"),
++          ),
++          "the pull request is held for the run this dispatch started",
++        ).toBeDefined();
++
++        // A moment later the same head is unchanged and nothing on it says a validation
++        // exists — which is the window this guard is for.
++        const second = await readiness("second.log", { thread: [hold] });
++        expect(second.answer.validation_dispatched).toBe(false);
++        expect(second.dispatched, "a validation already on its way is not dispatched again").toHaveLength(0);
++
++        // And after the validation has started CI, the run naming the head is the durable
++        // record: it survives the run finishing, which is the case the hold cannot cover.
++        const third = await readiness("third.log", {
++          ciRuns: [{ name: "Atomaton Check", display_title: "Atomaton Check on abc123", status: "completed" }],
++        });
++        expect(third.answer.validation_dispatched).toBe(false);
++        expect(third.dispatched, "a head a run already names is not dispatched a second one").toHaveLength(0);
 +      } finally {
 +        removeTemp(dir);
 +        removeTemp(configDir);
