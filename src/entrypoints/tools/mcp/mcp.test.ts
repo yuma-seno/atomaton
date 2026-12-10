@@ -2140,7 +2140,7 @@ describe("mcp/github.ts", () => {
    * answer, so before #1216 this run's push comment went to the stranger's thread and
    * the validation dispatch started a run here against the stranger's pull request.
    *
-   * The fix is the read `openPrForHead` made in #1212: ask for `isCrossRepository`
+   * The fix is the read `prOnHead` made in #1212: ask for `isCrossRepository`
    * beside the number and accept only `false`. Asserted at the call level (the log),
    * because the wrong PR's numbers never show up in this call's own answer — a push
    * whose pull request is somebody else's still reports `pushed: true`.

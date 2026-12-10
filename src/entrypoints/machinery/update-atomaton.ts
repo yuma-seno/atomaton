@@ -6,6 +6,7 @@
  * `notify-new-release.ts`) computes a plan and renders it read-only; this script
  * runs the same plan for real, on the checkout the workflow ran it in:
  *
+ *     a pull request a person closed on the branch? → stop: the version is declined
  *     plan → apply to the tree → branch → commit → read the remote head
  *        → absent:         push → pull request
  *        → the same tree:  stand down (the other run for this release got there)
@@ -28,6 +29,12 @@
  * says so where a person will see it — the thread that asked, or the notice when
  * nobody did — because this is the one stop that leaves no pull request behind, and
  * a WARN in an Actions log is not something the next person reads (#1202).
+ *
+ * Finishing that branch is a person's job, and the comment says what it amounts to.
+ * It used to say "delete the branch and run the update again", which stopped being a
+ * retry once a close without a merge became the way a version is declined (#1227):
+ * deleting the branch of an open pull request closes it, and the next run reads that
+ * close as the decision rather than as a failure to start.
  *
  * Nothing here decides policy. Whether a path is take/add/delete/merge is the
  * plan's answer (`domain/machinery/update-plan.ts`); whether a merge collides is
@@ -93,7 +100,8 @@ import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { leftoversOf, planUpdate, verdictSentence, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import { openPrForHead } from "./lib/open-pull-request.ts";
+import { prOnHead } from "./lib/open-pull-request.ts";
+import { reportDeclinedUpdate } from "./lib/declined-update.ts";
 import { dispatchPrValidation, dispatchUpdateConflictAgent } from "../../adapters/actions/dispatch-targets.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { tryGetUpdateConflictPolicy } from "../../adapters/runner/config.ts";
@@ -364,17 +372,43 @@ export function doneComment(plan: UpdatePlan, prNumber: number, merging: boolean
 }
 
 /**
+ * What a person does about a branch this run would not rewrite, in one sentence.
+ *
+ * Shared by the comment and the WARN, so the two cannot give two answers.
+ *
+ * The delete is where the two cases part, and #1227's decision is why they are asked
+ * apart. A close without a merge is now the declaration that a version is declined
+ * (`lib/declined-update.ts`), so with a pull request standing on the branch, deleting
+ * that branch closes it — and the branch is never created again for that version. With
+ * nothing standing on the branch there is no close to read, and the delete is the clean
+ * slate it always was.
+ */
+function nextStepOnBranch(target: string, branch: string, openPr: number): string {
+  if (openPr > 0) {
+    return (
+      `This one is a person's to finish on the branch: review what is on it, resolve what a resolver left, and ` +
+      `merge #${openPr} once it reads right — the update stands down here for as long as the tree differs from ` +
+      `its plan, so it will not do that for you. Deleting \`${branch}\` is not a reset: it closes #${openPr}, and ` +
+      `a close without a merge is how the next run reads "${target} was declined" — the branch is not created ` +
+      `again and ${target} is not applied here.`
+    );
+  }
+  return (
+    `This one is a person's to finish: review what is on the branch, and merge it from a pull request of its own ` +
+    `if none stands. Deleting \`${branch}\` and running the update again is a fresh start while nothing has been ` +
+    `opened on the branch — once a pull request has been, that delete closes it, and the next run reads the close ` +
+    `as ${target} being declined.`
+  );
+}
+
+/**
  * The comment an update leaves when it stands down at a branch this run did not write.
  *
  * The reason and the next step in one place. Nothing else in this run reaches anybody
  * on that path — no push, no pull request, no merge — so a WARN in the log is all the
  * record there would be, and the person watching the update is not reading the log.
- *
- * The advice is the update's existing one, and no more: deleting the branch would throw
- * away whatever a resolver committed there, so it stays a person's decision and the
- * comment names what that delete costs rather than offering to make it.
  */
-export function branchDisagreementComment(target: string, branch: string): string {
+export function branchDisagreementComment(target: string, branch: string, openPr: number): string {
   return withLLMContext(
     "exclude",
     [
@@ -383,8 +417,7 @@ export function branchDisagreementComment(target: string, branch: string): strin
       "That is a resolver's commit on the branch, or an application from a different base. Either way the branch " +
         "is not this run's to rewrite, so nothing was pushed, no pull request was touched and nothing upstream changed.",
       "",
-      `Delete \`${branch}\` and run the update again to re-apply the plan. Whatever was committed on it is the ` +
-        "only thing the delete takes with it, so read it first.",
+      nextStepOnBranch(target, branch, openPr),
     ].join("\n"),
   );
 }
@@ -406,8 +439,14 @@ export function branchDisagreementComment(target: string, branch: string): strin
  * WARN the caller has already logged is the whole of what this run can say, and nothing
  * is posted.
  */
-function reportBranchDisagreement(repo: string, target: string, branch: string, source: number): void {
-  const said = branchDisagreementComment(target, branch);
+function reportBranchDisagreement(
+  repo: string,
+  target: string,
+  branch: string,
+  openPr: number,
+  source: number,
+): void {
+  const said = branchDisagreementComment(target, branch, openPr);
   const thread = source > 0 ? source : findOpenNotice(repo);
   if (thread === null || thread <= 0) return;
   if (alreadyReported(repo, thread, said)) {
@@ -639,6 +678,27 @@ function main(): void {
     return;
   }
 
+  // A pull request a person closed without merging is a decision about THIS version:
+  // no second pull request is opened and no update is started for it. Reopening the pull
+  // request is the way back, and needs no state of its own: an open one on the branch is
+  // what the ordinary path below resumes on.
+  const branch = updateBranchFor(targetTag);
+  const standDownDeclined = (closed: number): void => {
+    log(
+      `pull request #${closed} on ${branch} was closed without being merged, so ${targetTag} is declined: ` +
+        "no pull request is opened for it and no update is started",
+    );
+    reportDeclinedUpdate(repo, { tag: targetTag, branch, pr: closed, source });
+  };
+
+  // Asked here, before the plan is written into the tree, so a declined version does not
+  // rewrite the branch the person just closed the pull request of.
+  const onHead = prOnHead(repo, branch, token);
+  if (onHead.kind === "closed") {
+    standDownDeclined(onHead.number);
+    return;
+  }
+
   const leftovers = leftoversOf(targetRelease.files.manifest, treePaths());
   const applied = applyPlan(machineryPath("."), plan, baseRelease.files.files, targetRelease.files.files, tree);
   if ("why" in applied) {
@@ -651,7 +711,6 @@ function main(): void {
       `${applied.result.removed.length} removed, ${merged.length} merged, ${conflicts.length} conflicted`,
   );
 
-  const branch = updateBranchFor(targetTag);
   const branched = gitOrFail(["switch", "-C", branch], `create the branch ${branch}`);
   if ("fail" in branched) {
     console.error(`::error::${branched.fail}. The tree holds the applied plan but nothing has been committed.`);
@@ -709,11 +768,19 @@ function main(): void {
       // A resolver's committed work, or an application from a different base. The
       // branch is not this run's to rewrite — and rewriting the pull request's body
       // from this run's plan would describe a tree the branch does not hold.
+      //
+      // Read AGAIN, for the reason the edit-or-open decision below is read again: that
+      // answer is from before the tree was applied, committed and pushed, and the other
+      // run for this release can have opened this branch's pull request in that window.
+      // What a person is told about deleting the branch depends on whether one stands
+      // there now — with one, the delete closes it and ends the version (#1227).
+      const standing = prOnHead(repo, branch, token);
+      const openPr = standing.kind === "open" ? standing.number : 0;
       log(
         `WARN ${branch} holds a tree this run did not produce, so nothing was pushed and no pull request was ` +
-          "touched; nothing upstream changed. Delete the branch and run the update again to re-apply the plan.",
+          `touched; nothing upstream changed. ${nextStepOnBranch(targetTag, branch, openPr)}`,
       );
-      reportBranchDisagreement(repo, targetTag, branch, source);
+      reportBranchDisagreement(repo, targetTag, branch, openPr, source);
       return;
     }
   }
@@ -745,7 +812,18 @@ function main(): void {
   const conflictAgent = policy.agent;
 
   const report: UpdateReport = { plan, conflicts, merged, leftovers };
-  const existing = openPrForHead(repo, branch, token);
+  // Asked AGAIN here, and not carried down from the top: that answer was from before the
+  // tree was applied, committed and pushed, and two runs for one release is this script's
+  // ordinary case (see the push above) -- the other one can have opened this branch's
+  // pull request in that window, and a person can have closed it, so the reuse would be a
+  // second `pr create` refused as a duplicate, or an edit of a pull request that was just
+  // declined. The edit-or-open decision is about now.
+  const atUse = prOnHead(repo, branch, token);
+  if (atUse.kind === "closed") {
+    standDownDeclined(atUse.number);
+    return;
+  }
+  const existing = atUse.kind === "open" ? atUse.number : 0;
   let prNumber: number;
   if (existing > 0) {
     // Ambient on purpose: this rewrites the title and body of a pull request that
