@@ -123,6 +123,14 @@ export const RUN_CREDENTIALS: readonly string[] = [
   "ORCAROUTER_API_KEY",
   "ANTHROPIC_API_KEY",
   "ATOMA_COPILOT_TOKEN",
+  // The claude-code provider's credential: an OAuth token from a Claude Code
+  // subscription, not an Anthropic API key, so `ANTHROPIC_API_KEY` answers a
+  // different question and both may be held at once. The CLI the provider starts
+  // is installed by the runner step, not by this list. Reaching a run needs a
+  // release of atoma that knows the provider — until then the name is carried
+  // here so the routing exists, and a run that names the provider is refused by
+  // the core rather than silently tokenless.
+  "CLAUDE_CODE_OAUTH_TOKEN",
   "GH_TOKEN",
 ];
 
