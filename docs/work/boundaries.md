@@ -44,24 +44,29 @@ day, and a guess that was too large would be silently ignored by the job timeout
 
 ## What bounds a chain of runs
 
-Two counters stop a chain of runs — `chain.after_handoffs`, and
-`chain.after_runs_without_change` when the runs stop changing anything. Both
-defaults are in [the work reference](reference.md); neither is repeated here, so
-this page cannot go stale against them, and
-[why there are two](how-it-works/why-there-are-two-counters.md) is a question of
-its own. Validation adds no bound of its own: it dispatches whichever call the
+One counter stops a chain of runs: `chain.after_runs_without_change`, when
+consecutive runs stop changing anything. Its default is in [the work
+reference](reference.md); it is not repeated here, so this page cannot go stale
+against it. Validation adds no bound of its own: it dispatches whichever call the
 thread is waiting with, red or green, and the run that starts hands off like any
-other — so its handoffs meet the two limits above.
+other — so its runs meet the same limit.
 
-**There is no token or cost ceiling**: the bounds are on how many runs happen, not
-on what they spend.
+**A chain is not capped by its length.** Handing work from agent to agent is how
+work gets done, and a count of runs is a poor proxy in both directions: one piece of
+work here spent 2,299k tokens and finished, while a loop going nowhere can spend 30k
+and finish nothing. Cutting on how much happened stops the large legitimate job and
+lets the small useless one run. What is measured instead is whether each run
+changed anything.
 
-When a limit is hit, the run still finishes and still reports. Only the handoff is
-withheld, and a comment says which limit stopped it and which agent would have run
-next. Posting `/<agent>` resumes it.
+**There is no token or cost ceiling**: the bound is on runs that repeat without
+changing anything, not on what they spend.
 
-`chain.after_runs_without_change` is counted from the comments, like the handoff
-limit, so nothing is stored: each result comment records what its run did.
+When the limit is hit, the run still finishes and still reports. Only the handoff is
+withheld, and a comment says why it stopped and which agent would have run next.
+Posting `/<agent>` resumes it.
+
+The count is derived from the comments, so nothing is stored: each result comment
+records what its run did.
 **Anything else in the thread ends the count** — a person's comment, a notice from
 the machinery, or a run that did change something. That is deliberate, and it makes
 this under-fire rather than over-fire: a run that ends by opening a pull request

@@ -89,9 +89,9 @@ export interface RunnerDispatch {
    * started to carry forward.
    *
    * Passed as a workflow input rather than counted from anywhere, because a reload
-   * leaves nothing behind to count -- unlike a handoff, which leaves a comment
-   * (see `domain/work/dispatch-chain.ts`). The tally has to travel with the dispatch or
-   * it does not exist.
+   * leaves nothing behind to count -- unlike a run, which leaves a comment
+   * (see `domain/work/progress.ts`). The tally has to travel with the dispatch or it
+   * does not exist.
    *
    * Omitted by every other caller, which is correct: dispatching for any other
    * reason starts the count again, because the new run is not the result of a

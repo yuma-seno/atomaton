@@ -381,12 +381,12 @@ describe("isResultComment", () => {
   /**
    * `atomaton:agent` says which agent wrote a body, and since #354 every turn-ending
    * comment a run writes carries it — so the tag alone no longer answers "is this a
-   * result comment", which is what the handoff and no-progress tallies count.
+   * result comment", which is what the no-progress count reads.
    *
    * A parked turn is the case that matters: the run ended inside a child-starting tool,
-   * so its work is UNDER the node and not handed to the next agent on it. Counted as a
-   * handoff, a long orchestration reached the handoff limit and the next automatic
-   * dispatch was withheld with a message about an agent loop that was not happening.
+   * so its work is UNDER the node rather than reported on it. A long orchestration parks
+   * once per batch, so counting those would reach any ceiling with an agent loop that is
+   * not happening.
    */
   test("a result comment is not a parked turn, a quotation, or a fenced sample", () => {
     const result = [AGENT_TAG.write("engineer"), CHANGED_TAG.write("yes"), "Done."].join("\n");

@@ -20,7 +20,6 @@ everything else about the runner. This table is the one place that knows both.
 | `agents.on_agent_issue` | [work](../work/reference.md#agentson_agent_issue) |
 | `agents.on_update_conflict` | [work](../work/reference.md#agentson_update_conflict) |
 | `base_branch` | [work](../work/reference.md#base_branch) |
-| `chain.after_handoffs` | [work](../work/reference.md#chainafter_handoffs) |
 | `chain.after_runs_without_change` | [work](../work/reference.md#chainafter_runs_without_change) |
 | `chain.labels.in_progress` | [work](../work/reference.md#chainlabels) |
 | `chain.labels.launched` | [work](../work/reference.md#chainlabels) |

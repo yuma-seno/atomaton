@@ -80,18 +80,18 @@ export const loopControlStep = new TypedOutputsStep(
     if: `${finishStep.rawOutcome} == 'success'`,
     shell: "bash",
     env: { GH_TOKEN: "${{ github.token }}" },
-    // The target number and nothing else. The tally is counted from that object's
+    // The target number and nothing else. The count is read from that object's
     // comments rather than carried in the session, so `new_event_count` and the
-    // directive are no longer inputs -- see `domain/work/dispatch-chain.ts` for why the
-    // stored counter could never reach 1.
+    // directive are not inputs -- see `domain/work/progress.ts` for why a stored
+    // counter could never reach 1.
     //
-    // This must stay AFTER `postResultCommentStep`: the tally includes this run's
+    // This must stay AFTER `postResultCommentStep`: the count includes this run's
     // own result comment, so counting before it is posted is counting one short.
     run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageDispatchLoopRef, {
       number: "${{ inputs.number }}",
     })}\n`,
   },
-  ["auto_dispatch_count", "loop_limit_reached", "handoff_limit", "runs_without_change", "stop_reason"] as const,
+  ["loop_limit_reached", "runs_without_change", "stop_reason"] as const,
 );
 
 // How this turn ended is a domain decision -- see `domain/work/turn.ts` for the
@@ -380,11 +380,9 @@ export const loopLimitCommentStep = new TypedOutputsStep({
     NOTIFY: notifyStep.outputs.notify,
     RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
     // The whole sentence, from the step that decided, rather than assembled here.
-    //
-    // It used to be built from the handoff count whatever the reason, with the
-    // limit spliced in -- and there are two limits now. A chain stopped because its
-    // last two runs changed nothing would have been told it had made too many
-    // handoffs, which is a different thing to go and look at.
+    // This step knows the refusal and who would have run; why the chain stopped is
+    // the count's answer, and a second telling of it here is how the message once
+    // came to name a number that was not the limit in force.
     REASON: loopControlStep.outputs.stop_reason,
     // The refusal's identity (#194): the hand-off the limit refused is the ask the
     // successor would have claimed -- this run's own result comment -- and this run
