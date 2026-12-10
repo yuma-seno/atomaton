@@ -92,3 +92,57 @@ index 440bfff34..c77290356 100644
 +      CLAUDE_CODE_OAUTH_TOKEN: "${CLAUDE_CODE_OAUTH_TOKEN}"
      request_timeout_secs: 660
      hooks: {}
+diff --git a/tests/contract/tools-yaml.test.ts b/tests/contract/tools-yaml.test.ts
+index 815684bd4..e0d3b8068 100644
+--- a/tests/contract/tools-yaml.test.ts
++++ b/tests/contract/tools-yaml.test.ts
+@@ -5,6 +5,7 @@ import { join } from "node:path";
+ import { toolDefaults } from "../../src/domain/machinery/shipped-servers.ts";
+ import { toolsFileFrom, type ToolsSection } from "../../src/domain/machinery/tools-file.ts";
+ import { TOOL_OUTPUT_BACKSTOP, TOOL_OUTPUT_BUDGET } from "../../src/shared/tool-output.ts";
++import { RUN_CREDENTIALS } from "../../src/domain/delivery/declared-secrets.ts";
+ 
+ /** Where the shipped agent definitions are, as `agent-definitions.test.ts` reads them. */
+ const AGENT_DEFINITIONS_DIR = join(process.cwd(), "src/content/agent-definitions");
+@@ -159,6 +160,41 @@ describe("tools.yaml is valid YAML with the shape atoma expects", () => {
+     expect(parse(SOURCE).shell?.env ?? {}).toEqual({});
+   });
+ 
++  /**
++   * The two delegate servers hold the credentials a sub-run can be handed, and
++   * their `env:` is the last hand-kept copy of that list.
++   *
++   * Every other carrier is generated from `RUN_CREDENTIALS` — the runner's
++   * credentials step, the provider-credential check, the reserved names — but
++   * `defaults.yaml` is written by hand, and a hand-kept mirror is right until
++   * something is added to one side: that is what happened to the previous copy
++   * of this same list, which is why `reserved-names.test.ts` exists for the
++   * carrier steps. A tool server receives a credential only through this block,
++   * so a name added to `RUN_CREDENTIALS` and not here is a token that reaches
++   * the run and never reaches its sub-runs — exactly the failure #1221 is
++   * about, and silent: nothing in the suite would catch the line coming back
++   * out. The name-by-name value is pinned too, because a copy-paste slip between
++   * these lines would expand one credential against another and hand the
++   * sub-run a key that opens nothing.
++   */
++  test("the delegate servers carry the run's provider credentials, name by name", () => {
++    const expected = RUN_CREDENTIALS.filter((name) => name !== "GH_TOKEN");
++    for (const name of ["delegate", "delegate_readonly"]) {
++      const entry = parse(SOURCE)[name];
++      expect(entry, `${name} exists in the tools file`).toBeDefined();
++      expect(
++        Object.keys(entry?.env ?? {}),
++        `${name}'s env must list every provider credential RUN_CREDENTIALS carries, and nothing else — delegate.ts forwards this block into the sub-run's credentials file, so a missing name is a token the sub-run never receives`,
++      ).toEqual(expected);
++      for (const key of Object.keys(entry?.env ?? {})) {
++        expect(
++          entry?.env?.[key],
++          `${name}'s ${key} must expand against its own name, not another's`,
++        ).toBe(`\${${key}}`);
++      }
++    }
++  });
++
+   /**
+    * A tool that promises the agent a long timeout must have a server entry that
+    * allows it.
