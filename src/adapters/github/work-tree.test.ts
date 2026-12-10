@@ -16,9 +16,21 @@ import { STOP_TAG } from "./tags.ts";
  */
 const SRC = join(import.meta.dir, "work-tree.ts");
 
-/** A page of comments in the shape the API returns: whole objects, bodies inside. */
-function asComments(bodies: string[]): { id: number; body: string }[] {
-  return bodies.map((body, i) => ({ id: i + 1, body }));
+/**
+ * A page of comments in the shape the API returns: whole objects, bodies inside.
+ *
+ * `Bot` by default, because the bodies these tests post are the machinery's own: an
+ * ending, a sample of the format, the guard's notice. `shapeComment` reads a person's
+ * tags as prose, so a fixture that left the author out would be testing something
+ * GitHub never sends -- the cases that need a person say so.
+ */
+function asComments(bodies: string[], type = "Bot", association?: string): { id: number; body: string; user: { type: string }; author_association?: string }[] {
+  return bodies.map((body, i) => ({
+    id: i + 1,
+    body,
+    user: { type },
+    ...(association === undefined ? {} : { author_association: association }),
+  }));
 }
 
 /**
@@ -121,6 +133,40 @@ describe("lastEnding", () => {
       readable: true,
       ending: "stopped",
     });
+  });
+
+  // A tag is a record only where the machinery wrote it (#972, #1192). A person
+  // explaining the ending format writes prose, and a walk that read it as their node's
+  // ending would report an interruption that never happened.
+  test("a person's own ending tag is not the node's ending", () => {
+    const person = [
+      "The format, for the record:",
+      "<!-- atomaton:ended=stopped answers=0 run=0 -->",
+    ].join("\n");
+    expect(lastEndingStdout(JSON.stringify(asComments([person], "User", "MEMBER")))).toEqual({ readable: true });
+    expect(
+      lastEndingStdout(
+        JSON.stringify([
+          ...asComments([person], "User", "MEMBER"),
+          { id: 9, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->", user: { type: "Bot" } },
+        ]),
+      ),
+    ).toEqual({ readable: true, ending: "waiting" });
+  });
+
+  // #1192: a report that samples the removal notice's marker in a code block is still a
+  // report. Read as a quotation, its ending went with it -- and a node that ended
+  // `stopped` was left looking like nothing had interrupted it.
+  test("a report that samples the quotes marker still names its ending", () => {
+    const report = [
+      "<!-- atomaton:agent=engineer -->",
+      "<!-- atomaton:ended=stopped answers=0 run=0 -->",
+      "The removal notice's marker, for reference:",
+      "```html",
+      "<!-- atomaton:quotes=9 -->",
+      "```",
+    ].join("\n");
+    expect(lastEnding([report])).toEqual({ readable: true, ending: "stopped" });
   });
 
   // With `--paginate`, `gh` writes one response body per page back to back: past one

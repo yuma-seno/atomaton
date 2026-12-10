@@ -107,9 +107,12 @@ describe("dispatch-if-siblings-done.ts", () => {
             // The shared read: whole comment objects, no jq projection.
             {
               match: ["api", "issues/5/comments", "--paginate"],
+              // `Bot`, because a marker is the machinery's record: a comment the shaping
+              // read as a person's would have its tags dropped, and the gate would
+              // dispatch over a completion another caller had already claimed (#1192).
               stdout: JSON.stringify([
-                { id: 1, body: "<!-- atomaton:aggregated=9 -->" },
-                { id: 2, body: "Atomaton: All sub-tasks completed." },
+                { id: 1, body: "<!-- atomaton:aggregated=9 -->", user: { type: "Bot" } },
+                { id: 2, body: "Atomaton: All sub-tasks completed.", user: { type: "Bot" } },
               ]),
             },
           ],

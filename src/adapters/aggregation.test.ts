@@ -242,7 +242,13 @@ describe("aggregation.ts dispatch gate", () => {
         // A thread that never shows the marker: no `MARKER_ID` in it, so the freshness
         // probe widens and then stands down. The read has to answer every time, or the
         // probe refuses for the other reason (an unreadable thread).
-        { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=atomaton -->" }, { id: 556, body: PARKED }]) },
+        {
+        match: ["api", "issues/5/comments", "--paginate"],
+        stdout: JSON.stringify([
+          { id: 555, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" } },
+          { id: 556, body: PARKED, user: { type: "Bot" } },
+        ]),
+      },
         AGGREGATION_MARKER_POST,
         DISPATCH_WORKS,
         PARENT_IS_OPEN,
@@ -300,6 +306,35 @@ describe("aggregation.ts dispatch gate", () => {
     ]);
     expect(kind).toBe("already-aggregated");
     expect(dispatched(ghCalls)).toBe(false);
+  });
+
+  // The marker is the machinery's record (#1192). A person's prose about it -- the same
+  // tag typed into their own comment -- has aggregated nothing, and reading it as the
+  // marker is the same defect as reading a fenced sample: no dispatch, no notice, and
+  // nobody told.
+  test("a marker a person wrote is not another caller's", () => {
+    const { kind, ghCalls } = runGate([
+      ...NO_SIBLINGS,
+      {
+        match: ["api", "issues/5/comments", "--paginate"],
+        stdout: JSON.stringify([
+          // The parent's own dispatch marker and the park it started, as `PARENT_AGENT`
+          // has them: together they name the agent the gate re-invokes and leave no
+          // request outstanding, so the run below reaches the marker reading rather than
+          // answering `parent-busy` for an unrelated reason.
+          { id: 554, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" } },
+          { id: 555, body: PARKED, user: { type: "Bot" } },
+          // A person's prose about the wire format. It has aggregated nothing.
+          { id: 556, body: "<!-- atomaton:aggregated=10 -->", user: { type: "User" }, author_association: "MEMBER" },
+          { id: MARKER_ID, body: "a comment with no tag on it", user: { type: "Bot" } },
+        ]),
+      },
+      AGGREGATION_MARKER_POST,
+      DISPATCH_WORKS,
+      PARENT_IS_OPEN,
+    ]);
+    expect(kind).toBe("dispatched");
+    expect(wroteMarker(ghCalls)).toBe(true);
   });
 
   /**
@@ -570,7 +605,13 @@ describe("aggregation.ts dispatch gate", () => {
       ...NO_SIBLINGS,
       // A thread that never shows the marker: no `MARKER_ID` in it, so the freshness
       // probe widens and then stands down.
-      { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=atomaton -->" }, { id: 556, body: PARKED }]) },
+      {
+        match: ["api", "issues/5/comments", "--paginate"],
+        stdout: JSON.stringify([
+          { id: 555, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" } },
+          { id: 556, body: PARKED, user: { type: "Bot" } },
+        ]),
+      },
       AGGREGATION_MARKER_POST,
       DISPATCH_WORKS,
       PARENT_IS_OPEN,

@@ -111,6 +111,28 @@ describe("the notice about a workflow change", () => {
     expect(postedComments(r.ghCalls)).toEqual([]);
   });
 
+  // The marker is the machinery's record of having spoken (#1192). A person quoting the
+  // wire form has not spoken, and suppressing the notice on it would leave a pull
+  // request that changes a workflow untold -- the one thing this notice exists to say.
+  test("a marker a person wrote does not count as the notice", () => {
+    const r = call(NOTICE, `target.notifyWorkflowChanges("owner/repo", 7);`, [
+      filesRule([".github/workflows/ci.yml", ""]),
+      {
+        match: ["api", "repos/owner/repo/issues/7/comments"],
+        stdout: JSON.stringify([
+          {
+            id: 1,
+            body: "<!-- atomaton:workflow-notice=posted -->\nI saw this marker once.",
+            user: { type: "User" },
+            author_association: "MEMBER",
+          },
+        ]),
+      },
+      POST_RULE,
+    ]);
+    expect(postedComments(r.ghCalls)).toHaveLength(1);
+  });
+
   test("a pull request that touches no workflow is told nothing, and its thread is not read", () => {
     const r = call(NOTICE, `target.notifyWorkflowChanges("owner/repo", 7);`, [
       filesRule(["src/index.ts", ""], ["README.md", ""], [".github/atomaton/config.yaml", ""]),

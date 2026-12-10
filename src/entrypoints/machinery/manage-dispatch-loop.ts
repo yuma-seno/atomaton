@@ -30,7 +30,7 @@ import { parseArgs } from "node:util";
 import { handoffsSincePerson, resolveHandoffLimit, type ChainComment } from "../../domain/work/dispatch-chain.ts";
 import { resolveNoProgressLimit, runsWithoutChange, stopReason } from "../../domain/work/progress.ts";
 import { getHandoffLimit, getNoProgressLimit } from "../../adapters/runner/config.ts";
-import { listComments } from "../../adapters/github/thread.ts";
+import { listComments, shapeComment } from "../../adapters/github/thread.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { CHANGED_TAG, isResultComment } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -60,9 +60,14 @@ export const ref = defineScript<ManageDispatchLoopArgs>(import.meta.url);
 function readComments(repo: string, number: string): { comments: ChainComment[]; read: boolean } {
   try {
     return {
+      // The shaped body, not the posted one (#1192). The two readers below ask a tag
+      // question of every body they walk -- `isResultComment` for the handoff tally,
+      // `CHANGED_TAG` for the no-progress one -- and a person's prose is prose: a tag
+      // they typed while explaining the format is not a run's record, and the shaping
+      // is the one place that drops it (`withoutTags`).
       comments: listComments(repo, number).map((comment) => ({
         actor: actorOfUserType(comment.user?.type),
-        body: comment.body ?? "",
+        body: shapeComment(comment).body,
       })),
       read: true,
     };

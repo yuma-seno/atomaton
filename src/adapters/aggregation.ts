@@ -42,7 +42,7 @@ import { resolveNotify } from "./github/notify.ts";
 import { AGGREGATED_TAG, DISPATCH_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
 import { parentIssueOf } from "./github/parent-issue.ts";
 import { mostRecentAgentOn } from "./github/agent-on-issue.ts";
-import { commentBodies } from "./github/thread.ts";
+import { listComments, shapeComment } from "./github/thread.ts";
 import { commentOn, commentOnWithId } from "./github/comments.ts";
 import { mergeProgressIntoReport, subIssueProgressLine } from "./github/sub-issue-report.ts";
 import { dispatchFailedNotice } from "../domain/work/closed-target.ts";
@@ -307,15 +307,18 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   // its own parse, because its exit code is load-bearing; it is now the one reader
   // every other caller uses, and the exit code is a throw this catches.
   //
-  // Bodies, not joined text: the marker is decided per body with `readProse` (#304) —
-  // a comment quoting the marker inside a fenced sample has not claimed anything, and
-  // an unclosed fence in one comment cannot swallow the next comment's marker the way
-  // one `proseOnly` over the joined stdout would.
+  // Shaped bodies, not joined text: the marker is decided per comment with
+  // `readProse` (#304) — a comment quoting the marker inside a fenced sample has not
+  // claimed anything, and an unclosed fence in one comment cannot swallow the next
+  // comment's marker the way one `proseOnly` over the joined stdout would. The shaping
+  // (`thread.ts`'s `shapeComment`) is what makes "the machinery wrote this marker" part
+  // of the read: the marker is a record, and a person's prose about it — a tag in
+  // somebody's comment — is not one (#1192).
   let markerAlreadyWritten: boolean;
   try {
-    markerAlreadyWritten = commentBodies(opts.repo, opts.parent).some(
-      (body) => AGGREGATED_TAG.readProse(body) === opts.closedNum,
-    );
+    markerAlreadyWritten = listComments(opts.repo, opts.parent)
+      .map(shapeComment)
+      .some((entry) => !entry.isHuman && AGGREGATED_TAG.readProse(entry.body) === opts.closedNum);
   } catch {
     const why = `could not read #${opts.parent}'s comments, so this cannot tell whether the aggregation already ran`;
     console.error(`${why}; not dispatching`);

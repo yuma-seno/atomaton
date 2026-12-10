@@ -23,7 +23,7 @@ import { parseArgs } from "node:util";
 import { commentOn } from "../../adapters/github/comments.ts";
 import { withLLMContext } from "../../adapters/github/tags.ts";
 import { mostRecentAgent, mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
-import { commentBodies } from "../../adapters/github/thread.ts";
+import { listComments } from "../../adapters/github/thread.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -64,8 +64,8 @@ function main(): void {
   }
 
   const repo = process.env.GITHUB_REPOSITORY ?? "";
-  // The same read `/resume`'s sibling callers make, through `commentBodies` — the
-  // pages past the first are split there, so a long thread names its agent instead of
+  // The same read `/resume`'s sibling callers make, through `listComments` — the pages
+  // past the first are split there, so a long thread names its agent instead of
   // throwing. Read here rather than through `mostRecentAgentOn`, which folds a failed
   // read into "" for callers that must not fail a dispatch: this caller's answer can be
   // posted on the issue, so the fold would publish a fact nobody read (#1047).
@@ -98,7 +98,7 @@ function main(): void {
 /** The read, with a failure kept as a failure rather than folded into `""`. */
 function resumeTarget(repo: string, number: string): ResumeTarget {
   try {
-    return { readable: true, agent: mostRecentAgent(commentBodies(repo, number)) };
+    return { readable: true, agent: mostRecentAgent(listComments(repo, number)) };
   } catch (error) {
     const reason = error instanceof Error ? error.message : error;
     return { readable: false, problem: `could not read the thread on #${number}: ${reason}` };

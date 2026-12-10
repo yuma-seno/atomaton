@@ -6,7 +6,7 @@ import {
   resolveHandoffLimit,
   type ChainComment,
 } from "./dispatch-chain.ts";
-import { AGENT_TAG, isQuotation, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+import { AGENT_TAG, isResultComment, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 
 /**
  * These replace `manage-dispatch-loop.test.ts`, which was green and testing
@@ -37,15 +37,16 @@ const operational = (): ChainComment => ({
   body: `${LLM_CONTEXT_TAG.write("exclude")}\nLabel added.`,
 });
 
-const tally = (comments: ChainComment[]): number => handoffsSincePerson(comments, (body) => AGENT_TAG.has(body));
-
 /**
- * The tally as `manage-dispatch-loop.ts` now composes the reader: quotations are
- * excluded at the caller, because the raw bodies arrive there and the domain stays a
- * pure function of what it is handed.
+ * The tally as `manage-dispatch-loop.ts` composes the reader.
+ *
+ * `isResultComment` is the ONE reading of "an agent's result comment" (`tags.ts`), and
+ * it is what steps over a quotation, a fenced sample and a park. The caller hands the
+ * domain shaped bodies, so the domain stays a pure function of what it is given -- but
+ * the test asks the same question the caller does, rather than a second, looser one
+ * (`AGENT_TAG.has` over a raw body) that would accept what the caller's reader refuses.
  */
-const tallyWithQuotations = (comments: ChainComment[]): number =>
-  handoffsSincePerson(comments, (body) => !isQuotation(body) && AGENT_TAG.has(body));
+const tally = (comments: ChainComment[]): number => handoffsSincePerson(comments, isResultComment);
 
 describe("counting agent handoffs since a person last spoke", () => {
   test("an empty issue has no handoffs", () => {
@@ -137,7 +138,7 @@ describe("counting agent handoffs since a person last spoke", () => {
         "</details>",
       ].join("\n"),
     };
-    expect(tallyWithQuotations([agent(), notice])).toBe(1);
+    expect(tally([agent(), notice])).toBe(1);
     // And the unquoted equivalent, with the tag the caller's reader would read, is
     // what the composition exists to exclude.
     expect(tally([{ actor: "machinery", body: AGENT_TAG.write("engineer") }, agent()])).toBe(2);

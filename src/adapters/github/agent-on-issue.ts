@@ -33,6 +33,25 @@
  * Taking the first match in chronological order would resume whoever went first,
  * every time, for the whole life of the issue.
  *
+ * ## Why the reading is the shaped one (#1192)
+ *
+ * The two records are read out of comments the machinery did not write, and a raw
+ * body cannot tell the three apart that this question must:
+ *
+ *   - a line a person typed with no entitlement to start a run (`/reviewer` on an
+ *     issue an outside contributor passed by), which the entry points refuse (#217)
+ *     and which must not come back through `/resume` or an aggregation
+ *   - a tag in somebody's words -- a person explaining the wire format, or a notice
+ *     quoting a removed comment verbatim -- which is a record only where the
+ *     machinery wrote it
+ *   - a fence, which makes a marker or a command a sample rather than a request
+ *
+ * So it starts from `shapeComment` (`adapters/github/thread.ts`): the one shaping that
+ * drops a person's tags, decides the quotation, and carries the author's membership.
+ * What is left is prose the author could be held to, and the commands in it are read
+ * by `parseCommentCommand` -- one definition of the syntax, shared with the entry
+ * points and the thread fold.
+ *
  * ## Why it lives here rather than in `domain/`
  *
  * The pure half -- "the last body that names an agent" -- is a fold over strings,
@@ -41,9 +60,35 @@
  * modules that read a thread, and the tag format stays in `tags.ts` where it is
  * defined.
  */
-import { commentBodies } from "./thread.ts";
-import { AGENT_TAG, isQuotation, proseOnly } from "./tags.ts";
+import { listComments, shapeComment, type Comment } from "./thread.ts";
+import { AGENT_TAG, proseOnly } from "./tags.ts";
 import { parseCommentCommand } from "../../domain/work/comment-command.ts";
+import type { ThreadEntry } from "../../domain/work/thread.ts";
+
+/**
+ * The agent one shaped comment names -- as the run that reported, or as the run a
+ * request asks for -- or `""` when it names none.
+ *
+ * The tags are only read where the machinery wrote them, which the shaping has
+ * already enforced on a person's body (`withoutTags`) and the quotation skip enforces
+ * on a notice's preserved text. The command half is the one question the shaping
+ * cannot answer alone: a person's `/reviewer` is a request only when they could start
+ * a run here, and the same gate is what the entry points apply to a comment before
+ * they start one (#217) -- `/resume` and the aggregation must not be the way around
+ * it.
+ */
+function agentNamedBy(entry: ThreadEntry): string {
+  if (entry.quoted === true) return "";
+  const reported = entry.isHuman ? undefined : AGENT_TAG.readProse(entry.body);
+  if (reported !== undefined) return reported;
+  if (entry.isHuman && entry.authorIsMember !== true) return "";
+  // `parseCommentCommand` reads both a person's `/agent` command and the
+  // `atomaton:dispatch` marker the machinery writes -- one definition of "this body
+  // asks for an agent", shared with the thread reader and the entry parser. Prose
+  // only, for the same reason the tag read above is (#304): a marker or command quoted
+  // in a fenced sample is documentation, and the machinery writes both in prose.
+  return parseCommentCommand(proseOnly(entry.body)).agent;
+}
 
 /**
  * The agent named by the most recent comment that names one, or `""`.
@@ -77,25 +122,14 @@ import { parseCommentCommand } from "../../domain/work/comment-command.ts";
  * Newest-first across BOTH, not "result first": a node asked for `/engineer` after an
  * atomaton's result comment must answer `engineer`, and preferring the result would
  * answer `atomaton` for the rest of the node's life.
+ *
+ * The comments arrive whole and unread: shaping them is this function's job, because
+ * a caller that shaped them itself would be a second reading of the same evidence.
  */
-export function mostRecentAgent(bodies: readonly string[]): string {
-  for (let i = bodies.length - 1; i >= 0; i--) {
-    const body = bodies[i] ?? "";
-    // The notice quoting a removed comment carries that comment verbatim: an
-    // `atomaton:agent` tag or a `/agent` line inside it is the DELETED author's
-    // words, not this repository's, and reading it would name the agent the guard
-    // deleted the comment to prevent naming -- which the notice's own line says will
-    // not be acted on. See `isQuotation`.
-    if (isQuotation(body)) continue;
-    const result = AGENT_TAG.readProse(body);
-    if (result) return result;
-    // `parseCommentCommand` reads both a person's `/agent` command and the
-    // `atomaton:dispatch` marker the machinery writes -- one definition of "this body
-    // asks for an agent", shared with the thread reader and the parser. Prose only,
-    // for the same reason the tag read above is (#304): a marker or command quoted in
-    // a fenced sample is documentation, and the machinery writes both in prose.
-    const asked = parseCommentCommand(proseOnly(body)).agent;
-    if (asked) return asked;
+export function mostRecentAgent(comments: readonly Comment[]): string {
+  for (let i = comments.length - 1; i >= 0; i--) {
+    const named = agentNamedBy(shapeComment(comments[i]!));
+    if (named !== "") return named;
   }
   return "";
 }
@@ -108,13 +142,13 @@ export function mostRecentAgent(bodies: readonly string[]): string {
  * alternative -- failing a dispatch over a mention-like lookup -- would turn a
  * transient API error into work that never resumes.
  *
- * The read is `commentBodies`, the shared one: the pages past the first are split
+ * The read is `listComments`, the shared one: the pages past the first are split
  * there, and a read that did not split them used to throw here and answer `""` — which
  * `/resume` reads as "nobody to start", silently skipping the node.
  */
 export function mostRecentAgentOn(repo: string, number: number): string {
   try {
-    return mostRecentAgent(commentBodies(repo, number));
+    return mostRecentAgent(listComments(repo, number));
   } catch {
     return "";
   }

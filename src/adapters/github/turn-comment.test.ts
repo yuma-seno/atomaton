@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { turnCommentBody, turnHeader } from "./turn-comment.ts";
 import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG, TOOK_TAG } from "./tags.ts";
 import { mostRecentAgent } from "./agent-on-issue.ts";
-import { readers } from "./thread.ts";
+import { readers, type Comment } from "./thread.ts";
 import { whoseTurn, turnEvents } from "../../domain/work/thread.ts";
 
 /**
@@ -93,7 +93,9 @@ describe("turnCommentBody", () => {
     expect(lines[1]).toBe(AGENT_TAG.write("atomaton"));
     expect(lines[2]).toBe(ENDED_TAG.write({ verb: "waiting", answers: 0, run: 0 }));
     // The whole point: the same reader the aggregation gate and `/resume` use answers.
-    expect(mostRecentAgent(["/atomaton", body])).toBe("atomaton");
+    const asked: Comment = { id: 1, body: "/atomaton", user: { type: "User" }, author_association: "MEMBER" };
+    const wrote: Comment = { id: 2, body, user: { type: "Bot" } };
+    expect(mostRecentAgent([asked, wrote])).toBe("atomaton");
   });
 
   test("writes no agent tag at all when the caller has no name to give", () => {

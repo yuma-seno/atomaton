@@ -34,7 +34,7 @@
  * reader belongs beside the other modules that read a thread, not in either caller.
  */
 import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
-import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, QUOTES_TAG, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG, withoutTags } from "./tags.ts";
+import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG, withoutTags } from "./tags.ts";
 import { readRunStatus } from "./run-status.ts";
 import { openUnderOf } from "./issue-links.ts";
 import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "../../domain/work/addressee.ts";
@@ -152,10 +152,10 @@ export const readers: TurnReaders = {
  * The skip is load-bearing on its own: the guard's notice preserving a removed
  * comment carries that comment's text verbatim, so an `atomaton:ended` tag inside
  * it is the DELETED author's words, and a walk that read it would take the
- * quotation for the thread's own ending. `lastEnding` (work-tree.ts) applies the
- * same skip by hand; this is the shared form, so a walk written tomorrow reaches
- * for one definition instead of a third copy. See `run-report.ts`, which folds on
- * exactly these two readers.
+ * quotation for the thread's own ending. It is `tags.ts`'s `isQuotation` — the same
+ * definition `shapeComment` decides `quoted` by and `lastEnding` (work-tree.ts)
+ * skips on — so a walk written tomorrow reaches for one definition rather than a
+ * fourth copy. See `run-report.ts`, which folds on exactly these two readers.
  */
 export const endingWalkReaders: EndingWalkReaders = {
   ending: readers.ending,
@@ -211,20 +211,28 @@ function isHumanComment(comment: Comment): boolean {
 }
 
 /**
- * A comment as the shaping needs it, including whether it is a quotation.
+ * A comment as every reader of markers and commands needs it: the body a person's tags
+ * were dropped from, whose words it is, and whether its author could start a run.
  *
- * The ONE place `quoted` is read, and the one place a person's tags are dropped. A
- * quotation is the machinery's notice that preserves a removed person's comment
+ * This is the ONE shaping. `quoted` is decided here and nowhere else, a person's tags
+ * are dropped here and nowhere else, and the membership a command needs is carried here
+ * from the same comment -- so a reader that asks "what does this body say" starts from
+ * this rather than re-deriving the answer from a raw body. The readers that walk bodies
+ * without an author (`lastEnding`, `mostRecentAgent`, the aggregation marker) read the
+ * shaped list for exactly that reason: a raw body cannot answer any of the three.
+ *
+ * A quotation is the machinery's notice that preserves a removed person's comment
  * (`atomaton:quotes`, see `guard-comment-during-run.ts`), and the words inside it are
  * the removed author's -- so the readers must not take them for the machinery speaking,
  * which is the `quoted` the domain folds on. Read from the tag, and only on a NON-human
  * comment: a person writing the same tag in their own text is prose about the machinery,
- * and their commands stay theirs.
+ * and their commands stay theirs. `isQuotation` is the one definition, shared with the
+ * walks that still read raw bodies (`run-report.ts`'s readers).
  *
  * A person's body is handed on with its tags removed (#972), for the reason the `quoted`
  * decision already gives: a tag is only a record where the machinery wrote it.
  */
-function entryOf(comment: Comment): ThreadEntry & { at?: string } {
+export function shapeComment(comment: Comment): ThreadEntry & { at?: string } {
   const isHuman = isHumanComment(comment);
   const body = comment.body ?? "";
   return {
@@ -236,7 +244,7 @@ function entryOf(comment: Comment): ThreadEntry & { at?: string } {
     isHuman,
     // Read from the body as posted: a machinery comment's tags are its own, and a
     // person's comment is never one of these notices.
-    quoted: !isHuman && QUOTES_TAG.has(body),
+    quoted: !isHuman && isQuotation(body),
     authorIsMember: isMemberAssociation(comment.author_association),
     at: comment.created_at,
   };
@@ -272,7 +280,7 @@ export interface RunWatchThread {
 export function readRunWatchThread(repo: string, number: string | number): RunWatchThread {
   const listed = listComments(repo, number);
   const entries: WatchComment[] = listed.map((comment) => ({
-    ...entryOf(comment),
+    ...shapeComment(comment),
     createdAt: comment.created_at ?? "",
     id: comment.id,
   }));
@@ -294,7 +302,7 @@ export function readRunWatchThread(repo: string, number: string | number): RunWa
  * The comments must be oldest first, which is the order the API returns them in.
  */
 export function keptCommentIds(comments: readonly Comment[]): Set<number> {
-  const entries = comments.map((comment) => ({ id: comment.id, ...entryOf(comment) }));
+  const entries = comments.map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
   return new Set(shapedThread(entries, readers).comments.map((entry) => entry.id));
 }
 
@@ -309,7 +317,7 @@ export function keptCommentIds(comments: readonly Comment[]): Set<number> {
  * retrying `ghRead`, pages flattened by `splitConcatenatedJson` — is decided here and
  * nowhere else.
  *
- * Whole comment objects rather than a projection: `entryOf` needs `user.type`,
+ * Whole comment objects rather than a projection: `shapeComment` needs `user.type`,
  * `readRunWatchThread` needs `created_at`, `claim-turn` needs `id`, and a projection
  * that satisfies one reader is a read the others have to re-make. A caller that wants
  * only the bodies asks `commentBodies`.
@@ -336,9 +344,12 @@ export function listComments(repo: string, number: string | number): Comment[] {
 }
 
 /**
- * The same read, reduced to the bodies — for the readers that ask a question of the
- * text alone (`mostRecentAgent`, `lastEnding`, the aggregation marker, the CI-retry
- * count).
+ * The same read, reduced to the raw bodies.
+ *
+ * For the SEARCH index (`issue-index.ts`), which stores the text a model reads rather
+ * than asking a question about a marker. A marker or a command is the other question:
+ * it needs the author, the quotation and the fences, which a bare body cannot say, so
+ * those readers go through `shapeComment` above and never through this (#1192).
  *
  * Still throws on a failed read: dropping to `[]` here would be the `catch → 0` this
  * read exists to remove, one layer down where no caller could see it.
@@ -361,7 +372,7 @@ function readComments(repo: string, number: string | number, excludeCommentId?: 
   const excluded = String(excludeCommentId ?? "").trim();
   const comments: DatedEntry[] = listComments(repo, number)
     .filter((comment) => String(comment.id) !== excluded)
-    .map(entryOf);
+    .map(shapeComment);
 
   return shapedThread(comments, readers);
 }
@@ -552,7 +563,7 @@ function newestWaiting<T extends DatedEntry>(
  * failed read as "keep everything".
  */
 export function commentWouldBeRemoved(repo: string, number: string | number, commentId: string | number): WouldBeRemoved {
-  const entries = listComments(repo, number).map((comment) => ({ id: comment.id, ...entryOf(comment) }));
+  const entries = listComments(repo, number).map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
   const shaped = shapedThread(entries, readers);
   const lock = lockOf(entries, shaped);
   const listed = entries.find((entry) => String(entry.id) === String(commentId));
@@ -676,7 +687,7 @@ export function openClaimStopState(
   repo: string,
   number: string | number,
 ): { claimed: boolean; requested: boolean } {
-  const entries = listComments(repo, number).map(entryOf);
+  const entries = listComments(repo, number).map(shapeComment);
   if (shapedThread(entries, readers).openClaim === undefined) return { claimed: false, requested: false };
 
   let claimAt = -1;
@@ -822,7 +833,7 @@ export function checkDispatchMarker(
   const markerVisible = comments.some((comment) => String(comment.id) === marker);
   const entries: ThreadEntry[] = comments
     .filter((comment) => String(comment.id) !== marker)
-    .map(entryOf);
+    .map(shapeComment);
 
   return { markerVisible, outstanding: requestOutstanding(shapedThread(entries, readers).events) };
 }
@@ -881,7 +892,7 @@ export function readAskState(
   const entries: AskComment[] = comments.map((comment) => ({
     id: comment.id,
     createdAt: comment.created_at ?? "",
-    ...entryOf(comment),
+    ...shapeComment(comment),
   }));
   return {
     probeVisible: probe === undefined ? undefined : comments.some((comment) => String(comment.id) === probe),

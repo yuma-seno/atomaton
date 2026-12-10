@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, REPORT_HEAD_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from "./tags.ts";
+import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, REPORT_HEAD_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from "./tags.ts";
 
 /**
  * These markers carry state between workflow runs through GitHub, so they live in the
@@ -512,5 +512,70 @@ describe("search", () => {
   test("two tags do not search as one another", () => {
     expect(AGGREGATED_TAG.search(803)).not.toBe(PARENT_ISSUE_TAG.search(803));
     expect(PARENT_ISSUE_TAG.search(803)).not.toContain(AGGREGATED_TAG.search(803));
+  });
+});
+
+/**
+ * The one definition of "this body is the machinery quoting somebody", and the two
+ * failures it has to keep apart (#304, #1192).
+ *
+ * The marker is read from the RAW body on purpose: a fence must never be able to take
+ * it away. A take-down notice whose own `quotes` line arrived inside a fenced block
+ * would stop being a quotation, and the deleted comment preserved under it would speak
+ * again -- the exact power the guard removed it to take away.
+ *
+ * What that reading got wrong is a REPORT that shows the marker as a sample. Read as a
+ * quotation, the report's own ending and agent tag went with it, so the run ended no
+ * turn and named no agent wherever a reader walked bodies. The two are told apart by
+ * what the body IS: a body that ends a turn is the run's own record, never somebody
+ * else's words, and the ending is the stronger claim -- the order `claimOf` already
+ * applies to a quoted `took` (#972).
+ */
+describe("isQuotation", () => {
+  /** The guard's notice, in the shape it writes: tags first, preserved text fenced below. */
+  const notice = [
+    LLM_CONTEXT_TAG.write("exclude"),
+    QUOTES_TAG.write(123),
+    "@octocat Your comment was removed because the ball is with an agent on this issue/PR.",
+    "<details><summary>Your comment, as you wrote it</summary>",
+    "",
+    "```",
+    "/engineer",
+    "```",
+    "",
+    "</details>",
+  ].join("\n");
+
+  test("a notice that preserves a removed comment is a quotation", () => {
+    expect(isQuotation(notice)).toBe(true);
+  });
+
+  // #304's boundary, pinned. The marker is read raw, so a fence cannot shield it: if
+  // this stopped being a quotation, the `/engineer` line preserved under the notice
+  // would be read back as a live request.
+  test("the marker inside a fenced block is still a quotation", () => {
+    const fenced = ["```html", QUOTES_TAG.write(9), "```", "/engineer"].join("\n");
+    expect(isQuotation(fenced)).toBe(true);
+    expect(isQuotation(["/engineer", "```", QUOTES_TAG.write(9), "```"].join("\n"))).toBe(true);
+  });
+
+  // #1192: the shape that made the raw read wrong. A report may show the marker while
+  // explaining it, and its own ending has to survive that.
+  test("a report that samples the marker still ends its turn", () => {
+    const report = [
+      AGENT_TAG.write("engineer"),
+      ENDED_TAG.write({ verb: "done", answers: 12, run: 34 }),
+      "The removal notice's marker, for reference:",
+      "```html",
+      QUOTES_TAG.write(9),
+      "```",
+    ].join("\n");
+    expect(isQuotation(report)).toBe(false);
+    expect(ENDED_TAG.readProse(report)).toEqual({ verb: "done", answers: 12, run: 34 });
+  });
+
+  test("a body with no marker, or with no ending beside it, is told apart by the marker alone", () => {
+    expect(isQuotation("just a remark")).toBe(false);
+    expect(isQuotation(ENDED_TAG.write({ verb: "done", answers: 0, run: 1 }))).toBe(false);
   });
 });

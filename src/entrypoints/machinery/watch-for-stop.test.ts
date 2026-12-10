@@ -35,6 +35,21 @@ describe("watch-for-stop.ts", () => {
     expect(stopRequested([{ body: REQUEST }], since)).toBe(true);
   });
 
+  // A tag is a record only where the machinery wrote it (#1192). The way to stop a run
+  // is `/stop`, whose receipt the machinery posts and this poller reads; the wire form
+  // typed into somebody's own comment is prose about the format.
+  test("a stop tag a person wrote is not a request", () => {
+    expect(
+      stopRequested([{ body: REQUEST, created_at: "2026-09-06T12:00:30Z", user: { type: "User" } }], since),
+    ).toBe(false);
+  });
+
+  test("the machinery's receipt is a request", () => {
+    expect(
+      stopRequested([{ body: REQUEST, created_at: "2026-09-06T12:00:30Z", user: { type: "Bot" } }], since),
+    ).toBe(true);
+  });
+
   test("nothing at all is not a stop", () => {
     expect(stopRequested([], since)).toBe(false);
   });
