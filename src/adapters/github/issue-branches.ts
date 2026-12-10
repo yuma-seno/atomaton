@@ -21,6 +21,15 @@ import { ordinalToResume, type OwnedBranch } from "../../domain/work/issue-branc
  */
 export interface IssueBranch extends OwnedBranch {
   name: string;
+  /**
+   * Why the `merged` flag could not be read, when it could not be.
+   *
+   * `collectIssueBranches` collapses a failed read into `merged: false`, which is
+   * the safe direction for the resume rule it feeds — but a caller that must not
+   * act on a guess (`branch-delivery.ts`, which gates the close on it) needs the
+   * failure named rather than flattened.
+   */
+  unreadable?: string;
 }
 
 function log(message: string): void {
@@ -46,7 +55,7 @@ function log(message: string): void {
  * here rather than an ancestry walk.
  *
  * "Merged" is about the commit the branch points at NOW, not about the name: a name
- * outlives the pull requests from it, and `headBranchMerged` below is where that is
+ * outlives the pull requests from it, and `tipDelivered` below is where that is
  * drawn and why it matters.
  *
  * ## Why it says whether it knows
@@ -71,7 +80,27 @@ export type IssueBranchesRead =
   | { readonly known: true; readonly branches: IssueBranch[] }
   | { readonly known: false; readonly why: string };
 
-export function collectIssueBranches(repo: string, issueNumber: number): IssueBranchesRead {
+/**
+ * The remote branches this issue owns, with the tip each points at — the listing
+ * and the ownership, and nothing about delivery.
+ *
+ * Split out of `collectIssueBranches` so a caller that asks the delivery
+ * question differently (`branch-delivery.ts` filters the pull requests by the
+ * branch the work merges into, where this one asks only whether a tip landed
+ * anywhere) reads the same list once rather than keeping two copies of the
+ * listing and the ownership.
+ */
+export interface ListedBranch {
+  name: string;
+  ordinal: number;
+  tip: string;
+}
+
+export type ListedBranchesRead =
+  | { readonly known: true; readonly branches: ListedBranch[] }
+  | { readonly known: false; readonly why: string };
+
+export function listedIssueBranches(repo: string, issueNumber: number): ListedBranchesRead {
   const refs = gh("api", matchingRefsPath(repo, issueNumber));
   if (refs.code) {
     const why = `could not list the branches of #${issueNumber}: ${(refs.stderr || refs.stdout).trim()}`;
@@ -96,15 +125,31 @@ export function collectIssueBranches(repo: string, issueNumber: number): IssueBr
   // `matching-refs` prefix over-collects — `atomaton/issue-12` matches
   // `atomaton/issue-120` — and each survivor costs a request, so dropping the ones
   // this issue does not own here is both the correct place and the cheap one.
+  return {
+    known: true,
+    branches: listed
+      .map((entry) => ({ ...entry, ordinal: ordinalOfBranch(entry.name, issueNumber) }))
+      .filter((entry) => entry.ordinal > 0),
+  };
+}
+
+export function collectIssueBranches(repo: string, issueNumber: number): IssueBranchesRead {
+  const listed = listedIssueBranches(repo, issueNumber);
+  if (!listed.known) return listed;
   const owner = repo.split("/", 1)[0] ?? "";
-  const branches = listed
-    .map((entry) => ({ ...entry, ordinal: ordinalOfBranch(entry.name, issueNumber) }))
-    .filter((entry) => entry.ordinal > 0)
-    .map((entry) => ({
+  const branches = listed.branches.map((entry) => {
+    const read = tipDelivered(repo, owner, entry.name, entry.tip);
+    // A failed read stays "unmerged": resuming a branch that turned out to have
+    // nothing new costs a run that starts one branch too early, and reporting a
+    // branch with undelivered work as landed loses it. The failure is carried so a
+    // caller that cannot act on a guess does not have to (`branch-delivery.ts`).
+    return {
       name: entry.name,
       ordinal: entry.ordinal,
-      merged: headBranchMerged(repo, owner, entry.name, entry.tip),
-    }));
+      merged: read.known ? read.delivered : false,
+      ...(read.known ? {} : { unreadable: read.why }),
+    };
+  });
   return { known: true, branches };
 }
 
@@ -154,32 +199,66 @@ export function collectIssueBranches(repo: string, issueNumber: number): IssueBr
  * which is #476 itself. Reading a parent as merged because its children have landed
  * needs a base-side query, and that is a different rule with the opposite answer.
  *
- * A failed read stays "unmerged": resuming a branch that turned out to have
- * nothing new costs a run that starts one branch too early, and reporting a branch
- * with undelivered work as landed loses it.
+ * ## Why it says whether it knows
+ *
+ * A read that failed is not a branch that failed to deliver, and the two callers
+ * want opposite things from that: the resume rule degrades to "unmerged" — a run
+ * that starts one branch too early is recoverable, while a branch reported
+ * delivered when it is not loses work — and the close gate refuses on it, because
+ * an issue is not closed as complete on a guess about whether its work landed.
+ * Collapsing both into one `false` is what let a transient GitHub failure look
+ * like an answer; the caller now decides.
  */
-function headBranchMerged(repo: string, owner: string, branch: string, tip: string): boolean {
-  // No tip to compare against, so the pull requests answer nothing. "Unmerged" is
-  // the direction that resumes a branch which may have been delivered; the other
-  // loses one that has not been.
-  if (!tip) return false;
+export type TipDelivered =
+  | { readonly known: true; readonly delivered: boolean }
+  | { readonly known: false; readonly why: string };
+
+/**
+ * `into` asks the question the close gate asks rather than the resume rule's:
+ * with it, "delivered" means a merged pull request from this branch whose BASE
+ * is that branch — the work reached the branch it merges into, not just some
+ * branch. Without it the answer is the resume rule's, delivered anywhere, and
+ * the two must not be confused: a pull request from the branch merged into a
+ * branch other than its destination is exactly the shape #1156 holds a close
+ * on, and it is "delivered" to the resume rule.
+ */
+export function tipDelivered(
+  repo: string,
+  owner: string,
+  branch: string,
+  tip: string,
+  into?: string,
+): TipDelivered {
+  // No tip to compare against, so the pull requests answer nothing. "Undelivered"
+  // is the direction that resumes a branch which may have been delivered; the
+  // other loses one that has not been.
+  if (!tip) return { known: true, delivered: false };
   const prs = gh("api", `repos/${repo}/pulls?state=all&per_page=100&head=${owner}:${branch}`);
   if (prs.code) {
-    log(`WARN could not read pull requests for ${branch}; treating it as unmerged`);
-    return false;
+    const why = `could not read pull requests for ${branch}: ${(prs.stderr || prs.stdout).trim()}`;
+    log(`WARN ${why}`);
+    return { known: false, why };
   }
   try {
     const parsed = JSON.parse(prs.stdout || "[]") as {
       merged_at?: string | null;
       head?: { sha?: string };
       merge_commit_sha?: string | null;
+      base?: { ref?: string };
     }[];
-    return parsed.some(
-      (pr) => Boolean(pr.merged_at) && (pr.head?.sha === tip || pr.merge_commit_sha === tip),
-    );
+    return {
+      known: true,
+      delivered: parsed.some(
+        (pr) =>
+          Boolean(pr.merged_at) &&
+          (into === undefined || pr.base?.ref === into) &&
+          (pr.head?.sha === tip || pr.merge_commit_sha === tip),
+      ),
+    };
   } catch {
-    log(`WARN pull request list for ${branch} was not valid JSON`);
-    return false;
+    const why = `pull request list for ${branch} was not valid JSON`;
+    log(`WARN ${why}`);
+    return { known: false, why };
   }
 }
 

@@ -583,13 +583,21 @@ describe("issue-branches.ts collectIssueBranches", () => {
     expect(read.why).toContain("could not list the branches");
   });
 
-  test("treats a branch whose pull requests cannot be read as unmerged", () => {
+  /**
+   * Not `false` alone. The resume rule may degrade to "unmerged" — a run that
+   * starts one branch too early is recoverable — but the close gate reads the
+   * same answer and must not close an issue on a guess, so the failure is
+   * carried out on the branch (`unreadable`) for the caller that cannot act on
+   * one.
+   */
+  test("treats a branch whose pull requests cannot be read as unmerged, and names the failure", () => {
     const r = run([
       { match: ["matching-refs/heads/atomaton/issue-12"], stdout: REFS },
       { match: ["head=owner:atomaton/issue-12"], code: 1 },
     ]);
     const read = JSON.parse(r.stdout.trim());
-    expect(read.branches[0]).toEqual({ name: "atomaton/issue-12", ordinal: 1, merged: false });
+    expect(read.branches[0].merged).toBe(false);
+    expect(read.branches[0].unreadable).toContain("could not read pull requests for atomaton/issue-12");
   });
 });
 

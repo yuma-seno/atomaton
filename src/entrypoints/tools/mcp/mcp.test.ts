@@ -6437,6 +6437,8 @@ describe("mcp/atomaton.ts", () => {
           FAKE_GH_RESPONSES: JSON.stringify([
             // Bot-authored: this tool closes the issue itself rather than asking a person.
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            // The branch gate (#1156): this issue owns no branches, so there is nothing to hold the close on.
+            { match: ["matching-refs"], stdout: "[]" },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
             { match: ["issue", "close"], stdout: "" },
             // A root issue has no parent to aggregate, so nothing stalls and the session ends.
@@ -6477,6 +6479,7 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            { match: ["matching-refs"], stdout: "[]" },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
             { match: ["issue", "close"], stdout: "" },
             // No rule for the parent read, so the fake exits 1 and the gate cannot answer.
@@ -6550,6 +6553,7 @@ describe("mcp/atomaton.ts", () => {
               }),
             },
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            { match: ["matching-refs"], stdout: "[]" },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
             { match: ["issue", "close"], stdout: "" },
           ]),
@@ -6585,8 +6589,11 @@ describe("mcp/atomaton.ts", () => {
    * `request_close_issue` had two arguments for one judgement — a one-sentence
    * `reason` printed above the `summary` — and `launch_sub_agent` had a `summary`
    * that duplicated the comment the machinery posts. Both are gone, and this pins the
-   * shape rather than the wording: the close call's only argument is the comment it
-   * posts, and a dispatch has no report argument at all.
+   * shape rather than the wording: the close call's only reporting argument is the
+   * comment it posts, and a dispatch has no report argument at all. `force` is the
+   * one addition since (#1156), and it is a decision about the close, not a report:
+   * it asks that the branch gate stand down to a person, which is why it is
+   * optional while `summary` is required.
    */
   test("the session-ending schemas carry no reporting-only argument", async () => {
     const r = await sendRequest("atomaton.ts", {
@@ -6595,7 +6602,7 @@ describe("mcp/atomaton.ts", () => {
     const byName = new Map((r.result.tools as { name: string; inputSchema: any }[]).map((t) => [t.name, t]));
 
     const close = byName.get("request_close_issue")!.inputSchema;
-    expect(Object.keys(close.properties)).toEqual(["summary"]);
+    expect(Object.keys(close.properties)).toEqual(["summary", "force"]);
     expect(close.required).toEqual(["summary"]);
 
     const launch = byName.get("launch_sub_agent")!.inputSchema;
@@ -6647,11 +6654,13 @@ describe("mcp/atomaton.ts", () => {
     expect(d, "with the issue left to the person who asked").toContain(
       "leaving the issue open for them",
     );
-    // The mechanism, which the rewrite was not allowed to lose.
-    expect(d, "the session ends on the call").toContain("your session ends when it returns");
-    expect(d, "the close is the tool's call, not the agent's").toContain(
-      "this tool's decision, not yours",
+    // The mechanism, which the rewrite was not allowed to lose. The ending is
+    // conditional since #1156: a refusal is an error and the run keeps its turn,
+    // so the sentence promises the ending on a conclusion, not on every return.
+    expect(d, "the session ends on a conclusion").toContain(
+      "ends the session when the call returns",
     );
+    expect(d, "a refusal is not the ending").toContain("a refusal keeps the turn");
     expect(d, "the summary is the comment it ends on").toContain(
       "posted as the comment this call ends on",
     );
@@ -6702,6 +6711,290 @@ describe("mcp/atomaton.ts", () => {
     expect(r.result.isError).toBe(true);
     expect(r.result.content[0].text).toContain("`summary`");
     expect(r.result.content[0].text).toContain("launch_sub_agent");
+  });
+
+  /**
+   * #1156: the branch gate. An issue whose branch holds work no merged pull
+   * request has landed is not closed as complete — the close is refused and the
+   * refusal says where the work has to go, so the agent can deliver the branch
+   * and ask again. #1069 closed the other way: six children's pull requests
+   * merged into `atomaton/issue-1069`, none out of it, and the issue closed as
+   * complete while main held none of it.
+   */
+  test("request_close_issue refuses while the branch is undelivered, and says where the work goes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-gate-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 46, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "All six children landed." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "1069",
+          ATOMATON_RUN_DIR: dir,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            // The branch exists, and no pull request from it has ever merged: the
+            // tip has landed nowhere.
+            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) },
+            { match: ["head=owner:atomaton/issue-1069"], stdout: "[]" },
+            // #1069 is under #1057, so the work has to reach the parent's branch.
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 1057 } } } } }) },
+          ]),
+        },
+      );
+      expect(r.result.isError, "a blocked close is a refusal to act on, not a failure").toBe(true);
+      const text = r.result.content[0].text;
+      expect(text).toContain("`atomaton/issue-1069`");
+      expect(text).toContain("`atomaton/issue-1057`");
+      expect(text).toContain("create_pr");
+      expect(r.result._meta?.session_ends, "the refusal keeps the session open: the agent delivers the branch").toBeUndefined();
+
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
+      // Nothing was posted either: the refusal is the agent's to read and act on,
+      // and the agent's own report reaches the thread on the turn that follows.
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "comment")).toBe(false);
+      expect(existsSync(join(dir, "ending-comment.json"))).toBe(false);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
+   * The other half of #1156's force flag: `force: true` is still not a close.
+   * It warns a person on the issue — with the branch and the destination named —
+   * and asks them to decide. The comment is the run's ending, as the
+   * person-opened path's is.
+   */
+  test("request_close_issue with force does not close either; it asks a person", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-force-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 47, method: "tools/call",
+          params: {
+            name: "request_close_issue",
+            arguments: { summary: "All six children landed.", force: true },
+          },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "1069",
+          ATOMATON_RUN_DIR: dir,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) },
+            { match: ["head=owner:atomaton/issue-1069"], stdout: "[]" },
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 1057 } } } } }) },
+            // resolveNotify: the notify tag is on the issue itself, so the walk
+            // stops at the first hop.
+            {
+              match: ["issues/1069"],
+              stdout: JSON.stringify({ body: "<!-- atomaton:notify=yuma-seno -->", login: "atomaton[bot]", type: "Bot", is_pr: false }),
+            },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1069#issuecomment-4242" },
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      expect(r.result._meta).toEqual({ session_ends: true });
+      expect(JSON.parse(readFileSync(join(dir, "ending-comment.json"), "utf8")))
+        .toEqual({ commentId: "4242", node: "1069" });
+
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
+      const comment = calls.find((c) => c[0] === "issue" && c[1] === "comment");
+      const body = comment?.[comment.indexOf("--body") + 1] ?? "";
+      // The mention leads, the fact is the first sentence, and the agent's
+      // conclusion rides underneath it.
+      expect(body).toContain("@yuma-seno");
+      expect(body).toContain("not closed");
+      expect(body).toContain("`atomaton/issue-1069`");
+      expect(body).toContain("`atomaton/issue-1057`");
+      expect(body).toContain("All six children landed.");
+      expect(body.indexOf("Close the issue yourself")).toBeLessThan(body.indexOf("All six children landed."));
+      expect(readers.ending(body)).toBe("returned");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
+   * The gate answers "delivered" the resume rule's way: a merged pull request
+   * from the branch has landed its current tip. Only then does the close
+   * happen — this is the ordinary close, held back one check.
+   */
+  test("request_close_issue closes when a merged pull request has landed the branch's tip", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-delivered-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 48, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "It landed in #123." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "5",
+          ATOMATON_RUN_DIR: dir,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
+            // A root issue aims at the repository's default branch, read from
+            // GitHub rather than the remote's symref so the fake can answer it.
+            { match: [".default_branch"], stdout: "main" },
+            // The landing: merged, aimed at the branch the work merges into, and
+            // the tip is the commit it delivered. The base is part of the
+            // verdict now (#1156): a merged pull request aimed elsewhere is
+            // undelivered work.
+            {
+              match: ["head=owner:atomaton/issue-5"],
+              stdout: JSON.stringify([{
+                merged_at: "2026-01-01T00:00:00Z",
+                head: { sha: "abc123" },
+                merge_commit_sha: "def456",
+                base: { ref: "main" },
+              }]),
+            },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
+            { match: ["issue", "close"], stdout: "" },
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      expect(r.result._meta).toEqual({ session_ends: true });
+
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(true);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
+   * The other half of the destination filter: a merged pull request from the
+   * branch that was aimed at some OTHER branch is the resume rule's "delivered"
+   * and the close gate's undelivered. The work reached a branch, not the branch
+   * this issue's work merges into — #1156 asks for the destination's actual
+   * state, and this is what reading it buys.
+   */
+  test("request_close_issue refuses when the landing was aimed at another branch", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-misaimed-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 51, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "It landed in #123." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "5",
+          ATOMATON_RUN_DIR: dir,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            { match: [".default_branch"], stdout: "main" },
+            {
+              match: ["head=owner:atomaton/issue-5"],
+              stdout: JSON.stringify([{
+                merged_at: "2026-01-01T00:00:00Z",
+                head: { sha: "abc123" },
+                merge_commit_sha: "def456",
+                base: { ref: "release/other" },
+              }]),
+            },
+          ]),
+        },
+      );
+      expect(r.result.isError).toBe(true);
+      const text = r.result.content[0].text;
+      expect(text).toContain("`atomaton/issue-5`");
+      expect(text).toContain("`main`");
+
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
+   * Fail-closed, the half #1156 states outright: a branch state that cannot be
+   * read is not a branch that was delivered, so the close stops. Two reads can
+   * fail — the branch list, and the pull requests that answer whether a tip
+   * landed — and both are pinned here on one path.
+   */
+  test("request_close_issue stops rather than closing when the branch state cannot be read", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-unreadable-"));
+    const log = join(dir, "gh.log");
+    try {
+      // No rule for matching-refs: the branch list cannot be read.
+      const unreadList = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 49, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "It landed." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "5",
+          ATOMATON_RUN_DIR: dir,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+          ]),
+        },
+      );
+      expect(unreadList.result.isError).toBe(true);
+      expect(unreadList.result.content[0].text).toContain("Could not read the branch delivery of issue #5");
+
+      // The list reads, one branch, but the pull requests that would answer
+      // whether its tip landed cannot be read. The destination has to be
+      // readable to reach that far — the verdict is asked against it — so the
+      // fixture answers the parent and the default branch first.
+      const unreadPulls = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 50, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "It landed." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "5",
+          ATOMATON_RUN_DIR: dir,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            { match: [".default_branch"], stdout: "main" },
+          ]),
+        },
+      );
+      expect(unreadPulls.result.isError).toBe(true);
+      expect(unreadPulls.result.content[0].text).toContain("could not read pull requests for atomaton/issue-5");
+
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
+      expect(existsSync(join(dir, "ending-comment.json"))).toBe(false);
+    } finally {
+      removeTemp(dir);
+    }
   });
 
   /**

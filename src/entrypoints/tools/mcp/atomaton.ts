@@ -85,6 +85,15 @@ const REQUEST_CLOSE_ISSUE_SCHEMA = z.object({
         "complete. The parent's aggregation reads this too, so it is the one place the conclusion " +
         "is written.",
     ),
+  force: z
+    .boolean()
+    .optional()
+    .describe(
+      "Set it only when the branch still holds work you know is unwanted or has landed another way. " +
+        "The tool checks the issue's branch and refuses the close while a merged pull request has " +
+        "not landed its tip; force does not close either — it warns a person on the issue and asks " +
+        "them to decide.",
+    ),
 });
 
 function mcpFail(message: string): never {
@@ -307,11 +316,20 @@ async function handleRequestCloseIssue(args: z.infer<typeof REQUEST_CLOSE_ISSUE_
   // hid it.
   let result: ConcludeIssueResult;
   try {
-    result = await concludeIssue(issueNumber, summary);
+    result = await concludeIssue(issueNumber, summary, args.force === true);
   } catch (e) {
     const message = (e as Error).message ?? String(e);
     log(`concludeIssue failed for #${issueNumber}: ${message}`);
     mcpFail(`Failed to conclude issue #${issueNumber}: ${message}`);
+  }
+
+  // The branch gate's refusal, returned to the agent rather than thrown. It is a
+  // refusal to act on — deliver the branch, then ask again — not a failure to
+  // conclude, so it carries none of the "Failed to conclude" wrapping a thrown
+  // error gets. The session stays open: the agent is the one caller that can
+  // open the delivery pull request.
+  if (result.outcome === "blocked") {
+    mcpFail(result.message ?? "the close was blocked, and no reason was written down");
   }
 
   // One sentence for both outcomes, because the difference between them is not
@@ -558,11 +576,12 @@ const { tools: TOOLS, dispatch } = buildMcpTools([
       "Conclude work on YOUR CURRENT issue and end your session. Use it for an issue whose " +
       "work has been delivered -- a merged pull request, a published document, a child's " +
       "report on its way back to its parent. Not for a question a person asked or an " +
-      "investigation they are waiting on: those end by posting the report as your closing " +
-      "message, without this call, leaving the issue open for them. Your summary is posted " +
-      "as the comment this call ends on, and a sub-issue's close fires its parent's " +
-      "phase-gating. Whether it closes now or asks the author to is this tool's decision, " +
-      "not yours; your session ends when it returns. Refused on a pull request run, whose " +
+      "investigation they are waiting on: end those by posting the report as your closing " +
+      "message, leaving the issue open for them. Your summary is posted " +
+      "as the comment this call ends on; a sub-issue's close fires its parent's " +
+      "phase-gating. The branch is checked first: a close is refused while work is " +
+      "undelivered, and a refusal keeps the turn. A conclusion -- closed or author asked -- " +
+      "ends the session when the call returns. Refused on a pull request run, whose " +
       "outcome is merge_pr and the post-merge dispatch.",
     schema: REQUEST_CLOSE_ISSUE_SCHEMA,
     handler: handleRequestCloseIssue,
