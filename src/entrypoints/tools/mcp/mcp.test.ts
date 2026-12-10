@@ -2072,7 +2072,7 @@ describe("mcp/github.ts", () => {
           ...mergeBaseEnv(dir),
           FAKE_GH_RESPONSES: JSON.stringify([
             // The read that decides the push belongs to a pull request is fine...
-            { match: ["pr", "list"], stdout: JSON.stringify([{ number: 123 }]) },
+            { match: ["pr", "list"], stdout: JSON.stringify([{ number: 123, isCrossRepository: false }]) },
             // ...the push comment it posts is fine (the id the dispatch quotes #285)...
             { match: ["issues/123/comments"], stdout: "555" },
             // ...the hold that comment carries comes back off (the dispatch below is
@@ -2126,6 +2126,70 @@ describe("mcp/github.ts", () => {
       expect(patched, "the refused dispatch takes its hold back").toBeTruthy();
       expect(patched?.[patched.indexOf("-f") + 1]).not.toContain("atomaton:hold=validation");
       expect(refusedReport).not.toContain("could not be edited");
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * #1216. `pushBranch` finds this branch's open pull request by NAME (`gh pr list
+   * --head <branch>`), and a name is not unique across a repository and its forks: a
+   * fork running Atomaton makes `atomaton/issue-<n>` for itself as ordinary as this
+   * repository does. The fork's pull request on the same-named branch is first in that
+   * answer, so before #1216 this run's push comment went to the stranger's thread and
+   * the validation dispatch started a run here against the stranger's pull request.
+   *
+   * The fix is the read `openPrForHead` made in #1212: ask for `isCrossRepository`
+   * beside the number and accept only `false`. Asserted at the call level (the log),
+   * because the wrong PR's numbers never show up in this call's own answer — a push
+   * whose pull request is somebody else's still reports `pushed: true`.
+   */
+  test("a fork's same-named branch's pull request is not read as this push's pull request (#1216)", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-fork-pr-"));
+    const log = join(dir, "gh.log");
+    try {
+      git(work, "config", "user.name", "Atomaton Test");
+      git(work, "config", "user.email", "atomaton@example.com");
+      writeFileSync(join(work, "the-work.txt"), "the work\n");
+
+      const { frames } = await sendRequestKeepingFrames(
+        "commit_and_push",
+        { message: "the work" },
+        {
+          ...mergeBaseEnv(dir),
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // The only open pull request on this branch name is a fork's. Nothing of
+            // this repository's is open, so this is the ordinary first-push shape: no
+            // comment, no dispatch, no warning about either.
+            { match: ["pr", "list"], stdout: JSON.stringify([{ number: 12, isCrossRepository: true }]) },
+          ]),
+        },
+        work,
+      );
+      const result = frames.find((f) => f.id === 90);
+      expect(result.result.isError, result.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(result.result.content[0].text)).toMatchObject({ committed: true, pushed: true });
+
+      // The read asked for the ownership flag beside the number: without it in the
+      // projection, the filter below could only ever answer no.
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      const listed = calls.find((argv) => argv[0] === "pr" && argv[1] === "list");
+      expect(listed, "the pull request list was asked").toBeTruthy();
+      expect(listed?.[listed.indexOf("--json") + 1]).toBe("number,isCrossRepository");
+
+      // And the stranger's pull request was touched by neither half of the push path:
+      // no push comment on its thread, no validation dispatched for its number.
+      expect(calls.some((argv) => argv.some((a) => a.includes("issues/12/comments")))).toBe(false);
+      expect(calls.some((argv) => argv[0] === "workflow" && argv[1] === "run"), "nothing started").toBe(false);
+
+      // Silence is the ordinary no-pull-request-yet shape, not a loss: there is no
+      // check of ours to restart and no hand-off to restore, so no warning either.
+      const reports = reportsOf(frames);
+      expect(reports.join("\n")).not.toContain("NOT dispatched");
+      expect(reports.join("\n")).not.toContain("could not post the push comment");
     } finally {
       removeTemp(root);
       removeTemp(dir);
