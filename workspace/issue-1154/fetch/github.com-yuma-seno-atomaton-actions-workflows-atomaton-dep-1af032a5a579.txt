@@ -1,0 +1,415 @@
+[Skip to content](#start-of-content)
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+-
+-
+-
+-
+-
+-
+
+## Navigation Menu
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatomaton%2Factions%2Fworkflows%2Fatomaton-deploy-entry.yml)
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatomaton%2Factions%2Fworkflows%2Fatomaton-deploy-entry.yml)
+
+[Sign up](/signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E%2Factions%2Findex&source=header-repo&source_repo=yuma-seno%2Fatomaton)Appearance settings
+
+ You signed in with another tab or window. Reload to refresh your session.
+ You signed out in another tab or window. Reload to refresh your session.
+ You switched accounts on another tab or window. Reload to refresh your session.
+
+ Dismiss alert
+
+# Atomaton Deploy Entry
+
+[atomaton-deploy-entry.yml](/yuma-seno/atomaton/blob/main/.github/workflows/atomaton-deploy-entry.yml)
+
+Workflow optionsMore workflow actions
+
+Filter workflow runs
+
+Search
+
+## Workflow runs for Atomaton Deploy Entry
+
+## 70 workflow runs
+
+More items
+
+-
+
+### [Merge pull request #1174 from yuma-seno/atomaton/update-v0.38.2](https://github.com/yuma-seno/atomaton/actions/runs/48522743395)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#70:Commit[583681f](/yuma-seno/atomaton/commit/583681fe0c97028296b0c0bd1102d740c6f6b7fd)pushedby[yuma-seno](/yuma-seno)
+
+[main](/yuma-seno/atomaton/tree/refs/heads/main)
+
+Dec 10, 202615s
+
+More actions for workflow run 70
+
+-
+
+### [Take Atomaton v0.38.2 onto this tree](https://github.com/yuma-seno/atomaton/actions/runs/48479401311)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#69:Commit[a936cbd](/yuma-seno/atomaton/commit/a936cbd98eaecee9c1d0b090f3f66ba59501be78)pushedby[yuma-seno](/yuma-seno)
+
+[atomaton/update-v0.38.2](/yuma-seno/atomaton/tree/refs/heads/atomaton/update-v0.38.2)
+
+Dec 10, 20269s
+
+More actions for workflow run 69
+
+-
+
+### [Merge pull request #1159 from yuma-seno/atomaton/issue-1152](https://github.com/yuma-seno/atomaton/actions/runs/48476736638)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#68:Commit[d164d89](/yuma-seno/atomaton/commit/d164d89887e652aace4ab4c99446d22751b48063)pushedby[yuma-seno](/yuma-seno)
+
+[main](/yuma-seno/atomaton/tree/refs/heads/main)
+
+Dec 10, 202614s
+
+More actions for workflow run 68
+
+-
+
+### [Take Atomaton v0.38.1 onto this tree](https://github.com/yuma-seno/atomaton/actions/runs/48454021737)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#67:Commit[ae12cd9](/yuma-seno/atomaton/commit/ae12cd95eeb6779b3ef5a1ef46859b6bf58ef990)pushedby[yuma-seno](/yuma-seno)
+
+[atomaton/update-v0.38.1](/yuma-seno/atomaton/tree/refs/heads/atomaton/update-v0.38.1)
+
+Dec 10, 20269s
+
+More actions for workflow run 67
+
+-
+
+### [Take Atomaton v0.38.0 onto this tree](https://github.com/yuma-seno/atomaton/actions/runs/48338810214)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#66:Commit[bcb31ff](/yuma-seno/atomaton/commit/bcb31ff2c5b81c4ef3f362db4baa18ff47cf6401)pushedby[yuma-seno](/yuma-seno)
+
+[atomaton/update-v0.38.0](/yuma-seno/atomaton/tree/refs/heads/atomaton/update-v0.38.0)
+
+Dec 9, 202615s
+
+More actions for workflow run 66
+
+-
+
+### [Merge pull request #1116 from yuma-seno/atomaton/update-v0.37.0](https://github.com/yuma-seno/atomaton/actions/runs/48116218159)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#65:Commit[ed936ad](/yuma-seno/atomaton/commit/ed936adc9a6b8a19f122202db17c63ca11e1422c)pushedby[yuma-seno](/yuma-seno)
+
+[main](/yuma-seno/atomaton/tree/refs/heads/main)
+
+Dec 8, 202616s
+
+More actions for workflow run 65
+
+-
+
+### [Take Atomaton v0.37.0 onto this tree](https://github.com/yuma-seno/atomaton/actions/runs/48114091394)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#64:Commit[2e9a1a3](/yuma-seno/atomaton/commit/2e9a1a3c6d5751c028fffb210ab22e6f40a1a301)pushedby[yuma-seno](/yuma-seno)
+
+[atomaton/update-v0.37.0](/yuma-seno/atomaton/tree/refs/heads/atomaton/update-v0.37.0)
+
+Dec 8, 202612s
+
+More actions for workflow run 64
+
+-
+
+### [Merge pull request #1102 from yuma-seno/atomaton/update-v0.36.4](https://github.com/yuma-seno/atomaton/actions/runs/48068577015)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#63:Commit[9fe4019](/yuma-seno/atomaton/commit/9fe4019230f731d6fc6e8d1411d90452713304ad)pushedby[yuma-seno](/yuma-seno)
+
+[main](/yuma-seno/atomaton/tree/refs/heads/main)
+
+Dec 8, 202614s
+
+More actions for workflow run 63
+
+-
+
+### [Take Atomaton v0.36.4 onto this tree](https://github.com/yuma-seno/atomaton/actions/runs/48066866096)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#62:Commit[b5dd00f](/yuma-seno/atomaton/commit/b5dd00f977f9647bdf1e25aec3dd06e941cef5b2)pushedby[yuma-seno](/yuma-seno)
+
+[atomaton/update-v0.36.4](/yuma-seno/atomaton/tree/refs/heads/atomaton/update-v0.36.4)
+
+Dec 8, 202610s
+
+More actions for workflow run 62
+
+-
+
+### [Merge pull request #1099 from yuma-seno/atomaton/update-v0.36.3](https://github.com/yuma-seno/atomaton/actions/runs/48050930622)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#61:Commit[2162c9f](/yuma-seno/atomaton/commit/2162c9f257b251e7c81193df6e2021f2ff785569)pushedby[yuma-seno](/yuma-seno)
+
+[main](/yuma-seno/atomaton/tree/refs/heads/main)
+
+Dec 8, 202613s
+
+More actions for workflow run 61
+
+-
+
+### [Take Atomaton v0.36.3 onto this tree](https://github.com/yuma-seno/atomaton/actions/runs/48049365137)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#60:Commit[9a7a43d](/yuma-seno/atomaton/commit/9a7a43ddced755e8716907651c780a715b5fcbb0)pushedby[yuma-seno](/yuma-seno)
+
+[atomaton/update-v0.36.3](/yuma-seno/atomaton/tree/refs/heads/atomaton/update-v0.36.3)
+
+Dec 8, 202610s
+
+More actions for workflow run 60
+
+-
+
+### [Merge pull request #1096 from yuma-seno/atomaton/issue-1057](https://github.com/yuma-seno/atomaton/actions/runs/48047268178)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#59:Commit[2c98ca3](/yuma-seno/atomaton/commit/2c98ca3a7c21524e6b49fdc00e632603a8187508)pushedby[yuma-seno](/yuma-seno)
+
+[main](/yuma-seno/atomaton/tree/refs/heads/main)
+
+Dec 8, 202615s
+
+More actions for workflow run 59
+
+-
+
+### [Merge pull request #1036 from yuma-seno/atomaton/update-v0.36.2](https://github.com/yuma-seno/atomaton/actions/runs/47811485821)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#58:Commit[f169277](/yuma-seno/atomaton/commit/f169277ae59d17db8f01b95f3f83f34b4b41558c)pushedby[yuma-seno](/yuma-seno)
+
+[main](/yuma-seno/atomaton/tree/refs/heads/main)
+
+Dec 7, 202610s
+
+More actions for workflow run 58
+
+-
+
+### [Take Atomaton v0.36.2 onto this tree](https://github.com/yuma-seno/atomaton/actions/runs/47810118742)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#57:Commit[934260f](/yuma-seno/atomaton/commit/934260f836c022f08a2408f06846191223708f41)pushedby[yuma-seno](/yuma-seno)
+
+[atomaton/update-v0.36.2](/yuma-seno/atomaton/tree/refs/heads/atomaton/update-v0.36.2)
+
+Dec 7, 202614s
+
+More actions for workflow run 57
+
+-
+
+### [Merge pull request #1032 from yuma-seno/atomaton/issue-1028](https://github.com/yuma-seno/atomaton/actions/runs/47808195743)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#56:Commit[c752e98](/yuma-seno/atomaton/commit/c752e987dede06619bf794df1d43a8ce3fece140)pushedby[yuma-seno](/yuma-seno)
+
+[main](/yuma-seno/atomaton/tree/refs/heads/main)
+
+Dec 7, 202614s
+
+More actions for workflow run 56
+
+-
+
+### [Merge pull request #1025 from yuma-seno/atomaton/update-v0.36.1](https://github.com/yuma-seno/atomaton/actions/runs/47786459668)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#55:Commit[078be9d](/yuma-seno/atomaton/commit/078be9deb77a2b212f816e4a4816a0b48d772100)pushedby[yuma-seno](/yuma-seno)
+
+[main](/yuma-seno/atomaton/tree/refs/heads/main)
+
+Dec 7, 202617s
+
+More actions for workflow run 55
+
+-
+
+### [Resolve the v0.36.1 update conflicts in the agent definitions](https://github.com/yuma-seno/atomaton/actions/runs/47783536278)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#54:Commit[3b35a80](/yuma-seno/atomaton/commit/3b35a808c15973a9ee8ef46df16f223ace2d3fba)pushedby[yuma-seno](/yuma-seno)
+
+[atomaton/update-v0.36.1](/yuma-seno/atomaton/tree/refs/heads/atomaton/update-v0.36.1)
+
+Dec 7, 202610s
+
+More actions for workflow run 54
+
+-
+
+### [Take Atomaton v0.36.1 onto this tree](https://github.com/yuma-seno/atomaton/actions/runs/47708364073)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#53:Commit[b3e695e](/yuma-seno/atomaton/commit/b3e695e49c38613ddeffe8ae23ac6768ab1fb047)pushedby[yuma-seno](/yuma-seno)
+
+[atomaton/update-v0.36.1](/yuma-seno/atomaton/tree/refs/heads/atomaton/update-v0.36.1)
+
+Dec 6, 202611s
+
+More actions for workflow run 53
+
+-
+
+### [Take Atomaton v0.36.1 onto this tree](https://github.com/yuma-seno/atomaton/actions/runs/47708334084)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#52:Commit[c4496b5](/yuma-seno/atomaton/commit/c4496b5be4d1ac1f801a344885cc5027ab7abaaa)pushedby[yuma-seno](/yuma-seno)
+
+[atomaton/update-v0.36.1](/yuma-seno/atomaton/tree/refs/heads/atomaton/update-v0.36.1)
+
+Dec 6, 202610s
+
+More actions for workflow run 52
+
+-
+
+### [Merge pull request #1010 from yuma-seno/atomaton/update-v0.36.0](https://github.com/yuma-seno/atomaton/actions/runs/47662684699)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#51:Commit[911dd77](/yuma-seno/atomaton/commit/911dd776a4a7dd4d11534f9c4920183512423104)pushedby[yuma-seno](/yuma-seno)
+
+[main](/yuma-seno/atomaton/tree/refs/heads/main)
+
+Dec 6, 202610s
+
+More actions for workflow run 51
+
+-
+
+### [Keep the local designer wording (svg server) in the v0.36.0 self-update](https://github.com/yuma-seno/atomaton/actions/runs/47661488464)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#50:Commit[b409c3a](/yuma-seno/atomaton/commit/b409c3ac5b1105e6b369216c3eaa5b380044742a)pushedby[yuma-seno](/yuma-seno)
+
+[atomaton/update-v0.36.0](/yuma-seno/atomaton/tree/refs/heads/atomaton/update-v0.36.0)
+
+Dec 6, 202618s
+
+More actions for workflow run 50
+
+-
+
+### [Take Atomaton v0.36.0 onto this tree](https://github.com/yuma-seno/atomaton/actions/runs/47661330592)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#49:Commit[928192e](/yuma-seno/atomaton/commit/928192e7f56dc2154db9b014256cf2ec6f4afd92)pushedby[yuma-seno](/yuma-seno)
+
+[atomaton/update-v0.36.0](/yuma-seno/atomaton/tree/refs/heads/atomaton/update-v0.36.0)
+
+Dec 6, 20269s
+
+More actions for workflow run 49
+
+-
+
+### [Merge pull request #982 from yuma-seno/work/fix-rule-number-961](https://github.com/yuma-seno/atomaton/actions/runs/47548217833)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#48:Commit[08eb32f](/yuma-seno/atomaton/commit/08eb32f43a471f2523ceab24d90c2ca008af4385)pushedby[yuma-seno](/yuma-seno)
+
+[main](/yuma-seno/atomaton/tree/refs/heads/main)
+
+Dec 5, 202612s
+
+More actions for workflow run 48
+
+-
+
+### [Merge pull request #993 from yuma-seno/atomaton/update-v0.35.3](https://github.com/yuma-seno/atomaton/actions/runs/47480373444)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#47:Commit[35d0b15](/yuma-seno/atomaton/commit/35d0b15045e2a6f3c8f0081a6c8c08ebec98ad06)pushedby[yuma-seno](/yuma-seno)
+
+[main](/yuma-seno/atomaton/tree/refs/heads/main)
+
+Dec 5, 202611s
+
+More actions for workflow run 47
+
+-
+
+### [Take Atomaton v0.35.3 onto this tree](https://github.com/yuma-seno/atomaton/actions/runs/47479786519)
+
+completed successfully:
+
+**Atomaton Deploy Entry**#46:Commit[56ff04f](/yuma-seno/atomaton/commit/56ff04f27d9ebeb0ab8d1297ec6bed3b146592b2)pushedby[yuma-seno](/yuma-seno)
+
+[atomaton/update-v0.35.3](/yuma-seno/atomaton/tree/refs/heads/atomaton/update-v0.35.3)
+
+Dec 5, 202611s
+
+More actions for workflow run 46
+
+ You can’t perform that action at this time.

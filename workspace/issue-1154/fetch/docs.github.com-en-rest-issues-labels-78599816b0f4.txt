@@ -1,0 +1,1250 @@
+- [Skip to main content](#main-content)
+
+[Skip to content](#main-content)
+
+Collapse sidebar
+
+Expand sidebar
+
+The REST API is now versioned. For more information, see "[About API versioning](/rest/overview/api-versions)."
+
+# REST API endpoints for labels
+
+Use the REST API to manage labels for repositories, issues and pull requests.
+
+## [About labels](#about-labels)
+
+You can use the REST API to manage labels for a repository and add or remove labels to issues and pull requests. Every pull request is an issue, but not every issue is a pull request. For this reason, "shared" actions for both features, like managing assignees, labels, and milestones, are provided within the Issues endpoints.
+
+## [List labels for an issue](#list-labels-for-an-issue)
+
+Lists all labels for an issue.
+
+### [Fine-grained access tokens for "List labels for an issue"](#list-labels-for-an-issue--fine-grained-access-tokens)
+
+This endpoint works with the following fine-grained token types:
+
+- [GitHub App user access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
+
+- [GitHub App installation access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+
+- [Fine-grained personal access tokens](/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
+
+The fine-grained token must have at least one of the following permission sets:
+
+- "Issues" repository permissions (read)
+
+- "Pull requests" repository permissions (read)
+
+This endpoint can be used without authentication or the aforementioned permissions if only public resources are requested.
+
+### [Parameters for "List labels for an issue"](#list-labels-for-an-issue--parameters)
+
+HeadersName, Type, Description
+
+`accept` string
+
+Setting to `application/vnd.github+json` is recommended.
+
+Path parametersName, Type, Description
+
+`owner` string Required
+
+The account owner of the repository. The name is not case sensitive.
+
+`repo` string Required
+
+The name of the repository without the `.git` extension. The name is not case sensitive.
+
+`issue_number` integer Required
+
+The number that identifies the issue.
+
+Query parametersName, Type, Description
+
+`per_page` integer
+
+The number of results per page (max 100). For more information, see "[Using pagination in the REST API](https://docs.github.com/rest/using-the-rest-api/using-pagination-in-the-rest-api)."
+
+Default: `30`
+
+`page` integer
+
+The page number of the results to fetch. For more information, see "[Using pagination in the REST API](https://docs.github.com/rest/using-the-rest-api/using-pagination-in-the-rest-api)."
+
+Default: `1`
+
+### [HTTP response status codes for "List labels for an issue"](#list-labels-for-an-issue--status-codes)
+
+Status codeDescription
+
+`200`OK
+
+`301`Moved permanently
+
+`404`Resource not found
+
+`410`Gone
+
+### [Code samples for "List labels for an issue"](#list-labels-for-an-issue--code-samples)
+
+#### Request example
+
+get/repos/{owner}/{repo}/issues/{issue_number}/labels
+
+-
+
+-
+
+-
+
+Copy to clipboard curl request example
+
+`curl -L \
+ -H "Accept: application/vnd.github+json" \
+ -H "Authorization: Bearer <YOUR-TOKEN>" \
+ -H "X-GitHub-Api-Version: 2026-03-10" \
+ https://api.github.com/repos/OWNER/REPO/issues/ISSUE_NUMBER/labels`
+
+#### Response
+
+-
+
+-
+
+`Status: 200`
+
+`[
+ {
+ "id": 208045946,
+ "node_id": "MDU6TGFiZWwyMDgwNDU5NDY=",
+ "url": "https://api.github.com/repos/octocat/Hello-World/labels/bug",
+ "name": "bug",
+ "description": "Something isn't working",
+ "color": "f29513",
+ "default": true,
+ "archived_at": null,
+ "archived_by": null
+ },
+ {
+ "id": 208045947,
+ "node_id": "MDU6TGFiZWwyMDgwNDU5NDc=",
+ "url": "https://api.github.com/repos/octocat/Hello-World/labels/enhancement",
+ "name": "enhancement",
+ "description": "New feature or request",
+ "color": "a2eeef",
+ "default": false,
+ "archived_at": "2023-01-01T12:00:00Z",
+ "archived_by": {
+ "login": "octocat",
+ "id": 1,
+ "node_id": "MDQ6VXNlcjE=",
+ "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+ "gravatar_id": "",
+ "url": "https://api.github.com/users/octocat",
+ "html_url": "https://github.com/octocat",
+ "followers_url": "https://api.github.com/users/octocat/followers",
+ "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+ "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+ "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+ "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+ "organizations_url": "https://api.github.com/users/octocat/orgs",
+ "repos_url": "https://api.github.com/users/octocat/repos",
+ "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+ "received_events_url": "https://api.github.com/users/octocat/received_events",
+ "type": "User",
+ "site_admin": false
+ }
+ }
+]`
+
+## [Add labels to an issue](#add-labels-to-an-issue)
+
+Adds labels to an issue.
+
+### [Fine-grained access tokens for "Add labels to an issue"](#add-labels-to-an-issue--fine-grained-access-tokens)
+
+This endpoint works with the following fine-grained token types:
+
+- [GitHub App user access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
+
+- [GitHub App installation access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+
+- [Fine-grained personal access tokens](/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
+
+The fine-grained token must have at least one of the following permission sets:
+
+- "Issues" repository permissions (write)
+
+- "Pull requests" repository permissions (write)
+
+### [Parameters for "Add labels to an issue"](#add-labels-to-an-issue--parameters)
+
+HeadersName, Type, Description
+
+`accept` string
+
+Setting to `application/vnd.github+json` is recommended.
+
+Path parametersName, Type, Description
+
+`owner` string Required
+
+The account owner of the repository. The name is not case sensitive.
+
+`repo` string Required
+
+The name of the repository without the `.git` extension. The name is not case sensitive.
+
+`issue_number` integer Required
+
+The number that identifies the issue.
+
+Body parametersName, Type, Description
+
+`labels` array
+
+The labels to add to the issue's existing labels. You can also pass an `array` of labels directly, but GitHub recommends passing an object with the `labels` key. To replace all of the labels for an issue, use "[Set labels for an issue](https://docs.github.com/rest/issues/labels#set-labels-for-an-issue)."
+
+### [HTTP response status codes for "Add labels to an issue"](#add-labels-to-an-issue--status-codes)
+
+Status codeDescription
+
+`200`OK
+
+`301`Moved permanently
+
+`404`Resource not found
+
+`410`Gone
+
+`422`Validation failed, or the endpoint has been spammed.
+
+### [Code samples for "Add labels to an issue"](#add-labels-to-an-issue--code-samples)
+
+#### Request example
+
+post/repos/{owner}/{repo}/issues/{issue_number}/labels
+
+-
+
+-
+
+-
+
+Copy to clipboard curl request example
+
+`curl -L \
+ -X POST \
+ -H "Accept: application/vnd.github+json" \
+ -H "Authorization: Bearer <YOUR-TOKEN>" \
+ -H "X-GitHub-Api-Version: 2026-03-10" \
+ https://api.github.com/repos/OWNER/REPO/issues/ISSUE_NUMBER/labels \
+ -d '{"labels":["bug","enhancement"]}'`
+
+#### Response
+
+-
+
+-
+
+`Status: 200`
+
+`[
+ {
+ "id": 208045946,
+ "node_id": "MDU6TGFiZWwyMDgwNDU5NDY=",
+ "url": "https://api.github.com/repos/octocat/Hello-World/labels/bug",
+ "name": "bug",
+ "description": "Something isn't working",
+ "color": "f29513",
+ "default": true,
+ "archived_at": null,
+ "archived_by": null
+ },
+ {
+ "id": 208045947,
+ "node_id": "MDU6TGFiZWwyMDgwNDU5NDc=",
+ "url": "https://api.github.com/repos/octocat/Hello-World/labels/enhancement",
+ "name": "enhancement",
+ "description": "New feature or request",
+ "color": "a2eeef",
+ "default": false,
+ "archived_at": "2023-01-01T12:00:00Z",
+ "archived_by": {
+ "login": "octocat",
+ "id": 1,
+ "node_id": "MDQ6VXNlcjE=",
+ "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+ "gravatar_id": "",
+ "url": "https://api.github.com/users/octocat",
+ "html_url": "https://github.com/octocat",
+ "followers_url": "https://api.github.com/users/octocat/followers",
+ "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+ "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+ "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+ "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+ "organizations_url": "https://api.github.com/users/octocat/orgs",
+ "repos_url": "https://api.github.com/users/octocat/repos",
+ "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+ "received_events_url": "https://api.github.com/users/octocat/received_events",
+ "type": "User",
+ "site_admin": false
+ }
+ }
+]`
+
+## [Set labels for an issue](#set-labels-for-an-issue)
+
+Removes any previous labels and sets the new labels for an issue.
+
+### [Fine-grained access tokens for "Set labels for an issue"](#set-labels-for-an-issue--fine-grained-access-tokens)
+
+This endpoint works with the following fine-grained token types:
+
+- [GitHub App user access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
+
+- [GitHub App installation access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+
+- [Fine-grained personal access tokens](/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
+
+The fine-grained token must have at least one of the following permission sets:
+
+- "Issues" repository permissions (write)
+
+- "Pull requests" repository permissions (write)
+
+### [Parameters for "Set labels for an issue"](#set-labels-for-an-issue--parameters)
+
+HeadersName, Type, Description
+
+`accept` string
+
+Setting to `application/vnd.github+json` is recommended.
+
+Path parametersName, Type, Description
+
+`owner` string Required
+
+The account owner of the repository. The name is not case sensitive.
+
+`repo` string Required
+
+The name of the repository without the `.git` extension. The name is not case sensitive.
+
+`issue_number` integer Required
+
+The number that identifies the issue.
+
+Body parametersName, Type, Description
+
+`labels` array of strings
+
+The names of the labels to set for the issue. The labels you set replace any existing labels. You can pass an empty array to remove all labels. Alternatively, you can pass a single label as a `string` or an `array` of labels directly, but GitHub recommends passing an object with the `labels` key. You can also add labels to the existing labels for an issue. For more information, see "[Add labels to an issue](https://docs.github.com/rest/issues/labels#add-labels-to-an-issue)."
+
+### [HTTP response status codes for "Set labels for an issue"](#set-labels-for-an-issue--status-codes)
+
+Status codeDescription
+
+`200`OK
+
+`301`Moved permanently
+
+`404`Resource not found
+
+`410`Gone
+
+`422`Validation failed, or the endpoint has been spammed.
+
+### [Code samples for "Set labels for an issue"](#set-labels-for-an-issue--code-samples)
+
+#### Request example
+
+put/repos/{owner}/{repo}/issues/{issue_number}/labels
+
+-
+
+-
+
+-
+
+Copy to clipboard curl request example
+
+`curl -L \
+ -X PUT \
+ -H "Accept: application/vnd.github+json" \
+ -H "Authorization: Bearer <YOUR-TOKEN>" \
+ -H "X-GitHub-Api-Version: 2026-03-10" \
+ https://api.github.com/repos/OWNER/REPO/issues/ISSUE_NUMBER/labels \
+ -d '{"labels":["bug","enhancement"]}'`
+
+#### Response
+
+-
+
+-
+
+`Status: 200`
+
+`[
+ {
+ "id": 208045946,
+ "node_id": "MDU6TGFiZWwyMDgwNDU5NDY=",
+ "url": "https://api.github.com/repos/octocat/Hello-World/labels/bug",
+ "name": "bug",
+ "description": "Something isn't working",
+ "color": "f29513",
+ "default": true,
+ "archived_at": null,
+ "archived_by": null
+ },
+ {
+ "id": 208045947,
+ "node_id": "MDU6TGFiZWwyMDgwNDU5NDc=",
+ "url": "https://api.github.com/repos/octocat/Hello-World/labels/enhancement",
+ "name": "enhancement",
+ "description": "New feature or request",
+ "color": "a2eeef",
+ "default": false,
+ "archived_at": "2023-01-01T12:00:00Z",
+ "archived_by": {
+ "login": "octocat",
+ "id": 1,
+ "node_id": "MDQ6VXNlcjE=",
+ "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+ "gravatar_id": "",
+ "url": "https://api.github.com/users/octocat",
+ "html_url": "https://github.com/octocat",
+ "followers_url": "https://api.github.com/users/octocat/followers",
+ "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+ "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+ "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+ "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+ "organizations_url": "https://api.github.com/users/octocat/orgs",
+ "repos_url": "https://api.github.com/users/octocat/repos",
+ "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+ "received_events_url": "https://api.github.com/users/octocat/received_events",
+ "type": "User",
+ "site_admin": false
+ }
+ }
+]`
+
+## [Remove all labels from an issue](#remove-all-labels-from-an-issue)
+
+Removes all labels from an issue.
+
+### [Fine-grained access tokens for "Remove all labels from an issue"](#remove-all-labels-from-an-issue--fine-grained-access-tokens)
+
+This endpoint works with the following fine-grained token types:
+
+- [GitHub App user access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
+
+- [GitHub App installation access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+
+- [Fine-grained personal access tokens](/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
+
+The fine-grained token must have at least one of the following permission sets:
+
+- "Issues" repository permissions (write)
+
+- "Pull requests" repository permissions (write)
+
+### [Parameters for "Remove all labels from an issue"](#remove-all-labels-from-an-issue--parameters)
+
+HeadersName, Type, Description
+
+`accept` string
+
+Setting to `application/vnd.github+json` is recommended.
+
+Path parametersName, Type, Description
+
+`owner` string Required
+
+The account owner of the repository. The name is not case sensitive.
+
+`repo` string Required
+
+The name of the repository without the `.git` extension. The name is not case sensitive.
+
+`issue_number` integer Required
+
+The number that identifies the issue.
+
+### [HTTP response status codes for "Remove all labels from an issue"](#remove-all-labels-from-an-issue--status-codes)
+
+Status codeDescription
+
+`204`No Content
+
+`301`Moved permanently
+
+`404`Resource not found
+
+`410`Gone
+
+### [Code samples for "Remove all labels from an issue"](#remove-all-labels-from-an-issue--code-samples)
+
+#### Request example
+
+delete/repos/{owner}/{repo}/issues/{issue_number}/labels
+
+-
+
+-
+
+-
+
+Copy to clipboard curl request example
+
+`curl -L \
+ -X DELETE \
+ -H "Accept: application/vnd.github+json" \
+ -H "Authorization: Bearer <YOUR-TOKEN>" \
+ -H "X-GitHub-Api-Version: 2026-03-10" \
+ https://api.github.com/repos/OWNER/REPO/issues/ISSUE_NUMBER/labels`
+
+#### Response
+
+`Status: 204`
+
+## [Remove a label from an issue](#remove-a-label-from-an-issue)
+
+Removes the specified label from the issue, and returns the remaining labels on the issue. This endpoint returns a `404 Not Found` status if the label does not exist.
+
+### [Fine-grained access tokens for "Remove a label from an issue"](#remove-a-label-from-an-issue--fine-grained-access-tokens)
+
+This endpoint works with the following fine-grained token types:
+
+- [GitHub App user access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
+
+- [GitHub App installation access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+
+- [Fine-grained personal access tokens](/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
+
+The fine-grained token must have at least one of the following permission sets:
+
+- "Issues" repository permissions (write)
+
+- "Pull requests" repository permissions (write)
+
+### [Parameters for "Remove a label from an issue"](#remove-a-label-from-an-issue--parameters)
+
+HeadersName, Type, Description
+
+`accept` string
+
+Setting to `application/vnd.github+json` is recommended.
+
+Path parametersName, Type, Description
+
+`owner` string Required
+
+The account owner of the repository. The name is not case sensitive.
+
+`repo` string Required
+
+The name of the repository without the `.git` extension. The name is not case sensitive.
+
+`issue_number` integer Required
+
+The number that identifies the issue.
+
+`name` string Required
+
+### [HTTP response status codes for "Remove a label from an issue"](#remove-a-label-from-an-issue--status-codes)
+
+Status codeDescription
+
+`200`OK
+
+`301`Moved permanently
+
+`404`Resource not found
+
+`410`Gone
+
+### [Code samples for "Remove a label from an issue"](#remove-a-label-from-an-issue--code-samples)
+
+#### Request example
+
+delete/repos/{owner}/{repo}/issues/{issue_number}/labels/{name}
+
+-
+
+-
+
+-
+
+Copy to clipboard curl request example
+
+`curl -L \
+ -X DELETE \
+ -H "Accept: application/vnd.github+json" \
+ -H "Authorization: Bearer <YOUR-TOKEN>" \
+ -H "X-GitHub-Api-Version: 2026-03-10" \
+ https://api.github.com/repos/OWNER/REPO/issues/ISSUE_NUMBER/labels/NAME`
+
+#### Response
+
+-
+
+-
+
+`Status: 200`
+
+`[
+ {
+ "id": 208045946,
+ "node_id": "MDU6TGFiZWwyMDgwNDU5NDY=",
+ "url": "https://api.github.com/repos/octocat/Hello-World/labels/bug",
+ "name": "bug",
+ "description": "Something isn't working",
+ "color": "f29513",
+ "default": true,
+ "archived_at": null,
+ "archived_by": null
+ }
+]`
+
+## [List labels for a repository](#list-labels-for-a-repository)
+
+Lists all labels for a repository.
+
+### [Fine-grained access tokens for "List labels for a repository"](#list-labels-for-a-repository--fine-grained-access-tokens)
+
+This endpoint works with the following fine-grained token types:
+
+- [GitHub App user access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
+
+- [GitHub App installation access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+
+- [Fine-grained personal access tokens](/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
+
+The fine-grained token must have at least one of the following permission sets:
+
+- "Issues" repository permissions (read)
+
+- "Pull requests" repository permissions (read)
+
+This endpoint can be used without authentication or the aforementioned permissions if only public resources are requested.
+
+### [Parameters for "List labels for a repository"](#list-labels-for-a-repository--parameters)
+
+HeadersName, Type, Description
+
+`accept` string
+
+Setting to `application/vnd.github+json` is recommended.
+
+Path parametersName, Type, Description
+
+`owner` string Required
+
+The account owner of the repository. The name is not case sensitive.
+
+`repo` string Required
+
+The name of the repository without the `.git` extension. The name is not case sensitive.
+
+Query parametersName, Type, Description
+
+`per_page` integer
+
+The number of results per page (max 100). For more information, see "[Using pagination in the REST API](https://docs.github.com/rest/using-the-rest-api/using-pagination-in-the-rest-api)."
+
+Default: `30`
+
+`page` integer
+
+The page number of the results to fetch. For more information, see "[Using pagination in the REST API](https://docs.github.com/rest/using-the-rest-api/using-pagination-in-the-rest-api)."
+
+Default: `1`
+
+### [HTTP response status codes for "List labels for a repository"](#list-labels-for-a-repository--status-codes)
+
+Status codeDescription
+
+`200`OK
+
+`404`Resource not found
+
+### [Code samples for "List labels for a repository"](#list-labels-for-a-repository--code-samples)
+
+#### Request example
+
+get/repos/{owner}/{repo}/labels
+
+-
+
+-
+
+-
+
+Copy to clipboard curl request example
+
+`curl -L \
+ -H "Accept: application/vnd.github+json" \
+ -H "Authorization: Bearer <YOUR-TOKEN>" \
+ -H "X-GitHub-Api-Version: 2026-03-10" \
+ https://api.github.com/repos/OWNER/REPO/labels`
+
+#### Response
+
+-
+
+-
+
+`Status: 200`
+
+`[
+ {
+ "id": 208045946,
+ "node_id": "MDU6TGFiZWwyMDgwNDU5NDY=",
+ "url": "https://api.github.com/repos/octocat/Hello-World/labels/bug",
+ "name": "bug",
+ "description": "Something isn't working",
+ "color": "f29513",
+ "default": true,
+ "archived_at": null,
+ "archived_by": null
+ },
+ {
+ "id": 208045947,
+ "node_id": "MDU6TGFiZWwyMDgwNDU5NDc=",
+ "url": "https://api.github.com/repos/octocat/Hello-World/labels/enhancement",
+ "name": "enhancement",
+ "description": "New feature or request",
+ "color": "a2eeef",
+ "default": false,
+ "archived_at": "2023-01-01T12:00:00Z",
+ "archived_by": {
+ "login": "octocat",
+ "id": 1,
+ "node_id": "MDQ6VXNlcjE=",
+ "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+ "gravatar_id": "",
+ "url": "https://api.github.com/users/octocat",
+ "html_url": "https://github.com/octocat",
+ "followers_url": "https://api.github.com/users/octocat/followers",
+ "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+ "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+ "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+ "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+ "organizations_url": "https://api.github.com/users/octocat/orgs",
+ "repos_url": "https://api.github.com/users/octocat/repos",
+ "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+ "received_events_url": "https://api.github.com/users/octocat/received_events",
+ "type": "User",
+ "site_admin": false
+ }
+ }
+]`
+
+## [Create a label](#create-a-label)
+
+Creates a label for the specified repository with the given name and color. The name and color parameters are required. The color must be a valid [hexadecimal color code](http://www.color-hex.com/).
+
+### [Fine-grained access tokens for "Create a label"](#create-a-label--fine-grained-access-tokens)
+
+This endpoint works with the following fine-grained token types:
+
+- [GitHub App user access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
+
+- [GitHub App installation access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+
+- [Fine-grained personal access tokens](/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
+
+The fine-grained token must have at least one of the following permission sets:
+
+- "Issues" repository permissions (write)
+
+- "Pull requests" repository permissions (write)
+
+### [Parameters for "Create a label"](#create-a-label--parameters)
+
+HeadersName, Type, Description
+
+`accept` string
+
+Setting to `application/vnd.github+json` is recommended.
+
+Path parametersName, Type, Description
+
+`owner` string Required
+
+The account owner of the repository. The name is not case sensitive.
+
+`repo` string Required
+
+The name of the repository without the `.git` extension. The name is not case sensitive.
+
+Body parametersName, Type, Description
+
+`name` string Required
+
+The name of the label. Emoji can be added to label names, using either native emoji or colon-style markup. For example, typing `:strawberry:` will render the emoji [image: :strawberry:]. For a full list of available emoji and codes, see "[Emoji cheat sheet](https://github.com/ikatyang/emoji-cheat-sheet)."
+
+`color` string
+
+The [hexadecimal color code](http://www.color-hex.com/) for the label, without the leading `#`.
+
+`description` string
+
+A short description of the label. Must be 100 characters or fewer.
+
+### [HTTP response status codes for "Create a label"](#create-a-label--status-codes)
+
+Status codeDescription
+
+`201`Created
+
+`404`Resource not found
+
+`422`Validation failed, or the endpoint has been spammed.
+
+### [Code samples for "Create a label"](#create-a-label--code-samples)
+
+#### Request example
+
+post/repos/{owner}/{repo}/labels
+
+-
+
+-
+
+-
+
+Copy to clipboard curl request example
+
+`curl -L \
+ -X POST \
+ -H "Accept: application/vnd.github+json" \
+ -H "Authorization: Bearer <YOUR-TOKEN>" \
+ -H "X-GitHub-Api-Version: 2026-03-10" \
+ https://api.github.com/repos/OWNER/REPO/labels \
+ -d '{"name":"bug","description":"Something isn'\''t working","color":"f29513"}'`
+
+#### Response
+
+-
+
+-
+
+`Status: 201`
+
+`{
+ "id": 208045946,
+ "node_id": "MDU6TGFiZWwyMDgwNDU5NDY=",
+ "url": "https://api.github.com/repos/octocat/Hello-World/labels/bug",
+ "name": "bug",
+ "description": "Something isn't working",
+ "color": "f29513",
+ "default": true,
+ "archived_at": null,
+ "archived_by": null
+}`
+
+## [Get a label](#get-a-label)
+
+Gets a label using the given name.
+
+### [Fine-grained access tokens for "Get a label"](#get-a-label--fine-grained-access-tokens)
+
+This endpoint works with the following fine-grained token types:
+
+- [GitHub App user access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
+
+- [GitHub App installation access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+
+- [Fine-grained personal access tokens](/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
+
+The fine-grained token must have at least one of the following permission sets:
+
+- "Issues" repository permissions (read)
+
+- "Pull requests" repository permissions (read)
+
+This endpoint can be used without authentication or the aforementioned permissions if only public resources are requested.
+
+### [Parameters for "Get a label"](#get-a-label--parameters)
+
+HeadersName, Type, Description
+
+`accept` string
+
+Setting to `application/vnd.github+json` is recommended.
+
+Path parametersName, Type, Description
+
+`owner` string Required
+
+The account owner of the repository. The name is not case sensitive.
+
+`repo` string Required
+
+The name of the repository without the `.git` extension. The name is not case sensitive.
+
+`name` string Required
+
+### [HTTP response status codes for "Get a label"](#get-a-label--status-codes)
+
+Status codeDescription
+
+`200`OK
+
+`404`Resource not found
+
+### [Code samples for "Get a label"](#get-a-label--code-samples)
+
+#### Request example
+
+get/repos/{owner}/{repo}/labels/{name}
+
+-
+
+-
+
+-
+
+Copy to clipboard curl request example
+
+`curl -L \
+ -H "Accept: application/vnd.github+json" \
+ -H "Authorization: Bearer <YOUR-TOKEN>" \
+ -H "X-GitHub-Api-Version: 2026-03-10" \
+ https://api.github.com/repos/OWNER/REPO/labels/NAME`
+
+#### Response
+
+-
+
+-
+
+`Status: 200`
+
+`{
+ "id": 208045946,
+ "node_id": "MDU6TGFiZWwyMDgwNDU5NDY=",
+ "url": "https://api.github.com/repos/octocat/Hello-World/labels/bug",
+ "name": "bug",
+ "description": "Something isn't working",
+ "color": "f29513",
+ "default": true,
+ "archived_at": null,
+ "archived_by": null
+}`
+
+## [Update a label](#update-a-label)
+
+Updates a label using the given label name.
+
+### [Fine-grained access tokens for "Update a label"](#update-a-label--fine-grained-access-tokens)
+
+This endpoint works with the following fine-grained token types:
+
+- [GitHub App user access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
+
+- [GitHub App installation access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+
+- [Fine-grained personal access tokens](/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
+
+The fine-grained token must have at least one of the following permission sets:
+
+- "Issues" repository permissions (write)
+
+- "Pull requests" repository permissions (write)
+
+### [Parameters for "Update a label"](#update-a-label--parameters)
+
+HeadersName, Type, Description
+
+`accept` string
+
+Setting to `application/vnd.github+json` is recommended.
+
+Path parametersName, Type, Description
+
+`owner` string Required
+
+The account owner of the repository. The name is not case sensitive.
+
+`repo` string Required
+
+The name of the repository without the `.git` extension. The name is not case sensitive.
+
+`name` string Required
+
+Body parametersName, Type, Description
+
+`new_name` string
+
+The new name of the label. Emoji can be added to label names, using either native emoji or colon-style markup. For example, typing `:strawberry:` will render the emoji [image: :strawberry:]. For a full list of available emoji and codes, see "[Emoji cheat sheet](https://github.com/ikatyang/emoji-cheat-sheet)."
+
+`color` string
+
+The [hexadecimal color code](http://www.color-hex.com/) for the label, without the leading `#`.
+
+`description` string
+
+A short description of the label. Must be 100 characters or fewer.
+
+`archived` boolean
+
+Whether to archive or unarchive the label. Archived labels cannot be added to issues or pull requests. For more information, see "[Archiving labels](https://docs.github.com/issues/organizing-your-work-with-labels/managing-labels)."
+
+### [HTTP response status codes for "Update a label"](#update-a-label--status-codes)
+
+Status codeDescription
+
+`200`OK
+
+### [Code samples for "Update a label"](#update-a-label--code-samples)
+
+#### Request example
+
+patch/repos/{owner}/{repo}/labels/{name}
+
+-
+
+-
+
+-
+
+Copy to clipboard curl request example
+
+`curl -L \
+ -X PATCH \
+ -H "Accept: application/vnd.github+json" \
+ -H "Authorization: Bearer <YOUR-TOKEN>" \
+ -H "X-GitHub-Api-Version: 2026-03-10" \
+ https://api.github.com/repos/OWNER/REPO/labels/NAME \
+ -d '{"new_name":"bug :bug:","description":"Small bug fix required","color":"b01f26"}'`
+
+#### Response
+
+-
+
+-
+
+`Status: 200`
+
+`{
+ "id": 208045946,
+ "node_id": "MDU6TGFiZWwyMDgwNDU5NDY=",
+ "url": "https://api.github.com/repos/octocat/Hello-World/labels/bug%20:bug:",
+ "name": "bug :bug:",
+ "description": "Small bug fix required",
+ "color": "b01f26",
+ "default": true,
+ "archived_at": null,
+ "archived_by": null
+}`
+
+## [Delete a label](#delete-a-label)
+
+Deletes a label using the given label name.
+
+### [Fine-grained access tokens for "Delete a label"](#delete-a-label--fine-grained-access-tokens)
+
+This endpoint works with the following fine-grained token types:
+
+- [GitHub App user access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
+
+- [GitHub App installation access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+
+- [Fine-grained personal access tokens](/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
+
+The fine-grained token must have at least one of the following permission sets:
+
+- "Issues" repository permissions (write)
+
+- "Pull requests" repository permissions (write)
+
+### [Parameters for "Delete a label"](#delete-a-label--parameters)
+
+HeadersName, Type, Description
+
+`accept` string
+
+Setting to `application/vnd.github+json` is recommended.
+
+Path parametersName, Type, Description
+
+`owner` string Required
+
+The account owner of the repository. The name is not case sensitive.
+
+`repo` string Required
+
+The name of the repository without the `.git` extension. The name is not case sensitive.
+
+`name` string Required
+
+### [HTTP response status codes for "Delete a label"](#delete-a-label--status-codes)
+
+Status codeDescription
+
+`204`No Content
+
+### [Code samples for "Delete a label"](#delete-a-label--code-samples)
+
+#### Request example
+
+delete/repos/{owner}/{repo}/labels/{name}
+
+-
+
+-
+
+-
+
+Copy to clipboard curl request example
+
+`curl -L \
+ -X DELETE \
+ -H "Accept: application/vnd.github+json" \
+ -H "Authorization: Bearer <YOUR-TOKEN>" \
+ -H "X-GitHub-Api-Version: 2026-03-10" \
+ https://api.github.com/repos/OWNER/REPO/labels/NAME`
+
+#### Response
+
+`Status: 204`
+
+## [List labels for issues in a milestone](#list-labels-for-issues-in-a-milestone)
+
+Lists labels for issues in a milestone.
+
+### [Fine-grained access tokens for "List labels for issues in a milestone"](#list-labels-for-issues-in-a-milestone--fine-grained-access-tokens)
+
+This endpoint works with the following fine-grained token types:
+
+- [GitHub App user access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
+
+- [GitHub App installation access tokens](/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+
+- [Fine-grained personal access tokens](/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
+
+The fine-grained token must have at least one of the following permission sets:
+
+- "Issues" repository permissions (read)
+
+- "Pull requests" repository permissions (read)
+
+This endpoint can be used without authentication or the aforementioned permissions if only public resources are requested.
+
+### [Parameters for "List labels for issues in a milestone"](#list-labels-for-issues-in-a-milestone--parameters)
+
+HeadersName, Type, Description
+
+`accept` string
+
+Setting to `application/vnd.github+json` is recommended.
+
+Path parametersName, Type, Description
+
+`owner` string Required
+
+The account owner of the repository. The name is not case sensitive.
+
+`repo` string Required
+
+The name of the repository without the `.git` extension. The name is not case sensitive.
+
+`milestone_number` integer Required
+
+The number that identifies the milestone.
+
+Query parametersName, Type, Description
+
+`per_page` integer
+
+The number of results per page (max 100). For more information, see "[Using pagination in the REST API](https://docs.github.com/rest/using-the-rest-api/using-pagination-in-the-rest-api)."
+
+Default: `30`
+
+`page` integer
+
+The page number of the results to fetch. For more information, see "[Using pagination in the REST API](https://docs.github.com/rest/using-the-rest-api/using-pagination-in-the-rest-api)."
+
+Default: `1`
+
+### [HTTP response status codes for "List labels for issues in a milestone"](#list-labels-for-issues-in-a-milestone--status-codes)
+
+Status codeDescription
+
+`200`OK
+
+### [Code samples for "List labels for issues in a milestone"](#list-labels-for-issues-in-a-milestone--code-samples)
+
+#### Request example
+
+get/repos/{owner}/{repo}/milestones/{milestone_number}/labels
+
+-
+
+-
+
+-
+
+Copy to clipboard curl request example
+
+`curl -L \
+ -H "Accept: application/vnd.github+json" \
+ -H "Authorization: Bearer <YOUR-TOKEN>" \
+ -H "X-GitHub-Api-Version: 2026-03-10" \
+ https://api.github.com/repos/OWNER/REPO/milestones/MILESTONE_NUMBER/labels`
+
+#### Response
+
+-
+
+-
+
+`Status: 200`
+
+`[
+ {
+ "id": 208045946,
+ "node_id": "MDU6TGFiZWwyMDgwNDU5NDY=",
+ "url": "https://api.github.com/repos/octocat/Hello-World/labels/bug",
+ "name": "bug",
+ "description": "Something isn't working",
+ "color": "f29513",
+ "default": true,
+ "archived_at": null,
+ "archived_by": null
+ },
+ {
+ "id": 208045947,
+ "node_id": "MDU6TGFiZWwyMDgwNDU5NDc=",
+ "url": "https://api.github.com/repos/octocat/Hello-World/labels/enhancement",
+ "name": "enhancement",
+ "description": "New feature or request",
+ "color": "a2eeef",
+ "default": false,
+ "archived_at": "2023-01-01T12:00:00Z",
+ "archived_by": {
+ "login": "octocat",
+ "id": 1,
+ "node_id": "MDQ6VXNlcjE=",
+ "avatar_url": "https://github.com/images/error/octocat_happy.gif",
+ "gravatar_id": "",
+ "url": "https://api.github.com/users/octocat",
+ "html_url": "https://github.com/octocat",
+ "followers_url": "https://api.github.com/users/octocat/followers",
+ "following_url": "https://api.github.com/users/octocat/following{/other_user}",
+ "gists_url": "https://api.github.com/users/octocat/gists{/gist_id}",
+ "starred_url": "https://api.github.com/users/octocat/starred{/owner}{/repo}",
+ "subscriptions_url": "https://api.github.com/users/octocat/subscriptions",
+ "organizations_url": "https://api.github.com/users/octocat/orgs",
+ "repos_url": "https://api.github.com/users/octocat/repos",
+ "events_url": "https://api.github.com/users/octocat/events{/privacy}",
+ "received_events_url": "https://api.github.com/users/octocat/received_events",
+ "type": "User",
+ "site_admin": false
+ }
+ }
+]`
