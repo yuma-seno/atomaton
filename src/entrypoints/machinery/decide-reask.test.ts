@@ -24,7 +24,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 const REPO = "yuma-seno/atomaton";
 const NODE = "42";
@@ -90,19 +90,22 @@ function claimOf(run: string): FakeGhRule {
   };
 }
 
-/** The node's state, answered open unless a case says otherwise. */
+/**
+ * The node's state, answered open unless a case says otherwise.
+ *
+ * `repos/<repo>/issues/<n>` is a prefix of the comments URL, so this rule matches that
+ * read too — which is why the thread's own rule comes FIRST in every case below: the
+ * fake answers with the first rule that matches, so the comments read is answered
+ * before it can reach this one.
+ */
 function nodeState(state: "open" | "closed"): FakeGhRule {
-  return {
-    match: [`repos/${REPO}/issues/${NODE}`],
-    // The comments read shares this prefix; this rule answers the state alone.
-    notMatch: ["/comments"],
-    stdout: JSON.stringify({ state }),
-  };
+  return { match: [`repos/${REPO}/issues/${NODE}`], stdout: JSON.stringify({ state }) };
 }
 
 interface RunResult {
   status: number;
-  stdout: string;
+  /** What the step was handed: the four outputs the asking step reads. */
+  outputs: Record<string, string>;
   /** What the script logged: the decision, with the two facts only a person reads. */
   log: string;
   /** The session's roles after the decision, in order. */
@@ -153,9 +156,13 @@ function run(opts: {
       argv.push(`--${flag}`, value);
     }
 
+    // A real `$GITHUB_OUTPUT`, because that is what the script writes the decision to
+    // in a workflow step: an assertion on stdout would pass here and fail in the step
+    // that actually runs it, since stdout is only the fallback for a run by hand.
+    const outputsPath = join(dir, "outputs.txt");
     const decided = runWithFakeGh(scriptPath("decide-reask.ts"), argv, {
       rules: opts.thread ?? [claimOf(RUN), nodeState("open")],
-      env: { AGENT: "engineer", ATOMATON_MACHINERY_ROOT: dir },
+      env: { AGENT: "engineer", ATOMATON_MACHINERY_ROOT: dir, GITHUB_OUTPUT: outputsPath },
     });
     const session = JSON.parse(readFileSync(join(runDir, "session.json"), "utf8")) as {
       messages?: Array<{ role: string; content: string }>;
@@ -163,7 +170,7 @@ function run(opts: {
     const messages = session.messages ?? [];
     return {
       status: decided.status ?? -1,
-      stdout: decided.stdout ?? "",
+      outputs: parseGithubOutput(existsSync(outputsPath) ? readFileSync(outputsPath, "utf8") : ""),
       log: decided.stderr ?? "",
       messages: messages.map((m) => m.role),
       notes: messages.filter((m) => m.role === "user").map((m) => m.content),
@@ -177,10 +184,10 @@ function run(opts: {
 describe("decide-reask.ts", () => {
   test("a failed first turn is never asked", () => {
     const r = run({ exitCode: "3" });
-    expect(r.status, r.stdout).toBe(0);
-    expect(r.stdout).toContain("reask=\n");
-    expect(r.stdout).toContain("exit_code=3");
-    expect(r.stdout).toContain("ending_invalid=false");
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask, "no reason was found, so none is handed on").toBe("");
+    expect(r.outputs.exit_code).toBe("3");
+    expect(r.outputs.ending_invalid).toBe("false");
     expect(r.messages, "the session stands as atoma wrote it").toEqual(["assistant"]);
     expect(r.keptSession, "and nothing is kept to restore from").toBe(false);
   });
@@ -189,30 +196,33 @@ describe("decide-reask.ts", () => {
     // atoma exits 2 for a stop, and the first turn was cut off mid-sentence: asking it
     // to finish the sentence would be asking it to ignore the person who said stop.
     const r = run({ exitCode: "2", session: STALLED, output: STALLED_TEXT });
-    expect(r.status).toBe(0);
-    expect(r.stdout).toContain("reask=\n");
-    expect(r.stdout).toContain("exit_code=2");
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask).toBe("");
+    expect(r.outputs.exit_code).toBe("2");
     expect(r.messages).toEqual(["assistant"]);
   });
 
   test("a breaking ending with no time left refuses its calls without a second turn", () => {
     const r = run({ exitCode: "0", deadlineOffsetSecs: -10 });
-    expect(r.status).toBe(0);
-    expect(r.stdout, "and there is no turn to hand a budget to").toContain("reask=\n");
-    expect(r.stdout).toContain("reask_budget=0");
-    expect(r.stdout).toContain("ending_invalid=true");
-    expect(r.stdout).toContain("exit_code=0");
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask, "and there is no turn to hand a budget to").toBe("");
+    expect(r.outputs.reask_budget).toBe("0");
+    expect(r.outputs.ending_invalid).toBe("true");
+    expect(r.outputs.exit_code).toBe("0");
     expect(r.messages, "nothing is injected when there is no time to ask").toEqual(["assistant"]);
     expect(r.keptSession, "and nothing is kept to restore from").toBe(false);
   });
 
   test("a breaking ending is rejected in the session, and a second turn is asked for", () => {
     const r = run({ exitCode: "0" });
-    expect(r.status, r.stdout).toBe(0);
-    expect(r.stdout).toContain("reask=ending\n");
-    expect(r.stdout, "the budget decided for the second turn travels with the reason").toMatch(/reask_budget=[1-9]\d*\n/);
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask).toBe("ending");
+    expect(
+      Number(r.outputs.reask_budget),
+      "the budget decided for the second turn travels with the reason",
+    ).toBeGreaterThan(0);
+    expect(r.outputs.exit_code).toBe("0");
     expect(r.log, "the note was in the session before the asking step ran").toContain("injected=true");
-    expect(r.stdout).toContain("exit_code=0");
     expect(r.messages, "the rejection is a user turn in the session").toContain("user");
     expect(r.notes[0], "and it names both calls").toContain("/engineer");
     expect(r.keptSession, "the first ending is kept to restore from if the second turn dies").toBe(true);
@@ -220,18 +230,21 @@ describe("decide-reask.ts", () => {
 
   test("a stalled run is continued the same way", () => {
     const r = run({ exitCode: "0", session: STALLED, output: STALLED_TEXT });
-    expect(r.status, r.stdout).toBe(0);
-    expect(r.stdout).toContain("reask=stalled\n");
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask).toBe("stalled");
     expect(r.messages, "the note is a user turn in the session").toEqual(["assistant", "user"]);
     expect(r.keptSession).toBe(true);
   });
 
   test("a run the loop guard stopped is asked for one more turn", () => {
     const r = run({ exitCode: "1", session: LOOP });
-    expect(r.status, r.stdout).toBe(0);
-    expect(r.stdout, "the reason comes from the verdict, not the exit code").toContain("reask=loop\n");
-    expect(r.stdout, "the first turn's exit travels unchanged: the second turn's is the one that counts").toContain("exit_code=1");
-    expect(r.stdout).toContain("ending_invalid=false");
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask, "the reason comes from the verdict, not the exit code").toBe("loop");
+    expect(
+      r.outputs.exit_code,
+      "the first turn's exit travels unchanged: the second turn's is the one that counts",
+    ).toBe("1");
+    expect(r.outputs.ending_invalid).toBe("false");
     expect(r.messages, "the note is a user turn in the session").toEqual(["assistant", "user"]);
     expect(r.notes[0], "and it names the call that repeated").toContain('{"path":"src/domain/tool_loop.rs"}');
     expect(r.keptSession).toBe(true);
@@ -239,9 +252,9 @@ describe("decide-reask.ts", () => {
 
   test("a loop abort with no time left keeps the first turn's ending", () => {
     const r = run({ exitCode: "1", session: LOOP, deadlineOffsetSecs: -10 });
-    expect(r.status, r.stdout).toBe(0);
-    expect(r.stdout).toContain("reask=\n");
-    expect(r.stdout, "nothing was asked, so nothing changed the exit").toContain("exit_code=1");
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask).toBe("");
+    expect(r.outputs.exit_code, "nothing was asked, so nothing changed the exit").toBe("1");
     expect(r.messages, "nothing is injected when there is no time to ask").toEqual(["assistant"]);
   });
 
@@ -259,9 +272,9 @@ describe("decide-reask.ts", () => {
         atoma_runs: [{ ended_because: "loop" }],
       }),
     });
-    expect(r.status).toBe(0);
-    expect(r.stdout).toContain("reask=\n");
-    expect(r.stdout).toContain("exit_code=1");
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask).toBe("");
+    expect(r.outputs.exit_code).toBe("1");
     expect(r.messages).toEqual(["assistant"]);
   });
 
@@ -279,24 +292,27 @@ describe("decide-reask.ts", () => {
     const stalled = { exitCode: "0", session: STALLED, output: STALLED_TEXT };
 
     test("a thread nobody can read asks nothing", () => {
-      const r = run({ ...stalled, thread: [{ match: ["--paginate", "/comments"], code: 1, stderr: "gh: Not Found" }] });
-      expect(r.status, r.stdout).toBe(0);
-      expect(r.stdout, "the run's own record is not enough on its own").toContain("reask=\n");
+      const r = run({
+        ...stalled,
+        thread: [{ match: ["--paginate", "/comments"], code: 1 }, nodeState("open")],
+      });
+      expect(r.status, r.log).toBe(0);
+      expect(r.outputs.reask, "the run's own record is not enough on its own").toBe("");
       expect(r.messages, "and nothing is put in the session").toEqual(["assistant"]);
       expect(r.keptSession).toBe(false);
     });
 
     test("a claim another run took asks nothing", () => {
       const r = run({ ...stalled, thread: [claimOf("999"), nodeState("open")] });
-      expect(r.status, r.stdout).toBe(0);
-      expect(r.stdout).toContain("reask=\n");
+      expect(r.status, r.log).toBe(0);
+      expect(r.outputs.reask).toBe("");
       expect(r.messages).toEqual(["assistant"]);
     });
 
     test("a closed node asks nothing", () => {
       const r = run({ ...stalled, thread: [claimOf(RUN), nodeState("closed")] });
-      expect(r.status, r.stdout).toBe(0);
-      expect(r.stdout).toContain("reask=\n");
+      expect(r.status, r.log).toBe(0);
+      expect(r.outputs.reask).toBe("");
       expect(r.messages).toEqual(["assistant"]);
     });
   });
