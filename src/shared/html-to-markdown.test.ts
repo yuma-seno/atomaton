@@ -40,6 +40,15 @@ describe("htmlToMarkdown", () => {
     expect(htmlToMarkdown("<p>a &amp; b &lt; c &#82;&#x53;</p>")).toBe("a & b < c RS");
   });
 
+  // One unreadable reference on a page used to take the whole conversion down with a
+  // RangeError, so a fetch answered nothing because of a typo in the markup. Losing the
+  // character is acceptable; losing the page is not.
+  test("leaves a numeric reference that names no character as it was written", () => {
+    expect(htmlToMarkdown("<p>a &#x110000; b &#999999999; c &#dddd; d</p>")).toBe(
+      "a &#x110000; b &#999999999; c &#dddd; d",
+    );
+  });
+
   test("keeps code as code", () => {
     expect(htmlToMarkdown("<p>Run <code>bun test</code></p>")).toContain("`bun test`");
     expect(htmlToMarkdown("<pre>line one\nline two</pre>")).toContain("```");
