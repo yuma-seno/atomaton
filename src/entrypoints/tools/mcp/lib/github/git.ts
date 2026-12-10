@@ -288,7 +288,15 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
           "--jq", ".id",
         );
         if (posted.code === 0) pushAsk = posted.stdout.trim() || undefined;
-        else report("warning", "could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched");
+        // gh's own words are the only way to tell a rate limit from a permission gap from
+        // a 404 — they fail identically from here — so the warning carries them, the way
+        // the sibling `gh pr list` failure below does (#1220).
+        else
+          report(
+            "warning",
+            `could not post the push comment (${(posted.stderr || posted.stdout || "").trim().slice(0, 300)}), ` +
+              "so the dispatched run would have no ask to claim; validation was NOT dispatched",
+          );
       }
       if (pr && pushAsk !== undefined && pushBody !== undefined) {
         // This function's boolean says whether the PUSH moved the remote, not whether
