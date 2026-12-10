@@ -1,0 +1,740 @@
+[Skip to content](#start-of-content)
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+-
+-
+-
+-
+-
+-
+
+## Navigation Menu
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatoma%2Fissues%2F107)
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatoma%2Fissues%2F107)
+
+[Sign up](/signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E%2Fvoltron%2Fissues_fragments%2Fissue_layout&source=header-repo&source_repo=yuma-seno%2Fatoma)Appearance settings
+
+ You signed in with another tab or window. Reload to refresh your session.
+ You signed out in another tab or window. Reload to refresh your session.
+ You switched accounts on another tab or window. Reload to refresh your session.
+
+ Dismiss alert
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+## Repository navigation
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+-
+-
+
+# セッション保存・復元が session.json 1ファイルしか運ばず、claude-code の transcript が復元できない #107
+
+[New issue](/login?return_to=https://github.com/yuma-seno/atoma/issues/107)
+
+Copy link
+
+[New issue](/login?return_to=https://github.com/yuma-seno/atoma/issues/107)
+
+Copy link
+
+Done
+
+Done
+
+[セッション保存・復元が session.json 1ファイルしか運ばず、claude-code の transcript が復元できない](/yuma-seno/atoma/issues/107#top)#107
+
+Copy link
+
+## Description
+
+[github-actions](https://github.com/apps/github-actions)
+
+botopened [on Dec 9, 2026](https://github.com/yuma-seno/atoma/issues/107#issue-6903505406)
+
+Issue body actions
+
+## 何が起きるか
+
+`claude-code` プロバイダは CLI の transcript を `<セッションディレクトリ>/claude-code/transcripts/` に置き、`session.json` の `provider_items` にその相対パスを記録します（[#100](https://github.com/yuma-seno/atoma/issues/100) / PR [#106](https://github.com/yuma-seno/atoma/pull/106)）。ところが atomaton の保存・復元は `session.json` 1ファイルしか運びません。
+
+- `.github/atomaton-runtime/scripts/save-agent-session.ts:427` は `saveSession(target, readFileSync(sessionPath, "utf8"), …)` で、セッションファイルの内容だけを `atomaton-data` に書きます。
+
+- `.github/atomaton-runtime/scripts/restore-agent-session.ts:61` の `restoreSession` は `sessions/<type>-<number>/<agent>.json` 1ファイルを読み、`writeRestoredSession` がそのまま `--out` に書きます。
+
+そのため、claude-code で走ったセッションを復元すると、`session.json` にはポインタが残っているのに transcript の実体がありません。プロバイダはこれを「transcript が無い」エラーにして run を止めます（[#100](https://github.com/yuma-seno/atoma/issues/100) の受け入れ基準(c)）。atomaton 上では、同じエージェントの2回目以降の run が復元のたびに失敗することになります。
+
+## 決めること
+
+どちらかを選ぶ必要があります。
+
+- ランタイムの保存・復元がセッションディレクトリの兄弟（`claude-code/`）も運ぶようにする。修正は upstream のランタイム側で、`.github/atomaton-runtime/` を直接編集しても次の更新で置き換わります。
+
+- transcript が無い復元をエラーではなく新規セッションとして続行する。[セッション継続（transcript保存・--resume パス渡し・provider_items ポインタ） #100](https://github.com/yuma-seno/atoma/issues/100) の受け入れ基準(c)を変えることになります。
+
+1 を選ぶなら、transcript は CLI の会話そのものなので、`atomaton-data` に載せるときのサイズと扱いも決める必要があります。
+
+## 影響範囲
+
+atoma 単体で `--in-session` と `--out-session` に同じディレクトリを渡す使い方では動作します。このIssueは、[#25](https://github.com/yuma-seno/atoma/issues/25) で claude-code を atomaton 上で使う前に閉じる必要があります。
+
+## Activity
+
+-
+
+### github-actions commented on Dec 9, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 9, 2026](https://github.com/yuma-seno/atoma/issues/107#issuecomment-7562471674) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+[@yuma-seno](https://github.com/yuma-seno) `atomaton` is asked to take up this issue.
+
+The machinery put this report here during a run, and no person asked for a run on it.
+
+Reported from [#106](https://github.com/yuma-seno/atoma/pull/106) by `reviewer` ([https://github.com/yuma-seno/atoma/actions/runs/48380002974](https://github.com/yuma-seno/atoma/actions/runs/48380002974)).
+
+Start with the reproduction. If it no longer reproduces, or the defect is already fixed, comment the evidence and propose closing — the decision to close is the notifying person's. Otherwise take it as a normal run: investigate, fix, open a pull request, and let the reviewer judge it.
+
+-
+
+[github-actions](/apps/github-actions)
+
+added [atomaton/in-progress](/yuma-seno/atoma/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent
+
+ [on Dec 9, 2026](https://github.com/yuma-seno/atoma/issues/107#event-38796767394)
+
+-
+
+[github-actions](/apps/github-actions)
+
+added a commit that references this issue [on Dec 9, 2026](https://github.com/yuma-seno/atoma/issues/107#event-38797145999)[chat-completions: drop items another provider recorded](https://github.com/yuma-seno/atoma/commit/4bbc943c9f0bff78628b71c33f64366702efd5fb)
+
+[4bbc943](https://github.com/yuma-seno/atoma/commit/4bbc943c9f0bff78628b71c33f64366702efd5fb)
+
+-
+
+### github-actions commented on Dec 9, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 9, 2026](https://github.com/yuma-seno/atoma/issues/107#issuecomment-7562710301) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+再現しました。原因の修正は上流の machinery リポジトリ（`yuma-seno/atomaton`）で行う必要がありますが、この run のツールは別リポジトリにコミットできないため、修正はここに入れていません。Issue の2案のうち案1（兄弟ディレクトリを運ぶ）を推奨します。案1の作業依頼は下に書いたので、`yuma-seno/atomaton` 側へ回してください。
+
+## 案1を推奨する理由
+
+[#100](https://github.com/yuma-seno/atoma/issues/100) の受け入れ基準(c)は「transcript が無い＝履歴が失われた」としてエラーにする安全装置で、輸送が壊れている間は正しく働いています。案2で「新規セッションとして続行」に変えると、輸送の欠陥を仕様変更で覆うことになり、復元のたびに CLI の会話履歴が表に出ずに失われます。[#25](https://github.com/yuma-seno/atoma/issues/25) の目的は atomaton 上で claude-code のセッションを継続させることなので、案1でしか満たされません。案2は停止措置として実装自体は小さいですが、受け入れ基準(c)の変更です。
+
+## 再現の証拠
+
+コード読解による再現（実行データでの再現ではない）
+
+- この run が動いている machinery は本リポジトリ main の `.github/atomaton-runtime/` です（`.github/workflows/atomaton-runner.yml:176` が default branch から checkout します）。実行に使われるコードで確認しています。
+
+- 保存側は `.github/atomaton-runtime/scripts/save-agent-session.ts:427` の `saveSession(target, readFileSync(sessionPath, "utf8"), …)` で、session.json 1ファイルだけを `atomaton-data` に書きます。
+
+- 復元側は `.github/atomaton-runtime/scripts/restore-agent-session.ts:61` の `restoreSession` が `origin/atomaton-data:sessions/<type>-<number>/<agent>.json` の 1 パスだけを読み、`writeRestoredSession` がその内容を `--out` に書くだけです。transcript を書き戻す処理はどこにもありません。
+
+- PR [claude-code: continue a session across runs by its transcript path #106](https://github.com/yuma-seno/atoma/pull/106) の `src/infra/llm/claude_code.rs` は、復元された session.json のポインタから `<session dir>/claude-code/transcripts/<id>.jsonl` を要求し、無ければエラーで run を止めます。Issue の記述と一致します。
+
+- 上流突合： 上流 `yuma-seno/atomaton` main の `src/entrypoints/machinery/save-agent-session.ts`、`restore-agent-session.ts`（lib は `src/entrypoints/machinery/lib/atomaton-data.ts`）は、このリポジトリに入っている v0.38.0 のバンドルと同じ挙動でした。上流に同趣旨の issue / PR はありません（GitHub API 検索で 0 件）。
+
+## 上流への作業依頼（案1）
+
+- `src/entrypoints/machinery/lib/atomaton-data.ts` — session.json の `provider_items` から `claude-code` ポインタが参照する `transcript`（相対パス）を集め、store 側では `sessions/<type>-<number>/<agent>.d/<相対パス>`（例: `<agent>.d/claude-code/transcripts/<id>.jsonl`）に運ぶ形にします。`sessionTargetPath`（`<agent>.json`）は変えません。既存の履歴と prune のパス解析を壊さないためです。
+
+- `src/entrypoints/machinery/save-agent-session.ts` — transcript を session.json と同じコミットで運びます。ポインタはあるがファイルが無いときは、保存を失敗にせず警告を出して session.json は保存します。復元時のエラーが正しい値を指し続けるためです。
+
+- `src/entrypoints/machinery/restore-agent-session.ts` — `writeRestoredSession` の後、`<agent>.d/` の下を `--out` の隣に書き戻します。
+
+- `archiveSession`（recover モードの退避）も `<agent>.d/` を一緒に退避します。`prune-atomaton-data.ts` はツリー全体を削除対象にするのでそのまま動く見込みですが、`prunablePaths` がパスの形を決め打ちしていないか上流で確認してください。
+
+- サイズの扱い — transcript は 1 セッションの会話そのものなので、per-file の上限は置かないことを基準にします。伸びた分は prune に任せます。上限を置くなら「スキップ + 警告」で、保存失敗にはしないこと。`claude-code/config/`（CLI の状態を含みうる、ポインタが参照しないディレクトリ）は運びません。
+
+- テスト — 上流の fake gh ハーネスで、save がポインタ参照の transcript を運ぶこと、restore が `--out` の隣に書き戻すこと、ファイルが無い save が警告で続行すること、archive が一緒に退避することを確認します。
+
+手順は、上流で修正してリリースした後、このリポジトリの `atomaton-update` で machinery を更新し、atomaton 上の連続 2 run で復元を確認します。atoma 単体で `--in-session` と `--out-session` に同じディレクトリを渡す使い方は既に動くため、確認は atomaton 上でのみ必要です。本体側の PR [#106](https://github.com/yuma-seno/atoma/pull/106) は正しく、この欠陥はその本文の "Known gap" の通り外部にあります。
+
+確かめられなかったことは2つあります。実データ（実際の transcript が並んだ session dir）での保存・復元は実行しておらず、再現はコード読解です。`prunablePaths` の内部の細部は読めていません。作業依頼の全文は `/tmp/atomaton-workspace/issue-107-upstream-work-order.md` に残しています。
+
+[@yuma-seno](https://github.com/yuma-seno)
+
+上流 `yuma-seno/atomaton` に上の作業依頼（案1）を回してください。このリポジトリのツールからは上流リポジトリにコミットできないため、ここから先はあなたの手順になります。案2（停止措置としての「新規セッション続行」）に倒す場合は、`src/infra/llm/claude_code.rs` の missing-transcript エラーを新規セッション開始に変える形で PR [#106](https://github.com/yuma-seno/atoma/pull/106) の branch に入れられますが、[#100](https://github.com/yuma-seno/atoma/issues/100) の受け入れ基準(c)の変更が伴います。
+
+---
+
+*Tokens: 1306319 total (1287636 prompt + 18683 completion, 1182656 of the prompt cached)*
+
+*run by [atomaton](https://github.com/yuma-seno/atoma/actions/runs/48380962273) · [metrics](https://github.com/yuma-seno/atoma/blob/atomaton-data/metrics/report.md)*
+
+-
+
+[github-actions](/apps/github-actions)
+
+added a commit that references this issue [on Dec 9, 2026](https://github.com/yuma-seno/atoma/issues/107#event-38797619042)[atomaton: workspace for issue #107](https://github.com/yuma-seno/atoma/commit/3bbb223212d4b2f6c02562630e426e459caffd6d) (atomaton) — 2 entries
+
+[3bbb223](https://github.com/yuma-seno/atoma/commit/3bbb223212d4b2f6c02562630e426e459caffd6d)
+
+-
+
+[github-actions](/apps/github-actions)
+
+added [atomaton/waiting-for-person](/yuma-seno/atoma/issues?q=state%3Aopen%20label%3A%22atomaton%2Fwaiting-for-person%22)The turn is with a person on this issue or pull request
+
+ and removed [atomaton/in-progress](/yuma-seno/atoma/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent
+
+ [on Dec 9, 2026](https://github.com/yuma-seno/atoma/issues/107#event-38797639677)
+
+-
+
+### yuma-seno commented on Dec 10, 2026
+
+[yuma-seno](/yuma-seno)
+
+[on Dec 10, 2026](https://github.com/yuma-seno/atoma/issues/107#issuecomment-7583379056)
+
+Owner
+
+More actions
+
+方向を決めました。本文の2案（兄弟ディレクトリを運ぶ／記録が無ければ新規開始）ではなく、次の形で進めてください。
+
+atoma が扱うファイルは全プロバイダで session.json の1つだけにします。共通部分（会話）に加えてプロバイダ固有の項目を用意し、Claude Code の場合は CLI の記録そのものを、atoma のメッセージ形式へ翻訳せず、不透明な値としてその項目に入れます。復元時は記録を取り出して CLI に渡し、終了後に回収して session.json に戻します。隣のフォルダと目印は無くします。保存・復元の運ぶ側（atomaton）は変更しません。.github/atomaton-runtime/ は編集しないでください。
+
+条件です。
+
+- 保存・復元されるのは session.json 1ファイルだけ。実行中に CLI 用の一時ファイルを作るのは構いませんが、保存対象に兄弟ディレクトリやパスへの依存を残さないこと。
+
+- 記録は無損失に往復させること。切り捨てや要約をしないこと。
+
+- プロバイダ固有項目はセッション全体の項目とし、他プロバイダへ送信・解釈させないこと。メッセージ単位の provider_items に記録を載せて API へ漏れる形にしないこと。
+
+- 既存セッションとの互換：旧形式で隣に記録ファイルが実在する場合は取り込んで移行できること。目印だけで記録が無い場合は従来どおりエラーにし、黙って新規セッションとして続行しないこと。
+
+- プロバイダ切替時：共通部分の会話が他プロバイダで進んだ後、古い記録をそのまま再開して会話が巻き戻らないよう、固有項目の無効化または扱いを定めること。
+
+- 記録が欠落・破損している場合は、新規開始でごまかさずエラーにすること。
+
+- 受け入れ確認として、session.json だけを新しい場所へ運んだ状態から Claude Code セッションを再開できるテストを含めること。他プロバイダの既存セッションが壊れないことも確認すること。
+
+-
+
+### yuma-seno commented on Dec 10, 2026
+
+[yuma-seno](/yuma-seno)
+
+[on Dec 10, 2026](https://github.com/yuma-seno/atoma/issues/107#issuecomment-7583379736)
+
+Owner
+
+More actions
+
+/engineer
+
+-
+
+### github-actions commented on Dec 10, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 10, 2026](https://github.com/yuma-seno/atoma/issues/107#issuecomment-7583401081) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+Atomaton: claimed this turn.
+
+-
+
+[github-actions](/apps/github-actions)
+
+added [atomaton/in-progress](/yuma-seno/atoma/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent
+
+ and removed [atomaton/waiting-for-person](/yuma-seno/atoma/issues?q=state%3Aopen%20label%3A%22atomaton%2Fwaiting-for-person%22)The turn is with a person on this issue or pull request
+
+ [on Dec 10, 2026](https://github.com/yuma-seno/atoma/issues/107#event-38875685762)
+
+-
+
+### github-actions commented on Dec 10, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 10, 2026](https://github.com/yuma-seno/atoma/issues/107#issuecomment-7583600153) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+Atomaton: `engineer` did not finish.
+
+**The session was saved.** What this run worked out is still there.
+
+- Continue: comment `/engineer` and put what to do next on the following lines.
+
+- Start clean: comment `/engineer recover`, which archives this session and rebuilds
+
+it from the issue.
+
+From the log, which is often about the infrastructure rather than the work:
+
+```
+�[2m2026-12-10T10:48:57.270314Z�[0m �[33m WARN�[0m �[2matoma::application::runner::execution�[0m�[2m:�[0m LLM returned finish_reason 'stop' with tool_calls — processing anyway
+�[2m2026-12-10T10:53:57.651092Z�[0m �[31mERROR�[0m �[2matoma::application::runner�[0m�[2m:�[0m Run failed: Failed to read a chunk of the streamed response
+Error: Failed to read a chunk of the streamed response
+ 0: error decoding response body
+ 1: request or response body error
+
+```
+
+[@yuma-seno](https://github.com/yuma-seno) — **engineer** stopped mid-run, and no agent will run next. Resume it, or say what to do instead.
+
+---
+
+*run by [engineer](https://github.com/yuma-seno/atoma/actions/runs/48528336242) · [metrics](https://github.com/yuma-seno/atoma/blob/atomaton-data/metrics/report.md)*
+
+-
+
+### yuma-seno commented on Dec 10, 2026
+
+[yuma-seno](/yuma-seno)
+
+[on Dec 10, 2026](https://github.com/yuma-seno/atoma/issues/107#issuecomment-7583737292)
+
+Owner
+
+More actions
+
+/engineer
+
+-
+
+### github-actions commented on Dec 10, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 10, 2026](https://github.com/yuma-seno/atoma/issues/107#issuecomment-7583767030) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+Atomaton: claimed this turn.
+
+-
+
+### github-actions commented on Dec 10, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 10, 2026](https://github.com/yuma-seno/atoma/issues/107#issuecomment-7584005038) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+Atomaton: PR [#114](https://github.com/yuma-seno/atoma/pull/114) created ([#114](https://github.com/yuma-seno/atoma/pull/114)). Running CI; `reviewer` follows if it passes.
+
+---
+
+*run by [engineer](https://github.com/yuma-seno/atoma/actions/runs/48530741766) · [metrics](https://github.com/yuma-seno/atoma/blob/atomaton-data/metrics/report.md)*
+
+-
+
+[github-actions](/apps/github-actions)
+
+added a commit that references this issue [on Dec 10, 2026](https://github.com/yuma-seno/atoma/issues/107#event-38878753469)[atomaton: workspace for issue #107](https://github.com/yuma-seno/atoma/commit/0f3773ac9e17b0fa6cbd6d65e159d24037e434cf) (reviewer) — 3 entries
+
+[0f3773a](https://github.com/yuma-seno/atoma/commit/0f3773ac9e17b0fa6cbd6d65e159d24037e434cf)
+
+-
+
+### github-actions commented on Dec 10, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 10, 2026](https://github.com/yuma-seno/atoma/issues/107#issuecomment-7584371762) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+Atomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.
+
+-
+
+[github-actions](/apps/github-actions)
+
+added a commit that references this issue [on Dec 10, 2026](https://github.com/yuma-seno/atoma/issues/107#event-38879528946)[atomaton: workspace for issue #107](https://github.com/yuma-seno/atoma/commit/f7f3503dfe9982cf2ced92a361743eabcc20bc7b) (reviewer) — 3 entries
+
+[f7f3503](https://github.com/yuma-seno/atoma/commit/f7f3503dfe9982cf2ced92a361743eabcc20bc7b)
+
+-
+
+### github-actions commented on Dec 10, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 10, 2026](https://github.com/yuma-seno/atoma/issues/107#issuecomment-7584444138) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+Atomaton: the agent on this issue considers its work complete.
+
+[#107](https://github.com/yuma-seno/atoma/issues/107) の条件はすべて、main に入った変更で満たされています。PR [#114](https://github.com/yuma-seno/atoma/pull/114)（merge commit `04ef10c`）を取り込んだ main で `cargo fmt --check`、`cargo clippy -- -D warnings`、`cargo test --locked` を実行し、すべて通りました（lib 461件、integration 37件）。レビューで指摘された2点（compaction の要約が record を読む・置き換える、プロバイダ切替の記述）も、マージ済みの head で直っています。
+
+条件
+実装
+確認していること
+
+保存・復元は session.json 1ファイルだけ
+記録は `Session::provider_session`（`src/domain/session.rs:363`）に入り、CLI 用の `claude-code/transcripts/<id>.jsonl` は run ごとに `materialise`（`src/infra/llm/claude_code.rs:817`）が記録から作り直す
+`a_session_file_moved_on_its_own_resumes_the_cli_session`（`src/infra/llm/claude_code.rs:2600`）は session.json 1ファイルだけを新しいディレクトリへ書き、隣に `claude-code/` が無いことを確かめたうえで再開する
+
+記録を無損失に往復する
+transcript を1つの文字列としてそのまま持ち、切り詰めも要約もしない
+同じテストが、書き戻したファイルのバイト列が元の `TRANSCRIPT` ��等しいことを比較している
+
+固有項目はセッション全体で、他プロバイダへ送らない・解釈させない
+provider 名でタグ付けした1レコード。メッセージ単位の `provider_items` には載らない。リクエストは `messages` からだけ組み立てる
+`another_providers_record_is_not_visible`（`src/domain/session.rs:643`）、`a_session_without_a_record_writes_no_field`（同 625）、`another_providers_record_is_not_read_or_overwritten`（`src/infra/llm/claude_code.rs:3040`）
+
+旧形式は取り込み、目印だけで記録が無ければエラー
+隣のファイルが実在すれば `import_legacy_pointer`（`src/infra/llm/claude_code.rs:943`）が取り込んでポインタを消す。無ければエラー
+`a_transcript_beside_a_session_is_taken_into_it`（同 2839）、`a_pointer_to_a_transcript_that_is_gone_is_an_error`（同 2914）
+
+プロバイダ切替で会話が巻き戻らない
+`covers` が記録の及ぶ範囲を表し、超えた分だけを CLI に送る
+移設テストが、復元後に足した「the next question」だけが stdin に渡り、記録が既に持つ質問は渡らないことを検査している
+
+記録の欠落・破損はエラー
+`Record::from_state` が壊れた記録を拒み、`resume_session` が run を止める
+`a_record_with_nothing_to_resume_from_is_an_error`（同 2948、5形状）と `a_record_with_no_session_directory_is_an_error`（同 3091）
+
+session.json だけ運んで再開できる／他プロバイダのセッションが壊れない
+上のとおり
+移設テストが前者。後者はタグ付けと、記録を持たないセッションの直列化が変わらないこと（`a_provider_record_survives_a_round_trip`、`src/domain/session.rs:599`）で、他プロバイダのテストも全件通っている
+
+人の確認が残るのは2つで、どちらもこの変更が増やしたものではありません。実 CLI が `--resume <path>` で `~/.claude` の外の transcript を復元できるかは credential が要ります（[#106](https://github.com/yuma-seno/atoma/pull/106) から同じ仕組みで、CI が回せるのはスタブ CLI だけです）。atomaton 上の連続2 run のスモークも、[#107](https://github.com/yuma-seno/atoma/issues/107) が挙げていた症状の最終確認として人の手が必要です。
+
+この run で確かめられていないのは、実 CLI の挙動だけです。テストが動かしているのはスタブ CLI で、transcript の往復と `--resume` の引数はそこで検証しています。
+
+---
+
+*run by [engineer](https://github.com/yuma-seno/atoma/actions/runs/48535140374) · [metrics](https://github.com/yuma-seno/atoma/blob/atomaton-data/metrics/report.md)*
+
+-
+
+[github-actions](/apps/github-actions)
+
+closed this as [completed](/yuma-seno/atoma/issues?q=is%3Aissue%20state%3Aclosed%20archived%3Afalse%20reason%3Acompleted)[on Dec 10, 2026](https://github.com/yuma-seno/atoma/issues/107#event-38879775949)
+
+-
+
+[github-actions](/apps/github-actions)
+
+removed [atomaton/in-progress](/yuma-seno/atoma/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent
+
+ [on Dec 10, 2026](https://github.com/yuma-seno/atoma/issues/107#event-38879816154)
+
+[Sign up for free](/signup?return_to=https://github.com/yuma-seno/atoma/issues/107)** to join this conversation on GitHub.** Already have an account? [Sign in to comment](/login?return_to=https://github.com/yuma-seno/atoma/issues/107)
+
+## Metadata
+
+## Metadata
+
+### Assignees
+
+No one assigned
+
+### Labels
+
+No labelsNo labels
+
+### Type
+
+No type
+
+### Projects
+
+No projects
+
+### Milestone
+
+No milestone
+
+### Relationships
+
+None yet
+
+### Development
+
+No branches or pull requests
+
+## Issue actions
+
+-
+
+ You can’t perform that action at this time.
