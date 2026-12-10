@@ -7,14 +7,18 @@
  * before this existed, that was 6 independently hand-copied object literals
  * with no compiler link between them, free to silently drift apart (e.g. one
  * file's permissions getting tightened/loosened without the others noticing).
- * Three are legitimate exceptions, and two of them are one key: `atomaton-pr-closed`
- * drops `pull-requests` to `read` (its PR metadata stays read-only, and since #352 its
- * close jobs also strip the turn labels, which is `issues: write` from the shared set,
- * not PR access), and `atomaton-pr-entry` drops `contents` to `read` (it starts a
- * workflow and comments, and writes nothing to the repository -- on a
- * `pull_request_target` trigger that difference is what a future edit could reach).
- * Spread `ATOMATON_WORKFLOW_PERMISSIONS` and override just that key there, rather than
+ * One is a legitimate exception in a single key: `atomaton-pr-entry` drops `contents` to
+ * `read` (it starts a workflow and comments, and writes nothing to the repository -- on a
+ * `pull_request_target` trigger that difference is what a future edit could reach). Spread
+ * `ATOMATON_WORKFLOW_PERMISSIONS` and override just that key there, rather than
  * duplicating the whole object.
+ *
+ * `atomaton-pr-closed` used to be a second such exception, dropping `pull-requests` to
+ * `read` on the belief that stripping the turn labels off a closed pull request was
+ * `issues: write` from this set. Two real closes said otherwise: with `issues: write` and
+ * `pull-requests: read` the write was refused `Resource not accessible by integration`
+ * (403), whichever endpoint it went through (#1154). It takes the set whole now, and a
+ * workflow that writes a pull request's labels needs the same.
  *
  * `atomaton-deploy-entry` declares its own two keys instead (`contents: read`,
  * `actions: write`) and must not be given the shared set: a `push` run takes its

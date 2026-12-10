@@ -58,16 +58,20 @@
  *
  * ## The road the writes take (#1154)
  *
- * A label write to a pull request goes through the issues endpoints. Every pull request is
- * an issue, and GitHub authorizes `POST`/`DELETE /repos/{owner}/{repo}/issues/{n}/labels`
- * against the issues permissions for a pull request number too — `Issues: write` is enough.
- * `gh issue edit` drives GraphQL instead, whose `addLabelsToLabelable` /
- * `removeLabelsFromLabelable` mutations take the labelable's own type, so a pull request
- * needs `pull-requests: write`. The close-event strip runs with `pull-requests: read` on
- * purpose, so on a pull request that road was a refusal every time: silent while a failed
- * edit was only a warning, and a failing step since #1125 made the read-back decide.
- * `patrol-turns` holds `pull-requests: read` for the mirror reason and moves the same
- * labels, so one road for both is what lets either permission stay as narrow as it is.
+ * A label write goes through the REST issues endpoints — `POST .../issues/{n}/labels` with
+ * the names in the body to put one on, `DELETE .../issues/{n}/labels/<URL-encoded name>`
+ * to take one off — and never `gh issue edit`, whose GraphQL mutations
+ * (`addLabelsToLabelable` / `removeLabelsFromLabelable`) are typed by the labelable and so
+ * need `pull-requests: write` for a pull request.
+ *
+ * Changing the endpoint is not what makes a pull request's labels writable: with
+ * `issues: write` and `pull-requests: read`, two real closes refused the REST calls this
+ * module makes with `Resource not accessible by integration` (403), exactly as they had
+ * refused the GraphQL ones (#1154). A pull request's labels need `pull-requests: write`,
+ * which is why `atomaton-pr-closed` now takes the shared permission set whole
+ * (`src/workflows/actions/permissions.ts`). The REST road stays because it is one road for
+ * both node kinds and is what these calls' tests pin — not because it changes what a pull
+ * request is allowed to have written.
  *
  * `with-person` also looks at the pull request's head commit (`lib/handoff-validation.ts`):
  * a required status check missing from it is a merge the person cannot make and
