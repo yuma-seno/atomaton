@@ -87,7 +87,10 @@ does with the answer is [move to a newer release](../../runtime/tasks/move-to-a-
 
 `atomaton-patrol.yml` reads the open nodes' threads every half hour and looks for a turn
 nobody is taking up — an agent was asked for and started nothing — then dispatches it
-again, a few times, and tells a person if it still does not take.
+again, a few times, and tells a person if it still does not take. A parent that is waiting
+on a child — a sub-issue it launched, or the pull request it opened — is not one of those:
+its turn is held by that child, and the pass collects the child's own request on the child
+rather than starting the parent a second time.
 [`patrol.mode`](../reference.md#patrolmode) is what turns it off.
 
 Why so much of this is dispatched rather than listened for is

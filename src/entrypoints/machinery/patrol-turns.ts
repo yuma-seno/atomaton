@@ -26,7 +26,9 @@
  *      dispatch past a standing request, so the patrol cannot come to a different answer
  *      than the dispatch it is about to make. That is also why the grace is not the
  *      patrol's own number: a shorter one would make every attempt in that window a
- *      dispatch that posts a marker and takes it back.
+ *      dispatch that posts a marker and takes it back. A node whose own turn is parked on
+ *      work under it stops here rather than dispatching — see "A node waiting on work
+ *      under it" below.
  *   3. Re-dispatch the agent the ask names, through `dispatchRunner` — the guard that
  *      refuses a closed target, posts the marker before starting, verifies the ordering
  *      and writes the ops-log entry. The patrol is dispatch site number seven; writing
@@ -39,6 +41,18 @@
  *
  * - **A person's node.** The holder is `person` and the pass stops. Nothing here may
  *   take a turn somebody is holding.
+ * - **A node waiting on work under it.** A parent that launched a sub-issue, or opened
+ *   the pull request that delivers it, holds its own turn until the last child closes —
+ *   the park (`turn.ts`'s `waiting`). A request left on that parent is therefore not a
+ *   turn nobody took up; it is a turn that is already held. Re-dispatching it starts the
+ *   parent again, whose runs can only hand off on the parent, while the child's own
+ *   request goes on being collected on the child: one piece of work runs twice and only
+ *   the child-side copy can finish it (#1176). So the collection belongs to the child,
+ *   and this pass reaches every open node — a stranded request under this one is judged
+ *   on that node's own thread, and nothing here moves a turn between nodes. A person's
+ *   own command is not this rule's: what they asked for is what they get. A link read
+ *   that did not answer is not restarted either (`openUnderOf`'s `undefined`), because
+ *   "no work is open here" is not something an unanswered read said.
  * - **A validation's hold.** The thread's newest event is `atomaton:hold=validation`,
  *   which means the verdict flow owns the node and is about to act on it. Inherited from
  *   `standingAskOn` rather than re-stated here, so the patrol and the dispatch hold
@@ -95,6 +109,7 @@
  */
 import { parseArgs } from "node:util";
 import { ghPaginated } from "../../adapters/github/gh.ts";
+import { openUnderOf } from "../../adapters/github/issue-links.ts";
 import { askingRunId, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
@@ -292,7 +307,7 @@ function escalate(args: {
 }
 
 /** What the pass did about one node, for the log line at the end. */
-type Verdict = "skipped" | "redispatched" | "escalated" | "refused";
+type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" | "refused";
 
 function patrolNode(repo: string, node: OpenNode, ownRunId: number | undefined): Verdict {
   const number = node.number;
@@ -343,6 +358,27 @@ function patrolNode(repo: string, node: OpenNode, ownRunId: number | undefined):
   // they may open and comment freely, and nothing of theirs may spend this repository's
   // budget or hand an agent instructions. See `domain/work/author-membership.ts`.
   if (entry.isHuman && entry.authorIsMember !== true) return "skipped";
+
+  // A node whose own turn is parked on the work under it is WAITING, not stranded
+  // (#1176). Its request is already somebody's: the park it holds until the last child
+  // closes, and the child's turn is what the collection belongs to. Restarting the
+  // parent puts a second turn on it, whose runs can only hand off on the parent, while
+  // the child's own request is collected on the child — the same work twice, and only
+  // the child-side copy can finish it.
+  //
+  // A person's own command is not judged here: it is theirs to spend, and what they
+  // asked for is what they get.
+  if (!entry.isHuman) {
+    const openUnder = openUnderOf(repo, number);
+    if (openUnder === undefined) {
+      log(`#${number}: the work under this node could not be read, so its turn is not one to restart`);
+      return "skipped";
+    }
+    if (openUnder > 0) {
+      log(`#${number}: ${openUnder} open item(s) under this node, so its turn waits on them — not restarted here`);
+      return "waiting-on-children";
+    }
+  }
 
   const records = patrolRecords(standing.comments);
   if (records.escalated) return "skipped";
@@ -396,7 +432,13 @@ function main(): void {
 
   const nodes = openNodes(repo);
   const ownRunId = askingRunId();
-  const tally: Record<Verdict, number> = { skipped: 0, redispatched: 0, escalated: 0, refused: 0 };
+  const tally: Record<Verdict, number> = {
+    skipped: 0,
+    redispatched: 0,
+    escalated: 0,
+    "waiting-on-children": 0,
+    refused: 0,
+  };
   for (const node of nodes) {
     try {
       tally[patrolNode(repo, node, ownRunId)] += 1;
@@ -409,6 +451,7 @@ function main(): void {
   }
   log(
     `${nodes.length} open node(s): ${tally.skipped} left alone, ` +
+      `${tally["waiting-on-children"]} waiting on their children, ` +
       `${tally.redispatched} re-dispatched, ${tally.escalated} escalated, ${tally.refused} refused.`,
   );
 }
