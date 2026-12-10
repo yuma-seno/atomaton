@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { lastTurnCalledTools, leftClosingReport } from "./closing-report.ts";
-import type { Session, SessionMessage } from "../work/session.ts";
+import { leftClosingReport } from "./closing-report.ts";
+import { lastTurnCalledTools, type Session, type SessionMessage } from "../work/session.ts";
 
 /**
  * A session as the core leaves it, messages only: what the run actually said.

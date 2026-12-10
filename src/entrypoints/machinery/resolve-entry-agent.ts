@@ -4,7 +4,7 @@
  * newly-opened issue's body, and emit agent/number/type/notify as step
  * outputs for atomaton-entry.wac.ts.
  *
- * Env: NUMBER, SENDER (issue number + the user who opened it), GITHUB_EVENT_PATH
+ * Env: NUMBER, SENDER (issue number + the user who opened it), GITHUB_REPOSITORY, GH_TOKEN
  * Writes to $GITHUB_OUTPUT: agent, number, type, notify -- only if a valid
  * slash command was found; otherwise writes nothing, so a downstream
  * `if: steps.resolve.outputs.agent != ''` naturally stays false.
@@ -14,18 +14,28 @@
  * each closed with one and started nothing). What keeps the scan from
  * mistaking prose for a dispatch is that the WHOLE line must be the command:
  * an agent mentioned inside a sentence never matches.
+ *
+ * ## Why the body is read back, and not taken from `issues.opened`
+ *
+ * `GITHUB_EVENT_PATH`'s `issue.body` is the body as it was when the event fired.
+ * An issue edited between opening and this step -- a stray `/reviewer` removed,
+ * the command corrected -- would dispatch what the thread no longer says. The
+ * payload is trusted for the POINTER only: `NUMBER` says which issue, and the
+ * body comes from the issues endpoint, the same one `readTargetState` reads
+ * (`adapters/github/node-body.ts`).
+ *
+ * A read that fails stops the step rather than writing nothing: writing nothing
+ * is indistinguishable from an issue that asked for no agent, and an issue that
+ * asked for one would silently start nothing (`restore-agent-session.ts` refuses
+ * the same way over a session it could not read).
  */
-import { readFileSync } from "node:fs";
 import { isAgentName, AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
 import { proseOnly } from "../../adapters/github/tags.ts";
+import { readIssueBody } from "../../adapters/github/node-body.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
 export const ref = defineScript(import.meta.url);
-
-interface GithubIssueOpenedEvent {
-  issue?: { body?: string };
-}
 
 /**
  * The prose lines a command may sit on, in order.
@@ -67,17 +77,20 @@ function bareCommand(line: string): string | undefined {
 }
 
 function main(): void {
-  const eventPath = process.env.GITHUB_EVENT_PATH;
-  const number = process.env.NUMBER ?? "";
+  const number = (process.env.NUMBER ?? "").trim();
   const sender = process.env.SENDER ?? "";
 
-  if (!eventPath) {
-    console.error("resolve-entry-agent: GITHUB_EVENT_PATH is not set");
-    return;
+  if (!number) {
+    console.error("resolve-entry-agent: NUMBER is not set; there is no issue to read");
+    process.exit(2);
   }
 
-  const event = JSON.parse(readFileSync(eventPath, "utf8")) as GithubIssueOpenedEvent;
-  const body = proseOnly(event.issue?.body ?? "");
+  const read = readIssueBody(number, process.env.GITHUB_REPOSITORY ?? "");
+  if (!read.known) {
+    throw new Error(`could not read issue ${number} to find the command in it: ${read.why}`);
+  }
+
+  const body = proseOnly(read.body);
   const lines = proseLines(body);
 
   /** The one place agent + number + type + notify are written from. */

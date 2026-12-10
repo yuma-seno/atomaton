@@ -12,6 +12,7 @@ import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage-t
 import { ref as readRunEndingRef } from "../../entrypoints/machinery/read-run-ending.ts";
 import { ref as summarizeRunRef } from "../../entrypoints/machinery/summarize-run.ts";
 import { ref as askAgainRef } from "../../entrypoints/machinery/ask-again.ts";
+import { ref as decideReaskRef } from "../../entrypoints/machinery/decide-reask.ts";
 import { ref as postResultCommentRef } from "../../entrypoints/machinery/post-result-comment.ts";
 import { ref as recordRunMetadataRef } from "../../entrypoints/machinery/record-run-metadata.ts";
 import { ref as saveAgentSessionRef } from "../../entrypoints/machinery/save-agent-session.ts";
@@ -20,8 +21,52 @@ import { ref as writeCredentialsFileRef } from "../../entrypoints/machinery/writ
 import { buildContextStep } from "./context.ts";
 import { CREDENTIALS_FILE, RUN_DIR, STOP_FILE, TOOL_CACHE } from "./paths.ts";
 import { fetchEventsStep, notifyStep } from "./preflight.ts";
-import { claimTurnStep, hasTurn } from "./prepare.ts";
+import { MIN_AGENT_BUDGET_SECS, claimTurnStep, deadlineStep, hasTurn } from "./prepare.ts";
 import { atomatonRunEnv, runAgentStep } from "./run-agent.ts";
+
+/**
+ * The one second turn a run is allowed: whether it is wanted, and why.
+ *
+ * Its own step, between the turn and the asking, because the decision reads the node's
+ * thread: the run it belongs to is the one holding the open claim, and the claim is on
+ * GitHub. A thread read needs `GH_TOKEN`, and the step that runs atoma deliberately
+ * holds none — its bash lives for the whole turn, so anything in its `env:` is readable
+ * by every tool server the agent starts (see "Run agent"). This step is seconds long
+ * and exits before the second turn begins, which is the same trade `Claim the turn` and
+ * `Watch for a stop request` make.
+ *
+ * It also backs the session up and puts the note in — `decide-reask.ts`'s work, not the
+ * ask's — so the step below is only the turn: writing the credentials file atoma reads,
+ * launching it, and reading the ending it left.
+ */
+export const decideReaskStep = new TypedOutputsStep(
+  {
+    name: "Decide on the second turn",
+    id: "decide",
+    // Whenever the agent step ran: a first-turn failure is how the loop guard's abort
+    // arrives. Not on a cancellation — a run a person stopped is not asked for anything.
+    if: `always() && (${runAgentStep.rawOutcome} == 'success' || ${runAgentStep.rawOutcome} == 'failure') && ${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+    shell: "bash",
+    // A decision that could not run must not skip the ending: the step below then reads
+    // no reason and asks nothing, and "Write the turn's ending" still reports the turn
+    // that did happen — which is what the failure inside the agent step used to do.
+    "continue-on-error": true,
+    env: { ...atomatonRunEnv, GH_TOKEN: "${{ github.token }}" },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, decideReaskRef, {
+      "run-dir": `${RUN_DIR}`,
+      repo: "\${GITHUB_REPOSITORY}",
+      node: "\${NUMBER}",
+      run: "\${GITHUB_RUN_ID}",
+      "deadline-at": deadlineStep.outputs.at,
+      "min-budget-secs": `${MIN_AGENT_BUDGET_SECS}`,
+      "exit-code": "\${{ steps.atoma.outputs.exit_code }}",
+    })}\n`,
+  },
+  // The reason it is asked (empty when it is not), the budget decided for it, the
+  // ending this turn had, and whether that ending's calls were refused because there
+  // was no time to ask. The step below reads all four.
+  ["reask", "reask_budget", "exit_code", "ending_invalid"] as const,
+);
 
 /**
  * The one second turn a run is allowed, in the only step that can write it a
@@ -63,10 +108,10 @@ export const reaskStep = new TypedOutputsStep(
     },
     run: `
 export AGENT="\${{ inputs.agent }}"
-EXIT_CODE='\${{ steps.atoma.outputs.exit_code }}'
-ENDING_INVALID='\${{ steps.atoma.outputs.ending_invalid }}'
-REASK='\${{ steps.atoma.outputs.reask }}'
-REASK_BUDGET='\${{ steps.atoma.outputs.reask_budget }}'
+EXIT_CODE='\${{ steps.decide.outputs.exit_code }}'
+ENDING_INVALID='\${{ steps.decide.outputs.ending_invalid }}'
+REASK='\${{ steps.decide.outputs.reask }}'
+REASK_BUDGET='\${{ steps.decide.outputs.reask_budget }}'
 
 if [ "$REASK" != "" ]; then
   # atoma read the first file and deleted it, so the second turn gets its own.
