@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   askStanding,
   askSuperseded,
-  latestRequestedAgent,
+  latestRequest,
   requestOutstanding,
   shapedThread,
   threadHold,
@@ -62,6 +62,15 @@ const events = (bodies: string[]) => turnEvents(bodies, readers);
 /** A person's comment, or the machinery's, as the shaping needs them. */
 const human = (body: string): ThreadEntry => ({ body, isHuman: true });
 const machine = (body: string): ThreadEntry => ({ body, isHuman: false });
+/**
+ * The same two, with the GitHub id a comment always has on a real thread (#1230): the
+ * claim a request carries is that id, so a test that asks which request won also asks
+ * which comment carries it.
+ */
+let nextCommentId = 1;
+const at = (entry: ThreadEntry): IdentifiedComment => ({ id: nextCommentId++, ...entry });
+const humanAt = (body: string): IdentifiedComment => at(human(body));
+const machineAt = (body: string): IdentifiedComment => at(machine(body));
 
 describe("turnEvents", () => {
   test("a person's command is the node being handed to an agent", () => {
@@ -358,20 +367,30 @@ describe("shapedThread", () => {
  * over it — which is the whole point: the body is what the node was opened asking for,
  * and a comment is what somebody is asking for now.
  */
-describe("latestRequestedAgent", () => {
+describe("latestRequest", () => {
   test("nothing asks for an agent", () => {
-    expect(latestRequestedAgent("", [human("looks good")], readers)).toBe("");
+    expect(latestRequest("", [humanAt("looks good")], readers)).toBeUndefined();
   });
 
-  test("the body's request is the answer when nobody has commented", () => {
-    expect(latestRequestedAgent("/engineer", [], readers)).toBe("engineer");
+  test("the body's request is the answer when nobody has commented, and it says so", () => {
+    // A body is not a comment: it has no id, and the claim says which of the two it is.
+    // That is the whole of #1230 — the reader used to return the name and drop the
+    // carrier, and an empty `ask` downstream spelled both "no request" and "the body".
+    expect(latestRequest("/engineer", [], readers)).toEqual({
+      agent: "engineer",
+      claim: { kind: "body", agent: "engineer" },
+    });
   });
 
   // The bug this exists to fix: a person commenting `/reviewer` on a pull request
   // whose body says `/engineer` asked for the reviewer, and reading the body would
   // dispatch the engineer instead.
-  test("a person's later comment wins over the body's line", () => {
-    expect(latestRequestedAgent("/engineer", [human("/reviewer")], readers)).toBe("reviewer");
+  test("a person's later comment wins over the body's line, and names itself", () => {
+    const command = humanAt("/reviewer");
+    expect(latestRequest("/engineer", [command], readers)).toEqual({
+      agent: "reviewer",
+      claim: { kind: "comment", id: command.id },
+    });
   });
 
   // Read from the SHAPED thread, so a comment the guard is removing does not get to
@@ -379,23 +398,28 @@ describe("latestRequestedAgent", () => {
   test("a comment the guard is removing does not name the next agent", () => {
     // `/reviewer` is kept (the ball was with a person when it arrived), `never mind`
     // is removed (a run has claimed the turn and is holding it).
+    const command = humanAt("/reviewer");
     expect(
-      latestRequestedAgent("/engineer", [human("/reviewer"), machine("CLAIM 5 RUN 7"), human("never mind")], readers),
-    ).toBe("reviewer");
+      latestRequest("/engineer", [command, machineAt("CLAIM 5 RUN 7"), humanAt("never mind")], readers),
+    ).toEqual({ agent: "reviewer", claim: { kind: "comment", id: command.id } });
   });
 
   test("a request that arrived mid-turn is ignored", () => {
     // `/reviewer` starts the turn; a run claims it; `/atomaton` arrives while the
     // claim is open, so it is removed and does not become the answer.
+    const command = humanAt("/reviewer");
     expect(
-      latestRequestedAgent("/engineer", [human("/reviewer"), machine("CLAIM 5 RUN 7"), human("/atomaton")], readers),
-    ).toBe("reviewer");
+      latestRequest("/engineer", [command, machineAt("CLAIM 5 RUN 7"), humanAt("/atomaton")], readers),
+    ).toEqual({ agent: "reviewer", claim: { kind: "comment", id: command.id } });
   });
 
   // The body is the fallback, not an event: a comment that moves nothing does not
   // displace it.
   test("an ordinary comment leaves the body's request standing", () => {
-    expect(latestRequestedAgent("/engineer", [human("looks good")], readers)).toBe("engineer");
+    expect(latestRequest("/engineer", [humanAt("looks good")], readers)).toEqual({
+      agent: "engineer",
+      claim: { kind: "body", agent: "engineer" },
+    });
   });
 });
 
@@ -544,7 +568,10 @@ describe("quoted entries", () => {
   // the guard removed it to take away.
   test("a quotation does not name the next agent, even when the quoted text carries a command", () => {
     const notice = quoted("A comment was removed. As it was written:\n\n/engineer");
-    expect(latestRequestedAgent("/reviewer", [machine("RESULT handoff"), notice], lineReaders)).toBe("reviewer");
+    expect(latestRequest("/reviewer", [at(machine("RESULT handoff")), at(notice)], lineReaders)).toEqual({
+      agent: "reviewer",
+      claim: { kind: "body", agent: "reviewer" },
+    });
   });
 
   // The quoted text is verbatim: if it quoted machinery output, it carries the tags

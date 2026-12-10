@@ -759,6 +759,36 @@ describe("generated workflows", () => {
   });
 
   /**
+   * The dispatch a green verdict makes names the request it answers, and cannot name none
+   * (#1230).
+   *
+   * The `--ask` it used to carry came from `inputs.ask` — what STARTED the validation —
+   * which is empty whenever a merge, a `commit_and_push` push, or a pull request whose
+   * own body names the reviewer armed it. An empty ask was a silent refusal downstream:
+   * green CI, no reviewer, and no comment anywhere saying why. The identity comes from
+   * the verdict now, which read it off the pull request's own thread — a comment by id,
+   * or the body — and a verdict that names no agent runs no dispatch step at all.
+   */
+  test("the verdict's dispatch names the request it answers (#1230)", () => {
+    const steps = stepsIn("atomaton-validate-pr.yml", "validate");
+    const dispatch = step(steps, "Dispatch the agent the result calls for");
+
+    expect(argument(dispatch, "--claim-kind"), "the carrier comes from the verdict").toBe("${CLAIM_KIND}");
+    expect(argument(dispatch, "--claim-id"), "and so does the comment's id").toBe("${CLAIM_ID}");
+    expect(dispatch.env?.CLAIM_KIND, "a comment's id, or the body").toBe(
+      "${{ steps.validate.outputs.next_claim_kind }}",
+    );
+    expect(dispatch.env?.CLAIM_ID).toBe("${{ steps.validate.outputs.next_claim_id }}");
+    // The old pair, and the state it allowed — "answers a request" with no request named.
+    expect(dispatch.run).not.toContain("--answers-request");
+    expect(dispatch.run, "the workflow's own input is not what the run claims").not.toMatch(/--ask[\s=]/);
+    // `inputs.ask` is still the take-down's and the label anchor's identity, which is a
+    // different fact about a different question: what STARTED this validation.
+    const label = step(steps, "Move the turn labels: a green verdict with nobody to start hands the pull request to a person");
+    expect(argument(label, "--ask")).toBe("${ASK}");
+  });
+
+  /**
    * Everything a tool server reads from the environment is passed to the agent.
    *
    * `sudo` resets the environment, so the step enumerates what to pass and the list

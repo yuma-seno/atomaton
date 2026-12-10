@@ -430,9 +430,10 @@ describe("who runs next", () => {
  * When the machinery has to arm the wait (#937).
  *
  * One arm per ending, and it is not suppressed by a dispatch that already happened:
- * the readiness call's own dispatch names no ask, so a green verdict would start
- * nobody — the wait has to end in a dispatch that can deliver, and the two runs cancel
- * each other on `atomaton-validate-<number>`.
+ * the readiness call's own dispatch names no ask of its own, and its verdict takes the
+ * request it answers from the pull request's thread (#1230) — the wait has to end in a
+ * dispatch that can deliver, and the two runs cancel each other on
+ * `atomaton-validate-<number>`.
  */
 describe("armsChecksWait", () => {
   test("arms the wait for a turn that ended needing checks, all landing kinds", () => {

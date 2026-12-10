@@ -470,8 +470,9 @@ export const SUB_RESULT_TAG = numericTag("sub-result");
  *     would remove every person's comment on that pull request for good.
  *   - `check_merge_readiness`, on the pull request, under the same rule: it starts a
  *     validation of its own for a required context nothing has written, and the window
- *     that opens is the same one. Its dispatch names no ask, so no run claims the
- *     marker — the verdict's take-down below is the only end it has.
+ *     that opens is the same one. Its dispatch names no ask, so no run claims the marker
+ *     — the verdict's take-down, or the dispatch's when the agent it named was not
+ *     started (#1230), is the only end it has.
  *
  * The other end of its life is `validate-pull-request.ts`: a verdict that dispatches
  * nobody deletes the unclaimed hold markers, because nothing is coming to take them.
