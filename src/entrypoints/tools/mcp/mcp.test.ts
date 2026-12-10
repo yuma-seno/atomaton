@@ -2197,6 +2197,62 @@ describe("mcp/github.ts", () => {
   }, 60_000);
 
   /**
+   * #1220. The push comment failing used to warn without gh's own words, so a rate limit
+   * and a permission gap looked identical to the run that hit one, and the missing
+   * dispatch behind it was invisible to everyone else. The sibling `gh pr list` failure
+   * below this test has carried gh's output since #917; this is the same rule for the
+   * comment that was never posted.
+   */
+  test("a failed push comment carries gh's error in the warning, and no dispatch follows it", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-push-comment-fails-"));
+    const log = join(dir, "gh.log");
+    try {
+      git(work, "config", "user.name", "Atomaton Test");
+      git(work, "config", "user.email", "atomaton@example.com");
+      writeFileSync(join(work, "the-work.txt"), "the work\n");
+
+      const { frames } = await sendRequestKeepingFrames(
+        "commit_and_push",
+        { message: "the work" },
+        {
+          ...mergeBaseEnv(dir),
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // The read that decides the push belongs to a pull request is fine. The
+            // ownership flag rides along since #1216 — without it the filter in
+            // `pushBranch` finds nothing and the warning under test is never reached.
+            { match: ["pr", "list"], stdout: JSON.stringify([{ number: 123, isCrossRepository: false }]) },
+            // ...and the push comment it would post is what fails, with the status and
+            // body gh would put on stderr.
+            { match: ["issues/123/comments"], code: 1, stderr: "gh: HTTP 422: Validation Failed (not held for review)" },
+          ]),
+        },
+        work,
+      );
+      const result = frames.find((f) => f.id === 90);
+      // The push itself is out either way; the comment is downstream of it.
+      expect(result.result.isError, result.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(result.result.content[0].text)).toMatchObject({ committed: true, pushed: true });
+
+      const reports = reportsOf(frames);
+      const commentReport = reports.find((line) => line.includes("could not post the push comment"));
+      expect(commentReport, reports.join("\n")).toBeTruthy();
+      // The point of the change: gh's own words reach the run, so the cause is readable.
+      expect(commentReport).toContain("HTTP 422: Validation Failed (not held for review)");
+      const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("could not post the push comment"));
+      expect(notice.params.level).toBe("warning");
+
+      // No ask was created, so the dispatch is skipped, not sent to claim a comment
+      // that is not there.
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((argv) => argv[0] === "workflow" && argv[1] === "run")).toBe(false);
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
    * #360. A sub-issue's run starts on the base branch and only learns where its work
    * goes at the first commit, so when the parent's branch had moved in a file the run
    * also edited, `git checkout -b` refused to switch — "Your local changes to the

@@ -95,6 +95,7 @@ import { gh, ghRead, ghAs } from "../../adapters/github/gh.ts";
 import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
 import { executeMerge, type MergeExecution } from "../../adapters/github/merge-execution.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentBodies } from "../../adapters/github/thread.ts";
 import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { leftoversOf, planUpdate, verdictSentence, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
@@ -429,6 +430,11 @@ export function branchDisagreementComment(target: string, branch: string, openPr
  * standing broadcast for every release — a second copy of the same news there is noise
  * on the thread that belongs to all of them.
  *
+ * The comment is posted once per (target, branch), not once per run (#1223): the notice
+ * re-dispatches this update hourly for as long as the branch stands, and the identical
+ * report on top of the first one is noise a person reads every hour until they delete
+ * the branch. `alreadyReported` below reads the thread before the write.
+ *
  * Neither is an Actions button or a scheduled run, which has no thread at all. Then the
  * WARN the caller has already logged is the whole of what this run can say, and nothing
  * is posted.
@@ -441,15 +447,34 @@ function reportBranchDisagreement(
   source: number,
 ): void {
   const said = branchDisagreementComment(target, branch, openPr);
-  if (source > 0) {
-    const told = commentOnDetailed(repo, source, said);
-    if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
+  const thread = source > 0 ? source : findOpenNotice(repo);
+  if (thread === null || thread <= 0) return;
+  if (alreadyReported(repo, thread, said)) {
+    log(`${branch}: this stand-down is already reported on #${thread}; nothing more was posted`);
     return;
   }
-  const notice = findOpenNotice(repo);
-  if (notice !== null && notice !== 0) {
-    const told = commentOnDetailed(repo, notice, said);
-    if (!told.ok) log(`WARN could not report to the notice #${notice}: ${told.stderr.trim()}`);
+  const told = commentOnDetailed(repo, thread, said);
+  if (!told.ok) log(`WARN could not report the stand-down in #${thread}: ${told.stderr.trim()}`);
+}
+
+/**
+ * Whether the identical comment is already on the thread.
+ *
+ * The body is built from `target` and `branch` alone, so the same stand-down produces
+ * the same words, and an exact match against the thread's comments is the same report —
+ * including one an earlier run posted before this check existed.
+ *
+ * A read that fails answers "no", and the comment is posted anyway: the report reaching
+ * a person is worth more than the dedupe is, and the read the next hour's run makes
+ * still dedupes what this one posts.
+ */
+function alreadyReported(repo: string, number: number, said: string): boolean {
+  try {
+    return commentBodies(repo, number).some((body) => body === said);
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    log(`WARN could not read #${number} to check whether the stand-down was already reported: ${why}`);
+    return false;
   }
 }
 

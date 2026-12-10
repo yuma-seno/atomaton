@@ -4,8 +4,16 @@ import { contextsPassed, decideValidationOutcome, handsToPerson, noConclusionLea
 import { addressed } from "./testing/addressee.ts";
 import type { ThreadHold } from "./thread.ts";
 
-/** The two agents, named once: every case here routes between the same pair. */
-const agents = { reviewerAgent: addressed("reviewer"), engineerAgent: addressed("engineer") };
+/**
+ * The request the routing hands the turn to, and the agent that opened the pull
+ * request, named once: every case here routes between the same pair.
+ *
+ * The claim rides with the destination (#1230) — a comment's id here, the body in the
+ * pull request that has no comment to name. These cases are about WHO runs, so the
+ * carrier is one fixed comment.
+ */
+const requested = (agent: string) => ({ agent: addressed(agent), claim: { kind: "comment" as const, id: 1 } });
+const agents = { reviewerRequest: requested("reviewer"), engineerAgent: addressed("engineer") };
 
 /**
  * The hold every case shares unless it says otherwise. A thread whose newest word
@@ -57,7 +65,7 @@ describe("decideValidationOutcome", () => {
   test("a red verdict starts the agent the thread named, not the opener", () => {
     const outcome = decideValidationOutcome({
       conclusion: "failure",
-      reviewerAgent: addressed("engineer"),
+      reviewerRequest: requested("engineer"),
       engineerAgent: addressed("atomaton"),
       hold: { kind: "free" },
     });
@@ -236,7 +244,7 @@ describe("a red verdict meets the same gate as a green one", () => {
   test("a call that names nobody starts nobody", () => {
     const outcome = decideValidationOutcome({
       conclusion: "failure",
-      reviewerAgent: undefined,
+      reviewerRequest: undefined,
       engineerAgent: addressed("engineer"),
       hold: free,
     });
@@ -428,7 +436,7 @@ describe("a deliverable check that could not be performed", () => {
  * `nextAgent: string` could hold `""` and did at every hand-back, so a role left
  * unnamed produced the same value as a deliberate stop — and the only thing
  * separating them was a `!= ''` in the workflow. `next` being absent says it once,
- * in the type, and so does the input: `reviewerAgent` is a resolved destination or it
+ * in the type, and so does the input: `reviewerRequest` is a resolved destination or it
  * is not there at all. The `""` and the whitespace-only name it used to be tested with
  * are now `nobody` at the resolution (`domain/work/addressee.test.ts`), so they cannot
  * reach this function to be spelled as a name.
@@ -437,7 +445,7 @@ describe("a role with nobody in it", () => {
   test("hands off to nobody rather than to an agent called \"\"", () => {
     const outcome = decideValidationOutcome({
       conclusion: "success",
-      reviewerAgent: undefined,
+      reviewerRequest: undefined,
       engineerAgent: addressed("engineer"),
       hold: free,
     });
@@ -448,7 +456,7 @@ describe("a role with nobody in it", () => {
   test("a name nothing could resolve is not one either", () => {
     const outcome = decideValidationOutcome({
       conclusion: "failure",
-      reviewerAgent: addressed("reviewer"),
+      reviewerRequest: requested("reviewer"),
       engineerAgent: undefined,
       hold: { kind: "with-person" },
     });
@@ -475,7 +483,7 @@ describe("a role with nobody in it", () => {
  */
 describe("a verdict that hands the pull request to a person", () => {
   const nobodyToStart = (conclusion: string, hold: ThreadHold = free) =>
-    decideValidationOutcome({ conclusion, reviewerAgent: undefined, engineerAgent: addressed("engineer"), hold });
+    decideValidationOutcome({ conclusion, reviewerRequest: undefined, engineerAgent: addressed("engineer"), hold });
 
   test("green with nobody named, on a free thread", () => {
     expect(handsToPerson(nobodyToStart("success"), free)).toBe(true);
@@ -500,7 +508,7 @@ describe("a verdict that hands the pull request to a person", () => {
   test("a deliverable that cannot start a run is not this state", () => {
     const outcome = decideValidationOutcome({
       conclusion: "success",
-      reviewerAgent: undefined,
+      reviewerRequest: undefined,
       engineerAgent: addressed("engineer"),
       hold: free,
       deliverableProblems: ["engineer.md: mcp_servers 'shell': not found in tools file"],

@@ -152,7 +152,7 @@ import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
 import { readBranchRules } from "../../adapters/github/branch-rules.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, withLLMContext } from "../../adapters/github/tags.ts";
-import type { ThreadHold } from "../../domain/work/thread.ts";
+import type { RequestClaim, ResolvedRequest, ThreadHold } from "../../domain/work/thread.ts";
 import type { Comment, ThreadRequest } from "../../adapters/github/thread.ts";
 import { latestRequestOn, listComments } from "../../adapters/github/thread.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
@@ -1259,6 +1259,24 @@ function main(): void {
     log(`could not read the thread for the routing gate: ${(e as Error).message}`);
     hold = { kind: "unreadable" };
   }
+  // The ask this validation was started for (#822): the person's command, the push
+  // comment, the run's own `awaiting-checks` result. Two things below are judged against
+  // it — the failure brief's sentence, and the take-down of a command no run is coming
+  // for — and it is also the identity of the run this verdict starts (#285), which is why
+  // it is read here rather than after the verdict.
+  const askId = Number((values.ask ?? "").trim());
+  // WHICH request the dispatched run answers (#1230). The starting ask wins where there is
+  // one: it is the identity the wait was armed against, and re-deriving it from the thread
+  // would answer about a different ask. Where this validation was armed by nothing — a
+  // `commit_and_push` push, a merge — the thread's newest request is the answer, and its
+  // claim is what makes the body's `/<agent>` line nameable at all. That is the case which
+  // used to arrive at the dispatcher as an empty ask and start nobody in silence.
+  const requestClaim: RequestClaim | undefined =
+    Number.isInteger(askId) && askId > 0 ? { kind: "comment", id: askId } : threadRequest?.newestRequest?.claim;
+  const reviewerRequest: ResolvedRequest | undefined =
+    threadRequest?.newestRequest === undefined || requestClaim === undefined
+      ? undefined
+      : { agent: threadRequest.newestRequest.agent, claim: requestClaim };
   // Degraded rather than fatal, unlike the reads above: by this point CI has run and the
   // verdict is mostly decided, and an empty body only means the origin agent is unknown.
   const bodyRead = readPullRequest<{ body?: string }>(repo, Number(values.number), "body");
@@ -1274,7 +1292,7 @@ function main(): void {
   // `CiDispatchForm` for which is which.
   const outcome = decideValidationOutcome({
     conclusion,
-    reviewerAgent: threadRequest?.newestRequestedAgent,
+    reviewerRequest,
     engineerAgent,
     hold,
     deliverableProblems,
@@ -1317,11 +1335,6 @@ function main(): void {
   if (outcome.next === undefined) {
     takeDownUnclaimedHoldMarkers({ repo, number: values.number ?? "", log });
   }
-
-  // The ask this validation was started for (#822), parsed here because two things
-  // below are judged against it: the failure brief's sentence, and the take-down of a
-  // person's command no run is coming for.
-  const askId = Number((values.ask ?? "").trim());
 
   // The failure brief's sentence, judged on the thread as it reads NOW (#1041).
   //
@@ -1407,6 +1420,13 @@ function main(): void {
 
   writeStepOutput({
     next_agent: outcome.next === undefined ? "" : addresseeName(outcome.next.agent),
+    // How the thread carries the request this verdict hands the turn to (#1230). The
+    // dispatch step passes both on, and `dispatchRunner` verifies THAT request at the
+    // moment it starts the run: a comment by id (#283/#285 — unchanged), or the pull
+    // request's own body, whose `/<agent>` line has no comment to name it and used to
+    // reach the dispatcher as an empty ask and be skipped in silence.
+    next_claim_kind: outcome.next?.claim.kind ?? "",
+    next_claim_id: outcome.next?.claim.kind === "comment" ? String(outcome.next.claim.id) : "",
     conclusion,
     // The run this wait was on, so the expiry that follows a no-conclusion verdict can
     // read that run AT ITS OWN MOMENT and say what it is doing — the one fact this

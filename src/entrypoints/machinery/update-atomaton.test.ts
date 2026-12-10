@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { NOTICE_MARKER } from "./notify-new-release.ts";
-import { updateBranchFor, updateTitle, pushArgs } from "./update-atomaton.ts";
+import { updateBranchFor, updateTitle, pushArgs, branchDisagreementComment } from "./update-atomaton.ts";
 import { updateTokenFromEnv } from "../../adapters/github/update-token.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
@@ -1241,6 +1241,77 @@ describe("the branch the push lands on", () => {
 
     expect(commentWrites(r.ghCalls)).toEqual([]);
     expect(r.stderr).toContain("holds a tree this run did not produce");
+  });
+
+  /**
+   * The notice re-dispatches this update hourly while the branch stands, and without a
+   * check the same report lands every hour on the thread a person is already reading
+   * (#1223). The thread is read before the write, and the identical words already on it
+   * are the report — the second run posts nothing.
+   */
+  test("the same stand-down is not posted a second time onto the thread that asked", () => {
+    const { dir } = branchHoldingAResolversCommit();
+    // No pull request stands in this fixture, so the words are the no-pull-request ones.
+    const said = branchDisagreementComment("v0.2.0", BRANCH, 0);
+
+    const r = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, [
+      {
+        match: ["api", "repos/owner/repo/issues/31/comments"],
+        notMatch: ["POST"],
+        stdout: JSON.stringify([{ id: 1, body: said }]),
+      },
+    ]);
+    expect(r.status).toBe(0);
+    expect(commentWrites(r.ghCalls), "the report is already on #31").toEqual([]);
+  });
+
+  test("the same stand-down is not posted a second time onto the notice either", () => {
+    const { dir } = branchHoldingAResolversCommit();
+    // No pull request stands in this fixture, so the words are the no-pull-request ones.
+    const said = branchDisagreementComment("v0.2.0", BRANCH, 0);
+
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, [
+      {
+        match: ["api", "repos/owner/repo/issues/12/comments"],
+        notMatch: ["POST"],
+        stdout: JSON.stringify([{ id: 1, body: said }]),
+      },
+    ]);
+    expect(r.status).toBe(0);
+    expect(commentWrites(r.ghCalls), "the report is already on #12").toEqual([]);
+  });
+
+  /** The check reads the words, not the thread: different words are a different report. */
+  test("a stand-down whose words are not on the thread yet is still posted", () => {
+    const { dir } = branchHoldingAResolversCommit();
+
+    const r = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, [
+      {
+        match: ["api", "repos/owner/repo/issues/31/comments"],
+        notMatch: ["POST"],
+        stdout: JSON.stringify([{ id: 1, body: "a different comment entirely" }]),
+      },
+    ]);
+    expect(r.status).toBe(0);
+    const writes = commentWrites(r.ghCalls);
+    expect(writes.map((write) => write.number)).toEqual(["31"]);
+    expect(writes[0]?.body).toContain("holds a tree this run did not produce");
+  });
+
+  /**
+   * A thread that cannot be read is answered anyway: the report reaching a person is
+   * worth more than the dedupe is, and the next hour's run still dedupes what this one
+   * posts.
+   */
+  test("a thread that cannot be read is answered, rather than the report being dropped", () => {
+    const { dir } = branchHoldingAResolversCommit();
+
+    const r = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, [
+      { match: ["api", "repos/owner/repo/issues/31/comments"], code: 1, stderr: "gh: Not Found (HTTP 403)" },
+    ]);
+    expect(r.status).toBe(0);
+    expect(commentWrites(r.ghCalls).map((write) => write.number)).toEqual(["31"]);
+    expect(r.stderr).toContain("could not read #31");
   });
 
   test("a branch the origin does not hold yet is pushed, as it always was", () => {

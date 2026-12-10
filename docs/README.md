@@ -15,11 +15,13 @@ on Friday, and a page like "what the merge gate stops" answers an operational qu
 and a design question at once. Split by reader and such a page either gets written
 twice or disappears from one shelf.
 
-Two pages stand at the root, and they are the two that are about no artifact. This one
-says where everything is. [Setup](setup.md) says what to do first, and in what order —
-an ordered path from an empty repository to a first agent run. Everything that answers
-a question about one artifact is in the tree below. Setup carries actions and links
-only: the reason behind a step is at the other end of that step's link.
+Three pages stand at the root, and they are the ones that are about no artifact. This
+one says where everything is. [Setup](setup.md) says what to do first, and in what
+order — an ordered path from an empty repository to a first agent run.
+[Glossary](glossary.md) says what a turn, a run, a handoff and an ending are, one line
+each, so that a page and a thread use the same word for the same thing. Everything
+that answers a question about one artifact is in the tree below. Setup carries actions
+and links only: the reason behind a step is at the other end of that step's link.
 
 ## By what you want to change
 
