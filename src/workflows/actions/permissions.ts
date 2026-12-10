@@ -18,7 +18,9 @@
  * `issues: write` from this set. Two real closes said otherwise: with `issues: write` and
  * `pull-requests: read` the write was refused `Resource not accessible by integration`
  * (403), whichever endpoint it went through (#1154). It takes the set whole now, and a
- * workflow that writes a pull request's labels needs the same.
+ * workflow that writes a pull request's labels needs the same: `atomaton-patrol` moves
+ * the same two labels at its escalation, and declares `pull-requests: write` in its own
+ * narrower set for that reason.
  *
  * `atomaton-deploy-entry` declares its own two keys instead (`contents: read`,
  * `actions: write`) and must not be given the shared set: a `push` run takes its
