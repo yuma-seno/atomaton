@@ -137,6 +137,14 @@ Renaming `Issue` to `WorkItem` is not on the list. It is a generalisation nobody
 asked for, and it would move the code away from the product rather than towards
 the model.
 
+The word is in the code anyway, in one place and in prose only:
+`src/domain/work/handoff.ts` calls the linked parent a *WorkItem* in the comments
+around `decidePostMergeHandoff`, because what that decision is about is the node a
+pull request delivers to — an issue, or a sub-issue under one. No type, function or
+file is named `WorkItem`, and the vocabulary stays GitHub's. A reader who finds the
+word there should read it as "the parent node this pull request delivers to", not as
+a rename in progress.
+
 ### The rule that was actually broken
 
 A domain concept may carry a GitHub name. It may not be **defined** by a
@@ -157,11 +165,17 @@ Measured before splitting: `src/domain/` had 26 internal import edges. Exactly
 one of them ran between two modules of the work domain (`progress` to
 `dispatch-chain`), while the delivery modules formed a dense cluster of twelve.
 
-That asymmetry is not tidiness. The work modules do not import each other
-because they share no types — each is a standalone predicate over primitives.
-A domain with a model in it would have them meeting somewhere. See the open
-question on `Turn`.
-
+That asymmetry is not tidiness: sharing no types, each work module was a
+standalone predicate over primitives, and a domain with a model in it would have
+them meeting somewhere. `turn.ts` is that model and they do meet: measured over the
+modules under `src/domain/` with test files not counted, there are 80 internal
+import edges now, 42 of them between modules of the work domain alone.
+`completion-mention.ts` reads `turn.ts`'s `TurnEnding`, and
+`pr-validation.ts` and `unattended-pull-request.ts` read the `NextTurn` it names;
+`thread.ts` reads `handover.ts`'s states; `handover.ts` reads `comment-command.ts`
+and `stale-lock.ts`. The direction inside a context is still one way — the layering
+test fails on a cycle — so what changed is that the modules have a vocabulary to
+share, not that the contexts may reach into each other.
 | Directory | What it holds |
 | --- | --- |
 | `domain/work/` | The tree, a turn on a node, who goes next, what stop and close reach. |
@@ -173,8 +187,9 @@ A module goes where its **vocabulary** is, not where its caller is. A pure rule
 written entirely in the store's path shapes belongs to the store, even though it
 is pure.
 
-They are not four peers. Measured after the split, three edges cross a context
-boundary, and they all run the same way:
+They are not four peers. Measured after the split, three edges crossed a context
+boundary, and they all ran the same way. Three more have been added since; all six
+still run inward:
 
 ```text
 delivery  ->  work, machinery
@@ -192,6 +207,10 @@ machinery ->  (nothing)
   which secrets a job may reach depends on which tree it runs from.
 - `record/tool-tally.ts` reads `work/session.ts`, because what it counts is what
   a turn left behind.
+- `delivery/standing-verdict.ts` reads `work/pr-validation.ts`, and
+  `record/closing-report.ts` and `record/tool-trouble.ts` read `work/session.ts`
+  beside `tool-tally.ts` — a verdict, and the other two readings of what a turn
+  left behind, in the same direction as the ones above.
 
 So the rule inside `domain/` is the same as the rule outside it: arrows point
 inward, and `work` and `machinery` are the inside. An edge the other way is the

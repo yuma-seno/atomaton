@@ -220,12 +220,13 @@ dispatched fires no `workflow_run` at all — GitHub starts no run for an event 
 token caused — so a dispatched run that dies before claiming is invisible outside
 however it died.
 
-Nothing is re-dispatched. A transient failure — the one that filed this was a download
-that succeeded four minutes earlier — would be answered by a retry, but a retry needs a
-loop guard that outlives the run: a count of consecutive setup failures read off the
-thread, and a rule for the setup that is broken rather than the network. Against that,
-the handback this posts is the one every failed run already gets, and the mention
-reaches a person in seconds.
+The watch re-dispatches nothing. A transient failure — the one that filed this was a
+download that succeeded four minutes earlier — is answered by the handback every failed
+run already gets, and the mention reaches a person in seconds; a retry would need a loop
+guard that outlives the run. The one death that leaves no settlement for the handback to
+carry is the dispatched run that died before claiming, and there the ask is still
+standing, so a retry can exist: it is the patrol's, bounded to the ask nothing settled,
+and it is below.
 
 ## When a run leaves no ending at all
 
@@ -268,10 +269,11 @@ run said its piece", not "which tag did it use".
 
 The watch fires only on the entry workflows and the runner's own recorded
 completions, and a runner run dispatched by the machinery fires none of them —
-GitHub starts no workflow run for an event its own token triggered. That hole
-used to belong to a scheduled sweep, which read every node wearing the
+GitHub starts no workflow run for an event its own token triggered. That hole used
+to belong to a **sweep**: a scheduled pass that read every node wearing the
 in-progress label every fifteen minutes and released the locks whose run had
-finished. The sweep is gone; what took its job is the thread healing on read:
+finished. The sweep is gone, and no pass called a sweep came back in its place; what
+took over its lock release is the thread healing on read:
 
 - a cancelled run closes its own claim from inside (above), and one cancelled
   before it claimed settles the handover instead — from inside when a step of the
@@ -286,11 +288,26 @@ finished. The sweep is gone; what took its job is the thread healing on read:
   treats a lock whose run has finished as free — so the person's next command
   starts a run, and that run's own ending closes the thread.
 
-What the sweep did that nothing replaces is the notice for that last case. A
-vanished run leaves no comment saying so; recovery reads as the person's command
-simply working. That trade is deliberate: the sweep cost a scheduled job reading
-every labelled node in the repository forever, and its label enumeration was the
-one place the machinery read a label instead of the thread.
+What the sweep did that nothing replaces is the notice for the last case above — a
+run that claimed and then vanished. Such a run leaves no comment saying so; recovery
+reads as the person's command simply working. That trade is deliberate: the sweep cost
+a scheduled job reading every labelled node in the repository forever, and its label
+enumeration was the one place the machinery read a label instead of the thread.
+
+**The patrol is a different job, and it is not the sweep under a new name.** A
+scheduled pass — `Atomaton Patrol`, every half hour — reads the open nodes' threads
+and looks for the state the healing above cannot reach from outside: an ask nothing
+can still take up. No claim, no answer, no settlement, and no queued or running run,
+once the ask is older than the dispatch hold's own grace, is a dispatch that never
+took — the marker posted before the API call failed, a hand-off whose dispatch step
+did not run, a person's command whose validation died. The patrol dispatches the
+agent that ask names again, records the attempt as `atomaton:patrol=redispatched`,
+and after three attempts tells a person and moves the labels to waiting-for-person.
+Two differences from the sweep matter when you are reading a thread: it never
+touches a turn an agent or a person holds — a dead claim is the claim path's and
+the watch's, above, not the patrol's — and what it sends again is a request, not a
+run. The switch is [`patrol.mode`](../reference.md#patrolmode), and
+[what starts a run](what-starts-a-run.md) is the page that describes the pass.
 
 The claim is what makes the watch's question answerable at all. Before it
 existed, the thread said that SOMETHING was asked for but not who had taken it up,
@@ -320,17 +337,38 @@ runner were still to come. The PR chain is watched through the runner run that
 validation eventually starts, whose title carries the agent. Titles matching
 neither shape — runs from before this existed — are left alone.
 
-The restore is the same for every kind of death: **re-run the failed run**.
-"Re-run failed jobs" from the run's page, or by hand:
+## Getting the work going again
+
+There is no one restore that fits every death, because GitHub's **Re-run** does not
+start the agent on a run that had already claimed its turn.
+
+A re-run keeps the run's id. The claim the dead attempt wrote names that id, and the
+claim path reads a claim whose run has not finished as a live holder: the new attempt
+stands down, no agent step runs, and the ending the thread is missing is written by
+the run watch once the run completes. That is deliberate — the claim is the only
+record that this run took the ask and never reported, and removing it on the way in
+would delete the state the watch exists to heal. What Re-run does resume is a run that
+died before it claimed: no claim names the ask, so the re-run claims it and the agent
+runs from the saved session.
+
+| How the run died | "Re-run" from the run's page | What actually resumes the work |
+| --- | --- | --- |
+| Before the claim — the checkout, the installs, fetching the events | Works: nothing had claimed the ask | Re-run it, or comment the agent's name again. A death that left no settlement at all — a dispatched run that died before claiming — is also re-dispatched by the patrol once the ask is past the grace |
+| After the claim — a timeout, a cancel that took the runner away, a runner that vanished | Does not: the claim names this run, so the new attempt backs off | Comment the agent's name. The dead claim's run has finished, so it does not block the next request, and the watch writes the ending this run owes |
+
+A dispatch by hand is a new run id, and a new run id is what the dead claim's
+exception exists for: the claim of a run that has finished is taken over on a marker,
+or skipped as an older separate claim. Point it at the ask the dead run claimed — the
+`ask` comment id:
 
 ```bash
-gh workflow run atomaton-runner.yml -f number=N -f agent=X -f type=issue
+gh workflow run atomaton-runner.yml -f number=N -f agent=X -f type=issue -f ask=<ask comment id>
 ```
 
-The job runs again from the saved session and writes the ending it owed — and once
-the ending is on the thread, comments go through again. The watch is what makes
-the thread survivable in the meantime; only the re-run makes the work continue.
-Three deaths it cannot cover, because nothing outside GitHub can: GitHub itself
-down (nobody can write anything), a run queued forever (its completion never
-fires), and a deleted node (nowhere to post). There the red run is the only
-signal, and re-running it is the recovery.
+Either way the job runs again from the saved session and writes the ending it owed,
+and once the ending is on the thread, comments go through again. The watch is what
+makes the thread survivable in the meantime; only a new run makes the work continue.
+Three deaths nothing can cover, because nothing outside GitHub can: GitHub itself
+down (nobody can write anything), a run queued forever (its completion never fires),
+and a deleted node (nowhere to post). There the red run is the only signal, and a
+dispatch that starts a new run is the recovery.
