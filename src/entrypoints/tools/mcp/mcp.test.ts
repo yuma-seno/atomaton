@@ -906,9 +906,15 @@ describe("mcp/github.ts", () => {
       expect(answer.validation_dispatched).toBe(false);
       // The recovery has to work from where the run is: this branch holds its final
       // commit, so `commit_and_push` dispatches nothing (#1229). The note names the tool
-      // that does recover it, and says what that dispatch cannot restore.
+      // that does recover it, and says what that dispatch does restore — the check, and
+      // the hand-off to an agent the pull request's thread names, which the validation
+      // reads for itself now that its ask is not the run's claim (#1230).
       expect(answer.note).toContain("check_merge_readiness(pull_number: 123)");
       expect(answer.note).not.toContain("Retry with commit_and_push");
+      // Both halves of what it restores, because the second one was the wrong answer for
+      // a release: a validation dispatched with no ask answers the request the pull
+      // request's own thread carries (#1230).
+      expect(answer.note).toContain("hands the turn to the agent that thread names");
       const recorded = existsSync(join(dir, "ending-comment.json"));
       expect(recorded, "a run that continues leaves no record behind").toBe(false);
     } finally {
@@ -2175,17 +2181,19 @@ describe("mcp/github.ts", () => {
       // because that one did not happen. The one that happened is the dispatch.
       expect(reports.join("\n")).not.toContain("could not post the push comment");
       expect(
-        reports.some((line) => line.includes("was NOT dispatched after this push") && line.includes("atomaton-validate-pr.yml")),
+        reports.some((line) => line.includes("was NOT dispatched after this push")),
         reports.join("\n"),
       ).toBe(true);
-      // The review corrections (#917): the message points the run at its own recovery
-      // for the required check (`check_merge_readiness`), and the person's fallback
-      // command carries the ask id — a manual run without one is refused before it
-      // dispatches any agent, so this is the difference between the check coming back
-      // and the hand-off coming back.
+      // The review corrections (#917, #1230): the message points the run at its own
+      // recovery — `check_merge_readiness` — and at what that recovery restores: the
+      // check, and the hand-off to whoever the pull request's thread names. The manual
+      // `gh workflow run … -f ask=` recipe is gone with the ask ceasing to be the run's
+      // claim, so the person's route for a pull request naming nobody is a comment rather
+      // than a command carrying an id.
       const refusedReport = reports.find((line) => line.includes("was NOT dispatched after this push"));
-      expect(refusedReport).toContain("check_merge_readiness");
-      expect(refusedReport).toContain("-f ask=555");
+      expect(refusedReport).toContain("check_merge_readiness(pull_number: 123)");
+      expect(refusedReport).toContain("the agent that thread names is handed the turn too");
+      expect(refusedReport).not.toContain("-f ask=555");
       expect(refusedReport).not.toContain("No tool in this run");
       const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("NOT dispatched after this push"));
       expect(notice.params.level).toBe("warning");

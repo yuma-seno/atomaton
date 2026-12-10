@@ -295,25 +295,27 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
           report(
             "warning",
             `could not post the push comment (${(posted.stderr || posted.stdout || "").trim().slice(0, 300)}), ` +
-              "so the dispatched run would have no ask to claim; validation was NOT dispatched",
+              "so the validation this push starts would have nothing to be armed with; validation was NOT dispatched",
           );
       }
       if (pr && pushAsk !== undefined && pushBody !== undefined) {
         // This function's boolean says whether the PUSH moved the remote, not whether
         // the dispatch was sent: a false here means the push is out and nothing will
         // validate it, so the pushing run is told through the report channel (#917).
-        // The loss has two halves with different recoveries: `check_merge_readiness`
-        // re-dispatches validation for the head commit's missing required check but
-        // carries no ask, so the agent hand-off this push was starting is restartable
-        // only by a run that names `ask=${pushAsk}` — no tool in the run takes one,
-        // which is what the person's command below is the fallback for.
+        // One recovery, and it now covers both halves: a validation dispatched with no ask
+        // answers whatever the pull request's own thread asks for, which on a reviewed
+        // pull request is the reviewer again (`domain/work/turn.ts`, #1230). So
+        // `check_merge_readiness` re-dispatches validation for a head nothing has started
+        // for, and the agent hand-off this push was starting comes back with it — for a
+        // pull request whose thread names somebody. A body that names nobody still needs
+        // the person, which is what the warning below says.
         if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk })) {
           // The hold comes off with the dispatch that never happened (#965): the marker
           // says the machinery holds this pull request for a validation, and there is
           // none. Left standing it would be the newest turn event for good, and the
           // guard would remove every comment a person writes there waiting for a run
-          // nobody started. The comment itself stays — it is the ask id the recovery
-          // below names.
+          // nobody started. The comment itself stays, unmarked: the warning below names
+          // it, because while its marker stands the readiness recovery stands down.
           const cleared = gh(
             "api", `repos/${REPO}/issues/comments/${pushAsk}`, "--method", "PATCH",
             "-f", `body=${pushBody.replace(`${HOLD_TAG.write("validation")}\n`, "")}`,
@@ -324,15 +326,18 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
               `but nothing validates it and no agent is scheduled. The required check this run can start itself: ` +
               `call check_merge_readiness(pull_number: ${pr.number}) — omit the argument when this run is already ` +
               `on that pull request — and call it again when it answers mergeability-unknown or checks-pending, ` +
-              `which is GitHub still computing the newly pushed head. That tool dispatches no ask, so it does ` +
-              `not restart the agent hand-off this push was meant to start: a run that claims the push comment ` +
-              `is what does, and no tool here dispatches one — ask the person this work belongs to to run ` +
-              `gh workflow run atomaton-validate-pr.yml -f number=${pr.number} -f branch=${branch} -f ask=${pushAsk}.` +
+              `which is GitHub still computing the newly pushed head. That dispatch names no ask, and it does ` +
+              `not need one: the run it starts reads the request off this pull request's own thread, so the ` +
+              `agent that thread names is handed the turn too — a pull request that names nobody there still ` +
+              `needs the person this work belongs to.` +
               (cleared
                 ? ""
-                : " The push comment still says this pull request is held for a validation, and it could not be " +
-                  "edited: until a validation runs, a comment a person posts there is removed with a notice " +
-                  `to wait. Removing comment #${pushAsk} clears it.`),
+                : ` The push comment still says this pull request is held for a validation and could not be ` +
+                  `edited, which cuts both ways now: until a validation runs, a comment a person posts there is ` +
+                  "removed with a notice to wait, and `check_merge_readiness` reads that marker as a validation " +
+                  "already on its way, so it dispatches nothing while the marker stands. Removing comment " +
+                  `#${pushAsk} clears it and lets that recovery dispatch — the read stops trusting the marker ` +
+                  "after twenty minutes either way."),
           );
         }
       }
