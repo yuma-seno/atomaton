@@ -398,25 +398,31 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     waitingCommentId = posted.commentId;
     if (!posted.ok) waitingCommentError = posted.error || "gh exited non-zero and said nothing";
   }
-  // A post that FAILED holds the dispatch: there is no comment on the thread at all, so
-  // the dispatch would name no ask, and the run it starts would claim nothing while
-  // `validation_dispatched: true` said CI was on its way. The failure is carried into
-  // the result instead, and the session stays open.
+  // A post that FAILED holds the dispatch: this run's ending has no comment to land on,
+  // and `validation_dispatched: true` would end the session with its record missing. The
+  // failure is carried into the result instead, and the session stays open.
   //
   // A comment that landed but whose id `gh` did not print still dispatches, as it always
   // did: that is a change in what the CLI prints, not a failed post, and refusing here
   // would stop CI on an environment where nothing is actually wrong.
-  const validationDispatched =
-    waitingCommentError === undefined && dispatchPrValidation(REPO, num, branch, { ask: waitingCommentId });
+  //
+  // The comment is NOT the validation's ask (#1230). It lives on the ISSUE, and the
+  // request the pull request's own thread carries is the `/<agent>` line in its body —
+  // which the validation now reads for itself. Passing this id was worse than useless:
+  // no comment on the pull request ever carries it, so the wait could never be verified
+  // against it, and a pull request whose body named a reviewer went green with nobody
+  // started. The comment stays because it is this session's park record (`recordEndingComment`
+  // below), which is a different fact about a different node.
+  const validationDispatched = waitingCommentError === undefined && dispatchPrValidation(REPO, num, branch);
   if (validationDispatched) {
-    // The pull request's own hold (#965), posted only now: the `waiting` ending above is
-    // on the ISSUE, and the run this validation starts claims THAT comment — so nothing
-    // has ever claimed anything on the pull request, whose thread read as a person's for
-    // the whole check and kept comments a running verdict was about to act on. After the
-    // dispatch, never before: a refused one leaves the session open, and a hold standing
-    // for a run nobody started would make the guard remove every comment a person writes
-    // on the pull request. What takes it down is `validate-pull-request.ts`, where a
-    // verdict dispatches nobody.
+    // The pull request's own hold (#965), posted only now. The `waiting` ending above is
+    // on the ISSUE and the run this validation starts claims nothing there, so without
+    // this the pull request's thread reads as a person's for the whole check and keeps
+    // comments a running verdict is about to act on. After the dispatch, never before: a
+    // refused one leaves the session open, and a hold standing for a run nobody started
+    // would make the guard remove every comment a person writes on the pull request.
+    // What takes it down is `validate-pull-request.ts` where a verdict dispatches nobody,
+    // and the dispatch itself where the verdict named an agent and started none (#1230).
     const holdBody = withLLMContext(
       "exclude",
       `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
@@ -564,10 +570,10 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
                   "and no agent is scheduled to continue. Retry with commit_and_push, which dispatches " +
                   "validation again, or report this so a person can start it."
                 : `The pull request exists, but the comment saying this run is waiting on it could not be posted ` +
-                  `on #${node} (${waitingCommentError}). A validation dispatch with no ask to name is refused, ` +
-                  "so CI was NOT started: no required check will be written and no agent is scheduled to " +
-                  "continue. Retry with commit_and_push, which posts the comment and dispatches validation " +
-                  "again, or report this so a person can start it.",
+                  `on #${node} (${waitingCommentError}), so this run's ending has nowhere to land. CI was NOT ` +
+                  "started: no required check will be written and no agent is scheduled to continue. Retry with " +
+                  "commit_and_push, which posts the comment and dispatches validation again, or report this so a " +
+                  "person can start it.",
           }),
     }),
     meta: validationDispatched ? { session_ends: true } : {},
