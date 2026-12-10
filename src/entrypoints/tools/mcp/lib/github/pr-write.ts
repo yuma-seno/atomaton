@@ -231,6 +231,53 @@ function injectParentIssue(body: string, reviewer: string): string {
   return composePrBody(body, furniture);
 }
 
+/**
+ * Ask GitHub to start validation, again when the request is refused.
+ *
+ * `dispatchPrValidation` answers whether `gh workflow run` was accepted, and a refusal
+ * here is the one failure these two tools cannot undo: GitHub starts no run for the push
+ * an agent made, so without this dispatch nothing validates the head commit and no agent
+ * is scheduled to look at the pull request — while the tool reports a pull request that
+ * exists. A person had to start the workflow by hand (#1229).
+ *
+ * Retried because the refusal that took that pull request down was transient, and the
+ * same window was visible in the calls around it: three consecutive `gh pr create` calls
+ * came back `GraphQL: Something went wrong while executing your query` and the fourth,
+ * about twenty seconds later, succeeded. Three attempts with the two waits below cover
+ * that window without holding the run for longer than a tool call can afford. An outage
+ * that outlasts them is what the caller's note is for: `create_pr` names
+ * `check_merge_readiness`, which dispatches a validation for a head nothing has started
+ * for, and `open_base_edit_pr` names `/reviewer`, which dispatches one that carries an ask.
+ *
+ * `ATOMATON_PR_DISPATCH_RETRY_MS` replaces both waits with one value, in the shape
+ * `workflow-runs.ts` uses: a test exercises the number of attempts rather than the clock.
+ * It is a seam, not configuration — nothing in this repository sets it.
+ */
+const DISPATCH_RETRY_MS_VAR = "ATOMATON_PR_DISPATCH_RETRY_MS";
+const DISPATCH_RETRY_DELAYS_MS = [3_000, 11_000];
+
+function validationRetryDelays(env: NodeJS.ProcessEnv = process.env): number[] {
+  const seam = (env[DISPATCH_RETRY_MS_VAR] ?? "").trim();
+  if (seam === "") return DISPATCH_RETRY_DELAYS_MS;
+  const ms = Number(seam);
+  return Number.isInteger(ms) && ms >= 0 ? DISPATCH_RETRY_DELAYS_MS.map(() => ms) : DISPATCH_RETRY_DELAYS_MS;
+}
+
+function dispatchValidation(
+  num: number,
+  branch: string,
+  options: { ask?: string | number } = {},
+): boolean {
+  const delays = validationRetryDelays();
+  for (let attempt = 0; ; attempt += 1) {
+    if (dispatchPrValidation(REPO, num, branch, options)) return true;
+    const delay = delays[attempt];
+    if (delay === undefined) return false;
+    log(`validation dispatch for PR #${num} was refused; retrying in ${delay}ms`);
+    if (delay > 0) Bun.sleepSync(delay);
+  }
+}
+
 export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   const title = a.title;
   let body = a.body ?? "";
@@ -413,7 +460,11 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // against it, and a pull request whose body named a reviewer went green with nobody
   // started. The comment stays because it is this session's park record (`recordEndingComment`
   // below), which is a different fact about a different node.
-  const validationDispatched = waitingCommentError === undefined && dispatchPrValidation(REPO, num, branch);
+  //
+  // Retried by `dispatchValidation`: the same call, plus the bounded backoff around a
+  // refusal (#1229). It goes through the helper rather than straight to the snapshot
+  // because a refused dispatch is a pull request with no run behind it.
+  const validationDispatched = waitingCommentError === undefined && dispatchValidation(num, branch);
   if (validationDispatched) {
     // The pull request's own hold (#965), posted only now. The `waiting` ending above is
     // on the ISSUE and the run this validation starts claims nothing there, so without
@@ -565,15 +616,18 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
         ? {}
         : {
             note:
-              waitingCommentError === undefined
-                ? "The pull request exists, but CI could not be started, so no required check will be written " +
-                  "and no agent is scheduled to continue. Retry with commit_and_push, which dispatches " +
-                  "validation again, or report this so a person can start it."
-                : `The pull request exists, but the comment saying this run is waiting on it could not be posted ` +
-                  `on #${node} (${waitingCommentError}), so this run's ending has nowhere to land. CI was NOT ` +
-                  "started: no required check will be written and no agent is scheduled to continue. Retry with " +
-                  "commit_and_push, which posts the comment and dispatches validation again, or report this so a " +
-                  "person can start it.",
+              (waitingCommentError === undefined
+                ? "The pull request exists, but CI could not be started after " +
+                  `${DISPATCH_RETRY_DELAYS_MS.length + 1} attempts, so no required check will be written and no ` +
+                  "agent is scheduled to continue. "
+                : `The pull request exists, but the comment saying this run is waiting on #${node} could not be ` +
+                  `posted (${waitingCommentError}), so this run's ending has nowhere to land and the dispatch is ` +
+                  "held — validation was NOT attempted: no required check will be written and no agent is " +
+                  "scheduled to continue. ") +
+              `Call check_merge_readiness(pull_number: ${num}): a head commit nothing has started for is dispatched ` +
+              "a validation, which writes the check and, reading the request off the pull request's own " +
+              "thread, hands the turn to the agent that thread names — so a body naming a reviewer is started. " +
+              "Pushing again does not help, because this branch already holds its final commit.",
           }),
     }),
     meta: validationDispatched ? { session_ends: true } : {},
@@ -765,7 +819,7 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
   if (ask === null) {
     report("warning", "could not post the opening comment, so the dispatched run would have no ask to claim; CI validation was NOT dispatched");
   } else {
-    validationDispatched = dispatchPrValidation(REPO, number, branch, { ask });
+    validationDispatched = dispatchValidation(number, branch, { ask });
   }
 
   // Nobody coming, said out loud. The same silent failure `create_pr` guards against: a
