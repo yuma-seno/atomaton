@@ -63,7 +63,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { leftClosingReport } from "../../domain/record/closing-report.ts";
-import type { Session } from "../../domain/work/session.ts";
+import { endedBecauseFromSession } from "../../domain/work/run-record.ts";
+import { parseSession } from "../../domain/work/session.ts";
 import { reachedLimit } from "./lib/post-result/ending.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -79,30 +80,6 @@ export const ref = defineScript<ReadRunEndingArgs>(import.meta.url);
 /** The exit status the core uses for an ending somebody asked for, session written. */
 const SOFT_STOP = "2";
 
-/**
- * The saved session as a document, or `undefined` when there is nothing readable.
- *
- * Separate from the two questions below because both are asked of it. Anything
- * unreadable is "no session" rather than a failure: each caller already has the
- * answer it gives when the run wrote nothing.
- */
-export function parseSession(raw: string | undefined): Session | undefined {
-  if (raw === undefined) return undefined;
-  try {
-    return JSON.parse(raw) as Session;
-  } catch {
-    return undefined;
-  }
-}
-
-/** What the core wrote about the run that just finished, if it wrote anything. */
-export function endingFromSession(session: Session | undefined): string | undefined {
-  const runs = session?.atoma_runs;
-  if (!Array.isArray(runs) || runs.length === 0) return undefined;
-  const last = runs[runs.length - 1] as { ended_because?: unknown };
-  return typeof last?.ended_because === "string" && last.ended_because !== "" ? last.ended_because : undefined;
-}
-
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -115,7 +92,7 @@ function main(): void {
   // same document. A session runs to tens of megabytes on a long thread, and opening
   // it twice also leaves room for it to change between the two answers.
   const session = parseSession(existsSync(sessionPath) ? readFileSync(sessionPath, "utf8") : undefined);
-  const recorded = endingFromSession(session);
+  const recorded = endedBecauseFromSession(session);
   const reported = leftClosingReport(session);
 
   let ending: string;

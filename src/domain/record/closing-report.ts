@@ -32,7 +32,7 @@
  * session already holds, so it answers for every session ever stored — including the
  * hundreds recorded before anybody thought to ask.
  */
-import type { Session, SessionMessage } from "../work/session.ts";
+import { lastAssistantMessage, type Session, type SessionMessage } from "../work/session.ts";
 
 /**
  * The words in a message, whichever of the two shapes it is stored in.
@@ -78,33 +78,4 @@ function textOf(content: SessionMessage["content"]): string {
 export function leftClosingReport(session: Session | undefined): boolean {
   const last = lastAssistantMessage(session);
   return last === undefined ? false : textOf(last.content).trim() !== "";
-}
-
-/**
- * Whether the last assistant turn asked for a tool.
- *
- * A completed run normally ends on a text-only turn -- a tool call would have been
- * carried out and the loop would have gone round again -- with one exception: a tool
- * that ends the session itself leaves its call as the last assistant message while
- * the core still records `completed`. Reading that message is how a caller tells a
- * report from a session-ending call.
- *
- * The same walk as `leftClosingReport`, and for the same reason: the last turn is
- * the only one that says how the run ended. An earlier call belongs to the work.
- */
-export function lastTurnCalledTools(session: Session | undefined): boolean {
-  const last = lastAssistantMessage(session);
-  if (last === undefined) return false;
-  const calls = last.tool_calls;
-  return Array.isArray(calls) && calls.length > 0;
-}
-
-/** The last assistant message, or `undefined` when the session has none. */
-function lastAssistantMessage(session: Session | undefined): SessionMessage | undefined {
-  const messages = session?.messages ?? [];
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    const message = messages[i];
-    if (message?.role === "assistant") return message;
-  }
-  return undefined;
 }

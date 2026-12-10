@@ -96,7 +96,7 @@ export function calledHumans(text: string, humans: Iterable<string>): string[] {
 }
 
 /** How many things this message calls. */
-function callCount(calls: EndingCalls): number {
+export function callCount(calls: EndingCalls): number {
   return calls.agents.length + calls.humans.length;
 }
 

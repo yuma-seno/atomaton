@@ -425,10 +425,17 @@ describe("generated workflows", () => {
       agent.env?.GH_TOKEN,
       "the agent's step keeps no credentials: its bash lives for the whole run",
     ).toBeUndefined();
-    expect(scriptsOf(agent), "the step runs the decision").toContain("decide-reask.ts");
+    expect(scriptsOf(agent), "and it decides nothing about the next turn").not.toContain("decide-reask.ts");
     expect(scriptsOf(agent), "and not the ending check, which needs the file this step cannot have").not.toContain(
       "check-ending.ts",
     );
+
+    // The decision is where the thread can be read, and nothing else: `Run agent`
+    // cannot hold the token the read needs, so the decision that asks the thread
+    // whether this run still holds the turn runs in a step of its own.
+    const decide = step(steps, "Decide on the second turn");
+    expect(scriptsOf(decide), "the short step runs the decision").toContain("decide-reask.ts");
+    expect(decide.env?.GH_TOKEN, "and holds the token for the seconds it runs").toBe("${{ github.token }}");
 
     for (const name of ["Tell the run who it may call", "Post result comment"]) {
       expect(argument(step(steps, name), "--people-file"), `${name} reads the same list`).toBeTruthy();
@@ -475,9 +482,11 @@ describe("generated workflows", () => {
   test("the turn, the re-ask and the ending are one ordered chain", () => {
     const steps = stepsIn("atomaton-runner.yml", "run");
     const agent = at(steps, "Run agent");
+    const decide = at(steps, "Decide on the second turn");
     const again = at(steps, "Ask the run for one more turn");
     const finish = at(steps, "Write the turn's ending");
-    expect(agent, "the re-ask follows the turn it continues").toBeLessThan(again);
+    expect(agent, "the decision follows the turn it is about").toBeLessThan(decide);
+    expect(decide, "the re-ask follows the decision it acts on").toBeLessThan(again);
     expect(again, "and the ending is read after both turns").toBeLessThan(finish);
 
     expect(
