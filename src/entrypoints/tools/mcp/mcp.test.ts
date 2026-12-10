@@ -1276,6 +1276,12 @@ describe("mcp/github.ts", () => {
       expect(answer.validation_dispatched).toBe(false);
       expect(answer.note).toContain("could not be posted");
       expect(answer.note).toContain("HTTP 422");
+      // No dispatch was ATTEMPTED here, and the note says that rather than claiming the
+      // retries this branch never made (#1229's review). What it does claim is the
+      // recovery, which is the same call the retried branch names.
+      expect(answer.note).toContain("was NOT attempted");
+      expect(answer.note).not.toContain("after 3 attempts");
+      expect(answer.note).toContain("check_merge_readiness(pull_number: 123)");
       const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
       expect(
         calls.some((argv) => argv[0] === "workflow" && argv[1] === "run"),
@@ -4087,11 +4093,14 @@ describe("mcp/github.ts", () => {
      * run and no CI run naming it, so `checks-missing` had nothing to report either, and
      * the reviewer was never started.
      *
-     * The head nothing was ever started for is the state this tool now recovers: one
-     * validation is dispatched, the hold says what it is, and the repeat call — after a
-     * run names the head — dispatches nothing. That second half is what keeps the recovery
-     * from being a loop, which the validation workflow's own concurrency group would only
-     * collapse by canceling and restarting what it just started.
+     * Three calls, and each one is a different reason the answer is what it is. The first
+     * finds nothing and dispatches. The second is the same head a moment later: a
+     * validation is on its way and has written nothing yet, and dispatching again does not
+     * add a run — `atomaton-validate-pr.yml` goes out with a per-pull-request concurrency
+     * group and `cancel-in-progress: true`, so the second dispatch CANCELS the first
+     * before it writes the mirror. The only record of that window is the hold the first
+     * call posted, which is what the second call must read. The third is after the CI run
+     * that validation starts, which names the head and outlives the run itself.
      */
     test("a stacked head nothing was ever started for is dispatched a validation, once", async () => {
       const configDir = makeConfigDir({});
@@ -4107,12 +4116,22 @@ describe("mcp/github.ts", () => {
         labels: [],
         body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
       };
-      const rules = (ciRuns: unknown[]) => [
+      /** The hold `check_merge_readiness` posts after an accepted dispatch, as it reads back. */
+      const hold = {
+        id: 9001,
+        body: `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
+        created_at: new Date().toISOString(),
+        user: { type: "Bot" },
+      };
+      const rules = (state: { ciRuns?: unknown[]; thread?: unknown[] }) => [
         { match: ["pr", "view", "802", "isDraft,author"], stdout: JSON.stringify(headView) },
         { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
         { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
         { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
-        { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: ciRuns }) },
+        {
+          match: ["actions/workflows/atomaton-check.yml/runs"],
+          stdout: JSON.stringify({ workflow_runs: state.ciRuns ?? [] }),
+        },
         { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
         { match: ["pulls/802/files"], stdout: "" },
         {
@@ -4121,54 +4140,67 @@ describe("mcp/github.ts", () => {
         },
         { match: ["workflow", "run"], stdout: "" },
         ...confirmedComment(802),
+        // Last: the POST above matches the same path with `--method POST` in it, and a rule
+        // is answered in the order this array holds them.
+        { match: ["api", "issues/802/comments"], stdout: JSON.stringify(state.thread ?? []) },
       ];
       const calls = (log: string) =>
         readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
-      const readiness = async (name: string, ciRuns: unknown[]) => {
+      const readiness = async (name: string, state: { ciRuns?: unknown[]; thread?: unknown[] }) => {
         const log = join(dir, name);
-        const r = await call("check_merge_readiness", {}, rules(ciRuns), {
+        const r = await call("check_merge_readiness", {}, rules(state), {
           TYPE: "pr",
           NUMBER: "802",
           ATOMATON_MACHINERY_ROOT: configDir,
           FAKE_GH_LOG: log,
         });
-        return { answer: JSON.parse(r.result.content[0].text) as {
-          ready: boolean;
-          summary: string;
-          ci_dispatched: boolean;
-          validation_dispatched: boolean;
-        }, log };
+        return {
+          answer: JSON.parse(r.result.content[0].text) as {
+            ready: boolean;
+            summary: string;
+            ci_dispatched: boolean;
+            validation_dispatched: boolean;
+          },
+          dispatched: calls(log).filter((argv) => argv[0] === "workflow" && argv[1] === "run"),
+          log,
+        };
       };
       try {
-        const first = await readiness("first.log", []);
+        const first = await readiness("first.log", {});
         // Still mergeable: the ruleset requires nothing and GitHub would merge it. What is
         // missing is the run that was going to look at the change, and that is not a gate.
         expect(first.answer.ready).toBe(true);
         expect(first.answer.validation_dispatched).toBe(true);
         expect(first.answer.ci_dispatched).toBe(false);
         expect(first.answer.summary).toContain("Validation has been started");
-        const firstCalls = calls(first.log);
-        const dispatched = firstCalls.find((argv) => argv[0] === "workflow" && argv[1] === "run");
-        expect(dispatched, "the workflow that runs CI and routes the verdict").toContain("atomaton-validate-pr.yml");
-        expect(dispatched).toContain("number=802");
-        expect(dispatched).toContain("branch=atomaton/issue-300");
+        expect(first.dispatched, "one validation, for this pull request and this branch").toHaveLength(1);
+        expect(first.dispatched[0]).toContain("atomaton-validate-pr.yml");
+        expect(first.dispatched[0]).toContain("number=802");
+        expect(first.dispatched[0]).toContain("branch=atomaton/issue-300");
         // The hold, read the way the guard reads it rather than by its prose (#971).
-        const hold = firstCalls.find(
-          (argv) =>
-            argv[0] === "api" &&
-            argv.includes("POST") &&
-            (argv[argv.indexOf("-f") + 1] ?? "").includes("atomaton:hold=validation"),
-        );
-        expect(hold, "the pull request is held for the run this dispatch started").toBeDefined();
-
-        const second = await readiness("second.log", [
-          { name: "Atomaton Check", display_title: "Atomaton Check on abc123", status: "completed" },
-        ]);
-        expect(second.answer.validation_dispatched).toBe(false);
         expect(
-          calls(second.log).some((argv) => argv[0] === "workflow" && argv[1] === "run"),
-          "a head a run already names is not dispatched a second one",
-        ).toBe(false);
+          calls(first.log).find(
+            (argv) =>
+              argv[0] === "api" &&
+              argv.includes("POST") &&
+              (argv[argv.indexOf("-f") + 1] ?? "").includes("atomaton:hold=validation"),
+          ),
+          "the pull request is held for the run this dispatch started",
+        ).toBeDefined();
+
+        // A moment later the same head is unchanged and nothing on it says a validation
+        // exists — which is the window this guard is for.
+        const second = await readiness("second.log", { thread: [hold] });
+        expect(second.answer.validation_dispatched).toBe(false);
+        expect(second.dispatched, "a validation already on its way is not dispatched again").toHaveLength(0);
+
+        // And after the validation has started CI, the run naming the head is the durable
+        // record: it survives the run finishing, which is the case the hold cannot cover.
+        const third = await readiness("third.log", {
+          ciRuns: [{ name: "Atomaton Check", display_title: "Atomaton Check on abc123", status: "completed" }],
+        });
+        expect(third.answer.validation_dispatched).toBe(false);
+        expect(third.dispatched, "a head a run already names is not dispatched a second one").toHaveLength(0);
       } finally {
         removeTemp(dir);
         removeTemp(configDir);

@@ -606,13 +606,13 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
         ? {}
         : {
             note:
-              "The pull request exists, but CI could not be started" +
-              ` after ${DISPATCH_RETRY_DELAYS_MS.length + 1} attempts, so no required check will be written and no ` +
-              "agent is scheduled to continue. " +
               (waitingCommentError === undefined
-                ? ""
-                : `The comment saying this run is waiting on #${node} could not be posted (${waitingCommentError}), ` +
-                  "so the dispatch had no ask to name. ") +
+                ? "The pull request exists, but CI could not be started after " +
+                  `${DISPATCH_RETRY_DELAYS_MS.length + 1} attempts, so no required check will be written and no ` +
+                  "agent is scheduled to continue. "
+                : `The pull request exists, but the comment saying this run is waiting on #${node} could not be ` +
+                  `posted (${waitingCommentError}), and a dispatch that names no ask is refused — so validation ` +
+                  "was NOT attempted: no required check will be written and no agent is scheduled to continue. ") +
               `Call check_merge_readiness(pull_number: ${num}): a head commit nothing has started for is dispatched ` +
               "a validation, which writes the check. That dispatch names no ask, so it does not restart the " +
               "reviewer hand-off — a person typing /reviewer on the pull request does. Pushing again does not " +

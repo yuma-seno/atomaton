@@ -22,6 +22,8 @@ import { hermeticEnv, makeConfigDir, removeTemp } from "../../entrypoints/machin
  * `ATOMATON_*` variables would otherwise leak into it.
  */
 const SRC = join(import.meta.dir, "merge-signals.ts");
+/** The marker the machinery writes when it has asked for a run on a pull request (#965). */
+import { HOLD_TAG } from "./tags.ts";
 
 /** The fields `gatherMergeSignals` asks for, as GitHub answers them. */
 const PR_VIEW = {
@@ -56,11 +58,21 @@ const CHECK_WORKFLOW_RUNS = {
   stdout: JSON.stringify({ workflow_runs: [] }),
 };
 
+/**
+ * The pull request's thread, answered empty by default.
+ *
+ * Read only when nothing else says the head was started (`readValidationInFlight`), which
+ * is the state several of these fixtures are in — so it is answered here rather than left
+ * to the fake's no-matching-rule failure, which would decide the test by accident.
+ */
+const THREAD_ON_THE_PULL_REQUEST = { match: ["api", "issues/7/comments"], stdout: "[]" };
+
 const REST_OF_THE_READS = [
   { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
   CHECK_RUNS_ON_HEAD,
   RUNS_ON_HEAD,
   CHECK_WORKFLOW_RUNS,
+  THREAD_ON_THE_PULL_REQUEST,
   { match: ["rules/branches/main"], stdout: "[]" },
   { match: ["pulls/7/files"], stdout: "" },
   // #7 is a root issue, so its pull request delivers straight to the base branch. The
@@ -91,6 +103,7 @@ interface Answer {
   activeRuns?: { name: string; evidence: { status: string } }[];
   headStarted?: boolean;
   gateProblems?: string[];
+  validationInFlight?: boolean;
 }
 
 function gather(rules: unknown[], env: Record<string, string>): Answer {
@@ -431,6 +444,8 @@ describe("how gatherMergeSignals reads one pull request", () => {
       expect(answer.checks).toEqual([]);
       expect(answer.activeRuns).toEqual([]);
       expect(answer.headStarted).toBe(false);
+      // Nothing is on its way either: the thread carries no hold.
+      expect(answer.validationInFlight).toBe(false);
     } finally {
       cleanUp();
     }
@@ -490,6 +505,55 @@ describe("how gatherMergeSignals reads one pull request", () => {
       cleanUp();
     }
   }, 30_000);
+
+  // The window nothing else can see (#1229): between the dispatch and the CI run it
+  // starts, a validation of this head has left no trace on the commit at all, and if a
+  // second read of the same state cannot see it, the second dispatch CANCELS the first.
+  // The hold on the pull request is the one record that a dispatch went out.
+  const holdsOnThePullRequest = (ageMs: number, authorType = "Bot") => ({
+    match: ["api", "issues/7/comments"],
+    stdout: JSON.stringify([
+      {
+        id: 9001,
+        body: `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
+        created_at: new Date(Date.now() - ageMs).toISOString(),
+        user: { type: authorType },
+      },
+    ]),
+  });
+  const gathered = (thread: { match: string[]; stdout: string }) => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      return gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS.filter((rule) => rule !== THREAD_ON_THE_PULL_REQUEST),
+          thread,
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+    } finally {
+      cleanUp();
+    }
+  };
+
+  test("a hold on the pull request is a validation in flight, even though nothing is on the head", () => {
+    const answer = gathered(holdsOnThePullRequest(60_000));
+    expect(answer.ok).toBe(true);
+    expect(answer.headStarted).toBe(false);
+    expect(answer.validationInFlight).toBe(true);
+  });
+
+  // The other side of the bound: a hold that has stood long enough with nothing at all on
+  // the head stands for a dispatch that went nowhere, and there a re-dispatch is the
+  // recovery rather than a duplicate.
+  test("a hold older than the window does not keep the head in flight", () => {
+    expect(gathered(holdsOnThePullRequest(45 * 60_000)).validationInFlight).toBe(false);
+  });
+
+  test("a person quoting the marker has not dispatched anything", () => {
+    expect(gathered(holdsOnThePullRequest(60_000, "User")).validationInFlight).toBe(false);
+  });
 
   // A read that only refines a blocker must not take the merge path down with it. The
   // degraded answer is the one this module gave before the read existed — no run known

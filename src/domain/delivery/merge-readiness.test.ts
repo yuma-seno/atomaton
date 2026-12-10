@@ -51,6 +51,9 @@ function signals(overrides: Partial<MergeSignals> = {}): MergeSignals {
     // it, and `headStarted` is the adapter's reading of that plus the CI runs naming the
     // commit. A commit nothing was ever started for is its own test.
     headStarted: true,
+    // Nothing is on its way either, unless a test says so: the ordinary answer is that
+    // whatever ran has concluded.
+    validationInFlight: false,
     requiredChecks: ["check"],
     // The ordinary repository: GitHub can and does refuse a merge itself. The case
     // where it cannot is a paid feature a free private repository lacks, and it has
@@ -417,6 +420,17 @@ describe("decideMergeReadiness", () => {
         headStarted: true,
       }),
     );
+    expect(result.needsValidationDispatch).toBe(false);
+  });
+
+  // The repeat call (#1229's review): a validation dispatched a minute ago has not written
+  // anything yet, and the workflow CANCELS a running validation rather than joining it, so
+  // starting a second one destroys the first instead of being redundant.
+  test("a validation already on its way is not dispatched a second one", () => {
+    const result = decide(
+      signals({ verdict: "clear", requiredChecks: [], checks: [], headStarted: false, validationInFlight: true }),
+    );
+    expect(result.ready).toBe(true);
     expect(result.needsValidationDispatch).toBe(false);
   });
 

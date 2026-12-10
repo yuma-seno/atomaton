@@ -13,12 +13,13 @@
  * server's tool registry.
  */
 import { ghRead } from "./gh.ts";
-import { actorOfIsBot } from "./actor.ts";
+import { actorOfIsBot, actorOfUserType } from "./actor.ts";
+import { listComments, type Comment } from "./thread.ts";
 import { readPullRequest } from "./pull-request.ts";
 import { readBranchRules } from "./branch-rules.ts";
 import { branchOfIssue } from "./branch-names.ts";
 import { parentIssueOf } from "./parent-issue.ts";
-import { PARENT_ISSUE_TAG } from "./tags.ts";
+import { HOLD_TAG, PARENT_ISSUE_TAG } from "./tags.ts";
 import { getGovernedPaths, getMergeGates, getMergePolicy, getWorkflowName } from "../../adapters/runner/config.ts";
 import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import {
@@ -381,6 +382,56 @@ export function stackedMergeOf(repo: string, body: string, baseRefName: string):
  * `throwOnFailure` is injected rather than imported so the caller keeps ownership
  * of how a hard failure surfaces — an MCP server turns it into a tool error.
  */
+/**
+ * How long a validation hold on the pull request still counts as a validation in flight.
+ *
+ * The hold is the only trace a validation leaves between the dispatch and its first
+ * effect: it runs at the default branch, so it appears neither in `actions/runs?head_sha=`
+ * — the CI run it starts has not been started yet — nor among the head's check runs, which
+ * it writes when it concludes. That window is the workflow's own start-up, checkout and
+ * install included, plus whatever queue it waited in.
+ *
+ * Twenty minutes is past both and short of a shift. A hold older than this with nothing at
+ * all on the head stands for a dispatch that went nowhere, and there a re-dispatch is the
+ * recovery rather than a duplicate.
+ */
+const VALIDATION_IN_FLIGHT_MS = 20 * 60_000;
+
+/**
+ * Whether a validation of this pull request has been dispatched and not yet concluded.
+ *
+ * Read from the hold markers on the pull request (#965): the machinery's own statement
+ * that it has asked for a run here. Every site that dispatches validation writes one, and
+ * each only after the dispatch was ACCEPTED — `commit_and_push` strips the marker back off
+ * its push comment when the dispatch is refused, `create_pr` and `check_merge_readiness`
+ * post theirs after the dispatch succeeds. So a hold still standing is a dispatch that went
+ * out, which is the one fact about a validation in progress that nothing else records.
+ *
+ * The MARKER, not the wording, and the machinery's comments only: a person quoting one in
+ * prose has not dispatched anything.
+ *
+ * Degrades to `false`, the direction that costs one duplicate validation rather than
+ * holding a head nothing is going to validate.
+ */
+function readValidationInFlight(repo: string, number: number): boolean {
+  let comments: Comment[];
+  try {
+    comments = listComments(repo, number);
+  } catch (e) {
+    log(`WARN could not read the thread on #${number} to see whether a validation is in flight: ${e}`);
+    return false;
+  }
+  let newest: number | undefined;
+  for (const comment of comments) {
+    if (actorOfUserType(comment.user?.type) === "person") continue;
+    if (!HOLD_TAG.hasProse(comment.body ?? "")) continue;
+    const written = Date.parse(comment.created_at ?? "");
+    if (!Number.isFinite(written)) continue;
+    if (newest === undefined || written > newest) newest = written;
+  }
+  return newest !== undefined && Date.now() - newest < VALIDATION_IN_FLIGHT_MS;
+}
+
 export function gatherMergeSignals(
   repo: string,
   num: number,
@@ -471,6 +522,11 @@ export function gatherMergeSignals(
   // whether an absence there is a missing run or a run that has not registered.
   const ciRuns = sha ? readCiRunsNamingHead(repo, sha) : { active: [], namesHead: false };
   const activeRuns = sha ? [...readActiveRuns(repo, sha), ...ciRuns.active] : [];
+  // Whether anything at all says a run was started for this commit: a check run of any
+  // name, a run still going on it, or a CI run whose title names it. See
+  // `MergeSignals.headStarted` — the last is the only one that survives a completed CI
+  // run dispatched at the default branch.
+  const headStarted = checks.length > 0 || activeRuns.length > 0 || ciRuns.namesHead;
 
   const baseRefName = view.baseRefName ?? "";
   const state = view.state ?? "UNKNOWN";
@@ -513,11 +569,12 @@ export function gatherMergeSignals(
       requiredChecksEnforceable: required.known ? required.enforceable : true,
       checks,
       activeRuns,
-      // Anything at all that says a run was started for this commit: a check run of any
-      // name, a run still going on it, or a CI run whose title names it. See
-      // `MergeSignals.headStarted` — the last is the only one that survives a completed
-      // CI run dispatched at the default branch.
-      headStarted: checks.length > 0 || activeRuns.length > 0 || ciRuns.namesHead,
+      headStarted,
+      // Asked only where it can change the answer, because a pull request's thread is the
+      // most expensive read in this module and the hold can only speak for a head that
+      // nothing else covers: a validation's own first effect is to start the CI run that
+      // `headStarted` above reads, and until then the hold is the only sign it exists.
+      validationInFlight: headStarted ? false : readValidationInFlight(repo, num),
       // An unreadable rule list only costs specificity here: `mergeStateStatus`
       // is still GitHub's verdict, and `decideMergeReadiness` falls back to its
       // generic `blocked` blocker. So this is the one caller for which "unknown"

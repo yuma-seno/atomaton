@@ -197,6 +197,24 @@ export interface MergeSignals {
    */
   headStarted: boolean;
   /**
+   * Whether a validation of this pull request has been dispatched and has not concluded.
+   *
+   * One fact, and no read of the head can answer it: a validation runs at the default
+   * branch, so between the dispatch and its first effect — the CI run it starts, which
+   * names the head in its title — there is a minute or two in which nothing on the commit
+   * says it was ever asked for. The pull request's hold marker is that window's only
+   * record, and this is what reads it.
+   *
+   * #1229's recovery is what needs it: a second dispatch in that window does not add a
+   * run, it CANCELS one — `atomaton-validate-pr.yml` goes out with a per-pull-request
+   * concurrency group and `cancel-in-progress: true`, so the run it replaces is killed
+   * before it writes the mirror, and the CI run it had started is left with no verdict
+   * coming. False is the safe answer here, and the adapter answers it for everything it
+   * cannot establish: no hold, a hold older than its bound, or a timestamp it could not
+   * read. One duplicate validation is cheaper than a head nothing will ever validate.
+   */
+  validationInFlight: boolean;
+  /**
    * Status check contexts the ruleset requires, from
    * `GET /repos/{owner}/{repo}/rules/branches/{branch}`. Empty when the branch
    * has no such rule.
@@ -397,6 +415,10 @@ export interface MergeReadiness {
    * with no reviewer ever started. `needsCiDispatch` stands down here rather than
    * stacking: one validation answers both, and `ci_dispatched` beside this is what says
    * which recovery it was.
+   *
+   * `validationInFlight` holds both reasons down while a dispatch of this pull request is
+   * still on its way: the run that would answer either question is already coming, and a
+   * second one would cancel it.
    */
   needsValidationDispatch: boolean;
 }
@@ -768,8 +790,14 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor): 
   // It is subordinate to `needsCiDispatch` rather than an alternative to it: a commit
   // with a required check missing is the CI recovery's, and saying both had fired would
   // make one dispatch read as two.
+  //
+  // `!validationInFlight` is the repeat call: a validation dispatched a minute ago is
+  // already answering whichever question is open here, and the workflow replaces a running
+  // validation rather than joining it — so the second dispatch destroys the first instead
+  // of being redundant.
   const needsValidationDispatch =
     !needsCiDispatch &&
+    !signals.validationInFlight &&
     (blockers.some((b) => b.kind === "checks-stale") || !signals.headStarted) &&
     !blockers.some((b) => HEAD_WILL_CHANGE.has(b.kind));
 
