@@ -353,8 +353,17 @@ runs from the saved session.
 
 | How the run died | "Re-run" from the run's page | What actually resumes the work |
 | --- | --- | --- |
-| Before the claim — the checkout, the installs, fetching the events | Works: nothing had claimed the ask | Re-run it, or comment the agent's name again. A death that left no settlement at all — a dispatched run that died before claiming — is also re-dispatched by the patrol once the ask is past the grace |
+| Before the claim — the checkout, the installs, fetching the events | Works: nothing had claimed the ask, so the re-run claims it | Re-run it. A comment does not resume this one yet — see below — and the patrol re-dispatches an ask nothing settled once it is past the grace |
 | After the claim — a timeout, a cancel that took the runner away, a runner that vanished | Does not: the claim names this run, so the new attempt backs off | Comment the agent's name. The dead claim's run has finished, so it does not block the next request, and the watch writes the ending this run owes |
+
+**Why a comment does not resume a pre-claim death.** An ask that no claim, no answer
+and no settlement covers is the machinery's, not a person's: the guard removes a
+person's comment under it and suppresses the dispatch, until the ask is past the
+grace — fifty minutes — when it reads as stranded and a comment starts a run like any
+other. A death that did leave a settlement, which is the ordinary pre-claim failure
+reported from inside the run or from the watch, has already put the ball with a
+person, and a comment there starts a run at once. The patrol re-dispatches the same
+ask once the grace has passed, without anybody asking.
 
 A dispatch by hand is a new run id, and a new run id is what the dead claim's
 exception exists for: the claim of a run that has finished is taken over on a marker,

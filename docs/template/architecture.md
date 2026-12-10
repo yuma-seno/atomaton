@@ -168,8 +168,9 @@ one of them ran between two modules of the work domain (`progress` to
 That asymmetry is not tidiness: sharing no types, each work module was a
 standalone predicate over primitives, and a domain with a model in it would have
 them meeting somewhere. `turn.ts` is that model and they do meet: measured over the
-modules under `src/domain/` with test files not counted, there are 80 internal
-import edges now, 42 of them between modules of the work domain alone.
+non-test modules under `src/domain/`, counting each relative import statement whose
+target is inside the domain, there are 87 now and 42 of them run between modules of
+the work domain alone.
 `completion-mention.ts` reads `turn.ts`'s `TurnEnding`, and
 `pr-validation.ts` and `unattended-pull-request.ts` read the `NextTurn` it names;
 `thread.ts` reads `handover.ts`'s states; `handover.ts` reads `comment-command.ts`
