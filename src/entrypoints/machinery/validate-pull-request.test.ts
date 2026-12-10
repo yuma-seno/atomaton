@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
 import { LLM_CONTEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
 import {
+  hermeticEnv,
   makeConfigDir,
   parseGithubOutput,
   removeTemp,
@@ -322,6 +324,14 @@ describe("notifyCiWaiting, through the whole script", () => {
     headTree?: Record<string, string>;
     /** What `validate-deliverable.ts` would have said when it could not check the tree. */
     cannotCheck?: string;
+    /**
+     * The two files a real `validate-deliverable.ts` run wrote, used as they are.
+     *
+     * The fixture below writes both unconditionally, which is what the producer does on
+     * every path — and that is exactly the kind of agreement a fixture can fake (#1185).
+     * A test about the two halves composing runs the producer instead.
+     */
+    produced?: { report: string; cannotCheck: string };
   } = {}): Validation {
     const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
     const thread = options.thread ?? [];
@@ -377,12 +387,14 @@ describe("notifyCiWaiting, through the whole script", () => {
     // `dispatch-targets.test.ts` is where those are asserted.
     const configDir = makeConfigDir({});
     try {
-      const report = join(dir, "deliverable-report");
-      writeFileSync(report, "");
-      // The other answer the same check gives: empty is "it ran", and a sentence is why it
-      // could not. Absent would mean the step never ran, which the script refuses.
-      const cannotCheck = join(dir, "deliverable-cannot-check");
-      writeFileSync(cannotCheck, options.cannotCheck ?? "");
+      const report = options.produced?.report ?? join(dir, "deliverable-report");
+      const cannotCheck = options.produced?.cannotCheck ?? join(dir, "deliverable-cannot-check");
+      if (options.produced === undefined) {
+        writeFileSync(report, "");
+        // The other answer the same check gives: empty is "it ran", and a sentence is why it
+        // could not. Absent would mean the step never ran, which the script refuses.
+        writeFileSync(cannotCheck, options.cannotCheck ?? "");
+      }
       const defDir = join(dir, "agent-definitions");
       mkdirSync(defDir);
       // A `/<agent>` line is only a request when a definition exists for it, so a
@@ -633,6 +645,45 @@ describe("notifyCiWaiting, through the whole script", () => {
     // The workflow reads this to keep the no-conclusion hand-back away: `conclusion` is
     // empty here too, and the two states are not the same absence.
     expect(v.out.cannot_check).toBe("true");
+  }, WAIT);
+
+  /**
+   * The two halves composed, on the state this issue is actually about (#1185).
+   *
+   * Every other test here hands the verdict script a report file the producer's exit-2 path
+   * used not to write — a fixture writing both files cannot tell "the refusals compose" from
+   * "the workflow still dies at the next step". Measured by the reviewer of the first version
+   * of this change: the deliverable step passed on the reason and `validate-pull-request.ts`
+   * exited 1 at "no deliverable report", with nothing written — the state #1185 reports.
+   *
+   * So the producer runs for real, on a tree that cannot say which release it is, and its two
+   * files are the verdict script's two inputs.
+   */
+  test("what the producer writes for a tree it cannot check is what the verdict script reads", () => {
+    const tree = mkdtempSync(join(tmpdir(), "atomaton-composed-"));
+    const report = join(tree, "deliverable-problems");
+    const cannotCheck = join(tree, "deliverable-cannot-check");
+    try {
+      // No `.github/atomaton-release.json`: the rules a config is judged by are the release's,
+      // and this tree names none — the shape of a pull request from an older release.
+      const produced = spawnSync(
+        "bun",
+        ["run", scriptPath("validate-deliverable.ts"), "--root", tree, "--report", report, "--cannot-check", cannotCheck],
+        { encoding: "utf8", env: hermeticEnv() },
+      );
+      expect(produced.status, produced.stderr).toBe(2);
+      // Both, and the report empty: the next step refuses to run without it.
+      expect(readFileSync(report, "utf8")).toBe("");
+      expect(readFileSync(cannotCheck, "utf8")).toContain("is missing");
+
+      const v = runValidation({ asked: false, produced: { report, cannotCheck } });
+      expect(v.comments.length, "the reason reaches the thread").toBe(1);
+      expect(v.comments[0]).toContain("could not be checked");
+      expect(v.out.cannot_check).toBe("true");
+      expect(dispatchedCi(v.ghCalls)).toBe(false);
+    } finally {
+      removeTemp(tree);
+    }
   }, WAIT);
 
   // The ordinary validation, where the check ran: the file exists and is empty, and nothing

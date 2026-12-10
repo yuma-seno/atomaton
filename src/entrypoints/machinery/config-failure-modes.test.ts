@@ -323,11 +323,12 @@ describe("validate-deliverable.ts", () => {
    * verdict script can only say it if this one wrote it down. Written before the exit, and
    * onto the path the caller named rather than into the log.
    */
-  test("a check that could not be performed writes down why", () => {
+  test("a check that could not be performed writes down why, and still writes the report", () => {
     const dir = emptyDir();
     const reason = join(dir, "cannot-check");
+    const report = join(dir, "problems");
     try {
-      const r = run("validate-deliverable.ts", ["--root", dir, "--cannot-check", reason]);
+      const r = run("validate-deliverable.ts", ["--root", dir, "--report", report, "--cannot-check", reason]);
       expect(r.status).toBe(2);
       const written = readFileSync(reason, "utf8");
       expect(written).toContain(RELEASE_MANIFEST);
@@ -335,6 +336,10 @@ describe("validate-deliverable.ts", () => {
       // One line: the caller puts it in a sentence, and a log's line breaks are not a
       // sentence's.
       expect(written.trim().split("\n")).toHaveLength(1);
+      // And the report exists and is empty. It is the file the next step refuses to run
+      // without, so a reason written alone would move this failure one step later — where
+      // nothing is written on the thread at all (#1185).
+      expect(readFileSync(report, "utf8")).toBe("");
     } finally {
       removeTemp(dir);
     }
