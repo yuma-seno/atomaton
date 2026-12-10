@@ -86,6 +86,12 @@ const DELIVERABLE_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-problems.txt";
 const deliverableStep = new TypedOutputsStep({
   name: "Validate the deliverable this pull request would merge",
   shell: "bash",
+  // The one credential this step needs, and the only thing it is for: a tree from
+  // another release is judged by that release's own config declaration, which the
+  // script downloads from the release asset of the version the tree names. Nothing
+  // here is read from the tree but which version that is, and nothing under it is
+  // executed -- see `scripts/validate-deliverable.ts`.
+  env: { GH_TOKEN: "${{ github.token }}" },
   run: `STATUS=0
 ${scriptCommandWithArgs(WORKTREE_MACHINERY, validateDeliverableRef, { root: PR_HEAD_DIR, report: DELIVERABLE_REPORT })} || STATUS=\$?
 if [ "\$STATUS" -gt 1 ]; then
@@ -123,7 +129,10 @@ const validateStep = new TypedOutputsStep(
       "head-tree": PR_HEAD_DIR,
     })}\n`,
   },
-  ["next_agent", "conclusion", "verdict_passed", "hand_to_person", "summary"] as const,
+  // `ci_run` is the run this wait was on, and one reader below needs it: the expiry that
+  // follows a no-conclusion verdict reads that run again at its own moment, because this
+  // step's read is already seconds old by then (#1158).
+  ["next_agent", "conclusion", "verdict_passed", "hand_to_person", "summary", "ci_run"] as const,
 );
 
 export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
@@ -340,12 +349,19 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           REPO: "${{ github.repository }}",
           NUMBER: "${{ inputs.number }}",
           ASK: "${{ inputs.ask }}",
+          // The run the validation waited on. The expiry reads it again at the moment it
+          // writes, so the notice says what that run is doing then — the validation's own
+          // read is seconds old by the time this step runs, and a notice that described
+          // what waits usually do was wrong about a run still sitting in the queue
+          // (#1158).
+          CI_RUN: validateStep.outputs.ci_run,
         },
         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, expireChecksWaitRef, {
           repo: "\${REPO}",
           number: "\${NUMBER}",
           why: "no-conclusion",
           ask: "\${ASK}",
+          "ci-run": "\${CI_RUN}",
         })}\n`,
       }),
     ],

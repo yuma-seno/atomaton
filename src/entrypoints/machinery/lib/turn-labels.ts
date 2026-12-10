@@ -42,19 +42,37 @@
  * the edit must succeed, and what the node is wearing is read back and compared
  * before the step returns.
  *
- * An add and a remove are two `gh issue edit` calls and GitHub offers no atomic swap
- * between them, so a reader of the page can catch the node wearing both or neither
- * for as long as those two calls take; that window cannot be closed from here, and
- * nothing in this module pretends otherwise. What is closed is the state the step
- * leaves behind: the read-back must show exactly the phase's labels, and a move found
- * half applied — both on, or neither — is applied again and read again. Only a
- * read-back that still disagrees when the retries are spent fails the step, which is
- * the honest answer at that point: the node is wearing a state no reader can act on.
+ * An add and a remove are two calls and GitHub offers no atomic swap between them, so a
+ * reader of the page can catch the node wearing both or neither for as long as those two
+ * calls take; that window cannot be closed from here, and nothing in this module pretends
+ * otherwise. What is closed is the state the step leaves behind: the read-back must show
+ * exactly the phase's labels, and a move found half applied — both on, or neither — is
+ * applied again and read again. Only a read-back that still disagrees when the retries are
+ * spent fails the step, which is the honest answer at that point: the node is wearing a
+ * state no reader can act on.
  *
  * The retry is the claim's read policy ([1s, 2s, 4s]) for the claim's reason — GitHub
  * does not guarantee read-after-write, so a read taken too soon is not yet an answer
  * about what the write did. A read-back that cannot be read at all is not an answer
  * either, and takes the same road: a move nobody could see is not reported as made.
+ *
+ * ## The road the writes take (#1154)
+ *
+ * A label write goes through the REST issues endpoints — `POST .../issues/{n}/labels` with
+ * the names in the body to put one on, `DELETE .../issues/{n}/labels/<URL-encoded name>`
+ * to take one off — and never `gh issue edit`, whose GraphQL mutations
+ * (`addLabelsToLabelable` / `removeLabelsFromLabelable`) are typed by the labelable and so
+ * need `pull-requests: write` for a pull request.
+ *
+ * Changing the endpoint is not what makes a pull request's labels writable: with
+ * `issues: write` and `pull-requests: read`, two real closes refused the REST calls this
+ * module makes with `Resource not accessible by integration` (403), exactly as they had
+ * refused the GraphQL ones (#1154). A pull request's labels need `pull-requests: write`,
+ * which is why `atomaton-pr-closed` now takes the shared permission set whole
+ * (`src/workflows/actions/permissions.ts`) and `atomaton-patrol` declares that one key at
+ * `write` in its narrower set. The REST road stays because it is one road for
+ * both node kinds and is what these calls' tests pin — not because it changes what a pull
+ * request is allowed to have written.
  *
  * `with-person` also looks at the pull request's head commit (`lib/handoff-validation.ts`):
  * a required status check missing from it is a merge the person cannot make and
@@ -84,6 +102,15 @@ import { ensureMergeableAtHandoff } from "./handoff-validation.ts";
  */
 const VERIFY_DELAYS_MS: readonly number[] = [1_000, 2_000, 4_000];
 
+/**
+ * How `gh api` reports a request GitHub refused: `gh: Not Found (HTTP 404)`.
+ *
+ * The status, not the words around it: those are the far end's message and gh's choice of
+ * wording, and only the status is what the request meant. Bounded so `4040` cannot be
+ * read as a 404, the way `looksTransient` bounds its statuses.
+ */
+const NOT_FOUND = /HTTP 404(?![0-9])/;
+
 export type TurnLabelPhase =
   /** A run took the turn: `in-progress` on, `waiting-for-person` off. */
   | "running"
@@ -106,16 +133,43 @@ export function applyTurnLabels(
 ): void {
   const inProgress = getLabel("in_progress");
   const waitingForPerson = getLabel("waiting_for_person");
-  const edit = (action: "--add-label" | "--remove-label", label: string) =>
-    gh("issue", "edit", number, action, label, ...(repo ? ["--repo", repo] : []));
+
+  // The REST issues endpoints, which answer for a pull request number too — see the
+  // module's "two writes" section for why this is not `gh issue edit`. With no repository
+  // named the path keeps `{owner}/{repo}`, which `gh` fills in from the checkout this
+  // runs in, the same shape `readTargetState` reads through.
+  const labelsPath = repo
+    ? `repos/${repo}/issues/${number}/labels`
+    : `repos/{owner}/{repo}/issues/${number}/labels`;
+  const add = (label: string) => gh("api", "--method", "POST", labelsPath, "-f", `labels[]=${label}`);
+
+  /**
+   * Take `label` off, where finding it already off is the state this function is moving
+   * to and not a failure to move.
+   *
+   * `DELETE .../labels/<name>` answers 404 for a label the node is not wearing, and that
+   * is reachable from here twice over: the retry below removes unconditionally when the
+   * read-back could not see the node at all, and the close-event strip and a run's
+   * end-of-run strip both reach a node that has just closed. Reporting a 404 as the
+   * reason the removal failed would fail the step on the state it was asked to reach.
+   *
+   * A 404 for any other reason — a number that names nothing, a token that cannot see the
+   * node — is not quietly passed: the read-back is what decides the step, and it cannot
+   * read that node either, so the step still fails and says the labels could not be read.
+   */
+  const remove = (label: string): void => {
+    const result = gh("api", "--method", "DELETE", `${labelsPath}/${encodeURIComponent(label)}`);
+    if (result.code === 0 || NOT_FOUND.test(result.stderr)) return;
+    mustSucceed(result, `remove '${label}' from #${number}`);
+  };
 
   // Created if missing, so a renamed label or a fresh config still lands. `--repo`
   // travels with every call: a caller working in one checkout may be applying the
   // labels to another repository, and a label created in the wrong one makes the
-  // `issue edit` fail as "label not found" (the #223 review's third point).
+  // label write below fail as "label not found" (the #223 review's third point).
   //
-  // Its own failure is not swallowed — it surfaces as the `issue edit` below failing on
-  // a label that does not exist — and it is not fatal here, because a label already
+  // Its own failure is not swallowed — it surfaces as the write below failing on a
+  // label that does not exist — and it is not fatal here, because a label already
   // defined under this name is the ordinary case, and its colour is not what a caller
   // reads.
   const create = (label: string, color: string, description: string) =>
@@ -174,9 +228,9 @@ export function applyTurnLabels(
   const move = (worn: Set<string> | undefined): void => {
     for (const label of ofInterest) {
       if (target.includes(label)) {
-        mustSucceed(edit("--add-label", label), `add '${label}' to #${number}`);
+        mustSucceed(add(label), `add '${label}' to #${number}`);
       } else if (worn === undefined || worn.has(label)) {
-        mustSucceed(edit("--remove-label", label), `remove '${label}' from #${number}`);
+        remove(label);
       }
     }
   };

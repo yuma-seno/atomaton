@@ -110,7 +110,9 @@ import { askFreshness, type StandingAsk } from "../../domain/work/stale-lock.ts"
 import type { WrappedUpHandover } from "../../domain/work/handover.ts";
 import { commentOn } from "../../adapters/github/comments.ts";
 import { requestStopAcross } from "../../adapters/github/work-tree.ts";
+import type { RunHolding } from "../../domain/work/work-tree.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { runHoldingOn } from "./lib/run-holding.ts";
 import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
@@ -286,11 +288,16 @@ export function strandedAskNotice(record: WrappedUpHandover): string {
  * comment mentions them. The login is still named, because whose comment was removed
  * is a fact worth recording — written without the `@`, which is what would turn a
  * record into a second notification.
+ *
+ * `holding` is the thread read at the moment this is written (#1051). The sentence about a
+ * run used to be unconditional, so a `/stop` on a node nothing was working on told the
+ * person to expect a stop that was already true and a report that was never coming.
  */
 export function stopRequestedNotice(
   commenter: string,
   reached: number[],
   unreached: number[],
+  holding: RunHolding,
   extra?: StopNoticeExtra,
 ): string {
   const whose = commenter ? `${commenter}'s` : "The";
@@ -309,7 +316,10 @@ export function stopRequestedNotice(
       "",
       `It also carried ${named}, which was not acted on. Atomaton acts on one command per comment, and a stop ` +
         "is the one command that has to reach a running agent, so the stop is the one that ran. Comment " +
-        `${extra.commands.length > 1 ? "each of them" : "it"} on its own once the run has reported.`,
+        `${extra.commands.length > 1 ? "each of them" : "it"} on its own` +
+        // The advice is about the in-progress guard, which a run holds up: with no run
+        // there is nothing to wait for, and with an unreadable thread nobody knows.
+        `${holding === "run" ? " once the run has reported" : ""}.`,
     );
   }
   lines.push(
@@ -318,7 +328,7 @@ export function stopRequestedNotice(
     // the next poll and taken at the next turn, so the agent can finish a tool call
     // and start another one after the request. Without this line that reads as the
     // command having done nothing.
-    "The run will stop after its current step, so it may take a minute, and it will report here when it has.",
+    stopLagNotice(holding),
   );
   if (extra && quoted) {
     // There was more in the comment than the stop: show the text so it can be copied
@@ -350,6 +360,28 @@ export function stopRequestedNotice(
     );
   }
   return lines.join("\n");
+}
+
+/**
+ * What this node's stop does next, in the three states the read at the write can answer
+ * (#1051).
+ *
+ * A stop is not instant, and that is the part people misread — but only a run that is
+ * watching this thread will stop and report here. A node with none says so, and a thread
+ * nobody could read says that instead of either answer, because "nothing was running"
+ * is the one guess this must not make.
+ */
+function stopLagNotice(holding: RunHolding): string {
+  if (holding === "idle") {
+    return "No run was working on this node when the stop arrived, so there is nothing here to stop.";
+  }
+  if (holding === "unknown") {
+    return (
+      "Whether a run was working on this node could not be read, so this receipt cannot say " +
+      "whether anything here has to stop. The stop went out anyway, in case one is there."
+    );
+  }
+  return "The run will stop after its current step, so it may take a minute, and it will report here when it has.";
 }
 
 /**
@@ -454,11 +486,15 @@ function main(): void {
 
   const commenter = values.commenter ?? "";
   const result = requestStopAcross(repo, root, {
-    receipt: (propagation) => stopRequestedNotice(commenter, propagation.reached, propagation.unreached, extra),
+    receipt: (facts) => stopRequestedNotice(commenter, facts.reached, facts.unreached, facts.holding, extra),
     actor: commenter,
     // A receipt that also says what became of a deleted comment's other commands is
     // the only copy of that, so it is posted whoever reads it (#297).
     rootReceiptOnlyRepeats: extra === undefined,
+    // Whether a run holds the root is read by the adapter at the write, not from the
+    // tree it walks: the walk read the thread seconds earlier, and the receipt's
+    // sentence about a run is about now (#1051).
+    runHoldingRoot: () => runHoldingOn({ repo, number: root }),
   });
   // Fatal when the root got nothing, and it is also what decides the delete below.
   // That comment IS the request: without it the run polls, finds nothing, and keeps

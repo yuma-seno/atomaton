@@ -123,7 +123,24 @@ export const CONDITION_KEYS = [
   "title_matches",
 ] as const;
 
-const GATE_KEYS = ["reason", "when"] as const;
+/**
+ * The keys a gate itself has.
+ *
+ * Exported because the config declaration carries it, for the same reason
+ * [`CONDITION_KEYS`] is: a validator of another release judges a gate by that
+ * release's keys.
+ */
+export const GATE_KEYS = ["reason", "when"] as const;
+
+/**
+ * A key list as a sentence names it: `` `reason` and `when` ``, or three of them with
+ * commas. Two is the common case and reads as a pair; a longer list read as one
+ * "and" would be harder to scan.
+ */
+function quotedList(keys: readonly string[]): string {
+  const quoted = keys.map((key) => `\`${key}\``);
+  return quoted.length === 2 ? quoted.join(" and ") : quoted.join(", ");
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -216,7 +233,14 @@ function constrainsAnything(when: MergeGateConditions): boolean {
  * dropped. The caller turns any problem into a blocker, so an unusable
  * declaration stops the merge instead of being skipped.
  */
-export function resolveMergeGates(raw: unknown): MergeGatesResolution {
+export function resolveMergeGates(
+  raw: unknown,
+  keys?: { readonly gate: readonly string[]; readonly when: readonly string[] },
+): MergeGatesResolution {
+  // Another release's vocabulary when one is given, so a condition a newer release
+  // added is not reported as a typo. Absent means this code's own.
+  const gateKeys: readonly string[] = keys?.gate ?? GATE_KEYS;
+  const conditionKeys: readonly string[] = keys?.when ?? CONDITION_KEYS;
   if (raw === undefined || raw === null) return { gates: [], problems: [] };
   if (!Array.isArray(raw)) {
     return { gates: [], problems: ["`merge.gates` must be an array of gate objects."] };
@@ -228,13 +252,13 @@ export function resolveMergeGates(raw: unknown): MergeGatesResolution {
   raw.forEach((entry, index) => {
     const where = `\`merge.gates[${index}]\``;
     if (!isRecord(entry)) {
-      problems.push(`${where} must be an object with \`reason\` and \`when\`.`);
+      problems.push(`${where} must be an object with ${quotedList(gateKeys)}.`);
       return;
     }
 
     for (const key of Object.keys(entry)) {
-      if (!(GATE_KEYS as readonly string[]).includes(key)) {
-        problems.push(`${where}: unknown key \`${key}\`; a gate has \`reason\` and \`when\`.`);
+      if (!gateKeys.includes(key)) {
+        problems.push(`${where}: unknown key \`${key}\`; a gate has ${quotedList(gateKeys)}.`);
       }
     }
 
@@ -246,18 +270,18 @@ export function resolveMergeGates(raw: unknown): MergeGatesResolution {
     if (!isRecord(entry.when)) {
       problems.push(
         `${where}: \`when\` must be an object naming at least one condition ` +
-          `(${CONDITION_KEYS.join(", ")}).`,
+          `(${conditionKeys.join(", ")}).`,
       );
       return;
     }
     const declared = entry.when;
 
     for (const key of Object.keys(declared)) {
-      if (!(CONDITION_KEYS as readonly string[]).includes(key)) {
+      if (!conditionKeys.includes(key)) {
         problems.push(
           `${where}: unknown condition \`${key}\`. A misspelled condition matches nothing, which ` +
             `looks exactly like a gate nobody needed -- so it is an error rather than a no-op. ` +
-            `Known conditions: ${CONDITION_KEYS.join(", ")}.`,
+            `Known conditions: ${conditionKeys.join(", ")}.`,
         );
       }
     }

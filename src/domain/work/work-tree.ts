@@ -232,14 +232,40 @@ export function stopReachedNotice(root: number): string {
 }
 
 /**
+ * Whether a run holds a node, read at the moment a comment about it is written (#1051).
+ *
+ * Three answers rather than a boolean, because "nobody could read the thread" is not
+ * "nothing is running": a receipt that folded the failure into the idle answer would
+ * tell a person no run was working on a node while one was, and nothing would ever
+ * contradict it. `unknown` has its own wording wherever this is spoken.
+ *
+ * `run` is the open claim — a run took the turn and has not answered it. Not the tree's
+ * `running`, which also counts a request nobody has picked up yet: a run polls for a
+ * stop from its own start, so a tag older than that reaches it not at all, and "it will
+ * stop and report here" would be a promise nobody can keep.
+ */
+export type RunHolding =
+  /** A run holds the turn: something is watching this node's thread now. */
+  | "run"
+  /** The thread was read, and no run holds the turn. */
+  | "idle"
+  /** The thread could not be read: nobody can say. */
+  | "unknown";
+
+/**
  * What a node reads when a close aimed higher up reaches it.
  *
  * A close is not undone, so this offers no way back — saying "reopen it" would invite
  * somebody to restart one node of a lineage that was ended as a whole.
+ *
+ * The notice is written BEFORE the node is closed, because a run working there has to be
+ * told before it is closed out from under, so it says the close is reaching here and not
+ * that this node is closed (#1044). Which nodes actually closed is on the root's receipt,
+ * written afterwards from the close's own results.
  */
 export function closeReachedNotice(root: number): string {
   return [
-    `Atomaton: #${root} was closed, and this work was under it, so it is closed too.`,
+    `Atomaton: #${root} was closed, and this work was under it, so it is being closed with it.`,
     "",
     "Any run here has been asked to stop.",
   ].join("\n");

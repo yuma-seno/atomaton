@@ -98,6 +98,17 @@ What it checks:
 - Names resolve to files: the workflow `checks.your_workflow` or
   `deploy.your_workflow` names.
 
+Which release's rules judge that config is the release the tree says it is. An
+ordinary pull request changes nothing about which release the tree is, so the
+validator on the default branch judges it by its own rules and downloads nothing.
+An update pull request's tree is a newer release than that validator, which has
+never heard of a key that release added — so for that tree the validator reads the
+release's own declaration of its keys and values out of the release asset of the
+tag the tree names. Where it cannot establish them — the tree has no release
+manifest, no such release exists, or that release shipped no declaration — it says
+the check could not be performed and fails, rather than passing the tree by
+default.
+
 What it does not check is anything that needs a run to find out. Whether your
 commands pass, whether a deployment works, whether a model answers — that is CI's
 job, and this deliberately does not duplicate it.

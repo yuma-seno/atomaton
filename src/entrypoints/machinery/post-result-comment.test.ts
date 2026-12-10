@@ -2017,6 +2017,37 @@ describe("the log excerpt a failure notice carries", () => {
   test("a log with nothing interesting yields nothing", () => {
     expect(logExcerpt("all fine\nstill fine")).toBe("");
   });
+
+  /**
+   * #1179: a coloured log line is plain text once it is quoted into a comment.
+   *
+   * A fence does not render a colour. The comment the run posted showed the parameter
+   * bytes in front of every word, and the result comment is also read back and compared
+   * with what was written — a body holding ESC is one a read path can hand back spelled
+   * `^[`, which is how that post was reported as a write that did not land on a comment
+   * that was already on the thread.
+   */
+  test("a coloured log line loses its terminal formatting", () => {
+    const log =
+      "\u001b[2m2026-12-10T10:53:57Z\u001b[0m \u001b[31mERROR\u001b[0m " +
+      "\u001b[2matoma::runner\u001b[0m\u001b[2m:\u001b[0m Run failed: timed out";
+    const excerpt = logExcerpt(log);
+    expect(excerpt).toBe("2026-12-10T10:53:57Z ERROR atoma::runner: Run failed: timed out");
+    expect(excerpt).not.toContain("\u001b");
+  });
+
+  /**
+   * The forms a terminal writes that are not a colour: an OSC hyperlink, a bare ESC, and
+   * the carriage return a progress bar leaves. None of them is text, and any of them in
+   * the body is a byte a read path may spell differently.
+   */
+  test("other terminal controls do not survive either", () => {
+    const excerpt = logExcerpt("WARN \u001b]8;;https://example.com\u0007link\u001b]8;;\u0007 and\rERROR: failed");
+    expect(excerpt).toContain("WARN link and");
+    expect(excerpt).not.toContain("\u001b");
+    expect(excerpt).not.toContain("\u0007");
+    expect(excerpt).not.toContain("\r");
+  });
 });
 
 /**
@@ -2297,6 +2328,37 @@ describe("post-result-comment.ts on a hard crash", () => {
       });
       expect(r.status).not.toBe(0);
       expect(r.stderr).toContain("Failed to post result comment");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * #1179: a log that came out of a terminal still posts.
+   *
+   * The run this was filed from died on a failed stream read, and the two lines its
+   * notice quoted were atoma's coloured WARN and ERROR lines. The comment reached the
+   * thread, and the read-back this writer does before it trusts its own post disagreed
+   * with what it had written — so a posted ending was reported as a lost write. What is
+   * checked here is the body that goes out: nothing in it for a read path to spell
+   * differently, and the log's own words still readable.
+   */
+  test("a coloured failure log posts, with an excerpt that carries no escapes", () => {
+    const dir = crashDir(
+      "starting up\n" +
+        "\u001b[2m2026-12-10T10:53:57Z\u001b[0m \u001b[31mERROR\u001b[0m " +
+        "\u001b[2matoma::runner\u001b[0m: Run failed: timed out\n",
+    );
+    try {
+      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+        cwd: dir,
+        env: { GITHUB_REPOSITORY: "owner/repo" },
+        rules: crashRules(),
+      });
+      expect(r.status, r.stderr).toBe(0);
+      const body = postedBody(r.ghCalls.find((call) => call.includes("--method") && call.includes("POST")));
+      expect(body).toContain("2026-12-10T10:53:57Z ERROR atoma::runner: Run failed: timed out");
+      expect(body).not.toContain("\u001b");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -214,8 +214,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * Returns entries only when every one of them is usable. A half-honoured deployment
  * list is the worst outcome available: the run reports success having skipped the
  * target that mattered.
+ *
+ * `keys` overrides the entry key set per list, for a validator judging another
+ * release's tree — see `DeclaredJobsRules.keys`.
  */
-export function resolveDeployJobs(deploy: unknown): DeployJobsResolution {
+export function resolveDeployJobs(
+  deploy: unknown,
+  keys?: Readonly<Record<string, readonly string[]>>,
+): DeployJobsResolution {
   const section = isRecord(deploy) ? deploy : {};
   const problems: string[] = [];
   const jobs: DeployJob[] = [];
@@ -223,7 +229,8 @@ export function resolveDeployJobs(deploy: unknown): DeployJobsResolution {
 
   for (const trigger of TRIGGERS) {
     const arm = DEPLOY_ARMS[trigger];
-    const resolved = resolveDeclaredJobs(section[arm.key], arm.rules);
+    // `keys` is another release's vocabulary, by list; absent means this code's own.
+    const resolved = resolveDeclaredJobs(section[arm.key], { ...arm.rules, keys: keys?.[arm.key] });
     problems.push(...resolved.problems);
     for (const job of resolved.jobs) {
       // Across arms, not within one. A name is how a dispatch asks for a single

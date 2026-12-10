@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { addresseeName } from "./addressee.ts";
-import { contextsPassed, decideValidationOutcome, handsToPerson } from "./pr-validation.ts";
+import { contextsPassed, decideValidationOutcome, handsToPerson, noConclusionLead } from "./pr-validation.ts";
 import { addressed } from "./testing/addressee.ts";
 import type { ThreadHold } from "./thread.ts";
 
@@ -93,7 +93,39 @@ describe("decideValidationOutcome", () => {
       expect(contextsPassed(outcome.verdict), hold.kind).toBe(false);
       expect(outcome.next, hold.kind).toBeUndefined();
     }
-    expect(decide("").summary).toContain("human");
+    // What the brief owes a person (#1158): what happened, that the machinery is what
+    // closed the check, that no agent was started, and what to do about it.
+    const { summary } = decide("");
+    expect(summary).toContain("could not be found");
+    expect(summary).toContain("recorded a failing check on this commit");
+    expect(summary).toContain("No agent was started");
+    expect(summary).toContain("Comment `/<agent>`");
+  });
+
+  /**
+   * The wait's own status, in the wait's own words (#1158).
+   *
+   * A run GitHub still had queued had never started, and one that was still going had;
+   * an empty conclusion cannot tell them apart, and the sentence that named both at once
+   * ("a run that was still going, or one that never reported") was wrong about whichever
+   * was true. This is the input that makes the brief say the one that happened.
+   */
+  test("the brief says what the wait saw, in the run's own status word", () => {
+    expect(noConclusionLead("queued")).toContain("never started");
+    expect(noConclusionLead("queued")).toContain("`queued`");
+    expect(noConclusionLead("queued")).not.toContain("still going");
+    expect(noConclusionLead("in_progress")).toContain("still going");
+    expect(noConclusionLead("in_progress")).not.toContain("never started");
+    // The words GitHub may use for "asked for, not begun" all land on the same sentence.
+    for (const status of ["requested", "pending", "waiting"]) {
+      expect(noConclusionLead(status), status).toContain("never started");
+    }
+    // No run found is a third event, not any of those — and the one case where nothing may
+    // be said about a run's state at all.
+    expect(noConclusionLead("")).toContain("could not be found");
+    expect(noConclusionLead("completed")).toContain("finished without recording a conclusion");
+    expect(noConclusionLead("completed")).not.toContain("could not be found");
+    expect(noConclusionLead("completed")).not.toContain("still");
   });
 
   /**

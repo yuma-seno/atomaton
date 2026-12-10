@@ -38,7 +38,9 @@ import { LLM_CONTEXT_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { closedTheTreeNotice, stopOnCloseNotice } from "../../domain/work/closed-target.ts";
 import { descendants, nodesToClose, nodesToStop, subtree } from "../../domain/work/work-tree.ts";
+import type { RunHolding } from "../../domain/work/work-tree.ts";
 import { closeSubtreeUnder, readWorkTree } from "../../adapters/github/work-tree.ts";
+import { runHoldingOn } from "./lib/run-holding.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface StopOnCloseArgs {
@@ -56,17 +58,19 @@ export const ref = defineScript<StopOnCloseArgs>(import.meta.url);
  * session, for the same reason `/stop`'s own notice is excluded — it is addressed to
  * a person, and an agent reading it would take it as something it was told.
  *
- * The tag goes on only when the root itself is running (#449). A stop tag is a request
- * to a job polling THIS node's thread; posted on a parent with no run of its own it
- * requests nothing, and — with the merged-pull-request defect — it was posted on every
- * close of a parent that had ever merged a pull request, saying `stop=requested` about
- * work nobody was doing. The descendant that IS running gets its own tag on its own
- * node, which is where its job is watching.
+ * The tag goes on when a run holds the root (#1051). A stop tag is a request to a job
+ * polling THIS node's thread; posted on a parent with no run of its own it requests
+ * nothing, and — with the merged-pull-request defect — it was posted on every close of
+ * a parent that had ever merged a pull request, saying `stop=requested` about work
+ * nobody was doing. The descendant that IS running gets its own tag on its own node,
+ * which is where its job is watching. A holding nobody could read goes either way:
+ * the tag goes out in case a run is there, and the receipt's own sentence says the
+ * read failed rather than promising the stop reached anything.
  */
 export function stopOnCloseBody(args: {
   number: number;
-  /** The root itself has a run in flight, as the tree read it. */
-  rootRunning: boolean;
+  /** Whether a run holds the root, read when this comment is written (#1051). */
+  holding: RunHolding;
   /** The nodes under the root that were closed. */
   closed: readonly number[];
   /** The open nodes under the root that could not be closed. */
@@ -77,9 +81,9 @@ export function stopOnCloseBody(args: {
   unreached: readonly number[];
 }): string {
   const lines = [LLM_CONTEXT_TAG.write("exclude")];
-  if (args.rootRunning) lines.push(STOP_TAG.write("requested"));
+  if (args.holding !== "idle") lines.push(STOP_TAG.write("requested"));
   lines.push(
-    stopOnCloseNotice(args.number, args.rootRunning),
+    stopOnCloseNotice(args.number, args.holding),
     closedTheTreeNotice({
       closed: args.closed,
       unclosed: args.unclosed,
@@ -133,7 +137,6 @@ function main(): void {
 
   const all = subtree(nodes, root);
   const under = descendants(all, root);
-  const rootRunning = all.find((node) => node.number === root)?.running === true;
   const toStop = nodesToStop(all);
   const toClose = nodesToClose(under);
   if (toStop.length === 0 && toClose.length === 0) {
@@ -148,16 +151,20 @@ function main(): void {
     //
     // The descendants only: the root is what the notice's own sentence is about, and
     // listing it among "runs were going on" as well would say it twice.
-    receipt: (propagation) =>
+    receipt: (facts) =>
       stopOnCloseBody({
         number: root,
-        rootRunning,
-        closed: propagation.closed,
-        unclosed: propagation.unclosed,
-        stopped: propagation.reached,
-        unreached: propagation.unreached,
+        holding: facts.holding,
+        closed: facts.closed,
+        unclosed: facts.unclosed,
+        stopped: facts.reached,
+        unreached: facts.unreached,
       }),
     actor: closer,
+    // Whether a run holds the root is read by the adapter at the write, not here: the
+    // walk above read the thread seconds ago, and the receipt's sentence is about now
+    // (#1051).
+    runHoldingRoot: () => runHoldingOn({ repo, number: root }),
   });
   result.problems.push(...readProblems);
 

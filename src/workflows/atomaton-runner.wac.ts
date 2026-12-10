@@ -492,9 +492,10 @@ git config user.email "atomaton-\${{ inputs.agent }}@users.noreply.github.com"
   new TypedOutputsStep({
     // Added BEFORE the agent actually runs (not after) so it's visible to a
     // human for the entire duration of the run, not just flickered on/off
-    // afterwards. Applies to both issues and PRs -- `gh issue edit` works on
-    // PR numbers too since GitHub treats every PR as an issue under the
-    // hood. Gated on the same condition as "Run agent" so the label isn't
+    // afterwards. Applies to both issues and PRs: GitHub treats every PR as an
+    // issue, and the label write goes through the issues endpoints for exactly
+    // that reason (`lib/turn-labels.ts`, #1154). Gated on the same condition as
+    // "Run agent" so the label isn't
     // added for no-op runs that will be skipped entirely (`hasTurn` is false
     // only when there is nothing new AND the run is neither a reload nor one
     // the machinery dispatched with an ask: #1038 made `hasTurn` open for

@@ -42,6 +42,8 @@
  * FAKE_GH_LOG, so a test using `attempt` must set it -- each invocation is its own
  * process and the log is the only state they share.
  */
+import { labelWrites, type LabelWrite } from "../label-writes.ts";
+
 const args = process.argv.slice(2);
 
 const logPath = process.env.FAKE_GH_LOG;
@@ -58,7 +60,9 @@ if (logPath) {
 
 interface Rule {
   match: string[];
+  notMatch?: string[];
   stdout?: string;
+  stderr?: string;
   code?: number;
   attempt?: number;
   /** Answer this body untouched, even for a state read the label edits would adjust. */
@@ -82,7 +86,9 @@ function lastBody(): string {
 const rules: Rule[] = process.env.FAKE_GH_RESPONSES ? JSON.parse(process.env.FAKE_GH_RESPONSES) : [];
 
 function argvMatches(rule: Rule, argv: string[]): boolean {
-  return rule.match.every((needle) => argv.some((a) => a.includes(needle)));
+  if (!rule.match.every((needle) => argv.some((a) => a.includes(needle)))) return false;
+  // A path rule would otherwise answer every call whose path extends it; see harness.ts.
+  return (rule.notMatch ?? []).every((needle) => !argv.some((a) => a.includes(needle)));
 }
 
 function matches(rule: Rule): boolean {
@@ -142,29 +148,15 @@ if (bogus) {
 }
 
 /**
- * The label edits this fixture has already made, as `issue edit --add-label` /
- * `--remove-label` saw them.
+ * The label writes this fixture has already made, as the turns' REST calls and the
+ * `issue edit --add-label` a sub-issue launch makes both saw them.
  *
- * `history` is every invocation up to but not including the one being answered. Only
- * the shapes the machinery writes are read: one label per flag, and a comma-separated
- * list in one flag (which is what `gh` itself takes).
+ * `history` is every invocation up to but not including the one being answered, and
+ * `label-writes.ts` is the one reader of those argv shapes — the same one the tests ask
+ * their questions through, so the fake cannot apply a write that a test would not see.
  */
-function labelEdits(history: string[][]): { number: string; label: string; add: boolean }[] {
-  const edits: { number: string; label: string; add: boolean }[] = [];
-  for (const argv of history) {
-    if (argv[0] !== "issue" || argv[1] !== "edit") continue;
-    const number = argv[2];
-    if (number === undefined || !/^\d+$/.test(number)) continue;
-    for (let at = 3; at < argv.length; at += 1) {
-      const flag = argv[at];
-      const add = flag === "--add-label" || flag === "-a";
-      if (!add && flag !== "--remove-label" && flag !== "-r") continue;
-      for (const label of (argv[at + 1] ?? "").split(",")) {
-        if (label.trim() !== "") edits.push({ number, label: label.trim(), add });
-      }
-    }
-  }
-  return edits;
+function labelEdits(history: string[][]): LabelWrite[] {
+  return history.flatMap((argv) => labelWrites(argv));
 }
 
 /**
@@ -221,6 +213,7 @@ if (found) {
   // compose rather than competing.
   const adjusted = found.static ? undefined : withLabelEdits(args, history.slice(0, -1), body);
   console.log(adjusted ?? body);
+  if (found.stderr !== undefined) console.error(found.stderr);
   process.exit(found.code ?? 0);
 }
 

@@ -20,7 +20,13 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { sourceOf, TOOLS_DIR, USER_ROOT } from "../../src/domain/machinery/machinery-layout.ts";
+import {
+  CONFIG_DECLARATION,
+  RELEASE_MANIFEST,
+  sourceOf,
+  TOOLS_DIR,
+  USER_ROOT,
+} from "../../src/domain/machinery/machinery-layout.ts";
 
 // Both from the one table, so a source tree that moves again cannot leave this
 // checking a directory that is not there. `BUILT_FROM` is what `build-dist.ts`
@@ -230,6 +236,37 @@ describe("the machinery layout is declared once", () => {
       imports.filter((line) => line.includes("machinery-layout.ts")),
       "the validator must derive its paths from the tree it is judging",
     ).toEqual([]);
+  });
+
+  /**
+   * The validator reads a release's config declaration out of the asset by a path it
+   * spells itself, because importing the layout is the one thing that file must not do
+   * (the test above). Two spellings of one path is exactly the drift this file exists
+   * for, so the two are held together here.
+   */
+  test("the declaration path the validator reads is the one the build writes", () => {
+    const source = readFileSync("src/entrypoints/machinery/validate-deliverable.ts", "utf8");
+    expect(source).toContain(CONFIG_DECLARATION);
+  });
+
+  /**
+   * And the release carries it, for a validator of an older release to read.
+   *
+   * The version is the release's own, which is what binds the file to the tag it is
+   * published under: a validator that downloaded a tag with no declaration in it answers
+   * "cannot check" rather than judging by the wrong rules.
+   */
+  test("the release carries its own config declaration, named by its own version", () => {
+    const path = join(process.cwd(), "dist", CONFIG_DECLARATION);
+    expect(existsSync(path), `${path} is not in the release`).toBe(true);
+    const shipped = JSON.parse(readFileSync(path, "utf8")) as { version?: string; schema?: unknown };
+    const manifest = JSON.parse(readFileSync(join(process.cwd(), "dist", RELEASE_MANIFEST), "utf8")) as {
+      version: string;
+      files: string[];
+    };
+    expect(shipped.version).toBe(manifest.version);
+    expect(manifest.files).toContain(CONFIG_DECLARATION);
+    expect(shipped.schema).toBeDefined();
   });
 
   /** An adopter opening the directory should find out what each path means there. */
