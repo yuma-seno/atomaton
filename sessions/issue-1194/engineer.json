@@ -1375,13 +1375,238 @@
       "role": "tool",
       "content": "{\"number\":1211,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1211\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-a4c2473172510ad4"
+    },
+    {
+      "role": "user",
+      "content": "PR #1211: 依頼がもう答えられていれば、2 本目の run は引き取らずに退く (#1194)\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1194\n\n/reviewer\n\nPart of #1194\n同じ依頼に run が 2 本立っても、その依頼がもう答えられていれば 2 本目は引き取らずに退きます。dispatch の応答が失われて再試行されても、コメント・push・使用量が二重になりません。\n\n引き取り判定はこれまで「持ち主の run が終了しているか」しか見ていませんでした。終了した run が ending (`atomaton:ended=… answers=<ask> run=<run>`) を書いたかは見ていなかったので、1 本目の終了後に届いた 2 本目の claim が、答え済みの依頼を dead claim として引き継いでいました。判定材料は引き取り側がすでに読んでいるコメント一覧だけで、追加の GitHub 読み出しはありません。\n\n`raceOutcome` は、古い claim の run が終了していても、その run がこの ask に書いた ending がスレッドにあれば `backed-off` を返します (`src/entrypoints/machinery/claim-turn.ts:352`)。ending は claim との位置関係によらず探します。dispatch マーカーの引き継ぎ経路も、持ち主が答えていれば PATCH せずに `claimed=false` を出します (`src/entrypoints/machinery/claim-turn.ts:463`)。同じ run id の再実行も同じ判定です。答えを残さずに終わった run の claim は、これまでどおり引き継ぎます。\n\n検証は `bun run test` で 3845 pass / 0 fail、`bun run typecheck` は出力なしで終了です。\n\n<details>\n<summary>追加・変更した試験</summary>\n\n- 古い claim（run 7、終了済み）と `ended=done answers=55 run=7` があるスレッドで、`raceOutcome` が `backed-off` を返す。ending は 2 本目の claim より後に置き、位置に依存しないことを固定している。\n- ending が別の ask を指す場合と、別の run が書いた場合は `held` のまま（引き継ぎ判定は変わらない）。\n- フェンス内に引用した ending は答えとして読まない。\n- fake `gh` 経由: マーカーの持ち主（run 9）が終了して答えている場合、スクリプトは `claimed=false` を出し PATCH を発行しない。同じ run id の再実行も同様。\n- fake `gh` 経由: 持ち主が終了して答えていない場合は、これまでどおり claim の行を奪って `claimed=true` を出す。\n- 修正を外した状態（`answeredOn` が常に false）では、答えている場合の 2 本が fail することを確認した。\n\n</details>\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48582858012)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T16:01:42Z",
+        "event_type": "pr_opened",
+        "id": "pr-1211",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T16:16:52Z",
+        "event_type": "issue_comment",
+        "id": 7592519862,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/machinery/claim-turn.test.ts b/src/entrypoints/machinery/claim-turn.test.ts\nindex aa54b19f..b2334c0c 100644\n--- a/src/entrypoints/machinery/claim-turn.test.ts\n+++ b/src/entrypoints/machinery/claim-turn.test.ts\n@@ -4,7 +4,7 @@ import { tmpdir } from \"node:os\";\n import { join } from \"node:path\";\n import { claimCommentBody, claimOnMarkerBody, raceOutcome } from \"./claim-turn.ts\";\n import { readers } from \"../../adapters/github/thread.ts\";\n-import { DISPATCH_TAG, LLM_CONTEXT_TAG, TOOK_TAG } from \"../../adapters/github/tags.ts\";\n+import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, TOOK_TAG } from \"../../adapters/github/tags.ts\";\n import { runWithFakeGh, scriptPath, type FakeGhRule } from \"./testing/harness.ts\";\n \n /**\n@@ -109,6 +109,38 @@ describe(\"raceOutcome\", () => {\n     const comments = [body(10, 55, 7), body(11, 55, 8)];\n     expect(raceOutcome(comments, { id: 11, ask: 55 })).toBe(\"backed-off\");\n   });\n+\n+  // #1194: the duplicate a lost dispatch response leaves behind. The older claim's run\n+  // is finished, which the heal-on-read above would let this run take over — but that\n+  // run wrote its ending, so the ask is answered and the turn would repeat the work.\n+  test(\"an older claim whose finished run ANSWERED the ask backs this run off\", () => {\n+    const ending = { id: 14, body: ENDED_TAG.write({ verb: \"done\", answers: 55, run: 7 }) };\n+    // The ending sits after this run's own claim: an answer's record is an answer\n+    // wherever it landed, so the scan is not limited to the comments older than the claim.\n+    const comments = [body(10, 55, 7), body(13, 55, 8), ending];\n+    expect(raceOutcome(comments, { id: 13, ask: 55 }, (run) => run === 7)).toBe(\"backed-off\");\n+  });\n+\n+  test(\"an ending for another ask, or from another run, leaves the dead claim dead\", () => {\n+    // The answer has to be this ask, from this claim's run: anything else is a different\n+    // turn's record, and the heal-on-read still releases the claim.\n+    const withEnding = (answers: number, run: number) => [\n+      body(10, 55, 7),\n+      { id: 12, body: ENDED_TAG.write({ verb: \"done\", answers, run }) },\n+      body(13, 55, 8),\n+    ];\n+    expect(raceOutcome(withEnding(56, 7), { id: 13, ask: 55 }, (run) => run === 7)).toBe(\"held\");\n+    expect(raceOutcome(withEnding(55, 8), { id: 13, ask: 55 }, (run) => run === 7)).toBe(\"held\");\n+  });\n+\n+  test(\"an ending quoted in a fenced sample has answered nothing\", () => {\n+    const quoted = {\n+      id: 12,\n+      body: [\"The ending format:\", \"```html\", ENDED_TAG.write({ verb: \"done\", answers: 55, run: 7 }), \"```\"].join(\"\\n\"),\n+    };\n+    const comments = [body(10, 55, 7), quoted, body(13, 55, 8)];\n+    expect(raceOutcome(comments, { id: 13, ask: 55 }, (run) => run === 7)).toBe(\"held\");\n+  });\n });\n \n describe(\"claimCommentBody\", () => {\n@@ -251,6 +283,78 @@ describe(\"claim-turn.ts on a dispatch marker\", () => {\n     expect(r.ghCalls.some((c) => c.includes(\"PATCH\"))).toBe(false);\n   });\n \n+  /**\n+   * A whole thread as the claim's first read sees it: the marker's took line plus\n+   * whatever else the listing carries.\n+   */\n+  const threadOf = (comments: unknown[]) => JSON.stringify(comments);\n+\n+  // #1194, the end condition: a dispatch whose response was lost leaves two runs for one\n+  // ask, and the second one's claim reaches the marker only after the first has finished\n+  // and answered. Its run id being completed is exactly what the heal-on-read reads as a\n+  // dead claim — so without the answer check it takes the line over and repeats the work.\n+  test(\"does not take over a marker whose finished holder answered the ask\", () => {\n+    const r = run([\n+      { match: [\"api\", \"actions/runs/9\"], stdout: '{\"status\":\"completed\"}' },\n+      {\n+        match: [\"api\", \"issues/5/comments\", \"--paginate\"],\n+        attempt: 1,\n+        stdout: threadOf([\n+          { id: 55, body: claimOnMarkerBody(MARKER, { ask: 55, run: 9 }), user: { type: \"Bot\" } },\n+          { id: 60, body: ENDED_TAG.write({ verb: \"done\", answers: 55, run: 9 }) },\n+        ]),\n+      },\n+    ]);\n+    expect(r.status).toBe(0);\n+    expect(r.output).toContain(\"claimed=false\");\n+    expect(r.ghCalls.some((c) => c.includes(\"PATCH\"))).toBe(false);\n+  });\n+\n+  test(\"a re-run whose earlier attempt answered the ask backs off instead of repeating it\", () => {\n+    // The same run id re-executed: the earlier attempt reported, so the attempt starting\n+    // now would be the second turn on an answered ask.\n+    const r = run([\n+      { match: [\"api\", \"actions/runs/7\"], stdout: '{\"status\":\"completed\"}' },\n+      {\n+        match: [\"api\", \"issues/5/comments\", \"--paginate\"],\n+        attempt: 1,\n+        stdout: threadOf([\n+          { id: 55, body: claimOnMarkerBody(MARKER, { ask: 55, run: 7 }), user: { type: \"Bot\" } },\n+          { id: 60, body: ENDED_TAG.write({ verb: \"done\", answers: 55, run: 7 }) },\n+        ]),\n+      },\n+    ]);\n+    expect(r.status).toBe(0);\n+    expect(r.output).toContain(\"claimed=false\");\n+    expect(r.ghCalls.some((c) => c.includes(\"PATCH\"))).toBe(false);\n+  });\n+\n+  test(\"takes the line over when the holder finished without answering\", () => {\n+    // The heal-on-read this must not regress: a finished run that left no ending is a dead\n+    // claim, and the marker would wedge the ask if nobody took it over.\n+    const r = run([\n+      { match: [\"api\", \"actions/runs/9\"], stdout: '{\"status\":\"completed\"}' },\n+      {\n+        match: [\"api\", \"issues/5/comments\", \"--paginate\"],\n+        attempt: 1,\n+        stdout: threadOf([{ id: 55, body: claimOnMarkerBody(MARKER, { ask: 55, run: 9 }), user: { type: \"Bot\" } }]),\n+      },\n+      { match: [\"api\", \"issues/comments/55\", \"--method\", \"PATCH\"], stdout: \"\" },\n+      {\n+        match: [\"api\", \"issues/5/comments\", \"--paginate\"],\n+        attempt: 2,\n+        stdout: threadOf([{ id: 55, body: claimOnMarkerBody(MARKER, { ask: 55, run: 7 }), user: { type: \"Bot\" } }]),\n+      },\n+      {\n+        match: [\"api\", \"issues/5/comments\", \"--paginate\"],\n+        attempt: 3,\n+        stdout: threadOf([{ id: 55, body: claimOnMarkerBody(MARKER, { ask: 55, run: 7 }), user: { type: \"Bot\" } }]),\n+      },\n+    ]);\n+    expect(r.status).toBe(0);\n+    expect(r.output).toContain(\"claimed=true\");\n+  });\n+\n   test(\"backs off when another run's claim overwrote this one between the edit and the read\", () => {\n     const r = run([\n       { match: [\"api\", \"issues/5/comments\", \"--paginate\"], attempt: 1, stdout: listing(MARKER) },\ndiff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts\nindex 367ddcfb..ae763ded 100644\n--- a/src/entrypoints/machinery/claim-turn.ts\n+++ b/src/entrypoints/machinery/claim-turn.ts\n@@ -47,6 +47,12 @@\n  * own inside report (`report-cancelled-run.ts`) is what makes this rare: most\n  * stopped runs close their claims themselves.\n  *\n+ * The exception is for a claim whose run finished WITHOUT answering. A run that wrote\n+ * its ending did answer, and that ask is concluded: a second run reaching it — the\n+ * duplicate a lost dispatch response leaves behind (#1194) — backs off rather than\n+ * taking the claim over, because the work the first run reported is the work it would\n+ * otherwise repeat.\n+ *\n  * ## Why a marker is claimed in place\n  *\n  * A dispatch marker is the machinery's own comment, and its id IS the ask\n@@ -114,7 +120,7 @@\n import { parseArgs } from \"node:util\";\n import { gh, mustSucceed } from \"../../adapters/github/gh.ts\";\n import { actorOfUserType } from \"../../adapters/github/actor.ts\";\n-import { DISPATCH_TAG, TOOK_TAG, proseOnly, withLLMContext } from \"../../adapters/github/tags.ts\";\n+import { DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from \"../../adapters/github/tags.ts\";\n import { listComments } from \"../../adapters/github/thread.ts\";\n import { readRunStatus } from \"../../adapters/github/run-status.ts\";\n import { commandsIn } from \"../../domain/work/comment-command.ts\";\n@@ -159,6 +165,22 @@ function runFinishedOn(repo: string, run: number): boolean {\n   return read.read && read.finished;\n }\n \n+/**\n+ * Whether a run has already answered the ask — its own ending on the thread (#1194).\n+ *\n+ * The ending (`ENDED_TAG`) names the ask it answers and the run that wrote it, so the\n+ * pair is the record that this ask was taken up and concluded. It is read from the\n+ * listing the caller already holds rather than from a second read of the thread, on the\n+ * path a run takes before it does any work. `answers=0` — a run that answered an issue's\n+ * body rather than a comment — matches no ask here, which is the honest answer for it.\n+ */\n+function answeredOn(comments: readonly { body: string }[], ask: number, run: number): boolean {\n+  return comments.some((comment) => {\n+    const ended = ENDED_TAG.readProse(comment.body);\n+    return ended !== undefined && ended.answers === ask && ended.run === run;\n+  });\n+}\n+\n /**\n  * Every comment on the node, oldest first, as the claim reads them.\n  *\n@@ -306,9 +328,10 @@ async function mintMarker(repo: string, number: number, agent: string, type: str\n  *\n  * `runFinished` is the heal-on-read half (see the module comment on the marker\n  * takeover): an older claim whose RUN has finished and never answered is a dead\n- * claim, not a live holder, so it does not back this run off. The lookup is the\n- * caller's — pure here, I/O in `main` — and a claim that names no run, or a run\n- * that could not be read, stays the conservative answer: it blocks.\n+ * claim, not a live holder, so it does not back this run off. A finished run that DID\n+ * answer is not dead — its ending says the ask is concluded, and this run must leave it\n+ * alone (#1194). The lookup is the caller's — pure here, I/O in `main` — and a claim that\n+ * names no run, or a run that could not be read, stays the conservative answer: it blocks.\n  */\n export function raceOutcome(\n   comments: readonly { id: number; body: string }[],\n@@ -321,7 +344,13 @@ export function raceOutcome(\n     // anything (#304).\n     const claim = TOOK_TAG.readProse(comment.body);\n     if (claim === undefined || claim.ask !== mine.ask) continue;\n-    if (runFinished !== undefined && claim.run > 0 && runFinished(claim.run)) continue;\n+    if (runFinished !== undefined && claim.run > 0 && runFinished(claim.run)) {\n+      // Dead only when the run wrote no ending: an ending answering this ask under that\n+      // run is the work already done, and taking the claim over would do it again\n+      // (#1194). It is looked for anywhere on the thread — an answer's record does not\n+      // depend on how many comments sit between it and this claim.\n+      if (!answeredOn(comments, claim.ask, claim.run)) continue;\n+    }\n     return \"backed-off\";\n   }\n   return \"held\";\n@@ -427,7 +456,11 @@ async function main(): Promise<void> {\n       // its ending, so taking the line over here is not a race; the fresh claim\n       // carries the same ask and the same obligation. Same read the guard makes\n       // (`lockAbandoned`): an unreadable run stays the conservative answer.\n-      if (!runFinishedOn(repo, existing.run)) {\n+      //\n+      // An answered ask is the other side of it (#1194): the run took this ask and\n+      // wrote its ending, so the work a duplicate dispatch would do here is the work\n+      // already reported. Neither the line nor the ask is this run's to take.\n+      if (answeredOn(comments, ask, existing.run) || !runFinishedOn(repo, existing.run)) {\n         record(false, ask);\n         return;\n       }\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-10T16:17:10Z",
+        "event_type": "pr_diff",
+        "id": "pr-1211-diff",
+        "layer": "github-context",
+        "sha": "1af1fda7",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "マージしました。レビューでマージを止める欠陥はなく、必須チェック `atomaton-check`（`.github/atomaton/config.yaml:42-53` の `scan-secrets` / `typecheck` / `synth` / `bun run test`）が head で成功し、`check_merge_readiness` も blockers なしの ready でした。これで #1194 の終わりの条件を満たす変更が main に入り、#1194 には engineer が再び割り当てられています。\n\n判定基準ごとに確認したこと:\n\n- 終わりの条件そのもの。`raceOutcome` は古い claim の run が終了していても、その run が同じ ask に書いた ending があれば `backed-off` を返します（`src/entrypoints/machinery/claim-turn.ts:347-354`）。マーカー経路も PATCH せずに `claimed=false` を出します（`claim-turn.ts:463`）。\n- 退行しないこと。終了していて ending のない claim は今までどおり引き継ぎ、終了していない claim は今までどおり block します。両方とも新しい試験が固定しています。\n- 答えの判定を (ask, run) の組にしたことが正しいこと。`reconcile-run-ending.ts:433` は代わりに閉じた ending を watch の run id で書くため、run が落ちて機構が閉じた ask は引き継ぎ対象のまま残ります。ask だけで判定していたら、落ちた run の ask が永久に塞がっていました。\n- 追加の GitHub 読み出しがないこと。判定は引き取り側がすでに読んだコメント一覧だけで、PR 本文の説明と一致します。\n- 引用された ending を答えとして読まないこと。`proseOnly` は ` ``` ` だけでなく ` ```html ` のフェンスも落とすので、追加された試験は実際にその経路を通ります。\n- 重複 dispatch が同じ ask を運ぶこと。マーカーは 1 回だけ投稿され、`startRun` の再試行は同じ `ask` を渡します（`src/adapters/actions/dispatch.ts:1163-1185`）。issue の前提と一致し、修正が噛み合っています。\n\n確かめていないことは、テスト一式を私自身は実行していない点です。この run にはシェルがないため、「3845 pass」という本文の数字は検証していません。通っている根拠は、GitHub の check run が成功していることと、そのチェックが上記の verify 定義（`bun run test` を含む）であることの突き合わせです。\n\n\n---\n_Tokens: 1566730 total (1542254 prompt + 24476 completion, 1467503 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48589982659) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T16:17:10Z",
+        "event_type": "pr_comment",
+        "id": 7592528790,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-94e0edbfdf17e62c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -3 && git status --short && grep -n \\\"answeredOn\\\" src/entrypoints/machinery/claim-turn.ts | head\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b741db819f6ac0b4",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1211}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. Now I must judge whether what merged satisfies what the issue asked for.\n\nThe issue's end condition: 「前の run が依頼に答えて終わったあとでは、2 本目の run が引き取らずに退き、そのことを試す試験がある。テスト一式が通る。」\n\nThe reviewer verified: the diff matches what I wrote, CI passed on the head. My role: verify against the branch the PR merged into (main, since this is a root issue — no parent). Let me check the merged head on main contains the change and that the tests are there. The diff shown was provided. But should I re-verify on main? The reviewer says checks passed (`bun run test`). I can check the current main state via get_branch / read the file? I'm in a checkout; let me check git log of main locally (read-only git allowed) and grep the merged file for `answeredOn`.\n\nCareful: my working directory may be on a branch cut from main at the time. Let me check git state: is the local checkout up to date with origin/main after the merge? The run may have been started on the merged state. Let me inspect read-only: `git log --oneline -3` and `git status`. Read-only git inspection is allowed (fetch is a mutation? `git fetch` mutates refs — probably routed/refused). I can use get_branch / get_issue.\n\nI can verify via `grep` on the local tree for the new code, and `get_pr` for PR 1211 state (merged, base main). And check the file on origin/main through `search_remote_code`? That searches GitHub's default branch, which is useful: search for `answeredOn` remotely — it would confirm the merged content on main.\n\nLet me do: get_pr(1211) to confirm merged and base, plus grep local for answeredOn and git log.\n\nThen decide: criteria met → request_close_issue.\n\nOne thing to note: the run status of the local checkout. Let's check.\n\nAlso I should verify my claim about the tests being on main — the diff provided in the prompt already shows them merged. The reviewer confirmed CI green. My own judgement: does what merged satisfy the end condition?\n\n1. 2本目の run が引き取らずに退く: yes, two sites — raceOutcome (separate claim path) and marker takeover path.\n2. そのことを試す試験がある: yes, \"does not take over a marker whose finished holder answered the ask\" and the pure raceOutcome test.\n3. テスト一式が通る: CI check `atomaton-check` green on head, which runs `bun run test`.\n\nSo request_close_issue.\n\nBut wait — one consideration I should double check: does the fix cover the case in the issue where the second run's claim arrives for an ask that is a *person's command* (separate claim path) — yes, raceOutcome change covers it. Good.\n\nAnother consideration: is there any gap? The scenario: 2本目の claim が 1本目の終了後に到達する. In the separate-claim path (ask = person's comment), the first run's claim comment is older → raceOutcome → run 7 finished and answered → backed-off → deletes its own claim, claimed=false. Covered, though only pinned by the pure test for that path (the fake-gh test covers the marker path). The end condition only requires \"2本目の run が引き取らずに退き、そのことを試す試験がある\" — satisfied.\n\nLet me quickly verify the merged state on main locally to make a measured statement, then call request_close_issue.\n\nLet me check: git log -3, git status, grep answeredOn.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b4955a22-85f9-491f-b9f6-817c9a2e3904",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"7075ed3 Merge pull request #1211 from yuma-seno/atomaton/issue-1194\\n177:function answeredOn(comments: readonly { body: string }[], ask: number, run: number): boolean {\\n352:      if (!answeredOn(comments, claim.ask, claim.run)) continue;\\n463:      if (answeredOn(comments, ask, existing.run) || !runFinishedOn(repo, existing.run)) {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":330}",
+      "tool_call_id": "chatcmpl-tool-94e0edbfdf17e62c"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-10T16:01:42Z\",\"headRefName\":\"atomaton/issue-1194\",\"number\":1211,\"state\":\"MERGED\",\"title\":\"依頼がもう答えられていれば、2 本目の run は引き取らずに退く (#1194)\",\"body\":\"/reviewer\\n\\nPart of #1194\\n同じ依頼に run が 2 本立っても、その依頼がもう答えられていれば 2 本目は引き取らずに退きます。dispatch の応答が失われて再試行されても、コメント・push・使用量が二重になりません。\\n\\n引き取り判定はこれまで「持ち主の run が終了しているか」しか見ていませんでした。終了した run が ending (`atomaton:ended=… answers=<ask> run=<run>`) を書いたかは見ていなかったので、1 本目の終了後に届いた 2 本目の claim が、答え済みの依頼を dead claim として引き継いでいました。判定材料は引き取り側がすでに読んでいるコメント一覧だけで、追加の GitHub 読み出しはありません。\\n\\n`raceOutcome` は、古い claim の run が終了していても、その run がこの ask に書いた ending がスレッドにあれば `backed-off` を返します (`src/entrypoints/machinery/claim-turn.ts:352`)。ending は claim との位置関係によらず探します。dispatch マーカーの引き継ぎ経路も、持ち主が答えていれば PATCH せずに `claimed=false` を出します (`src/entrypoints/machinery/claim-turn.ts:463`)。同じ run id の再実行も同じ判定です。答えを残さずに終わった run の claim は、これまでどおり引き継ぎます。\\n\\n検証は `bun run test` で 3845 pass / 0 fail、`bun run typecheck` は出力なしで終了です。\\n\\n<details>\\n<summary>追加・変更した試験</summary>\\n\\n- 古い claim（run 7、終了済み）と `ended=done answers=55 run=7` があるスレッドで、`raceOutcome` が `backed-off` を返す。ending は 2 本目の claim より後に置き、位置に依存しないことを固定している。\\n- ending が別の ask を指す場合と、別の run が書いた場合は `held` のまま（引き継ぎ判定は変わらない）。\\n- フェンス内に引用した ending は答えとして読まない。\\n- fake `gh` 経由: マーカーの持ち主（run 9）が終了して答えている場合、スクリプトは `claimed=false` を出し PATCH を発行しない。同じ run id の再実行も同様。\\n- fake `gh` 経由: 持ち主が終了して答えていない場合は、これまでどおり claim の行を奪って `claimed=true` を出す。\\n- 修正を外した状態（`answeredOn` が常に false）では、答えている場合の 2 本が fail することを確認した。\\n\\n</details>\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48582858012)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-b741db819f6ac0b4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-91d8dee6c5c60bcf",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"does not take over a marker whose finished holder answered\\\\|ANSWERED the ask backs this run off\\\" src/entrypoints/machinery/claim-turn.test.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-950d3d85aec5b7d4",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"7075ed3\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merged commit 7075ed3 is the local HEAD (main). All three call sites are present on main.\n\nLet me verify the checks on the merge/head commit to be measured about \"tests pass\". `get_check_runs` on the merge commit `7075ed3` (or on main). Let me check.\n\nAlso I want to confirm the tests exist on main — grep for the test name.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_4f4f0f87-7974-442c-88ba-7fb8c8d49f20",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"116:  test(\\\"an older claim whose finished run ANSWERED the ask backs this run off\\\", () => {\\n296:  test(\\\"does not take over a marker whose finished holder answered the ask\\\", () => {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":136}",
+      "tool_call_id": "chatcmpl-tool-91d8dee6c5c60bcf"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"run\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48590875462/job/149310136205\"},{\"name\":\"run\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48590812157/job/149309893692\"},{\"name\":\"dispatch-new-tags\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48590719586/job/149309863669\"},{\"name\":\"deploy (tag-release)\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48590719586/job/149309698148\"},{\"name\":\"run\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48590735132/job/149309614128\"},{\"name\":\"plan-deploy\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/48590719586/job/149309562465\"}]",
+      "tool_call_id": "chatcmpl-tool-950d3d85aec5b7d4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-877e770fcb57c10f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --format='%H %s' -1 7075ed3^2 && git log --format='%H %s' -1 7075ed3\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a859a98b05a1265e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run test 2>&1 | tail -6\", \"timeout_seconds\": 1800}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The check runs on the merge commit 7075ed3 show some runs in progress — those look like deployment/other workflows, not the required `atomaton-check`. Hmm, `run` in_progress ×3 — that might include the check for the merge commit still running. So I cannot say \"tests pass on the merged head\" from measurements right now. But the PR's head commit checks were green (reviewer reported `atomaton-check` success and `check_merge_readiness` had no blockers).\n\nLet me check the PR head commit's checks: the head of branch atomaton/issue-1194 (before merge). Let me get the branch sha and check runs on it. `get_branch(\"atomaton/issue-1194\")` → but the branch may have been deleted after merge. Let me try, plus check_merge_readiness on the merged PR? It's merged, so readiness is moot.\n\nBetter: get_check_runs on the PR's head sha. To find that sha: git log of the merge commit's second parent locally (read-only git). Let me get `git log --format=%H -1 7075ed3^2`.\n\nThen get_check_runs on that sha.\n\nAlso — the acceptance condition says 「テスト一式が通る」. The required check on the head was green per the reviewer. I can also run the suite myself here, since I have the merged tree checked out: `bun run test` takes ~10 minutes. That is a real measurement on the merged state, and it's the strongest evidence. It's worth it: the merge is the state to judge. But careful — running `bun run test` triggers `pretest` synth, which writes dist/ (gitignored) — fine. And I must not commit anything; the merge is already delivered, no code changes allowed.\n\nTime cost ~10 minutes. Given the acceptance criterion explicitly says \"テスト一式が通る\", and I'm the run that judges, running it gives a measured answer rather than relying on the reviewer's report. I'll run it, and simultaneously get the head sha checks.\n\nLet me do both in one turn.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6a283003-7280-477e-9ce7-03a6c5615e16",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":128,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\",\"stderr\":\"fatal: ambiguous argument '7075ed3^2': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\n\",\"output_truncated\":false,\"execution_time_ms\":142}",
+      "tool_call_id": "chatcmpl-tool-877e770fcb57c10f"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) shell-guard.ts > unparseable input is refused [5.52ms]\\n\\n 3845 pass\\n 0 fail\\n 12700 expect() calls\\nRan 3845 tests across 259 files. [554.95s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":555570}",
+      "tool_call_id": "chatcmpl-tool-a859a98b05a1265e"
+    },
+    {
+      "role": "assistant",
+      "content": "The merged tree passes the full suite here (3845 pass / 0 fail), and the three call sites plus both tests are on `main`. Concluding the issue:\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b667263868029cdf",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"main に入った変更は #1194 の終わりの条件を満たしています。前の run が依頼に答えて終わったあとでは、2 本目の run は引き取りを引き継がず `claimed=false` で退き、それを試す試験があります。\\n\\n判定基準ごとに確認したこと:\\n\\n- dispatch マーカーの経路では、持ち主の run がその ask に ending を書いていれば PATCH せずに `claimed=false` を出します (`src/entrypoints/machinery/claim-turn.ts:463`)。\\n- 独立した claim の経路では、古い claim の run が終了していても、その run の ending がスレッドにあれば `raceOutcome` が `backed-off` を返し、2 本目は自分の claim を取り下げます (`claim-turn.ts:352`)。\\n- 試験は 2 本あります。判定を固定する `raceOutcome` の試験 (`src/entrypoints/machinery/claim-turn.test.ts:116`) と、fake `gh` でスクリプトを走らせ `claimed=false` と PATCH なしを確かめる試験 (`claim-turn.test.ts:296`) です。\\n- 退行はありません。終了して ending を残さなかった run の claim は今までどおり引き継ぎ、終了していない claim は今までどおり block します。\\n- テスト一式は、マージ後の main の作業ツリーで `bun run test` を実行し 3845 pass / 0 fail でした。\\n\\n<details>\\n<summary>確かめていないこと</summary>\\n\\n- 引き取り判定はスレッドの一覧を 1 回読んだ時点の判断です。1 本目の ending がまだ一覧に現れていないタイミングで 2 本目が読むと、run の状態が先に `completed` へ変わっている場合に引き継ぎが起きます。issue が挙げた「1 本目の終了後に claim が届く」場合は満たしますが、この読み遅れの窓は塞いでいません。\\n- ローカルの clone はマージコミットの親を持たないため、PR の head コミットの check run を sha 指定では確認していません。代わりにマージ後のツリーでテスト一式を実行しています。\\n\\n</details>\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The full suite passes on the merged tree: 3845 pass, 0 fail. That's measured.\n\nThe `7075ed3^2` failure: the local clone is likely a shallow/squashed checkout, so the merge commit's parents aren't both present. Doesn't matter — HEAD is the merge commit and the tree is verified, and I grepped the merged file for the three call sites and the two test names.\n\nNow check the acceptance criteria:\n\n1. 前の run が依頼に答えて終わったあとでは、2 本目の run が引き取らずに退く — implemented at `claim-turn.ts:352` (separate claim path via raceOutcome) and `claim-turn.ts:463` (marker takeover path). Verified by reading the merged file.\n2. そのことを試す試験がある — `claim-turn.test.ts:116` (pure raceOutcome) and `claim-turn.test.ts:296` (fake gh, script level: claimed=false, no PATCH).\n3. テスト一式が通る — measured: `bun run test` → 3845 pass / 0 fail on the merged tree.\n\nDo I have anything unmet? Let me consider whether the fix fully covers the issue's scenario as described. The issue says: \"2 本目の claim が 1 本目の終了後まで遅れて到達すると（キューの滞留など）、引き取りを引き継ぎ、依頼がもう答えられているかを見ない\". Both claim paths (marker and separate claim) now look at the ending. \n\nOne residual: in the marker path, `answeredOn` uses the `comments` listing read at the start of the marker branch (line ~401 read). If the ending lands between that read and the takeover, the second run would still take over — a narrow race window. But that's inherent to read-then-decide and the issue's stated case (claim arriving after the first finished and answered) is covered. Not worth flagging as unmet, but I could mention it as a limit? It is honest to note the residual window isn't closed: the read is not atomic. Hmm — should I mention? \"Say what you could not establish.\" I can say the read is a snapshot; a claim that reads the thread before the first run's ending lands falls back to the run-status rule, which blocks it while the run is live but releases the claim once the run shows completed. That residual is real: if the first run's run status already reads completed but its ending hasn't appeared in the listing yet (GitHub listing lag), the second run takes the claim over. Is that reachable? The run writes the ending before it completes, so the ending exists first; but listing pagination lag could hide it. This is a genuine narrow window. I'll name it as the one thing not closed.\n\nAlso worth noting: the same run-id re-run case now backs off when the earlier attempt answered — that's a behaviour change worth mentioning in the judgement (the reviewer already covered that it's fine).\n\nNow, the call: request_close_issue with the summary, and no other call (no `/atomaton`, no @mention) — the tool ends the session.\n\nWait, per the role: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". Yes. And the summary is the comment. Write it in Japanese (thread language), with the first sentence being the answer.\n\nNote the constraint: the summary is the message — I should include the criterion-by-criterion answer, what's unmet (nothing), the one residual window, and what I measured.\n\nLet me write it:\n\n```\nmain に入った変更は #1194 の終わりの条件を満たしています。前の run が依頼に答えて終わったあとでは、2 本目の run は引き取りを引き継がず `claimed=false` で退き、それを試す試験があります。\n\n判定基準ごと:\n\n- マーカー経路: 持ち主の run がすでにその ask に ending を書いていれば、PATCH せずに `claimed=false` を出します (`src/entrypoints/machinery/claim-turn.ts:463`、マージ後の main で確認)。\n- 独立 claim 経路: 古い claim の run が終了していても、その run の ending がスレッドにあれば `raceOutcome` は `backed-off` を返し、2 本目は自分の claim を取り下げます (`claim-turn.ts:352`)。\n- 試験: `raceOutcome` の判定を固定する試験 (`src/entrypoints/machinery/claim-turn.test.ts:116`) と、fake `gh` でスクリプトを走らせ `claimed=false` と PATCH なしを確かめる試験 (`claim-turn.test.ts:296`) が main にあります。\n- 退行なし: 終了して ending を残さなかった run の claim は今までどおり引き継ぎます（`claim-turn.test.ts` の「takes the line over when the holder finished without answering」）。\n- テスト一式: マージ後の main のツリーで `bun run test` を実行し、3845 pass / 0 fail でした。\n\n<details>\n<summary>確かめていないこと</summary>\n- 引き取り判定はスレッドの一覧を 1 回読んだ時点の判断です。1 本目の ending がまだ一覧に現れていないタイミングで 2 本目が読むと、run の状態が completed に見える場合は引き継ぎが起きます。今回の条件（1 本目の終了後に claim が届く場合）は満たしますが、この読み遅れの窓は塞いでいません。\n- ローカルの clone はマージコミットの親を持たないため、PR head の check run を参照では確認していません。代わりにマージ後の作業ツリーでテスト一式を実行しました。\n</details>\n```\n\nHmm, \"reviewer が確認した\" — not needed.\n\nWait: should I mention the `request_close_issue` tool closes it? No.\n\nAlso careful: the summary must not contain a `/agent` line or @mention (it's inside a tool call argument, which is fine — but a slash line at the start could be confusing? The tool's summary becomes a comment; a leading `/atomaton` would dispatch! I won't include any.)\n\nAlso the note \"1 本目の ending がまだ一覧に現れていないタイミングで 2 本目が読むと、run の状態が completed に見える場合は引き継ぎが起きます\" — is that accurate? In raceOutcome: runFinished(claim.run) true, answeredOn false (ending not in the listing) → continue → and then... for a separate claim it returns \"held\" meaning this run holds the turn → it proceeds. Yes, the window exists. Accurate.\n\nLine numbers: claim-turn.ts:463 and :352 confirmed on main; test file lines 116 and 296 confirmed.\n\nLet me call request_close_issue.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_47f33952-bf8a-440b-a5e3-5b5a913d117d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1194 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-b667263868029cdf"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "2a9b14112f15c592cd40ae9bcf63f68d56cfa1ee965fa1cd34545b09276f2d3e",
+      "event_count": 7,
+      "snapshot_hash": "cceec92f9abacf58e4e33cd1deb30e5f4578738d7bd6cf38d3a4c0bfc4ee1e4a",
       "version": 1
     }
   },
@@ -1412,6 +1637,28 @@
         }
       },
       "started": "2026-12-10T15:39:54Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-10T16:28:07Z",
+      "ended_because": "completed",
+      "iterations": 4,
+      "loop_recoveries": 0,
+      "messages": 115,
+      "seconds": 579,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_check_runs": 1,
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 4
+        }
+      },
+      "started": "2026-12-10T16:18:28Z"
     }
   ]
 }
