@@ -1,0 +1,1334 @@
+diff --git a/.github/atomaton/config.yaml b/.github/atomaton/config.yaml
+index a8d0b3a50..29cd64ba7 100644
+--- a/.github/atomaton/config.yaml
++++ b/.github/atomaton/config.yaml
+@@ -195,7 +195,6 @@ update:
+ 
+ # When a chain of runs stops and asks a person.
+ chain:
+-  after_handoffs: 5                 # handoffs with nobody else commenting
+   after_runs_without_change: 2      # runs that pushed, opened and merged nothing
+   # State one run leaves for the next. Change only on a name collision.
+   labels:
+@@ -203,7 +202,6 @@ chain:
+     waiting_for_person: atomaton/waiting-for-person
+     sub_issue: atomaton/sub-issue
+     launched: atomaton/launched
+-    waiting_for_person: atomaton/waiting-for-person
+ 
+ 
+ # The pass that runs every half hour and looks for a turn nobody is taking up: an
+diff --git a/docs/README.md b/docs/README.md
+index 3b17661fa..a9b244410 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -48,7 +48,7 @@ and links only: the reason behind a step is at the other end of that step's link
+ | [stop a run and pick it up again](work/tasks/stop-a-run-and-pick-it-up-again.md) | nothing — `!stop`, then `!resume` |
+ | [close an issue a run is working on](work/tasks/close-an-issue-a-run-is-working-on.md) | nothing — closing it is the command |
+ | [start an agent again from a clean session](work/tasks/start-an-agent-again-from-a-clean-session.md) | nothing — one modifier on the command |
+-| [stop an agent loop that is going nowhere](work/tasks/stop-an-agent-loop-that-is-going-nowhere.md) | `chain.after_handoffs`, `chain.after_runs_without_change` |
++| [stop an agent loop that is going nowhere](work/tasks/stop-an-agent-loop-that-is-going-nowhere.md) | `chain.after_runs_without_change` |
+ | [use your own label names](work/tasks/use-your-own-label-names.md) | `chain.labels` |
+ | [let a tool server reach something outside GitHub](tools/tasks/let-a-tool-server-reach-something-outside-github.md) | `tools.secrets`, then that server's own environment |
+ | [let a tool run longer than a minute](tools/tasks/let-a-tool-run-longer-than-a-minute.md) | `request_timeout_secs`, on that server |
+@@ -103,8 +103,7 @@ If you know the key and not the artifact,
+ [How a run ends, and what a failure leaves behind](work/how-it-works/how-a-run-ends.md) ·
+ [The labels Atomaton applies](work/how-it-works/the-labels-atomaton-applies.md) ·
+ [Work is a tree of issues](work/how-it-works/work-is-a-tree-of-issues.md) ·
+-[Two comments, and why they are not the same one twice](work/how-it-works/the-two-comments-a-stop-leaves.md) ·
+-[Why there are two counters](work/how-it-works/why-there-are-two-counters.md)
++[Two comments, and why they are not the same one twice](work/how-it-works/the-two-comments-a-stop-leaves.md)
+ 
+ **`records/`** — the session and the working files a run leaves behind.
+ [What a run leaves behind](records/how-it-works.md) ·
+diff --git a/docs/config/reference.md b/docs/config/reference.md
+index 55508c169..f240fb421 100644
+--- a/docs/config/reference.md
++++ b/docs/config/reference.md
+@@ -20,7 +20,6 @@ everything else about the runner. This table is the one place that knows both.
+ | `agents.on_agent_issue` | [work](../work/reference.md#agentson_agent_issue) |
+ | `agents.on_update_conflict` | [work](../work/reference.md#agentson_update_conflict) |
+ | `base_branch` | [work](../work/reference.md#base_branch) |
+-| `chain.after_handoffs` | [work](../work/reference.md#chainafter_handoffs) |
+ | `chain.after_runs_without_change` | [work](../work/reference.md#chainafter_runs_without_change) |
+ | `chain.labels.in_progress` | [work](../work/reference.md#chainlabels) |
+ | `chain.labels.launched` | [work](../work/reference.md#chainlabels) |
+diff --git a/docs/work/boundaries.md b/docs/work/boundaries.md
+index 6a8aee20a..bac99b4e1 100644
+--- a/docs/work/boundaries.md
++++ b/docs/work/boundaries.md
+@@ -44,24 +44,29 @@ day, and a guess that was too large would be silently ignored by the job timeout
+ 
+ ## What bounds a chain of runs
+ 
+-Two counters stop a chain of runs — `chain.after_handoffs`, and
+-`chain.after_runs_without_change` when the runs stop changing anything. Both
+-defaults are in [the work reference](reference.md); neither is repeated here, so
+-this page cannot go stale against them, and
+-[why there are two](how-it-works/why-there-are-two-counters.md) is a question of
+-its own. Validation adds no bound of its own: it dispatches whichever call the
++One counter stops a chain of runs: `chain.after_runs_without_change`, when
++consecutive runs stop changing anything. Its default is in [the work
++reference](reference.md); it is not repeated here, so this page cannot go stale
++against it. Validation adds no bound of its own: it dispatches whichever call the
+ thread is waiting with, red or green, and the run that starts hands off like any
+-other — so its handoffs meet the two limits above.
++other — so its runs meet the same limit.
+ 
+-**There is no token or cost ceiling**: the bounds are on how many runs happen, not
+-on what they spend.
++**A chain is not capped by its length.** Handing work from agent to agent is how
++work gets done, and a count of runs is a poor proxy in both directions: one piece of
++work here spent 2,299k tokens and finished, while a loop going nowhere can spend 30k
++and finish nothing. Cutting on how much happened stops the large legitimate job and
++lets the small useless one run. What is measured instead is whether each run
++changed anything.
+ 
+-When a limit is hit, the run still finishes and still reports. Only the handoff is
+-withheld, and a comment says which limit stopped it and which agent would have run
+-next. Posting `/<agent>` resumes it.
++**There is no token or cost ceiling**: the bound is on runs that repeat without
++changing anything, not on what they spend.
+ 
+-`chain.after_runs_without_change` is counted from the comments, like the handoff
+-limit, so nothing is stored: each result comment records what its run did.
++When the limit is hit, the run still finishes and still reports. Only the handoff is
++withheld, and a comment says why it stopped and which agent would have run next.
++Posting `/<agent>` resumes it.
++
++The count is derived from the comments, so nothing is stored: each result comment
++records what its run did.
+ **Anything else in the thread ends the count** — a person's comment, a notice from
+ the machinery, or a run that did change something. That is deliberate, and it makes
+ this under-fire rather than over-fire: a run that ends by opening a pull request
+diff --git a/docs/work/how-it-works/why-there-are-two-counters.md b/docs/work/how-it-works/why-there-are-two-counters.md
+deleted file mode 100644
+index 21fba0149..000000000
+--- a/docs/work/how-it-works/why-there-are-two-counters.md
++++ /dev/null
+@@ -1,22 +0,0 @@
+-# Why there are two counters
+-
+-An agent finishing its turn can name the next one, and that one can name another.
+-Left alone, an engineer and a reviewer will pass a pull request back and forth for
+-as long as each keeps finding something. `chain.after_handoffs` is where that
+-stops and a person is asked.
+-
+-Its default is chosen against a repository where a person intervenes often — the
+-longest chain measured here was three — so running autonomously you will want a
+-larger number, and wanting closer supervision a smaller one.
+-
+-`chain.after_runs_without_change` counts something else, and it is the thing
+-actually worth stopping. **A count of runs is a poor proxy in both directions.**
+-One piece of work here spent 2,299k tokens and finished; a loop going nowhere can
+-spend 30k and finish nothing. Cutting on how much happened stops the large
+-legitimate job and lets the small useless one run. So a run that pushed no
+-commit, opened no pull request and merged none is recorded as having changed
+-nothing, and a run of those in a row stops the chain.
+-
+-Both are counted from comments rather than from anything stored, which is why a
+-re-dispatch, a new workflow run or a lost session does not reset either — see
+-[what bounds a chain of runs](../boundaries.md#what-bounds-a-chain-of-runs).
+diff --git a/docs/work/reference.md b/docs/work/reference.md
+index 6832d268d..11a27a751 100644
+--- a/docs/work/reference.md
++++ b/docs/work/reference.md
+@@ -81,10 +81,9 @@ always happens.
+ There is no depth limit on what this starts, and none is wanted: a run that files an
+ issue starts a run, and if that run files another issue the machinery has made a loop
+ rather than a chain to be capped — which is a bug to find, not a setting to add.
+-[`chain.after_handoffs`](#chainafter_handoffs) and
+-[`chain.after_runs_without_change`](#chainafter_runs_without_change) still bound how
+-far any unattended chain drifts before a person is asked, and they are the only
+-bounds.
++[`chain.after_runs_without_change`](#chainafter_runs_without_change) still bounds how
++far an unattended chain of runs that change nothing drifts before a person is asked,
++and it is the only bound.
+ 
+ A second filing of a title an open issue already carries is not a second issue: the
+ tool puts the new report on the existing issue as a comment and starts at most the one
+@@ -141,21 +140,6 @@ Set it if you develop on an integration branch and release by merging that branc
+ elsewhere — `develop` → `main`, say. Without it every agent pull request aims at
+ `main`, so ordinary work lands straight in what you release from.
+ 
+-## `chain.after_handoffs`
+-
+-```yaml
+-chain:
+-  after_handoffs: 5
+-```
+-
+-How many agent-to-agent handoffs may happen with nobody else commenting. A person
+-joining the thread resets it.
+-
+-Five is the default. `0` means the default rather than "no handoffs"; `1` is how
+-you say that an agent finishes its own turn and hands off to nobody. Five is
+-chosen against a repository where a person intervenes often, so
+-[running autonomously you will want a larger number](how-it-works/why-there-are-two-counters.md).
+-
+ ## `chain.after_runs_without_change`
+ 
+ ```yaml
+@@ -167,11 +151,10 @@ How many consecutive runs may push no commit, open no pull request and merge
+ none. Two is the default: one run that changes nothing is ordinary — an agent
+ asked a question, or investigated and reported. `0` means the default.
+ 
+-It fires sooner than `after_handoffs` on repetition, and never on a long piece of
+-real work, because [length is not what it measures](how-it-works/why-there-are-two-counters.md).
++It never cuts a long piece of real work short, because what it measures is whether
++each run changed anything, not how many runs there were.
+ 
+-How both counters are counted, what you see when either fires, and how to resume
+-are in
++How the count is made, what you see when the limit fires, and how to resume are in
+ [what bounds a chain of runs](boundaries.md#what-bounds-a-chain-of-runs).
+ 
+ ## `chain.labels`
+diff --git a/docs/work/tasks/stop-an-agent-loop-that-is-going-nowhere.md b/docs/work/tasks/stop-an-agent-loop-that-is-going-nowhere.md
+index ee629fe57..2efa59254 100644
+--- a/docs/work/tasks/stop-an-agent-loop-that-is-going-nowhere.md
++++ b/docs/work/tasks/stop-an-agent-loop-that-is-going-nowhere.md
+@@ -1,15 +1,14 @@
+ # Stop an agent loop that is going nowhere
+ 
+-Two bounds, counting different things:
++One bound, on the shape that is going nowhere:
+ 
+ ```yaml
+ chain:
+-  after_handoffs: 5                 # handoffs with nobody else commenting
+   after_runs_without_change: 2      # runs that pushed, opened and merged nothing
+ ```
+ 
+-`after_handoffs` is the one for an engineer/reviewer exchange that keeps trading the
+-work; a person joining the thread resets it. `after_runs_without_change` catches the
+-other shape — runs that keep happening and change nothing — which a handoff count does
+-not see. What you are shown when either limit fires, and how to resume afterwards, is in
++A run that pushed no commit, opened no pull request and merged none is recorded as
++having changed nothing, and two of those in a row stop the chain. A long piece of
++work is never cut short by it, however many runs it takes. What you are shown when
++the limit fires, and how to resume afterwards, is in
+ [what bounds a chain of runs](../boundaries.md#what-bounds-a-chain-of-runs).
+diff --git a/docs/work/when-it-breaks.md b/docs/work/when-it-breaks.md
+index 0174ab8c4..e02855f92 100644
+--- a/docs/work/when-it-breaks.md
++++ b/docs/work/when-it-breaks.md
+@@ -8,7 +8,7 @@
+ | Comment disappeared during run | The in-progress guard deleted it, because it would otherwise have reached the running agent mid-turn — [what keeps two runs off one issue](how-it-works/what-keeps-two-runs-off-one-issue.md) | Post it again once the run ends |
+ | Comments keep vanishing and no run arrives | A run died without writing its turn-ending comment, so the thread still reads "the ball is with an agent" and the guard keeps removing what follows — [how a run ends](how-it-works/how-a-run-ends.md) | Comment the agent's name again: the guard and the claim path read a claim whose run has finished as free, so the next run starts. "Re-run" does not start the agent on a run that had already claimed its turn — the claim names the same run, so the attempt backs off, and the run watch writes the ending — [which deaths it does resume](how-it-works/how-a-run-ends.md#getting-the-work-going-again). A claim whose run cannot be read still blocks the comment |
+ | `atomaton/in-progress` label remains | The chain is still continuing, or the step that releases the guard was skipped by an upstream failure | Read the `Decide how this turn ended` step's output, fix the failure above it, and comment the agent's name again |
+-| Repeated handoffs stop automatically | One of the two chain limits fired — [what bounds a chain of runs](boundaries.md#what-bounds-a-chain-of-runs) | Read `stop_reason`, which says which one. Then comment the next agent's name to carry on |
++| Runs keep repeating without changing anything, and the chain stopped | `chain.after_runs_without_change` fired — [what bounds a chain of runs](boundaries.md#what-bounds-a-chain-of-runs) | Read `stop_reason`, which says why. Then comment the next agent's name to carry on |
+ | Agent repeatedly reproduces stale or invalid tool behaviour | [The session it restores](../records/how-it-works.md) is no longer worth restoring | [Start it again from a clean session](tasks/start-an-agent-again-from-a-clean-session.md) |
+ | Parent atomaton not re-invoked after sub-issue completion | A sibling is still open, or another path already aggregated | Check the siblings' labels and each sibling's thread for the dispatch marker. A sibling counts only while it carries the `atomaton/sub-issue` label and a dispatch marker in its thread — not the `atomaton/launched` label — [how a parent learns its children are done](how-it-works/the-labels-atomaton-applies.md#how-a-parent-learns-its-children-are-done) |
+ | A handoff names the next agent but no run starts | The target issue or pull request is closed, and a merged pull request counts as closed | Read the notice on that target, then reopen it and comment the agent's name — or open an issue instead, when the target is a merged pull request. See below |
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 43be8c026..d4a907286 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -89,9 +89,9 @@ export interface RunnerDispatch {
+    * started to carry forward.
+    *
+    * Passed as a workflow input rather than counted from anywhere, because a reload
+-   * leaves nothing behind to count -- unlike a handoff, which leaves a comment
+-   * (see `domain/work/dispatch-chain.ts`). The tally has to travel with the dispatch or
+-   * it does not exist.
++   * leaves nothing behind to count -- unlike a run, which leaves a comment
++   * (see `domain/work/progress.ts`). The tally has to travel with the dispatch or it
++   * does not exist.
+    *
+    * Omitted by every other caller, which is correct: dispatching for any other
+    * reason starts the count again, because the new run is not the result of a
+diff --git a/src/adapters/github/actor.test.ts b/src/adapters/github/actor.test.ts
+index 458515798..0078ba885 100644
+--- a/src/adapters/github/actor.test.ts
++++ b/src/adapters/github/actor.test.ts
+@@ -5,7 +5,7 @@ import { actorOfIsBot, actorOfUserType } from "./actor.ts";
+  * The one reading of "who did this", in both of the encodings GitHub answers with.
+  *
+  * The reading used to exist nine times, and two copies had drifted: `thread.ts` read
+- * `user.type !== "Bot"` while `dispatch-chain.ts` read `user.type === "User"`, so an
++ * `user.type !== "Bot"` while the old handoff tally read `user.type === "User"`, so an
+  * `Organization`'s comment was a person to one reader and not to the other. These
+  * cases are the whole of the reading, so a tenth caller has one place to be right and
+  * one place to add a case.
+diff --git a/src/adapters/github/tags.test.ts b/src/adapters/github/tags.test.ts
+index 5717152c9..76bbb38ee 100644
+--- a/src/adapters/github/tags.test.ts
++++ b/src/adapters/github/tags.test.ts
+@@ -381,12 +381,12 @@ describe("isResultComment", () => {
+   /**
+    * `atomaton:agent` says which agent wrote a body, and since #354 every turn-ending
+    * comment a run writes carries it — so the tag alone no longer answers "is this a
+-   * result comment", which is what the handoff and no-progress tallies count.
++   * result comment", which is what the no-progress count reads.
+    *
+    * A parked turn is the case that matters: the run ended inside a child-starting tool,
+-   * so its work is UNDER the node and not handed to the next agent on it. Counted as a
+-   * handoff, a long orchestration reached the handoff limit and the next automatic
+-   * dispatch was withheld with a message about an agent loop that was not happening.
++   * so its work is UNDER the node rather than reported on it. A long orchestration parks
++   * once per batch, so counting those would reach any ceiling with an agent loop that is
++   * not happening.
+    */
+   test("a result comment is not a parked turn, a quotation, or a fenced sample", () => {
+     const result = [AGENT_TAG.write("engineer"), CHANGED_TAG.write("yes"), "Done."].join("\n");
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index c0cda33c3..9c2c2f67e 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -434,8 +434,8 @@ export const REPORT_HEAD_TAG = stringTag("report-head", "[0-9a-f]{7,40}");
+  *
+  * `yes` when it pushed a commit, opened a pull request or merged one; `no` when it
+  * ran and left the repository as it found it. Read by `domain/work/progress.ts`, which
+- * counts consecutive `no`s rather than keeping a counter -- see `dispatch-chain.ts`
+- * for why a counter in the session could not work.
++ * counts consecutive `no`s rather than keeping a counter -- see that file for why a
++ * counter in the session could not work.
+  */
+ export const CHANGED_TAG = stringTag("changed", "yes|no");
+ /** Marks a GitHub comment as human-visible operational audit only; excluded from future LLM context reconciliation. */
+@@ -528,8 +528,8 @@ export const SESSION_UNSAVED_TAG = stringTag("session", "unsaved");
+  * the thread is the only place it can live, the same reason `atomaton:workflow-notice`
+  * doubles as its own receipt.
+  *
+- * The count is the RECORDS, not a number written on them: `progress.ts`'s argument for
+- * its two counters is that a count nobody can recompute goes stale, and here the
++ * The count is the RECORDS, not a number written on them: the argument in
++ * `domain/work/progress.ts` is that a count nobody can recompute goes stale, and here the
+  * comments are the count. A pass reads how many `redispatched` records stand since the
+  * last thing that made progress — a person's comment, a claim, or an ending — because
+  * that is what "the patrol keeps trying and nothing starts" means. Every re-dispatch
+@@ -583,7 +583,7 @@ export const QUOTES_TAG = numericTag("quotes");
+  * builder (`adapters/github/thread.ts`'s `entryOf`). But agent routing is not decided
+  * by the thread fold alone: several readers scan RAW comment bodies -- `mostRecentAgent`
+  * for `/resume` and the aggregation gate, `lastEnding` for a subtree resume,
+- * `stopRequested` for the stop poll, the CI-retry count and the dispatch-chain tally.
++ * `stopRequested` for the stop poll, the CI-retry count and the no-progress count.
+  * None of them builds an entry, so none of them can see `quoted` -- and the quoted
+  * text is verbatim, so a `/agent` line or a tag inside it would be taken for this
+  * repository's own speech, handing the deleted comment back the power the guard
+@@ -614,8 +614,7 @@ export function isQuotation(body: string): boolean {
+ }
+ 
+ /**
+- * Whether a body is an agent's RESULT comment — the thing the handoff tally and the
+- * no-progress count walk.
++ * Whether a body is an agent's RESULT comment — the thing the no-progress count walks.
+  *
+  * `atomaton:agent` says which agent wrote a body, and that is no longer the same
+  * question (#354). Since a turn comment that PARKS the node carries the tag too, the
+@@ -627,11 +626,10 @@ export function isQuotation(body: string): boolean {
+  *     turn is PARKED and its work is under it, not handed to the next agent on it
+  *     (`domain/work/thread.ts`)
+  *
+- * `handoffsSincePerson` asks "how many times have agents passed this node among
+- * themselves", to catch a chain going nowhere. A parked turn is not one of those: it
+- * is a decomposition progressing, and a long orchestration parks once per batch. Counted
+- * as handoffs, five batches reached the limit and the next automatic dispatch was
+- * withheld with a message about an agent loop that was not happening.
++ * The no-progress count asks which runs reported changing nothing. A parked turn is
++ * not one of those: it is a decomposition progressing, and a long orchestration parks
++ * once per batch. Counted as a run that changed nothing, a batch of parks would reach
++ * the limit with an escalation about an agent loop that was not happening.
+  *
+  * A quotation is not a result comment either, for the reason `isQuotation` gives.
+  *
+@@ -639,9 +637,8 @@ export function isQuotation(body: string): boolean {
+  *
+  * A turn that ends `awaiting-checks` holds the node for the checks its merge needed,
+  * and its own result comment says `waiting` — the same word a park uses, because it is
+- * the same fact for every other reader. Excluded here, it is a run no hand-off count
+- * and no no-progress count ever sees: a wait that keeps re-arming itself would spin
+- * past every ceiling the chain has. What tells the two apart is the writer, not a
++ * the same fact for every other reader. Excluded here, it is a run the no-progress count never sees: a
++ * wait that keeps re-arming itself would spin past the only ceiling the chain has. What tells the two apart is the writer, not a
+  * second vocabulary: `post-result-comment` writes `atomaton:changed` beside the agent
+  * tag and the park's turn comment does not.
+  */
+diff --git a/src/adapters/runner/config.ts b/src/adapters/runner/config.ts
+index e48ab1d39..c66b258ad 100644
+--- a/src/adapters/runner/config.ts
++++ b/src/adapters/runner/config.ts
+@@ -577,25 +577,12 @@ export function getWorkflowName(kind: WorkflowKind, fallback?: DispatchableWorkf
+   return fallback ?? null;
+ }
+ 
+-/**
+- * How many agent handoffs may happen with nobody else commenting.
+- *
+- * Returned raw for `resolveHandoffLimit` to interpret, rather than defaulted here.
+- * The domain module owns what an absent, zero or nonsense value means, and it owns
+- * the default that the escalation comment quotes back to a person -- two places
+- * deciding that is how the old limit's message came to name a number that was not
+- * the limit.
+- */
+-export function getHandoffLimit(): unknown {
+-  return loadConfig().chain?.after_handoffs;
+-}
+-
+ /**
+  * How many consecutive runs may change nothing before a person is asked.
+  *
+- * Raw, like the handoff limit above and for the same reason: `domain/work/progress.ts`
+- * owns what an absent or nonsense value means, and owns the default the escalation
+- * comment quotes back.
++ * Returned raw rather than defaulted here: `domain/work/progress.ts` owns what an
++ * absent or nonsense value means, and owns the default the escalation comment quotes
++ * back.
+  */
+ export function getNoProgressLimit(): unknown {
+   return loadConfig().chain?.after_runs_without_change;
+@@ -606,8 +593,8 @@ export function getNoProgressLimit(): unknown {
+  *
+  * Raw, for `resolveReloadLimit` to interpret. The domain module owns what absent,
+  * zero and nonsense mean, and it owns the default the refusal message quotes back
+- * to the agent -- two places deciding that is how the old handoff limit came to
+- * name a number that was not the limit.
++ * to the agent -- two places deciding that is how a limit's message comes to name a
++ * number that was not the limit.
+  */
+ export function getReloadLimit(): unknown {
+   return loadConfig().environment?.max_reloads;
+diff --git a/src/content/config.yaml b/src/content/config.yaml
+index 8b97ccad3..b93611552 100644
+--- a/src/content/config.yaml
++++ b/src/content/config.yaml
+@@ -156,7 +156,6 @@ update:
+ 
+ # When a chain of runs stops and asks a person.
+ chain:
+-  after_handoffs: 5                 # handoffs with nobody else commenting
+   after_runs_without_change: 2      # runs that pushed, opened and merged nothing
+   # State one run leaves for the next. Change only on a name collision.
+   labels:
+diff --git a/src/domain/delivery/declared-config.ts b/src/domain/delivery/declared-config.ts
+index f01533d26..84abb0f2e 100644
+--- a/src/domain/delivery/declared-config.ts
++++ b/src/domain/delivery/declared-config.ts
+@@ -236,7 +236,6 @@ export interface AtomatonConfig {
+ 
+   /** When a chain of runs stops and asks a person. */
+   chain?: {
+-    after_handoffs?: unknown;
+     after_runs_without_change?: unknown;
+     /**
+      * State one run leaves for the next, not presentation.
+diff --git a/src/domain/delivery/deliverable-integrity.ts b/src/domain/delivery/deliverable-integrity.ts
+index dbe9a4fe5..520db0340 100644
+--- a/src/domain/delivery/deliverable-integrity.ts
++++ b/src/domain/delivery/deliverable-integrity.ts
+@@ -127,7 +127,6 @@ const CONFIG_SCHEMA: ConfigSchema = {
+     update: { children: { on_new_release: null, detection_scope: null } },
+     chain: {
+       children: {
+-        after_handoffs: null,
+         after_runs_without_change: null,
+         // The four names come from `CHAIN_LABELS`, which is also what
+         // `AtomatonConfig.chain.labels` names: `labels`'s index signature lets a
+diff --git a/src/domain/work/actor.ts b/src/domain/work/actor.ts
+index bfb7f98bc..8cef17bf8 100644
+--- a/src/domain/work/actor.ts
++++ b/src/domain/work/actor.ts
+@@ -17,10 +17,10 @@
+  * `adapters/github/actor.ts`. What arrives here is already the answer.
+  *
+  * That split is not tidiness. The reading used to be nine copies, and two had drifted:
+- * `thread.ts` read `user.type !== "Bot"` (so `Organization` was a person) while
+- * `dispatch-chain.ts` read `user.type === "User"` (so it was not). Two readers of one
++ * `thread.ts` read `user.type !== "Bot"` (so `Organization` was a person) while the
++ * old handoff tally read `user.type === "User"` (so it was not). Two readers of one
+  * thread, two answers — an `Organization`'s comment was deleted as a person's by the
+- * guard and did not reset the handoff tally.
++ * guard and did not end the tally.
+  *
+  * The login-suffix form (`login.endsWith("[bot]")`) is deliberately NOT read anywhere:
+  * the suffix is part of a name anyone can choose, and `user.type` is what the API
+diff --git a/src/domain/work/comment-command.ts b/src/domain/work/comment-command.ts
+index e5d38ea20..70d475221 100644
+--- a/src/domain/work/comment-command.ts
++++ b/src/domain/work/comment-command.ts
+@@ -23,7 +23,8 @@
+  * words on a page that the next reader — `extract-directive.ts` on a pull request,
+  * `resolve-entry-agent.ts` on an issue — will take for a request. The route an agent
+  * has to start someone is a tool argument (`reviewer`, `launch_sub_agent`), which the
+- * machinery writes in the form it reads and which the hand-off limit counts.
++ * machinery writes in the form it reads and which the no-progress count sees as a
++ * result comment.
+  *
+  * Pure: text in, text out.
+  */
+diff --git a/src/domain/work/control-commands.ts b/src/domain/work/control-commands.ts
+index b783d4854..ba13e31ef 100644
+--- a/src/domain/work/control-commands.ts
++++ b/src/domain/work/control-commands.ts
+@@ -33,7 +33,7 @@
+  *
+  * Neither stop nor resume is a state. A stopped run has ended and handed back to a
+  * person, which is the same terminal state as an agent that finished its turn, ran
+- * out of time, or hit the handoff limit — `domain/work/turn.ts` tells them apart by
++ * out of time, or hit the chain's limit — `domain/work/turn.ts` tells them apart by
+  * name and treats all of them alike when it comes to the guard, and a stop joins
+  * them rather than adding a fourth. This is why there is no `paused` label: "nothing
+  * is executing here" is already said by the in-progress label being gone.
+diff --git a/src/domain/work/dispatch-chain.test.ts b/src/domain/work/dispatch-chain.test.ts
+deleted file mode 100644
+index dd8fc9c59..000000000
+--- a/src/domain/work/dispatch-chain.test.ts
++++ /dev/null
+@@ -1,173 +0,0 @@
+-import { describe, expect, test } from "bun:test";
+-import {
+-  DEFAULT_HANDOFF_LIMIT,
+-  handoffLimitReached,
+-  handoffsSincePerson,
+-  resolveHandoffLimit,
+-  type ChainComment,
+-} from "./dispatch-chain.ts";
+-import { AGENT_TAG, isQuotation, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+-
+-/**
+- * These replace `manage-dispatch-loop.test.ts`, which was green and testing
+- * nothing.
+- *
+- * Three of its four cases passed `newEventCount = 0`, an input the workflow cannot
+- * produce: the agent step only runs when `new_event_count != 0`, and when it does
+- * not run the loop-control step is skipped with it. So the branch that advanced the
+- * counter was covered and unreachable at once, and the limit never fired in a year
+- * of runs.
+- *
+- * The lesson shapes these: every input here is a comment list of the shape
+- * `repos/{repo}/issues/{n}/comments` actually returns, built from the real tag
+- * writers rather than from hand-typed HTML comments. A case that cannot happen on
+- * GitHub cannot be written without noticing.
+- */
+-const person = (body = "looks good"): ChainComment => ({ actor: "person", body });
+-const agent = (name = "engineer"): ChainComment => ({
+-  actor: "machinery",
+-  body: `${AGENT_TAG.write(name)}\nDone. Handing off.`,
+-});
+-const machinery = (): ChainComment => ({
+-  actor: "machinery",
+-  body: `${LLM_CONTEXT_TAG.write("include")}\nAtomaton: CI concluded failure. Nobody was dispatched to fix it.`,
+-});
+-const operational = (): ChainComment => ({
+-  actor: "machinery",
+-  body: `${LLM_CONTEXT_TAG.write("exclude")}\nLabel added.`,
+-});
+-
+-const tally = (comments: ChainComment[]): number => handoffsSincePerson(comments, (body) => AGENT_TAG.has(body));
+-
+-/**
+- * The tally as `manage-dispatch-loop.ts` now composes the reader: quotations are
+- * excluded at the caller, because the raw bodies arrive there and the domain stays a
+- * pure function of what it is handed.
+- */
+-const tallyWithQuotations = (comments: ChainComment[]): number =>
+-  handoffsSincePerson(comments, (body) => !isQuotation(body) && AGENT_TAG.has(body));
+-
+-describe("counting agent handoffs since a person last spoke", () => {
+-  test("an empty issue has no handoffs", () => {
+-    expect(tally([])).toBe(0);
+-  });
+-
+-  /**
+-   * The case the old counter got wrong. engineer hands to reviewer, reviewer hands
+-   * back, and so on -- each one posting a result comment. The old reset read every
+-   * one of those as "something new happened" and started over, so this sequence
+-   * counted 0 forever.
+-   */
+-  test("an engineer/reviewer ping-pong accumulates", () => {
+-    const chain = [person("/engineer"), agent("engineer"), agent("reviewer"), agent("engineer"), agent("reviewer")];
+-    expect(tally(chain)).toBe(4);
+-  });
+-
+-  test("a person's comment ends the walk and is not counted", () => {
+-    const chain = [agent("engineer"), agent("reviewer"), person("hold on"), agent("engineer")];
+-    expect(tally(chain), "only the run after the person's comment").toBe(1);
+-  });
+-
+-  /**
+-   * The whole point of counting rather than storing: the tally is a property of the
+-   * issue, so a re-dispatch, a new workflow run or a lost session changes nothing.
+-   */
+-  test("only the newest unbroken run of agent comments counts", () => {
+-    const chain = [agent(), agent(), agent(), agent(), agent(), agent(), person("try again"), agent(), agent()];
+-    expect(tally(chain)).toBe(2);
+-  });
+-
+-  /**
+-   * A bot comment that is not an agent result -- a machinery notice about CI, a
+-   * label notification -- neither counts nor resets. It is noise in the middle of a
+-   * chain, and treating it as a person's intervention is exactly the mistake that
+-   * made the old limit unreachable.
+-   */
+-  test("other bot comments neither count nor reset", () => {
+-    const chain = [person("/engineer"), agent("engineer"), machinery(), operational(), agent("engineer")];
+-    expect(tally(chain)).toBe(2);
+-  });
+-
+-  /**
+-   * The only question this module asks of an author is the one `actor` answers, and
+-   * the direction is deliberate: the machinery read as a person resets the tally and
+-   * hides a runaway chain, while a person read as the machinery escalates early.
+-   * Uncertainty goes to the side that interrupts, which is why the reading itself —
+-   * every `user.type` that is not `"Bot"`, and every unreadable one, is a person —
+-   * lives at `adapters/github/actor.ts` and is pinned by its own test.
+-   */
+-  test("a person's comment on its own breaks the chain and a machinery one does not", () => {
+-    expect(tally([{ actor: "person", body: "something" }, agent(), agent()])).toBe(2);
+-    expect(tally([agent(), { actor: "person", body: "wait" }, agent()])).toBe(1);
+-    expect(tally([{ actor: "machinery", body: "something" }, agent(), agent()])).toBe(2);
+-  });
+-
+-  /**
+-   * An agent comment carrying no tag cannot be told from anything else, so it does
+-   * not count. Erring low rather than high, the same direction as a failed read:
+-   * this bounds wasted model runs, and refusing to hand off on a doubtful reading
+-   * would stop work that is going fine.
+-   */
+-  test("an untagged bot comment does not count", () => {
+-    expect(tally([{ actor: "machinery", body: "no tag here" }, agent()])).toBe(1);
+-  });
+-
+-  test("a missing body is not an agent comment", () => {
+-    expect(tally([{ actor: "machinery" }, agent()])).toBe(1);
+-  });
+-
+-  /**
+-   * The guard's notice preserving a removed comment is a bot comment, and the removed
+-   * text inside it is VERBATIM -- if that text was an agent's result, it carries the
+-   * agent tag. Counting it would read the deleted comment as a handoff the notice's
+-   * own line says will not be acted on. The reader the caller composes excludes it.
+-   */
+-  test("a quotation of an agent result is not a handoff", () => {
+-    const notice: ChainComment = {
+-      actor: "machinery",
+-      body: [
+-        "<!-- atomaton:quotes=9 -->",
+-        "@octocat Your comment was removed because the ball is with an agent on this issue/PR.",
+-        "<details><summary>Your comment, as you wrote it</summary>",
+-        "",
+-        "```",
+-        AGENT_TAG.write("engineer"),
+-        "```",
+-        "",
+-        "</details>",
+-      ].join("\n"),
+-    };
+-    expect(tallyWithQuotations([agent(), notice])).toBe(1);
+-    // And the unquoted equivalent, with the tag the caller's reader would read, is
+-    // what the composition exists to exclude.
+-    expect(tally([{ actor: "machinery", body: AGENT_TAG.write("engineer") }, agent()])).toBe(2);
+-  });
+-});
+-
+-describe("when the chain has to stop", () => {
+-  test("the limit is inclusive: the handoff that would exceed it is the one refused", () => {
+-    expect(handoffLimitReached(4, 5)).toBe(false);
+-    expect(handoffLimitReached(5, 5)).toBe(true);
+-    expect(handoffLimitReached(6, 5)).toBe(true);
+-  });
+-});
+-
+-describe("resolving the configured limit", () => {
+-  test("a usable value is taken", () => {
+-    expect(resolveHandoffLimit(12)).toBe(12);
+-    expect(resolveHandoffLimit("12"), "config.yaml read as unknown").toBe(12);
+-    expect(resolveHandoffLimit(7.9), "floored rather than refused").toBe(7);
+-  });
+-
+-  /**
+-   * Same rule as every other limit here, and as `infra::timeouts` in atoma: zero
+-   * and nonsense mean the default. A repository that wants no automatic handoffs
+-   * turns `auto_triggers` off, which says so; `0` here would be a silent
+-   * "nothing may ever hand off" hidden in a number.
+-   */
+-  test("nothing usable means the default", () => {
+-    for (const raw of [undefined, null, 0, -3, "", "  ", "abc", NaN, Infinity, {}, []]) {
+-      expect(resolveHandoffLimit(raw), JSON.stringify(raw) ?? String(raw)).toBe(DEFAULT_HANDOFF_LIMIT);
+-    }
+-  });
+-});
+diff --git a/src/domain/work/dispatch-chain.ts b/src/domain/work/dispatch-chain.ts
+deleted file mode 100644
+index 10ca8da15..000000000
+--- a/src/domain/work/dispatch-chain.ts
++++ /dev/null
+@@ -1,123 +0,0 @@
+-/**
+- * dispatch-chain.ts — how many times agents have handed work to each other with
+- * nobody else saying anything.
+- *
+- * ## What this replaced, and why it could not fire
+- *
+- * The count used to live in `session.json`, advanced by `manage-dispatch-loop.ts`,
+- * and reset whenever the run saw a new GitHub event. It never reached 1.
+- *
+- * The reset was meant to say "a person intervened, so start counting again". What
+- * it actually said was "anything appeared in the issue" -- and `post-result-comment`
+- * posts one comment per run. The next agent in the chain sees the previous agent's
+- * result comment as a new event, resets to zero, hands off, and so on. `LOOP_LIMIT`
+- * was unreachable, the comment telling a person the chain had stopped could not be
+- * posted, and `decide-turn-ending` always received `loop-limit-reached=false`.
+- *
+- * Its unit tests were green. Three of the four passed `newEventCount = 0`, which
+- * the workflow cannot produce: the agent step only runs when `new_event_count != 0`,
+- * and when it does not run the loop-control step is skipped along with it. The
+- * branch that incremented the counter was covered and unreachable at the same time.
+- *
+- * ## Counting rather than storing
+- *
+- * The validation routing counted its CI hand-backs from the comments it left, for
+- * the reason this file needed: the count is "from its own comments rather than held
+- * anywhere, so it survives a re-dispatch and needs no state of its own". That
+- * routing no longer hands anything back automatically, and this is the same idea
+- * pointed at the chain it still bounds.
+- *
+- * So this does the same. Walk the target's comments from the newest backwards,
+- * stop at the first one a person wrote, and count the agent result comments in
+- * between. There is no counter to reset, no session field to migrate, and no
+- * input a test can pass that the workflow could not.
+- *
+- * `post-result-comment` runs before the loop-control step, so the current run's own
+- * comment is already there and is included. A tally of 1 means "this run, and
+- * nothing before it".
+- *
+- * ## Issue and pull request count separately, on purpose
+- *
+- * A chain that moves from an issue to a pull request starts again from zero,
+- * because the comments are on a different object. That is the right answer rather
+- * than a gap: opening a pull request IS progress. The point is to catch repetition
+- * that goes nowhere, not to cap how long a legitimate piece of work may take.
+- */
+-import { type ActorKind } from "./actor.ts";
+-import { resolveLimit } from "./limits.ts";
+-
+-/** The subset of a GitHub comment this decision reads. */
+-export interface ChainComment {
+-  /**
+-   * Who wrote it, as the answer rather than the word it came from.
+-   *
+-   * Which `user.type` means the machinery is `adapters/github/actor.ts`'s question,
+-   * and the caller that projects the comment answers it once for every reader — see
+-   * `domain/work/actor.ts`.
+-   */
+-  actor: ActorKind;
+-  /** The comment body, which carries the agent tag if an agent wrote it. */
+-  body?: string;
+-}
+-
+-/**
+- * How many consecutive handoffs may happen with nobody but agents talking.
+- *
+- * Five, because the longest chain measured in this repository's history is three,
+- * and that history is one where a person intervenes often. Left running on its
+- * own the chains get longer, which is why `limits.agent_handoffs` exists -- this is
+- * the value for a repository that has not thought about it yet.
+- *
+- * Exported because the comment a person receives when a chain stops names the
+- * number. That sentence used to carry its own literal `5`, so raising the limit
+- * would have told them "loop limit (5 consecutive runs) reached" while the real
+- * limit was something else, on the one message they get.
+- */
+-export const DEFAULT_HANDOFF_LIMIT = 5;
+-
+-/**
+- * Agent result comments since the last one a person wrote.
+- *
+- * `comments` in the order the API returns them -- oldest first. `isAgentComment`
+- * is passed in rather than imported so this stays a pure function of its inputs
+- * and the tag format lives in one place (`adapters/github/tags.ts`).
+- */
+-export function handoffsSincePerson(
+-  comments: readonly ChainComment[],
+-  isAgentComment: (body: string) => boolean,
+-): number {
+-  let handoffs = 0;
+-  for (let i = comments.length - 1; i >= 0; i--) {
+-    const comment = comments[i]!;
+-    // A person's comment ends the walk rather than being counted. Everything
+-    // before it belongs to a chain that has already been interrupted. The rule that
+-    // makes someone a person — anything that has not declared itself the machinery,
+-    // unreadable values included — is `domain/work/actor.ts`'s, and this reads its
+-    // answer rather than the wire word it came from.
+-    if (comment.actor === "person") break;
+-    if (isAgentComment(comment.body ?? "")) handoffs++;
+-  }
+-  return handoffs;
+-}
+-
+-/**
+- * Whether the chain has gone on long enough to stop and ask a person.
+- *
+- * `>=` rather than `>`: a limit of 5 means five handoffs are allowed and the
+- * dispatch that would make a sixth is refused. The run that hits it still finishes
+- * and still reports -- only the handoff to the next agent is withheld.
+- */
+-export function handoffLimitReached(handoffs: number, limit: number): boolean {
+-  return handoffs >= limit;
+-}
+-
+-/**
+- * A limit from configuration, or the default.
+- *
+- * The rule is `limits.ts`'s, shared with every other limit in the project: zero and
+- * negatives mean the default rather than "no chains allowed". A repository that wants
+- * no automatic handoffs at all is `1`, which says so.
+- */
+-export function resolveHandoffLimit(configured: unknown): number {
+-  return resolveLimit(configured, DEFAULT_HANDOFF_LIMIT);
+-}
+diff --git a/src/domain/work/environment-reload.ts b/src/domain/work/environment-reload.ts
+index 16dc90855..74d1b3fc7 100644
+--- a/src/domain/work/environment-reload.ts
++++ b/src/domain/work/environment-reload.ts
+@@ -36,10 +36,10 @@
+  * why this was blocked: the budget that bounds a run cannot be bounded by
+  * something the run can reset at will.
+  *
+- * Counted differently from the handoff limit in `dispatch-chain.ts`, and the
+- * difference is not arbitrary. That one is derived from comments, because handoffs
+- * leave comments. A reload leaves none, so there is nothing to count -- the tally
+- * travels as a workflow input instead, which is what the proposal suggested.
++ * Counted differently from the no-progress limit in `progress.ts`, and the
++ * difference is not arbitrary. That one is derived from comments, because runs leave
++ * comments. A reload leaves none, so there is nothing to count -- the tally travels
++ * as a workflow input instead, which is what the proposal suggested.
+  */
+ import { resolveLimit } from "./limits.ts";
+ 
+diff --git a/src/domain/work/filed-issue.ts b/src/domain/work/filed-issue.ts
+index 9d20b703c..85fc85cda 100644
+--- a/src/domain/work/filed-issue.ts
++++ b/src/domain/work/filed-issue.ts
+@@ -22,9 +22,9 @@
+  * No depth counter, no per-issue memory of how many runs it has started. The chain
+  * this starts is one link long by construction: a run that files an issue starts a
+  * run, and if that run files another issue the machine has made a loop — which is a
+- * bug to find, not a depth to cap. `chain.after_handoffs` and
+- * `chain.after_runs_without_change` still bound how far an unattended chain drifts
+- * before a person is asked, and they are the only bounds.
++ * bug to find, not a depth to cap. `chain.after_runs_without_change` still bounds how
++ * far an unattended chain of runs that change nothing drifts before a person is asked,
++ * and it is the only bound.
+  */
+ import { isAgentName } from "./agent-name.ts";
+ 
+diff --git a/src/domain/work/progress.test.ts b/src/domain/work/progress.test.ts
+index e7acf2808..2c598b8f4 100644
+--- a/src/domain/work/progress.test.ts
++++ b/src/domain/work/progress.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, expect, test } from "bun:test";
+-import type { ChainComment } from "./dispatch-chain.ts";
+ import {
++  type ChainComment,
+   DEFAULT_NO_PROGRESS_LIMIT,
+   noProgressLimitReached,
+   resolveNoProgressLimit,
+@@ -11,10 +11,10 @@ import {
+ /** Stands in for the tag reader the script passes; here, a marker in the body. */
+ const noChange = (body: string) => body.includes("[no-change]");
+ 
+-const changed: ChainComment = { actor: "machinery", body: "engineer: pushed a fix" };
+-const unchanged: ChainComment = { actor: "machinery", body: "engineer: [no-change] nothing to do" };
+-const person: ChainComment = { actor: "person", body: "please try again" };
+-const machinery: ChainComment = { actor: "machinery", body: "PR #12 created" };
++const changed: ChainComment = { body: "engineer: pushed a fix" };
++const unchanged: ChainComment = { body: "engineer: [no-change] nothing to do" };
++const person: ChainComment = { body: "please try again" };
++const machinery: ChainComment = { body: "PR #12 created" };
+ 
+ describe("counting runs that changed nothing", () => {
+   test("none, when the last run changed something", () => {
+@@ -67,50 +67,29 @@ describe("the limit", () => {
+ });
+ 
+ describe("what a person is told about why it stopped", () => {
+-  const limits = { handoffLimit: 5, noProgressLimit: 2 };
++  const limit = { noProgressLimit: 2 };
+ 
+-  test("nothing, while both limits are unreached", () => {
+-    const decision = stopReason({ handoffs: 3, runsWithoutChange: 1, ...limits });
++  test("nothing, while the limit is unreached", () => {
++    const decision = stopReason({ runsWithoutChange: 1, ...limit });
+     expect(decision.stop).toBe(false);
+     expect(decision.reason).toBeUndefined();
+   });
+ 
+-  test("the handoff limit says how many handoffs", () => {
+-    const decision = stopReason({ handoffs: 5, runsWithoutChange: 0, ...limits });
++  test("the run that reaches it is counted, and the sentence says what to look at", () => {
++    const decision = stopReason({ runsWithoutChange: 2, ...limit });
+     expect(decision.stop).toBe(true);
+-    expect(decision.reason).toContain("5 agent handoffs");
+-    expect(decision.reason).toContain("limit 5");
++    expect(decision.reason).toContain("The last 2 agent runs changed nothing");
++    expect(decision.reason).toContain("no commit was pushed");
++    expect(decision.reason).toContain("limit 2");
+   });
+ 
+   /**
+-   * The sentence a person receives when the limit is one, which is what it was set to
+-   * in order to see the guard fire at all. It came back as "1 agent handoffs", on the
++   * The sentence a person receives when the limit is one, which a project may set to
++   * stop at the first run that changes nothing. It came back as "1 agent runs", on the
+    * one message anyone gets.
+    */
+   test("reads correctly when the count is one", () => {
+-    const handoff = stopReason({ handoffs: 1, handoffLimit: 1, runsWithoutChange: 0, noProgressLimit: 2 });
+-    expect(handoff.reason).toContain("1 agent handoff since");
+-    expect(handoff.reason).not.toContain("1 agent handoffs");
+-
+-    const stalled = stopReason({ handoffs: 0, handoffLimit: 5, runsWithoutChange: 1, noProgressLimit: 1 });
++    const stalled = stopReason({ runsWithoutChange: 1, noProgressLimit: 1 });
+     expect(stalled.reason).toContain("The last 1 agent run changed nothing");
+   });
+-
+-  test("the progress limit says what to look at instead of how many there were", () => {
+-    const decision = stopReason({ handoffs: 1, runsWithoutChange: 2, ...limits });
+-    expect(decision.stop).toBe(true);
+-    expect(decision.reason).toContain("changed nothing");
+-    expect(decision.reason).toContain("no commit was pushed");
+-  });
+-
+-  /**
+-   * The message and the decision have to agree. Before this, the escalation comment
+-   * was built from the handoff count whatever the reason -- so a second limit beside
+-   * it would have told a person their chain was too long when it was not.
+-   */
+-  test("when both are reached, the more specific one is what is said", () => {
+-    const decision = stopReason({ handoffs: 9, runsWithoutChange: 4, ...limits });
+-    expect(decision.reason).toContain("changed nothing");
+-    expect(decision.reason).not.toContain("handoffs since");
+-  });
+ });
+diff --git a/src/domain/work/progress.ts b/src/domain/work/progress.ts
+index e65dde559..54ff05dad 100644
+--- a/src/domain/work/progress.ts
++++ b/src/domain/work/progress.ts
+@@ -4,10 +4,9 @@
+  *
+  * # Why a count of runs is the wrong thing to count
+  *
+- * A limit on consecutive handoffs is worth having, but a count of
+- * runs is a proxy and a poor one in both directions. One chain spent 2,299k tokens and
+- * **finished the work**; a pointless loop can spend 30k and finish nothing. Cutting
+- * on volume stops the large legitimate job and lets the small useless one run.
++ * A count of runs is a proxy and a poor one in both directions. One chain spent 2,299k
++ * tokens and **finished the work**; a pointless loop can spend 30k and finish nothing.
++ * Cutting on volume stops the large legitimate job and lets the small useless one run.
+  *
+  * The direct signal is simpler: **did the run change anything?** An engineer that
+  * ran and pushed nothing changed nothing. Two of those in a row is repetition, and
+@@ -16,15 +15,17 @@
+  *
+  * # Counted from the comments, not stored
+  *
+- * The same discipline as `dispatch-chain.ts`, and for the reason its own comment
+- * gives: the counter that used to live in `session.json` could not reach 1, because
+- * it reset on any new event and every run posts a comment. So each result comment
+- * carries what the run did (`CHANGED_TAG`), and this walks backwards over them.
++ * The counter that used to live in `session.json` could not reach 1: it reset
++ * whenever the run saw a new GitHub event, and every run posts a comment, so the run
++ * after it reset the count and started over. So each result comment carries what the
++ * run did (`CHANGED_TAG`), and this walks backwards over them -- there is no counter
++ * to reset, no session field to migrate, and no input a test can pass that the
++ * workflow could not.
+  *
+  * # What ends the walk
+  *
+- * Anything that is not an agent result comment saying it changed nothing. A
+- * person's comment, a comment from the machinery -- "PR #N created" -- or a result
++ * Anything that is not an agent result comment saying it changed nothing. A person's
++ * comment, a comment from the machinery -- "PR #N created" -- or a result
+  * comment that did change something, all stop it.
+  *
+  * That is deliberately generous. A run that ends by creating a pull request posts
+@@ -33,10 +34,25 @@
+  * Stopping at anything unrecognised means this under-fires rather than over-fires,
+  * and under-firing is the right direction: the cost of missing one loop is some
+  * wasted runs, and the cost of interrupting real work is real work interrupted.
++ *
++ * An issue and a pull request count separately, on purpose: a chain that moves from
++ * one to the other starts again from zero, because the comments are on a different
++ * object. Opening a pull request IS progress.
+  */
+-import type { ChainComment } from "./dispatch-chain.ts";
+ import { resolveLimit } from "./limits.ts";
+ 
++/**
++ * The subset of a GitHub comment this decision reads.
++ *
++ * The body, because the tags on it say what the run did. Who wrote it is not read:
++ * a body that is not a result comment reporting no change ends the walk whether a
++ * person or the machinery wrote it.
++ */
++export interface ChainComment {
++  /** The comment body, which carries the tag saying what its run changed. */
++  body?: string;
++}
++
+ /**
+  * How many consecutive runs may change nothing before a person is asked.
+  *
+@@ -72,9 +88,9 @@ export function runsWithoutChange(
+ /**
+  * Whether enough runs have changed nothing to stop and ask.
+  *
+- * `>=`, like `handoffLimitReached`: a limit of 2 allows two and refuses the
+- * dispatch that would start a third. The run that hits it still finishes and still
+- * reports; only the handoff is withheld.
++ * `>=` rather than `>`: a limit of 2 allows two and refuses the dispatch that would
++ * start a third. The run that hits it still finishes and still reports; only the
++ * handoff is withheld.
+  */
+ export function noProgressLimitReached(runs: number, limit: number): boolean {
+   return runs >= limit;
+@@ -92,40 +108,30 @@ export function resolveNoProgressLimit(configured: unknown): number {
+ 
+ export interface StopDecision {
+   stop: boolean;
+-  /** The sentence a person reads, naming which limit stopped it. */
++  /** The sentence a person reads, naming the limit that stopped it. */
+   reason?: string;
+ }
+ 
+ /**
+- * Which limit stopped the chain, if either did, and what to tell the person.
+- *
+- * One function rather than two conditions in the workflow, because the message and
+- * the decision have to agree. They did not before: the escalation comment was built
+- * from the handoff count whatever the reason, so a second limit added beside it
+- * would have told a person their chain was too long when it was not.
+- *
+- * The no-progress limit is checked first when both are reached. It is the more
+- * specific statement -- "the last two runs changed nothing" says what to look at,
+- * where "five handoffs" only says how many there were.
+- */
+-/**
+- * `1 agent handoff`, `2 agent handoffs`.
++ * `1 agent run`, `2 agent runs`.
+  *
+- * Both sentences below quote a count a person sees exactly once, and both read wrong
+- * at one. Observed in production while verifying that the handoff limit fires at all
+- *: with the limit set to 1, the one message anyone received said "1 agent
+- * handoffs since anyone else commented". A count that can be one has to be written
+- * for one.
++ * The sentence below quotes a count a person sees exactly once, and it reads wrong at
++ * one: "The last 1 agent runs changed nothing". A count that can be one has to be
++ * written for one.
+  */
+ function counted(n: number, noun: string): string {
+   return `${n} ${noun}${n === 1 ? "" : "s"}`;
+ }
+-export function stopReason(counts: {
+-  handoffs: number;
+-  handoffLimit: number;
+-  runsWithoutChange: number;
+-  noProgressLimit: number;
+-}): StopDecision {
++
++/**
++ * Whether the chain has to stop, and what to tell the person.
++ *
++ * One function rather than a condition in the workflow, because the message and the
++ * decision have to agree. The escalation comment carries this sentence as `stop_reason`
++ * instead of building one, so the explanation is the same fact as the decision rather
++ * than a second reading of it.
++ */
++export function stopReason(counts: { runsWithoutChange: number; noProgressLimit: number }): StopDecision {
+   if (noProgressLimitReached(counts.runsWithoutChange, counts.noProgressLimit)) {
+     return {
+       stop: true,
+@@ -135,14 +141,5 @@ export function stopReason(counts: {
+         `so the next automatic handoff has been withheld.`,
+     };
+   }
+-  if (counts.handoffs >= counts.handoffLimit) {
+-    return {
+-      stop: true,
+-      reason:
+-        `Auto-dispatch loop limit reached: ${counted(counts.handoffs, "agent handoff")} since anyone else commented ` +
+-        `(limit ${counts.handoffLimit}). To prevent unintended infinite agent loops and excessive API costs, ` +
+-        `the next automatic handoff has been withheld.`,
+-    };
+-  }
+   return { stop: false };
+ }
+diff --git a/src/domain/work/session.ts b/src/domain/work/session.ts
+index a7bb3d517..7739254f1 100644
+--- a/src/domain/work/session.ts
++++ b/src/domain/work/session.ts
+@@ -81,13 +81,10 @@ export interface SessionMetadata {
+ }
+ 
+ export interface Session {
+-  // Optional, not just realistically-always-present: manage-dispatch-loop.ts
+-  // only ever touches `.metadata` and is tested against synthetic
+-  // metadata-only objects, so this must type-check without a `messages`
+-  // field. Every consumer that actually iterates messages already guards
+-  // with `session.messages ?? []` (or, for record-run-metadata.ts /
+-  // inject-uncommitted-notice.ts, requires it be present via their own
+-  // narrower local usage -- see those files).
++  // Optional, not just realistically-always-present: a session read from disk may be
++  // a partial object, so this has to type-check without a `messages` field. Every
++  // consumer that iterates messages guards with `session.messages ?? []` rather than
++  // assuming it is there.
+   messages?: SessionMessage[];
+   metadata?: SessionMetadata;
+   [key: string]: unknown;
+diff --git a/src/domain/work/turn.ts b/src/domain/work/turn.ts
+index 97754677b..7d8075ed1 100644
+--- a/src/domain/work/turn.ts
++++ b/src/domain/work/turn.ts
+@@ -33,7 +33,7 @@
+  * `control-commands.ts` argued the hard part already — a stop is not a state of its
+  * own, because "a stopped run has ended and handed back to a person, which is the
+  * same terminal state as an agent that finished its turn, ran out of time, or hit
+- * the handoff limit". Same terminal state, different sentences; they are told apart
++ * the chain's limit". Same terminal state, different sentences; they are told apart
+  * here and treated alike by the guard, which is what that argument asks for.
+  */
+ 
+diff --git a/src/entrypoints/machinery/manage-dispatch-loop.ts b/src/entrypoints/machinery/manage-dispatch-loop.ts
+index 18bd9c93e..e7a853d64 100644
+--- a/src/entrypoints/machinery/manage-dispatch-loop.ts
++++ b/src/entrypoints/machinery/manage-dispatch-loop.ts
+@@ -1,37 +1,28 @@
+ #!/usr/bin/env bun
+ /**
+- * manage-dispatch-loop.ts — decide whether the agent chain has gone on long
+- * enough to stop and ask a person.
++ * manage-dispatch-loop.ts — decide whether the agent chain is getting anywhere.
+  *
+- * The I/O half. Every decision is in `domain/work/dispatch-chain.ts`, which explains
+- * why this counts comments instead of keeping a counter -- briefly: the counter it
+- * used to keep could not reach 1, because the reset fired on any new event and
+- * every run posts a result comment.
++ * The I/O half. The decision is `domain/work/progress.ts`'s: a chain stops when
++ * consecutive runs change nothing, counted from the result comments rather than from
++ * a counter of its own -- briefly, the counter it used to keep could not reach 1,
++ * because the reset fired on any new event and every run posts a result comment.
+  *
+  * Usage:
+  *   manage-dispatch-loop.ts --number 123 [--repo owner/name]
+  *
+- * Writes `auto_dispatch_count=N`, `loop_limit_reached=true|false`,
+- * `handoff_limit=N`, `runs_without_change=N` and `stop_reason=<sentence>` to
+- * $GITHUB_OUTPUT. The first two names are unchanged so the workflow's guards and
+- * `decide-turn-ending`'s input keep working.
++ * Writes `loop_limit_reached=true|false`, `runs_without_change=N` and
++ * `stop_reason=<sentence>` to $GITHUB_OUTPUT. `loop_limit_reached` and `stop_reason`
++ * are what the workflow's guard and `decide-turn-ending` read.
+  *
+- * `loop_limit_reached` now covers two limits: consecutive handoffs and
+- * consecutive runs that changed nothing. One guard, because the workflow's
+- * response to both is the same -- withhold the handoff and tell a person -- and
+- * `stop_reason` is what makes the message say which.
+- *
+- * No longer takes `--session`. Nothing is written back: the tally is derived, so
++ * No longer takes `--session`. Nothing is written back: the count is derived, so
+  * there is nothing to persist and nothing for a stale session to contradict. Old
+  * sessions still carry `metadata.github_context.auto_dispatch_count`; it is dead
+  * and nothing reads it.
+  */
+ import { parseArgs } from "node:util";
+-import { handoffsSincePerson, resolveHandoffLimit, type ChainComment } from "../../domain/work/dispatch-chain.ts";
+-import { resolveNoProgressLimit, runsWithoutChange, stopReason } from "../../domain/work/progress.ts";
+-import { getHandoffLimit, getNoProgressLimit } from "../../adapters/runner/config.ts";
++import { resolveNoProgressLimit, runsWithoutChange, stopReason, type ChainComment } from "../../domain/work/progress.ts";
++import { getNoProgressLimit } from "../../adapters/runner/config.ts";
+ import { listComments } from "../../adapters/github/thread.ts";
+-import { actorOfUserType } from "../../adapters/github/actor.ts";
+ import { CHANGED_TAG, isResultComment } from "../../adapters/github/tags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+@@ -47,23 +38,19 @@ export const ref = defineScript<ManageDispatchLoopArgs>(import.meta.url);
+  * The target's comments, oldest first, reduced to what the decision reads.
+  *
+  * `--paginate` (inside the shared `listComments`) because a long-running issue passes
+- * 100 comments, and the tally is read from the END of the list: a truncated read would
+- * silently drop the recent handoffs, which are the only ones that matter.
++ * 100 comments, and the count is read from the END of the list: a truncated read would
++ * silently drop the recent runs, which are the only ones that matter.
+  *
+- * A failed read returns an empty list, which counts zero handoffs and lets the
+- * chain continue. That is the wrong direction for a safety limit, and it is
++ * A failed read returns an empty list, which counts zero runs that changed nothing and
++ * lets the chain continue. That is the wrong direction for a safety limit, and it is
+  * deliberate: this bounds a loop that wastes model runs, and refusing to hand off
+  * because GitHub was briefly unreachable would stop work that is going fine. The
+- * caller logs it so a run that could not check says so. The projection to
+- * `ChainComment` is this caller's; the pages are the reader's.
++ * caller logs it so a run that could not check says so.
+  */
+ function readComments(repo: string, number: string): { comments: ChainComment[]; read: boolean } {
+   try {
+     return {
+-      comments: listComments(repo, number).map((comment) => ({
+-        actor: actorOfUserType(comment.user?.type),
+-        body: comment.body ?? "",
+-      })),
++      comments: listComments(repo, number).map((comment) => ({ body: comment.body ?? "" })),
+       read: true,
+     };
+   } catch {
+@@ -87,18 +74,17 @@ function main(): void {
+     process.exit(2);
+   }
+ 
+-  const limit = resolveHandoffLimit(getHandoffLimit());
+   const noProgressLimit = resolveNoProgressLimit(getNoProgressLimit());
+   const { comments, read } = readComments(repo, number);
+   if (!read) console.error(`WARN could not read comments on ${repo}#${number}; treating the chain as fresh`);
+ 
+   // `isResultComment` is where the three shapes that look like a result comment from
+   // the outside are sorted out (#354): a quotation of one, a body inside a fenced
+-  // sample, and a `waiting` ending — the run parked on work UNDER the node, which is a
+-  // decomposition progressing rather than one agent handing the node to the next. The
++  // sample, and a `waiting` ending -- the run parked on work UNDER the node, which is a
++  // decomposition progressing rather than a run that reported and changed nothing. The
+   // domain stays pure; the tag rules are composed into the reader there, which is where
+   // the raw bodies' vocabulary lives.
+-  const handoffs = handoffsSincePerson(comments, isResultComment);
++  //
+   // A result comment that says it changed nothing. Both halves: the result tag says it
+   // is a result comment at all, and the changed tag says what the run did. A comment
+   // from before this tag existed has no `changed` value and is read as something else,
+@@ -107,28 +93,14 @@ function main(): void {
+     comments,
+     (body) => isResultComment(body) && CHANGED_TAG.readProse(body) === "no",
+   );
+-  const decision = stopReason({
+-    handoffs,
+-    handoffLimit: limit,
+-    runsWithoutChange: stalled,
+-    noProgressLimit,
+-  });
++  const decision = stopReason({ runsWithoutChange: stalled, noProgressLimit });
+ 
+-  // The limits travel with the counts, and now so does the sentence. The
+-  // escalation comment used to build its own from the handoff count whatever the
+-  // reason -- with a second limit beside it, that comment would have told a person
+-  // their chain was too long when it was not.
+   writeStepOutput({
+-    auto_dispatch_count: handoffs,
+     loop_limit_reached: decision.stop,
+-    handoff_limit: limit,
+     runs_without_change: stalled,
+     stop_reason: decision.reason ?? "",
+   });
+-  console.error(
+-    `Agent handoffs since a person last commented: ${handoffs}/${limit}; ` +
+-      `consecutive runs that changed nothing: ${stalled}/${noProgressLimit} (stop=${decision.stop})`,
+-  );
++  console.error(`Consecutive runs that changed nothing: ${stalled}/${noProgressLimit} (stop=${decision.stop})`);
+ }
+ 
+ if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/post-loop-limit-notice.test.ts b/src/entrypoints/machinery/post-loop-limit-notice.test.ts
+index 8efb926ed..29e29b052 100644
+--- a/src/entrypoints/machinery/post-loop-limit-notice.test.ts
++++ b/src/entrypoints/machinery/post-loop-limit-notice.test.ts
+@@ -21,7 +21,7 @@ import { ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+ const ARGS = [
+   "--number", "1124",
+   "--directive", "reviewer",
+-  "--reason", "This chain reached ITS limit (3 consecutive handoffs without a person).",
++  "--reason", "The last 2 agent runs changed nothing — no commit was pushed by any of them (limit 2).",
+   "--notify", "octocat",
+   "--ask-comment", "900",
+   "--run-id", "4359",
+@@ -58,7 +58,7 @@ describe("post-loop-limit-notice.ts", () => {
+     });
+     const body = noticeBody(r.ghCalls);
+     expect(body, "the sentence manage-dispatch-loop decided, not one assembled here").toContain(
+-      "3 consecutive handoffs without a person",
++      "The last 2 agent runs changed nothing",
+     );
+     expect(body).toContain("@octocat - ");
+     expect(body).toContain("The next agent would have been reviewer.");
+diff --git a/src/entrypoints/machinery/resolve-resume-agent.ts b/src/entrypoints/machinery/resolve-resume-agent.ts
+index b3b649609..d63d1ffc2 100644
+--- a/src/entrypoints/machinery/resolve-resume-agent.ts
++++ b/src/entrypoints/machinery/resolve-resume-agent.ts
+@@ -8,7 +8,7 @@
+  * no instruction: `/<agent>` already resumes the same session AND carries one.
+  *
+  * The name is read from the thread rather than stored anywhere, the same choice
+- * `dispatch-chain.ts` makes about handoffs. Every result comment already carries
++ * `domain/work/progress.ts` makes about its count. Every result comment already carries
+  * `AGENT_TAG` -- `post-result-comment.ts` writes it so a later run can recognise its
+  * own past output -- so the most recent one is the answer, and there is nothing extra
+  * to keep in sync.
+diff --git a/src/entrypoints/tools/mcp/lib/github/git.ts b/src/entrypoints/tools/mcp/lib/github/git.ts
+index 6db3c2e9a..3ea70ff4b 100644
+--- a/src/entrypoints/tools/mcp/lib/github/git.ts
++++ b/src/entrypoints/tools/mcp/lib/github/git.ts
+@@ -257,7 +257,7 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
+       // `pull_request.synchronize` used to start a reviewer here, and only for a
+       // person's push. It was removed: nothing starts unless someone asks. An
+       // agent that pushed a fix and wants it reviewed hands off by naming the
+-      // reviewer as its directive, which is the path the handoff limit covers.
++      // reviewer as its directive, which is the ordinary handoff path.
+       //
+       // The ask the re-validated run claims is a FRESH comment, posted here — the
+       // shape `create_pr` uses for its `waiting` ending (#285). Quoting the pushing
+diff --git a/src/workflows/runner/inputs.ts b/src/workflows/runner/inputs.ts
+index d66b2fc32..70ebce3b9 100644
+--- a/src/workflows/runner/inputs.ts
++++ b/src/workflows/runner/inputs.ts
+@@ -12,7 +12,7 @@ export const SESSION_MODE_INPUT_DESC = "Session mode: continue restores history;
+  *
+  * An input rather than something the run works out, because there is nothing to
+  * work it out from: `reload_environment` leaves no comment, so unlike the
+- * handoff tally in `domain/work/dispatch-chain.ts` there is no record on the issue to
++ * no-progress tally in `domain/work/progress.ts` there is no record on the issue to
+  * count. The number has to be carried by whoever dispatches.
+  *
+  * It bounds a real hole: a reload starts a new run, and its time budget resets
+diff --git a/src/workflows/runner/loop.ts b/src/workflows/runner/loop.ts
+index 94b26a79f..c6edf13d0 100644
+--- a/src/workflows/runner/loop.ts
++++ b/src/workflows/runner/loop.ts
+@@ -80,18 +80,18 @@ export const loopControlStep = new TypedOutputsStep(
+     if: `${finishStep.rawOutcome} == 'success'`,
+     shell: "bash",
+     env: { GH_TOKEN: "${{ github.token }}" },
+-    // The target number and nothing else. The tally is counted from that object's
++    // The target number and nothing else. The count is read from that object's
+     // comments rather than carried in the session, so `new_event_count` and the
+-    // directive are no longer inputs -- see `domain/work/dispatch-chain.ts` for why the
+-    // stored counter could never reach 1.
++    // directive are not inputs -- see `domain/work/progress.ts` for why a stored
++    // counter could never reach 1.
+     //
+-    // This must stay AFTER `postResultCommentStep`: the tally includes this run's
++    // This must stay AFTER `postResultCommentStep`: the count includes this run's
+     // own result comment, so counting before it is posted is counting one short.
+     run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageDispatchLoopRef, {
+       number: "${{ inputs.number }}",
+     })}\n`,
+   },
+-  ["auto_dispatch_count", "loop_limit_reached", "handoff_limit", "runs_without_change", "stop_reason"] as const,
++  ["loop_limit_reached", "runs_without_change", "stop_reason"] as const,
+ );
+ 
+ // How this turn ended is a domain decision -- see `domain/work/turn.ts` for the
+@@ -380,11 +380,9 @@ export const loopLimitCommentStep = new TypedOutputsStep({
+     NOTIFY: notifyStep.outputs.notify,
+     RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+     // The whole sentence, from the step that decided, rather than assembled here.
+-    //
+-    // It used to be built from the handoff count whatever the reason, with the
+-    // limit spliced in -- and there are two limits now. A chain stopped because its
+-    // last two runs changed nothing would have been told it had made too many
+-    // handoffs, which is a different thing to go and look at.
++    // This step knows the refusal and who would have run; why the chain stopped is
++    // the count's answer, and a second telling of it here is how the message once
++    // came to name a number that was not the limit in force.
+     REASON: loopControlStep.outputs.stop_reason,
+     // The refusal's identity (#194): the hand-off the limit refused is the ask the
+     // successor would have claimed -- this run's own result comment -- and this run
