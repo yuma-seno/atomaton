@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1179: 結果コメントのログ抜粋にANSIエスケープが入ると読み戻し検証が不一致で失敗する\n\natoma #107 の engineer run (https://github.com/yuma-seno/atoma/actions/runs/48528336242) で観測しました。run 自体は LLM のストリーム読み取り失敗で終わりましたが、それは契機で本件の原因ではありません。\n\n終了時の結果コメント (https://github.com/yuma-seno/atoma/issues/107#issuecomment-7583600153) は投稿されたものの、post-result-comment の読み戻し検証が「the result comment on #107 did not read back as written」で失敗し、ワークフロー全体が failure になりました。不一致はログ抜粋の行で、書いた本文では ESC (U+001B) を含む ANSI 色付きの行だったものが、読み戻しでは ESC が ^[ というキャレット表記になっていました。API で保存済みコメントを確認すると本文には ESC が16個残っており ^[ は無いので、読み戻し経路側の正規化と厳密比較が食い違っているようです。\n\n影響は、コメントが投稿済みでも run が failure になって失敗通知が出ることです。それ以上の波及は観測できていません。\n\n直し方としては、ログ抜粋を作る時点で ANSI エスケープを除去するのが本筋候補で、読み戻し比較側で正規化を揃えるのは防御として考えられます。どちらを取るか、あるいは両方かは実装側で判断してください。",
+      "content": "Issue #1179: 結果コメントのログ抜粋にANSIエスケープが入ると読み戻し検証が不一致で失敗する\n**Labels:** atomaton/in-progress\n\natoma #107 の engineer run (https://github.com/yuma-seno/atoma/actions/runs/48528336242) で観測しました。run 自体は LLM のストリーム読み取り失敗で終わりましたが、それは契機で本件の原因ではありません。\n\n終了時の結果コメント (https://github.com/yuma-seno/atoma/issues/107#issuecomment-7583600153) は投稿されたものの、post-result-comment の読み戻し検証が「the result comment on #107 did not read back as written」で失敗し、ワークフロー全体が failure になりました。不一致はログ抜粋の行で、書いた本文では ESC (U+001B) を含む ANSI 色付きの行だったものが、読み戻しでは ESC が ^[ というキャレット表記になっていました。API で保存済みコメントを確認すると本文には ESC が16個残っており ^[ は無いので、読み戻し経路側の正規化と厳密比較が食い違っているようです。\n\n影響は、コメントが投稿済みでも run が failure になって失敗通知が出ることです。それ以上の波及は観測できていません。\n\n直し方としては、ログ抜粋を作る時点で ANSI エスケープを除去するのが本筋候補で、読み戻し比較側で正規化を揃えるのは防御として考えられます。どちらを取るか、あるいは両方かは実装側で判断してください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-10T11:21:44Z",
@@ -1796,13 +1796,211 @@
       "role": "tool",
       "content": "{\"number\":1180,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1180\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-b73621e00b8f0fe2"
+    },
+    {
+      "role": "user",
+      "content": "PR #1180: 結果コメントのログ抜粋からANSIエスケープを除去する\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1179\n\n/reviewer\n\nPart of #1179\nA failed run whose log is coloured no longer fails the result-comment step. The log excerpt is made plain text before it enters the comment, so the body that is posted is one the read-back can return unchanged.\n\n## What was wrong\n\nThe failure notice quotes up to five log lines into a fenced block. The log is a terminal's output, so it can carry escape sequences, and the body went out with them. The result comment is then read back and compared with what was written (`src/entrypoints/machinery/lib/posted-comment.ts:67`), and the read path handed the same body back with ESC spelled `^[` — so a comment that was already on the thread was reported as a write that never landed and the workflow failed. The posted comment on atoma #107 also shows the other half of the cost: the sequences rendered as garbage (`[2m`, `[33m`) in front of every word.\n\n## The change\n\n`logExcerpt` (`src/entrypoints/machinery/lib/failure-notice.ts:81`) now runs each kept line through a plain-text pass before redaction: ESC-introduced sequences (CSI colours and cursor moves, OSC hyperlinks and titles, the two-byte and unknown forms) and remaining C0/C1 control characters except tab. Redaction follows the strip, which also closes the one gap between them — an escape sequence inside a credential would otherwise break the shape it is matched by.\n\nThe read-back comparison is untouched. Normalising it would make the check accept a body GitHub does not hold as written, which is the one thing that check exists to catch; this removes the input instead of teaching the check to ignore it.\n\n## Verification\n\n- `bun run lint` (typecheck + synth): clean.\n- `bun run test`: 3793 pass, 0 fail.\n- New unit tests over `logExcerpt`: a coloured line comes back as its words only, and an OSC hyperlink, a BEL and a carriage return do not survive.\n- New run-level test (fake `gh`, hard-crash fixture, coloured log): the step exits 0, the posted body carries the log line as text, and no ESC is in it.\n\nAll three new tests fail with the sanitisation removed from `logExcerpt` and pass with it.\n\n<details><summary>What this does not establish</summary>\n\nThe read path's own transformation of ESC to `^[` was not reproduced here — this run had no GitHub API to read a comment back from, and no explanation of that rendering was found in this repository. What is verified is the write side: the body no longer carries the character that was spelled differently. The same class remains reachable if an agent's own closing message contains an escape sequence, since that text is published as written; it was not observed, and stripping it would be a different decision about the agent's words.\n\n</details>\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48535877162)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T11:44:49Z",
+        "event_type": "pr_opened",
+        "id": "pr-1180",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T11:58:16Z",
+        "event_type": "issue_comment",
+        "id": 7585186401,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/machinery/lib/failure-notice.ts b/src/entrypoints/machinery/lib/failure-notice.ts\nindex 4ab0a6e4..0dbbce45 100644\n--- a/src/entrypoints/machinery/lib/failure-notice.ts\n+++ b/src/entrypoints/machinery/lib/failure-notice.ts\n@@ -37,7 +37,35 @@ const INTERESTING = /error|fail|panic|exception|unauthorized|warn/i;\n const EXCERPT_LINES = 5;\n \n /**\n- * The excerpt, redacted, or nothing.\n+ * What a terminal writes that a code fence cannot render.\n+ *\n+ * The excerpt is lifted out of a log and quoted into a markdown comment, and a log is a\n+ * terminal's output: the WARN and ERROR lines #1179 quotes arrived coloured, so the\n+ * comment that reached the thread showed the parameter bytes (`[2m`, `[33m`) in front of\n+ * every word. And this body is read back and compared byte for byte with what was written\n+ * (`lib/posted-comment.ts`), where an ESC a read path spells `^[` is a difference that\n+ * reported a comment already on the thread as a write that never landed.\n+ *\n+ * ESC introduces three shapes: `[` CSI (colours, cursor moves), `]` OSC (hyperlinks,\n+ * titles) and the two-byte forms; the last alternative takes an introduction this does\n+ * not know along with its final byte. C0 and C1 controls go with the sequences — a tab\n+ * is the one a log line may legitimately keep — because they are terminal instructions\n+ * too, and none of them means anything inside a fence.\n+ */\n+const TERMINAL_ESCAPE = /\\u001b\\][^\\u0007\\u001b]*(?:\\u0007|\\u001b\\\\|$)|\\u001b\\[[0-?]*[ -/]*[@-~]|\\u001b[()#][0-9A-Za-z]|\\u001b[ -~]/g;\n+\n+/** Everything a terminal uses for control, except the tab and the line break `logExcerpt` splits on. */\n+const CONTROL = /[\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]/g;\n+\n+/**\n+ * One log line as text a comment can hold: no terminal formatting, no control characters.\n+ */\n+function plainText(line: string): string {\n+  return line.replace(TERMINAL_ESCAPE, \"\").replace(CONTROL, \"\");\n+}\n+\n+/**\n+ * The excerpt, redacted and made plain, or nothing.\n  *\n  * The LAST matching lines rather than the first: a log opens with start-up chatter and\n  * ends with why it stopped, so the tail is the part that answers the question.\n@@ -50,7 +78,9 @@ export function logExcerpt(text: string): string {\n     .split(\"\\n\")\n     .filter((line) => INTERESTING.test(line))\n     .slice(-EXCERPT_LINES)\n-    .map((line) => redact(line))\n+    // Plain first, then redacted: an escape sequence between the halves of a credential is\n+    // the one way a value the redactor knows by shape gets past it.\n+    .map((line) => redact(plainText(line)))\n     .join(\"\\n\")\n     .trim();\n }\ndiff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts\nindex 5c0d0425..a0155c3b 100644\n--- a/src/entrypoints/machinery/post-result-comment.test.ts\n+++ b/src/entrypoints/machinery/post-result-comment.test.ts\n@@ -2017,6 +2017,37 @@ describe(\"the log excerpt a failure notice carries\", () => {\n   test(\"a log with nothing interesting yields nothing\", () => {\n     expect(logExcerpt(\"all fine\\nstill fine\")).toBe(\"\");\n   });\n+\n+  /**\n+   * #1179: a coloured log line is plain text once it is quoted into a comment.\n+   *\n+   * A fence does not render a colour. The comment the run posted showed the parameter\n+   * bytes in front of every word, and the result comment is also read back and compared\n+   * with what was written — a body holding ESC is one a read path can hand back spelled\n+   * `^[`, which is how that post was reported as a write that did not land on a comment\n+   * that was already on the thread.\n+   */\n+  test(\"a coloured log line loses its terminal formatting\", () => {\n+    const log =\n+      \"\\u001b[2m2026-12-10T10:53:57Z\\u001b[0m \\u001b[31mERROR\\u001b[0m \" +\n+      \"\\u001b[2matoma::runner\\u001b[0m\\u001b[2m:\\u001b[0m Run failed: timed out\";\n+    const excerpt = logExcerpt(log);\n+    expect(excerpt).toBe(\"2026-12-10T10:53:57Z ERROR atoma::runner: Run failed: timed out\");\n+    expect(excerpt).not.toContain(\"\\u001b\");\n+  });\n+\n+  /**\n+   * The forms a terminal writes that are not a colour: an OSC hyperlink, a bare ESC, and\n+   * the carriage return a progress bar leaves. None of them is text, and any of them in\n+   * the body is a byte a read path may spell differently.\n+   */\n+  test(\"other terminal controls do not survive either\", () => {\n+    const excerpt = logExcerpt(\"WARN \\u001b]8;;https://example.com\\u0007link\\u001b]8;;\\u0007 and\\rERROR: failed\");\n+    expect(excerpt).toContain(\"WARN link and\");\n+    expect(excerpt).not.toContain(\"\\u001b\");\n+    expect(excerpt).not.toContain(\"\\u0007\");\n+    expect(excerpt).not.toContain(\"\\r\");\n+  });\n });\n \n /**\n@@ -2302,6 +2333,37 @@ describe(\"post-result-comment.ts on a hard crash\", () => {\n     }\n   });\n \n+  /**\n+   * #1179: a log that came out of a terminal still posts.\n+   *\n+   * The run this was filed from died on a failed stream read, and the two lines its\n+   * notice quoted were atoma's coloured WARN and ERROR lines. The comment reached the\n+   * thread, and the read-back this writer does before it trusts its own post disagreed\n+   * with what it had written — so a posted ending was reported as a lost write. What is\n+   * checked here is the body that goes out: nothing in it for a read path to spell\n+   * differently, and the log's own words still readable.\n+   */\n+  test(\"a coloured failure log posts, with an excerpt that carries no escapes\", () => {\n+    const dir = crashDir(\n+      \"starting up\\n\" +\n+        \"\\u001b[2m2026-12-10T10:53:57Z\\u001b[0m \\u001b[31mERROR\\u001b[0m \" +\n+        \"\\u001b[2matoma::runner\\u001b[0m: Run failed: timed out\\n\",\n+    );\n+    try {\n+      const r = runWithFakeGh(scriptPath(\"post-result-comment.ts\"), crashArgs(dir), {\n+        cwd: dir,\n+        env: { GITHUB_REPOSITORY: \"owner/repo\" },\n+        rules: crashRules(),\n+      });\n+      expect(r.status, r.stderr).toBe(0);\n+      const body = postedBody(r.ghCalls.find((call) => call.includes(\"--method\") && call.includes(\"POST\")));\n+      expect(body).toContain(\"2026-12-10T10:53:57Z ERROR atoma::runner: Run failed: timed out\");\n+      expect(body).not.toContain(\"\\u001b\");\n+    } finally {\n+      rmSync(dir, { recursive: true, force: true });\n+    }\n+  });\n+\n   /**\n    * And the other way a write is not a write: `gh` exits 0, the id comes back, and the\n    * comment the thread holds is not the one that was sent. The ending is the tag on that\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-10T11:58:33Z",
+        "event_type": "pr_diff",
+        "id": "pr-1180-diff",
+        "layer": "github-context",
+        "sha": "9a463415",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged. Nothing in the diff is merge-blocking, and the one thing the issue left open was a choice the issue itself delegated to the implementer.\n\nWhat I checked beyond the diff, since the diff cannot show it:\n\n- The excerpt reaches a comment through exactly one path — `logExcerptFrom` → `buildCommentBody` → `failureLines` (`src/entrypoints/machinery/lib/post-result/comment-body.ts:430`) — so the strip covers every failure notice, not just the crash fixture the new test runs.\n- The invariant holds independently of which escape form arrives: `CONTROL` (`src/entrypoints/machinery/lib/failure-notice.ts:58`) covers `\\^[` and the C1 range, so no ESC survives `plainText` even when `TERMINAL_ESCAPE` does not recognise the sequence. A truncated CSI leaves its printable tail (`[2m`) behind, but never the ESC that the read-back reportedly spelled differently.\n- Stripping before `redact` cannot weaken redaction: removal only rejoins text a sequence had split, so it can make a credential shape match that previously did not, never the reverse. `logExcerpt` still passes no literals, so the shape patterns are the whole of it, as before.\n- The comparison in `src/adapters/github/comments.ts:217` is untouched, as the body says.\n- `src/` only is the right tree here: `dist/` is gitignored and `.github/atomaton-runtime/` is the lagging deployed adoption, so regenerating either inside this pull request would have been the defect.\n- `atomaton-check` passed on the head commit, and that job runs `scan-secrets`, `typecheck`, `synth` and the full `bun run test`, so the verification claimed in the body is confirmed from CI rather than taken on trust.\n\nWhat remains unestablished, and is disclosed in the body as well: the read path's ESC → `^[` was not reproduced, and no code in this tree spells a control character that way, so the site of that transformation is outside this repository. This change removes the input for the log excerpt; the class stays open where a body carries ESC from somewhere else — an agent's own closing message, which is published as written. That was not observed and closing it would be a different decision, so it is not a reason to hold this change.\n\nOne behaviour a reader may notice: a `\\r` is now dropped rather than treated as a line separator, so a progress-bar line that overwrote itself arrives joined (`… andERROR: failed`). It is what the new unit test asserts, it is confined to the excerpt, and I did not treat it as blocking.\n\n\n---\n_Tokens: 1288472 total (1269659 prompt + 18813 completion, 1209361 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48540178210) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T11:58:33Z",
+        "event_type": "pr_comment",
+        "id": 7585192523,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8c5285f83accffdc",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -3 && git status --short && git branch --show-current && sed -n 36,84p src/entrypoints/machinery/lib/failure-notice.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9ba673bfc99ebfee",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 214,218p src/adapters/github/comments.ts && grep -n \\\"redact(plainText\\\" src/entrypoints/machinery/lib/failure-notice.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. I'm now re-invoked on issue #1179 after the merge. My role: judge whether what merged satisfies what the issue asked for, and if so, conclude the issue with `request_close_issue`.\n\nLet me verify the merged state on the branch: since this is a root issue (not sub-issue?), the branch is main. Let me check the repo state: git log, confirm the merged commit contains the change. Also verify acceptance criteria from the issue:\n\nIssue #1179 text: \"結果コメントのログ抜粋にANSIエスケープが入ると読み戻し検証が不一致で失敗する\". The fix direction left to implementer: strip ANSI at excerpt creation (main candidate) or normalise comparison (defensive), or both.\n\nThe merged change: strips ANSI/control chars in logExcerpt; comparison untouched — the chosen option, with reasoning. So the issue's subject is addressed.\n\nI should verify on the merged branch that the code is there: pull latest main locally? The checkout may be on main at the merged commit? Let me check git log and read the file. Since after a merge the machinery re-starts the run on the issue — likely the worktree is main with the merge. Let me verify.\n\nAlso check: does the merged code do what's claimed? Also check whether the current repo state has the file. And maybe run the focused test on merged state? The full suite already ran in CI. But my role says \"Read the issue's acceptance criteria against what is now on the branch.\" Let me do that concretely: read the merged file at the relevant lines, confirm the tests exist and pass (quick focused run maybe).\n\nLet me check git log/status and the file.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c1e0f06c-ed55-4f29-a8cc-9340afc6e6de",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"0d06dca Merge pull request #1180 from yuma-seno/atomaton/issue-1179\\nmain\\n/** A comment is not a log viewer. */\\nconst EXCERPT_LINES = 5;\\n\\n/**\\n * What a terminal writes that a code fence cannot render.\\n *\\n * The excerpt is lifted out of a log and quoted into a markdown comment, and a log is a\\n * terminal's output: the WARN and ERROR lines #1179 quotes arrived coloured, so the\\n * comment that reached the thread showed the parameter bytes (`[2m`, `[33m`) in front of\\n * every word. And this body is read back and compared byte for byte with what was written\\n * (`lib/posted-comment.ts`), where an ESC a read path spells `^[` is a difference that\\n * reported a comment already on the thread as a write that never landed.\\n *\\n * ESC introduces three shapes: `[` CSI (colours, cursor moves), `]` OSC (hyperlinks,\\n * titles) and the two-byte forms; the last alternative takes an introduction this does\\n * not know along with its final byte. C0 and C1 controls go with the sequences — a tab\\n * is the one a log line may legitimately keep — because they are terminal instructions\\n * too, and none of them means anything inside a fence.\\n */\\nconst TERMINAL_ESCAPE = /\\\\u001b\\\\][^\\\\u0007\\\\u001b]*(?:\\\\u0007|\\\\u001b\\\\\\\\|$)|\\\\u001b\\\\[[0-?]*[ -/]*[@-~]|\\\\u001b[()#][0-9A-Za-z]|\\\\u001b[ -~]/g;\\n\\n/** Everything a terminal uses for control, except the tab and the line break `logExcerpt` splits on. */\\nconst CONTROL = /[\\\\u0000-\\\\u0008\\\\u000b-\\\\u001f\\\\u007f-\\\\u009f]/g;\\n\\n/**\\n * One log line as text a comment can hold: no terminal formatting, no control characters.\\n */\\nfunction plainText(line: string): string {\\n  return line.replace(TERMINAL_ESCAPE, \\\"\\\").replace(CONTROL, \\\"\\\");\\n}\\n\\n/**\\n * The excerpt, redacted and made plain, or nothing.\\n *\\n * The LAST matching lines rather than the first: a log opens with start-up chatter and\\n * ends with why it stopped, so the tail is the part that answers the question.\\n *\\n * Silent on every failure. The notice is the thing that has to go out; an excerpt is an\\n * improvement to it, not a precondition for it.\\n */\\nexport function logExcerpt(text: string): string {\\n  return text\\n    .split(\\\"\\\\n\\\")\\n    .filter((line) => INTERESTING.test(line))\\n    .slice(-EXCERPT_LINES)\\n    // Plain first, then redacted: an escape sequence between the halves of a credential is\\n    // the one way a value the redactor knows by shape gets past it.\\n    .map((line) => redact(plainText(line)))\\n    .join(\\\"\\\\n\\\")\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":350}",
+      "tool_call_id": "chatcmpl-tool-8c5285f83accffdc"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"    readOk = read.code === 0;\\n    readBack = read.code === 0 ? read.stdout : \\\"\\\";\\n    readError = read.code === 0 ? \\\"\\\" : read.stderr.trim() || read.stdout.trim() || `exit ${read.code}`;\\n    if (read.code === 0 && readBack.trim() === wanted) {\\n      return { code: 0, stdout: id, stderr: \\\"\\\", ok: true, id, readBack, readOk: true, readError: \\\"\\\" };\\n83:    .map((line) => redact(plainText(line)))\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":206}",
+      "tool_call_id": "chatcmpl-tool-9ba673bfc99ebfee"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b942c93ab8a0577f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git show --stat --oneline HEAD | head -3 && bun test src/entrypoints/machinery/post-result-comment.test.ts -t \\\"terminal formatting|other terminal controls|coloured failure log\\\" 2>&1 | tail -8\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merge is on main: 0d06dca (merge of #1180). The worktree is main at that merge, clean. The file holds the change.\n\nAcceptance criteria — the issue didn't write explicit bullet criteria, but the observable requirement is: a result comment whose log excerpt came from an ANSI-coloured log must not fail the read-back verification; the comment should not carry terminal formatting. Both are satisfied on main:\n- `logExcerpt` strips escape sequences and control chars before redaction.\n- The comparison is unchanged (explicitly chosen and reasoned).\n- Tests exist and pass (CI ran full suite; I ran them locally pre-merge at the same content, and CI green).\n\nI should perhaps run the focused test on the merged head to have a measured statement for this run (not just pre-merge). The merged content is identical to what I tested, but \"measured\" here is cheap. Let me run the focused test file on main once.\n\nAlso, is there anything left? One residual was disclosed: the agent's own report could carry ESC. The issue was specifically about the log excerpt, so this is not an unmet criterion. The reporter left the choice to the implementer.\n\nShould I file a follow-up issue about the residual? The role says report what could not be established; the PR body already covers it. Creating an issue for a hypothetical is not required. I'd rather not — the issue is concluded.\n\nBut wait: is there anything in this run that suggests the merged change is wrong? The reviewer's note: truncation of CSI leaves `[2m` tail, no ESC. Fine.\n\nOne thing to double-check: does the merged change also cover the `report-cancelled-run`/limit notices? They don't have excerpts. Fine.\n\nLet me run the focused test on main to confirm, then `request_close_issue` with a summary.\n\nAlso check if there is a follow-up needed: the deployed runtime in this repo's `.github/atomaton-runtime/` lags until a release is applied — expected, and the PR body noted src-only. The issue is in this repo about the machinery; fix lands in src. Nothing else.\n\nLet me confirm CI check on the merge commit? Not necessary; already reported.\n\nRun focused test.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2e51d26d-5dc9-4000-8985-2a61ad9d436c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"0d06dca Merge pull request #1180 from yuma-seno/atomaton/issue-1179\\n .gitattributes                                     |    31 +\\n .github/atomaton-release.json                      |   157 +\\n(pass) the log excerpt a failure notice carries > other terminal controls do not survive either [0.05ms]\\n(pass) post-result-comment.ts on a hard crash > a coloured failure log posts, with an excerpt that carries no escapes [92.74ms]\\n\\n 3 pass\\n 115 filtered out\\n 0 fail\\n 9 expect() calls\\nRan 3 tests across 1 file. [111.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":407}",
+      "tool_call_id": "chatcmpl-tool-b942c93ab8a0577f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-af6b68bdc6c63221",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The three regression tests pass on main at the merge commit.\n\nNow judge against the issue's requirement:\n- The issue asks for the result comment's read-back verification not to fail when the log excerpt has ANSI. The excerpt is now plain text; no ESC enters the body; comparison remains exact. Met.\n- The comment's visible junk is gone too. Met.\n- The choice between excerpt-strip and comparison-normalise was delegated; implemented and documented. Met.\n\nConclusion: `request_close_issue` with a summary that names what was verified and what remains (read path not reproduced; agent text residual).\n\nNote: the issue's close condition — it's a root issue on main; merged PR into main. request_close_issue handles whether it closes or asks the author.\n\nWrite the summary in Japanese? The thread is Japanese (the issue is Japanese). The catalog has a `japanese` skill for writing for a person in Japanese — the run's report. My closing message/summary should be in the thread's language (Japanese). I should load the `japanese` skill first, since the summary is a report for a person in Japanese.\n\nLet me load it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_7c92706a-6680-49b3-82a8-386aac7d308c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトは、報告コメントを会話の返事として書けという — 最初の一文が答えで、長い根拠は `<details>` に畳み、見出しは長くなったときだけ使う。確かめられなかったことは省かず、平文の中に書く。このスキルはその形を崩さずに文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-af6b68bdc6c63221"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8fc8a91822622b69",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"main のマージ `0d06dca`（PR #1180）で、この issue が観測した失敗の入力は結果コメントから消えています。ログ抜粋を作る段階で ANSI エスケープと制御文字を除去する形で直し、読み戻しの比較は変えていません。issue が求めていることは満たされたと判断するので、クローズを提案します。\\n\\n`src/entrypoints/machinery/lib/failure-notice.ts:83` で、抜粋に残す各行は端末の書式を落としてから redact に渡ります。抜粋がコメントに入る経路は `logExcerpt` ひとつなので、クラッシュ時だけでなく失敗通知すべてに効きます。読み戻しの比較（`src/adapters/github/comments.ts:217`）は変更していません。比較側で正規化すると、GitHub が実際に保持していない本文を「書けた」と認めることになり、この検証の目的と逆になるためです。\\n\\nマージ後の main で、回帰テスト3件（色付き行の除去、OSC・BEL・CR の除去、色付きログの run が exit 0 で ESC を含まない本文を投稿する）が通ることを実行して確認しました。CI の `atomaton-check` もマージ前の head で緑でした。\\n\\n確かめていないことが2つあります。読み戻し経路が ESC を `^[` に変換する仕組みは再現できておらず、このリポジトリにもその変換を行うコードはありません。直したのは変換の入力側だけです。また、エージェント自身の報告文に ESC が入る場合は同じ失敗に到達しえます（観測はしていません）。どちらもこの issue の範囲外なので、再発したら別 issue で扱うのがよいと考えます。\\n\\natoma 側の実行環境は次のリリースを適用するまで古いバンドルのままです。この修正はリリースに載って初めて atoma の run に届きます。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the closing summary in Japanese, following the skill and report contract. Keep it short: first sentence = the answer (issue is satisfied by the merged change); name what was verified and what remains unestablished; end with request_close_issue.\n\nSince `request_close_issue`'s summary is posted as the comment, it should be a complete answer. Note the machinery will post it. There's no separate closing message needed — the tool call ends the run and the summary is the comment.\n\nContent:\n- main の 0d06dca（PR #1180 のマージ）で、結果コメントのログ抜粋から ANSI エスケープと制御文字が除かれるようになり、issue が挙げた失敗は解消しています。\n- 何を確かめたか: マージ後の main で `logExcerpt` が `redact(plainText(line))` を通すこと（failure-notice.ts:83）、読み戻し比較（adapters/github/comments.ts:217）が変更されていないこと、回帰テスト3件が main で通ること（bun test ... 3 pass）、CI（atomaton-check）が head で緑だったこと。\n- 選択: 抜粋側の除去のみ。比較側の正規化は、書いた本文と違う本文を受け入れることになるので採らなかった（PR本文に理由）。\n- 残る未確立: 読み戻し経路が ESC を ^[ に変換する仕組み自体は再現できていない（このリポジトリにその変換を行うコードはない）。そのため、エージェント自身の報告文に ESC が入る場合は同じ失敗に到達しうる（観測なし、今回は対象外）。\n- 提案: クローズ。\n\nCareful: \"issue が挙げた失敗は解消しています\" — we can't verify the read path doesn't do something else; but we verified the excerpt no longer carries ESC, which was the trigger. Say: \"ログ抜粋に ANSI エスケープが入る経路はなくなりました\" (measured) and \"そのため、この issue が観測した不一致の入力は comment の本文から消えています\".\n\nAlso mention deployment: the fix is in src, so it reaches the adopter's runtime at the next release + update application; the adopter's atoma repo still runs the old bundle until then. That's a useful next-step fact for the reader. Is that right? Conventions: `src/**` is the deliverable; adopters receive it from a release. So yes: atoma will get it with the next release applied. Worth one sentence.\n\nKeep it tight. No headings needed? A few paragraphs. Maybe a `<details>` for verification detail. Keep prose.\n\nStructure:\n1. Answer: main で満たされています（結論）。close proposal.\n2. 何が変わったか (one sentence) + verification claims.\n3. 選択の理由 (one sentence: 比較側は採らなかった).\n4. 未確立 + residual + what the person might do (follow-up if it recurs).\n5. Deployment note (next release).\n\nThen call request_close_issue with this text.\n\nNote: `request_close_issue` may close the issue itself or ask the author. Fine.\n\nLength: moderate. Avoid \"**ラベル**: 値\" style. Avoid heading. Mention path:line in the form `path:line`.\n\nWrite:\n\n---\nmain のマージ `0d06dca`（PR #1180）で、この issue が観測した失敗の入力は結果コメントから消えています。ログ抜粋を作る段階で ANSI エスケープと制御文字を除去する形で直し、読み戻しの比較は変えていません。issue の条件は満たされたと判断するので、クローズを提案します。\n\n`src/entrypoints/machinery/lib/failure-notice.ts:83` で、抜粋の各行は端末の書式を落としてから redact に渡ります。抜粋がコメントに入る経路はこの関数ひとつなので、クラッシュ時だけでなく失敗通知すべてに効きます。読み戻しの比較（`src/adapters/github/comments.ts:217`）は変更していません。比較側で正規化すると、GitHub が実際に保持していない本文を「書けた」と認めることになり、この検証の目的と逆になるためです。\n\nマージ後の main で、回帰テスト3件（色付き行の除去、OSC・BEL・CR の除去、色付きログの run が exit 0 で ESC を含まない本文を投稿する）が通ることを実行して確認しました。CI の `atomaton-check` もマージ前の head で緑でした。\n\n確かめていないことが2つあります。読み戻し経路が ESC を `^[` に変換する仕組みは再現できておらず、このリポジトリにもその変換を行うコードはありません。直したのは変換の入力側だけです。また、エージェント自身の報告文に ESC が入る場合は同じ失敗に到達しえます（観測はしていません）。どちらもこの issue の範囲外なので、再発したら別 issue で扱うのがよいと考えます。\n\natoma 側の実行環境は次のリリースを適用するまで古いバンドルのままです。この修正はリリースに載って初めて atoma の run に届きます。\n---\n\nHmm \"issue の条件\" — the issue has no explicit acceptance criteria list; it asks for a fix with a choice. \"issue が求めていること\" better.\n\nAlso should I say \"クローズを提案します\" — request_close_issue decides. Fine.\n\nCheck the skill: avoid \"提案します\" fine. Avoid bold labels ✓. First sentence is the answer ✓. Numbers: 3 tests ✓. \"2つ\" consistent ✓.\n\nOne more: \"経路はこの関数ひとつ\" — technically `logExcerpt` (called by logExcerptFrom). Say `logExcerpt` です. Fine.\n\nLet me make sure no `@` mentions. None.\n\nNow call request_close_issue.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_08638352-40fa-409d-8a8c-fc813d04dc1f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1179 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-8fc8a91822622b69"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 2,
-      "snapshot_hash": "5a950964c39aeff398cdced73b57d87b536aa3bc1e8082c95bb47d0435df4fc2",
+      "event_count": 6,
+      "snapshot_hash": "bcf5670bb5e8946fc3c01686b06fae940c5d40c89c1f2d892536b646d1859a68",
       "version": 1
     }
   },
@@ -1836,6 +2034,24 @@
         }
       },
       "started": "2026-12-10T11:30:52Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-10T12:00:12Z",
+      "ended_because": "completed",
+      "iterations": 4,
+      "loop_recoveries": 0,
+      "messages": 138,
+      "seconds": 25,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "shell": {
+          "bash": 3
+        }
+      },
+      "started": "2026-12-10T11:59:47Z"
     }
   ]
 }
