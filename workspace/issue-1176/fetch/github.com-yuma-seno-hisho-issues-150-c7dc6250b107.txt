@@ -1,0 +1,252 @@
+[Skip to content](#start-of-content)
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+-
+-
+-
+-
+-
+-
+
+## Navigation Menu
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fhisho%2Fissues%2F150)
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fhisho%2Fissues%2F150)
+
+[Sign up](/signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E%2Fissues%2Fshow&source=header-repo&source_repo=yuma-seno%2Fhisho)Appearance settings
+
+ You signed in with another tab or window. Reload to refresh your session.
+ You signed out in another tab or window. Reload to refresh your session.
+ You switched accounts on another tab or window. Reload to refresh your session.
+
+ Dismiss alert
+
+-
+-
+-
+
+# PR のレビューが PR で始まっても、merge_pr は「この run は issue にいる」と断る（#116） #150
+
+[New issue](/login?return_to=https://github.com/yuma-seno/hisho/issues/150)
+
+Copy link
+
+[New issue](/login?return_to=https://github.com/yuma-seno/hisho/issues/150)
+
+Copy link
+
+Backlog
+
+Backlog
+
+[PR のレビューが PR で始まっても、merge_pr は「この run は issue にいる」と断る（#116）](/yuma-seno/hisho/issues/150#top)#150
+
+Copy link
+
+Labels
+
+[atomaton/waiting-for-person](https://github.com/yuma-seno/hisho/issues?q=state%3Aopen%20label%3A%22atomaton%2Fwaiting-for-person%22)The turn is with a person on this issue or pull request
+
+## Description
+
+[github-actions](https://github.com/apps/github-actions)
+
+botopened [on Dec 10, 2026](https://github.com/yuma-seno/hisho/issues/150#issue-6918157448)
+
+Issue body actions
+
+PR [#116](https://github.com/yuma-seno/hisho/pull/116) のレビューは PR で始まったのに、`merge_pr` が「この run は issue [#100](https://github.com/yuma-seno/hisho/issues/100) にいる」としてマージを断りました。レビューが終わって CI も green、競合も無い PR が、道具の都合でレビューの run からマージできない状態です。今回は人がマージすることにしました。
+
+**観測したこと**
+
+- PR [送る文を引用ブロックで出し、引用の選択コピーは本文だけにする #116](https://github.com/yuma-seno/hisho/pull/116) のコメント（10:41:21）は `Atomaton: \`reviewer` starting on this pull request.`。この run はその dispatch で始まっています。
+
+- 同じ run で `check_merge_readiness(116)` は `ready: true`、`merge_state_status: "CLEAN"`、required check の `atomaton-check` は head `382abd8` で success。main は `ef8ddc0` で、ブランチはそれを取り込み済みでした。
+
+- ところが `merge_pr()` は次のとおり断りました（原文）: `merge_pr merges the pull request this run is on and takes no number: the run's own node is the only pull request it will merge. This run is on issue #100. A pull request is merged by the run sitting on it — its reviewer once the checks pass, or the engineer the review sends back.`
+
+- 12/9 の同じ PR のレビュー（人が `/reviewer` を書いた回）では、`merge_pr()` は node の断りではなく `conflicting` を返していました。run は PR にいたようです。そのあいだに `.github/atomaton/` の版が入れ替わっています（[Take Atomaton v0.38.2 onto this tree #149](https://github.com/yuma-seno/hisho/pull/149) `Take Atomaton v0.38.2 onto this tree`、[Take Atomaton v0.38.1 onto this tree #143](https://github.com/yuma-seno/hisho/pull/143) v0.38.1）。
+
+**確かめていないこと**
+
+node が issue [#100](https://github.com/yuma-seno/hisho/issues/100) になった理由です。PR が `Part of #100` で issue の下にあるためか、v0.38.2 でレビューの起点が変わったのか、dispatch の経路（人が書いた `/reviewer` か、エージェントが書いたか）の違いかは、こちらからは見分けられませんでした。
+
+**影響**
+
+レビューを通った PR を、レビューの run からマージできません。同じ形の run が続くなら、レビュー後のマージが毎回人に落ちます。レビューが PR の node で走るなら `merge_pr` もその PR を対象にする、という揃え方があると思います。
+
+## Activity
+
+-
+
+### github-actions commented on Dec 10, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 10, 2026](https://github.com/yuma-seno/hisho/issues/150#issuecomment-7583289266) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+[@yuma-seno](https://github.com/yuma-seno) `atomaton` is asked to take up this issue.
+
+The machinery put this report here during a run, and no person asked for a run on it.
+
+Reported from [#100](https://github.com/yuma-seno/hisho/issues/100) by `reviewer` ([https://github.com/yuma-seno/hisho/actions/runs/48527288179](https://github.com/yuma-seno/hisho/actions/runs/48527288179)).
+
+Start with the reproduction. If it no longer reproduces, or the defect is already fixed, comment the evidence and propose closing — the decision to close is the notifying person's. Otherwise take it as a normal run: investigate, fix, open a pull request, and let the reviewer judge it.
+
+-
+
+[github-actions](/apps/github-actions)
+
+added [atomaton/in-progress](/yuma-seno/hisho/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent
+
+ [on Dec 10, 2026](https://github.com/yuma-seno/hisho/issues/150#event-38875286261)
+
+-
+
+### github-actions commented on Dec 10, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 10, 2026](https://github.com/yuma-seno/hisho/issues/150#issuecomment-7583442378) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+再現と検証が済みました。報告を書きます。
+
+---
+
+結論から言うと、断られた run は PR では始まっていません。`merge_pr` の拒否は設計どおりの動作で、PR [#116](https://github.com/yuma-seno/hisho/pull/116) は PR の node にいる reviewer の run がマージ済みです。障害としては再現しないので、[#150](https://github.com/yuma-seno/hisho/issues/150) を閉じることを提案します。
+
+`merge_pr` は「run のいる node が PR でなければマージしない」という約束で動いています（.github/atomaton-runtime/tools/mcp/github.ts:23977 の `isPrRun()` が `TYPE`/`NUMBER` のみを読む）。この run 自身の環境変数は `TYPE=issue, NUMBER=150` で、拒否文の node はこの環境変数の値だけから決まります。つまり観測された拒否文は「`--number 100 --type issue` で dispatch された run」そのものです。
+
+[#150](https://github.com/yuma-seno/hisho/issues/150) の前提と違う点は、run の対応です。
+
+証拠: 3 つの run の時系列と run ID
+
+- 10:39:15 — engineer の run が issue [送る文を引用ブロックで出し、コピーしたら本文だけが貼られるようにする #100](https://github.com/yuma-seno/hisho/issues/100) 上で終わり、文末に `/reviewer`。dispatch は同じ node に落ちるので（atomaton-runner.yml:1296、`--number ${{ inputs.number }} --type ${{ inputs.type }}`）、reviewer は **issue [送る文を引用ブロックで出し、コピーしたら本文だけが貼られるようにする #100](https://github.com/yuma-seno/hisho/issues/100)** に dispatch されました。10:39:32 の「`reviewer` starting on this **issue**」がその marker で、run は 48527288179。
+
+- この run（48527288179）が PR [送る文を引用ブロックで出し、引用の選択コピーは本文だけにする #116](https://github.com/yuma-seno/hisho/pull/116) をレビューし、`check_merge_readiness(116)` は ready、`merge_pr()` は node の断りで拒否。最終コメントは **[送る文を引用ブロックで出し、コピーしたら本文だけが貼られるようにする #100](https://github.com/yuma-seno/hisho/issues/100)** に 10:42:02 に投稿され、footer に 48527288179 が載っています。[PR のレビューが PR で始まっても、merge_pr は「この run は issue にいる」と断る（#116） #150](https://github.com/yuma-seno/hisho/issues/150) を立てた機構の記録も「Reported from [送る文を引用ブロックで出し、コピーしたら本文だけが貼られるようにす
+る #100](https://github.com/yuma-seno/hisho/issues/100) by reviewer」です。
+
+- 並行して、PR [送る文を引用ブロックで出し、引用の選択コピーは本文だけにする #116](https://github.com/yuma-seno/hisho/pull/116) にも engineer の run（48527387405、[送る文を引用ブロックで出し、引用の選択コピーは本文だけにする #116](https://github.com/yuma-seno/hisho/pull/116) 上の claim は 10:40:45）があり、10:41:04 に `/reviewer` で終わりました。こちらの dispatch は **PR [送る文を引用ブロックで出し、引用の選択コピーは本文だけにする #116](https://github.com/yuma-seno/hisho/pull/116)** に落ち、10:41:21 の「`reviewer` starting on this **pull request**」がその marker、run は 48527609268。
+
+- この run（48527609268）が PR [送る文を引用ブロックで出し、引用の選択コピーは本文だけにする #116](https://github.com/yuma-seno/hisho/pull/116) をマージしました。closedAt 10:42:46、state は MERGED、自身のコメント（10:43:09）に「`382abd8` をマージしました」とあります。
+
+GitHub の run ID は時間順に増えるので、48527288179 < 48527387405 < 48527609268 となり、[#150](https://github.com/yuma-seno/hisho/issues/150) を立てた run が 10:41:21 の marker の run ではないことは数字からも確かめられます。[#150](https://github.com/yuma-seno/hisho/issues/150) が「その marker で始まった」と書いたのは、marker の対応を取り違えたものと考えられます。
+
+12/9 との違いも、版ではなく **dispatch の経路**で説明がつきます。人が PR に `/reviewer` を書いた回は、atomaton-manual-comment.yml → atomaton-validate-pr.yml:145 が `--type pr --number <PR>` で dispatch するため、run は PR の node にいました。その回の `conflicting` は node の断りではなくマージ可否の blocker です。agent が issue の上で `/reviewer` を書いた今回は、issue の node に dispatcher が落ちました。どちらも現行の workflows に書かれている動作で、v0.38.2 固有の変更は関係していないように見えます。
+
+確かめられなかったこと
+ローカルの履歴は浅く、`.github/atomaton-runtime/` に触れている commit は [#149](https://github.com/yuma-seno/hisho/pull/149) の merge 一つしかないため、v0.38.1 → v0.38.2 の差分をこの木で diff できませんでした。ただし観測された挙動は dispatch の経路だけで完全に説明がつき、版に依存する仕組みは疑わないので、影響の判断には届いていません。
+
+残る観察が一つあります。親 issue の上で agent が `/reviewer` を書くと、reviewer は **issue** の node に dispatch され、その node から `merge_pr` が子 PR をマージすることは構造上できません。今回は機構が二重に面倒を見ていました — PR 側の引き継ぎが PR の reviewer を dispatch し、そちらがマージしたので、[#100](https://github.com/yuma-seno/hisho/issues/100) の reviewer が「マージだけお願いします」と書いた約 1 分後には PR は閉じていて、人を待たずに済んでいます。それでもこの経路が毎回 reviewer の一仕事を捨て値にするなら、handoff を開いている子 PR に dispatch する（または親 issue の reviewer に merge を許す）という判断が上流の機構で要ります。`.github/atomaton-runtime/` は上流生成物で、この木での改変は upgrade で消えるた
+め、その判断は yuma-seno さんが上流 atomaton へ回すかどうかで決まるものです。
+
+[@yuma-seno](https://github.com/yuma-seno) — `merge_pr` の拒否は設計どおりで、PR は PR の node の run がマージ済みなので、[#150](https://github.com/yuma-seno/hisho/issues/150) は閉じてよいと考えます。上流機構の判断（親 issue の `/reviewer` をどう扱うか）だけが残る論点です。
+
+[@yuma-seno](https://github.com/yuma-seno)
+
+---
+
+*Tokens: 1751440 total (1738913 prompt + 12527 completion, 1646144 of the prompt cached)*
+
+*run by [atomaton](https://github.com/yuma-seno/hisho/actions/runs/48527689969) · [metrics](https://github.com/yuma-seno/hisho/blob/atomaton-data/metrics/report.md)*
+
+*Counted from the session: 1 refused or errored tool call.*
+
+-
+
+[github-actions](/apps/github-actions)
+
+added [atomaton/waiting-for-person](/yuma-seno/hisho/issues?q=state%3Aopen%20label%3A%22atomaton%2Fwaiting-for-person%22)The turn is with a person on this issue or pull request
+
+ and removed [atomaton/in-progress](/yuma-seno/hisho/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent
+
+ [on Dec 10, 2026](https://github.com/yuma-seno/hisho/issues/150#event-38875873288)
+
+-
+
+### yuma-seno commented on Dec 10, 2026
+
+[yuma-seno](/yuma-seno)
+
+[on Dec 10, 2026](https://github.com/yuma-seno/hisho/issues/150#issuecomment-7583645530)
+
+Owner
+
+More actions
+
+これは不具合ではないのではなく、起動の置き場所の不具合として扱います。issue 側の engineer の引き継ぎで reviewer が issue の node に起動され、PR 側の reviewer と二重に走った形です。merge_pr の拒否自体は正しい動作でした。
+
+上流に [atomaton #1176「issue 側の引き継ぎで起動される reviewer が issue の node に置かれ、PR をマージできない（PR 側と二重に走る）」](https://github.com/yuma-seno/atomaton/issues/1176) として起票し、engineer を起動しました。こちらは上流側の扱いが確定するまで開けておきます。
+
+[Sign up for free](/signup?return_to=https://github.com/yuma-seno/hisho/issues/150)** to join this conversation on GitHub.** Already have an account? [Sign in to comment](/login?return_to=https://github.com/yuma-seno/hisho/issues/150)
+
+## Metadata
+
+## Metadata
+
+### Assignees
+
+No one assigned
+
+### Labels
+
+[atomaton/waiting-for-person](https://github.com/yuma-seno/hisho/issues?q=state%3Aopen%20label%3A%22atomaton%2Fwaiting-for-person%22)The turn is with a person on this issue or pull request
+
+### Type
+
+No type
+
+### Projects
+
+No projects
+
+### Milestone
+
+No milestone
+
+### Relationships
+
+None yet
+
+### Development
+
+No branches or pull requests
+
+## Issue actions
+
+-
+
+ You can’t perform that action at this time.

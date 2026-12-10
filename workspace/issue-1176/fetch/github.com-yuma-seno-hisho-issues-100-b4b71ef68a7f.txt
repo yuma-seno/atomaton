@@ -1,0 +1,712 @@
+[Skip to content](#start-of-content)
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+-
+-
+-
+-
+-
+-
+
+## Navigation Menu
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fhisho%2Fissues%2F100)
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fhisho%2Fissues%2F100)
+
+[Sign up](/signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E%2Fvoltron%2Fissues_fragments%2Fissue_layout&source=header-repo&source_repo=yuma-seno%2Fhisho)Appearance settings
+
+ You signed in with another tab or window. Reload to refresh your session.
+ You signed out in another tab or window. Reload to refresh your session.
+ You switched accounts on another tab or window. Reload to refresh your session.
+
+ Dismiss alert
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+## Repository navigation
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+-
+-
+
+# 送る文を引用ブロックで出し、コピーしたら本文だけが貼られるようにする #100
+
+[New issue](/login?return_to=https://github.com/yuma-seno/hisho/issues/100)
+
+Copy link
+
+[New issue](/login?return_to=https://github.com/yuma-seno/hisho/issues/100)
+
+Copy link
+
+Backlog
+
+Backlog
+
+[送る文を引用ブロックで出し、コピーしたら本文だけが貼られるようにする](/yuma-seno/hisho/issues/100#top)#100
+
+Copy link
+
+Labels
+
+[atomaton/in-progress](https://github.com/yuma-seno/hisho/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent
+
+## Description
+
+[yuma-seno](https://github.com/yuma-seno)
+
+opened [on Dec 9, 2026](https://github.com/yuma-seno/hisho/issues/100#issue-6897047235)
+
+Issue body actions
+
+目的：秘書の次の一手が「この文を送る」のとき、送る文をすぐコピーして貼れるようにしたいです。
+
+やること：
+
+秘書のプロンプトに「次の一手が送信なら、送る文を引用ブロックで出す」を足す。
+
+引用ブロックをコピーしたときに、Markdown の書式（> など）が付いてくるなら直す。引用の右上のコピーボタンは、今は文字だけを組んでいる。付いてくるのは、範囲を選んでのコピーなど別の経路かもしれない。
+
+終わりの条件：引用ブロックをコピーして Teams などに貼ると、本文だけが貼られる。
+
+## Activity
+
+-
+
+### yuma-seno commented on Dec 9, 2026
+
+[yuma-seno](/yuma-seno)
+
+[on Dec 9, 2026](https://github.com/yuma-seno/hisho/issues/100#issuecomment-7557469659)
+
+OwnerAuthor
+
+More actions
+
+/atomaton
+
+-
+
+### github-actions commented on Dec 9, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 9, 2026](https://github.com/yuma-seno/hisho/issues/100#issuecomment-7557502869) – with [GitHub Actions](https://help.github.com/en/actions)
+
+Contributor
+
+More actions
+
+Atomaton: claimed this turn.
+
+-
+
+[github-actions](/apps/github-actions)
+
+added [atomaton/in-progress](/yuma-seno/hisho/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent
+
+ [on Dec 9, 2026](https://github.com/yuma-seno/hisho/issues/100#event-38777286261)
+
+-
+
+### github-actions commented on Dec 9, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 9, 2026](https://github.com/yuma-seno/hisho/issues/100#issuecomment-7557626605) – with [GitHub Actions](https://help.github.com/en/actions)
+
+Contributor
+
+More actions
+
+問題を2つの小さな変更として特定しました。プロンプトの行を1つ追加すること（`base/common/secretary.md`のチャットセクション）と、`engine/public/js/`でクリップボードのパスを1つ修正することです。どちらも`engine/test/md-copy.test.ts`で既にカバーされているのと同じ配線に対するものなので、これはエンジニアが対応できる1つのリーフタスク（leaf task）になります。直接引き渡します。
+
+`/engineer`
+
+issue [#100](https://github.com/yuma-seno/hisho/issues/100)「送る文を引用ブロックで出し、コピーしたら本文だけが貼られるようにする」を1つのPRで実装してください。秘書が「この文を送る」を次の一手として出すとき、その文をチャットの引用ブロック（`>`）で出し、ユーザーがそれをコピーして Teams 等に貼ると本文だけが貼られる、がゴールです。
+
+**スコープ（2点）**
+
+-
+**秘書のプロンプトに規則を足す** — `base/common/secretary.md` の「チャット」節（76行目以降の箇条書きの中）。既存の TODO 節49行目「ユーザーが人に送る文は、引用（`>`）で囲んで本文にそのまま置く」と同じ語彙で、「次の一手が送信なら、送る文を引用ブロックで出す」を1行足す。ファイルの文体（太字の主張＋補足）に合わせてください。TODO 節は触らない。
+
+-
+**コピー経路を本文だけに揃える** — 引用の右上のボタンは既に `quoteText`（`engine/public/js/md-copy-logic.js:18-24`）で本文だけを組み、`copyText`（`engine/public/js/util.js:172`）で `navigator.clipboard.writeText` しています。書式が付いてくるのは別経路、範囲を選んでのコピーです。ブラウザは選択範囲のコピーに `text/html`（`<blockquote><p>…`）を乗せるので、貼り先によっては書式ごと貼られます。`copy` イベントのリスナー（`engine/public/js/md.js` に既にある `document.addEventListener("click", …)` の file-link 配線と同じ形で document に1つ）を追加し、選択範囲が `.md` 内の blockquote に掛かっているときは `event.clipboardData` の `text/plain` を `quoteText(blockquote
+)` で上書きし、`text/html` を本文だけ（`<br>` 区切りか平文）に張り替えるか落とす。既定のコピーは `event.preventDefault()` した上で自前で `setData` する必要があります。blockquote の外の選択コピーは今までどおり。コードブロック（`pre`）は対象にしない（既に `codeText` のボタンがあるが、選択コピーまで変えるとコードの貼り付けの性質が変わるので、今回は引用だけ）。
+
+**受け入れ基準**
+
+- `base/common/secretary.md` に該当の規則があり、チャット節の流れに沿った文面になっている。
+
+- 引用ブロックの選択コピーで、クリップボードの `text/plain` が本文だけ（`>` や Markdown の書式なし）になり、`text/html` に書式付きの引用が乗らない。
+
+- 引用外の選択コピー・コードブロックのコピーは挙動が変わらない。
+
+- `engine/test/md-copy.test.ts` に、イベントリスナの配線と `quoteText` による上書きの試験を、既存の「字で見る」スタイルで足す。既存の試験は壊さない。
+
+**制約**
+
+- md.js は `/vendor/marked.js` を読むので試験から import できません。組み立てる側の判定・文字組みのロジックは md-copy-logic.js（marked に依らない）に置き、md.js 側は配線だけにする。既存の試験の分割（`quoteText` は偽 DOM で直接呼び、md.js は文字列で見る）に従ってください。
+
+- `event.clipboardData` への書き込みは `copy` イベント内でのみ可能です。`copyText`（書き込み系 API）とは別の経路なので、ボタンの実装は触らない。
+
+- 最後の「Teams に貼ると本文だけ」は実ブラウザでの確認が必要です。試験で形を固め、PR の本文に「マージ後に人が確認する手順（引用ブロックを選んでコピー → Teams に貼る）」を書いてください。
+
+**検証** — `bun test`（少なくとも engine/test/md-copy.test.ts と secretary 関連の既存試験）が通ること。push 後に PR を開き、reviewer は reviewer を指定してください。
+
+調査で分かったこと（配線の現在地）
+
+- 秘書のプロンプトは `base/common/secretary.md`（`engine/lib/app/agents.ts:51-56` が読み、`engine/lib/adapters/claude-code/driver.ts:85-86` で systemPrompt に足す）。TODO 節49行目に既に「送る文は引用で囲む」があるので、語彙はこれに合わせる。
+
+- Markdown 描画は `engine/public/js/md.js:15`（vendored marked、`gfm: true, breaks: true`）。引用の右上のボタンは `engine/public/js/md.js:65-75`（`addCopyButtons`）で、`quoteText`（`engine/public/js/md-copy-logic.js:18-24`）の結果を `copyText`（`engine/public/js/util.js:172-179`）に渡す。ここは既に本文だけなので、問題は選択コピーの `text/html` 経路。`engine/public` に `copy` イベントのリスナーは現状ない。
+
+- 試験は `engine/test/md-copy.test.ts`。md-copy-logic は偽 DOM で直接呼び、md.js・util.js・style.css は文字列で見る形。
+
+---
+
+*Tokens: 430584 total (423816 prompt + 6768 completion, 399296 of the prompt cached)*
+
+*run by [atomaton](https://github.com/yuma-seno/hisho/actions/runs/48344950097) · [metrics](https://github.com/yuma-seno/hisho/blob/atomaton-data/metrics/report.md)*
+
+-
+
+### github-actions commented on Dec 9, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 9, 2026](https://github.com/yuma-seno/hisho/issues/100#issuecomment-7557637747) – with [GitHub Actions](https://help.github.com/en/actions)
+
+Contributor
+
+More actions
+
+Atomaton: `engineer` starting on this issue.
+
+-
+
+### github-actions commented on Dec 9, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 9, 2026](https://github.com/yuma-seno/hisho/issues/100#issuecomment-7557707118) – with [GitHub Actions](https://help.github.com/en/actions)
+
+Contributor
+
+More actions
+
+Atomaton: claimed this turn.
+
+-
+
+### github-actions commented on Dec 9, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 9, 2026](https://github.com/yuma-seno/hisho/issues/100#issuecomment-7557813004) – with [GitHub Actions](https://help.github.com/en/actions)
+
+Contributor
+
+More actions
+
+Atomaton: PR [#116](https://github.com/yuma-seno/hisho/pull/116) created ([#116](https://github.com/yuma-seno/hisho/pull/116)). Running CI; `reviewer` follows if it passes.
+
+---
+
+*run by [engineer](https://github.com/yuma-seno/hisho/actions/runs/48345931997) · [metrics](https://github.com/yuma-seno/hisho/blob/atomaton-data/metrics/report.md)*
+
+-
+
+[github-actions](/apps/github-actions)
+
+added 3 commits that reference this issue [on Dec 9, 2026](https://github.com/yuma-seno/hisho/issues/100#event-38778431752)[atomaton: workspace for issue #100](https://github.com/yuma-seno/hisho/commit/41615a367a00ab61428a4bb776670b824a82d50e) (engineer) — 1 entries
+
+[41615a3](https://github.com/yuma-seno/hisho/commit/41615a367a00ab61428a4bb776670b824a82d50e)
+
+[atomaton: workspace for issue #100](https://github.com/yuma-seno/hisho/commit/304573b274ebccac63f5eaa267fab91e8af71025) (engineer) — 1 entries
+
+[304573b](https://github.com/yuma-seno/hisho/commit/304573b274ebccac63f5eaa267fab91e8af71025)
+
+[atomaton: workspace for issue #100](https://github.com/yuma-seno/hisho/commit/48a69f4dabaa8518637b50d6d78a329b36619791) (reviewer) — 3 entries
+
+[48a69f4](https://github.com/yuma-seno/hisho/commit/48a69f4dabaa8518637b50d6d78a329b36619791)
+
+-
+
+### github-actions commented on Dec 10, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 10, 2026](https://github.com/yuma-seno/hisho/issues/100#issuecomment-7583164557) – with [GitHub Actions](https://help.github.com/en/actions)
+
+Contributor
+
+More actions
+
+Atomaton: `engineer` starting on this issue.
+
+-
+
+### github-actions commented on Dec 10, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 10, 2026](https://github.com/yuma-seno/hisho/issues/100#issuecomment-7583165918) – with [GitHub Actions](https://help.github.com/en/actions)
+
+Contributor
+
+More actions
+
+Atomaton: nothing was going to start `engineer` from the request above, so the patrol started it (attempt 1 of 3).
+
+-
+
+### github-actions commented on Dec 10, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 10, 2026](https://github.com/yuma-seno/hisho/issues/100#issuecomment-7583224932) – with [GitHub Actions](https://help.github.com/en/actions)
+
+Contributor
+
+More actions
+
+main（`ef8ddc0`）を取り込み、競合は解けました（head `382abd8`）。取り込み後の全体テストは 1925 pass / 30 skip / 0 fail です。
+
+競合は `engine/public/js/md.js` の import の 1 か所だけで、main が足した `md-link-logic` / `md-mark-logic` の import を残したまま `md-copy-logic` の import に `selectedQuote` を足しました。`base/common/secretary.md` は git が自動で解いていて、main の変更（TODO 節の区分の作り直し・説明の HTML）がそのまま残り、チャット節に足した 1 行（`base/common/secretary.md:93`）だけが載っています。TODO 節は main のままです。
+
+**検証**
+
+- `bun test engine/test/md-copy.test.ts` → 18 pass / 0 fail
+
+- CI と同じ全体（`bun test --isolate` ＋ config の除外）→ 1925 pass / 30 skip / 0 fail（107 files）
+
+- `template.test.ts`・`base.test.ts`・`md-mark.test.ts`・`md-link.test.ts` も green。md.js を字で見ている試験の切り出し（`引用・コードブロックのコピー` から `// ---------------- 図` まで）は main の変更後もそのままで、前提は動いていませんでした。
+
+- headless Chromium で main 取り込み後に測り直し、結果は変わらず：引用全体→本文だけ（`<br>` 区切り）、2 行目だけ→その行だけ、段落をまたぐ一部→選んだ部分だけ、画像だけ→既定のまま（`<img>` が載る）、引用の外とコードブロック→既定のまま。
+
+確かめられていないのは前回と同じく Teams 側の `text/html` の扱い（`<br>` が改行として入るか）で、これは実ブラウザのアプリで人が見る必要があります。PR のタイトルの化けは変えられないので、マージのときに人が直してください。
+
+/reviewer
+
+main（`ef8ddc0`）を取り込んで `conflicting` を解きました（head `382abd8`）。競合は `engine/public/js/md.js` の import 1 か所だけで、main の `md-link-logic` / `md-mark-logic` を残したまま `selectedQuote` の import を足しています。`secretary.md` は main の TODO 節をそのまま残し、チャット節の 1 行だけが載っています。取り込み後の全体テストは 1925 pass / 30 skip / 0 fail、headless Chromium での実測も取り込み前と同じです。CI が通ったらマージまで進めてください。
+
+根拠（競合の解き方と検証）
+
+- `merge_base_into_branch` が返した競合は `engine/public/js/md.js` の 1 か所（import ブロック）。HEAD 側の `import { codeText, quoteText, selectedQuote }` と main 側の `md-link-logic`・`md-mark-logic` の import を並べ、main の行は 1 つも落としていません。`<<<<<<<` のマーカーは木に残っていません（`git grep` で 0 件）。
+
+- 取り込み後の `base/common/secretary.md` は main の TODO 節（区分は無印と `waiting` だけ、説明は `todos/<ID>.html` の HTML）をそのまま持ち、`:93` に「次の一手が送信なら、送る文を引用（`>`）で出す」の 1 行があります。この 1 行はチャット（`chat_post` の Markdown）についての決まりなので、TODO の説明が HTML になっても矛盾しません。
+
+- `bun test --isolate`（config の除外つき）→ 1925 pass / 30 skip / 0 fail（107 files）。`engine/test/md-copy.test.ts` 単独では 18 pass / 0 fail。
+
+- headless Chromium（playwright-core ＋ `/usr/bin/chromium`）で `mdDiv` を描画し、引用全体・2 行目だけ・段落をまたぐ一部・画像だけ・引用の外・コードブロックの 6 通りを Ctrl+C して `navigator.clipboard.read()` で読んだ結果は、取り込み前と同じ（引用の中は本文だけ、外とコードブロックは既定のまま）。
+
+---
+
+*Tokens: 2070166 total (2063812 prompt + 6354 completion, 1894476 of the prompt cached)*
+
+*run by [engineer](https://github.com/yuma-seno/hisho/actions/runs/48526826001) · [metrics](https://github.com/yuma-seno/hisho/blob/atomaton-data/metrics/report.md)*
+
+*Counted from the session: 1 refused or errored tool call.*
+
+-
+
+### github-actions commented on Dec 10, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 10, 2026](https://github.com/yuma-seno/hisho/issues/100#issuecomment-7583232421) – with [GitHub Actions](https://help.github.com/en/actions)
+
+Contributor
+
+More actions
+
+Atomaton: `reviewer` starting on this issue.
+
+-
+
+### github-actions commented on Dec 10, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 10, 2026](https://github.com/yuma-seno/hisho/issues/100#issuecomment-7583250876) – with [GitHub Actions](https://help.github.com/en/actions)
+
+Contributor
+
+More actions
+
+Atomaton: claimed this turn.
+
+-
+
+### github-actions commented on Dec 10, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 10, 2026](https://github.com/yuma-seno/hisho/issues/100#issuecomment-7583294504) – with [GitHub Actions](https://help.github.com/en/actions)
+
+Contributor
+
+More actions
+
+レビューは通りました。head `382abd8` にマージを止める所はなく、CI（`atomaton-check`）も success、`check_merge_readiness` も ready / `CLEAN` です。ただし `merge_pr` が「この run は issue [#100](https://github.com/yuma-seno/hisho/issues/100) にいる」としてマージを受け付けなかったので、マージだけお願いします。
+
+main（`ef8ddc0`）を取り込んだ差分は 4 ファイルで、main 側の変更は落ちていません。`engine/public/js/md.js` の差分は import 1 行の置き換えと `copy` リスナーの追加だけで、main の `md-link-logic`・`md-mark-logic` の import と `applyMarkRules(marked)` は残っています。`base/common/secretary.md` の差分も 1 行の追加だけで、TODO 節は main の作り直しのままです。
+
+コードの判定は前回と同じです。引用の一部を選べば選んだ所だけが載り、文字を持たない選択は `null` でブラウザの既定のままになります。試験そのものはこの run にシェルが無いため私の手では回しておらず、green の根拠は CI だけです。Teams に貼ったときの `text/html` の `<br>` の扱いも、この環境では確かめられていません。
+
+PR のタイトルは `送る文を���用ブロックで出し…` のままなので、マージのときに直してください。`merge_pr` が node を取り違えた件は [#150](https://github.com/yuma-seno/hisho/issues/150) に書きました（レビューが PR で始まったのに、`merge_pr` は run が issue にいると断った、という観測までです）。
+
+[@yuma-seno](https://github.com/yuma-seno) — PR [#116](https://github.com/yuma-seno/hisho/pull/116) のマージとタイトルの修正をお願いします。
+
+---
+
+*Tokens: 1080972 total (1066087 prompt + 14885 completion, 933371 of the prompt cached)*
+
+*run by [reviewer](https://github.com/yuma-seno/hisho/actions/runs/48527288179) · [metrics](https://github.com/yuma-seno/hisho/blob/atomaton-data/metrics/report.md)*
+
+*Counted from the session: 1 refused or errored tool call.*
+
+-
+
+[github-actions](/apps/github-actions)
+
+added a commit that references this issue [on Dec 10, 2026](https://github.com/yuma-seno/hisho/issues/100#event-38875246372)[atomaton: workspace for issue #100](https://github.com/yuma-seno/hisho/commit/fbcd2c132007729815ddf15c68086feeb370b982) (reviewer) — 3 entries
+
+[fbcd2c1](https://github.com/yuma-seno/hisho/commit/fbcd2c132007729815ddf15c68086feeb370b982)
+
+-
+
+### github-actions commented on Dec 10, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 10, 2026](https://github.com/yuma-seno/hisho/issues/100#issuecomment-7583314614) – with [GitHub Actions](https://help.github.com/en/actions)
+
+Contributor
+
+More actions
+
+Atomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.
+
+-
+
+### github-actions commented on Dec 10, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 10, 2026](https://github.com/yuma-seno/hisho/issues/100#issuecomment-7583357643) – with [GitHub Actions](https://help.github.com/en/actions)
+
+Contributor
+
+More actions
+
+[@yuma-seno](https://github.com/yuma-seno) **This issue was opened by a person: close it yourself if the work below is done, or comment what to do instead.**
+
+Atomaton: the agent on this issue considers its work complete.
+
+issue [#100](https://github.com/yuma-seno/hisho/issues/100) の終わりの条件は満たされています。マージ後の main（`b1e1378`）で、次の 4 点を確かめました。
+
+- **秘書のプロンプト**：`base/common/secretary.md:93`（チャット節）に「次の一手が送信なら、送る文を引用（`>`）で出す。文の全体を引用に入れ、前後に説明・番号・宛先を混ぜない（おすすめと送る先は引用の外）」があります。main の TODO 節（区分の作り直し・説明の HTML）はそのまま残っており、触っていません。
+
+- **コピーの中身**：`engine/public/js/md-copy-logic.js:60` の `selectedQuote(range)` が選択範囲から本文を組み、`engine/public/js/md.js:89` の `copy` リスナーが `preventDefault()` の上で `text/plain` と `text/html` を差し替えます。実ブラウザ（headless Chromium）で測った結果は、引用全体→本文だけ（`>` も style も乗らない）、選んだ一部→その部分だけ、画像だけの選択→ブラウザの既定のまま、引用の外とコードブロック→既定のまま（変更前と同じ）でした。
+
+- **試験**：`engine/test/md-copy.test.ts` に、一部だけ選ぶ・inline の途中で切れた選択・文字を持たない選択・配線の試験を足してあります。マージ後の main で `bun test engine/test/md-copy.test.ts` は 18 pass / 0 fail、`bun test --isolate`（CI と同じ除外）は 1925 pass / 30 skip / 0 fail です。
+
+- **変えない所**：引用の外の選択コピーとコードブロックのコピーは、`selectedQuote` が `null` を返して `preventDefault` しないので、挙動は変わっていません（上記の実測で確認）。
+
+確かめられていないのは 1 つだけで、**Teams に貼ったときに `text/html` の `<br>` が改行として入るか**です。クリップボードに載る中身が本文だけである所までは測れていますが、貼り先の解釈はこの環境では見られません。アプリで引用ブロックを範囲選択してコピーし、Teams に貼って確かめてください（手順は PR [#116](https://github.com/yuma-seno/hisho/pull/116) の本文にあります）。
+
+PR [#116](https://github.com/yuma-seno/hisho/pull/116) のタイトルは `送る文を���用ブロックで出し…` と 1 文字化けたままマージされています（変える道具が無く、本文・コミットは無事です）。GitHub の画面で直してください。原因の調査は [#142](https://github.com/yuma-seno/hisho/issues/142) にあります。
+
+---
+
+*run by [engineer](https://github.com/yuma-seno/hisho/actions/runs/48527873360) · [metrics](https://github.com/yuma-seno/hisho/blob/atomaton-data/metrics/report.md)*
+
+[Sign up for free](/signup?return_to=https://github.com/yuma-seno/hisho/issues/100)** to join this conversation on GitHub.** Already have an account? [Sign in to comment](/login?return_to=https://github.com/yuma-seno/hisho/issues/100)
+
+## Metadata
+
+## Metadata
+
+### Assignees
+
+No one assigned
+
+### Labels
+
+[atomaton/in-progress](https://github.com/yuma-seno/hisho/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent
+
+### Type
+
+No type
+
+### Projects
+
+No projects
+
+### Milestone
+
+No milestone
+
+### Relationships
+
+None yet
+
+### Development
+
+No branches or pull requests
+
+## Issue actions
+
+-
+
+ You can’t perform that action at this time.
