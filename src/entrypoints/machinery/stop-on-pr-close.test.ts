@@ -63,9 +63,10 @@ describe("stop-on-pr-close.ts", () => {
   /**
    * A stop OLDER than the claim, left by an earlier run on this pull request.
    *
-   * The watcher polls one page since its own start, so it cannot see this one. Treating it
-   * as "already asked" would suppress the request and leave the live run unstoppable — the
-   * failure that makes the comparison positional rather than "any stop at all".
+   * The watcher reads only what was written since its own start, so it cannot see this
+   * one. Treating it as "already asked" would suppress the request and leave the live run
+   * unstoppable — the failure that makes the comparison positional rather than "any stop
+   * at all".
    */
   const STOP_BEFORE_CLAIM = JSON.stringify([
     { id: 5, body: "<!-- atomaton:stop=requested -->\nAtomaton: an earlier run was asked to stop." },

@@ -661,10 +661,11 @@ export function openClaimOn(
  * ## Why a stop older than the claim does not count
  *
  * The watcher honours only a stop written after the run began watching
- * (`watch-for-stop.ts` polls one page since its own start), so a stop left by an earlier
- * run on this node is invisible to this one. Counting it would suppress the request and
- * leave a run nobody can stop. The comparison is positional — the listing arrives oldest
- * first — so it needs no timestamps and cannot disagree with the order the readers fold.
+ * (`watch-for-stop.ts` asks for every comment written since its own start, and the cutoff
+ * is `created_at`), so a stop left by an earlier run on this node is invisible to this
+ * one. Counting it would suppress the request and leave a run nobody can stop. The
+ * comparison is positional — the listing arrives oldest first — so it needs no timestamps
+ * and cannot disagree with the order the readers fold.
  *
  * A quotation is skipped: it carries the removed author's words, so a stop tag inside one
  * is not the machinery asking.
