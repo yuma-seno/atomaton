@@ -190,7 +190,7 @@ index d810d0a32..7361b8e67 100644
    // degraded answer is the one this module gave before the read existed — no run known
    // to be going, so a `checks-missing` blocker and one dispatch attempt.
 diff --git a/src/adapters/github/merge-signals.ts b/src/adapters/github/merge-signals.ts
-index f4d500fd9..5d813bf2c 100644
+index f4d500fd9..1b3bce4df 100644
 --- a/src/adapters/github/merge-signals.ts
 +++ b/src/adapters/github/merge-signals.ts
 @@ -13,12 +13,13 @@
@@ -283,10 +283,10 @@ index f4d500fd9..5d813bf2c 100644
  }
  
  /**
-@@ -370,6 +382,56 @@ export function stackedMergeOf(repo: string, body: string, baseRefName: string):
-  * `throwOnFailure` is injected rather than imported so the caller keeps ownership
-  * of how a hard failure surfaces — an MCP server turns it into a tool error.
-  */
+@@ -364,6 +376,56 @@ export function stackedMergeOf(repo: string, body: string, baseRefName: string):
+   return { deliveryIssue, parentIssue: parent.parent, baseRefName };
+ }
+ 
 +/**
 + * How long a validation hold on the pull request still counts as a validation in flight.
 + *
@@ -337,9 +337,18 @@ index f4d500fd9..5d813bf2c 100644
 +  return newest !== undefined && Date.now() - newest < VALIDATION_IN_FLIGHT_MS;
 +}
 +
- export function gatherMergeSignals(
-   repo: string,
-   num: number,
+ /**
+  * GitHub's view of one pull request, plus the check runs on its head commit.
+  *
+@@ -443,7 +505,7 @@ export function gatherMergeSignals(
+   // Check runs hang off the commit the RUN records, which is the pull request's head
+   // only when the run was dispatched AT the pull request's branch. The checks are
+   // dispatched at the DEFAULT branch now and name the head commit in their title, so
+-  // their own runs are found by `readCheckRunsNamingHead` below rather than here. What
++  // their own runs are found by `readCiRunsNamingHead` below rather than here. What
+   // this read answers is every check run that landed on the commit -- the mirror
+   // validation writes, and a project's own `pull_request` CI.
+   const sha = view.headRefOid ?? "";
 @@ -458,7 +520,13 @@ export function gatherMergeSignals(
    // absence into `checks-pending`, and a conditional read would put the condition in
    // two places. `signals.checks` is what the caller reads; this is what decides
