@@ -55,7 +55,7 @@ const NOT_A_READ: Record<string, string> = {
   "src/entrypoints/machinery/claim-turn.ts": "posts the turn claim",
   "src/entrypoints/tools/mcp/lib/github/git.ts": "posts the push comment before dispatching validation",
   "src/entrypoints/machinery/watch-for-stop.ts":
-    "polls `?since=`: its question is `any NEW comment since this run started`, one page of a delta, asked every 30s -- re-reading the whole thread on every poll is a cost with no answer in it",
+    "polls `?since=`: its question is `any NEW comment since this run started`, asked every 30s, paginated -- the delta is smaller than the thread, and re-reading a long thread on every poll is a cost with no answer in it",
   "src/entrypoints/machinery/testing/harness.ts":
     "commentWrites names the node a recorded comment WRITE landed on, for a test's own assertions",
 };

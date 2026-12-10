@@ -46,6 +46,22 @@ const ENTITIES: Record<string, string> = {
  */
 const DROPPED = "script|style|noscript|svg|head|select|form|nav|footer|template|iframe|button";
 
+/**
+ * The character a numeric character reference names, or the reference itself.
+ *
+ * The regex accepts both the decimal and the hex spelling, and neither is guaranteed to
+ * name a character: `&#x110000;` is past the last code point, and `&#dddd;` reaches this
+ * with `Number("dddd")` as NaN because a leading `#` without an `x` still matches hex
+ * digits under the `i` flag. `String.fromCodePoint` throws a RangeError on both, and one
+ * of them on a page used to take the whole conversion down — a fetch that answered
+ * nothing because a typo somewhere in the markup was unreadable. A reference that names
+ * nothing stays as it was written, which loses the character and not the page.
+ */
+function codePointChar(value: number, reference: string): string {
+  if (!Number.isInteger(value) || value < 0 || value > 0x10ffff) return reference;
+  return String.fromCodePoint(value);
+}
+
 export function htmlToMarkdown(html: string): string {
   let s = html;
 
@@ -77,8 +93,8 @@ export function htmlToMarkdown(html: string): string {
   s = s.replace(/&(#x?[0-9a-f]+|\w+);/gi, (match, entity: string) => {
     const key = entity.toLowerCase();
     if (ENTITIES[key]) return ENTITIES[key];
-    if (key.startsWith("#x")) return String.fromCodePoint(parseInt(key.slice(2), 16));
-    if (key.startsWith("#")) return String.fromCodePoint(Number(key.slice(1)));
+    if (key.startsWith("#x")) return codePointChar(parseInt(key.slice(2), 16), match);
+    if (key.startsWith("#")) return codePointChar(Number(key.slice(1)), match);
     return match;
   });
 
