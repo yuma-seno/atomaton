@@ -69,25 +69,27 @@ import type { RunPresenceRead, RunStatusRead } from "./stale-lock.ts";
 import type { NodeState } from "./work-tree.ts";
 
 /**
- * What the judgment reads of one check on the head — `delivery`'s `StandingVerdict` is a
+ * What a judgment reads of one required check — `delivery`'s `StandingVerdict` is a
  * superset of it. A separate shape rather than an import, because the layering this
  * repository declares runs `work → work` only: `delivery` depends on `work`, so the
  * arrow cannot turn back here.
  *
- * `name` is here because it is what a standing is ABOUT: a rule that requires a context
- * can only be answered by the check carrying that context, and a list of standings with
- * no names is a list that can only be counted. Counting them was a real defect — the head
- * carries a run of every workflow that touches it, so a green non-required check made an
- * absent required one look present (#1145 review).
- *
- * `delivery`'s `stale` is not here: only a verdict that is not `passing` can be stale
- * (`standing-verdict.ts` marks it so when a mirror lags CI's own run), so a reader that
- * asks "has this landed" answers it from `standing` alone.
+ * `name` is required because a verdict without its context answers no question a
+ * required check asks: the ruleset requires NAMES, and a judgment that must say which
+ * one stands in the way cannot get it back from a word about "a check" (#1149). The
+ * three fields below it are the evidence a refusal quotes, and each is optional because
+ * a caller may hold the rule without the words behind it.
  */
 export interface CheckStanding {
-  /** The check name — the context a ruleset requires. */
+  /** The context the ruleset requires. */
   readonly name: string;
   readonly standing: "pending" | "passing" | "failing" | "absent";
+  /** The run's own words, for a refusal to quote. */
+  readonly evidence?: { readonly status?: string; readonly conclusion?: string | null };
+  /** Where a reader can see the run — carried by the mirror's verdict when it has one. */
+  readonly detailsUrl?: string;
+  /** Whether this verdict is older than CI's own run of the same name (#807). */
+  readonly stale?: boolean;
 }
 
 /**

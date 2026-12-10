@@ -29,12 +29,29 @@
  * module makes every merge — `adapters/github/merge-execution.ts` — and this verdict
  * is reached inside it. Every path to the merge API goes through that module, which
  * `tests/contract/merge-sites.test.ts` holds.
+ *
+ * ## What it is given (#1149)
+ *
+ * The canonical read, `domain/work/thread-standing.ts`'s `ThreadStanding`, plus the
+ * project's own declaration. The pull request's attributes and the runs on its head
+ * arrive as that standing's `mergeSignals` fact — read by the entry, at the call, in
+ * the same fold that reads the thread — rather than as a second read taken here or a
+ * payload handed in. What is beside the thread on the standing is the thread's own
+ * words: whose turn the node is on, and the open claim. So the merge refuses on what
+ * the pull request says AND on what its thread says, and neither is a snapshot the
+ * caller took earlier.
+ *
+ * What is not a read of the pull request's state stays in `MergeDeclaration`: this
+ * project's own `merge.policy` and `merge.gates`, the governed paths, and the tree facts
+ * the pull request's statement of parentage yields. Those are read once and cannot go
+ * stale as the thread moves, which is what makes them a different kind of input from the
+ * standing rather than a second helping of it.
  */
 
 import type { MergePolicy } from "./declared-config.ts";
 import type { MergeGateMatch } from "./merge-gates.ts";
+import type { CheckStanding, MergeStanding, ThreadStanding } from "../work/thread-standing.ts";
 import { pathClaimedBy } from "./path-patterns.ts";
-import { standingFor, type CheckVerdict } from "./standing-verdict.ts";
 
 /**
  * A workflow run on the head commit that has not finished.
@@ -115,93 +132,24 @@ export interface StackedMerge {
   baseRefName: string;
 }
 
-export interface MergeSignals {
-  /**
-   * What the forge's computed merge state came to, evaluated against the active
-   * ruleset. This is the verdict; everything else here only explains it.
-   */
-  verdict: MergeVerdict;
-  /** Whether the pull request is still open. A closed one is not mergeable. */
-  isOpen: boolean;
-  /**
-   * The words the forge reported, carried only for a blocker to quote back.
-   *
-   * No rule here reads either of them: `verdict` and `isOpen` above are the answers
-   * this module decides on, and they were worked out at the read that translated them
-   * (`adapters/github/merge-signals.ts`).
-   */
-  evidence: {
-    mergeStateStatus: string;
-    state: string;
-  };
-  /**
-   * Whether the pull request is a draft, read from the pull request itself.
-   *
-   * Not derived from `verdict`. GitHub documents a draft as one of its merge-state
-   * values, but reports a clean state for one in practice, so the `draft` case below
-   * never fired and a draft was reported ready to merge. `isDraft` is an attribute
-   * of the pull request rather than a computed verdict, so it does not move.
-   */
-  isDraft: boolean;
-  /**
-   * Whether the pull request was opened by an agent rather than by a person.
-   *
-   * Read from the author's type, not from a name, so it does not depend on which
-   * identity a deployment runs under.
-   *
-   * `merge.policy` bounds how much an agent decides on its own, and the work it
-   * was meant to bound is the agent's own. A person opening a pull request is
-   * proposing something and asking what a reviewer makes of it; merging it for
-   * them takes that decision away, and does it before they have read the review.
-   * So the policy applies to agent-authored pull requests, and a person's own
-   * stays theirs to merge.
-   */
-  authoredByAgent: boolean;
-  /**
-   * What is standing for every name the head commit carries a run of — one entry per
-   * name, from `domain/delivery/standing-verdict.ts`.
-   *
-   * The same reading `handoff-validation.ts` dispatches on and `validate-pull-request.ts`
-   * writes the mirror from. Nothing here decides which run speaks for a name, and a
-   * `stale` entry is a required check the ruleset reads an older verdict for (#807): the
-   * caller's validation rewrites the mirror, and a merge is refused in the window before
-   * it has run.
-   */
-  checks: CheckVerdict[];
-  /**
-   * Workflow runs on the head commit that have not finished, of any workflow.
-   *
-   * Consulted only where a required context has no check run yet: that absence means
-   * "no run exists" only when nothing is running on the commit. See `ActiveRun`.
-   *
-   * Empty means none was found. The adapter reads this from GitHub on every call
-   * rather than only when a context is absent, so empty is never "not asked" — a
-   * read that fails degrades to empty as well, which is the pre-existing behaviour
-   * (a `checks-missing` blocker and one dispatch attempt), so the failure costs a
-   * duplicate run at worst and never a missing one.
-   */
-  activeRuns: ActiveRun[];
-  /**
-   * Status check contexts the ruleset requires, from
-   * `GET /repos/{owner}/{repo}/rules/branches/{branch}`. Empty when the branch
-   * has no such rule.
-   */
-  requiredChecks: string[];
-  /**
-   * Whether GitHub will refuse a merge on this repository's behalf.
-   *
-   * False when branch rules are not available at all -- they are a paid feature on a
-   * private repository, and this template is adopted by people on a free account. It
-   * is not the same as an empty `requiredChecks`: that can be a deliberate choice on
-   * a repository where a rule COULD be added, and GitHub still reports a merge as
-   * blocked for the other reasons a ruleset carries.
-   *
-   * It matters because `UNSTABLE` -- a failing check that no rule requires -- is
-   * mergeable when a ruleset decided so, and is simply an unguarded red build when no
-   * ruleset can exist. Same signal from GitHub, opposite meanings, and only this
-   * tells them apart.
-   */
-  requiredChecksEnforceable: boolean;
+/**
+ * The half of the merge judgment's input that does not move while the thread does
+ * (#1149).
+ *
+ * Two things are here: this project's own word about a merge — `merge.policy`, the
+ * governed paths, `merge.gates` — and the facts about what the pull request DELIVERS,
+ * which are its changed files and its statement of which issue it belongs to. Neither is
+ * an answer to "what is true of this pull request right now": its state, the runs on its
+ * head and the verdict the forge computed are the other half, and arrive through the
+ * standing's `mergeSignals` fact, read at the call.
+ *
+ * The split is not cosmetic. A declaration is read once and cannot go stale, while every
+ * fact on the standing can — and only the standing is therefore read at the moment of
+ * the act.
+ */
+export interface MergeDeclaration {
+  /** `merge.policy` from config.yaml. Atomaton's own gate, not GitHub's. */
+  mergePolicy: MergePolicy;
   /**
    * The issue-tree fact that makes this a stacked merge — a sub-issue's pull request
    * into its parent issue's branch, which is the normal shape of a tree's delivery —
@@ -226,8 +174,6 @@ export interface MergeSignals {
    * `adapters/github/merge-signals.ts` for what each unreadable one answers.
    */
   stackedMerge: StackedMerge | null;
-  /** `merge.policy` from config.yaml. Atomaton's own gate, not GitHub's. */
-  mergePolicy: MergePolicy;
   /**
    * Paths this pull request changes that govern how agents run — workflows,
    * agent definitions, tool configuration, rulesets.
@@ -269,6 +215,7 @@ export interface MergeSignals {
   gateProblems: string[];
 }
 
+
 export type BlockerKind =
   | "not-open"
   | "draft"
@@ -285,7 +232,9 @@ export type BlockerKind =
   | "governance-change"
   | "merge-gate"
   | "gate-config-invalid"
-  | "governance-unknown";
+  | "governance-unknown"
+  | "thread-unreadable"
+  | "awaiting-person";
 
 export interface Blocker {
   kind: BlockerKind;
@@ -445,15 +394,26 @@ function describeActiveRuns(activeRuns: readonly ActiveRun[]): string {
 }
 
 /**
+ * One required context's standing, from the checks the standing carried.
+ *
+ * `absent` when the head carries no run of that name — the same answer
+ * `standing-verdict.ts` gives, arrived at here because the standing carries the
+ * verdicts it already computed rather than the runs they were computed from.
+ */
+function checkOn(checks: readonly CheckStanding[], context: string): CheckStanding {
+  return checks.find((check) => check.name === context) ?? { name: context, standing: "absent" };
+}
+
+/**
  * Explain a `blocked` verdict in terms of the required checks, so a refusal names
  * the check to fix rather than restating that the forge said no.
  */
-function explainRequiredChecks(signals: MergeSignals): Blocker[] {
+function explainRequiredChecks(signals: MergeStanding): Blocker[] {
   const blockers: Blocker[] = [];
 
   for (const context of signals.requiredChecks) {
-    const standing = standingFor(signals.checks, context);
-    if (standing.standing === "absent") {
+    const check = checkOn(signals.checks, context);
+    if (check.standing === "absent") {
       // Absent is two different situations, and the difference is whether a run for
       // this commit is in flight. GitHub creates the context when the producing job
       // reaches it, so a commit that is being validated right now has its workflow
@@ -472,16 +432,16 @@ function explainRequiredChecks(signals: MergeSignals): Blocker[] {
           detail: `required check "${context}" has not run on the head commit`,
         });
       }
-    } else if (standing.standing === "pending") {
+    } else if (check.standing === "pending") {
       blockers.push({
         kind: "checks-pending",
-        detail: `required check "${context}" is ${standing.evidence.status}`,
+        detail: `required check "${context}" is ${check.evidence?.status ?? "pending"}`,
       });
-    } else if (standing.standing === "failing") {
-      const where = standing.detailsUrl ? ` (${standing.detailsUrl})` : "";
+    } else if (check.standing === "failing") {
+      const where = check.detailsUrl ? ` (${check.detailsUrl})` : "";
       blockers.push({
         kind: "checks-failing",
-        detail: `required check "${context}" concluded ${standing.evidence.conclusion}${where}`,
+        detail: `required check "${context}" concluded ${check.evidence?.conclusion ?? "failure"}${where}`,
       });
     }
   }
@@ -500,13 +460,60 @@ function explainRequiredChecks(signals: MergeSignals): Blocker[] {
  */
 export type MergeActor = "agent" | "machinery";
 
-export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor): MergeReadiness {
+/**
+ * The answer when the judgment cannot reach a verdict at all — one blocker, and no
+ * recovery dispatch.
+ *
+ * `needsCiDispatch` and `needsValidationDispatch` are false deliberately: both start a
+ * run against a head nobody has read, and a read that failed is not evidence about that
+ * head. The caller reports the blocker and asks again.
+ */
+function stoodDown(blocker: Blocker): MergeReadiness {
+  return { ready: false, blockers: [blocker], needsCiDispatch: false, needsValidationDispatch: false };
+}
+
+export function decideMergeReadiness(
+  standing: ThreadStanding,
+  declared: MergeDeclaration,
+  actor: MergeActor,
+): MergeReadiness {
+  // A thread nobody could read is not a thread that says nothing (#1149). The judgment
+  // stands down, the same rule every other judgment over the canonical read follows:
+  // the node's newest word is part of what this decides, and a read that failed is not
+  // the absence of one.
+  if (!standing.readable) {
+    return stoodDown({
+      kind: "thread-unreadable",
+      detail:
+        "the pull request's thread could not be read, so what it says now is unknown; " +
+        "nothing is merged on a guess — ask again once the read works",
+    });
+  }
+
+  // The read facts, from the standing that was made at this call. `undefined` means the
+  // path never asked, and a path that never asked has not answered whether this pull
+  // request may merge — so it is the same refusal as a read that failed, said once.
+  const read = standing.mergeSignals;
+  if (read === undefined) {
+    return stoodDown({
+      kind: "mergeability-unknown",
+      detail: "the pull request's own state was not read on this path, so no verdict is possible",
+    });
+  }
+  if (read.read === false) {
+    return stoodDown({
+      kind: "mergeability-unknown",
+      detail: `the pull request could not be read (${read.why}); retry shortly`,
+    });
+  }
+  const signals = read.signals;
+
   const blockers: Blocker[] = [];
 
   if (!signals.isOpen) {
     blockers.push({
       kind: "not-open",
-      detail: `pull request state is ${signals.evidence.state}, not OPEN`,
+      detail: "the pull request is closed, not open",
     });
   }
 
@@ -535,7 +542,7 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor): 
           blockers.push({
             kind: "checks-failing",
             detail:
-              `check "${run.name}" concluded ${run.evidence.conclusion}${where}. ` +
+              `check "${run.name}" concluded ${run.evidence?.conclusion ?? "failure"}${where}. ` +
               "Branch rules are unavailable on this repository, so GitHub does not " +
               "block this merge and Atomaton does.",
           });
@@ -584,7 +591,7 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor): 
     default:
       blockers.push({
         kind: "mergeability-unknown",
-        detail: `GitHub reports mergeStateStatus=${signals.evidence.mergeStateStatus ?? "null"}; retry shortly`,
+        detail: "GitHub could not compute a merge state for this pull request; retry shortly",
       });
   }
 
@@ -594,7 +601,7 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor): 
   // then refused. CI reached `passing` afterwards and the mirror has not caught up, so
   // the verdict the ruleset would read is the older one — and that is the refusal.
   for (const context of signals.requiredChecks) {
-    if (!standingFor(signals.checks, context).stale) continue;
+    if (checkOn(signals.checks, context).stale !== true) continue;
     blockers.push({
       kind: "checks-stale",
       detail:
@@ -629,6 +636,30 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor): 
     });
   }
 
+  // The thread's own word, which nothing else here reads (#1149). Every gate above is
+  // about the pull request and its head; this is about whose the node's turn is. A run
+  // that ended `returned` — a refusal, a review handed back — gave the pull request to a
+  // person, and merging it for them takes the decision they were handed, the same harm
+  // `human-authored` above prevents from the other side.
+  //
+  // `newestTurnEvent` is what makes that different from a thread nobody has spoken on: a
+  // pull request whose comments are empty also reads `person` (nothing has made it an
+  // agent's), and refusing ITS merge would refuse every merge made before the first
+  // comment — which is most of them. Nothing turned here means nobody handed anything
+  // back, so nothing is owed.
+  //
+  // Only the agent's merge is asked: a machinery merge is the update and the release,
+  // which are the machinery's own pull requests.
+  const handedBack = standing.holder === "person" && standing.newestTurnEvent !== undefined;
+  if (actor === "agent" && handedBack) {
+    blockers.push({
+      kind: "awaiting-person",
+      detail:
+        "the thread's newest turn event handed this pull request back to a person; " +
+        "review it and report, but leave the merge to them",
+    });
+  }
+
   // Everything below describes one merge: the one that carries the work to the
   // base branch. A stacked merge is a checkpoint in the tree, not a delivery --
   // nothing ships, no run obeys it yet, and the parent's own pull request carries
@@ -643,11 +674,11 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor): 
   //
   // `actor === "agent"` and not the tree: everything inside is about what an agent
   // may merge, and the machinery's merges are the delivery merges themselves.
-  if (actor === "agent" && !signals.stackedMerge) {
-    if (signals.mergePolicy !== "auto") {
+  if (actor === "agent" && !declared.stackedMerge) {
+    if (declared.mergePolicy !== "auto") {
       blockers.push({
         kind: "merge-policy",
-        detail: `merge.policy is '${signals.mergePolicy}', not 'auto'; a human performs the merge`,
+        detail: `merge.policy is '${declared.mergePolicy}', not 'auto'; a human performs the merge`,
       });
     }
 
@@ -667,18 +698,18 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor): 
     // changed files are what decides whether this touches governance, so not
     // having them means the question is open, and an open question about the
     // machinery agents run on is a person's to close.
-    if (signals.governanceUnknown) {
+    if (declared.governanceUnknown) {
       blockers.push({
         kind: "governance-unknown",
         detail:
           "whether this pull request changes how agents themselves run could not be determined " +
-          `(${signals.governanceUnknown}), so the merge falls to a person`,
+          `(${declared.governanceUnknown}), so the merge falls to a person`,
       });
     }
 
-    if (signals.governancePaths.length > 0) {
-      const shown = signals.governancePaths.slice(0, 5).join(", ");
-      const rest = signals.governancePaths.length - 5;
+    if (declared.governancePaths.length > 0) {
+      const shown = declared.governancePaths.slice(0, 5).join(", ");
+      const rest = declared.governancePaths.length - 5;
       blockers.push({
         kind: "governance-change",
         detail:
@@ -688,7 +719,7 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor): 
           // reason to touch a generated workflow is to change what CI or a
           // deployment does, and under Atomaton that is not where those live -- so
           // name the place it does live rather than only refusing the merge.
-          (signals.governancePaths.some(isGeneratedWorkflow)
+          (declared.governancePaths.some(isGeneratedWorkflow)
             ? ". If the intent was to change what CI or deployment does, that belongs in " +
               "`.github/atomaton/config.yaml` (`checks.jobs`, `deploy.on_merge`) rather than in a " +
               "workflow file — an agent can write config and cannot write a workflow. If this is an " +
@@ -706,7 +737,7 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor): 
     //
     // The reason is relayed verbatim, in whatever language it was written in. It is
     // addressed to the person who will merge, and they wrote it.
-    for (const match of signals.gateMatches) {
+    for (const match of declared.gateMatches) {
       const shown = match.evidence.slice(0, 5).join(", ");
       const rest = match.evidence.length - 5;
       const because = shown ? ` (matched ${shown}${rest > 0 ? `, +${rest} more` : ""})` : "";
@@ -722,7 +753,7 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor): 
     // if a broken declaration merely disappeared, the way to merge past a gate
     // would be to break it, and the diff that breaks it would be merged by the
     // agent the gate was meant to stop.
-    for (const problem of signals.gateProblems) {
+    for (const problem of declared.gateProblems) {
       blockers.push({
         kind: "gate-config-invalid",
         detail:

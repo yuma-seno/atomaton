@@ -10,9 +10,8 @@
  */
 
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
-import { ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG } from "../../../../../adapters/github/tags.ts";
+import { mergedNodeOn } from "../../../../../adapters/github/merged-node.ts";
 import { decidePostMergeHandoff } from "../../../../../domain/work/handoff.ts";
-import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
 import { isIssueRun, isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
 import { dispatchPostMergeAgent, dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { formatBlockers } from "../../../../../domain/delivery/merge-readiness.ts";
@@ -48,13 +47,13 @@ export async function mergePr(): Promise<string> {
   // This call site supplies the actor (an agent), and nothing here builds a merge
   // command — which is what `tests/contract/merge-sites.test.ts` holds.
   const execution = executeMerge({ repo: REPO, number: num, actor: "agent", throwOnFailure: mcpFail });
-  const { signals, refs } = execution;
+  const { declared, refs } = execution;
   const { headRefName } = refs;
   const readiness = execution.readiness;
   // On every answer, refusal and merge alike: a stacked merge skipped the three
   // checks that ask whether an agent may merge at all, and an answer that says
   // "merged" in one word is the one nobody can audit afterwards.
-  const stackedMerge = stackedMergeFields(signals);
+  const stackedMerge = stackedMergeFields(declared);
   if (execution.stage === "not-ready") {
     log(`mergePr: refusing PR #${num} — ${readiness.blockers.map((b) => b.kind).join(", ")}`);
     // Validation, not the check workflow directly: only the mirror it writes satisfies a
@@ -83,18 +82,20 @@ export async function mergePr(): Promise<string> {
   if (execution.stage === "refused") mcpFail(execution.detail);
   logOp("merge_pr", { number: num });
 
-  const d = readPullRequestOrThrow<{ body?: string }>(REPO, num, "body");
-  const body = d.body ?? "";
-  // Prose only: a body quoting either tag in a fenced sample is not carrying it (#304).
-  const parentIssue = PARENT_ISSUE_TAG.readProse(body);
+  // The node that was just merged, read now — its thread, then the statement it was
+  // opened with (#1149). This used to re-read the pull request's body alone, and the
+  // workflow's half used the event payload's copy of it; one source now, and the newer of
+  // the two places a tag can stand. Both are still read out of the prose (#304), so what
+  // changed is where they are read from.
+  const word = mergedNodeOn(REPO, num, mcpFail);
 
   const handoff = decidePostMergeHandoff({
-    parentIssue,
-    parentAlreadyClosed: parentIssue !== undefined && isIssueClosed(parentIssue),
+    parentIssue: word.parentIssue,
+    parentAlreadyClosed: word.parentIssue !== undefined && isIssueClosed(word.parentIssue),
     // Resolved here, where the tag is read: the decision re-invokes a destination, and
     // a tag naming an agent with no definition re-invokes nobody (the close-directly
     // fallback below, the same route an absent tag takes).
-    originAgent: acceptedAddressee(agentResolver()(ORIGIN_AGENT_TAG.readProse(body) ?? "")),
+    originAgent: acceptedAddressee(agentResolver()(word.originAgent ?? "")),
   });
 
   switch (handoff.kind) {
@@ -117,7 +118,7 @@ export async function mergePr(): Promise<string> {
         note: "GitHub closed the parent itself, from a \"Closes #N\" line. Nothing further was needed.",
       });
     case "reinvoke-origin-agent":
-      if (dispatchPostMergeAgent(REPO, handoff.parentIssue, addresseeName(handoff.agent))) {
+      if (dispatchPostMergeAgent(REPO, handoff.parentIssue, addresseeName(handoff.agent), word.notify)) {
         return JSON.stringify({
           merged: true,
           closed_issue: null,

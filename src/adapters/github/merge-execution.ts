@@ -35,15 +35,17 @@
 
 import { gh, ghAs, ghRead, ghReadAs } from "./gh.ts";
 import type { UpdateToken } from "./update-token.ts";
-import { gatherMergeSignals, type PullRequestRefs } from "./merge-signals.ts";
+import type { PullRequestRefs } from "./merge-signals.ts";
+import { mergeInputOn } from "./merge-standing.ts";
 import { dispatchCd } from "../actions/dispatch-targets.ts";
 import {
   decideMergeReadiness,
   formatBlockers,
   type MergeActor,
+  type MergeDeclaration,
   type MergeReadiness,
-  type MergeSignals,
 } from "../../domain/delivery/merge-readiness.ts";
+import type { MergeStanding, ThreadStanding } from "../../domain/work/thread-standing.ts";
 
 function log(message: string): void {
   console.error(`[atomaton-merge] ${message}`);
@@ -81,12 +83,28 @@ export interface MergeRequest {
  * a verdict.
  */
 export interface MergeExecution {
-  signals: MergeSignals;
+  /** The thread as it stood, and the pull request beside it — what the verdict read. */
+  standing: ThreadStanding;
+  /** The project's own declarations, and the tree facts the same read produced. */
+  declared: MergeDeclaration;
   refs: PullRequestRefs;
   readiness: MergeReadiness;
   stage: "not-ready" | "refused" | "merged";
   /** Why it did not merge: the blockers numbered, or one sentence. Empty when merged. */
   detail: string;
+}
+
+/**
+ * The pull request as GitHub reported it, or `undefined` on a standing that carries none.
+ *
+ * Only the machinery's identity check reads this directly; the verdict reads it through
+ * `decideMergeReadiness`, which refuses on the same absence with a blocker an agent can
+ * act on.
+ */
+function verdictOn(standing: ThreadStanding): MergeStanding | undefined {
+  if (!standing.readable) return undefined;
+  const read = standing.mergeSignals;
+  return read?.read === true ? read.signals : undefined;
 }
 
 /**
@@ -99,18 +117,22 @@ export interface MergeExecution {
 export function executeMerge(request: MergeRequest): MergeExecution {
   const { repo, number, actor, token } = request;
 
-  const { signals, refs } = gatherMergeSignals(repo, number, request.throwOnFailure);
-  const readiness = decideMergeReadiness(signals, actor);
+  // Read at this call, once: the thread, and the pull request beside it. The judgment
+  // cannot be reached without it, and nothing here reads either half separately — which
+  // is the whole of #1149 for this path.
+  const { standing, declared, refs } = mergeInputOn(repo, number, request.throwOnFailure);
+  const verdict = verdictOn(standing);
+  const readiness = decideMergeReadiness(standing, declared, actor);
   if (!readiness.ready) {
     log(`refusing #${number} (as ${actor}): ${readiness.blockers.map((b) => b.kind).join(", ")}`);
-    return { signals, refs, readiness, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
+    return { standing, declared, refs, readiness, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
   }
 
   if (actor === "machinery") {
-    const permission = machineryMayMerge(signals, refs, () => mergeIdentity(token));
+    const permission = machineryMayMerge(verdict, refs, () => mergeIdentity(token));
     if (!permission.ok) {
       log(`refusing #${number} for the machinery: ${permission.detail}`);
-      return { signals, refs, readiness, stage: "refused", detail: permission.detail };
+      return { standing, declared, refs, readiness, stage: "refused", detail: permission.detail };
     }
   }
 
@@ -124,7 +146,8 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   log(`merge #${number}: rc=${result.code}, out=${JSON.stringify(result.stdout)}, err=${JSON.stringify(result.stderr)}`);
   if (result.code) {
     return {
-      signals,
+      standing,
+      declared,
       refs,
       readiness,
       stage: "refused",
@@ -148,7 +171,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
     dispatchCd(refs.baseRefName);
   }
 
-  return { signals, refs, readiness, stage: "merged", detail: "" };
+  return { standing, declared, refs, readiness, stage: "merged", detail: "" };
 }
 
 /**
@@ -175,10 +198,21 @@ export function executeMerge(request: MergeRequest): MergeExecution {
  * `identity` is injected so this is decidable without a token in the loop.
  */
 export function machineryMayMerge(
-  signals: MergeSignals,
+  signals: MergeStanding | undefined,
   refs: PullRequestRefs,
   identity: () => string,
 ): { ok: true } | { ok: false; detail: string } {
+  // A standing carrying no pull request cannot say who opened it, and an unread answer is
+  // not a yes. The judgment refuses the same absence above; this is the second reader of
+  // it, and it refuses in its own words rather than assuming the first ran.
+  if (signals === undefined) {
+    return {
+      ok: false,
+      detail:
+        "the machinery merges only the pull requests it opened itself, and what this one says of itself " +
+        "could not be read — so whether it is one of them is unknown",
+    };
+  }
   if (signals.authoredByAgent) return { ok: true };
   const mine = identity();
   if (!mine) {

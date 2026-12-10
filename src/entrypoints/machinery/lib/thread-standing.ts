@@ -35,7 +35,7 @@ import { readPullRequest } from "../../../adapters/github/pull-request.ts";
 import { readRunStatus } from "../../../adapters/github/run-status.ts";
 import { findSubIssueReport } from "../../../adapters/github/sub-issue-report.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
-import { readRunWatchThread, readers } from "../../../adapters/github/thread.ts";
+import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
 import { sessionDir } from "../../../domain/machinery/data-layout.ts";
 import type { NodeType } from "../../../domain/work/node-type.ts";
 import type { WatchComment } from "../../../domain/work/run-report.ts";
@@ -99,7 +99,7 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
   const sessions = source.sessions;
   return readThreadStanding({
     readers,
-    thread: () => readThread(source.repo, number),
+    thread: () => threadOrUnreadable(source.repo, number),
     ...(source.nodeClosed === false ? {} : { nodeClosed: () => nodeIsClosed(source.repo, number) }),
     ...(source.checks === true ? { checks: () => checksHaveConclusion(source.repo, number) } : {}),
     ...(source.runLiveness === true
@@ -111,16 +111,6 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
       : {}),
     ...(source.siblings === true ? { siblings: () => siblingsOn(source.repo, Number(number)) } : {}),
   });
-}
-
-/** The node's comments, or `undefined` with the reason in the log when the read failed. */
-function readThread(repo: string, number: string): readonly WatchComment[] | undefined {
-  try {
-    return readRunWatchThread(repo, number).entries;
-  } catch (error) {
-    console.error(`::warning::could not read the thread on #${number}: ${(error as Error).message}`);
-    return undefined;
-  }
 }
 
 /** Whether the node closed. An unreadable state is not a closed one. */
@@ -175,35 +165,14 @@ function sessionsOn(type: NodeType, number: string): SessionLedger {
  * the same rule.
  */
 function mergeStandingOn(repo: string, number: number): MergeSignalsRead {
-  const { signals, refs } = gatherMergeSignals(repo, number, (why) => {
+  const { standing } = gatherMergeSignals(repo, number, (why) => {
     throw new Error(why);
   });
-  return {
-    source: "merge-signals",
-    read: true,
-    signals: {
-      verdict: signals.verdict,
-      isOpen: signals.isOpen,
-      isDraft: signals.isDraft,
-      authoredByAgent: signals.authoredByAgent,
-      // Carried whole, names included: the judgment matches a required context by NAME,
-      // and a standing with no name can only be counted (#1145 review).
-      checks: signals.checks,
-      activeRuns: signals.activeRuns,
-      requiredChecks: signals.requiredChecks,
-      requiredChecksEnforceable: signals.requiredChecksEnforceable,
-      labels: refs.labels,
-    },
-  };
+  return { source: "merge-signals", read: true, signals: standing };
 }
 
 /**
- * How the children stand, whether each has posted its report here, and what pull requests
- * are attached under the node.
- *
- * Both lists because a turn parks on either — a child it started, or the pull request it
- * opened — and the reader this replaces folded the two (`openUnderOf`). The pull requests
- * are the same `issueLinks` answer, reduced to the two facts a park reads.
+ * How the children stand, and whether each has posted its report here.
  *
  * `issueLinks` reports a failed read as `unavailable` instead of throwing, which is its
  * answer and not this one's to invent: it becomes the read's own "could not look", so a
@@ -223,6 +192,8 @@ function siblingsOn(repo: string, parent: number): SiblingsRead {
       state: child.state,
       reported: findSubIssueReport(repo, parent, child.number) !== undefined,
     })),
+    // The pull requests attached under the node, which a turn parks on just as it parks
+    // on a child (`create_pr` waits on what it opened, #1145 review).
     pullRequests: links.pullRequests.map((pr) => ({ number: pr.number, state: pr.state })),
   };
 }

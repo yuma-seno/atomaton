@@ -3773,6 +3773,9 @@ describe("mcp/github.ts", () => {
             { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
             { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
             { match: ["pulls/802/files"], stdout: "" },
+            // The thread, which the merge judgment reads beside the pull request (#1149):
+            // empty, so nothing on it hands this pull request to a person.
+            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
             {
               match: ["graphql", "num=300"],
               stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 299 } } } } }),
@@ -3828,6 +3831,9 @@ describe("mcp/github.ts", () => {
         { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
         { match: ["rules/branches/main"], stdout: "[]" },
         { match: ["pulls/802/files"], stdout: "" },
+        // The thread, which the merge judgment reads beside the pull request (#1149):
+        // empty, so nothing on it hands this pull request to a person.
+        { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
       ];
       const blockersFor = async (config: Record<string, unknown>) => {
         const configDir = makeConfigDir(config);
@@ -3907,6 +3913,9 @@ describe("mcp/github.ts", () => {
               ]),
             },
             { match: ["pulls/802/files"], stdout: "" },
+            // The thread, which the merge judgment reads beside the pull request (#1149):
+            // empty, so nothing on it hands this pull request to a person.
+            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
             { match: ["workflow", "run"], stdout: "" },
           ],
           { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
@@ -4021,6 +4030,9 @@ describe("mcp/github.ts", () => {
               ]),
             },
             { match: ["pulls/802/files"], stdout: "" },
+            // The thread, which the merge judgment reads beside the pull request (#1149):
+            // empty, so nothing on it hands this pull request to a person.
+            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
             { match: ["workflow", "run", "atomaton-validate-pr.yml"], stdout: "" },
             ...confirmedComment(802),
           ],
@@ -4106,6 +4118,9 @@ describe("mcp/github.ts", () => {
               ]),
             },
             { match: ["pulls/803/files"], stdout: "" },
+            // The thread, which the merge judgment reads beside the pull request (#1149):
+            // empty, so nothing on it hands this pull request to a person.
+            { match: ["api", "issues/803/comments", "--paginate"], stdout: "[]" },
             { match: ["workflow", "run"], stdout: "" },
             ...confirmedComment(803),
           ],
@@ -4177,6 +4192,9 @@ describe("mcp/github.ts", () => {
               ]),
             },
             { match: ["pulls/802/files"], stdout: "" },
+            // The thread, which the merge judgment reads beside the pull request (#1149):
+            // empty, so nothing on it hands this pull request to a person.
+            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
             { match: ["workflow", "run"], stdout: "" },
             ...confirmedComment(802),
           ],
@@ -4259,6 +4277,9 @@ describe("mcp/github.ts", () => {
               ]),
             },
             { match: ["pulls/802/files"], stdout: "" },
+            // The thread, which the merge judgment reads beside the pull request (#1149):
+            // empty, so nothing on it hands this pull request to a person.
+            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
             { match: ["workflow", "run"], stdout: "" },
             // The hold only: the dispatch was accepted, so the write happens and is
             // refused. GitHub's own words are what the caller is told.
@@ -4328,6 +4349,9 @@ describe("mcp/github.ts", () => {
               ]),
             },
             { match: ["pulls/802/files"], stdout: "" },
+            // The thread, which the merge judgment reads beside the pull request (#1149):
+            // empty, so nothing on it hands this pull request to a person.
+            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
             // GitHub refusing the dispatch. The fake answers on stdout whatever the code.
             { match: ["workflow", "run"], code: 1, stdout: "HTTP 404: Not Found" },
             { match: ["pr", "comment"], stdout: "" },
@@ -4570,6 +4594,9 @@ describe("mcp/github.ts", () => {
               { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
               { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
               { match: ["pulls/802/files"], stdout: "" },
+              // The thread, which the merge judgment reads beside the pull request (#1149):
+              // empty, so nothing on it hands this pull request to a person.
+              { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
               {
                 match: ["graphql", "num=300"],
                 stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 299 } } } } }),
@@ -4701,6 +4728,9 @@ describe("mcp/github.ts", () => {
               { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
               { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
               { match: ["pulls/802/files"], stdout: "" },
+              // The thread, which the merge judgment reads beside the pull request (#1149):
+              // empty, so nothing on it hands this pull request to a person.
+              { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
               { match: ["pr", "merge", "802"], stdout: "" },
               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
               // The pull request delivers #300 and tags NO origin agent: nothing

@@ -287,6 +287,9 @@ describe("aggregation.ts dispatch gate", () => {
   test("siblings still open is `waiting`, and nothing is claimed", () => {
     const { kind, ghCalls } = runGate([
       ...subIssues(11),
+      // The parent's thread, which the count reads for the child's completion report
+      // (#1149). No report stands on it, so #11 is still the parent's to wait for.
+      thread([]),
     ]);
     expect(kind).toBe("waiting");
     expect(wroteMarker(ghCalls)).toBe(false);
