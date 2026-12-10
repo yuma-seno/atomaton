@@ -590,6 +590,72 @@ index 5dbaae75a..f53bff7d1 100644
  
    return { ready: blockers.length === 0, blockers, needsCiDispatch, needsValidationDispatch };
  }
+diff --git a/src/entrypoints/tools/mcp/lib/github/git.ts b/src/entrypoints/tools/mcp/lib/github/git.ts
+index 537119ee3..712bda744 100644
+--- a/src/entrypoints/tools/mcp/lib/github/git.ts
++++ b/src/entrypoints/tools/mcp/lib/github/git.ts
+@@ -295,25 +295,27 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
+           report(
+             "warning",
+             `could not post the push comment (${(posted.stderr || posted.stdout || "").trim().slice(0, 300)}), ` +
+-              "so the dispatched run would have no ask to claim; validation was NOT dispatched",
++              "so the validation this push starts would have nothing to be armed with; validation was NOT dispatched",
+           );
+       }
+       if (pr && pushAsk !== undefined && pushBody !== undefined) {
+         // This function's boolean says whether the PUSH moved the remote, not whether
+         // the dispatch was sent: a false here means the push is out and nothing will
+         // validate it, so the pushing run is told through the report channel (#917).
+-        // The loss has two halves with different recoveries: `check_merge_readiness`
+-        // re-dispatches validation for the head commit's missing required check but
+-        // carries no ask, so the agent hand-off this push was starting is restartable
+-        // only by a run that names `ask=${pushAsk}` — no tool in the run takes one,
+-        // which is what the person's command below is the fallback for.
++        // One recovery, and it now covers both halves: a validation dispatched with no ask
++        // answers whatever the pull request's own thread asks for, which on a reviewed
++        // pull request is the reviewer again (`domain/work/turn.ts`, #1230). So
++        // `check_merge_readiness` re-dispatches validation for a head nothing has started
++        // for, and the agent hand-off this push was starting comes back with it — for a
++        // pull request whose thread names somebody. A body that names nobody still needs
++        // the person, which is what the warning below says.
+         if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk })) {
+           // The hold comes off with the dispatch that never happened (#965): the marker
+           // says the machinery holds this pull request for a validation, and there is
+           // none. Left standing it would be the newest turn event for good, and the
+           // guard would remove every comment a person writes there waiting for a run
+-          // nobody started. The comment itself stays — it is the ask id the recovery
+-          // below names.
++          // nobody started. The comment itself stays, unmarked: the warning below names
++          // it, because while its marker stands the readiness recovery stands down.
+           const cleared = gh(
+             "api", `repos/${REPO}/issues/comments/${pushAsk}`, "--method", "PATCH",
+             "-f", `body=${pushBody.replace(`${HOLD_TAG.write("validation")}\n`, "")}`,
+@@ -324,15 +326,18 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
+               `but nothing validates it and no agent is scheduled. The required check this run can start itself: ` +
+               `call check_merge_readiness(pull_number: ${pr.number}) — omit the argument when this run is already ` +
+               `on that pull request — and call it again when it answers mergeability-unknown or checks-pending, ` +
+-              `which is GitHub still computing the newly pushed head. That tool dispatches no ask, so it does ` +
+-              `not restart the agent hand-off this push was meant to start: a run that claims the push comment ` +
+-              `is what does, and no tool here dispatches one — ask the person this work belongs to to run ` +
+-              `gh workflow run atomaton-validate-pr.yml -f number=${pr.number} -f branch=${branch} -f ask=${pushAsk}.` +
++              `which is GitHub still computing the newly pushed head. That dispatch names no ask, and it does ` +
++              `not need one: the run it starts reads the request off this pull request's own thread, so the ` +
++              `agent that thread names is handed the turn too — a pull request that names nobody there still ` +
++              `needs the person this work belongs to.` +
+               (cleared
+                 ? ""
+-                : " The push comment still says this pull request is held for a validation, and it could not be " +
+-                  "edited: until a validation runs, a comment a person posts there is removed with a notice " +
+-                  `to wait. Removing comment #${pushAsk} clears it.`),
++                : ` The push comment still says this pull request is held for a validation and could not be ` +
++                  `edited, which cuts both ways now: until a validation runs, a comment a person posts there is ` +
++                  "removed with a notice to wait, and `check_merge_readiness` reads that marker as a validation " +
++                  "already on its way, so it dispatches nothing while the marker stands. Removing comment " +
++                  `#${pushAsk} clears it and lets that recovery dispatch — the read stops trusting the marker ` +
++                  "after twenty minutes either way."),
+           );
+         }
+       }
 diff --git a/src/entrypoints/tools/mcp/lib/github/pr-read.ts b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
 index 417769904..1b611d262 100644
 --- a/src/entrypoints/tools/mcp/lib/github/pr-read.ts
@@ -744,7 +810,7 @@ index a40e103fb..0bdf9866c 100644
  
    // Nobody coming, said out loud. The same silent failure `create_pr` guards against: a
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index bf19ab373..735558157 100644
+index bf19ab373..713f83a98 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -31,6 +31,11 @@ function fakeGhSeam(): Record<string, string> {
@@ -759,7 +825,7 @@ index bf19ab373..735558157 100644
    };
  }
  
-@@ -897,7 +902,13 @@ describe("mcp/github.ts", () => {
+@@ -897,7 +902,19 @@ describe("mcp/github.ts", () => {
          work,
        );
        expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
@@ -768,13 +834,19 @@ index bf19ab373..735558157 100644
 +      expect(answer.validation_dispatched).toBe(false);
 +      // The recovery has to work from where the run is: this branch holds its final
 +      // commit, so `commit_and_push` dispatches nothing (#1229). The note names the tool
-+      // that does recover it, and says what that dispatch cannot restore.
++      // that does recover it, and says what that dispatch does restore — the check, and
++      // the hand-off to an agent the pull request's thread names, which the validation
++      // reads for itself now that its ask is not the run's claim (#1230).
 +      expect(answer.note).toContain("check_merge_readiness(pull_number: 123)");
 +      expect(answer.note).not.toContain("Retry with commit_and_push");
++      // Both halves of what it restores, because the second one was the wrong answer for
++      // a release: a validation dispatched with no ask answers the request the pull
++      // request's own thread carries (#1230).
++      expect(answer.note).toContain("hands the turn to the agent that thread names");
        const recorded = existsSync(join(dir, "ending-comment.json"));
        expect(recorded, "a run that continues leaves no record behind").toBe(false);
      } finally {
-@@ -906,6 +917,71 @@ describe("mcp/github.ts", () => {
+@@ -906,6 +923,71 @@ describe("mcp/github.ts", () => {
      }
    }, 60_000);
  
@@ -846,7 +918,7 @@ index bf19ab373..735558157 100644
    /**
     * `create_pr` PARKS the turn (#351). The session ends inside the call and the work
     * it started runs on the pull request, so the node keeps its `atomaton/in-progress`
-@@ -1200,6 +1276,12 @@ describe("mcp/github.ts", () => {
+@@ -1200,6 +1282,12 @@ describe("mcp/github.ts", () => {
        expect(answer.validation_dispatched).toBe(false);
        expect(answer.note).toContain("could not be posted");
        expect(answer.note).toContain("HTTP 422");
@@ -859,7 +931,35 @@ index bf19ab373..735558157 100644
        const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
        expect(
          calls.some((argv) => argv[0] === "workflow" && argv[1] === "run"),
-@@ -3958,6 +4040,17 @@ describe("mcp/github.ts", () => {
+@@ -2093,17 +2181,19 @@ describe("mcp/github.ts", () => {
+       // because that one did not happen. The one that happened is the dispatch.
+       expect(reports.join("\n")).not.toContain("could not post the push comment");
+       expect(
+-        reports.some((line) => line.includes("was NOT dispatched after this push") && line.includes("atomaton-validate-pr.yml")),
++        reports.some((line) => line.includes("was NOT dispatched after this push")),
+         reports.join("\n"),
+       ).toBe(true);
+-      // The review corrections (#917): the message points the run at its own recovery
+-      // for the required check (`check_merge_readiness`), and the person's fallback
+-      // command carries the ask id — a manual run without one is refused before it
+-      // dispatches any agent, so this is the difference between the check coming back
+-      // and the hand-off coming back.
++      // The review corrections (#917, #1230): the message points the run at its own
++      // recovery — `check_merge_readiness` — and at what that recovery restores: the
++      // check, and the hand-off to whoever the pull request's thread names. The manual
++      // `gh workflow run … -f ask=` recipe is gone with the ask ceasing to be the run's
++      // claim, so the person's route for a pull request naming nobody is a comment rather
++      // than a command carrying an id.
+       const refusedReport = reports.find((line) => line.includes("was NOT dispatched after this push"));
+-      expect(refusedReport).toContain("check_merge_readiness");
+-      expect(refusedReport).toContain("-f ask=555");
++      expect(refusedReport).toContain("check_merge_readiness(pull_number: 123)");
++      expect(refusedReport).toContain("the agent that thread names is handed the turn too");
++      expect(refusedReport).not.toContain("-f ask=555");
+       expect(refusedReport).not.toContain("No tool in this run");
+       const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("NOT dispatched after this push"));
+       expect(notice.params.level).toBe("warning");
+@@ -3958,6 +4048,17 @@ describe("mcp/github.ts", () => {
              { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
              { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
              { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
@@ -877,7 +977,7 @@ index bf19ab373..735558157 100644
              { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
              { match: ["pulls/802/files"], stdout: "" },
              {
-@@ -3989,6 +4082,131 @@ describe("mcp/github.ts", () => {
+@@ -3989,6 +4090,131 @@ describe("mcp/github.ts", () => {
        }
      });
  
