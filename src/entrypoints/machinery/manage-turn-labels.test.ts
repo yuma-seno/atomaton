@@ -144,6 +144,21 @@ describe("manage-turn-labels.ts", () => {
     expect(addsOf(r).some((c) => c.includes("waiting-for-person"))).toBe(false);
   });
 
+  /**
+   * A run that names no claim took no turn (#285): the claiming step publishes the ask, and
+   * an empty one is a run that never claimed — a no-op run, or one that lost the race. The
+   * labels are not that run's to move, so the script stands down before it reads anything.
+   */
+  test("taking with an empty ask stands down: a run that took no turn moves nothing", () => {
+    const r = runArgs(
+      ["--act", "taking", "--number", "42", "--ask", ""],
+      [stateOpen, { match: ["label"] }, { match: ["issue", "edit"] }],
+    );
+    expect(r.status).toBe(0);
+    expect(r.ghCalls).toEqual([]);
+    expect(r.stderr).toContain("stands down: this run names no claim");
+  });
+
   test("with-person: the person's label goes on, the in-progress comes off", () => {
     const r = run("with-person", [stateOpen, { match: ["label"] }, { match: ["issue", "edit"] }]);
     expect(r.status).toBe(0);
@@ -251,8 +266,8 @@ describe("manage-turn-labels.ts", () => {
   /**
    * The production case the projection exists for (#1122 group 3): `palm` #4 ended
    * `ended=done`, the ending answered the ask and the turn was a person's — while
-   * `atomaton/in-progress` stayed on the node, because the release step fired on
-   * `should_release` and `claimed` and the two did not both arrive. The run-end step now
+   * `atomaton/in-progress` stayed on the node, because the release step fired on two of
+   * the run's own step outputs and the two did not both arrive. The run-end step now
    * runs always and this act asks the thread; no claim, no ending id and no step output
    * is an input.
    */

@@ -3,19 +3,19 @@
  * decide-turn-ending.ts — reads how this turn ended off the thread as it stands, and
  * publishes what each following step needs of it.
  *
- * Six outputs, each the one fact a following step or the run's log needs:
+ * Five outputs, each the one fact a following step or the run's log needs:
  *
  *   ended               the ending's own word, for the run's log
- *   should_release      the guard judgment itself: whether the ending left this node a
- *                       person's. Published as the decision's record — the label move is
- *                       `manage-turn-labels.ts`' reconciling act, which reads the thread
- *                       for itself (#1122 group 3)
  *   dispatch_to         the agent to start now, or empty
  *   chain_over_to       the agent that WOULD have started, but the chain's limit
  *                       stopped it, or empty
  *   arm_checks          the machinery arms a wait for the checks this turn needed, and
  *                       nothing else in the run did
  *   held_by_open_work   work is open under this node, so it is not a person's to take
+ *
+ * The guard judgment — whether the ending left the node a person's — is deliberately not
+ * among them. The label move is `manage-turn-labels.ts`' reconciling act, which reads the
+ * thread for itself (#1122 group 3), so the copy this step used to publish had no reader.
  *
  * They are published rather than derived in the workflow because the workflow is
  * where the previous version of `dispatch_to` lived — `DISPATCH_NEXT_GUARD`, a
@@ -42,10 +42,9 @@
  * ## Why it must not fail
  *
  * This runs under `if: always()`, and what hangs off it is the dispatch, the arm of a
- * check wait, and the limit's notice. It used to decide a lock as well: `should_release`
- * gated the "Remove label" step, so exiting before writing it left the condition false
- * and the label stuck FOREVER, with no error surfaced anywhere. That gate is the label
- * script's own read now (#1122 group 3); the rest of the reason stands.
+ * check wait, and the limit's notice, so exiting before writing them leaves each of them
+ * unanswered. The label move that used to hang off it is the label script's own read now
+ * (#1122 group 3), and does not depend on this step at all.
  *
  * So a missing, empty or unrecognised `--outcome` is not an error here. It is
  * treated as any other non-success outcome: `succeeded` becomes false, the turn
@@ -66,7 +65,6 @@ import {
   armsChecksWait,
   nextToDispatch,
   refusedByChainLimit,
-  shouldReleaseGuard,
 } from "../../domain/work/turn.ts";
 import { ENDED_TAG, NEXT_TAG, isResultComment } from "../../adapters/github/tags.ts";
 import type { ThreadStanding } from "../../domain/work/thread-standing.ts";
@@ -171,7 +169,6 @@ function main(): void {
   const refused = refusedByChainLimit(ending);
   const published = {
     ended: ending.ended,
-    should_release: String(shouldReleaseGuard(ending)),
     dispatch_to: dispatched === undefined ? "" : addresseeName(dispatched.agent),
     chain_over_to: refused === undefined ? "" : addresseeName(refused.agent),
     arm_checks: String(armsChecksWait(ending)),

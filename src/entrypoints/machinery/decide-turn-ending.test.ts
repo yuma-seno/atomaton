@@ -79,7 +79,6 @@ const liveRun = (status: string) => ({
   stdout: JSON.stringify([{ databaseId: 77, displayTitle: `reviewer on #${NODE}`, status }]),
 });
 
-const noRun = { match: ["run", "list", "atomaton-runner.yml"], stdout: "[]" };
 const runListingRefused = { match: ["run", "list", "atomaton-runner.yml"], code: 1, stdout: "boom" };
 
 /** An issue with `open` children — the park's own signal (#1118). */
@@ -124,34 +123,26 @@ const checkRuns = (status: string, conclusion?: string): FakeGhRule => ({
 
 describe("decide-turn-ending.ts", () => {
   describe("the run's own account", () => {
-    test("a failed outcome releases the guard, whatever the thread says", () => {
+    test("a failed outcome is `failed`, whatever the thread says", () => {
       const r = run(["--outcome", "failure"], [thread(result("handoff", { next: "engineer" }))]);
       expect(r.status).toBe(0);
       expect(r.out.ended).toBe("failed");
-      expect(r.out.should_release).toBe("true");
       expect(r.out.dispatch_to, "a failed run's message is a fragment, not a hand-off").toBe("");
     });
 
-    test("a run that said nothing is published as such, and releases", () => {
+    test("a run that said nothing is published as such", () => {
       const r = run(["--outcome", "success", "--reported", "false"], [thread()]);
       expect(r.out.ended).toBe("no-report");
-      expect(r.out.should_release).toBe("true");
     });
 
     test("and a run that did leave a report is finished", () => {
       expect(run(["--outcome", "success", "--reported", "true"], [thread()]).out.ended).toBe("finished");
     });
 
-    /** A person stopping it releases the guard: the node is theirs to comment on. */
-    test("a stopped run hands back, even with a run on its way", () => {
+    /** A person's stop outranks a run on its way: the ending is the stop. */
+    test("a stopped run is `stopped`, even with a run on its way", () => {
       const r = run(["--outcome", "success", "--ended-because", "stopped"], [thread(asking), liveRun("in_progress")]);
       expect(r.out.ended).toBe("stopped");
-      expect(r.out.should_release).toBe("true");
-    });
-
-    test("a run that reached its limit releases even mid-chain", () => {
-      const r = run(["--outcome", "success", "--ended-because", "runtime"], [thread(asking), liveRun("in_progress")]);
-      expect(r.out.should_release).toBe("true");
     });
   });
 
@@ -161,7 +152,6 @@ describe("decide-turn-ending.ts", () => {
       const r = run(["--outcome", "success", "--reported", "true"], [thread(result("handoff", { next: "engineer" }))]);
       expect(r.out.ended).toBe("handed-off");
       expect(r.out.dispatch_to).toBe("engineer");
-      expect(r.out.should_release).toBe("false");
     });
 
     /**
@@ -173,7 +163,6 @@ describe("decide-turn-ending.ts", () => {
     test("a hand-off another run wrote is not this run's dispatch", () => {
       const r = run(["--outcome", "success", "--reported", "true"], [thread(result("handoff", { run: "7", next: "engineer" }))]);
       expect(r.out.dispatch_to).toBe("");
-      expect(r.out.should_release).toBe("true");
     });
 
     test("an ending that named nobody dispatches nobody", () => {
@@ -196,7 +185,6 @@ describe("decide-turn-ending.ts", () => {
       expect(r.out.ended).toBe("chain-over");
       expect(r.out.dispatch_to).toBe("");
       expect(r.out.chain_over_to).toBe("engineer");
-      expect(r.out.should_release).toBe("true");
     });
   });
 
@@ -204,24 +192,13 @@ describe("decide-turn-ending.ts", () => {
     test("an unclaimed ask and a live run hold the node, and hand nobody anything", () => {
       const r = run(["--outcome", "success", "--reported", "true"], [thread(asking), liveRun("in_progress")]);
       expect(r.out.ended, "a run on another node is not a hand-off here (#449)").toBe("finished");
-      expect(r.out.should_release).toBe("false");
       expect(r.out.dispatch_to).toBe("");
     });
 
-    test("an ask nothing has taken up, with no run listed, is nothing coming", () => {
-      const r = run(["--outcome", "success", "--reported", "true"], [thread(asking), noRun]);
-      expect(r.out.should_release).toBe("true");
-    });
-
-    /** "Nobody could tell" is not "nothing is coming" (#1105): the direction is the hold. */
-    test("a listing that could not be read holds instead of handing back", () => {
+    /** "Nobody could tell" is not "nothing is coming" (#1105): the ending is still the run's own. */
+    test("a listing that could not be read does not change the ending", () => {
       const r = run(["--outcome", "success", "--reported", "true"], [thread(asking), runListingRefused]);
       expect(r.out.ended).toBe("finished");
-      expect(r.out.should_release).toBe("false");
-    });
-
-    test("a thread that asks nothing holds nothing", () => {
-      expect(run(["--outcome", "success", "--reported", "true"], [thread(), liveRun("queued")]).out.should_release).toBe("true");
     });
   });
 
@@ -229,14 +206,12 @@ describe("decide-turn-ending.ts", () => {
     test("work open under the node keeps the guard", () => {
       const r = run(["--outcome", "success", "--reported", "true"], [thread(), childrenOpen(2)]);
       expect(r.out.ended).toBe("parked");
-      expect(r.out.should_release).toBe("false");
       expect(r.out.held_by_open_work).toBe("true");
     });
 
-    test("a tree nobody could read parks, and releases nothing", () => {
+    test("a tree nobody could read parks, and holds the node", () => {
       const r = run(["--outcome", "success", "--reported", "true"], [thread(), treeRefused]);
       expect(r.out.ended).toBe("parked");
-      expect(r.out.should_release).toBe("false");
       expect(r.out.held_by_open_work).toBe("true");
     });
 
@@ -254,7 +229,6 @@ describe("decide-turn-ending.ts", () => {
       ]);
       expect(r.out.ended).toBe("handed-off");
       expect(r.out.dispatch_to).toBe("engineer");
-      expect(r.out.should_release).toBe("false");
       expect(r.out.held_by_open_work).toBe("true");
     });
   });
@@ -266,14 +240,12 @@ describe("decide-turn-ending.ts", () => {
       const r = prRun([checkRuns("in_progress")]);
       expect(r.out.ended).toBe("awaiting-checks");
       expect(r.out.arm_checks).toBe("true");
-      expect(r.out.should_release).toBe("false");
     });
 
     test("checks that landed are not a wait", () => {
       const r = prRun([checkRuns("completed", "success")]);
       expect(r.out.ended).toBe("finished");
       expect(r.out.arm_checks).toBe("false");
-      expect(r.out.should_release).toBe("true");
     });
 
     /** A red check is a decision to return, not a wait: no validation changes it. */
@@ -295,15 +267,14 @@ describe("decide-turn-ending.ts", () => {
   });
 
   /**
-   * It runs under `if: always()`, and `should_release` decides whether a lock comes off.
-   * Exiting before writing it leaves the label stuck forever, so nothing here may throw.
+   * It runs under `if: always()`, and the dispatch, the wait's arm and the limit's notice
+   * all hang off the outputs it writes, so nothing here may throw.
    */
-  test("a node nobody could read still publishes a release rather than failing", () => {
+  test("a node nobody could read still decides an ending rather than failing", () => {
     const r = run(["--outcome", "success"], [threadRefused(), runListingRefused, treeRefused]);
     expect(r.status).toBe(0);
-    expect(r.out.should_release).toBe("false");
-    // The park, not a finish: a tree nobody could read may hold work, and releasing a
-    // node whose subtree is working is the error nothing collects (#1118).
+    // The park, not a finish: a tree nobody could read may hold work, and handing a node
+    // back whose subtree is working is the error nothing collects (#1118).
     expect(r.out.ended).toBe("parked");
     expect(r.out.held_by_open_work).toBe("true");
   });

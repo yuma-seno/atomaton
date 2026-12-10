@@ -8,7 +8,7 @@
  * under the node, `atomaton/waiting-for-person` says the turn came back to a person, and
  * a closed node wears neither (#352). They were moved at many entrances, and each
  * entrance decided for itself — mostly from what its own step had published: the runner
- * released on `should_release` and `claimed`, an expiry moved them on its verdict, a
+ * released on two of its own outputs, an expiry moved them on its verdict, a
  * watch moved them on its idea of what a dead run left. A decision made that way is about
  * the run's bookkeeping, not about the node, and the two come apart in production:
  * `palm` #4 ended `ended=done` with the turn a person's and `atomaton/in-progress` still

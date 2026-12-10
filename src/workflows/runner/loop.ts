@@ -102,11 +102,11 @@ export const loopControlStep = new TypedOutputsStep(
 // ending word, whether it reported, and the chain's count -- each a fact the thread
 // cannot carry.
 //
-// It was two decisions taken two ways. This step computed `should_release`
-// through the domain; `DISPATCH_NEXT_GUARD`, thirty lines down, computed "does the
-// chain continue" from four of the same six signals as a four-term expression, in
-// the syntax `docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md` forbids,
-// beside the paragraph forbidding it.
+// It was two decisions taken two ways. This step asked the domain;
+// `DISPATCH_NEXT_GUARD`, thirty lines down, computed "does the chain continue" from four
+// of the same six signals as a four-term expression, in the syntax
+// `docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md` forbids, beside the
+// paragraph forbidding it.
 //
 // `always()`, because the dispatch, the arm and the limit's notice all hang off it, and
 // each has to be decided even when "Run agent" failed or was skipped entirely. The label
@@ -142,15 +142,15 @@ export const turnEndingStep = new TypedOutputsStep(
       reported: finishStep.outputs.reported,
     })}\n`,
   },
-  ["ended", "should_release", "dispatch_to", "chain_over_to", "arm_checks", "held_by_open_work"] as const,
+  ["ended", "dispatch_to", "chain_over_to", "arm_checks", "held_by_open_work"] as const,
 );
 
 export const removeLabelStep = new TypedOutputsStep({
   name: "Move the turn labels: the labels the thread now says",
   // `always()`, and nothing of this run's in the condition: the labels are a projection
   // of the node's thread (#1122 group 3), and what this run's steps published about
-  // themselves is not that. It used to fire on `should_release` and `claimed`, which is
-  // how `palm` #4 and `atoma` #25 ended with the turn a person's and
+  // themselves is not that. It used to fire on two step outputs — the guard and the
+  // claim — which is how `palm` #4 and `atoma` #25 ended with the turn a person's and
   // `atomaton/in-progress` still on the node: the bookkeeping did not both arrive, so no
   // label ever moved. The script reads the standing at the call and stands down itself
   // when the turn is not this run's to move.
