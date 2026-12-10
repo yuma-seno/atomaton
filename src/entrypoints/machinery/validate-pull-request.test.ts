@@ -724,6 +724,66 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.comments[0]).not.toContain("Failing run:");
   }, WAIT);
 
+  /**
+   * A run GitHub calls `completed` with no conclusion in it: the run exists, the wait is
+   * over, and no answer came out. It reaches the verdict with an empty conclusion like a
+   * search that found nothing does — and the comment carries its URL, so the two must not
+   * be worded the same. Denying this run's existence is the same contradiction #1158 is
+   * about, one arm further in.
+   */
+  test("a run that completed without a conclusion is named, not denied", () => {
+    const finished = JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun("completed", null)] });
+    const v = runValidation({
+      asked: false,
+      extraRules: [{ match: [`actions/workflows/${CI}/runs`], stdout: finished, attempt: 2 }],
+    });
+    const brief = v.comments[0] ?? "";
+    expect(brief).toContain("finished without recording a conclusion");
+    expect(brief).not.toContain("could not be found");
+    expect(brief).toContain("Run finished without a conclusion");
+    expect(brief).toContain(`https://github.com/o/r/actions/runs/${RUN_ID}`);
+    expect(v.out.ci_run).toBe(String(RUN_ID));
+  }, WAIT);
+
+  /**
+   * The hisho PR #116 shape (#1158), which is what the line above used to get wrong: the
+   * run never left Actions' queue, the wait ran out, and the brief called it "still in
+   * progress" — a claim about a run that had not started. What the run was doing is in
+   * the status the wait's last read returned, so the brief is written from that.
+   */
+  test("a run that never left the queue is reported as queued, not in progress", () => {
+    const queued = JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun("queued", null)] });
+    const v = runValidation({
+      asked: false,
+      extraRules: [
+        { match: [`actions/workflows/${CI}/runs`], stdout: queued, attempt: 2 },
+        { match: [`actions/workflows/${CI}/runs`], stdout: queued, attempt: 3 },
+      ],
+    });
+    const brief = v.comments[0] ?? "";
+    expect(brief).toContain("Run still queued");
+    expect(brief).not.toContain("Run still in progress");
+    expect(brief).toContain(`https://github.com/o/r/actions/runs/${RUN_ID}`);
+    // What happened, that the machinery is what closed the check, and what to do.
+    expect(brief).toContain("never started");
+    expect(brief).toContain("recorded a failing check on this commit");
+    expect(brief).toContain("Comment `/<agent>`");
+    // The expiry that follows reads this run itself: it cannot guess an id.
+    expect(v.out.ci_run).toBe(String(RUN_ID));
+  }, WAIT);
+
+  // The other side of the same read: a wait whose run was never found names no run at
+  // all, and the brief says that rather than describing a state it did not see.
+  test("a wait that found no run at all names none", () => {
+    const v = runValidation({
+      asked: false,
+      extraRules: [{ match: [`actions/workflows/${CI}/runs`], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }), attempt: 3 }],
+    });
+    expect(v.comments[0]).toContain("could not be found");
+    expect(v.comments[0]).not.toContain("Run still");
+    expect(v.out.ci_run).toBe("");
+  }, WAIT);
+
   // The measured shape behind the sweep: run 46879864483 on PR #859's first head
   // took 34m18s against the 1800s its validation waited, expired at ~12:47, and
   // finished green four minutes after its machinery had posted "a human should look"

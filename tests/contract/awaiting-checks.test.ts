@@ -56,7 +56,7 @@ import {
   scriptPath,
 } from "../../src/entrypoints/machinery/testing/harness.ts";
 
-type Step = { name?: string; run?: string; if?: string; env?: Record<string, string> };
+type Step = { id?: string; name?: string; run?: string; if?: string; env?: Record<string, string> };
 type WorkflowDocument = { jobs?: Record<string, { steps?: Step[] }> };
 
 const runners = Object.values(
@@ -383,6 +383,16 @@ describe("the wiring in the generated workflows (#937)", () => {
     // guessing whose turn it is.
     expect(validationExpiry?.run).toContain("--ask");
     expect(validationExpiry?.env?.ASK).toBe("${{ inputs.ask }}");
+    // The run the validation was waiting on, so the expiry can read it at the moment it
+    // writes: the notification is the one a person reads seconds later, and what it may
+    // say about CI depends on that run's state then, not on the verdict's own read (#1158).
+    expect(validationExpiry?.run).toContain("--ci-run");
+    expect(validationExpiry?.env?.CI_RUN).toBe("${{ steps.validate.outputs.ci_run }}");
+    // And the reference above resolves only against the step that writes it: the id has to
+    // be `validate`, or GitHub answers the whole reference with the empty string and the
+    // expiry goes back to describing no run at all.
+    const validateStep = validator.find((step) => (step.run ?? "").includes("validate-pull-request.ts"));
+    expect(validateStep?.id).toBe("validate");
 
     // The `next_agent` clause is not decoration — the other two verdicts that reached no
     // CI answer carry a next agent, and the dispatch step above them starts it.

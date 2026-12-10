@@ -225,6 +225,16 @@ export interface ValidationInput {
    * the verdict blocks the merge like the others and says why instead of reading as clean.
    */
   cannotCheck?: string;
+  /**
+   * GitHub's status word for the run the wait was on — `queued`, `in_progress`, or
+   * `completed` for a run that ended without a conclusion. "" means no run of the check
+   * workflow could be found for this commit at all.
+   *
+   * Only the `no-conclusion` verdict reads it, and it reads it for the one thing the
+   * conclusion cannot say: whether the run never started, was still going, ended without
+   * an answer, or was not there at all. See `noConclusionLead`.
+   */
+  ciRunStatus?: string;
 }
 
 /**
@@ -269,6 +279,63 @@ function handTo(agent: Addressee | undefined): { next?: NextTurn } {
  */
 function askFor(engineerAgent: Addressee | undefined): string {
   return engineerAgent === undefined ? "" : ` Comment /${addresseeName(engineerAgent)} on this pull request to ask for it.`;
+}
+
+/**
+ * Whether GitHub's status word means a run that was asked for and never began.
+ *
+ * `queued` is the ordinary one, and `requested`, `pending` and `waiting` are the same
+ * fact in GitHub's other spellings (an approval, an environment, a concurrency group).
+ * Both readers of an empty conclusion need it — the verdict's brief, and the expiry
+ * notice that follows it seconds later — and every one of the words means the work had
+ * not begun, which is the sentence #1158 is about: a run in that state is not "in
+ * progress".
+ */
+export function runNeverStarted(status: string): boolean {
+  return ["queued", "requested", "pending", "waiting"].includes(status.trim().toLowerCase());
+}
+
+/**
+ * What a `no-conclusion` verdict says happened, in the words of what the wait saw.
+ *
+ * The wait knows MORE than "no conclusion": `runCiAndWait` holds the run's own status
+ * from its last read, and a run GitHub still had queued is a different event from one
+ * that was still going when the ceiling arrived, or from a search that found no run at
+ * all. The old sentence asserted the first two at once ("a run that was still going when
+ * the wait ran out, or one that never reported") and was therefore wrong about whichever
+ * was true; this says the one that was.
+ *
+ * The second sentence is the machinery's own write and is not CI's answer: a verdict that
+ * is not `passed` records one failing check run per required context, so the commit is
+ * blocked from merging the moment this verdict lands, and nothing lifts that but a verdict
+ * that passes. A person reading "no conclusion" has to know the machinery closed the check
+ * rather than that the check is merely unanswered.
+ *
+ * `runStatus` is `ValidationInput.ciRunStatus`: GitHub's status word as the wait read it —
+ * or "" when no run of the workflow could be found for the commit, which is the only arm
+ * that may say anything about a run being absent.
+ *
+ * ## Why `completed` is its own sentence
+ *
+ * A run that finished without a conclusion and a search that found no run both arrive here
+ * with an empty conclusion, and the comment carries a URL for the first of them. Calling
+ * THAT one "could not be found" printed a denial and the run's own link in one comment —
+ * the same class of contradiction #1158 is about, one arm further in. `completed` is
+ * GitHub's one finished status, the same word `adapters/github/run-status.ts` compares.
+ */
+export function noConclusionLead(runStatus: string): string {
+  const status = runStatus.trim().toLowerCase();
+  const seen =
+    status === ""
+      ? "CI never reported a conclusion, and the run the wait was for could not be found."
+      : status === "completed"
+        ? "CI's run finished without recording a conclusion, so the check it was meant to decide was never answered."
+        : runNeverStarted(status)
+          ? `CI never started: the run was still \`${status}\` in GitHub's Actions queue when the wait for it ran out — a stall in the queue, not a verdict on the commit.`
+          : status === "in_progress"
+            ? "CI never reported a conclusion: the run was still going when the wait for it ran out."
+            : `CI never reported a conclusion: the run was still \`${status}\` when the wait for it ran out.`;
+  return `${seen} This validation recorded a failing check on this commit, so the pull request will not merge until a verdict that passes is written.`;
 }
 
 /**
@@ -378,8 +445,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   }
 
   if (!normalised) {
-    const lead = "CI never reported a conclusion.";
-    const clause = "Nothing was dispatched; a human should look.";
+    const lead = noConclusionLead(input.ciRunStatus ?? "");
+    const clause = "No agent was started. Comment `/<agent>` here to have this commit checked again.";
     return {
       verdict: "no-conclusion",
       handOver: { lead, clause },
