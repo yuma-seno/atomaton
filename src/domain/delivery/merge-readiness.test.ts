@@ -4,8 +4,10 @@ import {
   decideMergeReadiness,
   formatBlockers,
   governedPathsIn,
-  type MergeSignals,
+  type MergeDeclaration,
 } from "./merge-readiness.ts";
+import type { ReadableStanding, MergeStanding, ThreadStanding } from "../work/thread-standing.ts";
+import type { TurnReaders } from "../work/thread.ts";
 import type { CheckVerdict } from "./standing-verdict.ts";
 
 /**
@@ -32,12 +34,31 @@ function standing(
   };
 }
 
-function signals(overrides: Partial<MergeSignals> = {}): MergeSignals {
+/**
+ * One case's facts, as the two halves the judgment takes: what GitHub said of the pull
+ * request (the standing's `mergeSignals`), and what this project declares (#1149).
+ *
+ * They are one object here because a test is about what makes a merge ready and writing
+ * the split into every case would say the same thing eighty times. `standingOf` and
+ * `declarationOf` below are the split, and they are the only places it appears.
+ */
+type Signals = MergeStanding & MergeDeclaration;
+
+const DECLARED_KEYS = [
+  "stackedMerge",
+  "mergePolicy",
+  "governancePaths",
+  "governanceUnknown",
+  "gateMatches",
+  "gateProblems",
+] as const;
+
+/** The readers this judgment never uses: the standing arrives already folded. */
+const NO_READERS = {} as TurnReaders;
+
+function signals(overrides: Partial<Signals> = {}): Signals {
   return {
     verdict: "clear",
-    // The words the forge reported, carried for a blocker to quote and read by no
-    // rule here — so they stay put while a test changes the verdict.
-    evidence: { mergeStateStatus: "CLEAN", state: "OPEN" },
     isOpen: true,
     isDraft: false,
     // The agent path is what most of these cases are about, so it is the default
@@ -60,7 +81,45 @@ function signals(overrides: Partial<MergeSignals> = {}): MergeSignals {
     governancePaths: [],
     gateMatches: [],
     gateProblems: [],
+    labels: [],
     ...overrides,
+  };
+}
+
+/** The reading half, as the canonical read hands it over. */
+function standingOf(s: Signals, over: Partial<ReadableStanding> = {}): ReadableStanding {
+  const { verdict, isOpen, isDraft, authoredByAgent, checks, activeRuns, requiredChecks, requiredChecksEnforceable, labels } = s;
+  return {
+    readable: true,
+    nodeClosed: false,
+    checks: undefined,
+    comments: [],
+    readers: NO_READERS,
+    // The ordinary case: an agent holds this pull request's turn. Whether the ball is a
+    // person's is its own test below, because it is a fact of the THREAD and not of the
+    // pull request.
+    holder: "agent",
+    mergeSignals: {
+      source: "merge-signals",
+      read: true,
+      signals: { verdict, isOpen, isDraft, authoredByAgent, checks, activeRuns, requiredChecks, requiredChecksEnforceable, labels },
+    },
+    runLiveness: undefined,
+    sessions: undefined,
+    siblings: undefined,
+    ...over,
+  };
+}
+
+/** The declared half — this project's word, and nothing read from the pull request. */
+function declarationOf(s: Signals): MergeDeclaration {
+  return {
+    stackedMerge: s.stackedMerge,
+    mergePolicy: s.mergePolicy,
+    governancePaths: s.governancePaths,
+    governanceUnknown: s.governanceUnknown,
+    gateMatches: s.gateMatches,
+    gateProblems: s.gateProblems,
   };
 }
 
@@ -71,9 +130,10 @@ function signals(overrides: Partial<MergeSignals> = {}): MergeSignals {
  * who it is has not decided what to ask — and almost every case here is the agent
  * path. The machinery's own cases pass the actor explicitly.
  */
-const decide = (s: MergeSignals) => decideMergeReadiness(s, "agent");
+const decide = (s: Signals, over: Partial<ReadableStanding> = {}) =>
+  decideMergeReadiness(standingOf(s, over), declarationOf(s), "agent");
 
-const kinds = (s: MergeSignals) => decide(s).blockers.map((b) => b.kind);
+const kinds = (s: Signals) => decide(s).blockers.map((b) => b.kind);
 
 describe("decideMergeReadiness", () => {
   test("a clear verdict with an auto policy is ready", () => {
@@ -466,7 +526,7 @@ describe("decideMergeReadiness", () => {
   /** A stacked merge's facts, as `merge-signals.ts` reads them from the tree. */
   const stackedIntoParent = { deliveryIssue: 301, parentIssue: 300, baseRefName: "atomaton/issue-300" };
 
-  const everythingTheThreeChecksReport: Partial<MergeSignals> = {
+  const everythingTheThreeChecksReport: Partial<Signals> = {
     mergePolicy: "manual",
     governanceUnknown: "gh pr view failed: 502",
     governancePaths: [".github/workflows/ci.yml"],
@@ -531,10 +591,11 @@ describe("decideMergeReadiness", () => {
    * here is the ordinary machinery merge, not an exception.
    */
   test("the machinery's merge is not stopped by the four questions an agent's merge is asked", () => {
-    const result = decideMergeReadiness(
-      signals({ ...everythingTheThreeChecksReport, authoredByAgent: false }),
-      "machinery",
-    );
+    // Every one of the four, live: a `manual` policy, governed paths, a gate that matched
+    // and a gate that could not be read. Without them the case passes on an empty board and
+    // would go on passing if the exemption were deleted.
+    const caseSignals = signals({ ...everythingTheThreeChecksReport, authoredByAgent: false });
+    const result = decideMergeReadiness(standingOf(caseSignals), declarationOf(caseSignals), "machinery");
     expect(result.blockers).toEqual([]);
     expect(result.ready).toBe(true);
   });
@@ -543,15 +604,92 @@ describe("decideMergeReadiness", () => {
   // a draft, a check that has not passed and a stale mirror describe the merge, not the
   // merger, and nothing in the actor's name makes them go away.
   test("the machinery's merge is still stopped by everything the merge itself would do", () => {
-    const kinds = decideMergeReadiness(
-      signals({
-        verdict: "conflicting",
-        isDraft: true,
-        authoredByAgent: false,
-        checks: [standing("check", "failing", { stale: true })],      }),
-      "machinery",
-    ).blockers.map((b) => b.kind);
+    const caseSignals = signals({
+      verdict: "conflicting",
+      isDraft: true,
+      authoredByAgent: false,
+      checks: [standing("check", "failing", { stale: true })],
+    });
+    const kinds = decideMergeReadiness(standingOf(caseSignals), declarationOf(caseSignals), "machinery").blockers.map(
+      (b) => b.kind,
+    );
     expect(kinds).toEqual(["draft", "conflicting", "checks-stale"]);
+  });
+});
+
+/**
+ * The judgment's input is the canonical read, taken at the moment of the act (#1149).
+ *
+ * Two things follow from that and are pinned here: a read that did not happen is not a
+ * pull request with nothing standing in its way, and the thread's own word is now part of
+ * the answer — the one fact no gate above reads.
+ */
+describe("the read the judgment is made on", () => {
+  test("a thread nobody could read stands the judgment down, and dispatches nothing", () => {
+    const result = decideMergeReadiness(
+      { readable: false, nodeClosed: false, checks: undefined },
+      declarationOf(signals()),
+      "agent",
+    );
+    expect(result.ready).toBe(false);
+    expect(result.blockers.map((b) => b.kind)).toEqual(["thread-unreadable"]);
+    // A recovery run against a pull request nobody has read is the same guess in another
+    // direction: it starts work on a head the judgment could not see.
+    expect(result.needsCiDispatch).toBe(false);
+    expect(result.needsValidationDispatch).toBe(false);
+  });
+
+  test("a path that never read the pull request stands down instead of answering `nothing blocks`", () => {
+    const result = decideMergeReadiness(
+      standingOf(signals(), { mergeSignals: undefined }),
+      declarationOf(signals()),
+      "agent",
+    );
+    expect(result.blockers.map((b) => b.kind)).toEqual(["mergeability-unknown"]);
+    expect(result.needsValidationDispatch).toBe(false);
+  });
+
+  test("a pull request the read could not reach stands down with the reason", () => {
+    const result = decideMergeReadiness(
+      standingOf(signals(), {
+        mergeSignals: { source: "merge-signals", read: false, why: "gh pr view failed: 502" },
+      }),
+      declarationOf(signals()),
+      "agent",
+    );
+    expect(result.blockers[0]?.kind).toBe("mergeability-unknown");
+    expect(result.blockers[0]?.detail).toContain("502");
+  });
+
+  /**
+   * The thread's turn, which every other gate in this file answers about the pull request
+   * instead. A run that ended `returned` — a refusal, a review handed back — handed the
+   * decision to a person, and an agent merging it takes the decision that person was
+   * given.
+   */
+  test("a thread that handed the pull request back to a person is not merged by an agent", () => {
+    const handedBack = { holder: "person" as const, newestTurnEvent: { id: 4, event: "returned" as const } };
+    const result = decide(signals(), handedBack);
+    expect(result.blockers.map((b) => b.kind)).toEqual(["awaiting-person"]);
+    expect(result.blockers[0]?.detail).toContain("person");
+  });
+
+  /**
+   * The case that would make the rule above refuse everything: a pull request whose
+   * thread is empty reads `person` too, because nothing has made it an agent's. Nothing
+   * turned there, so nothing was handed back.
+   */
+  test("an empty thread has handed nothing back", () => {
+    expect(decide(signals(), { holder: "person" }).blockers).toEqual([]);
+  });
+
+  test("the machinery's merge is not stopped by whose turn it is", () => {
+    const caseSignals = signals({ authoredByAgent: false });
+    const standing = standingOf(caseSignals, {
+      holder: "person",
+      newestTurnEvent: { id: 4, event: "returned" },
+    });
+    expect(decideMergeReadiness(standing, declarationOf(caseSignals), "machinery").blockers).toEqual([]);
   });
 });
 

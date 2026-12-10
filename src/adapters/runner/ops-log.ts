@@ -6,13 +6,14 @@
  *   1. A general audit trail (create_sub_issue, create_root_issue, close_issue, create_pr,
  *      merge_pr, dispatch, etc. -- see mcp/github.ts's call sites).
  *
- * A dispatch entry used to be a second purpose — the structured signal the runner's
- * `chain_continues` read to decide whether a run was still on its way. That question
- * is about the NODE, and the log answers it about the RUN: a run that dispatched
- * somewhere mid-work and then handed off wrote the entry too, and whether anything
- * really arrives was never in the log at all (#1105). So the ending reads the thread
- * (`read-chain-continues.ts`) and these entries are the record of what the run did,
- * the same trade `dispatch-elsewhere` and the park already made (#1118).
+ * A dispatch entry used to be a second purpose — the structured signal the runner read
+ * to decide whether a run was still on its way. That question is about the NODE, and the
+ * log answers it about the RUN: a run that dispatched somewhere mid-work and then handed
+ * off wrote the entry too, and whether anything really arrives was never in the log at
+ * all (#1105). So no ending reads the log at all now: the fact comes from the canonical
+ * standing (`domain/work/turn-standing.ts`), and these entries are only the record of
+ * what the run did, the same trade `dispatch-elsewhere` and the park already made
+ * (#1118, #1122).
  */
 import { appendFileSync } from "node:fs";
 

@@ -25,7 +25,8 @@ export interface CompletionSignals {
    *
    * Beside the ending rather than inside it, because it is a fact about what
    * already happened rather than about how this turn finished. A `create_pr` that
-   * started the reviewer started it; a stop arriving afterwards does not unstart it.
+   * started the reviewer started it; a stop arriving afterwards does not unstart it —
+   * and the ending a stop leaves carries no `continues` at all.
    */
   chainContinues: boolean;
   /** The login to mention, empty when nobody is configured. */

@@ -49,7 +49,11 @@ describe("the reload's continued turn", () => {
     for (const name of turnSteps) {
       const step = steps.find((s) => s.name === name);
       expect(step, `the step "${name}" must exist`).toBeDefined();
-      expect(step?.if ?? "", name).toContain(OPEN);
+      // `always()` is wider than every gate that opens a turn, which is what the label
+      // step became when the projection took over the decision (#1122 group 3): it opens
+      // for a reload run because it opens for all of them.
+      const gate = step?.if ?? "";
+      expect(gate === "always()" || gate.includes(OPEN), name).toBe(true);
     }
   });
 

@@ -99,6 +99,7 @@ describe("sibling-check.ts countOpenSiblings", () => {
         links(child(10, "OPEN"), child(11, "OPEN")),
         thread(10, true),
         thread(11, true),
+        reports(),
       ]),
     ).toBe("2");
   });
@@ -118,15 +119,89 @@ describe("sibling-check.ts countOpenSiblings", () => {
    */
   test("a sub-issue that was never launched does not block the count", () => {
     expect(
-      count(`{ repo: "owner/repo", parent: 5 }`, [links(child(10, "OPEN")), thread(10, false)]),
+      count(`{ repo: "owner/repo", parent: 5 }`, [links(child(10, "OPEN")), thread(10, false), reports()]),
     ).toBe("0");
   });
 
-  test("exclude drops a specific issue number regardless of its live open state", () => {
+  /**
+   * The parent's thread, with the reports that stand on it (#1149).
+   *
+   * A child whose closing run posted its report here is done, whatever GitHub still says
+   * of its state — the same answer the gate used to be TOLD by the caller that woke it.
+   */
+  const reports = (...children: number[]): FakeGhRule => ({
+    match: ["api", "issues/5/comments"],
+    stdout: JSON.stringify(
+      children.map((child, index) => ({
+        id: 900 + index,
+        body:
+          "<!-- atomaton:llm-context=include -->\n<details><summary>Report</summary>\n\n" +
+          `**Sub-issue #${child}**\n\nWhat it did.\n\n</details>`,
+        user: { type: "Bot" },
+      })),
+    ),
+  });
+
+  /** The links `issueLinks` reads for ONE child, whose own pull request merged. */
+  const mergedPullRequestOf = (number: number): FakeGhRule => ({
+    match: ["graphql", `number=${number}`],
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          issueOrPullRequest: {
+            __typename: "Issue",
+            closedByPullRequestsReferences: {
+              nodes: [{ number: 900 + number, title: "the work", state: "MERGED", merged: true, body: "" }],
+            },
+            subIssues: { nodes: [] },
+          },
+        },
+      },
+    }),
+  });
+
+  test("a child that posted its completion report here does not block the count", () => {
     expect(
-      count(`{ repo: "owner/repo", parent: 5, exclude: 10 }`, [
+      count(`{ repo: "owner/repo", parent: 5 }`, [
         links(child(10, "OPEN"), child(11, "OPEN")),
+        thread(10, true),
         thread(11, true),
+        reports(10),
+      ]),
+    ).toBe("1");
+  });
+
+  test("a child whose own pull request merged does not block, closed or not", () => {
+    expect(
+      count(`{ repo: "owner/repo", parent: 5 }`, [
+        // Before `links`, because rules are first-match and that one answers every
+        // graphql call: the evidence has to be the answer the CHILD's read gets.
+        mergedPullRequestOf(10),
+        links(child(10, "OPEN"), child(11, "OPEN")),
+        thread(10, true),
+        thread(11, true),
+        reports(),
+      ]),
+    ).toBe("1");
+  });
+
+  test("a person quoting a report's shape does not make a child done", () => {
+    expect(
+      count(`{ repo: "owner/repo", parent: 5 }`, [
+        links(child(10, "OPEN")),
+        thread(10, true),
+        {
+          match: ["api", "issues/5/comments"],
+          stdout: JSON.stringify([
+            {
+              id: 901,
+              body:
+                "<!-- atomaton:llm-context=include -->\n<details><summary>Report</summary>\n\n" +
+                "**Sub-issue #10**\n\n</details>",
+              user: { type: "User" },
+            },
+          ]),
+        },
       ]),
     ).toBe("1");
   });
@@ -135,6 +210,34 @@ describe("sibling-check.ts countOpenSiblings", () => {
    * This number decides whether the atomaton is re-invoked. A list nobody could
    * read counted as zero would dispatch it while its children are still working.
    */
+  /**
+   * The other read the count makes, and the same rule: a parent's thread nobody could
+   * read is not a parent whose children have reported. Counting zero would dispatch the
+   * parent over work that is still going.
+   */
+  test("a parent's thread that could not be read throws rather than counting zero", () => {
+    const configDir = makeConfigDir({});
+    const { file, dir } = makeShim(`
+      import { countOpenSiblings } from "${importable(join(GITHUB_DIR, "sibling-check.ts"))}";
+      console.log(countOpenSiblings({ repo: "owner/repo", parent: 5 }));
+    `);
+    try {
+      const r = runWithFakeGh(file, [], {
+        cwd: configDir,
+        rules: [
+          links(child(10, "OPEN")),
+          thread(10, true),
+          { match: ["api", "issues/5/comments"], code: 1, stdout: "gh: server error" },
+        ],
+      });
+      expect(r.status).not.toBe(0);
+      expect(r.stdout.trim()).toBe("");
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("links that could not be read throw rather than counting zero", () => {
     const configDir = makeConfigDir({});
     const { file, dir } = makeShim(`

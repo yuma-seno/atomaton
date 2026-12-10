@@ -121,8 +121,17 @@ export function subIssueReportBody(report: SubIssueReport): string {
  */
 const REPORT_FOLD_OPEN = "<details><summary>Report</summary>";
 
+/**
+ * The opening every report carries, up to the child's number.
+ *
+ * One spelling for the writer and both finders: `subIssueReportHeaderLines` completes it
+ * and `reportedChildOf` parses the number off the end, so a change to the fold or to the
+ * heading cannot leave one of them matching a shape nobody writes.
+ */
+const REPORT_OPENING = `${LLM_CONTEXT_TAG.write("include")}\n${REPORT_FOLD_OPEN}\n\n**Sub-issue #`;
+
 function subIssueReportHeaderLines(child: number): string[] {
-  return [LLM_CONTEXT_TAG.write("include"), REPORT_FOLD_OPEN, "", `**Sub-issue #${child}**`];
+  return [`${REPORT_OPENING}${child}**`];
 }
 
 /**
@@ -158,6 +167,37 @@ export interface SubIssueComment {
   /** What `--method PATCH repos/{repo}/issues/comments/{id}` takes. */
   id: string;
   body: string;
+}
+
+/**
+ * Every child whose report stands on `parent`'s thread.
+ *
+ * One read of the thread for all of them, where `findSubIssueReport` reads it once per
+ * child: the aggregation gate asks about every open sibling at once, and a parent with
+ * five of them would otherwise read the same thread five times to answer one question.
+ *
+ * The rule is the finder's, spelled once: a report is a body that opens with the header
+ * `subIssueReportBody` writes, and a person's words are theirs even when they quote that
+ * shape. Throws when the thread cannot be read — "no child has reported" and "nobody
+ * could look" must not be the same answer to a gate that decides whether a parent is
+ * re-invoked.
+ */
+export function reportedChildren(repo: string, parent: number): ReadonlySet<number> {
+  const reported = new Set<number>();
+  for (const comment of listComments(repo, parent)) {
+    if (actorOfUserType(comment.user?.type) === "person") continue;
+    const child = reportedChildOf(comment.body ?? "");
+    if (child !== undefined) reported.add(child);
+  }
+  return reported;
+}
+
+/** The child a body is a completion report about, or `undefined` when it is not one. */
+function reportedChildOf(body: string): number | undefined {
+  const text = body.trimStart();
+  if (!text.startsWith(REPORT_OPENING)) return undefined;
+  const digits = /^(\d+)\*\*/.exec(text.slice(REPORT_OPENING.length));
+  return digits === null ? undefined : Number(digits[1]);
 }
 
 /**

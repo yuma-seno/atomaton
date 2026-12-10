@@ -53,7 +53,9 @@ const entry = (id: number, body: string, over: { human?: boolean; quoted?: boole
 /** Reads over a fixed thread, with the extra reads each case names. */
 const reads = (
   thread: readonly IdentifiedComment[] | undefined,
-  over: Partial<Pick<ThreadStandingReads, "nodeClosed" | "checks">> = {},
+  over: Partial<
+    Pick<ThreadStandingReads, "nodeClosed" | "checks" | "runLiveness" | "sessions" | "mergeSignals" | "siblings">
+  > = {},
 ): ThreadStandingReads => ({ thread: () => thread, readers, ...over });
 
 describe("readThreadStanding", () => {
@@ -65,7 +67,7 @@ describe("readThreadStanding", () => {
       readers,
       thread: () => {
         order.push("thread");
-        return [entry(1, "/engineer", { human: true })];
+        return [entry(1, "/engineer", { human: true }), entry(2, "CLAIM 1 RUN 7")];
       },
       nodeClosed: () => {
         order.push("node");
@@ -73,10 +75,30 @@ describe("readThreadStanding", () => {
       },
       checks: () => {
         order.push("checks");
-        return [{ standing: "passing" }];
+        return [{ name: "atomaton-check", standing: "passing" }];
+      },
+      runLiveness: (facts) => {
+        order.push("run");
+        // The read beside the thread is asked over the thread as it was just read, so the
+        // run it answers about is the claim this standing leaves open — not a second read
+        // of the thread by whoever wired it.
+        expect(facts.openClaim).toEqual({ ask: 1, run: 7 });
+        return { source: "run-infrastructure", node: { read: true, live: false } };
+      },
+      sessions: () => {
+        order.push("sessions");
+        return { source: "session-store", read: true, refs: [] };
+      },
+      mergeSignals: () => {
+        order.push("merge");
+        return { source: "merge-signals", read: false, why: "not a pull request" };
+      },
+      siblings: () => {
+        order.push("siblings");
+        return { source: "issue-tree", read: true, children: [], pullRequests: [] };
       },
     });
-    expect(order).toEqual(["thread", "node", "checks"]);
+    expect(order).toEqual(["thread", "node", "checks", "run", "sessions", "merge", "siblings"]);
     expect(standing.readable).toBe(true);
   });
 
@@ -125,11 +147,145 @@ describe("readThreadStanding", () => {
 
   test("carries the checks when they are asked for, and undefined when they are not", () => {
     const asked = readThreadStanding(
-      reads([entry(1, "RETURNED ANSWERS 0")], { checks: () => [{ standing: "failing" }] }),
+      reads([entry(1, "RETURNED ANSWERS 0")], { checks: () => [{ name: "atomaton-check", standing: "failing" }] }),
     );
     const notAsked = readThreadStanding(reads([entry(1, "RETURNED ANSWERS 0")]));
-    expect(asked.checks).toEqual([{ standing: "failing" }]);
+    expect(asked.checks).toEqual([{ name: "atomaton-check", standing: "failing" }]);
     expect(notAsked.checks).toBeUndefined();
+  });
+
+  test("the newest word is the newest comment that is not a quotation, as it was written", () => {
+    const standing = readThreadStanding(
+      reads([
+        entry(1, "/engineer", { human: true }),
+        entry(2, "HOLD"),
+        // A quotation carries the removed author's words; the thread's newest word is
+        // what somebody wrote here, not what they copied.
+        entry(3, "quoted HOLD", { quoted: true }),
+      ]),
+    );
+    expect(standing.readable && standing.newestWord).toEqual({ id: 2, body: "HOLD", isHuman: false });
+    const human = readThreadStanding(reads([entry(1, "keep going", { human: true })]));
+    expect(human.readable && human.newestWord).toEqual({ id: 1, body: "keep going", isHuman: true });
+  });
+
+  test("carries the facts beside the thread when they are asked for, and leaves them out when they are not", () => {
+    const thread = [entry(1, "DISPATCH engineer"), entry(2, "CLAIM 1 RUN 7")];
+    const liveness = {
+      source: "run-infrastructure" as const,
+      claim: { read: true as const, finished: true },
+      node: { read: true as const, live: false },
+    };
+    const asked = readThreadStanding(
+      reads(thread, {
+        runLiveness: () => liveness,
+        sessions: () => ({ source: "session-store", read: true, refs: ["sessions/issue-1/engineer.json"] }),
+        mergeSignals: () => ({
+          source: "merge-signals",
+          read: true,
+          signals: {
+            verdict: "clear",
+            isOpen: true,
+            isDraft: false,
+            authoredByAgent: true,
+            checks: [{ name: "atomaton-check", standing: "passing" }],
+            activeRuns: [],
+            requiredChecks: ["atomaton-check"],
+            requiredChecksEnforceable: true,
+            labels: ["atomaton/sub-issue"],
+          },
+        }),
+        siblings: () => ({
+          source: "issue-tree",
+          read: true,
+          children: [{ number: 8, state: "done", reported: true }],
+          pullRequests: [{ number: 9, state: "open" }],
+        }),
+      }),
+    );
+    const notAsked = readThreadStanding(reads(thread));
+    expect(asked.readable && asked.runLiveness).toEqual(liveness);
+    expect(asked.readable && asked.sessions).toEqual({
+      source: "session-store",
+      read: true,
+      refs: ["sessions/issue-1/engineer.json"],
+    });
+    expect(asked.readable && asked.mergeSignals?.read && asked.mergeSignals.signals.verdict).toBe("clear");
+    expect(asked.readable && asked.siblings).toEqual({
+      source: "issue-tree",
+      read: true,
+      children: [{ number: 8, state: "done", reported: true }],
+      pullRequests: [{ number: 9, state: "open" }],
+    });
+    // Not asked is not the same as read and empty: a path that did not ask pays no read.
+    expect(notAsked.readable && notAsked.runLiveness).toBeUndefined();
+    expect(notAsked.readable && notAsked.sessions).toBeUndefined();
+    expect(notAsked.readable && notAsked.mergeSignals).toBeUndefined();
+    expect(notAsked.readable && notAsked.siblings).toBeUndefined();
+  });
+
+  test("a fact beside the thread that could not be read is carried as unreadable, not as a missing field", () => {
+    // The direction each failure takes: a run nobody could ask about is not a run that has
+    // stopped, a ledger nobody could list is not an empty one, and a report nobody could
+    // look for is not a missing report — so each arrives as its own `read: false` and the
+    // judgment stands down on it.
+    const standing = readThreadStanding(
+      reads([entry(1, "DISPATCH engineer")], {
+        runLiveness: () => {
+          throw new Error("the run read failed");
+        },
+        sessions: () => {
+          throw new Error("the ledger read failed");
+        },
+        mergeSignals: () => {
+          throw new Error("the pull request read failed");
+        },
+        siblings: () => {
+          throw new Error("the child read failed");
+        },
+      }),
+    );
+    expect(standing.readable && standing.runLiveness).toEqual({
+      source: "run-infrastructure",
+      claim: { read: false, why: "the run read failed" },
+      node: { read: false, why: "the run read failed" },
+    });
+    expect(standing.readable && standing.sessions).toEqual({
+      source: "session-store",
+      read: false,
+      why: "the ledger read failed",
+    });
+    expect(standing.readable && standing.mergeSignals).toEqual({
+      source: "merge-signals",
+      read: false,
+      why: "the pull request read failed",
+    });
+    expect(standing.readable && standing.siblings).toEqual({
+      source: "issue-tree",
+      read: false,
+      why: "the child read failed",
+    });
+  });
+
+  test("the facts beside the thread are not read over a thread nobody could read", () => {
+    // Every one of them is a question about something the thread names, and a judgment
+    // whose thread was unreadable has stood down before it reaches them: the reads would
+    // cost four calls whose answers nothing may act on.
+    let asked = 0;
+    const standing = readThreadStanding({
+      readers,
+      thread: () => undefined,
+      runLiveness: () => {
+        asked += 1;
+        return { source: "run-infrastructure", node: { read: true, live: false } };
+      },
+      siblings: () => {
+        asked += 1;
+        return { source: "issue-tree", read: true, children: [], pullRequests: [] };
+      },
+    });
+    expect(asked).toBe(0);
+    expect(standing).toEqual({ readable: false, nodeClosed: false, checks: undefined });
   });
 
   test("a thread that could not be read is unreadable, and the closure travels beside it", () => {

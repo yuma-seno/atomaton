@@ -125,7 +125,8 @@ function presence(number: number, ownRunId: number | undefined): RunPresenceRead
 function ask(number: number, ownRunId: number | undefined = undefined, exclude?: number): AskRead {
   return inChild<AskRead>(
     `(() => {\n` +
-      `  const standing = standingAskOn("o/r", ${number}, ${ownRunId ?? "undefined"}, ${exclude ?? "undefined"});\n` +
+      `  const presence = liveRunForNode("o/r", ${number}, ${ownRunId ?? "undefined"});\n` +
+      `  const standing = standingAskOn("o/r", ${number}, presence, ${exclude ?? "undefined"});\n` +
       `  return { standing: standing ?? null, freshness: standing === undefined ? null : askFreshness(standing, ${NOW}) };\n` +
       `})()`,
   );

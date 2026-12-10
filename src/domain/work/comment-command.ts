@@ -12,7 +12,7 @@
  *     whose turn it is
  *   - `create_pr`, `create_sub_issue` and `create_root_issue` read an agent's body to refuse one
  *
- * They used to be two: the parser had its own patterns, and `extract-directive.ts` had
+ * They used to be two: the parser had its own patterns, and `entrypoints/machinery/lib/directive.ts` had
  * another idea of what a command line looks like. Three readers with two definitions is
  * how a body ends up refused by one and dispatched by another.
  *
@@ -20,7 +20,7 @@
  *
  * A command is a request from someone entitled to make it. An agent writing
  * `/engineer` into a pull request body or an issue body is not asking; it is putting
- * words on a page that the next reader — `extract-directive.ts` on a pull request,
+ * words on a page that the next reader — `entrypoints/machinery/lib/directive.ts` on a pull request,
  * `resolve-entry-agent.ts` on an issue — will take for a request. The route an agent
  * has to start someone is a tool argument (`reviewer`, `launch_sub_agent`), which the
  * machinery writes in the form it reads and which the hand-off limit counts.
@@ -200,7 +200,7 @@ function readControl(name: ControlCommand, modifier: string | undefined): Parsed
  * A model's markdown mangles a bare `/engineer` in a few ordinary ways — a list bullet,
  * a quote marker, backticks around all of it or around the name — and the reader of an
  * agent's output tolerates them, because a backtick makes a real handoff disappear
- * while accepting one costs nothing. See `extract-directive.ts`.
+ * while accepting one costs nothing. See `entrypoints/machinery/lib/directive.ts`.
  *
  * Shared so the refusal below sees the same lines that reader accepts. A body refused
  * for `/engineer` and dispatched for `- /engineer` would be two definitions of one
@@ -226,7 +226,7 @@ export function lineForms(rawLine: string): string[] {
  * `parseCommentCommand` is anchored on a line that begins with `/` — what a person
  * types and what the machinery writes. A model's markdown turns the same directive
  * into a list bullet (`- /engineer`), a quote marker (`> /engineer`), or wraps it in
- * backticks, and `extract-directive.ts` accepts every one of those as a real handoff
+ * backticks, and `entrypoints/machinery/lib/directive.ts` accepts every one of those as a real handoff
  * through `lineForms`. The runner then posts the model's final text back as the
  * result comment verbatim, so a directive dispatched from `- /engineer` sits in the
  * thread as a line the strict parser cannot see.
@@ -234,7 +234,7 @@ export function lineForms(rawLine: string): string[] {
  * That gap mattered to a reader of the THREAD asking "what was asked here, so a push
  * can be recognised as the answer" -- the question the routing asked through
  * `latestAsk`, since removed with the auto-start paths it served. What still needs
- * the tolerant parse is the handoff path itself: `extract-directive.ts` reads the
+ * the tolerant parse is the handoff path itself: `entrypoints/machinery/lib/directive.ts` reads the
  * directive the model wrote, whatever shape its markdown left it in.
  *
  * Not a looser definition of a command, and not used wherever `parseCommentCommand`
@@ -262,7 +262,7 @@ function isCommand(form: string): boolean {
  * The lines of `text` that a reader would take for a command.
  *
  * Code fences are not excluded. The readers this guards against do not skip them
- * either — `extract-directive.ts` takes a `/engineer` line from inside one — so a rule
+ * either — `entrypoints/machinery/lib/directive.ts` takes a `/engineer` line from inside one — so a rule
  * that did would refuse less than the thing it protects against acts on.
  *
  * A line with instructions after the name (`/engineer fix it`) is not a command to any
