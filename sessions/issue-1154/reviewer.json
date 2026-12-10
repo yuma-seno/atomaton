@@ -1323,7 +1323,7 @@
       "content": "```diff\ndiff --git a/src/entrypoints/machinery/lib/turn-labels.ts b/src/entrypoints/machinery/lib/turn-labels.ts\nindex 9ebb133a..436ef1d4 100644\n--- a/src/entrypoints/machinery/lib/turn-labels.ts\n+++ b/src/entrypoints/machinery/lib/turn-labels.ts\n@@ -58,16 +58,20 @@\n  *\n  * ## The road the writes take (#1154)\n  *\n- * A label write to a pull request goes through the issues endpoints. Every pull request is\n- * an issue, and GitHub authorizes `POST`/`DELETE /repos/{owner}/{repo}/issues/{n}/labels`\n- * against the issues permissions for a pull request number too — `Issues: write` is enough.\n- * `gh issue edit` drives GraphQL instead, whose `addLabelsToLabelable` /\n- * `removeLabelsFromLabelable` mutations take the labelable's own type, so a pull request\n- * needs `pull-requests: write`. The close-event strip runs with `pull-requests: read` on\n- * purpose, so on a pull request that road was a refusal every time: silent while a failed\n- * edit was only a warning, and a failing step since #1125 made the read-back decide.\n- * `patrol-turns` holds `pull-requests: read` for the mirror reason and moves the same\n- * labels, so one road for both is what lets either permission stay as narrow as it is.\n+ * A label write goes through the REST issues endpoints — `POST .../issues/{n}/labels` with\n+ * the names in the body to put one on, `DELETE .../issues/{n}/labels/<URL-encoded name>`\n+ * to take one off — and never `gh issue edit`, whose GraphQL mutations\n+ * (`addLabelsToLabelable` / `removeLabelsFromLabelable`) are typed by the labelable and so\n+ * need `pull-requests: write` for a pull request.\n+ *\n+ * Changing the endpoint is not what makes a pull request's labels writable: with\n+ * `issues: write` and `pull-requests: read`, two real closes refused the REST calls this\n+ * module makes with `Resource not accessible by integration` (403), exactly as they had\n+ * refused the GraphQL ones (#1154). A pull request's labels need `pull-requests: write`,\n+ * which is why `atomaton-pr-closed` now takes the shared permission set whole\n+ * (`src/workflows/actions/permissions.ts`). The REST road stays because it is one road for\n+ * both node kinds and is what these calls' tests pin — not because it changes what a pull\n+ * request is allowed to have written.\n  *\n  * `with-person` also looks at the pull request's head commit (`lib/handoff-validation.ts`):\n  * a required status check missing from it is a merge the person cannot make and\ndiff --git a/src/entrypoints/machinery/manage-turn-labels.test.ts b/src/entrypoints/machinery/manage-turn-labels.test.ts\nindex e71a78f0..a6879e12 100644\n--- a/src/entrypoints/machinery/manage-turn-labels.test.ts\n+++ b/src/entrypoints/machinery/manage-turn-labels.test.ts\n@@ -236,12 +236,16 @@ describe(\"manage-turn-labels.ts\", () => {\n   });\n \n   /**\n-   * The write itself (#1154): a label on a pull request goes through the REST issues\n-   * endpoints, the road `Issues: write` authorizes. `gh issue edit` runs GraphQL's\n-   * `addLabelsToLabelable` / `removeLabelsFromLabelable` instead, which take the\n-   * labelable's own type — `pull-requests: write` — and the close-event strip holds\n-   * `pull-requests: read` on purpose, so its removals were refused every time and, since\n-   * #1125 made the read-back decide, failed the step.\n+   * The write itself (#1154): a label goes through the REST issues endpoints, never\n+   * `gh issue edit`. `POST .../issues/{n}/labels` carries the names in the body and\n+   * `DELETE .../issues/{n}/labels/<URL-encoded name>` takes one off, so a name with a\n+   * slash in it travels encoded.\n+   *\n+   * The endpoint is not what a pull request's labels are authorized by: with\n+   * `issues: write` and `pull-requests: read`, real closes refused these calls with\n+   * `Resource not accessible by integration` (403) just as they refused the GraphQL ones.\n+   * The permission was the answer — see `src/workflows/actions/permissions.ts` — and these\n+   * tests pin the argv, not the permission.\n    */\n   describe(\"the writes are the REST issues endpoints (#1154)\", () => {\n     test(\"a named repository is carried in the path, and the label name in it is encoded\", () => {\ndiff --git a/src/workflows/actions/permissions.ts b/src/workflows/actions/permissions.ts\nindex 8e3cd2de..c0375ba6 100644\n--- a/src/workflows/actions/permissions.ts\n+++ b/src/workflows/actions/permissions.ts\n@@ -7,15 +7,19 @@\n  * before this existed, that was 6 independently hand-copied object literals\n  * with no compiler link between them, free to silently drift apart (e.g. one\n  * file's permissions getting tightened/loosened without the others noticing).\n- * Three are legitimate exceptions, and two of them are one key: `atomaton-pr-closed`\n- * drops `pull-requests` to `read` (its PR metadata stays read-only, and since #352 its\n- * close jobs also strip the turn labels, which is `issues: write` from the shared set,\n- * not PR access), and `atomaton-pr-entry` drops `contents` to `read` (it starts a\n- * workflow and comments, and writes nothing to the repository -- on a\n- * `pull_request_target` trigger that difference is what a future edit could reach).\n- * Spread `ATOMATON_WORKFLOW_PERMISSIONS` and override just that key there, rather than\n+ * One is a legitimate exception in a single key: `atomaton-pr-entry` drops `contents` to\n+ * `read` (it starts a workflow and comments, and writes nothing to the repository -- on a\n+ * `pull_request_target` trigger that difference is what a future edit could reach). Spread\n+ * `ATOMATON_WORKFLOW_PERMISSIONS` and override just that key there, rather than\n  * duplicating the whole object.\n  *\n+ * `atomaton-pr-closed` used to be a second such exception, dropping `pull-requests` to\n+ * `read` on the belief that stripping the turn labels off a closed pull request was\n+ * `issues: write` from this set. Two real closes said otherwise: with `issues: write` and\n+ * `pull-requests: read` the write was refused `Resource not accessible by integration`\n+ * (403), whichever endpoint it went through (#1154). It takes the set whole now, and a\n+ * workflow that writes a pull request's labels needs the same.\n+ *\n  * `atomaton-deploy-entry` declares its own two keys instead (`contents: read`,\n  * `actions: write`) and must not be given the shared set: a `push` run takes its\n  * workflow file from the pushed commit, so every permission it holds is one a pushed\ndiff --git a/src/workflows/atomaton-patrol.wac.ts b/src/workflows/atomaton-patrol.wac.ts\nindex 4204ab61..465977c6 100644\n--- a/src/workflows/atomaton-patrol.wac.ts\n+++ b/src/workflows/atomaton-patrol.wac.ts\n@@ -46,17 +46,22 @@ export const atomatonPatrol = new Workflow(\"atomaton-patrol\", {\n     schedule: [{ cron: \"*/30 * * * *\" }],\n     workflow_dispatch: {},\n   },\n-  // Narrower than ATOMATON_WORKFLOW_PERMISSIONS — no `contents: write` and no\n-  // `pull-requests: write` — because the pass reads a tree and writes comments, labels and\n-  // dispatches, and nothing else. The five keys are what it actually reaches:\n+  // Narrower than ATOMATON_WORKFLOW_PERMISSIONS: no `contents: write` and no\n+  // `pull-requests: write`, because the pass reads a tree, writes comments, moves the two\n+  // turn labels and dispatches. The five keys are what it reaches:\n   // `contents: read` for the checkout it runs from, `issues: write` for the comments and\n-  // the two turn labels (labels on a pull request are issues-level, the same note\n-  // `atomaton-pr-closed` records), `actions: write` for the dispatch, and\n+  // the two turn labels, `actions: write` for the dispatch, and\n   // `pull-requests: read` + `checks: read` for the hand-over at the escalation — which\n   // runs the same `ensureMergeableAtHandoff` a run's own hand-off does, and that reads the\n   // pull request, its base branch's rules and its head's check runs to repair the #632\n   // merge (a pull request handed to a person with a required check missing from its head).\n   // Without those two the repair degrades to a warning on exactly the state it exists for.\n+  //\n+  // Known gap (#1154): a pull request's labels are not `issues: write`. With\n+  // `pull-requests: read` the escalation's own label move -- the hand-over on a pull\n+  // request -- is refused `Resource not accessible by integration`, the way\n+  // `atomaton-pr-closed`'s strip was before it took `pull-requests: write`. This file was\n+  // left as it is, because widening it is a decision that has not been taken.\n   permissions: {\n     contents: \"read\",\n     issues: \"write\",\ndiff --git a/src/workflows/atomaton-pr-closed.wac.ts b/src/workflows/atomaton-pr-closed.wac.ts\nindex c75c1374..0dd56dfa 100644\n--- a/src/workflows/atomaton-pr-closed.wac.ts\n+++ b/src/workflows/atomaton-pr-closed.wac.ts\n@@ -404,7 +404,14 @@ export const atomatonPrClosed = new Workflow(\"atomaton-pr-closed\", {\n   on: {\n     pull_request_target: { types: [\"closed\"] },\n   },\n-  permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, \"pull-requests\": \"read\" },\n+  // The shared set, `pull-requests: write` included. This workflow used to drop that one\n+  // key to `read`, on the belief that stripping the turn labels from a closed pull request\n+  // was `issues: write` from the shared set. It is not: with `issues: write` and\n+  // `pull-requests: read` the label write was refused `Resource not accessible by\n+  // integration` (403) on a real close, on both roads -- GraphQL's labelable mutations and\n+  // the REST issues endpoints (#1154). The strip is the only thing here that writes to a\n+  // pull request; everything else in these jobs writes comments and reads.\n+  permissions: ATOMATON_WORKFLOW_PERMISSIONS,\n }).addJobs([\n   parseJob,\n   resolveParentJob,\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-10T11:10:33Z",
+        "created_at": "2026-12-10T11:25:41Z",
         "event_type": "pr_diff",
         "id": "pr-1178-diff",
         "layer": "github-context",
@@ -1883,6 +1883,10 @@
     {
       "role": "assistant",
       "content": "No merge-blocking defect — the change widens exactly the one key the owner approved and nothing else, and I merged it. `atomaton-pr-closed` previously read `{ ...ATOMATON_WORKFLOW_PERMISSIONS, \"pull-requests\": \"read\" }` and now reads the shared set whole (`src/workflows/atomaton-pr-closed.wac.ts:414`), so the generated YAML's only delta is `pull-requests: read` → `write`; `contents`, `actions`, `issues` and `checks` are identical, and `atomaton-patrol`'s block is untouched. `atomaton-check` is green on the head, and that job runs `scan-secrets`, `typecheck`, `synth` and `bun test` from `.github/atomaton/config.yaml:42`.\n\nThe security look on a `pull_request_target` workflow gaining `pull-requests: write` came back clean. Every use of the untrusted PR body and title arrives as an `env:` value rather than interpolated into a `run:` script, the checkout is `defaultBranchCheckout` (no fork code executes), and the one place untrusted text lands in a shell string — `PR_TITLE`/`PR_URL` in the parent notice at `src/workflows/atomaton-pr-closed.wac.ts:449` — is a quoted parameter expansion, which bash does not re-evaluate; that step is unchanged by this PR. The new capability the token buys is writing the two turn labels on the node the event names, which is what the strip does and all it does.\n\nThe repository-level cap in `docs/github/boundaries.md:9` is worth naming as the thing this fix still rests on, but it is not what produced the 403s: in those same adopter repositories the runner jobs hold this permission and open pull requests successfully (atoma's #110 was opened by the engineer), so the repository setting grants `pull-requests: write` and only the strip's declared block did not ask for it.\n\n<details><summary>Acceptance status against #1154, and two nits</summary>\n\n- **Met:** the label write is on the REST issues road and pinned by argv; the permission the refusal names has been asked for, within the scope the owner approved; no other workflow or permission was widened.\n- **Not yet demonstrated:** that a real close ends with the labels off and the job green. Nothing on a pull request holds a token that speaks for a workflow, so this can only be observed on the first `strip-turn-labels` run after the release carrying it is applied. That is the one criterion still open, and it is not measurable from here.\n- **Nit:** the first paragraph of the comment above `src/workflows/atomaton-patrol.wac.ts:48` still lists \"moves the two turn labels\" as something `issues: write` covers, and the Known-gap paragraph seven lines below says that is exactly false for a pull request. The correction is there, but a reader who stops at the first paragraph gets the wrong answer; rewording it as \"on an issue\" can ride along with the patrol widening when that decision is taken.\n- **Standing:** this repository's own `.github/workflows/atomaton-pr-closed.yml` keeps `pull-requests: read` until the release is applied, and the leftover labels on atoma #95 / #110 and konban #104 still need one manual removal each, since the strip only runs on a close event.\n\n</details>",
+      "atoma_metadata": {
+        "agent": "reviewer",
+        "github_comment_id": 7584364210
+      },
       "provider_items": [
         {
           "content": [
@@ -1897,9 +1901,250 @@
           "type": "reasoning"
         }
       ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T11:24:22Z",
+        "event_type": "issue_comment",
+        "id": 7584358360,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "マージされた変更はコード側の受け入れ基準を満たしていますが、この issue の目的そのもの(実際に PR を閉じたときラベルが外れること)はまだ観測できていないので、issue は閉じません。release 適用後の最初のクローズが判定になります。\n\nマージ後の head(`0e53018`)で確認したことは、`src/workflows/atomaton-pr-closed.wac.ts:414` が共有の権限セットそのものになり、`bun run synth` の生成物 `atomaton-pr-closed.yml` が `pull-requests: write` を宣言することです。`atomaton-patrol.yml` は `pull-requests: read` のまま、synth 後の追跡ツリーに差分はありません。権限の追加は承認された範囲の1キーだけで、他のキー(`contents`・`actions`・`issues`・`checks`)は変わっていません。\n\nこの変更が正しいレバーだと考える根拠は、失敗が認可の拒否だったことです。ラベル名の形は無関係で、`GET https://api.github.com/repos/kubernetes/kubernetes/labels/kind%2Fbug` は 200 で `\"name\": \"kind/bug\"` を返し、素の `/` でも同じでした。経路の失敗は 404 で返るのに対し、実際に返ったのは `Resource not accessible by integration` の 403 です。エンドポイントを変えても 403 のままだったので、残っていたのは権限でした。\n\n次にお願いしたいのは3つです。\n\n1. release を適用し、`atomaton/in-progress` か `atomaton/waiting-for-person` を持つ PR を1つ閉じて、`strip-turn-labels` が緑になりラベルが外れることを見てください。このリポジトリ自身の `.github/workflows/atomaton-pr-closed.yml` も、適用までは `pull-requests: read` のままです。\n2. `atomaton-patrol` の引き渡しでも同じ 403 が起きます。PR を人に渡すときに `waiting-for-person` を付ける経路で、いまも失敗します。`pull-requests: read` を `write` に上げる1行ですが、承認の範囲外なので手を付けていません。広げてよいか決めてください。\n3. atoma #95・#110、konban #104 に残っているターンラベルは、close イベントでしか動かない strip では外れないので、手で外す必要があります。\n\n@yuma-seno\n\n\n---\n_Tokens: 584457 total (580259 prompt + 4198 completion, 446146 of the prompt cached)_\n_run by [engineer](https://github.com/yuma-seno/atomaton/actions/runs/48535053178) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T11:26:18Z",
+        "event_type": "issue_comment",
+        "id": 7584407042,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "本人の承認です。atomaton-pr-closed 分は完了済みで、残りは配布元の atomaton-patrol の pull-requests: read → write のみです。他の権限・ワークフロー・リリース判断は含みません。\n\n/engineer",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-10T12:44:59Z",
+        "event_type": "issue_comment",
+        "id": 7586451878,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "PR #1183: patrol: hold pull-requests: write, so a stranded pull request can be labelled for its person\n**Linked Issue:** #1154\n\n/reviewer\n\nPart of #1154\n## What this fixes\n\n`atomaton-patrol` is the second workflow that writes a turn label onto a pull request — the escalation hands a stranded pull request to a person by moving `atomaton/in-progress` → `atomaton/waiting-for-person`. It held `pull-requests: read`, and a pull request's labels are not `issues: write`: that write answered `Resource not accessible by integration` (403), which is the same refusal `atomaton-pr-closed`'s strip met on two real closes before #1178 gave it the permission.\n\n## The change\n\n- `src/workflows/atomaton-patrol.wac.ts:67` — `\"pull-requests\": \"read\"` → `\"write\"`, and nothing else in the set moves (`contents: read`, `issues: write`, `actions: write`, `checks: read` are untouched; the workflow stays narrower than `ATOMATON_WORKFLOW_PERMISSIONS`, which it does not adopt because it needs no `contents: write`).\n- The comment above it drops the \"Known gap\" paragraph and says what the key is for: the two labels on a pull request, and the hand-over's own `ensureMergeableAtHandoff` read of the pull request, its base branch's rules and its head's check runs.\n- The two comments that named only the strip as the workflow needing that permission (`src/entrypoints/machinery/lib/turn-labels.ts:70`, `src/workflows/actions/permissions.ts:16`) now name both.\n\nNo behaviour changes beyond the permission: the script, its arguments and its jobs are as they were.\n\n## Validation\n\n- `bun run synth`: the generated `atomaton-patrol.yml` declares `pull-requests: write`; `atomaton-pr-closed.yml` is unchanged from #1178; the tracked tree has no generated diff.\n- `bun run test`: **3,793 pass, 0 fail** across 258 files. `bun run typecheck` exits 0. `bun run test:e2e`: 5 pass, 6 skip, 0 fail. `tests/contract`: 710 pass, 0 fail.\n\n## What this does not settle\n\n- **The escalation has not been run against a real pull request with this permission.** No command on a pull request holds a token that speaks for a workflow's `GITHUB_TOKEN`, so the proof is the first `atomaton-patrol` escalation on a stranded pull request after the release carrying this is applied: it should end labelled rather than with a 403.\n- **This repository's own `.github/workflows/atomaton-patrol.yml`** keeps `pull-requests: read` until that release is applied — `src/**` is the deliverable and `.github/**` is an adoption of a release.\n- The leftover labels from the failed closes — atoma `#95`, `#110`, konban `#104` — are still manual removals: the strip only runs on the close event.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48548826065)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T12:57:38Z",
+        "event_type": "pr_opened",
+        "id": "pr-1183",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/machinery/lib/turn-labels.ts b/src/entrypoints/machinery/lib/turn-labels.ts\nindex 436ef1d4..f2e68bee 100644\n--- a/src/entrypoints/machinery/lib/turn-labels.ts\n+++ b/src/entrypoints/machinery/lib/turn-labels.ts\n@@ -69,7 +69,8 @@\n  * module makes with `Resource not accessible by integration` (403), exactly as they had\n  * refused the GraphQL ones (#1154). A pull request's labels need `pull-requests: write`,\n  * which is why `atomaton-pr-closed` now takes the shared permission set whole\n- * (`src/workflows/actions/permissions.ts`). The REST road stays because it is one road for\n+ * (`src/workflows/actions/permissions.ts`) and `atomaton-patrol` declares that one key at\n+ * `write` in its narrower set. The REST road stays because it is one road for\n  * both node kinds and is what these calls' tests pin — not because it changes what a pull\n  * request is allowed to have written.\n  *\ndiff --git a/src/workflows/actions/permissions.ts b/src/workflows/actions/permissions.ts\nindex c0375ba6..472cd222 100644\n--- a/src/workflows/actions/permissions.ts\n+++ b/src/workflows/actions/permissions.ts\n@@ -18,7 +18,9 @@\n  * `issues: write` from this set. Two real closes said otherwise: with `issues: write` and\n  * `pull-requests: read` the write was refused `Resource not accessible by integration`\n  * (403), whichever endpoint it went through (#1154). It takes the set whole now, and a\n- * workflow that writes a pull request's labels needs the same.\n+ * workflow that writes a pull request's labels needs the same: `atomaton-patrol` moves\n+ * the same two labels at its escalation, and declares `pull-requests: write` in its own\n+ * narrower set for that reason.\n  *\n  * `atomaton-deploy-entry` declares its own two keys instead (`contents: read`,\n  * `actions: write`) and must not be given the shared set: a `push` run takes its\ndiff --git a/src/workflows/atomaton-patrol.wac.ts b/src/workflows/atomaton-patrol.wac.ts\nindex 465977c6..eb717880 100644\n--- a/src/workflows/atomaton-patrol.wac.ts\n+++ b/src/workflows/atomaton-patrol.wac.ts\n@@ -46,27 +46,22 @@ export const atomatonPatrol = new Workflow(\"atomaton-patrol\", {\n     schedule: [{ cron: \"*/30 * * * *\" }],\n     workflow_dispatch: {},\n   },\n-  // Narrower than ATOMATON_WORKFLOW_PERMISSIONS: no `contents: write` and no\n-  // `pull-requests: write`, because the pass reads a tree, writes comments, moves the two\n-  // turn labels and dispatches. The five keys are what it reaches:\n-  // `contents: read` for the checkout it runs from, `issues: write` for the comments and\n-  // the two turn labels, `actions: write` for the dispatch, and\n-  // `pull-requests: read` + `checks: read` for the hand-over at the escalation — which\n-  // runs the same `ensureMergeableAtHandoff` a run's own hand-off does, and that reads the\n-  // pull request, its base branch's rules and its head's check runs to repair the #632\n-  // merge (a pull request handed to a person with a required check missing from its head).\n-  // Without those two the repair degrades to a warning on exactly the state it exists for.\n-  //\n-  // Known gap (#1154): a pull request's labels are not `issues: write`. With\n-  // `pull-requests: read` the escalation's own label move -- the hand-over on a pull\n-  // request -- is refused `Resource not accessible by integration`, the way\n-  // `atomaton-pr-closed`'s strip was before it took `pull-requests: write`. This file was\n-  // left as it is, because widening it is a decision that has not been taken.\n+  // Narrower than ATOMATON_WORKFLOW_PERMISSIONS -- no `contents: write` -- because the\n+  // pass reads a tree and writes nothing to it. The five keys are what it reaches:\n+  // `contents: read` for the checkout it runs from; `issues: write` for the comments and\n+  // the turn labels on an issue; `actions: write` for the dispatch; `pull-requests: write`\n+  // for the same two labels on a pull request -- a pull request's labels are not\n+  // `issues: write`, which is what refused this workflow's hand-over until #1154 -- and\n+  // for the escalation's own hand-over, which runs the same `ensureMergeableAtHandoff` a\n+  // run's own hand-off does: it reads the pull request, its base branch's rules and its\n+  // head's check runs to repair the #632 merge (a pull request handed to a person with a\n+  // required check missing from its head), and without that read the repair degrades to a\n+  // warning on exactly the state it exists for.\n   permissions: {\n     contents: \"read\",\n     issues: \"write\",\n     actions: \"write\",\n-    \"pull-requests\": \"read\",\n+    \"pull-requests\": \"write\",\n     checks: \"read\",\n   },\n   concurrency: { group: \"atomaton-patrol\", \"cancel-in-progress\": false },\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-10T12:57:42Z",
+        "event_type": "pr_diff",
+        "id": "pr-1183-diff",
+        "layer": "github-context",
+        "sha": "671b5691",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ad78f992e735e1dd",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\": \"tests\", \"pattern\": \"patrol\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9a8735e67994de1e",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\": \"docs\", \"pattern\": \"patrol\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now reviewing PR #1183: patrol's `pull-requests: read` → `write`, plus comment updates.\n\nThe change is small. Let me review:\n- `src/workflows/atomaton-patrol.wac.ts`: permission key changed. Delta: only pull-requests.\n- Comments updated.\n\nMandatory checks:\n- Workflow changed: trace. Patrol is schedule/workflow_dispatch, not pull_request_target. It has `contents: read`, `issues: write`, `actions: write`, `pull-requests: write` now, `checks: read`. The patrol reads the tree, posts comments, moves labels, dispatches. Widening pull-requests to write: patrol runs on a schedule with the base repo's token; no untrusted trigger. Security risk: minimal — no external event. Does patrol process untrusted input? It reads issue/PR bodies (from issues/PRs, potentially fork-authored?) and could pass them to an agent via dispatch — the dispatch is the machinery's. With pull-requests: write, could a crafted PR body make patrol do something? The scripts are trusted; the token's new capability is PR writes (labels). Patrol writes labels on the nodes it escalates. Risk accepted by owner; it's a scheduled workflow with no untrusted event trigger.\n\n- Does `atomaton-patrol` need `pull-requests: write` for `ensureMergeableAtHandoff`? That reads. The label write needs it.\n\n- Anything removed: the \"Known gap\" paragraph removed — fine.\n- Generated output: `dist/` only, not committed.\n- Any test asserting patrol permissions? Let me check tests/contract/generated-workflows.test.ts for patrol. Earlier grep of tests for \"permissions\" found matches in update-workflow, generated-workflows, new-release-notice, release, job-timeouts. Let me grep for \"patrol\" in tests.\n\nAlso verify the comment's claim: \"the pass reads a tree and writes nothing to it\" — contents: read, fine. \"`issues: write` for the comments and the turn labels on an issue\" — true (issue labels via REST issues endpoints need issues: write; verified earlier that Issues: write works for issues). \"`pull-requests: write` for the same two labels on a pull request\" — the new belief, based on the 403 evidence. Fine.\n\nOne more: the comment says \"Narrower than ATOMATON_WORKFLOW_PERMISSIONS -- no `contents: write`\". True: shared set has contents: write, actions: write, issues: write, pull-requests: write, checks: read. Patrol now differs only in contents. Good.\n\nNow check for contract tests referencing patrol's permissions. Let me grep tests for \"patrol\".\n\nAlso check whether `docs/` mention patrol's permissions. Let me grep docs for \"patrol\".\n\nAlso, does any other workflow (e.g. atomaton-run-watch) also write turn labels on PRs? The runner has full set. `atomaton-sub-issue-closed` has full set. `atomaton-run-watch` has full set. `atomaton-manual-comment` full set. `atomaton-entry`/`pr-entry`: does pr-entry write turn labels? pr-entry has `pull-requests: write` via shared set anyway (it overrides contents only). Fine.\n\nAre there other workflows with `issues: write` and `pull-requests: read` that move turn labels? Let me check: after this PR, patrol becomes write. `atomaton-new-release` has no pull-requests and writes no labels. `atomaton-update` has pull-requests: write. `atomaton-deploy-entry` no labels. So no remaining gap.\n\nWait — what about `atomaton-patrol`'s `checks: read` — `ensureMergeableAtHandoff` may need `checks: write`? No, it reads. Hmm, actually ensureMergeableAtHandoff dispatches a validation workflow (actions: write) and reads checks. Fine.\n\nLet me do the greps and check CI status.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_bc312384-1456-4176-9d1e-c1cf444cfc99",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "No match for patrol under tests (case-sensitive).",
+      "tool_call_id": "chatcmpl-tool-ad78f992e735e1dd"
+    },
+    {
+      "role": "tool",
+      "content": "6 matching line(s) under docs (case-sensitive):\n\ndocs/config/reference.md:40:| `patrol.mode` | [work](../work/reference.md#patrolmode) |\ndocs/work/how-it-works/what-starts-a-run.md:88:`atomaton-patrol.yml` reads the open nodes' threads every half hour and looks for a turn\ndocs/work/how-it-works/what-starts-a-run.md:91:[`patrol.mode`](../reference.md#patrolmode) is what turns it off.\ndocs/work/reference.md:204:## `patrol.mode`\ndocs/work/reference.md:207:patrol:\ndocs/work/reference.md:247:because `atomaton-patrol.yml` belongs to the template and every release replaces it; the",
+      "tool_call_id": "chatcmpl-tool-9a8735e67994de1e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8cbc8075f286827f",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/issue-1154\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-ae449fe60788a707",
+          "type": "function",
+          "function": {
+            "name": "get_pr_reviews",
+            "arguments": "{\"pull_number\": 1183}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-845daa40731252c1",
+          "type": "function",
+          "function": {
+            "name": "get_pr_diff",
+            "arguments": "{\"pull_number\": 1183}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "No test or doc asserts patrol's permissions. Good.\n\nNow check the check runs on the head and reviews for this PR. Head branch is `atomaton/issue-1154` again.\n\nLet me call get_check_runs, get_pr_reviews, list_pr_review_comments.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f2896a09-7bf4-4c04-a604-18c9c8d952b6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/runs/149174247141\"}]",
+      "tool_call_id": "chatcmpl-tool-8cbc8075f286827f"
+    },
+    {
+      "role": "tool",
+      "content": "{\"total\":0,\"omitted\":0,\"reviews\":[]}",
+      "tool_call_id": "chatcmpl-tool-ae449fe60788a707"
+    },
+    {
+      "role": "tool",
+      "content": "{\"saved_to\":\"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1183.diff\",\"files_changed\":3,\"insertions\":17,\"deletions\":19,\"truncated\":false,\"dropped\":0}",
+      "tool_call_id": "chatcmpl-tool-845daa40731252c1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-93a5fd278c8d8f5d",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1183}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "CI green on the head. 3 files, matching the shown diff (the inline diff was complete). Let me verify the full diff file matches what was shown (no truncation) — it's 17 insertions/19 deletions; the inline diff looked complete.\n\nNow, one more check: is there anything in the repo that asserts patrol's `pull-requests: read` (e.g., `tests/contract/job-timeouts.test.ts` mentions patrol? no). The grep for \"patrol\" in tests found nothing.\n\nLet me also verify there's no `docs/` statement that patrol holds read-only PR access. Grep showed only unrelated mentions.\n\nNow, the review verdict: the change is exactly the approved one key. Security: patrol is schedule/workflow_dispatch only (no untrusted trigger), runs from the default branch checkout, reads nodes and writes comments/labels/dispatches. Widening pull-requests to write gives it label-write on PRs. Any way for an outside party to leverage patrol's token? Patrol reads issue/PR bodies (which any user can author) and dispatches an agent for escalations... but the dispatch path (`dispatchRunner`) already exists with the full-permission runner; patrol's new capability is bounded to PR-typed writes the scripts choose. `pull-requests: write` also allows merging/closing PRs — patrol's code does not do that, but the token now could if a future edit did. That's the cost of the widening, which the owner accepted and which the comment now records accurately.\n\nShould I flag as a nit that patrol now holds a permission that would let a future edit merge a PR without a person? Hmm — that's a real consequence worth naming in the review, but not a blocker (the owner decided; comments record why).\n\nWait, actually: does `pull-requests: write` let patrol merge a PR? Merging requires `contents: write` (merge is a write to the base branch) — a merge API call needs `pull-requests: write` *and* `contents: write`. Patrol has `contents: read`, so it cannot merge. Nice — worth stating: the widening does not give patrol merge capability because it holds `contents: read`. Let me double check: GitHub's \"Merge a pull request\" endpoint fine-grained permissions: \"Contents\" repository permissions (write) — yes, for merging you need contents: write. So patrol still can't merge. Good detail for the security look, and it supports the \"stays narrower\" claim.\n\nAlso, patrol with `pull-requests: write` could close/reopen a PR, edit PR title/body. Those are PR-metadata writes. Do patrol scripts do any of those? No. Fine.\n\nOne more check: my role's mandatory check \"A workflow or the runner changed. Trace the values a new step depends on.\" No new step.\n\nAlso: \"Anything removed\" — only the \"Known gap\" comment paragraph; nothing functional.\n\nNow, is there any remaining acceptance-criteria gap for the issue #1154? The supervisor's message says the issue stays open until a real close is observed. This PR is a sub-part; nothing to conclude here. After merging, the machinery will re-invoke the engineer.\n\nLet me run check_merge_readiness then merge.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2e7e3b3f-96ea-4680-b60d-76260d10bd6e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1183,\"ready\":true,\"blockers\":[],\"stacked_merge\":false,\"merge_state_status\":\"CLEAN\",\"required_checks\":[\"atomaton-check\"],\"checks\":[{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\"}],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Ready to merge.\"}",
+      "tool_call_id": "chatcmpl-tool-93a5fd278c8d8f5d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-afaa60625ed426b9",
+          "type": "function",
+          "function": {
+            "name": "merge_pr",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"merged\":true,\"closed_issue\":null,\"parent_issue\":1154,\"parent_outcome\":\"reinvoked\",\"reinvoked_agent\":\"engineer\",\"stacked_merge\":false}",
+      "tool_call_id": "chatcmpl-tool-afaa60625ed426b9"
+    },
+    {
+      "role": "assistant",
+      "content": "No merge-blocking defect, and I merged it. The delta is the one key the owner approved: `src/workflows/atomaton-patrol.wac.ts:71` goes `\"pull-requests\": \"read\"` → `\"write\"`, with `contents: read`, `issues: write`, `actions: write` and `checks: read` untouched, so the workflow still differs from the shared set in exactly the `contents` key, as its comment now says.\n\nThe security look is clean because of what patrol is: it fires on `schedule` and `workflow_dispatch` only, checks out the default branch, and reads nodes rather than executing anything a contributor wrote. The one consequence worth naming is that the wider token now permits pull-request metadata writes the scripts do not make — but it still cannot merge: a merge needs `contents: write` (`docs/github/boundaries.md:9` is the other half of that pair) and patrol holds `contents: read`, so the merge decision stays with the runner and the merge gate. Nothing in the tree pinned the old value — no contract test and no doc asserts patrol's permission block — and `atomaton-check` is green on the head with `typecheck`, `synth` and `bun test` in it.\n\n<details><summary>What I checked for the narrower claims in the comments</summary>\n\n- `permissions: ATOMATON_WORKFLOW_PERMISSIONS` vs patrol's literal block: the shared set is `actions`, `issues`, `pull-requests`, `contents`, `checks` (`src/workflows/actions/permissions.ts:26`), so \"narrower only in `contents`\" is true rather than a leftover phrase.\n- \"`issues: write` for the comments and the turn labels on an issue\": the REST issues endpoints run on `Issues: write` for an issue, which is the case patrol has always handled; the pull-request case is the one that needed the second permission, and the comment now says so instead of the old \"labels on a pull request are issues-level\" belief.\n- No other shipped workflow is left with the gap: every other workflow that moves these labels (`atomaton-runner`, `atomaton-run-watch`, `atomaton-sub-issue-closed`, `atomaton-manual-comment`, `atomaton-entry`, `atomaton-pr-entry`, `atomaton-pr-closed`, `atomaton-update`) already declares `pull-requests: write`.\n- The \"Known gap\" paragraph is gone rather than left beside the fix, and the two comments that named only the strip (`src/entrypoints/machinery/lib/turn-labels.ts:70`, `src/workflows/actions/permissions.ts:18`) now name both workflows, so the recorded reason matches the tree.\n\n**Still open, and not this pull request's to close:** #1154's own criterion — that a pull request closed while wearing a turn label ends with the label off and `strip-turn-labels` green — is only observable on the first real close after the release carrying #1178 and this change is applied. Until then this repository's own `.github/workflows/` keeps the old `read` declarations, and the leftover labels on atoma #95 / #110 and konban #104 remain manual removals.\n\n</details>",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Merged. Now write the review comment.\n\nKeep it short: no blocking defect; merged; the delta is the one key the owner approved; details of what I verified; the security look (patrol is schedule/workflow_dispatch, base-branch checkout, and still cannot merge because contents stays read); nothing else in the tree asserts the old value; CI green.\n\nAlso note: after this, no workflow in the deliverable moves turn labels with `issues: write` alone. And the issue's remaining criterion is still the real-close observation.\n\nEnd with no directive line.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c93a8866-61a6-45a6-89e6-495cd8559ce4",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7584364210,
+        "github_comment_id": 7587105523,
         "agent": "reviewer"
       }
     }
@@ -1907,9 +2152,9 @@
   "metadata": {
     "github_context": {
       "agent": "reviewer",
-      "event_count": 13,
+      "event_count": 18,
       "session_number": "1154",
-      "snapshot_hash": "786133cf16e3a4eaa0e510f3cec903069623a296bde3cf56a56ad3ba427cd7fd",
+      "snapshot_hash": "30a77026d31d2ffc239f292a4f86d8e14c8566753c8ca1bcf67907af1d57d0a6",
       "type": "issue",
       "version": 1
     }
@@ -1968,6 +2213,28 @@
         }
       },
       "started": "2026-12-10T11:22:45Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-10T13:10:19Z",
+      "ended_because": "completed",
+      "iterations": 5,
+      "loop_recoveries": 0,
+      "messages": 148,
+      "seconds": 48,
+      "server_calls": {
+        "files_readonly": {
+          "grep": 2
+        },
+        "github": {
+          "check_merge_readiness": 1,
+          "get_check_runs": 1,
+          "get_pr_diff": 1,
+          "get_pr_reviews": 1,
+          "merge_pr": 1
+        }
+      },
+      "started": "2026-12-10T13:09:31Z"
     }
   ]
 }
