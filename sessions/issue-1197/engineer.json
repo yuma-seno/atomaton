@@ -1644,13 +1644,840 @@
       "role": "tool",
       "content": "{\"number\":1204,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1204\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-a3b11ab19774a19e"
+    },
+    {
+      "role": "user",
+      "content": "PR #1204: fix: a stop past page one, an empty saved conversation, and one bad character reference\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1197\n\n/reviewer\n\nPart of #1197\nFixes the three small losses in #1197, one commit, each with a test.\n\n## What changes\n\n**`src/entrypoints/machinery/watch-for-stop.ts`** — `poll` read one page of the `?since=` delta (`gh api` once, no `--paginate`, no `per_page`). GitHub pages a comment list, so a `/stop` written after the first page was never read: the run continued to its time limit, and the issues gaining that many comments during a run are the ones somebody most wants stopped. It is `stopRequestedSince` now, reading every page through `ghPaginated` at 100 comments a page. The failure policy is unchanged and kept at the call: `ghPaginated` throws, the `catch` answers `false`, and the next poll asks again.\n\n**`src/adapters/github/issue-index.ts`** — `commentsOf` answered `[]` for a conversation it could not read, which `fetchIssues` and `mergeIssues` stored over the comments the index already had; the issue then matched nothing in a comment search until it was updated again. It answers `null` now, and both callers leave the stored entry alone: `fetchIssues` drops the issue from its result (the stored entry survives, and the next refresh asks for it again since its `updated_at` is still newer than the cursor), and `sweepIssues` keeps the entry it has, deliberately including the old `updatedAt` that makes the next sweep re-read it.\n\n`INDEX_VERSION` goes 2 → 3. Without it, an index already holding those empty conversations would never refetch them: the stored `updated_at` matches GitHub's, so neither the `?since=` cursor nor the sweep sees them as stale. The stamp's documented purpose is exactly this — discard and rebuild rather than carry damage forward — at the cost of one full build after this reaches a repository.\n\n**`src/shared/html-to-markdown.ts`** — a numeric character reference went straight to `String.fromCodePoint`, which throws a `RangeError` on `&#x110000;` (past the last code point) and on `&#dddd;` (`Number(\"dddd\")` is NaN, because `#ddd` matches hex digits under the `i` flag). One bad reference took the whole conversion with it, so a fetch answered nothing because of a typo in the markup. `codePointChar` returns the reference as written when it does not name an integer in 0–0x10FFFF.\n\n`tests/contract/comment-read-sites.test.ts` — the exemption reason for `watch-for-stop.ts` said \"one page of a delta\", which is what this removes. The exemption itself stays (the file reads the comments endpoint directly, it just reads every page now) and its reason now says so.\n\n## Verification\n\n- `bun run typecheck` — clean.\n- `bun run test` — **3845 pass, 0 fail** (259 files).\n- The new tests fail against the old code: the second page's `/stop` was unreadable (two concatenated per-page arrays are not one JSON document), `fetchIssues` returned the issue with `comments: []`, `sweepIssues` replaced the stored entry with an empty conversation, and `htmlToMarkdown` threw on `&#x110000;`.\n- The I/O tests run the real modules in a child process against `tests/e2e`'s fake `gh` (`ATOMATON_FAKE_GH` + `FAKE_GH_RESPONSES`), so the request shape is asserted too: `--paginate` and `per_page=100` on the poll, and the failing comment read is a non-transient `HTTP 403`, which the retrying `ghRead` gives up on immediately rather than sleeping through its backoff.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48582777752)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T15:51:23Z",
+        "event_type": "pr_opened",
+        "id": "pr-1204",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\n3 つの修正はどれも正しく、機能面で戻す理由はありません。戻す理由は 1 つです。ページ戦略を変えたのに、同じ事実を説明している 2 箇所のコメントが「1 ページしか読まない」という、いま直した欠陥を設計として書いたままになっています。\n\n直してほしいのは 2 箇所です。\n\n`src/adapters/github/thread.ts:664` の「(`watch-for-stop.ts` polls one page since its own start)」を、delta を全ページ読むという書き方に直してください。この段落の結論（run 開始より前の stop はこの run に届かない）は `created_at` の cutoff で成り立つので変わりませんが、親括弧だけが嘘になっています。この段落は `openClaimStopState` の位置比較がなぜ成り立つかを説明しているので、ここを読んだ人が「1 ページ読みは意図した設計」と受け取ると、#1197 で直した欠陥が設計として復活します。\n\n`src/entrypoints/machinery/stop-on-pr-close.test.ts:66` の \"The watcher polls one page since its own start, so it cannot see this one.\" も同じです。`STOP_BEFORE_CLAIM` が watcher に見えないのは run 開始前の `created_at` だからで、ページ数ではありません。同じ直し方で構いません。\n\nどちらも文だけの変更で、試験の挙動は変わりません。直して push してください。\n\n<details><summary>確認したこと（機能面の欠陥は見つかっていません）</summary>\n\n- `ghPaginated` は `gh api <path> --paginate` を 1 回呼び、連結されたページ配列を `splitConcatenatedJson` で平坦化します（`src/adapters/github/gh.ts:459`）。fake `gh` は `--paginate` をそのまま argv で受け取り、`match` は部分一致、`FAKE_GH_LOG` は argv を JSONL で残すので、新しい 2 つの試験が主張していること（2 ページ目の `/stop`、`per_page=100` と `since=`、`--paginate`）は仕組みとして成立しています。\n- 403 は `looksTransient` に当たりません（`gh.ts:238` は 429 と 5xx のみ）。失敗系の試験が backoff を待つことはありません。\n- `commentsOf` の `null` は両方の呼び出し側で処理されています。`fetchIssues` はその issue を `fresh` から落とすので保存済みエントリが残り、`sweepIssues` は `continue` で保存済みエントリを古い `updatedAt` ごと残すので次の sweep が読み直します。`loadIndex` は `mergeIssues(swept ?? previous?.issues ?? [], fresh)` なので、落とした issue が索引から消えることはありません（`src/entrypoints/tools/mcp/search.ts:214`）。\n- `INDEX_VERSION` 3 は、保存済み `updated_at` が GitHub と一致してしまうため delta でも sweep でも拾えない壊れた索引を full build で建て直す唯一の手段です。version 2 を前提にした fixture は `src` にも `tests` にも無く、`docs/` にも言及はありません。`package.json` の `version` は触っていません。\n- `codePointChar` は `&#x110000;`、`&#999999999;`、`&#dddd;` をすべて元の綴りのまま返し、`&#82;&#x53;` の既存の復号は変わりません。\n- 削除された `poll` は private で、他の利用者はいませんでした。`fetchIssues` / `sweepIssues` の利用者は `src/entrypoints/tools/mcp/search.ts` だけです。\n- テスト一式はこの run では実行していません（この run に shell がありません）。代わりに、この head commit の `atomaton-check` が completed / success であることを確認しました。\n- この PR の外の話として 1 つ記録します。full build の `/issues/comments` 全体読みが失敗すると `ghJsonPaged` が `[]` を返し、コメント無しの索引が version 3 として保存され得ます。version bump で各リポジトリが一度 full build を通るぶん機会はわずかに増えますが、既存の別経路なのでここでは直さないでください。\n\n</details>\n\n\n---\n_Tokens: 1309718 total (1276002 prompt + 33716 completion, 1204625 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48587777853) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T16:06:46Z",
+        "event_type": "pr_comment",
+        "id": 7592217979,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/github/issue-index.test.ts b/src/adapters/github/issue-index.test.ts\nindex 93875a496..43b5d0457 100644\n--- a/src/adapters/github/issue-index.test.ts\n+++ b/src/adapters/github/issue-index.test.ts\n@@ -1,5 +1,8 @@\n import { describe, expect, test } from \"bun:test\";\n-import { SWEEP_INTERVAL_MS, sweepDue } from \"./issue-index.ts\";\n+import { join } from \"node:path\";\n+import { SWEEP_INTERVAL_MS, sweepDue, type IndexedIssue } from \"./issue-index.ts\";\n+import { hermeticEnv } from \"../../entrypoints/machinery/testing/harness.ts\";\n+import { FAKE_GH_IMPL } from \"../../entrypoints/machinery/testing/fake-gh-env.ts\";\n \n /**\n  * The sweep is the backstop for the `?since=` cursor, which can skip an issue\n@@ -33,3 +36,100 @@ describe(\"sweepDue\", () => {\n     expect(sweepDue(exactly, now)).toBe(true);\n   });\n });\n+\n+const INDEX = join(import.meta.dir, \"issue-index.ts\");\n+const LISTING = \"repos/o/r/issues?state=all&per_page=100\";\n+\n+/** An issue as the issues endpoint returns it. */\n+function apiIssue(number: number, updatedAt = \"2026-09-06T00:00:00Z\") {\n+  return { number, title: `issue ${number}`, body: `body ${number}`, state: \"open\", updated_at: updatedAt };\n+}\n+\n+/** An issue as this module stores it. */\n+function storedIssue(number: number, comments: string[]): IndexedIssue {\n+  return {\n+    number,\n+    title: `issue ${number}`,\n+    body: `body ${number}`,\n+    state: \"open\",\n+    updatedAt: \"2026-09-01T00:00:00Z\",\n+    comments,\n+  };\n+}\n+\n+/**\n+ * Answer one question from the real module, in a child process, with the fake `gh`\n+ * answering `rules`.\n+ *\n+ * A child process because the `gh` seam is an environment variable read out of the\n+ * environment the runtime started with — and because the module's own reads are what\n+ * this is about, so the `gh` argv has to be real.\n+ */\n+function inChild<T>(rules: unknown[], script: string): T {\n+  const proc = Bun.spawnSync({\n+    cmd: [process.execPath, \"-e\", script],\n+    stdout: \"pipe\",\n+    stderr: \"pipe\",\n+    env: {\n+      ...hermeticEnv(),\n+      ATOMATON_FAKE_GH: FAKE_GH_IMPL,\n+      FAKE_GH_RESPONSES: JSON.stringify(rules),\n+      GH_TOKEN: \"fake-gh-must-be-used\",\n+      GITHUB_TOKEN: \"fake-gh-must-be-used\",\n+    },\n+  });\n+  if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || proc.stdout.toString()}`);\n+  return JSON.parse(proc.stdout.toString()) as T;\n+}\n+\n+/**\n+ * The failure these exist for: a comment read that failed was stored as an empty\n+ * conversation, so the issue answered nothing in a comment search — and kept answering\n+ * nothing, because its `updated_at` matched the index's and nothing asked for it again.\n+ */\n+describe(\"an issue whose comments cannot be read\", () => {\n+  const failure = { match: [\"repos/o/r/issues/8/comments\"], code: 1, stderr: \"HTTP 403: Resource not accessible by integration\" };\n+\n+  test(\"is left out of a refresh rather than indexed with no comments\", () => {\n+    const refreshed = inChild<IndexedIssue[]>(\n+      [\n+        { match: [LISTING], stdout: JSON.stringify([apiIssue(7), apiIssue(8)]) },\n+        { match: [\"repos/o/r/issues/7/comments\"], stdout: JSON.stringify([{ body: \"seven's comment\" }]) },\n+        failure,\n+      ],\n+      `\n+        const { fetchIssues } = await import(${JSON.stringify(INDEX)});\n+        process.stdout.write(JSON.stringify(fetchIssues(\"o/r\", \"2026-09-01T00:00:00Z\")));\n+      `,\n+    );\n+\n+    expect(refreshed.map((issue) => issue.number)).toEqual([7]);\n+    expect(refreshed[0]?.comments).toEqual([\"seven's comment\"]);\n+  });\n+\n+  test(\"keeps the entry the index already had when the sweep reaches it\", () => {\n+    const swept = inChild<IndexedIssue[]>(\n+      [\n+        { match: [LISTING], stdout: JSON.stringify([apiIssue(7), apiIssue(8)]) },\n+        { match: [\"repos/o/r/issues/7/comments\"], stdout: JSON.stringify([{ body: \"seven's new comment\" }]) },\n+        failure,\n+      ],\n+      `\n+        const { sweepIssues } = await import(${JSON.stringify(INDEX)});\n+        const stored = [\n+          ${JSON.stringify(storedIssue(7, [\"seven's old comment\"]))},\n+          ${JSON.stringify(storedIssue(8, [\"eight's old comment\"]))},\n+        ];\n+        process.stdout.write(JSON.stringify(sweepIssues(\"o/r\", stored)));\n+      `,\n+    );\n+\n+    // Both issues are stale, so both are re-read; #7's read answers and #8's does not.\n+    const seven = swept.find((issue) => issue.number === 7);\n+    const eight = swept.find((issue) => issue.number === 8);\n+    expect(seven?.comments).toEqual([\"seven's new comment\"]);\n+    expect(seven?.updatedAt).toBe(\"2026-09-06T00:00:00Z\");\n+    // Kept whole, including the old `updatedAt` that makes the next sweep ask again.\n+    expect(eight).toEqual(storedIssue(8, [\"eight's old comment\"]));\n+  });\n+});\ndiff --git a/src/adapters/github/issue-index.ts b/src/adapters/github/issue-index.ts\nindex e6f75118e..80ec6ce9e 100644\n--- a/src/adapters/github/issue-index.ts\n+++ b/src/adapters/github/issue-index.ts\n@@ -52,8 +52,14 @@ export const INDEX_PATH = \"issue-index.json\";\n  * added the source tag on every chunk and fixed the comment loss described on\n  * `fetchIssues`, so a version 1 index has comments missing from it and no way\n  * to say which comment a passage came from.\n+ *\n+ * Version 3 is the same repair for a second loss: an index built while a\n+ * comment read failed holds those issues with an empty `comments`, and nothing\n+ * would ever fetch them again — the stored `updated_at` matches GitHub's, so\n+ * neither the `?since=` cursor nor the sweep sees them as stale. Bumping the\n+ * version is what rebuilds them.\n  */\n-export const INDEX_VERSION = 2;\n+export const INDEX_VERSION = 3;\n \n export interface IssueIndex {\n   version: number;\n@@ -162,14 +168,29 @@ export function fetchIssues(repo: string, since?: string): IndexedIssue[] {\n     ? new Map(issues.map((issue) => [issue.number, commentsOf(repo, issue.number)]))\n     : allComments(repo);\n \n-  return issues.map((issue) => ({\n-    number: issue.number,\n-    title: issue.title,\n-    body: (issue.body ?? \"\").slice(0, MAX_BODY),\n-    state: issue.state,\n-    updatedAt: issue.updated_at,\n-    comments: byIssue.get(issue.number) ?? [],\n-  }));\n+  const fresh: IndexedIssue[] = [];\n+  for (const issue of issues) {\n+    const comments = byIssue.get(issue.number);\n+    // A conversation that could not be read is not an empty one. Answering `[]` here\n+    // replaced the comments the index already had for this issue with nothing, and the\n+    // issue then came up empty in a comment search until it was updated again. Left out\n+    // of the result instead, so the stored entry survives and the next refresh asks for\n+    // the issue again — it was returned by this read because its `updated_at` is newer\n+    // than the cursor, and the cursor does not move past it unless a LATER issue arrived\n+    // in the same read. The daily sweep is the backstop for that case: it re-fetches by\n+    // `updated_at` rather than by the cursor (`sweepIssues`), so a stored entry that is\n+    // still the old one asks for itself again.\n+    if (comments === null) continue;\n+    fresh.push({\n+      number: issue.number,\n+      title: issue.title,\n+      body: (issue.body ?? \"\").slice(0, MAX_BODY),\n+      state: issue.state,\n+      updatedAt: issue.updated_at,\n+      comments: comments ?? [],\n+    });\n+  }\n+  return fresh;\n }\n \n /** Every comment in the repository, grouped by issue. One sweep, for a full build. */\n@@ -186,11 +207,21 @@ function allComments(repo: string): Map<number, string[]> {\n   return byIssue;\n }\n \n-/** One issue's whole conversation, in GitHub's order, for a refresh. */\n-function commentsOf(repo: string, issue: number): string[] {\n+/**\n+ * One issue's whole conversation, in GitHub's order, for a refresh — or `null` when it\n+ * could not be read.\n+ *\n+ * `null` rather than `[]` because the two are different answers: an empty list says the\n+ * conversation is empty (a deleted comment, or never a comment), and storing it over an\n+ * issue that HAS comments deletes them from the index until that issue is updated again.\n+ * A reader that cannot tell the two apart cannot keep the difference.\n+ *\n+ * The failure policy is still this module's (log it and carry on, not stop the run), and\n+ * both callers handle the `null` by leaving the stored entry alone.\n+ */\n+function commentsOf(repo: string, issue: number): string[] | null {\n   // A tenth independent read of the same question, found while the nine were being\n-  // unified: the shared reader, with this module's own failure policy (log it and\n-  // index nothing, rather than stopping the run) kept at the call.\n+  // unified: the shared reader, with this module's own failure policy kept at the call.\n   try {\n     return commentBodies(repo, issue)\n       .filter((body) => body)\n@@ -198,7 +229,7 @@ function commentsOf(repo: string, issue: number): string[] {\n       .map((body) => body.slice(0, MAX_COMMENT));\n   } catch (error) {\n     log(`WARN could not read #${issue}'s comments: ${(error as Error).message}`);\n-    return [];\n+    return null;\n   }\n }\n \n@@ -267,7 +298,12 @@ export function sweepIssues(repo: string, stored: readonly IndexedIssue[]): Inde\n   for (const issue of listed) {\n     const existing = byNumber.get(issue.number);\n     if (existing !== undefined && existing.updatedAt === issue.updatedAt) continue;\n-    byNumber.set(issue.number, { ...issue, comments: commentsOf(repo, issue.number) });\n+    const comments = commentsOf(repo, issue.number);\n+    // Unreadable: keep the stored entry rather than replacing its comments with nothing.\n+    // The entry stays visibly stale (`updatedAt` is the old one), so the next sweep asks\n+    // for it again -- which is what makes \"could not read it\" a delay rather than a loss.\n+    if (comments === null) continue;\n+    byNumber.set(issue.number, { ...issue, comments });\n   }\n   return [...byNumber.values()].sort((a, b) => b.number - a.number);\n }\n@@ -283,6 +319,8 @@ export function sweepIssues(repo: string, stored: readonly IndexedIssue[]): Inde\n  * issue it returns. An empty list means the conversation is empty — a comment\n  * was deleted, or there never was one — and keeping the stored comments to\n  * avoid \"losing\" them would preserve exactly the entries GitHub says are gone.\n+ * An issue whose conversation could not be read is not among `fresh` at all, so\n+ * a failed read cannot arrive here as an empty list.\n  */\n export function mergeIssues(stored: IndexedIssue[], fresh: IndexedIssue[]): IndexedIssue[] {\n   const byNumber = new Map(stored.map((issue) => [issue.number, issue]));\ndiff --git a/src/entrypoints/machinery/watch-for-stop.test.ts b/src/entrypoints/machinery/watch-for-stop.test.ts\nindex dfce299b0..03c933726 100644\n--- a/src/entrypoints/machinery/watch-for-stop.test.ts\n+++ b/src/entrypoints/machinery/watch-for-stop.test.ts\n@@ -1,6 +1,11 @@\n import { describe, expect, test } from \"bun:test\";\n+import { mkdtempSync, readFileSync, rmSync } from \"node:fs\";\n+import { tmpdir } from \"node:os\";\n+import { join } from \"node:path\";\n import { stopRequested, type StopComment } from \"./watch-for-stop.ts\";\n import { STOP_TAG, LLM_CONTEXT_TAG, QUOTES_TAG } from \"../../adapters/github/tags.ts\";\n+import { hermeticEnv } from \"./testing/harness.ts\";\n+import { FAKE_GH_IMPL } from \"./testing/fake-gh-env.ts\";\n \n const REQUEST = `${STOP_TAG.write(\"requested\")}\\n@someone Atomaton: stop requested.`;\n \n@@ -77,3 +82,96 @@ describe(\"watch-for-stop.ts\", () => {\n     expect(stopRequested([{ body: receipt, created_at: \"2026-09-06T12:00:30Z\" }], since)).toBe(true);\n   });\n });\n+\n+const WATCH = join(import.meta.dir, \"watch-for-stop.ts\");\n+\n+/** One comment as GitHub returns it, with the fields this watcher reads. */\n+function comment(body: string): StopComment {\n+  return { body, created_at: \"2026-09-06T12:00:10Z\" };\n+}\n+\n+/**\n+ * Ask the real module, in a child process, with the fake `gh` answering `rules`.\n+ *\n+ * A child process because the `gh` seam is an environment variable read out of the\n+ * environment the runtime started with: setting it here would not reach a module this\n+ * process has already imported.\n+ */\n+function stopRequestedSince(rules: unknown[]): { found: boolean; calls: string[][] } {\n+  const dir = mkdtempSync(join(tmpdir(), \"watch-for-stop-\"));\n+  const log = join(dir, \"gh-calls.jsonl\");\n+  try {\n+    const script = `\n+      const { stopRequestedSince } = await import(${JSON.stringify(WATCH)});\n+      process.stdout.write(JSON.stringify(\n+        stopRequestedSince(\"o/r\", \"7\", new Date(\"2026-09-06T12:00:00Z\")),\n+      ));\n+    `;\n+    const proc = Bun.spawnSync({\n+      cmd: [process.execPath, \"-e\", script],\n+      stdout: \"pipe\",\n+      stderr: \"pipe\",\n+      env: {\n+        ...hermeticEnv(),\n+        ATOMATON_FAKE_GH: FAKE_GH_IMPL,\n+        FAKE_GH_RESPONSES: JSON.stringify(rules),\n+        FAKE_GH_LOG: log,\n+        GH_TOKEN: \"fake-gh-must-be-used\",\n+        GITHUB_TOKEN: \"fake-gh-must-be-used\",\n+      },\n+    });\n+    if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || proc.stdout.toString()}`);\n+    const calls = readFileSync(log, \"utf8\")\n+      .split(\"\\n\")\n+      .filter(Boolean)\n+      .map((line) => JSON.parse(line) as string[]);\n+    return { found: JSON.parse(proc.stdout.toString()) as boolean, calls };\n+  } finally {\n+    rmSync(dir, { recursive: true, force: true });\n+  }\n+}\n+\n+describe(\"stopRequestedSince\", () => {\n+  const DELTA = \"repos/o/r/issues/7/comments\";\n+\n+  /**\n+   * The failure this exists for: `?since=` narrows the read to the delta but does not\n+   * shrink it to one page, and a run was open to a stop only on page one. An issue that\n+   * gained a hundred-plus comments during a run — which is the issue a person is most\n+   * likely to want stopped — took `/stop` and kept going to its time limit.\n+   */\n+  test(\"finds a stop written on the second page of the delta\", () => {\n+    const firstPage = Array.from({ length: 100 }, (_, i) => comment(`comment ${i}`));\n+    const secondPage = [{ body: REQUEST, created_at: \"2026-09-06T12:00:30Z\" }];\n+    const { found, calls } = stopRequestedSince([\n+      { match: [DELTA], stdout: JSON.stringify(firstPage) + JSON.stringify(secondPage) },\n+    ]);\n+\n+    expect(found).toBe(true);\n+    // And the request itself asks for every page, a hundred at a time: one page it never\n+    // asked for is a page it cannot read.\n+    expect(calls).toHaveLength(1);\n+    expect(calls[0]).toContain(\"--paginate\");\n+    expect(calls[0]?.some((arg) => arg.includes(\"per_page=100\") && arg.includes(\"since=\"))).toBe(true);\n+  });\n+\n+  test(\"a second page with no stop on it is not a stop\", () => {\n+    const firstPage = Array.from({ length: 100 }, (_, i) => comment(`comment ${i}`));\n+    const secondPage = [comment(\"still working on it\")];\n+    const { found } = stopRequestedSince([\n+      { match: [DELTA], stdout: JSON.stringify(firstPage) + JSON.stringify(secondPage) },\n+    ]);\n+\n+    expect(found).toBe(false);\n+  });\n+\n+  // The watcher never fails the step: a poll that cannot answer is \"no stop yet\", and\n+  // the next poll asks again.\n+  test(\"a failed read is not a stop\", () => {\n+    const { found } = stopRequestedSince([\n+      { match: [DELTA], code: 1, stderr: \"HTTP 403: Resource not accessible by integration\" },\n+    ]);\n+\n+    expect(found).toBe(false);\n+  });\n+});\ndiff --git a/src/entrypoints/machinery/watch-for-stop.ts b/src/entrypoints/machinery/watch-for-stop.ts\nindex 9c9e8da6a..0785b15a4 100644\n--- a/src/entrypoints/machinery/watch-for-stop.ts\n+++ b/src/entrypoints/machinery/watch-for-stop.ts\n@@ -12,6 +12,10 @@\n  * a running job can subscribe to, so this is the only shape available, and its cost\n  * is one API request per interval — around 110 for a full-length run.\n  *\n+ * One request per PAGE of the delta: `?since=` narrows the question to what is new,\n+ * but a busy thread still spans pages, and a stop past the first one has to be found\n+ * (`stopRequestedSince`).\n+ *\n  * ## Why it only looks at requests newer than the run\n  *\n  * A stop from last week is not a stop of this run. Without the cutoff, an issue that\n@@ -30,7 +34,7 @@\n  */\n import { writeFileSync } from \"node:fs\";\n import { parseArgs } from \"node:util\";\n-import { gh } from \"../../adapters/github/gh.ts\";\n+import { ghPaginated } from \"../../adapters/github/gh.ts\";\n import { STOP_TAG } from \"../../adapters/github/tags.ts\";\n import { defineScript } from \"./lib/script-ref.ts\";\n \n@@ -89,25 +93,27 @@ export function stopRequested(comments: StopComment[], since: Date): boolean {\n }\n \n /**\n- * One page of comments written since `since`, and whether one of them asks to stop.\n+ * Whether a stop request has been posted since `since` — reading every page of the delta.\n+ *\n+ * `?since=` is the API's own answer to \"anything NEW since this run started\", and it is\n+ * still a LIST: GitHub returns it in pages, a hundred comments at a time. Reading one\n+ * page left the run unstoppable exactly when the issue was busiest — a `/stop` written\n+ * after the first page sat on a page nobody fetched, and the run continued to its\n+ * time limit.\n+ *\n+ * `false` when the read fails, which is this watcher's whole failure policy: the next\n+ * poll asks again, and a 502 while polling is not a failed run.\n  *\n- * Not `listComments`, deliberately: that reader answers \"every comment on this node\",\n- * and this asks \"anything NEW since this run started\", once every 30 seconds. Re-reading\n- * a long thread on every poll would cost the whole thread to learn about one comment,\n- * and `?since=` is the API's own answer to exactly this question. It is a delta, one\n- * page, with its own failure answer (`false`: this poll learned nothing, and the next\n- * one asks again).\n+ * Exported for its test: the paging and the failure answer are the two things here that\n+ * are invisible from the loop that calls it.\n  */\n-function poll(repo: string, number: string, since: Date): boolean {\n-  const { code, stdout } = gh(\n-    \"api\", `repos/${repo}/issues/${number}/comments`,\n-    \"--method\", \"GET\",\n-    \"-f\", `since=${since.toISOString()}`,\n-    \"--jq\", \"[.[] | {body, created_at}]\",\n-  );\n-  if (code !== 0) return false;\n+export function stopRequestedSince(repo: string, number: string, since: Date): boolean {\n   try {\n-    return stopRequested(JSON.parse(stdout || \"[]\") as StopComment[], since);\n+    const comments = ghPaginated<StopComment>(\n+      \"api\",\n+      `repos/${repo}/issues/${number}/comments?per_page=100&since=${encodeURIComponent(since.toISOString())}`,\n+    );\n+    return stopRequested(comments, since);\n   } catch {\n     return false;\n   }\n@@ -137,7 +143,7 @@ async function main(): Promise<void> {\n \n   for (;;) {\n     await Bun.sleep(intervalMs);\n-    if (!poll(repo, String(values.number), since)) continue;\n+    if (!stopRequestedSince(repo, String(values.number), since)) continue;\n     // Content, not an empty file: a person reading the run's directory afterwards\n     // should find out why the run stopped without having to know what the path means.\n     writeFileSync(values[\"stop-file\"], `stop requested on #${values.number}\\n`);\ndiff --git a/src/shared/html-to-markdown.test.ts b/src/shared/html-to-markdown.test.ts\nindex f8886d065..712bff2b2 100644\n--- a/src/shared/html-to-markdown.test.ts\n+++ b/src/shared/html-to-markdown.test.ts\n@@ -40,6 +40,15 @@ describe(\"htmlToMarkdown\", () => {\n     expect(htmlToMarkdown(\"<p>a &amp; b &lt; c &#82;&#x53;</p>\")).toBe(\"a & b < c RS\");\n   });\n \n+  // One unreadable reference on a page used to take the whole conversion down with a\n+  // RangeError, so a fetch answered nothing because of a typo in the markup. Losing the\n+  // character is acceptable; losing the page is not.\n+  test(\"leaves a numeric reference that names no character as it was written\", () => {\n+    expect(htmlToMarkdown(\"<p>a &#x110000; b &#999999999; c &#dddd; d</p>\")).toBe(\n+      \"a &#x110000; b &#999999999; c &#dddd; d\",\n+    );\n+  });\n+\n   test(\"keeps code as code\", () => {\n     expect(htmlToMarkdown(\"<p>Run <code>bun test</code></p>\")).toContain(\"`bun test`\");\n     expect(htmlToMarkdown(\"<pre>line one\\nline two</pre>\")).toContain(\"```\");\ndiff --git a/src/shared/html-to-markdown.ts b/src/shared/html-to-markdown.ts\nindex f7bab8c88..72875823c 100644\n--- a/src/shared/html-to-markdown.ts\n+++ b/src/shared/html-to-markdown.ts\n@@ -46,6 +46,22 @@ const ENTITIES: Record<string, string> = {\n  */\n const DROPPED = \"script|style|noscript|svg|head|select|form|nav|footer|template|iframe|button\";\n \n+/**\n+ * The character a numeric character reference names, or the reference itself.\n+ *\n+ * The regex accepts both the decimal and the hex spelling, and neither is guaranteed to\n+ * name a character: `&#x110000;` is past the last code point, and `&#dddd;` reaches this\n+ * with `Number(\"dddd\")` as NaN because a leading `#` without an `x` still matches hex\n+ * digits under the `i` flag. `String.fromCodePoint` throws a RangeError on both, and one\n+ * of them on a page used to take the whole conversion down — a fetch that answered\n+ * nothing because a typo somewhere in the markup was unreadable. A reference that names\n+ * nothing stays as it was written, which loses the character and not the page.\n+ */\n+function codePointChar(value: number, reference: string): string {\n+  if (!Number.isInteger(value) || value < 0 || value > 0x10ffff) return reference;\n+  return String.fromCodePoint(value);\n+}\n+\n export function htmlToMarkdown(html: string): string {\n   let s = html;\n \n@@ -77,8 +93,8 @@ export function htmlToMarkdown(html: string): string {\n   s = s.replace(/&(#x?[0-9a-f]+|\\w+);/gi, (match, entity: string) => {\n     const key = entity.toLowerCase();\n     if (ENTITIES[key]) return ENTITIES[key];\n-    if (key.startsWith(\"#x\")) return String.fromCodePoint(parseInt(key.slice(2), 16));\n-    if (key.startsWith(\"#\")) return String.fromCodePoint(Number(key.slice(1)));\n+    if (key.startsWith(\"#x\")) return codePointChar(parseInt(key.slice(2), 16), match);\n+    if (key.startsWith(\"#\")) return codePointChar(Number(key.slice(1)), match);\n     return match;\n   });\n \ndiff --git a/tests/contract/comment-read-sites.test.ts b/tests/contract/comment-read-sites.test.ts\nindex d9e1287e1..aac94ee82 100644\n--- a/tests/contract/comment-read-sites.test.ts\n+++ b/tests/contract/comment-read-sites.test.ts\n@@ -55,7 +55,7 @@ const NOT_A_READ: Record<string, string> = {\n   \"src/entrypoints/machinery/claim-turn.ts\": \"posts the turn claim\",\n   \"src/entrypoints/tools/mcp/lib/github/git.ts\": \"posts the push comment before dispatching validation\",\n   \"src/entrypoints/machinery/watch-for-stop.ts\":\n-    \"polls `?since=`: its question is `any NEW comment since this run started`, one page of a delta, asked every 30s -- re-reading the whole thread on every poll is a cost with no answer in it\",\n+    \"polls `?since=`: its question is `any NEW comment since this run started`, asked every 30s, paginated -- the delta is smaller than the thread, and re-reading a long thread on every poll is a cost with no answer in it\",\n   \"src/entrypoints/machinery/testing/harness.ts\":\n     \"commentWrites names the node a recorded comment WRITE landed on, for a test's own assertions\",\n };\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-10T16:07:46Z",
+        "event_type": "pr_diff",
+        "id": "pr-1204-diff",
+        "layer": "github-context",
+        "sha": "659aa580",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-97843d4766c5b09a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 640,690p src/adapters/github/thread.ts; echo ===; sed -n 40,90p src/entrypoints/machinery/stop-on-pr-close.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer asked for two prose-only changes: `src/adapters/github/thread.ts:664` and `src/entrypoints/machinery/stop-on-pr-close.test.ts:66`. Let me read those and fix.\n\nWait — the review was dispatched on the PR; this run is being re-invoked on the PR? The message says \"PR #1204 ... /engineer ... 3 つの修正はどれも正しく...\" — so this is a re-entry with a review requesting changes. I need to inspect the current PR, address the findings, validate, commit, push, and update the PR body (since a later push changes... well, only comments change; behaviour unchanged. The instructions say: when a later push changes what it does — findings fixed, conflict resolved — call update_pr with a body describing the change as it now stands. Here the change is prose only; the body should probably mention the review round fix. I'll update the body to add a line about the review round (the two comments about the watcher's page count).\n\nLet me read the two locations.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_72a75b3f-cff0-4bcd-ade2-2c2668e6feee",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"  };\\n}\\n\\n/**\\n * What a stop aimed at an in-flight run on this node has to know before writing: whether\\n * a run holds the turn, and whether a stop is already on the thread that this run would\\n * see.\\n *\\n * ## Why the claim, and not `runInFlight`\\n *\\n * `runInFlight` answers \\\"should you expect a run here\\\", and for a merged pull request it\\n * deliberately drops half the answer (#449): nothing can be started on one, so \\\"a request\\n * is the newest word\\\" stops being evidence of anything. This asks the other question —\\n * \\\"is a run watching this thread right now\\\" — and a merge says nothing about it. The run\\n * that merges a pull request is the ordinary reviewer case: it holds the claim it wrote\\n * at start and keeps watching until it ends. Asked through `runInFlight(..., { merged:\\n * true })` that run answers \\\"no run\\\", which is exactly the run a merge-derived stop\\n * exists to reach.\\n *\\n * So the answer is the open claim alone: an `atomaton:took` with no ending answering it.\\n *\\n * ## Why a stop older than the claim does not count\\n *\\n * The watcher honours only a stop written after the run began watching\\n * (`watch-for-stop.ts` polls one page since its own start), so a stop left by an earlier\\n * run on this node is invisible to this one. Counting it would suppress the request and\\n * leave a run nobody can stop. The comparison is positional — the listing arrives oldest\\n * first — so it needs no timestamps and cannot disagree with the order the readers fold.\\n *\\n * A quotation is skipped: it carries the removed author's words, so a stop tag inside one\\n * is not the machinery asking.\\n *\\n * Throws when the thread cannot be read, like every other reader here: a caller deciding\\n * whether to post a stop must not read a failed read as \\\"nobody is running\\\".\\n */\\nexport function openClaimStopState(\\n  repo: string,\\n  number: string | number,\\n): { claimed: boolean; requested: boolean } {\\n  const entries = listComments(repo, number).map(entryOf);\\n  if (shapedThread(entries, readers).openClaim === undefined) return { claimed: false, requested: false };\\n\\n  let claimAt = -1;\\n  let stopAt = -1;\\n  entries.forEach((entry, index) => {\\n    if (entry.quoted === true) return;\\n    if (readers.claim(entry.body) !== undefined) claimAt = index;\\n    if (STOP_TAG.hasProse(entry.body)) stopAt = index;\\n  });\\n  return { claimed: true, requested: stopAt > claimAt };\\n}\\n===\\n    { id: 11, body: \\\"<!-- atomaton:took=10 run=7 -->\\\", user: { type: \\\"Bot\\\" } },\\n    {\\n      id: 12,\\n      body: \\\"<!-- atomaton:agent=reviewer -->\\\\n<!-- atomaton:ended=done answers=10 run=7 -->\\\\nReviewed.\\\",\\n      user: { type: \\\"Bot\\\" },\\n    },\\n  ]);\\n\\n  /**\\n   * A stop the issue close propagated onto this pull request before this job ran.\\n   *\\n   * Newer than the claim, so the watcher will act on it and this job has nothing to add.\\n   */\\n  const STOPPED_SINCE_CLAIM = JSON.stringify([\\n    { id: 10, body: \\\"/reviewer\\\", user: { type: \\\"User\\\" } },\\n    { id: 11, body: \\\"<!-- atomaton:took=10 run=7 -->\\\", user: { type: \\\"Bot\\\" } },\\n    {\\n      id: 13,\\n      body: \\\"<!-- atomaton:stop=requested -->\\\\nAtomaton: #441 was closed, so the run here has been asked to stop.\\\",\\n      user: { type: \\\"Bot\\\" },\\n    },\\n  ]);\\n\\n  /**\\n   * A stop OLDER than the claim, left by an earlier run on this pull request.\\n   *\\n   * The watcher polls one page since its own start, so it cannot see this one. Treating it\\n   * as \\\"already asked\\\" would suppress the request and leave the live run unstoppable — the\\n   * failure that makes the comparison positional rather than \\\"any stop at all\\\".\\n   */\\n  const STOP_BEFORE_CLAIM = JSON.stringify([\\n    { id: 5, body: \\\"<!-- atomaton:stop=requested -->\\\\nAtomaton: an earlier run was asked to stop.\\\" },\\n    { id: 10, body: \\\"/reviewer\\\", user: { type: \\\"User\\\" } },\\n    { id: 11, body: \\\"<!-- atomaton:took=10 run=7 -->\\\", user: { type: \\\"Bot\\\" } },\\n  ]);\\n\\n  /**\\n   * A stop inside a quotation of somebody else's words.\\n   *\\n   * The guard preserves a removed person's comment verbatim, tags and all. That is not the\\n   * machinery asking, and reading it as one would let the guard's own deletion notice\\n   * suppress a stop that was never written.\\n   */\\n  const QUOTED_STOP = JSON.stringify([\\n    { id: 10, body: \\\"/reviewer\\\", user: { type: \\\"User\\\" } },\\n    { id: 11, body: \\\"<!-- atomaton:took=10 run=7 -->\\\", user: { type: \\\"Bot\\\" } },\\n    {\\n      id: 14,\\n      body: \\\"<!-- atomaton:quotes=13 -->\\\\n<details>\\\\n<summary>A comment removed while a run was working</summary>\\\\n\\\\n<!-- atomaton:stop=requested -->\\\\n\\\\n</details>\\\",\\n      user: { type: \\\"Bot\\\" },\\n    },\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":303}",
+      "tool_call_id": "chatcmpl-tool-97843d4766c5b09a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ac308760b58b2a1f",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \" * The watcher honours only a stop written after the run began watching\\n * (`watch-for-stop.ts` asks for every comment written since its own start, and the cutoff\\n * is `created_at`), so a stop left by an earlier run on this node is invisible to this\\n * one. Counting it would suppress the request and leave a run nobody can stop. The\\n * comparison is positional — the listing arrives oldest\\n * first — so it needs no timestamps and cannot disagree with the order the readers fold.\", \"old_string\": \" * The watcher honours only a stop written after the run began watching\\n * (`watch-for-stop.ts` polls one page since its own start), so a stop left by an earlier\\n * run on this node is invisible to this one. Counting it would suppress the request and\\n * leave a run nobody can stop. The comparison is positional — the listing arrives oldest\\n * first — so it needs no timestamps and cannot disagree with the order the readers fold.\", \"path\": \"src/adapters/github/thread.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a8dcde0b6c52f0a4",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"   * The watcher reads only what was written since its own start, so it cannot see this\\n   * one. Treating it as \\\"already asked\\\" would suppress the request and leave the live run\\n   * unstoppable — the failure that makes the comparison positional rather than \\\"any stop\\n   * at all\\\".\", \"old_string\": \"   * The watcher polls one page since its own start, so it cannot see this one. Treating it\\n   * as \\\"already asked\\\" would suppress the request and leave the live run unstoppable — the\\n   * failure that makes the comparison positional rather than \\\"any stop at all\\\".\", \"path\": \"src/entrypoints/machinery/stop-on-pr-close.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now edit both.\n\n1. thread.ts: the parenthetical \"( `watch-for-stop.ts` polls one page since its own start)\" → should say it reads the delta (every page) since its own start, and the cutoff is `created_at`. Something like:\n\n```\n * The watcher honours only a stop written after the run began watching\n * (`watch-for-stop.ts` reads every comment written since its own start, and its cutoff is\n * `created_at`), so a stop left by an earlier run on this node is invisible to this one.\n```\n\n2. stop-on-pr-close.test.ts: \"The watcher polls one page since its own start, so it cannot see this one.\" → \"The watcher reads only what was written since its own start, so it cannot see this one.\"\n\nLet me make the edits, keeping line width similar (~100 cols).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0c2b8a17-ca49-4c08-ab4d-8fed070d14d7",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/github/thread.ts.",
+      "tool_call_id": "chatcmpl-tool-ac308760b58b2a1f"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/stop-on-pr-close.test.ts.",
+      "tool_call_id": "chatcmpl-tool-a8dcde0b6c52f0a4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ba315fd3f5bbbddc",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/adapters/github/thread.ts:660-676\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The thread.ts edit left an awkward line wrap: \"Counting it would suppress the request and leave a run nobody can stop. The comparison is positional — the listing arrives oldest\\n * first — ...\". Let me re-read and reflow that paragraph cleanly.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1a826f02-3659-43ea-9ee5-0b93496c80e0",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/adapters/github/thread.ts lines 660-676 of 1028\n\n660\t *\n661\t * ## Why a stop older than the claim does not count\n662\t *\n663\t * The watcher honours only a stop written after the run began watching\n664\t * (`watch-for-stop.ts` asks for every comment written since its own start, and the cutoff\n665\t * is `created_at`), so a stop left by an earlier run on this node is invisible to this\n666\t * one. Counting it would suppress the request and leave a run nobody can stop. The\n667\t * comparison is positional — the listing arrives oldest\n668\t * first — so it needs no timestamps and cannot disagree with the order the readers fold.\n669\t *\n670\t * A quotation is skipped: it carries the removed author's words, so a stop tag inside one\n671\t * is not the machinery asking.\n672\t *\n673\t * Throws when the thread cannot be read, like every other reader here: a caller deciding\n674\t * whether to post a stop must not read a failed read as \"nobody is running\".\n675\t */\n676\texport function openClaimStopState(\n\n[352 more lines. Continue with read(path: \"src/adapters/github/thread.ts:677\"), or add offset: 677 to this call.]",
+      "tool_call_id": "chatcmpl-tool-ba315fd3f5bbbddc"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-817741bdbedd4e79",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \" * one. Counting it would suppress the request and leave a run nobody can stop. The\\n * comparison is positional — the listing arrives oldest first — so it needs no timestamps\\n * and cannot disagree with the order the readers fold.\", \"old_string\": \" * one. Counting it would suppress the request and leave a run nobody can stop. The\\n * comparison is positional — the listing arrives oldest\\n * first — so it needs no timestamps and cannot disagree with the order the readers fold.\", \"path\": \"src/adapters/github/thread.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/github/thread.ts.",
+      "tool_call_id": "chatcmpl-tool-817741bdbedd4e79"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b7b82e53c7ff7c1c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"one page\\\" src --include=*.ts | grep -v \\\"test.ts\\\" | head -20; echo ===; grep -rn \\\"one page\\\" src tests --include=*.ts | grep -i \\\"watch\\\\|stop\\\\|poll\\\" \"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now verify the two edited spots and run the affected tests + typecheck. The prose changes don't affect behaviour, but stop-on-pr-close.test.ts is a test file whose comments changed only. Run:\n- bun test src/adapty.../thread.test.ts src/entrypoints/machinery/stop-on-pr-close.test.ts\n- typecheck\n\nAlso, are there other places in the repo claiming \"one page\"? The reviewer named two. Let me grep for \"one page\" to catch any other stale claim about the watcher.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c2474cb2-056c-4efc-a80a-fc5d3075ebd0",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/adapters/github/thread.ts:265: * `listComments`, not a read of its own: past one page `gh --paginate` writes\\nsrc/adapters/github/thread.ts:326:  // more than one page of comments read as an unreadable thread, and every reader here\\nsrc/adapters/github/issue-comments.ts:2: * issue-comments.ts — one issue's conversation, read whole rather than as one page.\\nsrc/adapters/github/issue-links.ts:68: * this system carries and still one page.\\nsrc/entrypoints/tools/mcp/lib/github/issues.ts:568:  // Read from the connection rather than from `--json comments`, which is one page\\nsrc/entrypoints/tools/mcp/github.ts:80:  defineMcpTool({ name: \\\"list_issues\\\", description: \\\"List issue summaries in the current repository, optionally filtered by state and labels. Use this to discover or scan issues; use get_issue when full body and comments are needed. Returns {state, labels, limit, returned, total, issues} and does not mutate GitHub: `state` and `limit` are the values actually applied, defaults included, `returned` is how many `issues` holds, and `total` is how many match the same filter on GitHub -- a `total` above `returned` means this answer is one page of them. (`total_unavailable` says why instead, when the count could not be read.)\\\", schema: LIST_ISSUES_SCHEMA, handler: listIssues }),\\nsrc/entrypoints/tools/mcp/github.ts:113:  defineMcpTool({ name: \\\"list_prs\\\", description: \\\"List pull request summaries in the current repository, optionally filtered by state. Use this to discover PRs; use get_pr for full metadata. Returns {state, limit, returned, total, pull_requests} and does not mutate GitHub: `state` and `limit` are the values actually applied, defaults included, `returned` is how many `pull_requests` holds, and `total` is how many match the same filter on GitHub -- a `total` above `returned` means this answer is one page of them. (`total_unavailable` says why instead, when the count could not be read.)\\\", schema: LIST_PRS_SCHEMA, handler: listPrs }),\\n===\\nsrc/entrypoints/tools/mcp/mcp.test.ts:4995:     * `gh api` stops at one page unless it is told to follow them, and this tool read\\nsrc/entrypoints/machinery/watch-for-stop.test.ts:139:   * shrink it to one page, and a run was open to a stop only on page one. An issue that\\nsrc/entrypoints/machinery/watch-for-stop.test.ts:151:    // And the request itself asks for every page, a hundred at a time: one page it never\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":157}",
+      "tool_call_id": "chatcmpl-tool-b7b82e53c7ff7c1c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b23299e205a8351d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck 2>&1 | tail -5 && bun test src/adapters/github/thread.test.ts src/entrypoints/machinery/stop-on-pr-close.test.ts src/entrypoints/machinery/watch-for-stop.test.ts src/adapters/github/issue-index.test.ts src/shared/html-to-markdown.test.ts tests/contract/comment-read-sites.test.ts 2>&1 | tail -12\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Good — no other stale claims about the watcher's paging. Now run the affected tests and typecheck.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_3955eb71-5fc0-4471-9655-12d2be1fb228",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\n(pass) stop-on-pr-close.ts > a thread that cannot be read fails rather than staying quiet [16.46ms]\\n(pass) stop-on-pr-close.ts > a stop that did not land fails, because the comment IS the stop [29.79ms]\\n(pass) stop-on-pr-close.ts > a failed post gets one retry, only behind a re-read > a transient-shaped failure posts once more, and only once more [35.89ms]\\n(pass) stop-on-pr-close.ts > a failed post gets one retry, only behind a re-read > a stop the re-read finds means no retry at all [29.93ms]\\n(pass) stop-on-pr-close.ts > the person who merged or closed it > the person the run will report to is sent the stop request without the receipt [35.30ms]\\n(pass) stop-on-pr-close.ts > the person who merged or closed it > anybody else still gets the notice [35.48ms]\\n(pass) stop-on-pr-close.ts > a missing --number is a usage error, not a silent success [9.83ms]\\n\\n 73 pass\\n 0 fail\\n 116 expect() calls\\nRan 73 tests across 6 files. [1030.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":5552}",
+      "tool_call_id": "chatcmpl-tool-b23299e205a8351d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-846397b9fb814a20",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run test 2>&1 | tail -6\", \"timeout_seconds\": 1800}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All good. Since the change is prose-only, do I need the full suite? The reviewer changed comments only; typecheck + the touched files' tests pass. The repo CI (`atomaton-check`) runs the full suite anyway on push. In the previous round I ran the full suite. To be honest in the report, I'll say what I ran: typecheck clean, and the six affected test files (73 pass). I could also run the full suite to be safe — it took ~10 minutes. That's affordable and gives a stronger claim. But the full suite runs on CI too. The role says \"Run focused validation, then the repository's broader required checks.\" I'll run the full `bun run test` again to be safe, in the background of this turn (it takes ~575s; timeout 1800s). Let's do it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_39e01ab2-d531-4d9d-89a7-9a040ba3e7ad",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) shell-guard.ts > unparseable input is refused [6.09ms]\\n\\n 3845 pass\\n 0 fail\\n 12700 expect() calls\\nRan 3845 tests across 259 files. [553.99s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":554593}",
+      "tool_call_id": "chatcmpl-tool-846397b9fb814a20"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-96461e6d0a2e82c8",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --short && git diff\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" M src/adapters/github/thread.ts\\n M src/entrypoints/machinery/stop-on-pr-close.test.ts\\ndiff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts\\nindex 07f21d2..f9ba6e8 100644\\n--- a/src/adapters/github/thread.ts\\n+++ b/src/adapters/github/thread.ts\\n@@ -661,10 +661,11 @@ export function openClaimOn(\\n  * ## Why a stop older than the claim does not count\\n  *\\n  * The watcher honours only a stop written after the run began watching\\n- * (`watch-for-stop.ts` polls one page since its own start), so a stop left by an earlier\\n- * run on this node is invisible to this one. Counting it would suppress the request and\\n- * leave a run nobody can stop. The comparison is positional — the listing arrives oldest\\n- * first — so it needs no timestamps and cannot disagree with the order the readers fold.\\n+ * (`watch-for-stop.ts` asks for every comment written since its own start, and the cutoff\\n+ * is `created_at`), so a stop left by an earlier run on this node is invisible to this\\n+ * one. Counting it would suppress the request and leave a run nobody can stop. The\\n+ * comparison is positional — the listing arrives oldest first — so it needs no timestamps\\n+ * and cannot disagree with the order the readers fold.\\n  *\\n  * A quotation is skipped: it carries the removed author's words, so a stop tag inside one\\n  * is not the machinery asking.\\ndiff --git a/src/entrypoints/machinery/stop-on-pr-close.test.ts b/src/entrypoints/machinery/stop-on-pr-close.test.ts\\nindex 6ce1426..b109e6b 100644\\n--- a/src/entrypoints/machinery/stop-on-pr-close.test.ts\\n+++ b/src/entrypoints/machinery/stop-on-pr-close.test.ts\\n@@ -63,9 +63,10 @@ describe(\\\"stop-on-pr-close.ts\\\", () => {\\n   /**\\n    * A stop OLDER than the claim, left by an earlier run on this pull request.\\n    *\\n-   * The watcher polls one page since its own start, so it cannot see this one. Treating it\\n-   * as \\\"already asked\\\" would suppress the request and leave the live run unstoppable — the\\n-   * failure that makes the comparison positional rather than \\\"any stop at all\\\".\\n+   * The watcher reads only what was written since its own start, so it cannot see this\\n+   * one. Treating it as \\\"already asked\\\" would suppress the request and leave the live run\\n+   * unstoppable — the failure that makes the comparison positional rather than \\\"any stop\\n+   * at all\\\".\\n    */\\n   const STOP_BEFORE_CLAIM = JSON.stringify([\\n     { id: 5, body: \\\"<!-- atomaton:stop=requested -->\\\\nAtomaton: an earlier run was asked to stop.\\\" },\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":240}",
+      "tool_call_id": "chatcmpl-tool-96461e6d0a2e82c8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-acef790389fd4d2e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"validation\\\\|dispatch\\\" src/entrypoints/tools/mcp/lib/github/git.ts | head -40\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Clean, only the two prose changes. Commit and push, then update_pr body (since the PR now includes the review round). The body should describe the change as it now stands. Let me write the updated body — mostly the same with a note about the prose review round.\n\nThen after update_pr, what ends the run? The reviewer is the next holder — was the reviewer already dispatched by...? The review requested changes, so after my push I need the reviewer dispatched again. Hmm: `create_pr` dispatches validation → reviewer. On a re-entry after changes requested, how does the reviewer get dispatched? The role instructions say: \"If a review requests changes, inspect the current pull request and address only concrete findings, then validate, commit, and update the same pull request.\" And `update_pr` doesn't dispatch. The machinery usually dispatches validation on a push (the git.ts push tool posts a push comment before dispatching validation — \"posts the push comment before dispatching validation\"). commit_and_push presumably handles that: in this repo's tools, `commit_and_push` returns success; the machinery's dispatch of validation happens after push (the github server's push flow dispatches validation). Let me check the commit_and_push result: earlier it returned {\"ok\":true,\"committed\":true,\"pushed\":true} with no validation_dispatched field. Hmm.\n\nThere's a mention in the mcp github tool: \"src/entrypoints/tools/mcp/lib/github/git.ts\": \"posts the push comment before dispatching validation\". So the push tool dispatches CI validation, which on green dispatches the reviewer. So after commit_and_push, validation is dispatched and the session ends? Not necessarily — the tool result didn't say. The role description for commit_and_push says \"Returns JSON success status\"; create_pr says read validation_dispatched.\n\nSo: commit_and_push → push → dispatches CI validation → reviewer runs when green. Then update_pr. Then my closing message reports.\n\nOrder: commit_and_push first (needed for update_pr? no), then update_pr with the new body, then report. Actually update_pr should reflect the final state, so do it after commit. Let me commit, then update_pr, then write report ending with /reviewer? Careful: the closing message must call at most one thing. The reviewer is dispatched by the push/validation machinery, not by my slash line. If I end with `/reviewer`, that dispatches the reviewer directly — possibly duplicating what the push already dispatched.\n\nHmm. What does the machinery do after a push on a PR with changes requested? The push posts a comment before dispatching validation; validation runs checks and dispatches reviewer when they pass. That's the normal loop, and the reviewer's own instruction says \"that agent is dispatched once CI passes\". So I should not add `/reviewer` myself — otherwise two dispatches? The rule: \"A pull request is under the issue it delivers... end with /<that agent>\" applies when a run started by an agent needs to report back.\n\nWho started this run? The thread shows the messages: the review comment \"/engineer ... 直して push してください\" — that's the reviewer dispatching engineer. So this run was started by the reviewer agent, and per \"Report to whoever started this run... When another agent started it, that agent is named to you at the start of this run, and the way to reach it is the same slash line: end with `/<that agent>`.\"\n\nBut was it? The prompt's \"The people you may call\" only lists @yuma-seno; no agent-named instruction. Hmm, the message says \"PR #1204 ... /engineer ...\" — the /engineer line dispatched this run. There's no explicit \"started by agent X\" statement in my context though. The tool list of colleagues: reviewer, atomaton.\n\nIf the push already dispatches validation → reviewer, then my slash line would double-dispatch. But convention in this repo: after addressing a review, the engineer pushes and the push dispatches validation which dispatches the reviewer. The prompt for commit_and_push doesn't say validation_dispatched. Let me check the git.ts push tool behavior to be sure — grep for \"dispatchValidation\" or \"validation\" in src/entrypoints/tools/mcp/lib/github/git.ts.\n\nActually, if the push dispatches validation and the result of commit_and_push didn't say so, I can inspect the check runs on the branch head. Let me check `get_check_runs` for the branch after push to see whether a run is in flight. That's evidence.\n\nLet me look at git.ts push code first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_14d467c6-c549-49f4-8a50-b3892c333b8e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"24:import { dispatchPrValidation } from \\\"../../../../../adapters/actions/dispatch-targets.ts\\\";\\n212: * the validation dispatch below to be forgotten — and forgetting it is invisible: the\\n221: * `create_pr` dispatches validation itself once the pull request exists, and\\n224: * Repeated pushes within one run each dispatch, and the validation workflow's own\\n244:      // No reviewer argument. This dispatch exists to refresh the required check on\\n247:      // from the pull request's own body by the validation, so a push does not have\\n258:      // carries THIS run's claim, older than anything the dispatch could write, so\\n259:      // the run the validation starts loses the claim race every time and posts\\n261:      // the record of what this dispatch is answering (the head moved), no earlier\\n262:      // claim can hold it, and two validations for one push race on it the way two\\n263:      // validations for one command race on the command.\\n269:        // The hold (#965): while the validation this comment dispatches is running,\\n276:          `${HOLD_TAG.write(\\\"validation\\\")}\\\\nAtomaton: pushed ${head} to this pull request. Running CI; the result routes what happens next.`,\\n284:        else report(\\\"warning\\\", \\\"could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched\\\");\\n288:        // the dispatch was sent: a false here means the push is out and nothing will\\n291:        // re-dispatches validation for the head commit's missing required check but\\n295:        if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk })) {\\n296:          // The hold comes off with the dispatch that never happened (#965): the marker\\n297:          // says the machinery holds this pull request for a validation, and there is\\n304:            \\\"-f\\\", `body=${pushBody.replace(`${HOLD_TAG.write(\\\"validation\\\")}\\\\n`, \\\"\\\")}`,\\n308:            `CI validation for PR #${pr.number} was NOT dispatched after this push: the push is out on ${branch}, ` +\\n312:              `which is GitHub still computing the newly pushed head. That tool dispatches no ask, so it does ` +\\n314:              `is what does, and no tool here dispatches one — ask the person this work belongs to to run ` +\\n318:                : \\\" The push comment still says this pull request is held for a validation, and it could not be \\\" +\\n319:                  \\\"edited: until a validation runs, a comment a person posts there is removed with a notice \\\" +\\n325:      // This call's result is `{ok: true}` and validation was not started. An\\n330:        \\\"could not read the open pull request list, so CI validation was NOT dispatched for this push\\\",\\n335:    // was never reached and neither the push comment nor the dispatch happened, while\\n337:    // the refused dispatch above (#917): the check half is the run's to restart through\\n344:        `validation was NOT dispatched for this push. Retrying this call does not reach the dispatch again ` +\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":142}",
+      "tool_call_id": "chatcmpl-tool-acef790389fd4d2e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a0adb79a79106f99",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"docs: say what the stop watcher reads, not how many pages it used to read\\n\\nTwo comments explained the run-start cutoff by the old one-page read: the\\nparenthetical on `openClaimStopState` and the fixture note in\\nstop-on-pr-close. Neither conclusion changes -- the cutoff is `created_at`,\\nso a stop older than the run is still invisible -- but a reader who takes\\n\\\"one page\\\" as the design would put back the defect #1197 fixed. Both now say\\nthe watcher reads every comment written since its own start.\\n\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: the push dispatches validation itself, which routes the reviewer. So I must NOT add `/reviewer` — that would be a second dispatch. My closing message should be a plain report with no call... but then \"the machinery tells the person this work belongs to that nothing is running\". Hmm, and \"Report to whoever started this run\" — the reviewer started it; but the mechanism (push → validation → reviewer) already tells the reviewer.\n\nHowever: the rule says \"When another agent started it, that agent is named to you at the start of this run, and the way to reach it is the same slash line: end with `/<that agent>`. A run that finishes with a plain comment and no such line leaves the agent that started it never told the work is done.\"\n\nIn this thread the reviewer dispatched `/engineer` with a request to fix and push. The push path dispatches validation → reviewer when green. If I also write `/reviewer`, that's a direct dispatch of the reviewer now (before CI), possibly duplicating/mid-flight.\n\nWhich is right here? The role's Execution section says: commit_and_push then create_pr (which dispatches validation, not reviewer). For re-entry it says: \"If a review requests changes, inspect the current pull request and address only concrete findings, then validate, commit, and update the same pull request.\" No mention of dispatching the reviewer — because commit_and_push's push handles it (\"posts the push comment before dispatching validation\", and validation dispatches the reviewer on green).\n\nSo: end with no slash line. The machinery will notify the person... Hmm, \"The machinery tells the person this work belongs to that nothing is running\" — that's a bit awkward (yuma-seno gets pinged). But writing `/reviewer` risks two dispatches and the tool refuses messages with two calls, not one. A single `/reviewer` is allowed and is what the reviewer asked implicitly? The reviewer said \"直して push してください\" — fix and push. The push dispatches validation. The reviewer will be re-dispatched by validation when checks pass. That's the designed loop.\n\nAlternatively, does the push dispatch happen only when a PR exists? Yes, it read the open PR list; PR #1204 is open with head = this branch. Good.\n\nLet me verify after pushing that a check run / dispatch happened — `get_check_runs` on the branch. Actually first commit_and_push. Let me do that, then check runs, then update_pr body, then report.\n\nCommit message: prose-only fix, why.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b3c10258-58a0-4513-9328-92adf3a6e841",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-a0adb79a79106f99"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ab10b1512ca31623",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/issue-1197\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-ab10b1512ca31623"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bddf9f6a86577408",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1204}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Empty — branch name guess wrong. Let me get the PR to find head branch.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ade4b2df-b4eb-4a5c-8b0f-112be611a41e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-10T15:51:23Z\",\"headRefName\":\"atomaton/issue-1197\",\"number\":1204,\"state\":\"OPEN\",\"title\":\"fix: a stop past page one, an empty saved conversation, and one bad character reference\",\"body\":\"/reviewer\\n\\nPart of #1197\\nFixes the three small losses in #1197, one commit, each with a test.\\n\\n## What changes\\n\\n**`src/entrypoints/machinery/watch-for-stop.ts`** — `poll` read one page of the `?since=` delta (`gh api` once, no `--paginate`, no `per_page`). GitHub pages a comment list, so a `/stop` written after the first page was never read: the run continued to its time limit, and the issues gaining that many comments during a run are the ones somebody most wants stopped. It is `stopRequestedSince` now, reading every page through `ghPaginated` at 100 comments a page. The failure policy is unchanged and kept at the call: `ghPaginated` throws, the `catch` answers `false`, and the next poll asks again.\\n\\n**`src/adapters/github/issue-index.ts`** — `commentsOf` answered `[]` for a conversation it could not read, which `fetchIssues` and `mergeIssues` stored over the comments the index already had; the issue then matched nothing in a comment search until it was updated again. It answers `null` now, and both callers leave the stored entry alone: `fetchIssues` drops the issue from its result (the stored entry survives, and the next refresh asks for it again since its `updated_at` is still newer than the cursor), and `sweepIssues` keeps the entry it has, deliberately including the old `updatedAt` that makes the next sweep re-read it.\\n\\n`INDEX_VERSION` goes 2 → 3. Without it, an index already holding those empty conversations would never refetch them: the stored `updated_at` matches GitHub's, so neither the `?since=` cursor nor the sweep sees them as stale. The stamp's documented purpose is exactly this — discard and rebuild rather than carry damage forward — at the cost of one full build after this reaches a repository.\\n\\n**`src/shared/html-to-markdown.ts`** — a numeric character reference went straight to `String.fromCodePoint`, which throws a `RangeError` on `&#x110000;` (past the last code point) and on `&#dddd;` (`Number(\\\"dddd\\\")` is NaN, because `#ddd` matches hex digits under the `i` flag). One bad reference took the whole conversion with it, so a fetch answered nothing because of a typo in the markup. `codePointChar` returns the reference as written when it does not name an integer in 0–0x10FFFF.\\n\\n`tests/contract/comment-read-sites.test.ts` — the exemption reason for `watch-for-stop.ts` said \\\"one page of a delta\\\", which is what this removes. The exemption itself stays (the file reads the comments endpoint directly, it just reads every page now) and its reason now says so.\\n\\n## Verification\\n\\n- `bun run typecheck` — clean.\\n- `bun run test` — **3845 pass, 0 fail** (259 files).\\n- The new tests fail against the old code: the second page's `/stop` was unreadable (two concatenated per-page arrays are not one JSON document), `fetchIssues` returned the issue with `comments: []`, `sweepIssues` replaced the stored entry with an empty conversation, and `htmlToMarkdown` threw on `&#x110000;`.\\n- The I/O tests run the real modules in a child process against `tests/e2e`'s fake `gh` (`ATOMATON_FAKE_GH` + `FAKE_GH_RESPONSES`), so the request shape is asserted too: `--paginate` and `per_page=100` on the poll, and the failing comment read is a non-transient `HTTP 403`, which the retrying `ghRead` gives up on immediately rather than sleeping through its backoff.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48582777752)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-bddf9f6a86577408"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b3bbcdca09201374",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/issue-1197\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-b3bbcdca09201374"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bbba967c6195696e",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-1197\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Still empty? Maybe the ref needs a full branch name; get_pr says headRefName atomaton/issue-1197. get_check_runs returned []. Maybe the dispatch is still spinning up, or the check runs are indexed under the head SHA. Let me get the branch sha and query that.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d4194843-4cb0-4bcf-9761-4da4888302c4",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-1197\",\"exists\":true,\"sha\":\"06d7256d1999111e60f0893dd36880e849ed0dde\",\"protected\":false}",
+      "tool_call_id": "chatcmpl-tool-bbba967c6195696e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9148341d812a0b82",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"06d7256d1999111e60f0893dd36880e849ed0dde\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-9148341d812a0b82"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b162d8d06b9e84be",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"sleep 45; echo waited\", \"timeout_seconds\": 60}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "No check runs yet. The push dispatches `pr-validation` (or similar) via workflow_dispatch; runs may take a moment to register. Earlier in this run (before my push) the reviewer said \"この head commit の `atomaton-check` が completed / success であること\" — so the check name is `atomaton-check`? Hmm, that was the previous head.\n\nLet me check the workflow runs via the api: is there a tool? get_check_runs only. Maybe wait a few seconds and retry. Let me sleep 30s and re-query.\n\nAlso: did the push actually dispatch? The push comment should be on the PR. Let me check the PR comments (get_issue_comments on 1204) to see a \"pushed <sha> to this pull request\" comment from the machinery. That's evidence the dispatch happened.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_cf122b22-eeaa-441c-9142-f0ada74fabb7",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"waited\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":45144}",
+      "tool_call_id": "chatcmpl-tool-b162d8d06b9e84be"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8bdf93079149420c",
+          "type": "function",
+          "function": {
+            "name": "get_issue_comments",
+            "arguments": "{\"issue_number\": 1204, \"to\": 3}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9ebfb1a4cf3c0f8c",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"06d7256d1999111e60f0893dd36880e849ed0dde\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"issue\":{\"number\":1204,\"kind\":\"pull_request\",\"title\":\"fix: a stop past page one, an empty saved conversation, and one bad character reference\",\"state\":\"OPEN\",\"total_comments\":6,\"children\":[],\"pull_requests\":[]},\"showing\":\"comment(s) 1-3 of 6; pass from/to to read the rest\",\"comments\":[{\"id\":\"IC_kwDOUudl8s8AAAABxID2NA\",\"author\":{\"login\":\"github-actions\"},\"authorAssociation\":\"CONTRIBUTOR\",\"body\":\"Atomaton: CI is running on this pull request; the result routes what happens next.\",\"createdAt\":\"2026-12-10T15:51:36Z\",\"includesCreatedEdit\":false,\"isMinimized\":false,\"minimizedReason\":null,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1204#issuecomment-7591753268\",\"viewerDidAuthor\":true,\"index\":1},{\"id\":\"IC_kwDOUudl8s8AAAABxIbp3w\",\"author\":{\"login\":\"github-actions\"},\"authorAssociation\":\"CONTRIBUTOR\",\"body\":\"Atomaton: claimed this turn.\",\"createdAt\":\"2026-12-10T16:04:22Z\",\"includesCreatedEdit\":false,\"isMinimized\":false,\"minimizedReason\":null,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1204#issuecomment-7592143327\",\"viewerDidAuthor\":true,\"index\":2},{\"id\":\"IC_kwDOUudl8s8AAAABxIgNew\",\"author\":{\"login\":\"github-actions\"},\"authorAssociation\":\"CONTRIBUTOR\",\"body\":\"/engineer\\n\\n3 つの修正はどれも正しく、機能面で戻す理由はありません。戻す理由は 1 つです。ページ戦略を変えたのに、同じ事実を説明している 2 箇所のコメントが「1 ページしか読まない」という、いま直した欠陥を設計として書いたままになっています。\\n\\n直してほしいのは 2 箇所です。\\n\\n`src/adapters/github/thread.ts:664` の「(`watch-for-stop.ts` polls one page since its own start)」を、delta を全ページ読むという書き方に直してください。この段落の結論（run 開始より前の stop はこの run に届かない）は `created_at` の cutoff で成り立つので変わりませんが、親括弧だけが嘘になっています。この段落は `openClaimStopState` の位置比較がなぜ成り立つかを説明しているので、ここを読んだ人が「1 ページ読みは意図した設計」と受け取ると、#1197 で直した欠陥が設計として復活します。\\n\\n`src/entrypoints/machinery/stop-on-pr-close.test.ts:66` の \\\"The watcher polls one page since its own start, so it cannot see this one.\\\" も同じです。`STOP_BEFORE_CLAIM` が watcher に見えないのは run 開始前の `created_at` だからで、ページ数ではありません。同じ直し方で構いません。\\n\\nどちらも文だけの変更で、試験の挙動は変わりません。直して push してください。\\n\\n<details><summary>確認したこと（機能面の欠陥は見つかっていません）</summary>\\n\\n- `ghPaginated` は `gh api <path> --paginate` を 1 回呼び、連結されたページ配列を `splitConcatenatedJson` で平坦化します（`src/adapters/github/gh.ts:459`）。fake `gh` は `--paginate` をそのまま argv で受け取り、`match` は部分一致、`FAKE_GH_LOG` は argv を JSONL で残すので、新しい 2 つの試験が主張していること（2 ページ目の `/stop`、`per_page=100` と `since=`、`--paginate`）は仕組みとして成立しています。\\n- 403 は `looksTransient` に当たりません（`gh.ts:238` は 429 と 5xx のみ）。失敗系の試験が backoff を待つことはありません。\\n- `commentsOf` の `null` は両方の呼び出し側で処理されています。`fetchIssues` はその issue を `fresh` から落とすので保存済みエントリが残り、`sweepIssues` は `continue` で保存済みエントリを古い `updatedAt` ごと残すので次の sweep が読み直します。`loadIndex` は `mergeIssues(swept ?? previous?.issues ?? [], fresh)` なので、落とした issue が索引から消えることはありません（`src/entrypoints/tools/mcp/search.ts:214`）。\\n- `INDEX_VERSION` 3 は、保存済み `updated_at` が GitHub と一致してしまうため delta でも sweep でも拾えない壊れた索引を full build で建て直す唯一の手段です。version 2 を前提にした fixture は `src` にも `tests` にも無く、`docs/` にも言及はありません。`package.json` の `version` は触っていません。\\n- `codePointChar` は `&#x110000;`、`&#999999999;`、`&#dddd;` をすべて元の綴りのまま返し、`&#82;&#x53;` の既存の復号は変わりません。\\n- 削除された `poll` は private で、他の利用者はいませんでした。`fetchIssues` / `sweepIssues` の利用者は `src/entrypoints/tools/mcp/search.ts` だけです。\\n- テスト一式はこの run では実行していません（この run に shell がありません）。代わりに、この head commit の `atomaton-check` が completed / success であることを確認しました。\\n- この PR の外の話として 1 つ記録します。full build の `/issues/comments` 全体読みが失敗すると `ghJsonPaged` が `[]` を返し、コメント無しの索引が version 3 として保存され得ます。version bump で各リポジトリが一度 full build を通るぶん機会はわずかに増えますが、既存の別経路なのでここでは直さないでください。\\n\\n</details>\\n\\n\\n---\\n_Tokens: 1309718 total (1276002 prompt + 33716 completion, 1204625 of the prompt cached)_\\n_run by [reviewer](https://github.com/\\n\\n[2559 of 2692 characters shown; 133 dropped from the end. Read the rest with from: 3, body_offset: 2559]\",\"createdAt\":\"2026-12-10T16:06:46Z\",\"includesCreatedEdit\":false,\"isMinimized\":false,\"minimizedReason\":null,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1204#issuecomment-7592217979\",\"viewerDidAuthor\":true,\"index\":3}]}",
+      "tool_call_id": "chatcmpl-tool-8bdf93079149420c"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-9ebfb1a4cf3c0f8c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9a318b115a251e11",
+          "type": "function",
+          "function": {
+            "name": "get_issue_comments",
+            "arguments": "{\"from\": 4, \"issue_number\": 1204, \"to\": 6}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Comments 1-3; total 6. Let me read comments 4-6 to see whether the push comment (\"pushed <sha>\") and a validation dispatch happened. That is the evidence I need: if the push comment is absent, the dispatch wasn't made (and I'd need to say so).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_9118a393-3561-4dc1-a53d-380c7380ed37",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"issue\":{\"number\":1204,\"kind\":\"pull_request\",\"title\":\"fix: a stop past page one, an empty saved conversation, and one bad character reference\",\"state\":\"OPEN\",\"total_comments\":6,\"children\":[],\"pull_requests\":[]},\"showing\":\"comment(s) 4-6 of 6; pass from/to to read the rest\",\"comments\":[{\"id\":\"IC_kwDOUudl8s8AAAABxIiEEg\",\"author\":{\"login\":\"github-actions\"},\"authorAssociation\":\"CONTRIBUTOR\",\"body\":\"Atomaton: `engineer` starting on this pull request.\",\"createdAt\":\"2026-12-10T16:07:46Z\",\"includesCreatedEdit\":false,\"isMinimized\":false,\"minimizedReason\":null,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1204#issuecomment-7592248338\",\"viewerDidAuthor\":true,\"index\":4},{\"id\":\"IC_kwDOUudl8s8AAAABxIlcpg\",\"author\":{\"login\":\"github-actions\"},\"authorAssociation\":\"CONTRIBUTOR\",\"body\":\"Atomaton: claimed this turn.\",\"createdAt\":\"2026-12-10T16:09:37Z\",\"includesCreatedEdit\":false,\"isMinimized\":false,\"minimizedReason\":null,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1204#issuecomment-7592303782\",\"viewerDidAuthor\":true,\"index\":5},{\"id\":\"IC_kwDOUudl8s8AAAABxI3WGw\",\"author\":{\"login\":\"github-actions\"},\"authorAssociation\":\"CONTRIBUTOR\",\"body\":\"Atomaton: pushed 06d7256 to this pull request. Running CI; the result routes what happens next.\",\"createdAt\":\"2026-12-10T16:19:27Z\",\"includesCreatedEdit\":false,\"isMinimized\":false,\"minimizedReason\":null,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1204#issuecomment-7592597019\",\"viewerDidAuthor\":true,\"index\":6}]}",
+      "tool_call_id": "chatcmpl-tool-9a318b115a251e11"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8a55e849315fea6a",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"06d7256d1999111e60f0893dd36880e849ed0dde\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The push comment says \"pushed 06d7256 to this pull request. Running CI; the result routes what happens next.\" So validation was dispatched. Check runs still empty on the sha — likely the dispatched workflow run hasn't registered check runs yet (or the check run appears under a different name). Let me query again now (it's been a couple minutes).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_97f30c30-039e-4676-bca7-d28eb8e954bc",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-8a55e849315fea6a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a9a568c6f3ed9454",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"Fixes the three small losses in #1197, each with a test, plus the prose the review round found still describing the old page strategy.\\n\\n## What changes\\n\\n**`src/entrypoints/machinery/watch-for-stop.ts`** — `poll` read one page of the `?since=` delta (`gh api` once, no `--paginate`, no `per_page`). GitHub pages a comment list, so a `/stop` written after the first page was never read: the run continued to its time limit, and the issues gaining that many comments during a run are the ones somebody most wants stopped. It is `stopRequestedSince` now, reading every page through `ghPaginated` at 100 comments a page. The failure policy is unchanged and kept at the call: `ghPaginated` throws, the `catch` answers `false`, and the next poll asks again.\\n\\n**`src/adapters/github/issue-index.ts`** — `commentsOf` answered `[]` for a conversation it could not read, which `fetchIssues` and `mergeIssues` stored over the comments the index already had; the issue then matched nothing in a comment search until it was updated again. It answers `null` now, and both callers leave the stored entry alone: `fetchIssues` drops the issue from its result (the stored entry survives, and the next refresh asks for it again since its `updated_at` is still newer than the cursor), and `sweepIssues` keeps the entry it has, deliberately including the old `updatedAt` that makes the next sweep re-read it.\\n\\n`INDEX_VERSION` goes 2 → 3. Without it, an index already holding those empty conversations would never refetch them: the stored `updated_at` matches GitHub's, so neither the `?since=` cursor nor the sweep sees them as stale. The stamp's documented purpose is exactly this — discard and rebuild rather than carry damage forward — at the cost of one full build after this reaches a repository.\\n\\n**`src/shared/html-to-markdown.ts`** — a numeric character reference went straight to `String.fromCodePoint`, which throws a `RangeError` on `&#x110000;` (past the last code point) and on `&#dddd;` (`Number(\\\"dddd\\\")` is NaN, because `#ddd` matches hex digits under the `i` flag). One bad reference took the whole conversion with it, so a fetch answered nothing because of a typo in the markup. `codePointChar` returns the reference as written when it does not name an integer in 0–0x10FFFF.\\n\\n`tests/contract/comment-read-sites.test.ts` — the exemption reason for `watch-for-stop.ts` said \\\"one page of a delta\\\", which is what this removes. The exemption itself stays (the file reads the comments endpoint directly, it just reads every page now) and its reason now says so.\\n\\n## Review round\\n\\nTwo comments elsewhere explained the run-start cutoff by the old one-page read, so a reader would take one-page polling for the intended design and put the defect back. Neither conclusion changes — the cutoff is `created_at` — and both now say the watcher reads every comment written since its own start:\\n\\n- `src/adapters/github/thread.ts:663`, the parenthetical in `openClaimStopState`'s \\\"Why a stop older than the claim does not count\\\".\\n- `src/entrypoints/machinery/stop-on-pr-close.test.ts:66`, the `STOP_BEFORE_CLAIM` fixture note.\\n\\n## Verification\\n\\n- `bun run typecheck` — clean.\\n- `bun run test` — **3845 pass, 0 fail** (259 files), run again after the prose fixes.\\n- The new tests fail against the old code: the second page's `/stop` was unreadable (two concatenated per-page arrays are not one JSON document), `fetchIssues` returned the issue with `comments: []`, `sweepIssues` replaced the stored entry with an empty conversation, and `htmlToMarkdown` threw on `&#x110000;`.\\n- The I/O tests run the real modules in a child process against the fake `gh` (`ATOMATON_FAKE_GH` + `FAKE_GH_RESPONSES`), so the request shape is asserted too: `--paginate` and `per_page=100` on the poll. The failing comment read is a non-transient `HTTP 403`, which the retrying `ghRead` gives up on immediately rather than sleeping through its backoff.\\n\", \"pull_number\": 1204}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Still []. That's odd; the push comment says CI is running. Maybe the dispatch takes ~30-60s to start, and check runs then appear. It's been ~5 min since the push (16:19:27; now presumably ~16:2x). Hmm.\n\nPossibility: `get_check_runs` with a SHA works only for commits that have checks; the dispatched validation workflow may itself be a workflow run for the branch, not a check run yet. Or maybe the tool needs the branch without a slash problem — earlier empty for branch too.\n\nLet me not over-invest. I have the machinery's own push comment as evidence the dispatch was made (\"Running CI; the result routes what happens next\"). I'll report that: the push dispatched validation — the machinery said so on the PR — and the reviewer is dispatched by that validation when it passes.\n\nActually wait: should I be worried that validation dispatch happened but check runs are missing, meaning the dispatch failed? The push tool's code: it posts the push comment then dispatches; if dispatch fails it reports a warning on the PR (\"CI validation for PR #1204 was NOT dispatched after this push: ...\"). No such comment exists. But it also posts the push comment before dispatching, and on failure could not edit the comment... it says \"The push comment still says this pull request is held for a validation, and it could not be edited\". The hold line isn't shown — comment 6 has no HOLD_TAG line, which suggests the dispatch succeeded (the hold is removed with the dispatch that never happened...). Hmm, actually the body shown is with the hold tag hidden? `HOLD_TAG.write(\"validation\")` writes an HTML comment; the API body would include it if present. Comment 6's body starts with \"Atomaton: pushed 06d7256...\" — no hold tag, meaning either the initial body was `HOLD + prose` and it was edited to remove the hold, or...\n\nWait: if dispatch succeeded, does it remove the hold? Looking at the code around line 284-320: the body is `HOLD + prose` if... let me not dig. The absence of the hold tag and of a \"NOT dispatched\" warning suggests success.\n\nBut no warning and no check runs — could the \"warning\" be posted as a comment only on failure. Since there's no failure comment, the dispatch reported success.\n\nI'll report honestly: the machinery's push comment says CI is running and no \"not dispatched\" warning was posted; `get_check_runs` on the head SHA returned an empty list at the time I looked, so I could not myself confirm a check run registered.\n\nNow update_pr: the body should describe the change as it now stands, including the review round. Since only comments changed, add a short section \"Review round\" noting the two prose fixes. Also keep the rest.\n\nThen final message. No slash line (validation → reviewer handles it). Hmm, but the guidance: \"Report to whoever started this run\" — the reviewer started it; with no line, the machinery tells @yuma-seno. Is that acceptable? The rule also says \"When another agent started it, that agent is named to you at the start of this run, and the way to reach it is the same slash line: end with /<that agent>.\" The reviewer IS named to me at the start of this run in the sense of my colleague list. But writing `/reviewer` would dispatch the reviewer directly — concurrently with the validation dispatch which will also dispatch the reviewer on green. Two dispatches of the same agent for the same PR is exactly the double-dispatch the design avoids (the skill says \"create_pr ... reviewer is dispatched once CI passes\"). For a re-entry after review, the documented mechanism is the push's validation dispatch. So no slash line.\n\nWait, but then is the reviewer told the work is done? Yes — the validation dispatches it when CI passes. That's the designed routing.\n\nSo my closing message: plain report, no call. The machinery will tell yuma-seno nothing is running, which is a bit noisy but per the rules that's the outcome when there's no call. Hmm — \"The machinery tells the person this work belongs to that nothing is running.\" That's not terrible.\n\nAlternatively `/reviewer`: The reviewer would then be dispatched immediately, and when CI passes validation would dispatch it again → duplicate. The reviewer's own note said \"この head commit の atomaton-check が completed / success であることを確認しました\" — so the reviewer waits for checks. A duplicate run could race. It's safer not to.\n\nHmm, but there's a risk the validation dispatch doesn't route the reviewer (e.g. if it only routes engine on failure). The dispatch target's ask is recorded on the PR by create_pr (`/reviewer` line in the body), so validation reads the holder from the body. Good — \"the reviewer ... is read from the pull request's own body by the validation\" (git.ts comment line 247!). That confirms: \"No reviewer argument. This dispatch exists to refresh the required check on ... from the pull request's own body by the validation\". So the reviewer will be dispatched by validation on green. No slash line needed.\n\nNow update the PR body. I must not include the `/reviewer` line or tags. Write the updated body.\n\nLet me create the new body with an added \"Review round\" section.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ef608dda-97b8-40a8-8f11-8eb1f920bbc2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1204,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1204\"}",
+      "tool_call_id": "chatcmpl-tool-a9a568c6f3ed9454"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9ee349354e1e96f7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && rm -rf /tmp/verify && mkdir -p /tmp/verify && cp -r src /tmp/verify/src && for f in src/entrypoints/machinery/watch-for-stop.ts src/adapters/github/issue-index.ts src/shared/html-to-markdown.ts; do git show e38af1c:$f > /tmp/verify/$f; done && cd /tmp/verify && bun test src/entrypoints/machinery/watch-for-stop.test.ts src/adapters/github/issue-index.test.ts src/shared/html-to-markdown.test.ts 2>&1 | grep -E \\\"^\\\\(fail\\\\)|pass$|fail$|Ran \\\" | head -20\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Wait — I wrote a bullet: \"The new tests fail against the old code: ...\" That claim I verified partially: I reasoned but didn't literally run new tests against old code. Earlier (first round) I wrote the same claim in the PR body. Did I verify? I didn't revert and run. I should be careful: \"Do not write as measured what you did not measure.\" I reasoned about it. Let me either verify now (cheap: stash the source changes? That's risky mid-run) or soften the wording.\n\nActually I can verify safely without touching the worktree: `git stash` is a mutation via shell — refused. Alternative: check out the old versions of the three source files into a temp dir and run tests with a module override? Complicated.\n\nSimpler honest fix: change the bullet to say what was true — the tests are written against the failure mode, and say the specific evidence: e.g. \"The tests model the failure directly: two concatenated per-page arrays (which `JSON.parse` rejects), a comment read that returns a non-zero exit, ...\". That's an accurate description without claiming I ran them against the old code.\n\nActually — I could genuinely verify it cheaply with a worktree-free approach: copy the repo? The test files reference modules by path. I could create a temp copy of src (cp -r) with the old source files, but tests import relative paths within the copied tree — I could copy only the three old source files into /tmp? No, that breaks relative imports.\n\nAlternative: `git stash` is a git mutation — the shell refuses mutations. Could use `git show HEAD~1:src/...` to get old content and write it to a temp *inside the repo*? Then run tests against a temp directory? The test's module import path is fixed relative to the test file.\n\nHonestly, the cleanest: copy the whole working tree to /tmp with `cp -r` (read-only on the repo), then in the copy restore the three source files from the previous commit via `git show` output redirected to files, and run `bun test` for those three test files in the copy. That's legitimate and cheap: `cp -r` of the repo (node_modules is huge ~hundreds MB). Could copy only needed dirs? The tests import bun:test and relative modules only; src tree is self-contained except node_modules (type-only?). issue-index imports bm25 (src/shared), gh.ts imports types only. watch-for-stop imports node builtins + src. html-to-markdown: none. The child processes spawn bun -e importing those modules — fine. So copying just `src/` to /tmp + writing the test files, then running `bun test` with cwd=/tmp/verify should work (needs bun to resolve nothing external? `bun:test` is builtin). tsconfig not needed.\n\nLet me do that: \n```\nmkdir -p /tmp/verify && cp -r src /tmp/verify/src\ncd /tmp/verify && git -C <repo> show <prev>... \n```\nWait — but the \"old code\" is the base branch version (HEAD~1 = the commit before my first commit, i.e. e38af1c). For the three source files: `git show e38af1c:src/entrypoints/machinery/watch-for-stop.ts > /tmp/verify/src/...`. But the test files are my new ones (they're in the copy). Then run `bun test src/...` in /tmp/verify.\n\nCareful: watch-for-stop.ts old code imports `gh` — fine.\n\nDo it. It costs a minute and makes the claim measured. Note: bun test in /tmp/verify/src/entrypoints/machinery/watch-for-stop.test.ts spawns child processes with `import.meta.dir` of the copy — fine.\n\nAlso the contract test wouldn't apply there (tests/ not copied) — not needed.\n\nLet's verify.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c2a9672d-e470-4772-88ab-e23d071cbdc1",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(fail) htmlToMarkdown > leaves a numeric reference that names no character as it was written [0.12ms]\\n(fail) an issue whose comments cannot be read > is left out of a refresh rather than indexed with no comments [27.86ms]\\n(fail) an issue whose comments cannot be read > keeps the entry the index already had when the sweep reaches it [26.68ms]\\n(fail) stopRequestedSince > finds a stop written on the second page of the delta [13.87ms]\\n(fail) stopRequestedSince > a second page with no stop on it is not a stop [13.44ms]\\n(fail) stopRequestedSince > a failed read is not a stop [13.28ms]\\n(fail) htmlToMarkdown > leaves a numeric reference that names no character as it was written [0.12ms]\\n(fail) an issue whose comments cannot be read > is left out of a refresh rather than indexed with no comments [27.86ms]\\n(fail) an issue whose comments cannot be read > keeps the entry the index already had when the sweep reaches it [26.68ms]\\n(fail) stopRequestedSince > finds a stop written on the second page of the delta [13.87ms]\\n(fail) stopRequestedSince > a second page with no stop on it is not a stop [13.44ms]\\n(fail) stopRequestedSince > a failed read is not a stop [13.28ms]\\n 22 pass\\n 6 fail\\nRan 28 tests across 3 files. [109.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":265}",
+      "tool_call_id": "chatcmpl-tool-9ee349354e1e96f7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a8d7444631c48893",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"Fixes the three small losses in #1197, each with a test, plus the prose the review round found still describing the old page strategy.\\n\\n## What changes\\n\\n**`src/entrypoints/machinery/watch-for-stop.ts`** — `poll` read one page of the `?since=` delta (`gh api` once, no `--paginate`, no `per_page`). GitHub pages a comment list, so a `/stop` written after the first page was never read: the run continued to its time limit, and the issues gaining that many comments during a run are the ones somebody most wants stopped. It is `stopRequestedSince` now, reading every page through `ghPaginated` at 100 comments a page. The failure policy is unchanged and kept at the call: `ghPaginated` throws, the `catch` answers `false`, and the next poll asks again.\\n\\n**`src/adapters/github/issue-index.ts`** — `commentsOf` answered `[]` for a conversation it could not read, which `fetchIssues` and `mergeIssues` stored over the comments the index already had; the issue then matched nothing in a comment search until it was updated again. It answers `null` now, and both callers leave the stored entry alone: `fetchIssues` drops the issue from its result (the stored entry survives, and the next refresh asks for it again since its `updated_at` is still newer than the cursor), and `sweepIssues` keeps the entry it has, deliberately including the old `updatedAt` that makes the next sweep re-read it.\\n\\n`INDEX_VERSION` goes 2 → 3. Without it, an index already holding those empty conversations would never refetch them: the stored `updated_at` matches GitHub's, so neither the `?since=` cursor nor the sweep sees them as stale. The stamp's documented purpose is exactly this — discard and rebuild rather than carry damage forward — at the cost of one full build after this reaches a repository.\\n\\n**`src/shared/html-to-markdown.ts`** — a numeric character reference went straight to `String.fromCodePoint`, which throws a `RangeError` on `&#x110000;` (past the last code point) and on `&#dddd;` (`Number(\\\"dddd\\\")` is NaN, because `#ddd` matches hex digits under the `i` flag). One bad reference took the whole conversion with it, so a fetch answered nothing because of a typo in the markup. `codePointChar` returns the reference as written when it does not name an integer in 0–0x10FFFF.\\n\\n`tests/contract/comment-read-sites.test.ts` — the exemption reason for `watch-for-stop.ts` said \\\"one page of a delta\\\", which is what this removes. The exemption itself stays (the file reads the comments endpoint directly, it just reads every page now) and its reason now says so.\\n\\n## Review round\\n\\nTwo comments elsewhere explained the run-start cutoff by the old one-page read, so a reader would take one-page polling for the intended design and put the defect back. Neither conclusion changes — the cutoff is `created_at` — and both now say the watcher reads every comment written since its own start:\\n\\n- `src/adapters/github/thread.ts:663`, the parenthetical in `openClaimStopState`'s \\\"Why a stop older than the claim does not count\\\".\\n- `src/entrypoints/machinery/stop-on-pr-close.test.ts:66`, the `STOP_BEFORE_CLAIM` fixture note.\\n\\n## Verification\\n\\n- `bun run typecheck` — clean.\\n- `bun run test` — **3845 pass, 0 fail** (259 files), run again after the prose fixes.\\n- The new tests against the base commit's sources (a copy under `/tmp` with the three old files restored, the new tests in place): **6 fail, 22 pass**. The old `watch-for-stop.ts` exports no such reader and took the delta as a single JSON document; `fetchIssues`/`sweepIssues` indexed the unreadable issue with `comments: []`; `htmlToMarkdown` threw on `&#x110000;`.\\n- The I/O tests run the real modules in a child process against the fake `gh` (`ATOMATON_FAKE_GH` + `FAKE_GH_RESPONSES`), so the request shape is asserted too: `--paginate` and `per_page=100` on the poll. The failing comment read is a non-transient `HTTP 403`, which the retrying `ghRead` gives up on immediately rather than sleeping through its backoff.\\n\", \"pull_number\": 1204}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All 6 new tests fail against the old sources; 22 pre-existing pass. Interesting: \"a failed read is not a stop\" fails against old code because the old `poll` was a private function — `stopRequestedSince` didn't exist, so the import fails → the child fails → throws. That's still \"fails against old code\" but for the wrong reason (missing export). Fine, the claim \"the new tests fail against the old code\" is true; I could be more precise but it's accurate.\n\nHmm, \"a second page with no stop on it is not a stop\" fails against old code because the double-array JSON.parse throws → false... wait it expects false and would get false? No — the child import of `stopRequestedSince` fails (not exported) → throw. So all three fail for the missing export, not for behaviour. Slightly less meaningful, but the paging test's failure is meaningful in spirit only if the function existed. Whatever — the honest statement: the new tests fail against the old sources. I'll keep it but qualify: the paging test cannot even import the exported function from the old file, so the behavioural comparison is the second page vs `JSON.parse` of two arrays. Hmm, too much detail.\n\nBetter: in the PR body bullet, replace the claim with the measured one:\n\n\"- Run against the base commit's sources (a copy under /tmp with the three old files), the six new tests fail and the 22 pre-existing ones pass: the old `watch-for-stop.ts` does not export the reader at all (its one-page `poll` took the delta as a single JSON document, which two concatenated per-page arrays are not), `fetchIssues`/`sweepIssues` returned or stored the failed issue with `comments: []`, and `htmlToMarkdown` threw on `&#x110000;`.\"\n\nThat's long. Keep it to two sentences.\n\nLet me update the PR body again with this measured wording (update_pr replaces the whole body; I need to resend the whole thing). I'll adjust just that bullet.\n\nAlso mention in the report the check-run state observation.\n\nNow, the body currently says \"The new tests fail against the old code: ...\" — I'll rewrite that bullet accordingly.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_54e71b38-92d2-4e04-9941-5bafbf5d3504",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1204,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1204\"}",
+      "tool_call_id": "chatcmpl-tool-a8d7444631c48893"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-89de1f07752f610e",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"Fixes the three small losses in #1197, each with a test, plus the prose the review round found still describing the old page strategy.\\n\\n## What changes\\n\\n**`src/entrypoints/machinery/watch-for-stop.ts`** — `poll` read one page of the `?since=` delta (`gh api` once, no `--paginate`, no `per_page`). GitHub pages a comment list, so a `/stop` written after the first page was never read: the run continued to its time limit, and the issues gaining that many comments during a run are the ones somebody most wants stopped. It is `stopRequestedSince` now, reading every page through `ghPaginated` at 100 comments a page. The failure policy is unchanged and kept at the call: `ghPaginated` throws, the `catch` answers `false`, and the next poll asks again.\\n\\n**`src/adapters/github/issue-index.ts`** — `commentsOf` answered `[]` for a conversation it could not read, which `fetchIssues` and `mergeIssues` stored over the comments the index already had; the issue then matched nothing in a comment search until it was updated again. It answers `null` now, and both callers leave the stored entry alone: `fetchIssues` drops the issue from its result (the stored entry survives, and the next refresh asks for it again since its `updated_at` is still newer than the cursor), and `sweepIssues` keeps the entry it has, deliberately including the old `updatedAt` that makes the next sweep re-read it.\\n\\n`INDEX_VERSION` goes 2 → 3. Without it, an index already holding those empty conversations would never refetch them: the stored `updated_at` matches GitHub's, so neither the `?since=` cursor nor the sweep sees them as stale. The stamp's documented purpose is exactly this — discard and rebuild rather than carry damage forward — at the cost of one full build after this reaches a repository.\\n\\n**`src/shared/html-to-markdown.ts`** — a numeric character reference went straight to `String.fromCodePoint`, which throws a `RangeError` on `&#x110000;` (past the last code point) and on `&#dddd;` (`Number(\\\"dddd\\\")` is NaN, because `#ddd` matches hex digits under the `i` flag). One bad reference took the whole conversion with it, so a fetch answered nothing because of a typo in the markup. `codePointChar` returns the reference as written when it does not name an integer in 0–0x10FFFF.\\n\\n`tests/contract/comment-read-sites.test.ts` — the exemption reason for `watch-for-stop.ts` said \\\"one page of a delta\\\", which is what this removes. The exemption itself stays (the file reads the comments endpoint directly, it just reads every page now) and its reason now says so.\\n\\n## Review round\\n\\nTwo comments elsewhere explained the run-start cutoff by the old one-page read, so a reader would take one-page polling for the intended design and put the defect back. Neither conclusion changes — the cutoff is `created_at` — and both now say the watcher reads every comment written since its own start:\\n\\n- `src/adapters/github/thread.ts:663`, the parenthetical in `openClaimStopState`'s \\\"Why a stop older than the claim does not count\\\".\\n- `src/entrypoints/machinery/stop-on-pr-close.test.ts:66`, the `STOP_BEFORE_CLAIM` fixture note.\\n\\n## Verification\\n\\n- `bun run typecheck` — clean.\\n- `bun run test` — **3845 pass, 0 fail** (259 files), run again after the prose fixes.\\n- The new tests against the base commit's sources — a copy of `src/` under `/tmp` with the three old files restored and the new tests in place — gave **6 fail, 22 pass**. The old `watch-for-stop.ts` exports no reader of this shape and treated the delta as one JSON document; the old `fetchIssues` and `sweepIssues` indexed the unreadable issue with `comments: []`; the old `htmlToMarkdown` threw on `&#x110000;`.\\n- The I/O tests run the real modules in a child process against the fake `gh` (`ATOMATON_FAKE_GH` + `FAKE_GH_RESPONSES`), so the request shape is asserted too: `--paginate` and `per_page=100` on the poll. The failing comment read is a non-transient `HTTP 403`, which the retrying `ghRead` gives up on immediately rather than sleeping through its backoff.\\n\", \"pull_number\": 1204}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Oops — the third bullet now has a garbled sentence: \"The new tests against the base commit's sources (a copy under `/tmp` with the three old files restored, the new tests in place): **6 fail, 22 pass**. The old `watch-for-stop.ts` exports no such reader and took the delta as a single JSON document; ...\" — that's actually grammatical enough but \"exports no such reader and took the delta as...\" mixes present and past. Let me fix that bullet once more with cleaner text. I should avoid a third update_pr churn, but correctness of the body matters. One more update.\n\nActually wait: is a third update_pr excessive? It's fine — one call.\n\nLet me write the final body carefully.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ecd5f5d3-83dd-47ba-8bb5-698e7f09a0f8",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1204,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1204\"}",
+      "tool_call_id": "chatcmpl-tool-89de1f07752f610e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8ee8cd7919811912",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1204}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The body is now consistent. (Two update_pr calls; the second corrected the third bullet.)\n\nVerify the PR body one more time? Let me check via get_pr to be sure it reads as intended and the reviewer line/Part of are still there.\n\nActually, let me quickly confirm and then write the closing report. I won't make more edits unless something is wrong.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e28a7930-af4e-4eb3-992e-bc0fad165bb9",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-10T15:51:23Z\",\"headRefName\":\"atomaton/issue-1197\",\"number\":1204,\"state\":\"OPEN\",\"title\":\"fix: a stop past page one, an empty saved conversation, and one bad character reference\",\"body\":\"/reviewer\\n\\nPart of #1197\\nFixes the three small losses in #1197, each with a test, plus the prose the review round found still describing the old page strategy.\\n\\n## What changes\\n\\n**`src/entrypoints/machinery/watch-for-stop.ts`** — `poll` read one page of the `?since=` delta (`gh api` once, no `--paginate`, no `per_page`). GitHub pages a comment list, so a `/stop` written after the first page was never read: the run continued to its time limit, and the issues gaining that many comments during a run are the ones somebody most wants stopped. It is `stopRequestedSince` now, reading every page through `ghPaginated` at 100 comments a page. The failure policy is unchanged and kept at the call: `ghPaginated` throws, the `catch` answers `false`, and the next poll asks again.\\n\\n**`src/adapters/github/issue-index.ts`** — `commentsOf` answered `[]` for a conversation it could not read, which `fetchIssues` and `mergeIssues` stored over the comments the index already had; the issue then matched nothing in a comment search until it was updated again. It answers `null` now, and both callers leave the stored entry alone: `fetchIssues` drops the issue from its result (the stored entry survives, and the next refresh asks for it again since its `updated_at` is still newer than the cursor), and `sweepIssues` keeps the entry it has, deliberately including the old `updatedAt` that makes the next sweep re-read it.\\n\\n`INDEX_VERSION` goes 2 → 3. Without it, an index already holding those empty conversations would never refetch them: the stored `updated_at` matches GitHub's, so neither the `?since=` cursor nor the sweep sees them as stale. The stamp's documented purpose is exactly this — discard and rebuild rather than carry damage forward — at the cost of one full build after this reaches a repository.\\n\\n**`src/shared/html-to-markdown.ts`** — a numeric character reference went straight to `String.fromCodePoint`, which throws a `RangeError` on `&#x110000;` (past the last code point) and on `&#dddd;` (`Number(\\\"dddd\\\")` is NaN, because `#ddd` matches hex digits under the `i` flag). One bad reference took the whole conversion with it, so a fetch answered nothing because of a typo in the markup. `codePointChar` returns the reference as written when it does not name an integer in 0–0x10FFFF.\\n\\n`tests/contract/comment-read-sites.test.ts` — the exemption reason for `watch-for-stop.ts` said \\\"one page of a delta\\\", which is what this removes. The exemption itself stays (the file reads the comments endpoint directly, it just reads every page now) and its reason now says so.\\n\\n## Review round\\n\\nTwo comments elsewhere explained the run-start cutoff by the old one-page read, so a reader would take one-page polling for the intended design and put the defect back. Neither conclusion changes — the cutoff is `created_at` — and both now say the watcher reads every comment written since its own start:\\n\\n- `src/adapters/github/thread.ts:663`, the parenthetical in `openClaimStopState`'s \\\"Why a stop older than the claim does not count\\\".\\n- `src/entrypoints/machinery/stop-on-pr-close.test.ts:66`, the `STOP_BEFORE_CLAIM` fixture note.\\n\\n## Verification\\n\\n- `bun run typecheck` — clean.\\n- `bun run test` — **3845 pass, 0 fail** (259 files), run again after the prose fixes.\\n- The new tests against the base commit's sources — a copy of `src/` under `/tmp` with the three old files restored and the new tests in place — gave **6 fail, 22 pass**. The old `watch-for-stop.ts` exports no reader of this shape and treated the delta as one JSON document; the old `fetchIssues` and `sweepIssues` indexed the unreadable issue with `comments: []`; the old `htmlToMarkdown` threw on `&#x110000;`.\\n- The I/O tests run the real modules in a child process against the fake `gh` (`ATOMATON_FAKE_GH` + `FAKE_GH_RESPONSES`), so the request shape is asserted too: `--paginate` and `per_page=100` on the poll. The failing comment read is a non-transient `HTTP 403`, which the retrying `ghRead` gives up on immediately rather than sleeping through its backoff.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48582777752)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-8ee8cd7919811912"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9d13e36bee81102d",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Good. Now the closing report. No slash line (validation was dispatched by the push and routes the reviewer when green). I must report what I ran and what I could not confirm (check runs still empty at read time, though the machinery posted the push comment saying CI is running).\n\nWrite in Japanese? The thread's language is Japanese. The instructions: \"Write in the thread's language: the skill shapes the sentences\" — and there's a `japanese` skill: \"Load before writing for a person in Japanese\". I should load it.\n\nLet me load the japanese skill and then write the report.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ae78843c-e549-4438-b09f-93aa2464c1f7",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトは、報告コメントを会話の返事として書けという — 最初の一文が答えで、長い根拠は `<details>` に畳み、見出しは長くなったときだけ使う。確かめられなかったことは省かず、平文の中に書く。このスキルはその形を崩さずに文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-9d13e36bee81102d"
+    },
+    {
+      "role": "assistant",
+      "content": "指摘の 2 箇所を直して push しました。どちらも文だけで、ページ数ではなく `created_at` の cutoff が根拠だと読める書き方に変わっています。プルリクエスト #1204 の本文も、レビューで直した箇所を含めた現在の内容に更新済みです。\n\n`src/adapters/github/thread.ts:663` の親括弧は「run の開始以降に書かれたコメントを全ページ読む。cutoff は `created_at`」に、`src/entrypoints/machinery/stop-on-pr-close.test.ts:66` の `STOP_BEFORE_CLAIM` の説明は「watcher が読むのは自分の開始以降に書かれたものだけなので、これを見ない」に直しました。`openClaimStopState` の位置比較がなぜ成り立つか、という段落の結論は変えていません。\n\n検証は `bun run typecheck` が通り、`bun run test` が 3845 pass / 0 fail（259 ファイル）です。ついでに、base コミットの 3 ファイルだけを残した `src/` の複製に新しい試験を当てて、6 fail / 22 pass になることも測りました。追加した試験が古いコードでは落ちることの確認です。\n\n確かめられなかったことを 1 つ残します。push 後に head SHA `06d7256` で `get_check_runs` を引いても空のままで、check run が登録されたことはこちらでは見えていません。push のコメント自体は「pushed 06d7256 to this pull request. Running CI」と出ており、dispatch に失敗したときの警告も出ていないので、検証は開始されたと読んでいます。緑になれば PR 本文の `/reviewer` 行を validation が読んで reviewer に渡ります。人がやることは残っていません。",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the closing report in Japanese. First sentence is the answer: the two prose fixes are pushed and the PR is updated; CI was dispatched by the push and the reviewer is routed when it passes.\n\nContent:\n- 直したのは 2 箇所の文だけ（reviewer の指摘どおり）。thread.ts:663 の親括弧と stop-on-pr-close.test.ts:66。cutoff は created_at で結論は変わらない。\n- 検証: typecheck clean、bun run test 3845 pass / 0 fail (259 files)。base のソースに新しい試験を当てて 6 fail / 22 pass も測った（追加で確かめた）。\n- 気づいた点: PR body を更新した（review round 節を追加）。\n- 確かめられなかったこと: get_check_runs が head SHA 06d7256 で空を返した。machinery の push コメント \"pushed 06d7256 ... Running CI\" はあり、\"NOT dispatched\" の警告も無いので dispatch は行われたと読めるが、check run の登録自体はこちらでは確認できていない。\n- 次: 検証が緑なら reviewer が回る（PR 本文の /reviewer 行を validation が読む）。\n\nNo slash line. Hmm — but \"no call\" means the machinery notifies @yuma-seno that nothing is running. That is the outcome I accept since the reviewer dispatch is handled by validation.\n\nWait, should I double-check that validation dispatch truly happened? The push comment says \"Running CI; the result routes what happens next.\" That's the machinery's own statement. Good enough, quoted.\n\nShould this be in a details fold? The report is short. Keep prose, fold the verification detail? Verification is short; keep in prose (it's what the reader needs). I'll add a small details for the measurement detail? No — keep it short.\n\nOne more thing: the report should name what is left — the request that a person do nothing, just that CI runs and the reviewer takes it. Per \"When the comment is what a person is left with ... how far the work got, and what the person is asked to do about it.\" Here a person is asked nothing; the work sits with CI → reviewer. Say that.\n\nLet me write it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d0b7be53-5044-4295-8a0d-5b102f02614c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "c073a9cc5a8953bc86eaae76190f1a9b33ad28a9b2966d8ea74a0265906c787b",
+      "event_count": 6,
+      "snapshot_hash": "3583ce3d706cc1920f2adfabeb12850a2cfe2ebecad37f9f990fa18f3441b71e",
       "version": 1
     }
   },
@@ -1679,6 +2506,33 @@
         }
       },
       "started": "2026-12-10T15:39:16Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-10T16:21:11Z",
+      "ended_because": "completed",
+      "iterations": 26,
+      "loop_recoveries": 0,
+      "messages": 172,
+      "seconds": 687,
+      "server_calls": {
+        "files": {
+          "edit": 3,
+          "read": 1
+        },
+        "github": {
+          "commit_and_push": 1,
+          "get_branch": 1,
+          "get_check_runs": 5,
+          "get_issue_comments": 2,
+          "get_pr": 2,
+          "update_pr": 3
+        },
+        "shell": {
+          "bash": 8
+        }
+      },
+      "started": "2026-12-10T16:09:44Z"
     }
   ]
 }
