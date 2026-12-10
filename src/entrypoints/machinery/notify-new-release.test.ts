@@ -702,7 +702,7 @@ describe("when the repository asked for the update to be taken", () => {
    * pull request already standing is the thread.
    */
   test("an update pull request already open is neither dispatched nor announced", () => {
-    const r = announce(behindWith(PR_MODE), [{ match: ["pr", "list"], stdout: JSON.stringify([{ number: 4 }]) }], {
+    const r = announce(behindWith(PR_MODE), [{ match: ["pr", "list"], stdout: JSON.stringify([{ number: 4, isCrossRepository: false }]) }], {
       ATOMATON_UPDATE_TOKEN: "tok",
     });
     expect(r.status).toBe(0);
