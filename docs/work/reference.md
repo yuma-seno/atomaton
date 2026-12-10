@@ -238,6 +238,13 @@ What it never does, and the reason for each:
   A run listing that could not be read is not an empty one, and the pass stands down.
 - **A validation's hold.** A node a validation holds belongs to that verdict, which is
   about to act on it.
+- **A node waiting on work under it.** A parent that launched a sub-issue, or opened the
+  pull request that delivers its work, holds its own turn until the last child closes — so
+  a request left on that parent is not a turn nobody took up. The pass leaves the parent to
+  its park and collects the child's own request on the child, where the work can finish.
+  Restarting the parent instead puts a second turn on it, and a parent's runs hand off on
+  the parent: the same work runs twice and only the child-side copy can finish it. A
+  person's own command is not this rule's — what they asked for is what they get.
 - **The same node forever.** Each re-dispatch is recorded on the thread, and after three
   with nothing that made progress in between, the pass stops and tells the person the
   thread names: it mentions them in one comment and moves the turn labels to
