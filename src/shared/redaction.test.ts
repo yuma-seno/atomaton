@@ -17,6 +17,32 @@ describe("redact", () => {
     }
   });
 
+  // A key is one credential across its header, body and footer. Redacting the
+  // header alone leaves the key itself in the output, which is what gets
+  // published on a public repository.
+  test("redacts a PEM private key block whole", () => {
+    const body = [
+      "MIIEowIBAAKCAQEA1c8kq0v9u0m7Jk3TFi1yQ2FvY2xZ8wN4pR6sT0uX2yA3bC4dE5",
+      "G6hI7jK8lM9nO0pQ1rS2tU3vW4xY5zA6bC7dE8fG9hI0jK1lM2nO3pQ4rS5tU6vW7",
+      "xY8zA9bC0dE1fG2hI3jK4lM5nO6pQ7rS8tU9vW0xY1zA2bC3dE4fG5hI6jK7lM8",
+    ];
+    const block = (kind: string) => {
+      const line = (edge: string) => `-----${edge} ${kind ? `${kind} ` : ""}PRIVATE KEY-----`;
+      return [line("BEGIN"), ...body, line("END")].join("\n");
+    };
+    for (const kind of ["RSA", "EC", "OPENSSH", "", "ENCRYPTED"]) {
+      const text = `before\n${block(kind)}\nafter`;
+      expect(redact(text), kind || "no kind").toBe(`before\n${REDACTED}\nafter`);
+    }
+  });
+
+  // A key cut off before its footer is still a key: the body has to go with the
+  // header, and the rest of the log after it has to stay readable.
+  test("redacts a PEM private key whose footer is missing", () => {
+    const text = ["-----BEGIN RSA PRIVATE KEY-----", "MIIEowIBAAKCAQEA1c8kq0v9u0m7", "rest of the log"].join("\n");
+    expect(redact(text)).toBe([REDACTED, "rest of the log"].join("\n"));
+  });
+
   // The output has to stay readable, or people stop trusting it and read the raw
   // log instead — which is the thing this exists to make unnecessary.
   test("leaves ordinary output alone", () => {
