@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1208: 巡回中に閉じたノードに「何も動いていない。手で始めるか閉じて」が載る（#1191 場面2）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1191\n\n**Sub-issue of:** #1191（場面 2）\n\n## 背景\n\n見回りは `openNodes` を 1 回読んで（`src/entrypoints/machinery/patrol-turns.ts:520`）、各ノードを順に処理する。処理の途中でノードが閉じることがある（別の run が閉じる、PR が merge する）。打ち切り（escalation）の経路だけが閉じを見ない:\n\n- `escalate`（`patrol-turns.ts:316-361`）は `threadStandingOn({ repo, number, nodeClosed: false })`（`patrol-turns.ts:327`）で **閉じの読みを意図的に外している**。`handbackStands` の規則 2（`src/domain/work/handback.ts:216` — 閉じたノードは誰の番でもないので stand down）が発火できない。\n- そのため、巡回の途中で閉じたノードに、**\"nothing is running here, and the patrol has stopped trying. Start it by hand, or close this issue...\"**（`patrol-turns.ts:284-285`）が載り、`applyTurnLabels(\"with-person\")` が動く。閉じたノードでは `applyTurnLabels` は両ラベルを剥がす（#352）ので、スレッドは「仕事は人のもの」と言い、ラベルはどちらも付いていない、という食い違いが残る。\n\n再 dispatch の経路は閉じを見ている（`dispatchRunner` → `readTargetState` → `refuseClosedTarget`）。漏れているのは打ち切り通知の側。\n\n## やること\n\n打ち切りの手渡し判定が、行為の瞬間にノードの閉じを読むこと。`escalate` で `threadStandingOn` に閉じの実読みを渡す（`src/entrypoints/machinery/lib/thread-standing.ts:73` の `nodeIsClosed` が `readTargetState` を包んでいる）。閉じていれば stand down — 知らせは書かず、ラベルも動かさない。\n\n`patrolNode` の最初の読み（`patrol-turns.ts:370`）の `nodeClosed: false` はそのままでよい（#352 の理由がそこにはある）。直すのは手渡しの書き込みの側だけ。\n\n## 受け入れ基準（観測可能）\n\n1. `patrol-turns.test.ts` に場面の再現試験がある: ノードは一覧時点で開いているが、打ち切りに達した時点で state の読みが closed を返す → 打ち切りコメントは投稿されず、with-person ラベルは動かず、ログに stand down の理由が残る。\n2. 既存の打ち切り試験（開いたノードへの escalation）がそのまま通る。\n3. `bun test` の一式が通る。\n\n## 検証\n\n`bun test src/entrypoints/machinery/patrol-turns.test.ts` と一式。\n\n## 閉じる条件\n\nこの Issue の枝（親 #1191 の枝 atomaton/issue-1191）に載った統合 PR の head で、上の 1〜3 が観測できること。\n\n## 依存\n\n- #1122 の枝も `patrol-turns.ts` に触る。後から入るほうで取り込みが要る。\n- 兄弟場面 1・3・4 とのファイル的重複はない。",
+      "content": "Issue #1208: 巡回中に閉じたノードに「何も動いていない。手で始めるか閉じて」が載る（#1191 場面2）\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1191\n\n**Sub-issue of:** #1191（場面 2）\n\n## 背景\n\n見回りは `openNodes` を 1 回読んで（`src/entrypoints/machinery/patrol-turns.ts:520`）、各ノードを順に処理する。処理の途中でノードが閉じることがある（別の run が閉じる、PR が merge する）。打ち切り（escalation）の経路だけが閉じを見ない:\n\n- `escalate`（`patrol-turns.ts:316-361`）は `threadStandingOn({ repo, number, nodeClosed: false })`（`patrol-turns.ts:327`）で **閉じの読みを意図的に外している**。`handbackStands` の規則 2（`src/domain/work/handback.ts:216` — 閉じたノードは誰の番でもないので stand down）が発火できない。\n- そのため、巡回の途中で閉じたノードに、**\"nothing is running here, and the patrol has stopped trying. Start it by hand, or close this issue...\"**（`patrol-turns.ts:284-285`）が載り、`applyTurnLabels(\"with-person\")` が動く。閉じたノードでは `applyTurnLabels` は両ラベルを剥がす（#352）ので、スレッドは「仕事は人のもの」と言い、ラベルはどちらも付いていない、という食い違いが残る。\n\n再 dispatch の経路は閉じを見ている（`dispatchRunner` → `readTargetState` → `refuseClosedTarget`）。漏れているのは打ち切り通知の側。\n\n## やること\n\n打ち切りの手渡し判定が、行為の瞬間にノードの閉じを読むこと。`escalate` で `threadStandingOn` に閉じの実読みを渡す（`src/entrypoints/machinery/lib/thread-standing.ts:73` の `nodeIsClosed` が `readTargetState` を包んでいる）。閉じていれば stand down — 知らせは書かず、ラベルも動かさない。\n\n`patrolNode` の最初の読み（`patrol-turns.ts:370`）の `nodeClosed: false` はそのままでよい（#352 の理由がそこにはある）。直すのは手渡しの書き込みの側だけ。\n\n## 受け入れ基準（観測可能）\n\n1. `patrol-turns.test.ts` に場面の再現試験がある: ノードは一覧時点で開いているが、打ち切りに達した時点で state の読みが closed を返す → 打ち切りコメントは投稿されず、with-person ラベルは動かず、ログに stand down の理由が残る。\n2. 既存の打ち切り試験（開いたノードへの escalation）がそのまま通る。\n3. `bun test` の一式が通る。\n\n## 検証\n\n`bun test src/entrypoints/machinery/patrol-turns.test.ts` と一式。\n\n## 閉じる条件\n\nこの Issue の枝（親 #1191 の枝 atomaton/issue-1191）に載った統合 PR の head で、上の 1〜3 が観測できること。\n\n## 依存\n\n- #1122 の枝も `patrol-turns.ts` に触る。後から入るほうで取り込みが要る。\n- 兄弟場面 1・3・4 とのファイル的重複はない。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-10T15:55:34Z",
@@ -761,13 +761,244 @@
       "role": "tool",
       "content": "{\"number\":1213,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1213\",\"base\":\"atomaton/issue-1191\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-86ec1babc49597d5"
+    },
+    {
+      "role": "user",
+      "content": "PR #1213: Read the node's closure at the patrol's escalation hand-over\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1208\n\n/reviewer\n\nPart of #1208\n## What this fixes\n\nThe patrol's escalation told a person \"nothing is running here, and the patrol has stopped trying\" from a thread read that passed `nodeClosed: false` — the node's closure deliberately left out. The pass lists open nodes once at the top and then walks them, and a node can close in between (another run closes it, a pull request merges). On such a node the notice still landed, and `applyTurnLabels(\"with-person\", …)` stripped both labels instead of moving the turn (#352), so the thread said \"a person has this\" while the node wore neither label.\n\n`handbackStands` rule 2 (`src/domain/work/handback.ts:216`) already stands a closed node's hand-over down; it was simply never given the fact. `escalate` now makes the canonical read with the closure in it (`threadStandingOn({ repo, number })` → `nodeIsClosed` → `readTargetState`), so a node that closed mid-pass gets **no comment and no label write**, and the pass logs `#N: the escalation stands down — the node is closed, and a closed node is nobody's turn to hand to a person`.\n\nThe top-of-pass read in `patrolNode` keeps `nodeClosed: false`: that one is the #352 label bend from the other side, and the issue asks for it to stay. Both escalation entry points (the attempt limit, and the unrecorded-attempt last resort #1185) go through `escalate`, so both are covered by the one change.\n\n## Verification\n\n- New test `a node that closes after the listing gets no notice and no label move` (`src/entrypoints/machinery/patrol-turns.test.ts`): the listing answers `open`, the state read at escalation answers `closed` → asserts no comment posted, no label added, and the stand-down reason in the log. It failed before the change with the escalation comment posted and `atomaton/waiting-for-person` added, and passes after it.\n- `bun test src/entrypoints/machinery/patrol-turns.test.ts` — 33 pass, 0 fail; the existing open-node escalation tests (`after the third re-dispatch a person is told, and the turn moves to them`, `a record that cannot be posted reaches a person in the same pass`) pass unchanged.\n- Full suite (`bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks`) — 3840 pass, 0 fail.\n- `bun run typecheck` clean, `bun run synth` clean; `git status` shows only the two source files (the generated `dist/` is gitignored).\n\nNothing here names the default branch: the condition is observable on this sub-issue's integration pull request into `atomoton/issue-1191`.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48586443115)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T16:08:38Z",
+        "event_type": "pr_opened",
+        "id": "pr-1213",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T16:21:57Z",
+        "event_type": "issue_comment",
+        "id": 7592671055,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts\nindex 74cecc6c..11967903 100644\n--- a/src/entrypoints/machinery/patrol-turns.test.ts\n+++ b/src/entrypoints/machinery/patrol-turns.test.ts\n@@ -731,6 +731,52 @@ describe(\"patrol-turns.ts\", () => {\n     expect(addedLabels(r.ghCalls)).toContain(\"atomaton/waiting-for-person\");\n   });\n \n+  /**\n+   * The listing the pass walked is one read, and a node can close after it (#1208): another\n+   * run closes the issue, or a pull request merges, while this pass is still on an earlier\n+   * node. The pass's own read of the node is at the top and passes `nodeClosed: false` on\n+   * purpose (#352: `applyTurnLabels` strips both labels off a closed target), so the only\n+   * read left that says whether this node is still anybody's turn is the handover's own —\n+   * and it has to make it. Without it, a person is told to start work on a node nobody can\n+   * work, and the label move that follows strips both labels, leaving a thread whose words\n+   * say \"a person has this\" on a node wearing neither.\n+   */\n+  test(\"a node that closes after the listing gets no notice and no label move\", () => {\n+    const r = run(\n+      PASS,\n+      rules(\n+        [\n+          marker(900, \"reviewer\", 3),\n+          record(910, \"redispatched\", 2.5),\n+          record(911, \"redispatched\", 2),\n+          record(912, \"redispatched\", 1.5),\n+        ],\n+        [\n+          // The node as the handover's own read finds it. The listing at the top of the pass\n+          // answered `open`; this is the same node, one read later and closed. `notMatch`\n+          // keeps the answer off the comments read and off `applyTurnLabels`' own reads,\n+          // which share the path as a prefix.\n+          {\n+            match: [\"api\", \"issues/5\"],\n+            notMatch: [\"comments\", \"labels\"],\n+            stdout: JSON.stringify({\n+              state: \"closed\",\n+              state_reason: \"completed\",\n+              login: \"alice\",\n+              type: \"User\",\n+              labels: [],\n+            }),\n+          },\n+        ],\n+      ),\n+    );\n+    expect(r.status).toBe(0);\n+    expect(posted(r.ghCalls), \"nothing is written on a node that closed under the pass\").toEqual([]);\n+    expect(addedLabels(r.ghCalls)).toEqual([]);\n+    expect(r.stdout).toContain(\"the escalation stands down\");\n+    expect(r.stdout).toContain(\"the node is closed\");\n+  });\n+\n   test(\"a node a person has already been told about is not told again\", () => {\n     const r = run(\n       PASS,\ndiff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts\nindex de3d5a4a..a386af73 100644\n--- a/src/entrypoints/machinery/patrol-turns.ts\n+++ b/src/entrypoints/machinery/patrol-turns.ts\n@@ -77,7 +77,10 @@\n  * The label move passes `handbackStands` first, the judgment every person-ward handover\n  * passes (`dispatch-agent.ts`'s refusal path is the shape): the read the decision was\n  * made on is seconds old by the time the notice writes, and a thread that moved under it\n- * is not one to hand to a person over.\n+ * is not one to hand to a person over. That read includes the node's own state, because a\n+ * node can close while the pass walks the listing it took at the top: a closed node is\n+ * nobody's turn, so it gets no notice and no label move — rather than a thread saying \"a\n+ * person has this\" on a node `applyTurnLabels` has just stripped both labels off.\n  *\n  * ## When the record cannot be written\n  *\n@@ -324,7 +327,12 @@ function escalate(args: {\n   recordFailed?: boolean;\n }): boolean {\n   const { repo, number, type, agent, attempts, ask } = args;\n-  const standing = threadStandingOn({ repo, number, nodeClosed: false });\n+  // The node's closure is read here, at the handover, and not at the top of the pass: a node\n+  // can close while the pass walks the listing (#1208), and `handbackStands`' rule 2 stands a\n+  // closed node's handover down. Reading `nodeClosed: false` here instead would leave the\n+  // notice's words on a node nobody can work, with both labels stripped off it (#352), which\n+  // is the one state a reader cannot tell from a person holding the turn.\n+  const standing = threadStandingOn({ repo, number });\n   // The word this handover rides behind: the thread's newest turn event, which after a\n   // re-dispatch is the machinery's own settle of the ask before this one, not the ask.\n   // The ask is named too, so a claim on it — or a sweep record superseding it — stands\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-10T16:22:09Z",
+        "event_type": "pr_diff",
+        "id": "pr-1213-diff",
+        "layer": "github-context",
+        "sha": "5a4d7c2b",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged into `atomaton/issue-1191`. The change is sound: `escalate` now reads the node's closure at the hand-over, and `handbackStands`' rule 2 (`src/domain/work/handback.ts:216`) gets the fact it was never given, so a node that closes while the pass walks its listing gets no notice and no label write.\n\nWhat I verified rather than took on trust:\n\n- `threadStandingOn({ repo, number })` really does read closure — the default arm is `nodeIsClosed` → `readTargetState` (`src/entrypoints/machinery/lib/thread-standing.ts:57,73`), and omitting `nodeClosed` is the documented default, so the call at `src/entrypoints/machinery/patrol-turns.ts:335` is the canonical read and not a second spelling of it.\n- `readTargetState` answers `known: false` on a failed or unparseable read, and `nodeIsClosed` treats that as not closed, so a flaky read degrades to today's behaviour rather than silently swallowing an escalation. The issues endpoint answers for pull requests too, so a merged PR mid-pass stands down for the same reason a closed issue does.\n- Both escalation entry points (`patrol-turns.ts:448` — the attempt limit, and `:497` — the unrecorded-attempt last resort) go through `escalate`, so one change covers both; a stand-down returns `false` and the pass tallies `skipped`.\n- The new test's fixture genuinely selects the closed answer at the hand-over: the `notMatch: [\"comments\", \"labels\"]` rule sits first in `rules()`, so it wins over the catch-all `open` answer, and the existing escalation tests still receive `open` from that catch-all — which is why the extra read does not flip them. No fixture in the file counts invocations with `attempt:`, so nothing else shifted.\n- CI's `atomaton-check` passed on the branch head. I have no shell in this run, so the suite result is CI's measurement, not mine; I read the test and harness instead of executing them.\n\nNothing else in the diff triggers a check: no agent definition, workflow, generated output or credential-bearing line is touched, and `src/**` is the source of the deliverable, so `.github/atomaton-runtime/scripts/patrol-turns.ts` still carrying the old call is the expected release lag, not an edit made in the wrong place.\n\nOne non-blocking observation for whoever touches this next: on the record-write-failure path (`patrol-turns.ts:497`), a stand-down over closure is followed by the pre-existing log line \"neither its record nor the escalation could be written — nothing on this thread will stop the next pass\". On a closed node nothing was owed and nothing is coming up in the next listing, so the second line reads as a failure it is not; the stand-down line above it carries the real reason. Wording only, on a path this change newly makes reachable, not a reason to hold the merge.\n\n\n---\n_Tokens: 647954 total (637188 prompt + 10766 completion, 595980 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48591296286) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T16:22:09Z",
+        "event_type": "pr_comment",
+        "id": 7592676955,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b5f16e2e7f5053ec",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git branch --show-current && git log --oneline -5 && git status --short && git log --oneline -1 --all --grep=\\\"closure at the patrol\\\" 2>/dev/null | head -5\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged into atomaton/issue-1191. Now I must judge whether what merged satisfies the issue's acceptance criteria, and if so conclude with `request_close_issue`.\n\nAcceptance criteria:\n1. `patrol-turns.test.ts` has a scenario reproduction test: node open at listing time, state read returns closed at escalation → no escalation comment, no with-person label move, log has stand down reason. ✓ (verified in merged diff)\n2. Existing escalation tests pass unchanged. Need to confirm on merged head. I ran them before creating the PR: 33 pass. But that was my branch's state, which is what merged (the diff is identical to what I committed — reviewer verified and merged). Still, I should verify on the merged head that the tests pass, since the base branch atomaton/issue-1191 may have moved (sibling issues merging). Best to check out? I can't mutate branches through shell. I could read the current worktree's branch. Actually, the run started on... let me check git status/branch. The run is now on the issue again (post-merge), probably on a branch for this issue based on atomaton/issue-1191.\n\nActually, safest verification: fetch the merged head and run the focused test + full? I can't switch branches via shell. I can check the local worktree state — if the merged head is what's checked out, running the test tells me directly.\n\nLet me check git log/branch/status.\n\nAlso criterion 3: `bun test` full suite passes. I ran it before: 3840 pass. But the parent branch may have moved with siblings merging (#1122 etc.). Running the full suite on the current checkout would be the measurement.\n\nLet me look at the current checkout state.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_39b4b2f4-ac75-49cb-a6c4-c6f0b3f17916",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"main\\n7075ed3 Merge pull request #1211 from yuma-seno/atomaton/issue-1194\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":358}",
+      "tool_call_id": "chatcmpl-tool-b5f16e2e7f5053ec"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a2557a6ec67d9d9d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git branch -a | head -20; echo ---; git rev-parse origin/atomaton/issue-1191 2>&1 | head -3\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The checkout is on `main` at 7075ed3 — the merged change into atomaton/issue-1191 is not in this worktree (main doesn't have it yet; it lands only when #1191 delivers to main).\n\nSo I cannot run the test against the merged head from this worktree without switching branches, which the shell forbids. But I can read the merged head's files via the GitHub tools: `get_pr_diff` for PR #1213 (already shown), or search remote code. What I need for the criteria:\n\n1. Test exists → shown in the merged diff. ✓\n2. Existing escalation tests pass → I ran them on exactly the commit that became the PR head (my branch), 33 pass. The merged diff is identical to that commit (reviewer verified; the diff above matches what I committed). Can I confirm the PR head SHA equals what I committed? `get_pr 1213` gives head sha; my commit's sha... I can get via git log of my local branch — but the branch was created and pushed by commit_and_push; local branch? current branch shows main, so possibly the branch was checked out then reset. Let me check `git log --all --oneline | head` to find my commit, and compare with PR head sha.\n\nActually, is verifying head equality worth it? The reviewer said \"CI's atomaton-check passed on the branch head\" and merged it. The merge into atomaton/issue-1191 could have been a merge commit — if the base moved (siblings merged), the merged content includes both. My change's content is unchanged in the merged result (reviewer read the final diff). Criterion 2 says existing escalation tests pass — those tests are in the same file, and if the base moved in patrol-turns.test.ts (dependency note: #1122 touches patrol-turns.ts), there could in principle be a merge conflict resolution issue. The reviewer merged without conflict presumably.\n\nBest effort verification: check whether the merged head of atomaton/issue-1191 exists locally (remote branches fetched?). `git log --all` might include origin/atomaton/issue-1191. Let me check if origin/atomaton/issue-1191 is present locally and whether I can read the file at that ref via git show (read-only git inspection allowed). Then, can I run tests against that ref? I'd need to check out. Not allowed. But I could copy the file contents to /tmp and... no, tests need the whole tree.\n\nAlternative: use `git show origin/atomaton/issue-1191:src/entrypoints/machinery/patrol-turns.ts | grep` to confirm the merged head has the fix (read-only, allowed). That verifies criterion 1's code presence on the branch it lands on. For \"tests pass\", my measurement on my commit + reviewer's report of CI green on the PR head + the fact the merged diff matches are reasonable evidence, and I should say exactly what I measured and what I'm relying on.\n\nActually — could I create a git worktree at that ref in /tmp and run bun test there? `git worktree add` is a git mutation (writes to .git), likely refused by the shell guard. `git archive`? That writes files but is read-only on the repo; however the tests need node_modules etc. Could do: `git archive origin/... | tar -x -C /tmp/x` then symlink node_modules and run bun test there. That's heavy but feasible? The repo has bun; node_modules present in worktree. Copying might work but tests spawn scripts using `scriptPath` relative to the file location — fine within the cloned tree. But `pretest` synth etc. not needed. It could be a couple of minutes. Hmm, worth it? The criteria explicitly ask criterion 2 and 3 be observable on the issue's branch (atomaton/issue-1191) head. That's the closing condition, which is about the integrated PR into atomaton/issue-1191 — a later integration step.\n\nLet me first check if origin/atomaton/issue-1191 is available locally.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2c329fac-dca5-4aae-bd09-19764a581db9",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"* main\\n  remotes/origin/atomaton-data\\n  remotes/origin/main\\n---\\nfatal: ambiguous argument 'origin/atomaton/issue-1191': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":196}",
+      "tool_call_id": "chatcmpl-tool-a2557a6ec67d9d9d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bf714e3968f3dcac",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"fetch\\\" src/entrypoints/tools/hooks/shell-guard*.ts 2>/dev/null | head -20; ls src/entrypoints/tools/hooks 2>/dev/null\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The branch isn't fetched locally. I can't `git fetch` (a git mutation? fetch writes refs — likely refused as a mutation by the shell guard; and network git ops are routed). Let me check the guard: it routes \"Git mutations\". `git fetch` mutates refs... risky, likely refused.\n\nInstead use GitHub tools: `get_branch` for atomaton/issue-1191 to get head sha, and `search_remote_code` to confirm the fix is on that branch? search_remote_code searches the repository — default branch only, probably. Hmm.\n\n`get_pr 1213` tells me merged state and head sha, and base. The reviewer merged it. Whether the base's merge is clean — I can use `get_pr_diff(1213)` which shows the diff against base at time of call; it's the same content.\n\nFor verification of criteria 2 and 3 on the merged head: I could reconstruct the tree at that ref via `git archive` if I could fetch the ref. Alternatively I could verify via reading the merged head files through GitHub's API through the `fetch` tool (raw.githubusercontent.com) — that's a network fetch: `https://raw.githubusercontent.com/yuma-seno/atomaton/atomaton/issue-1191/src/entrypoints/machinery/patrol-turns.ts`. That confirms the merged head content (criterion 1's code, criterion 2's tests present). But it doesn't run the tests.\n\nHmm — the practical answer: I measured the focused test file (33 pass) and the full suite (3840 pass, 0 fail) and typecheck on the exact commit this PR carried, and the reviewer merged that head. Between then and now the base atomaton/issue-1191 may have received sibling merges; those are separate work items and their own runs' responsibility. The honest report: criterion 1 observed in the merged diff; criterion 2 and 3 observed on the commit that became this PR's head (before the merge), and CI's check passed on that head — not re-run on the post-merge branch tip.\n\nWait — can I actually re-run? Consider: `git archive --remote` needs network git. Not available.\n\nCould I fetch the merged head's two files via raw.githubusercontent and reconstruct a scratch copy in /tmp with the rest of the repo from local main, then run the focused test? The tests spawn the script at `scriptPath(\"patrol-turns.ts\")` inside the tree, and imports resolve relative to tree. If I copy the entire current worktree (main) to /tmp with node_modules, then overwrite the two files with the merged-head versions... but the merged head may differ from main in other files too (siblings merged). That's a hybrid, so its result is not the merged head's result — weak evidence, arguably misleading. Not worth it.\n\nBetter: verify merged head content via raw fetch to confirm the code reached the branch (criterion 1: test present, code present). Then report honestly.\n\nActually, another possibility: does the fetched branch tip matter for closure? The close condition: \"この Issue の枝（親 #1191 の枝 atomaton/issue-1191）に載った統合 PR の head で、上の 1〜3 が観測できること\" — the condition is about the integration PR's head into atomaton/issue-1191. My sub-issue PR merged into atomaton/issue-1191, which is the delivery. So judging the merged content is right.\n\nLet me confirm merged head content with a raw fetch of the two files on that branch. I'll fetch patrol-turns.ts region and check for `threadStandingOn({ repo, number })` in escalate, and the test file presence. Raw content will be large (550 lines) — fetch returns markdown/text; fine, but it'll sit in context. Alternative: `get_pr_diff(1213)` — already have the diff in thread. The reviewer's merge means the diff landed. Do I need more?\n\nHonestly, a decent extra check: use `get_branch(\"atomaton/issue-1191\")` to confirm the branch exists and get head sha, then... no content.\n\nI think the content is already evidenced by the merged diff in the thread (the machinery posted \"Merged into atomaton/issue-1191\" with the diff). Good enough.\n\nWhat about running the test on the merged head — is it feasible at all? One route: `git fetch` — let me just test whether the shell allows `git fetch origin atomaton/issue-1191`. If refused, I stop. The shell guard mentions read-only git inspection allowed; fetch is not read-only. Let me check the guard source quickly for whether fetch is allowed — grep shell-guard for \"fetch\".\n\nActually simpler: try `git fetch --dry-run`? Root cause: it would refuse likely. Let me grep the guard.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e6e9d94c-6d0c-4c52-93cc-b07b3fe3c2cc",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/entrypoints/tools/hooks/shell-guard.test.ts:171:        [\\\"curl example.com\\\", \\\"fetch\\\"],\\nsrc/entrypoints/tools/hooks/shell-guard.test.ts:172:        [\\\"wget https://example.com\\\", \\\"fetch\\\"],\\nsrc/entrypoints/tools/hooks/shell-guard.test.ts:280:        \\\"echo 'use fetch, not curl'\\\",\\nsrc/entrypoints/tools/hooks/shell-guard.test.ts:346:        \\\"git fetch origin feature\\\",\\nsrc/entrypoints/tools/hooks/shell-guard.test.ts:489:   * surface: it holds no `github` tool and no `fetch`, so the agent's wording would\\nsrc/entrypoints/tools/hooks/shell-guard.test.ts:515:        [\\\"curl https://example.com\\\", \\\"fetch tool\\\"],\\nsrc/entrypoints/tools/hooks/shell-guard.test.ts:516:        [\\\"wget https://example.com\\\", \\\"fetch tool\\\"],\\nsrc/entrypoints/tools/hooks/shell-guard.test.ts:526:        for (const agentOnly of [\\\"Use fetch, which returns the page as text.\\\", \\\"Use the github tools\\\"]) {\\nsrc/entrypoints/tools/hooks/shell-guard.ts:43: * it is talking to actually has — and a sub-run holds no `github` and no `fetch`. Its\\nsrc/entrypoints/tools/hooks/shell-guard.ts:88: * wording that sends an agent to `fetch` sends a run with no `fetch` nowhere. Only\\nsrc/entrypoints/tools/hooks/shell-guard.ts:102:    curl: \\\"curl is disabled. Use fetch, which returns the page as text.\\\",\\nsrc/entrypoints/tools/hooks/shell-guard.ts:103:    wget: \\\"wget is disabled. Use fetch.\\\",\\nsrc/entrypoints/tools/hooks/shell-guard.ts:109:    curl: \\\"curl is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.\\\",\\nsrc/entrypoints/tools/hooks/shell-guard.ts:110:    wget: \\\"wget is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.\\\",\\nsrc/entrypoints/tools/hooks/shell-guard.ts:369:  \\\"add\\\", \\\"am\\\", \\\"apply\\\", \\\"cherry-pick\\\", \\\"commit\\\", \\\"fetch\\\", \\\"merge\\\", \\\"mv\\\", \\\"pull\\\", \\\"push\\\", \\\"rebase\\\",\\nsrc/entrypoints/tools/hooks/shell-guard.ts:438:  \\\"fetch\\\", \\\"init\\\", \\\"merge\\\", \\\"mv\\\", \\\"pull\\\", \\\"push\\\", \\\"rebase\\\", \\\"remote\\\", \\\"reset\\\", \\\"restore\\\", \\\"revert\\\", \\\"rm\\\",\\narchive-before-compaction.ts\\ndelegate-shell-guard.ts\\nfiles-guard.ts\\nnote-file-opened.ts\\nshell-guard.test.ts\\nshell-guard.ts\\nworkspace-guard.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":195}",
+      "tool_call_id": "chatcmpl-tool-bf714e3968f3dcac"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b47953c73da1d4a7",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1213}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a5b50a15731da0b3",
+          "type": "function",
+          "function": {
+            "name": "list_prs",
+            "arguments": "{\"state\": \"merged\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`fetch` is in the refused git subcommand list (line 369/438). So I cannot fetch the branch, and cannot switch to it. So the merged-head test run is not possible from this run's shell.\n\nI could reconstruct: I have the merged diff. The changed test file content = base content + new test. The base (atomaton/issue-1191) is not in this worktree though. But wait: is atomaton/issue-1191's tree possibly identical to main plus the sub-issue merges? Since my PR's diff was computed against atomaton/issue-1191 and applied cleanly to it, and my local branch was cut from... Actually commit_and_push \"creating one on the first commit if this run started from the base\" — the run started on main (the checkout is main). Hmm, but create_pr resolved base as atomaton/issue-1191 (parent's branch). So my branch was created from main's tree? Interesting: the machinery carried the work onto the base branch — \"A sub-issue's branch is cut from its parent's branch and the work already written against the base branch is carried onto it\". So the commit content is as shown.\n\nI could verify the merged head's file content via raw.githubusercontent fetch — that's an available tool that doesn't need git. It would confirm the fix and the test are on atomaton/issue-1191. That's a cheap, real check. Then, for criteria 2 and 3, say plainly: measured on the commit the PR carried (same content), not re-run on the post-merge branch tip, because this run's shell cannot fetch or switch to that branch.\n\nHmm, but is that check necessary? The machinery's post-merge diff already shows the merged content. Redundant. But it confirms the merged result isn't a conflict-mangled thing and the branch tip holds it — a \"did it really land\" check. The thread already asserts merged. I'd say the diff posted with the merge notice is evidence enough; the fetch would add nothing beyond re-reading it.\n\nActually there IS one thing worth checking: whether the base branch moved between my PR's base and the merge, i.e. whether patrol-turns.ts/test may have been changed by a sibling after my commit (making criterion 2's \"existing tests pass\" need re-verification on the tip). I can check the branch's recent commits via GitHub tools: `list_prs` with state merged? That lists PRs; I could look for which PRs target atomaton/issue-1191 and merged after mine. `get_pr(1213)` gives merged state/date. Hmm.\n\nLet me be pragmatic: use `get_pr(1213)` to confirm merged state and head sha, and `list_prs(state=\"merged\")` filtered... that returns recent PRs; I can see whether any other PR merged into atomaton/issue-1191 after mine (siblings). If a sibling merged after touching patrol-turns.ts (e.g. #1122's PR), criterion 2/3 verification on the tip genuinely becomes the parent's integration job, and the branch's own CI (atomaton-check on each PR) covers it.\n\nI think a reasonable move: check `get_pr(1213)` for merged-at, and check merged PRs to see whether the base moved after. That's 2 calls, cheap.\n\nThen conclude with request_close_issue, stating:\n- criterion 1 met (test in merged diff, reproduced red→green).\n- criterion 2 met as measured on the commit merged: the focused file 33/33 pass including the two existing escalation tests.\n- criterion 3 met as measured: full suite 3840 pass 0 fail, typecheck clean.\n- Not re-run on the post-merge branch tip (no fetch/checkout in this run); if a sibling later changed patrol-turns.ts the branch's CI is the check.\n\nHmm, careful: they asked \"name which criteria are met on the merged head\". The honest statement is I verified content from the merged diff and measured tests on the identical commit content before the merge. The reviewer independently ran CI green on that head. That is adequate to conclude.\n\nShould I instead re-run the full suite on main (current worktree) to sanity check that nothing else broke? main doesn't include my change, so it proves nothing about criteria. Skip.\n\nLet me do the PR checks.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6b4b5514-9a67-4852-be12-c49fcb1aee71",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"atomaton/issue-1191\",\"createdAt\":\"2026-12-10T16:08:38Z\",\"headRefName\":\"atomaton/issue-1208\",\"number\":1213,\"state\":\"MERGED\",\"title\":\"Read the node's closure at the patrol's escalation hand-over\",\"body\":\"/reviewer\\n\\nPart of #1208\\n## What this fixes\\n\\nThe patrol's escalation told a person \\\"nothing is running here, and the patrol has stopped trying\\\" from a thread read that passed `nodeClosed: false` — the node's closure deliberately left out. The pass lists open nodes once at the top and then walks them, and a node can close in between (another run closes it, a pull request merges). On such a node the notice still landed, and `applyTurnLabels(\\\"with-person\\\", …)` stripped both labels instead of moving the turn (#352), so the thread said \\\"a person has this\\\" while the node wore neither label.\\n\\n`handbackStands` rule 2 (`src/domain/work/handback.ts:216`) already stands a closed node's hand-over down; it was simply never given the fact. `escalate` now makes the canonical read with the closure in it (`threadStandingOn({ repo, number })` → `nodeIsClosed` → `readTargetState`), so a node that closed mid-pass gets **no comment and no label write**, and the pass logs `#N: the escalation stands down — the node is closed, and a closed node is nobody's turn to hand to a person`.\\n\\nThe top-of-pass read in `patrolNode` keeps `nodeClosed: false`: that one is the #352 label bend from the other side, and the issue asks for it to stay. Both escalation entry points (the attempt limit, and the unrecorded-attempt last resort #1185) go through `escalate`, so both are covered by the one change.\\n\\n## Verification\\n\\n- New test `a node that closes after the listing gets no notice and no label move` (`src/entrypoints/machinery/patrol-turns.test.ts`): the listing answers `open`, the state read at escalation answers `closed` → asserts no comment posted, no label added, and the stand-down reason in the log. It failed before the change with the escalation comment posted and `atomaton/waiting-for-person` added, and passes after it.\\n- `bun test src/entrypoints/machinery/patrol-turns.test.ts` — 33 pass, 0 fail; the existing open-node escalation tests (`after the third re-dispatch a person is told, and the turn moves to them`, `a record that cannot be posted reaches a person in the same pass`) pass unchanged.\\n- Full suite (`bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks`) — 3840 pass, 0 fail.\\n- `bun run typecheck` clean, `bun run synth` clean; `git status` shows only the two source files (the generated `dist/` is gitignored).\\n\\nNothing here names the default branch: the condition is observable on this sub-issue's integration pull request into `atomoton/issue-1191`.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48586443115)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-b47953c73da1d4a7"
+    },
+    {
+      "role": "tool",
+      "content": "{\"state\":\"merged\",\"limit\":30,\"returned\":30,\"total_unavailable\":\"GraphQL query failed: gh: Variable $repo of type String! was provided invalid value\",\"pull_requests\":[{\"baseRefName\":\"atomaton/issue-1191\",\"headRefName\":\"atomaton/issue-1208\",\"number\":1213,\"state\":\"MERGED\",\"title\":\"Read the node's closure at the patrol's escalation hand-over\"},{\"baseRefName\":\"atomaton/issue-1193\",\"headRefName\":\"atomaton/issue-1201\",\"number\":1212,\"state\":\"MERGED\",\"title\":\"Read only this repository's pull request for an update branch\"},{\"baseRefName\":\"main\",\"headRefName\":\"atomaton/issue-1194\",\"number\":1211,\"state\":\"MERGED\",\"title\":\"依頼がもう答えられていれば、2 本目の run は引き取らずに退く (#1194)\"},{\"baseRefName\":\"atomaton/issue-1193\",\"headRefName\":\"atomaton/issue-1202\",\"number\":1205,\"state\":\"MERGED\",\"title\":\"Say why an update stood down where a person reads it\"},{\"baseRefName\":\"main\",\"headRefName\":\"atomaton/issue-1185\",\"number\":1188,\"state\":\"MERGED\",\"title\":\"Judge a tree whose rules cannot be established; keep the patrol's count reachable\"},{\"baseRefName\":\"main\",\"headRefName\":\"atomaton/update-v0.38.4\",\"number\":1187,\"state\":\"MERGED\",\"title\":\"Take Atomaton v0.38.4 onto this tree\"},{\"baseRefName\":\"main\",\"headRefName\":\"release/v0.38.4\",\"number\":1186,\"state\":\"MERGED\",\"title\":\"release: declare 0.38.4\"},{\"baseRefName\":\"main\",\"headRefName\":\"atomaton/issue-1176\",\"number\":1184,\"state\":\"MERGED\",\"title\":\"Leave a node that is waiting on its children to its park, and collect the child's request there (#1176)\"},{\"baseRefName\":\"main\",\"headRefName\":\"atomaton/issue-1154\",\"number\":1183,\"state\":\"MERGED\",\"title\":\"patrol: hold pull-requests: write, so a stranded pull request can be labelled for its person\"},{\"baseRefName\":\"main\",\"headRefName\":\"atomaton/update-v0.38.3\",\"number\":1182,\"state\":\"MERGED\",\"title\":\"Take Atomaton v0.38.3 onto this tree\"},{\"baseRefName\":\"main\",\"headRefName\":\"release/v0.38.3\",\"number\":1181,\"state\":\"MERGED\",\"title\":\"release: declare 0.38.3\"},{\"baseRefName\":\"main\",\"headRefName\":\"atomaton/issue-1179\",\"number\":1180,\"state\":\"MERGED\",\"title\":\"結果コメントのログ抜粋からANSIエスケープを除去する\"},{\"baseRefName\":\"main\",\"headRefName\":\"atomaton/issue-1154\",\"number\":1178,\"state\":\"MERGED\",\"title\":\"pr-closed: hold pull-requests: write, so the strip may take a pull request's labels off\"},{\"baseRefName\":\"atomaton/issue-1148\",\"headRefName\":\"atomaton/issue-1175\",\"number\":1177,\"state\":\"MERGED\",\"title\":\"Decide the second turn from the thread's standing and the run's record\"},{\"baseRefName\":\"main\",\"headRefName\":\"atomaton/update-v0.38.2\",\"number\":1174,\"state\":\"MERGED\",\"title\":\"Take Atomaton v0.38.2 onto this tree\"},{\"baseRefName\":\"main\",\"headRefName\":\"release/v0.38.2\",\"number\":1173,\"state\":\"MERGED\",\"title\":\"release: declare 0.38.2\"},{\"baseRefName\":\"main\",\"headRefName\":\"release/v0.38.1\",\"number\":1171,\"state\":\"MERGED\",\"title\":\"release: declare 0.38.1\"},{\"baseRefName\":\"main\",\"headRefName\":\"atomaton/issue-1157\",\"number\":1170,\"state\":\"MERGED\",\"title\":\"Integrate #1044-#1054 stop/close-receipt work into current main\"},{\"baseRefName\":\"main\",\"headRefName\":\"atomaton/issue-1158\",\"number\":1169,\"state\":\"MERGED\",\"title\":\"Write the check-wait notifications from the state they read\"},{\"baseRefName\":\"atomaton/issue-1122\",\"headRefName\":\"atomaton/issue-1149\",\"number\":1168,\"state\":\"MERGED\",\"title\":\"Decide merge readiness, the post-merge handoff and the sibling gate from the canonical read (#1149)\"},{\"baseRefName\":\"main\",\"headRefName\":\"atomaton/issue-1156\",\"number\":1167,\"state\":\"MERGED\",\"title\":\"Hold an issue's close while its branch is undelivered (#1156)\"},{\"baseRefName\":\"atomaton/issue-1122\",\"headRefName\":\"atomaton/issue-1145\",\"number\":1166,\"state\":\"MERGED\",\"title\":\"Turn's ending and next holder read off the thread (#1145)\"},{\"baseRefName\":\"atomaton/issue-1148\",\"headRefName\":\"atomaton/issue-1160\",\"number\":1165,\"state\":\"MERGED\",\"title\":\"入口のコマンド解釈と宛先をスレッド再読で決める (#1160)\"},{\"baseRefName\":\"atomaton/issue-1122\",\"headRefName\":\"atomaton/issue-1147\",\"number\":1164,\"state\":\"MERGED\",\"title\":\"Move the turn labels from a projection of the thread, not step outputs\"},{\"baseRefName\":\"main\",\"headRefName\":\"atomaton/issue-1154\",\"number\":1163,\"state\":\"MERGED\",\"title\":\"turn-labels: write through the REST issues endpoints so a pulled request's labels come off\"},{\"baseRefName\":\"atomaton/issue-1122\",\"headRefName\":\"atomaton/issue-1146\",\"number\":1162,\"state\":\"MERGED\",\"title\":\"Route every liveness judgement through the canonical runLiveness fact (#1146)\"},{\"baseRefName\":\"main\",\"headRefName\":\"atomaton/issue-1152\",\"number\":1159,\"state\":\"MERGED\",\"title\":\"Judge a pull request's config by the release its tree says it is\"},{\"baseRefName\":\"atomaton/issue-1122\",\"headRefName\":\"atomaton/issue-1144\",\"number\":1153,\"state\":\"MERGED\",\"title\":\"thread-standing: the facts beside the thread, read at the same call (#1144)\"},{\"baseRefName\":\"main\",\"headRefName\":\"atomaton/issue-1142\",\"number\":1151,\"state\":\"MERGED\",\"title\":\"architect: move off gemini-4-argon, which answers 503 on every attempt\"},{\"baseRefName\":\"main\",\"headRefName\":\"release/v0.38.0\",\"number\":1143,\"state\":\"MERGED\",\"title\":\"release: declare 0.38.0\"}]}",
+      "tool_call_id": "chatcmpl-tool-a5b50a15731da0b3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a45eb85beb017731",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"The merged change satisfies all three acceptance criteria: the scenario is reproduced by a test, the existing escalation tests still pass, and the suite is green.\\n\\n| Criterion | State |\\n| --- | --- |\\n| 1. A test replays \\\"listed open, closed at the escalation\\\": no comment, no `with-person` move, the stand-down reason in the log | met — `a node that closes after the listing gets no notice and no label move` (`src/entrypoints/machinery/patrol-turns.test.ts`), in the merged diff |\\n| 2. The existing escalation tests (open node → escalation) pass unchanged | met — `after the third re-dispatch a person is told, and the turn moves to them` and `a record that cannot be posted reaches a person in the same pass` pass as they were, and the focused file is 33 pass / 0 fail |\\n| 3. `bun test` as a whole passes | met — 3840 pass, 0 fail across 259 files, plus `bun run typecheck` clean |\\n\\nThe fix is the one read the issue named: `escalate` now calls `threadStandingOn({ repo, number })` (`src/entrypoints/machinery/patrol-turns.ts:335`) instead of passing `nodeClosed: false`, so `handbackStands`' rule 2 (`src/domain/work/handback.ts:216`) sees the closure and stands the hand-over down — nothing posted, `applyTurnLabels` never reached, and `#N: the escalation stands down — the node is closed…` in the log. The top-of-pass read keeps `nodeClosed: false` as the issue asked. Both escalation entry points (attempt limit, and the unrecorded-attempt last resort) go through this one function, so the closed-node case is covered for both. Critically, the test was red first — with the old call it posted the escalation comment and added `atomaton/waiting-for-person`, which is the self-contradicting state the issue describes.\\n\\nWhat I could not do in this run: re-run the suite on the post-merge branch tip. The shell here refuses `git fetch` and any branch switch, so the merged head is not checkable out. The measurements above are from the commit this pull request carried — the content the merged diff shows — and no pull request into `atomaton/issue-1191` has merged after #1213, so the tip's `patrol-turns` content is what was measured. Sibling scenes merging into #1191 later are still judged by the branch's own CI.\\n\\nLeft as noted, not fixed: on the record-write-failure path (`patrol-turns.ts:497`) a stand-down over closure is followed by \\\"neither its record nor the escalation could be written — nothing on this thread will stop the next pass\\\". On a closed node nothing is owed and nothing is coming in the next listing, so that second sentence overstates a failure; the stand-down line above it carries the real reason. Wording only, and the reviewer reached the same conclusion — worth a touch-up if that path is next visited, not worth an issue of its own.\\n\\nThe merged code is the deliverable's source (`src/**`), so adopters get it with the next release rather than from this merge; `.github/atomaton-runtime/scripts/patrol-turns.ts` still holding the old call is that expected lag.\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "PR #1213 is MERGED, base atomaton/issue-1191. In the recent merged list, no other PR targets atomaton/issue-1191 after mine (#1213 is first/newest). So the branch tip after my merge carries exactly my change on top of whatever the base had. Good — but sibling scene PRs into atomaton/issue-1191 may merge later (not yet). So criteria 2 and 3 as of now: base didn't move with respect to patrol-turns.ts after my commit within this window? Well, siblings could have merged into atomaton/issue-1191 BEFORE mine and been part of the base at my PR's creation — in which case my CI ran on the merged-in base already (GitHub merges the PR into the base for the check? maybe). My local run was on my branch which was \"carried onto the base branch\" — commit_and_push may have rebased my work onto atomaton/issue-1191. So my full-suite run may have included sibling merges already. Either way, it's the content merged.\n\nNow conclude. Acceptance criteria:\n1. Test exists in merged diff → met (observed; failed before, passes after).\n2. Existing escalation tests pass → met on the merged content: focused file 33 pass 0 fail, including \"after the third re-dispatch a person is told, and the turn moves to them\" and \"a record that cannot be posted reaches a person in the same pass\".\n3. `bun test` full suite → met as measured: 3840 pass, 0 fail; typecheck clean.\n\nCaveat to state: I did not re-run the suite on the post-merge branch tip — this run's shell cannot fetch or switch branches (git fetch is refused by the guard), and no PR into atomaton/issue-1191 has merged after #1213 at the time of this check, so the tip's patrol-turns content is what was measured.\n\nAlso I should mention the reviewer's non-blocking wording observation: the record-failure path log line at patrol-turns.ts:497 says \"neither its record nor the escalation could be written — nothing on this thread will stop the next pass\" — on a closed node a stand-down returns false from escalate, so that line prints. Is that worth a follow-up? The reviewer flagged it as wording only, not a hold. Should I fix it? The issue's criteria don't require it. Contract: after merge, make no further code changes to what merged. Making a follow-up change would require a new PR on the branch — but \"If the pull request merged, make no further code changes to what merged.\" I could judge it: is it worth a sub-issue? The reviewer said \"not a reason to hold the merge\". It's cosmetic; the stand-down line above names the real reason. I'll mention it in the closing summary as noted-and-left, so the next reader knows it was considered — not silently.\n\nHmm, but should I be more assertive: is the log line actually misleading enough to warrant a follow-up issue? Reading: `log(\\`#${number}: ${agent} was attempted and neither its record nor the escalation could be written — nothing on this thread will stop the next pass\\`)`. On a closed node, the escalation wrote nothing because the node is closed — arguably true that \"the escalation could not be written\", and \"nothing on this thread will stop the next pass\" is false-ish but harmless since the node is closed and won't appear in the next listing. Creating a sub-issue for a log wording is not proportionate. I'll note it in the summary as observed and left.\n\nNow call request_close_issue with the summary. The summary is the closing comment on the issue. Write in Japanese? The issue is in Japanese; the thread language is Japanese. The catalog has a `japanese` skill: \"Load before writing for a person in Japanese\". My previous comments here were English... The reviewer wrote in English, and the previous report I wrote (the PR body) English. The issue itself is Japanese. The convention: \"write in the thread's language\". The thread (issue #1208) is Japanese. Hmm, my earlier comment on this issue — the PR body was English. Mixed. The reviewer's comment was English.\n\nGiven the issue body is Japanese and the parent #1191 is Japanese, but my own prior output in this thread was English and the reviewer's too... I think the safest is English, consistent with my own earlier messages on the node and the reviewer's. Hmm, but \"write in the thread's language: the skill shapes the sentences\" — the issue's language is Japanese.\n\nTension. The judge is @yuma-seno, whose issues are Japanese. But the delivery thread now contains English reports from both engineer and reviewer. Consistency within the thread matters for the reader; mixing would be odd either way. I'll write in English since that's what this node's thread now reads, and it's what the reviewer's verdict was in — the reader has both.\n\nActually, hold on: if I write in Japanese, the person reading #1208 sees a Japanese issue with English comments and then Japanese conclusion. Neither is wrong. I'll stay English for continuity with the two prior comments on this node.\n\nLet me write the request_close_issue summary: concise, first sentence = answer, criteria met named, caveat about not re-running on the tip, the wording observation.\n\nCriterion-by-criterion table is appropriate here (a verdict on acceptance criteria).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f8698314-ff5c-4aef-9d69-b9ef358b82bd",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1208 is concluded: your conclusion is on the issue. 3 sibling(s) of the parent issue still open. No action needed. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-a45eb85beb017731"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 1,
-      "snapshot_hash": "7658e04d5327d86a580572362371463ce89fe5c1df3dc07225064bffb9dd8e23",
+      "event_count": 5,
+      "snapshot_hash": "8b9ffdfed5fe4c61c6fb828b8e14026224158b1f8d7b32e94f318694effcb78e",
       "version": 1
     }
   },
@@ -794,6 +1025,28 @@
         }
       },
       "started": "2026-12-10T15:58:03Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-10T16:24:27Z",
+      "ended_because": "completed",
+      "iterations": 5,
+      "loop_recoveries": 0,
+      "messages": 74,
+      "seconds": 55,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_pr": 1,
+          "list_prs": 1
+        },
+        "shell": {
+          "bash": 3
+        }
+      },
+      "started": "2026-12-10T16:23:32Z"
     }
   ]
 }
