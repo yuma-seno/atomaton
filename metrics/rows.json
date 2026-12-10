@@ -18293,18 +18293,19 @@
   {
     "path": "sessions/issue-1193/atomaton.json",
     "agent": "atomaton",
-    "messages": 51,
-    "calls": 17,
+    "messages": 58,
+    "calls": 18,
     "failed": 0,
     "refused": 0,
     "skills": [
       "japanese",
-      "conventions"
+      "conventions",
+      "japanese"
     ],
-    "reported": false,
+    "reported": true,
     "tools": {
       "get_issue": 1,
-      "load_skill": 2,
+      "load_skill": 3,
       "get_issue_comments": 1,
       "delegate": 1,
       "delegate_large": 1,
@@ -18414,6 +18415,17 @@
           }
         },
         "started": "2026-12-10T19:15:21Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-10T19:35:25Z",
+        "ended_because": "completed",
+        "iterations": 2,
+        "loop_recoveries": 0,
+        "messages": 58,
+        "seconds": 63,
+        "server_calls": {},
+        "started": "2026-12-10T19:34:22Z"
       }
     ]
   },
