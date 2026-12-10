@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1192: 機械向けの印の読み方を 1 か所にする\n**Labels:** atomaton/in-progress\n\n<!-- atomaton:… --> の印を読む処理が何か所かにあり、それぞれ少しずつ違う読み方をしています。そのため、コードブロックの中の印や、人の書いた印・コマンドを本物と読むことがあります（#972 で claim の読みだけ直した形）。読み方を 1 つにして、どこからもそれを使うようにします。\n\n#1148 とは対象が違います。#1148 は入口でペイロードをどう読むか、これは印とコマンドを本文からどう読むかです。\n\nやること\n\n- 報告のコードブロックに quotes の印が入ると、報告全体が引用と読まれ、ターンの終わりが読まれない。引用の判定は生の本文を見て（src/adapters/github/tags.ts）、印を外す処理はフェンスの中を残す、という食い違いを直す。ただしこの非対称性は #304 の境界として意図的に選ばれた形（フェンス内だけを見る読みに変えると、取り下げの知らせの印行がフェンスに入った場合に、消したはずのコメントが再び発言力を持つ）なので、それを壊さない形にすること。\n- 「最後に動いたエージェント」を読む処理（src/adapters/github/agent-on-issue.ts）が、次の 2 つを拾う件を直す。\n  - メンバーでない人が手すきのときに書いた /reviewer などの行。その後の !resume や集約で、その名前の run が起きる。\n  - 人のコメントの本文に、フェンスの外で書かれた <!-- atomaton:agent=… -->（取り下げの知らせは飛ばしているが、ふつうのコメントは飛ばさない）。\n- 上の読み方を、印とコマンドを読む共通の処理 1 つに寄せる。\n\n終わりの条件\n\nフェンスの中の印・人のコメントに書かれた印・メンバーでない人のコマンドが、どの読み手でも無視され、共通の処理に試験がある。テスト一式が通る。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1192",
+        "author": "yuma-seno",
+        "created_at": "2026-12-10T15:30:21Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7591247746,
+        "author": "yuma-seno",
+        "created_at": "2026-12-10T15:33:22Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Sub-issueは不要です。この作業は「印とコマンドの読み方を1か所に寄せる」という一貫した1つの変更で、すでに実装済みの共通の読み (`entryOf`) に残りの読み手を寄せる形に落とせます。`/engineer` に1枚のPRとして渡します。\n\n/engineer\n\nissue #1192 を実装してください。`<!-- atomaton:... -->` の印とコマンドの読み方を1か所に寄せ、フェンス内の印・人のコメントに書かれた印・非メンバーのコマンドをどの読み手でも無視するようにします。\n\n<details>\n<summary>調査で確認した現状と対象の読み手</summary>\n\n正しい読みはすでに1か所にあります。`src/adapters/github/thread.ts` の `entryOf` が、人の本文から印を外し (`withoutTags`)、引用判定 (`quoted`) を機械のコメントに限って行い、`authorIsMember` を運んでいます。作業は、raw body を直接読んで同じことを別の書き方で再解釈している読み手を、この shaped entry の読みに寄せることです。\n\nraw body を再解釈している読み手は、grep で確認した範囲で次の通りです (網羅はしていないので、`.read(`/`.has(`/`isQuotation`/`commentBodies` の呼び出し先をもう一度洗い出してください)。\n\n- `src/adapters/github/agent-on-issue.ts:81` `mostRecentAgent` — 生の本文に `AGENT_TAG.readProse` と `parseCommentCommand` をかけ、`isQuotation(body)` で引用を飛ばす\n- `src/adapters/github/work-tree.ts:343` `lastEnding` と :352 の subtree resume walk — `ENDED_TAG.readProse` + `isQuotation`\n- `src/adapters/github/thread.ts:160` `endingWalkReaders` — `quoted: isQuotation` (run-report.ts の ending walk が使う)\n- `src/entrypoints/machinery/watch-for-stop.ts:82` — `STOP_TAG.hasProse`\n- `src/domain/work/dispatch-chain.ts` の `handoffsSincePerson` — `AGENT_TAG.has` を raw で使う (dispatch-chain.test.ts:48 が現状を固定しているので、寄せたら試験側も更新します)\n- `src/adapters/github/issue-index.ts`、`src/adapters/aggregation.ts:316` — `commentBodies` からの marker 読み\n\n</details>\n\n<details>\n<summary>quotes 印の引用判定 — 直す食い違いと守る境界</summary>\n\n`isQuotation` (`src/adapters/github/tags.ts:612`) は raw body を読むので、機械の報告コメントのコードブロックに quotes 印が入ると報告全体が引用と読まれ、その報告の `ended` 印が読まれません。一方、印を外す `withoutTags` はフェンスの中を残します (#293)。この食い違いを直します。\n\nただし #304 の境界は意図的に選ばれています。取り下げの知らせの quotes 印行がフェンスに入っても引用と読まれる安全方向を保つこと。既存の3つの writer はどれも本文の冒頭 (llm-context の次) に印を置いています — `guard-comment-during-run.ts:320`、`removed-comment.ts:176`、`request-stop.ts:307`。候補として、quotes 印を本文の先頭付近 (最初のフェンスの前) に見つけたときだけ引用と判定する形なら、報告の誤検知を落としつつこの安全方向が保てます。機構側の判断ですが、どの形を取る場合も両 writer の形式を試験で固定してください。\n\n</details>\n\n<details>\n<summary>mostRecentAgent の2つの回帰と、守る既存の設計</summary>\n\n- 非メンバーが手すきに書いた `/reviewer` などの行を拾わないこと。person のコメントからコマンドを読むのは `authorIsMember` が true のときだけにし、機械の `atomaton:dispatch` marker は今まで通り読みます。入口層 (job の `if:` と `parse-comment-command.ts`) の既存の membership gate (#217) はそのまま残します。\n- 人のコメント本文にフェンスの外で書かれた `<!-- atomaton:agent=... -->` を拾わないこと。shaped entry なら人の本文は `withoutTags` 済みなので自然に消えますが、試験として残してください。\n\n既存で守るもの: コマンドの定義は `src/domain/work/comment-command.ts` の1つを使い続ける (新しい regex を書かない)。`withoutTags`/`proseOnly` の既存の契約 (#293: diff 内の印は残す) を変えない。`package.json` の `version` は触らない。`dist/` は生成物なので触らない。\n\n</details>\n\n受け入れ基準と終わりの条件:\n\n1. フェンスの中の印・人のコメントに書かれた印 (フェンス外を含む)・非メンバーのコマンドが、上記のすべての読み手で無視される。\n2. 取り下げの知らせの quotes 印行がフェンスに入っても引用として読まれる (#304 の境界、試験で固定)。\n3. 報告のフェンス内に quotes 印があっても、その報告の `ended` 印は読まれる。\n4. `mostRecentAgent` の非メンバー `/reviewer` と人の prose `agent` 印の2つの回帰試験がある。\n5. 共通の読みに試験がある (`tags.ts` か `thread.ts` 側)。\n6. `bun run lint` (typecheck + synth) と `bun test` が通る。\n\n終わりの条件は、この issue のブランチにマージされた PR の head で上記1〜5の試験が観察でき、engineer 自身が `bun test` を通して確認できることです。\n\n\n---\n_Tokens: 1229009 total (1214221 prompt + 14788 completion, 1147840 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/48581850143) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7591476048,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T15:40:45Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "649eb517b5ef29c393b97fcca76dfdb73ad00f725267c4a53285075dc158eeb7",
+      "event_count": 3,
+      "agent": "engineer"
+    }
+  }
+}
