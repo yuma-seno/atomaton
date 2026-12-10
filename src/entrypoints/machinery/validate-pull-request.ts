@@ -96,6 +96,15 @@
  * checks and hands it back WITHOUT dispatching CI — there is nothing to learn from
  * running a pipeline against a deliverable that cannot be loaded.
  *
+ * `--cannot-check` is the other answer that same check gives: it could not be performed,
+ * because the rules the tree would be judged by cannot be established (a tree from a
+ * release whose asset carries no config declaration). Nobody's defect, and still nobody's
+ * pass: the checks are written failing and the thread is told why, in the same comment and
+ * by the same take-down as any other verdict that dispatches nobody (#1185). Failing the
+ * job there instead left a person's `/<agent>` on the thread with no reply and no run
+ * behind it — the residue the take-down exists for, in the one case where nothing else
+ * would ever look at it.
+ *
  * ## A dispatch form that cannot be used is a third answer, and it is said out loud
  *
  * The check workflow is dispatched by `adapters/actions/dispatch-targets.ts`, whose
@@ -125,7 +134,7 @@
  *
  * Usage:
  *   validate-pull-request.ts --repo owner/name --number N --branch atomaton/issue-N
- *     --def-dir DIR --deliverable-report FILE --head-tree DIR
+ *     --def-dir DIR --deliverable-report FILE --cannot-check FILE --head-tree DIR
  *     [--asked-by-person true] [--ask ID] [--timeout-seconds 2400]
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -188,6 +197,17 @@ export interface ValidatePullRequestArgs {
    * reported as one that passed. Same reasoning as `required.known` below.
    */
   "deliverable-report": string;
+  /**
+   * File `validate-deliverable.ts` wrote, saying why the deliverable could not be checked
+   * at all — and empty whenever the check ran, whatever it concluded (#1185).
+   *
+   * Absent stops the run, for the reason `deliverable-report` does: the step writes it
+   * unconditionally, so an absent file means the step did not run. Non-empty is a verdict
+   * of its own — `deliverable-unchecked` — rather than a failure of this job, because a
+   * job that dies here leaves the person's `/<agent>` command on the thread with nothing
+   * behind it and nothing said about it.
+   */
+  "cannot-check": string;
   /**
    * The pull request's own checkout, which the workflow brings in as data.
    *
@@ -1004,6 +1024,7 @@ function main(): void {
       branch: { type: "string" },
       "def-dir": { type: "string" },
       "deliverable-report": { type: "string" },
+      "cannot-check": { type: "string" },
       "head-tree": { type: "string" },
       "asked-by-person": { type: "string" },
       ask: { type: "string" },
@@ -1017,7 +1038,7 @@ function main(): void {
   if (!repo || !branch || !defDir) {
     console.error(
       "usage: validate-pull-request.ts --repo owner/name --number N --branch B " +
-        "--def-dir DIR --deliverable-report FILE --head-tree DIR",
+        "--def-dir DIR --deliverable-report FILE --cannot-check FILE --head-tree DIR",
     );
     process.exit(1);
   }
@@ -1053,6 +1074,24 @@ function main(): void {
     .filter(Boolean);
   if (deliverableProblems.length > 0) {
     log(`the deliverable is inconsistent (${deliverableProblems.length} problem(s)); CI will not be dispatched`);
+  }
+
+  // The other answer the same check gives (#1185): it could not be performed. Read with
+  // the report's own rule and for its reason — the step writes this file unconditionally
+  // too, so absent means the step did not run — while a file that is there and empty is
+  // the ordinary case, where the report above is the whole answer.
+  const cannotCheckPath = values["cannot-check"] ?? "";
+  if (!cannotCheckPath) {
+    console.error("usage: validate-pull-request.ts ... --cannot-check FILE");
+    process.exit(1);
+  }
+  if (!existsSync(cannotCheckPath)) {
+    log(`cannot validate: no deliverable check report at ${cannotCheckPath}`);
+    process.exit(1);
+  }
+  const cannotCheck = readFileSync(cannotCheckPath, "utf8").trim();
+  if (cannotCheck !== "") {
+    log(`the deliverable could not be checked (${cannotCheck}); CI will not be dispatched`);
   }
 
   // Measured before anything reads CI, and an absent tree stops the run for the same
@@ -1123,7 +1162,7 @@ function main(): void {
   // verdict is decided either way: `decideValidationOutcome` reads the problems
   // first and never looks at a conclusion.
   const ci =
-    deliverableProblems.length > 0
+    deliverableProblems.length > 0 || cannotCheck !== ""
       ? { conclusion: "", runUrl: "", refused: "", runStillInFlight: false }
       : runCiAndWait(
           repo,
@@ -1179,6 +1218,7 @@ function main(): void {
     engineerAgent,
     hold,
     deliverableProblems,
+    cannotCheck,
     dispatchRefused: ci.refused,
   });
 
@@ -1288,8 +1328,10 @@ function main(): void {
   //
   // After the brief, not before: what CI concluded is the record whoever reads the
   // pull request next needs, and a take-down notice above it would bury it. Red,
-  // no-conclusion and deliverable-invalid all reach here; a green verdict that
-  // dispatches nobody is the same residue with a nicer verdict.
+  // no-conclusion, deliverable-invalid and deliverable-unchecked all reach here; a green
+  // verdict that dispatches nobody is the same residue with a nicer verdict. The unchecked
+  // one is #1185's: the run that could not judge the tree used to die before any of this,
+  // leaving the command above exactly as it found it.
   //
   // Only a person's ask, and only the narrow reading that can delete: the take-down
   // checks the author and the body itself, and keeps anything claimed or answered in
@@ -1319,6 +1361,11 @@ function main(): void {
     // validation just changed.
     hand_to_person: handsToPerson(outcome, hold),
     summary: outcome.summary,
+    // Whether the deliverable check could be performed at all (#1185). The workflow reads
+    // it to keep the no-conclusion hand-back away: `conclusion` is empty for this verdict
+    // too, and that step's sentence — the checks this wait was for never concluded — is
+    // about a run that never finished rather than a check that was never asked for.
+    cannot_check: cannotCheck !== "",
   });
 }
 

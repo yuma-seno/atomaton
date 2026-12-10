@@ -74,14 +74,35 @@ const PR_HEAD_DIR = "pr-head";
 const DELIVERABLE_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-problems.txt";
 
 /**
- * Check the deliverable, and let a red verdict through to the next step.
+ * The file saying why the deliverable check could not be performed at all, when it could
+ * not (#1185).
+ *
+ * A second file rather than a marker line in the first one, because the two are different
+ * answers and the verdict script renders them differently: the report is a problem list
+ * about the pull request's `.github/atomaton/`, and this is the sentence that nothing about
+ * that tree was checked. Written empty whenever the check ran, so — like the report —
+ * absence is "the step did not run".
+ */
+const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.txt";
+
+/**
+ * Check the deliverable, and let both of its answers through to the next step.
  *
  * The distinction the exit code carries is the point. 1 means the deliverable is
  * inconsistent, which is a verdict about the pull request and belongs on the check
  * run `validate-pull-request.ts` writes — failing the job here would leave the
  * required context pending forever and dispatch nobody, so an ordinary mistake
- * would need a human every time. Anything above 1 means the check did not happen,
- * and that must not be able to look like a clean one.
+ * would need a human every time. Above 1 means the check did not happen, and that
+ * must not be able to look like a clean one.
+ *
+ * It does not fail the job any more (#1185). A job that dies here never reaches the
+ * verdict script, so nothing is written on the pull request: no failing check, no
+ * comment saying why, and — the residue the reporter found on an old tree — a person's
+ * `/<agent>` command still on the thread with nothing behind it. The reason travels on
+ * `--cannot-check` instead and the verdict script makes of it what it makes of every
+ * other answer: failing checks, a comment, and the take-down of a command no run is
+ * coming for. What still fails the job is 2 with no reason written, because that is the
+ * script saying the check did not happen and not saying why — an answer nobody can act on.
  */
 const deliverableStep = new TypedOutputsStep({
   name: "Validate the deliverable this pull request would merge",
@@ -93,9 +114,13 @@ const deliverableStep = new TypedOutputsStep({
   // executed -- see `scripts/validate-deliverable.ts`.
   env: { GH_TOKEN: "${{ github.token }}" },
   run: `STATUS=0
-${scriptCommandWithArgs(WORKTREE_MACHINERY, validateDeliverableRef, { root: PR_HEAD_DIR, report: DELIVERABLE_REPORT })} || STATUS=\$?
-if [ "\$STATUS" -gt 1 ]; then
-  echo "::error::the deliverable could not be validated; see the log above"
+${scriptCommandWithArgs(WORKTREE_MACHINERY, validateDeliverableRef, {
+    root: PR_HEAD_DIR,
+    report: DELIVERABLE_REPORT,
+    "cannot-check": CANNOT_CHECK_REPORT,
+  })} || STATUS=\$?
+if [ "\$STATUS" -gt 1 ] && [ ! -s "${CANNOT_CHECK_REPORT}" ]; then
+  echo "::error::the deliverable could not be validated and gave no reason; see the log above"
   exit 1
 fi
 `,
@@ -123,13 +148,16 @@ const validateStep = new TypedOutputsStep(
       // command stayed on the thread as a request nobody would answer.
       ask: "${{ inputs.ask }}",
       "deliverable-report": DELIVERABLE_REPORT,
+      // Why the check could not be performed, when it could not: a verdict of its own,
+      // and the one that stops a person's command being left with nothing behind it.
+      "cannot-check": CANNOT_CHECK_REPORT,
       // The pull request's own tree, read here for conflict markers. A tree carrying
       // them is waiting for somebody to resolve it rather than failing at the work, and
       // this is where the pull request is told which of the two it is (#674).
       "head-tree": PR_HEAD_DIR,
     })}\n`,
   },
-  ["next_agent", "conclusion", "verdict_passed", "hand_to_person", "summary"] as const,
+  ["next_agent", "conclusion", "verdict_passed", "hand_to_person", "summary", "cannot_check"] as const,
 );
 
 export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
@@ -339,6 +367,7 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
         if:
           `${validateStep.rawOutputs.next_agent} == '' && ` +
           `${validateStep.rawOutputs.conclusion} == '' && ` +
+          `${validateStep.rawOutputs.cannot_check} != 'true' && ` +
           `\${{ inputs.asked_by_person }} != 'true'`,
         shell: "bash",
         env: {

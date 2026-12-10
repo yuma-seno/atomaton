@@ -79,6 +79,24 @@
  * made on is seconds old by the time the notice writes, and a thread that moved under it
  * is not one to hand to a person over.
  *
+ * ## When the record cannot be written
+ *
+ * The limit is only reachable if the attempts can be counted, and the count is the comments —
+ * so a pass whose `redispatched` record did not land has counted nothing, and the next pass
+ * would re-dispatch the same request from zero, every half hour, forever (#1185). An attempt
+ * that began no run and could not be recorded is therefore the last one the chain gets: the
+ * pass escalates at once, and `escalated` — the escalation's own record — is what stops the
+ * pass after it. It gives up sooner than the limit says, which is the only bounded answer
+ * available to a node whose budget cannot be written down.
+ *
+ * An attempt that DID start a run is not that failure. Its marker is the thread's next clock
+ * and the run that claims it is what the node waits on, so handing the node to a person there
+ * would be the false hand-over the section above exists to catch. The log says the count is
+ * missing an attempt; nothing else changes.
+ *
+ * The escalation body says which of the two brought it, so a person is not told the patrol
+ * tried three times when it could not count at all.
+ *
  * ## The count is the records
  *
  * There is no counter field on the tag. What "three attempts" means here is three
@@ -238,15 +256,30 @@ export function escalationBody(args: {
   type: "issue" | "pr";
   attempts: number;
   notify: string;
+  /**
+   * The attempt's record could not be posted, so `attempts` is what this pass could see
+   * rather than a count the thread holds (#1185).
+   *
+   * It changes the sentence and not the hand-over: what a person has to know either way is
+   * that nothing is coming, and this one also has to know the patrol stopped early because
+   * it could not keep the count — otherwise "1 time" reads as a patrol that gave up
+   * immediately.
+   */
+  recordFailed?: boolean;
 }): string {
   const what = args.type === "pr" ? "pull request" : "issue";
+  const tried =
+    args.recordFailed === true
+      ? `Atomaton: the patrol tried to start \`${args.agent}\` on this ${what} and could not record the ` +
+        "attempt, so it stopped there rather than start a run it could not keep count of."
+      : `Atomaton: the patrol re-dispatched \`${args.agent}\` on this ${what} ${args.attempts} ` +
+        `time${args.attempts === 1 ? "" : "s"} and nothing started.`;
   return withLLMContext(
     "exclude",
     [
       PATROL_TAG.write(PATROL_ESCALATED),
       "",
-      `Atomaton: the patrol re-dispatched \`${args.agent}\` on this ${what} ${args.attempts} times and ` +
-        "nothing started.",
+      tried,
       "",
       `@${args.notify} — nothing is running here, and the patrol has stopped trying. Start it by hand, ` +
         `or close this ${what} if the work is no longer wanted.`,
@@ -287,6 +320,8 @@ function escalate(args: {
   agent: string;
   attempts: number;
   ask: number;
+  /** This escalation is the pass's last resort after an attempt it could not record. */
+  recordFailed?: boolean;
 }): boolean {
   const { repo, number, type, agent, attempts, ask } = args;
   const standing = threadStandingOn({ repo, number, nodeClosed: false });
@@ -300,7 +335,26 @@ function escalate(args: {
     log(`#${number}: the escalation stands down — ${verdict.why}`);
     return false;
   }
-  const posted = postBody(repo, number, escalationBody({ agent, type, attempts, notify: resolveNotify(repo, number) }));
+  const posted = postBody(
+    repo,
+    number,
+    escalationBody({
+      agent,
+      type,
+      attempts,
+      notify: resolveNotify(repo, number),
+      recordFailed: args.recordFailed === true,
+    }),
+  );
+  // Nothing is written as a fallback when the notice does not land, and the label is not moved
+  // either: `atomaton:patrol=escalated` IS the record telling the next pass that a person has
+  // been told, so anything the fold does not read would be a claim nobody received.
+  //
+  // In the ordinary case that costs nothing — the count is on the thread, so the next pass
+  // escalates again rather than dispatching. Where the escalation came from an attempt nothing
+  // could record, the retry is all there is, and the log is where that is stated: a node nothing
+  // may write a comment to cannot be told anything, which is a permission to fix rather than a
+  // state to work around here.
   if (!posted) return false;
   applyTurnLabels("with-person", repo, String(number));
   return true;
@@ -409,7 +463,40 @@ function patrolNode(repo: string, node: OpenNode, ownRunId: number | undefined):
     log(`#${number}: ${agent} was not started — ${outcome}`);
     return "refused";
   }
-  postBody(repo, number, redispatchRecordBody(agent, records.attempts + 1));
+  // The count IS those records, so an attempt that could not be recorded is an attempt the
+  // next pass cannot see — and what that costs depends on whether anything started (#1185).
+  //
+  // When nothing did (`failed`, `unconfirmed`: the two the comment above counts as attempts)
+  // the lost count is the whole failure. The next pass would read zero and try the same thing
+  // again, every half hour, and the limit above would never be reached: that is the residue
+  // the reporter measured on two pull requests whose marker the patrol could not post. So
+  // this attempt is the last one the chain gets, and the escalation's own record —
+  // `escalated` — is what stops the next pass.
+  //
+  // When the run did start, a person is NOT told: the marker the dispatch posted is the
+  // thread's next clock and the run that claims it is what the node waits on, so "nothing is
+  // running here" would be the false hand-over `handbackStands` exists to catch (#998). What
+  // is lost there is the count, which the log says.
+  const attempt = records.attempts + 1;
+  if (!postBody(repo, number, redispatchRecordBody(agent, attempt))) {
+    if (outcome === "dispatched") {
+      log(
+        `#${number}: ${agent} was re-dispatched and the attempt could not be recorded — the marker it posted is ` +
+          "what the next pass reads, and this attempt is missing from the count",
+      );
+      return "redispatched";
+    }
+    const told = escalate({ repo, number, type, agent, attempts: attempt, ask, recordFailed: true });
+    if (told) {
+      log(`#${number}: ${agent} was attempted and the attempt could not be recorded, so a person was told instead`);
+      return "escalated";
+    }
+    log(
+      `#${number}: ${agent} was attempted and neither its record nor the escalation could be written — ` +
+        "nothing on this thread will stop the next pass",
+    );
+    return "redispatched";
+  }
   log(`#${number}: ${agent} ${outcome === "dispatched" ? "re-dispatched" : `attempted and ${outcome}`}`);
   return "redispatched";
 }

@@ -320,6 +320,8 @@ describe("notifyCiWaiting, through the whole script", () => {
     agents?: string[];
     extraRules?: FakeGhRule[];
     headTree?: Record<string, string>;
+    /** What `validate-deliverable.ts` would have said when it could not check the tree. */
+    cannotCheck?: string;
   } = {}): Validation {
     const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
     const thread = options.thread ?? [];
@@ -377,6 +379,10 @@ describe("notifyCiWaiting, through the whole script", () => {
     try {
       const report = join(dir, "deliverable-report");
       writeFileSync(report, "");
+      // The other answer the same check gives: empty is "it ran", and a sentence is why it
+      // could not. Absent would mean the step never ran, which the script refuses.
+      const cannotCheck = join(dir, "deliverable-cannot-check");
+      writeFileSync(cannotCheck, options.cannotCheck ?? "");
       const defDir = join(dir, "agent-definitions");
       mkdirSync(defDir);
       // A `/<agent>` line is only a request when a definition exists for it, so a
@@ -400,6 +406,7 @@ describe("notifyCiWaiting, through the whole script", () => {
           "--branch", "atomaton/issue-7",
           "--def-dir", defDir,
           "--deliverable-report", report,
+          "--cannot-check", cannotCheck,
           "--head-tree", headTreeDir,
           "--asked-by-person", asked ? "true" : "false",
           ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
@@ -593,6 +600,49 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.out).toEqual({});
   }, WAIT);
 
+  /**
+   * The deliverable check that could not be performed at all (#1185).
+   *
+   * An old tree — one from a release whose asset carries no config declaration — is nobody's
+   * defect, and it is still nobody's pass: no merge may rest on a check that did not happen.
+   * What must NOT happen is the job dying on it, which is what the reporter found: no check
+   * written, no comment, and a person's `/reviewer` left on the thread with nothing behind
+   * it. So it is a verdict like every other one that dispatches nobody — failing checks, one
+   * comment carrying the reason, and no CI run.
+   */
+  test("a deliverable that could not be checked writes failing checks and says why", () => {
+    const v = runValidation({
+      asked: false,
+      cannotCheck: "v0.37.0's release asset carries no .github/atomaton-runtime/config-declaration.json",
+    });
+    expect(dispatchedCi(v.ghCalls), "there is no pipeline to run against a tree nothing can judge").toBe(false);
+    // Failing, so the merge is blocked: what the ruleset reads is the mirror this script
+    // writes, and a check that did not happen must not leave that context passing.
+    const written = v.ghCalls.filter((call) => call.includes("POST") && call.join(" ").includes("check-runs"));
+    expect(written.length).toBeGreaterThan(0);
+    for (const call of written) expect(call.join(" ")).toContain("conclusion=failure");
+    // The reason reaches the thread in the one comment, and it is not dressed as a defect in
+    // the pull request's own `.github/atomaton/`, which was never checked at all.
+    expect(v.comments.length).toBe(1);
+    expect(v.comments[0]).toContain("could not be checked");
+    expect(v.comments[0]).toContain("config-declaration.json");
+    expect(v.comments[0]).not.toContain("internally consistent");
+    expect(v.out.verdict_passed).toBe("false");
+    expect(v.out.next_agent).toBe("");
+    expect(v.out.hand_to_person).toBe("false");
+    // The workflow reads this to keep the no-conclusion hand-back away: `conclusion` is
+    // empty here too, and the two states are not the same absence.
+    expect(v.out.cannot_check).toBe("true");
+  }, WAIT);
+
+  // The ordinary validation, where the check ran: the file exists and is empty, and nothing
+  // about it reaches the verdict.
+  test("a check that ran says nothing about itself", () => {
+    const v = runValidation({ asked: false });
+    expect(v.out.cannot_check).toBe("false");
+    expect(v.comments.join("\n")).not.toContain("could not be checked");
+  }, WAIT);
+
   test("a run already going for this commit is announced, with its run URL", () => {
     const v = runValidation({ existing: ciActionRun("in_progress", null) });
     const notice = waiting(v.comments);
@@ -764,6 +814,25 @@ describe("notifyCiWaiting, through the whole script", () => {
       expect(notice).toContain("atomaton:quotes=9");
       expect(notice).toContain("@mocha");
       expect(notice).toContain("nothing was dispatched");
+    }, WAIT);
+
+    /**
+     * The residue the reporter found, in the one case where nothing else would ever look at
+     * it: the validation could not reach a verdict, so it died, and the `/reviewer` stayed on
+     * the thread looking exactly like a request still waiting for its turn (#1185).
+     */
+    test("a deliverable that could not be checked takes the command down with the reason", () => {
+      const v = runValidation({
+        thread: [COMMAND(9)],
+        ask: 9,
+        extraRules: askRules(9),
+        cannotCheck: "v0.37.0's release asset carries no .github/atomaton-runtime/config-declaration.json",
+      });
+      expect(v.out.next_agent).toBe("");
+      expect(removed(v.ghCalls), "the command is a request nothing is coming for").toBe(true);
+      const notice = v.comments.find((body) => body.includes("atomaton:quotes=9")) ?? "";
+      expect(notice).toContain("Your `/reviewer` command will never be run");
+      expect(notice).toContain("config-declaration.json");
     }, WAIT);
 
     test("a red verdict posts its brief first and the take-down after", () => {

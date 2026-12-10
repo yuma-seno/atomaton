@@ -635,6 +635,51 @@ describe("generated workflows", () => {
   });
 
   /**
+   * A check that could not be performed is a verdict, not a dead job (#1185).
+   *
+   * The job dying on it is what the reporter measured: the reason went to the log, nothing
+   * was written on the pull request — no check, no comment — and a person's `/reviewer`
+   * stayed there looking like a request still waiting for its turn. So the reason travels to
+   * the script that acts on it, and the step fails only when there is no reason at all:
+   * "the check did not happen" is an answer once it can say why, and an answer nobody can act
+   * on when it cannot.
+   */
+  test("the reason a deliverable could not be checked reaches the verdict script", () => {
+    const steps = stepsIn("atomaton-validate-pr.yml", "validate");
+    const check = steps.find((candidate) => scriptsOf(candidate).includes("validate-deliverable.ts"));
+    const validate = steps.find((candidate) => scriptsOf(candidate).includes("validate-pull-request.ts"));
+    expect(check, "no step runs validate-deliverable.ts").toBeDefined();
+
+    const reason = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.txt";
+    expect(argument(check, "--cannot-check"), "the check writes down why it could not").toBe(reason);
+    expect(argument(validate, "--cannot-check"), "and the verdict reads it").toBe(reason);
+
+    // The step still fails when the script exited saying the check did not happen and wrote
+    // no reason: that is a broken job rather than a verdict, and there is nothing to say.
+    expect(executed(check), "a reason that was written must not kill the job").toContain(
+      `[ ! -s "${reason}" ]`,
+    );
+    expect(executed(check), "and no reason at all still fails it").toContain("exit 1");
+  });
+
+  /**
+   * The two states with an empty conclusion are not the same absence.
+   *
+   * `no-conclusion` is a run that never finished, and the workflow hands the node to a person
+   * for it. `deliverable-unchecked` is CI that was never asked for — the verdict script says
+   * so on the thread itself — and the hand-back's sentence ("the checks this wait was for
+   * never concluded") would be about the wrong thing.
+   */
+  test("the no-conclusion hand-back is not run for a check that was never performed", () => {
+    const steps = stepsIn("atomaton-validate-pr.yml", "validate");
+    const handBack = steps.find((candidate) => scriptsOf(candidate).includes("expire-checks-wait.ts"));
+    expect(handBack, "no step hands back a wait that never concluded").toBeDefined();
+    expect(handBack?.if, "the verdict says which absence it is").toContain(
+      "steps.validate.outputs.cannot_check != 'true'",
+    );
+  });
+
+  /**
    * A person's command names the agent it wants, and validation reads that name from
    * the pull request's THREAD rather than its body alone.
    *

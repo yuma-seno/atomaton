@@ -66,7 +66,7 @@
  *
  * ## Usage
  *
- *   validate-deliverable.ts [--root .] [--atoma atoma] [--report FILE]
+ *   validate-deliverable.ts [--root .] [--atoma atoma] [--report FILE] [--cannot-check FILE]
  *
  * Exit codes are three-valued because the caller has to tell two failures apart:
  *
@@ -74,10 +74,14 @@
  *   1  problems found — they are printed, and written to `--report` if given
  *   2  the check could not be performed (no such root, atoma would not run)
  *
- * `atomaton-validate-pr.yml` treats 1 as a red check handed back to the engineer and
- * 2 as a broken job, because a validation that did not happen must not read as one
- * that passed. Run by hand — `bun run .github/scripts/validate-deliverable.ts` —
- * it is the same check the pull request is judged by.
+ * `atomaton-validate-pr.yml` treats 1 as a red check handed back to the engineer. Exit 2
+ * — the check did not happen — is not a broken job any more: `--cannot-check` carries the
+ * sentence the check could not answer with, and `validate-pull-request.ts` turns it into a
+ * failing check and a comment on the thread (#1185). A job that died here instead left the
+ * person's `/<agent>` command with nothing behind it and nothing said about it, which is
+ * the one state the machinery is built to avoid. Run by hand — `bun run
+ * .github/scripts/validate-deliverable.ts` — it is the same check the pull request is
+ * judged by.
  */
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -99,6 +103,12 @@ export interface ValidateDeliverableArgs {
   atoma?: string;
   /** File to write the problems into, one per line. Written empty when there are none. */
   report?: string;
+  /**
+   * File to write the reason the check could not be performed into. Written empty whenever
+   * it was performed, whatever the answer — so "empty" and "absent" mean what they mean for
+   * `report`: this check ran and found nothing to say, versus this check never ran.
+   */
+  "cannot-check"?: string;
 }
 
 export const ref = defineScript<ValidateDeliverableArgs>(import.meta.url);
@@ -406,6 +416,7 @@ function main(): void {
       root: { type: "string" },
       atoma: { type: "string" },
       report: { type: "string" },
+      "cannot-check": { type: "string" },
     },
   });
 
@@ -417,13 +428,18 @@ function main(): void {
     problems = collect(root, atoma);
   } catch (error) {
     if (!(error instanceof CannotCheck)) throw error;
+    // Written before the exit, so the caller has a sentence to put on the thread: the exit
+    // code alone says "not checked", and the question the pull request asks next is why.
+    if (values["cannot-check"]) writeFileSync(values["cannot-check"], `${error.message}\n`);
     console.error(`[atomaton-validate-deliverable] cannot check: ${error.message}`);
     process.exit(2);
   }
 
   // Written even when empty. An absent report file means the step did not run,
-  // which the caller must not be able to confuse with a clean one.
+  // which the caller must not be able to confuse with a clean one. The empty
+  // `--cannot-check` says the opposite of an absent one: this check DID run.
   if (values.report) writeFileSync(values.report, problems.map((problem) => `${problem}\n`).join(""));
+  if (values["cannot-check"]) writeFileSync(values["cannot-check"], "");
 
   if (problems.length === 0) {
     console.log(`The deliverable in ${root} is internally consistent.`);
