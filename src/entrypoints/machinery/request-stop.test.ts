@@ -602,13 +602,21 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () => 
     { match: ["label"] },
   ];
 
-  function stop() {
+  function stop(comments: unknown[] = SCENE) {
     const configDir = makeConfigDir({});
     try {
       return runWithFakeGh(scriptPath("request-stop.ts"), ARGS, {
         cwd: configDir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
-        rules: [...COMMENT_READBACK_RULES, thread, NODE, NO_PRS, NO_LINKS, NO_RUNS, ...WRITES],
+        rules: [
+          ...COMMENT_READBACK_RULES,
+          { ...thread, stdout: JSON.stringify(comments) },
+          NODE,
+          NO_PRS,
+          NO_LINKS,
+          NO_RUNS,
+          ...WRITES,
+        ],
       });
     } finally {
       rmSync(configDir, { recursive: true, force: true });
@@ -631,6 +639,36 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () => 
     expect(bodies[0]).toContain("will stop after its current step");
     // And the turn stays the run's: nothing here hands the node to a person.
     expect(moved(r)).toEqual([]);
+  });
+
+  /**
+   * The shape the reading above must not swallow: a node held for its checks writes the
+   * same `waiting` ending from `post-result-comment`. `parkedOn` excludes it (that is a
+   * wait on a check, not on a subtree) and `/stop` does not — a person stopping the node
+   * means the turn, whichever of the two words says why it is waiting.
+   */
+  test("a node held for its checks is still ended by the stop", () => {
+    const held = [
+      SCENE[0]!,
+      SCENE[1]!,
+      {
+        id: 505,
+        body: [
+          "<!-- atomaton:agent=engineer -->",
+          "<!-- atomaton:changed=yes -->",
+          "<!-- atomaton:ended=waiting answers=500 run=4000 -->",
+          "Waiting for the required checks.",
+        ].join("\n"),
+        created_at: minutesAgo(2),
+        user: { type: "Bot" },
+      },
+    ];
+    const r = stop(held);
+    expect(r.status).toBe(0);
+    const bodies = posted(r);
+    expect(bodies).toHaveLength(2);
+    expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
+    expect(moved(r)).toContain("atomaton/waiting-for-person");
   });
 });
 

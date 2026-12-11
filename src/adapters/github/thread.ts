@@ -595,20 +595,25 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
  * reads that as no run at all. So the answer is a comparison of positions — is there a
  * claim written after the park's ending — which no later notice can move.
  *
- * Both halves come out of one comparison, so the two callers that ask it (`parkedOn` and
- * `openClaimOn`) cannot answer differently:
+ * Both halves come out of one comparison, so the two callers that ask it cannot answer
+ * differently — and the one fact they DO read differently is carried here rather than
+ * decided:
  *
- *   - `parked` — the newest event is a park's `waiting` ending and no claim was written
- *     after it.
+ *   - `parked` — the newest event is a `waiting` ending and no claim was written after it.
  *   - `claimed` — a claim written after that ending: the claim that took the park up.
+ *   - `awaitingChecks` — that ending is `post-result-comment`'s hold on its checks, not a
+ *     park on children (#937, #965). `parkedOn` speaks about a subtree and excludes it; a
+ *     person's `/stop` returns the turn from either wait, so `openClaimOn` counts it.
  */
 interface ParkReading {
   parked: boolean;
   claimed: boolean;
+  awaitingChecks: boolean;
 }
 
 function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading {
-  if (shaped.events[shaped.events.length - 1] !== "waiting") return { parked: false, claimed: false };
+  const neither: ParkReading = { parked: false, claimed: false, awaitingChecks: false };
+  if (shaped.events[shaped.events.length - 1] !== "waiting") return neither;
   // The ending the newest event came from: `eventOf` folds the same verb, so the entry
   // that produced it is the newest one carrying it.
   const comments = shaped.comments;
@@ -619,13 +624,14 @@ function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading
     if (ENDED_TAG.readProse(entry.body)?.verb === "waiting") break;
   }
   const park = comments[ending];
-  if (park === undefined || isResultComment(park.body)) return { parked: false, claimed: false };
+  if (park === undefined) return neither;
+  const awaitingChecks = isResultComment(park.body);
   for (let index = ending + 1; index < comments.length; index += 1) {
     const entry = comments[index]!;
     if (entry.quoted) continue;
-    if (readers.claim(entry.body) !== undefined) return { parked: false, claimed: true };
+    if (readers.claim(entry.body) !== undefined) return { parked: false, claimed: true, awaitingChecks };
   }
-  return { parked: true, claimed: false };
+  return { parked: true, claimed: false, awaitingChecks };
 }
 
 /**
@@ -633,11 +639,14 @@ function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading
  * no run of its own on top of it.
  *
  * The question a child's death notice asks of its parent (`adapters/github/parked-
- * parent.ts`). What it must not say "yes" to is the ordinary shape where the park's
- * turn has been RE-TAKEN: a re-invoked parent claims the parked ask without writing a
- * turn event, so the `waiting` ending stays newest while its run works. `parkReading`
- * answers that by position, so a notice the resumed run's own turn drew afterwards —
- * a take-down, for one — does not read the node as parked again.
+ * parent.ts`), and it is about a SUBTREE: a validation's hold on its checks is the same
+ * `waiting` verb and a different wait, so `awaitingChecks` is excluded here.
+ *
+ * What it must not say "yes" to either is the ordinary shape where the park's turn has
+ * been RE-TAKEN: a re-invoked parent claims the parked ask without writing a turn event,
+ * so the `waiting` ending stays newest while its run works. `parkReading` answers that by
+ * position, so a notice the resumed run's own turn drew afterwards — a take-down, for one
+ * — does not read the node as parked again.
  *
  * Throws when the thread cannot be read, like every other reader here. Its one caller
  * (`parked-parent.ts`) answers that by leaving its sentence out, which is the notice's
@@ -647,7 +656,8 @@ function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading
  * guessing.
  */
 export function parkedOn(repo: string, number: string | number): boolean {
-  return parkReading(readComments(repo, number)).parked;
+  const reading = parkReading(readComments(repo, number));
+  return reading.parked && !reading.awaitingChecks;
 }
 
 /**
@@ -656,9 +666,14 @@ export function parkedOn(repo: string, number: string | number): boolean {
  *
  * The stop receipt reads this to end a park: a `waiting` ending holds the claim
  * open with no run left to answer it, and the person's `/stop` is what returns the
- * turn. Whether a stop MAY end it is `parkReading`'s answer — `parked` is the park still
- * standing, `claimed` the claim that took it back up — and both are read by position, so
- * neither depends on which comment happens to be newest (#1210).
+ * turn. Whether a stop MAY end it is `parkReading`'s answer — `parked` is the `waiting`
+ * ending still standing, `claimed` the claim that took it back up — and both are read by
+ * position, so neither depends on which comment happens to be newest (#1210).
+ *
+ * Both waits are ended here. A validation's hold on its checks and a park on a subtree
+ * write the same ending and leave the same claim open with no run behind it, and the
+ * person who stops a node means the turn, not one of the two words for why it is waiting
+ * — which is why `awaitingChecks` is `parkedOn`'s distinction and not this one's.
  *
  * Throws when the thread cannot be read, like every other reader here: a caller
  * deciding whether to end a park must not read a failed read as "nothing to end".
@@ -669,7 +684,8 @@ export function openClaimOn(
 ): { ask: number; run: number; parked: boolean; claimed: boolean } | undefined {
   const shaped = readComments(repo, number);
   if (shaped.openClaim === undefined) return undefined;
-  return { ...shaped.openClaim, ...parkReading(shaped) };
+  const { parked, claimed } = parkReading(shaped);
+  return { ...shaped.openClaim, parked, claimed };
 }
 
 /**

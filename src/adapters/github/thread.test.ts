@@ -508,17 +508,21 @@ describe("parkedOn", () => {
 });
 
 /**
- * A park read by POSITION, with the notice a resumed run drew afterwards (#1210).
+ * The park a thread leaves, read by POSITION (#1210).
  *
- * The measured thread, in order: the ask, the run that took it and parked on its
- * children, the re-invoked run that claimed the parked ask back, and then the take-down
- * the machinery posted because that run's own turn removed a person's command. The claim
- * is not a turn event and neither is the notice, so the park's `waiting` ending is still
- * the newest EVENT while the notice is the newest COMMENT — the pair that used to read
- * the node as parked with nobody on it, and had `/stop` write "nothing is running" over a
- * run that was.
+ * Two shapes, and they are the pair a single reading has to keep apart:
+ *
+ *   - a park a resumed run took back up, with the take-down the machinery posted because
+ *     that run's own turn removed a person's command. The claim is not a turn event and
+ *     neither is the notice, so the park's `waiting` ending is still the newest EVENT while
+ *     the notice is the newest COMMENT — the pair that used to read the node as parked with
+ *     nobody on it, and had `/stop` write "nothing is running" over a run that was;
+ *   - a validation's hold on its checks, which is the same `waiting` ending from
+ *     `post-result-comment`. A child's death notice may not call that a park on a subtree,
+ *     and a person's `/stop` returns the turn from it all the same — the two callers read
+ *     the same comparison and differ on this one fact, so both are pinned here.
  */
-describe("a park a later notice followed (#1210)", () => {
+describe("the park a thread leaves, read by position (#1210)", () => {
   const ASK = 500;
   const scene = [
     comment(30, "2026-10-24T09:00:00Z", "<!-- atomaton:dispatch=engineer -->"),
@@ -583,5 +587,29 @@ describe("a park a later notice followed (#1210)", () => {
     const answers = read(scene.filter((entry) => (entry as { id: number }).id !== 33));
     expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });
     expect(answers.parkedOn).toBe(true);
+  });
+
+  /**
+   * The distinction the two callers keep, so neither can quietly take the other's shape:
+   * a validation's hold is a wait a person's `/stop` ends, and not a park on a subtree.
+   */
+  test("a validation's hold is a wait to stop, and not a park on children", () => {
+    const held = [
+      comment(40, "2026-10-24T09:00:00Z", "<!-- atomaton:dispatch=engineer -->"),
+      comment(41, "2026-10-24T09:01:00Z", "<!-- atomaton:took=500 run=4000 -->"),
+      comment(
+        42,
+        "2026-10-24T10:00:00Z",
+        [
+          "<!-- atomaton:agent=engineer -->",
+          "<!-- atomaton:changed=yes -->",
+          "<!-- atomaton:ended=waiting answers=500 run=4000 -->",
+          "Waiting for the required checks.",
+        ].join("\n"),
+      ),
+    ];
+    const answers = read(held);
+    expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });
+    expect(answers.parkedOn).toBe(false);
   });
 });
