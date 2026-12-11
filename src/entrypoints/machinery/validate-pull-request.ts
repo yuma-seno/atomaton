@@ -548,6 +548,17 @@ function reportFailure(
 const LISTED_MARKERS = 20;
 
 /**
+ * How many times the CI wait reads a run that GitHub calls `completed` with no conclusion in
+ * it before accepting that as what it has.
+ *
+ * Two, at the loop's own ten-second cadence: the conclusion is written just after the
+ * status, and the gap measured on hisho PR #197 (#1270) was 13s. A bound rather than a
+ * wait-until-it-appears, because a run that truly ends without a conclusion is a state
+ * `#1158` already has wording for, and the wait must still reach it.
+ */
+const LATE_CONCLUSION_READS = 2;
+
+/**
  * Whether the commit whose tree this run scanned is still the pull request's head
  * (#1042).
  *
@@ -1018,6 +1029,19 @@ function runCiAndWait(
   }
 
   const deadline = Date.now() + timeoutSeconds * 1000;
+  // A run GitHub calls `completed` with no conclusion in it yet is not an answer: the
+  // conclusion is recorded a moment after the status flips, and the wait's read can land
+  // between the two. hisho PR #197 (#1270) is that gap — the verdict read the run as
+  // completed with nothing in it, gave up, and the expiry that followed read `failure` 13s
+  // later and handed the node to a person over a question CI had answered. Reading it again
+  // is what lets the RED or GREEN path run on the real conclusion instead of a verdict that
+  // says the question was never answered.
+  //
+  // A COUNT of re-reads at the loop's own 10s cadence, so the bound is "about twenty
+  // seconds" and not a guess at GitHub's latency: the one measurement available (that same
+  // 13s gap) fits in it, and a run that genuinely never records a conclusion costs this
+  // much and no more before the wait accepts what it read.
+  let lateConclusionReads = 0;
   while (Date.now() < deadline) {
     Bun.sleepSync(10_000);
     // A run that was already going is matched by id, not by `since`: it started
@@ -1037,6 +1061,13 @@ function runCiAndWait(
     }
     if (run.status !== "completed") continue;
     const concluded = run.conclusion ?? "";
+    // The status flipped before the conclusion was written: read it again rather than
+    // closing the check on a run GitHub has not finished describing (#1270).
+    if (concluded === "" && lateConclusionReads < LATE_CONCLUSION_READS) {
+      lateConclusionReads += 1;
+      log(`CI run ${run.id} is completed with no conclusion yet; reading it again (${lateConclusionReads}/${LATE_CONCLUSION_READS})`);
+      continue;
+    }
     log(`CI run ${run.id} concluded ${concluded}`);
     return found(run, concluded);
   }

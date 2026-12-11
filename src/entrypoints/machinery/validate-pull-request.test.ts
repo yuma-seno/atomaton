@@ -332,6 +332,12 @@ describe("notifyCiWaiting, through the whole script", () => {
      * A test about the two halves composing runs the producer instead.
      */
     produced?: { report: string; cannotCheck: string };
+    /**
+     * The CI wait's own ceiling, in seconds. The default is 1 — "there is no wait" — so
+     * every test here reaches the read past the wait; a test about the wait's loop itself
+     * gives it room for the poll it is about.
+     */
+    timeoutSeconds?: string;
   } = {}): Validation {
     const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
     const thread = options.thread ?? [];
@@ -422,7 +428,7 @@ describe("notifyCiWaiting, through the whole script", () => {
           "--head-tree", headTreeDir,
           "--asked-by-person", asked ? "true" : "false",
           ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
-          "--timeout-seconds", "1",
+          "--timeout-seconds", options.timeoutSeconds ?? "1",
         ],
         { rules, env: { GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir } },
       );
@@ -485,6 +491,12 @@ describe("notifyCiWaiting, through the whole script", () => {
   // Each test below that reaches the poll loop waits out one 10s interval inside the
   // script -- the sleep is hardcoded, so the bound here is 3x it plus startup.
   const WAIT = 30_000;
+  /**
+   * The same wait for a test that has to outlive the re-reads: a completed run with no
+   * conclusion is read again twice at the loop's 10s cadence (`LATE_CONCLUSION_READS`) before
+   * the wait accepts it, so the loop needs longer than "one poll and out".
+   */
+  const WAIT_LATE_CONCLUSION = 60_000;
 
   test("a red verdict reports no hand-over, so the label write cannot loop", () => {
     const v = runValidation({ ...redVerdict });
@@ -725,6 +737,37 @@ describe("notifyCiWaiting, through the whole script", () => {
   }, WAIT);
 
   /**
+   * #1270's substance, at the wait that has to answer it: the run flips to `completed`
+   * before GitHub records what it concluded, and the wait's read lands in the gap. hisho
+   * PR #197 is that read — the verdict gave up on an empty conclusion, the expiry 13s later
+   * read `failure`, and a person was handed a question CI had already answered.
+   *
+   * Read again rather than concluded on, and the RED path runs on the real answer: the
+   * failure is the verdict, the brief is the failing-run brief, and the expiry that follows
+   * a no-conclusion verdict never happens. A `success` on the second look is the same read
+   * and the GREEN path; the wait has one answer either way.
+   *
+   * The wait is given room for its second poll (45s, ten-second cadence): with the default
+   * "no wait" the read past the deadline would find the conclusion instead, which is the
+   * other arm and not this one.
+   */
+  test("a conclusion that lands a moment after the status decides the verdict", () => {
+    const late = JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun("completed", null)] });
+    const red = JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun("completed", "failure")] });
+    const v = runValidation({
+      asked: false,
+      timeoutSeconds: "45",
+      extraRules: [
+        { match: [`actions/workflows/${CI}/runs`], stdout: late, attempt: 2 },
+        { match: [`actions/workflows/${CI}/runs`], stdout: red, attempt: 3 },
+      ],
+    });
+    expect(v.out.conclusion).toBe("failure");
+    expect(v.comments[0] ?? "").toContain("Failing run:");
+    expect(v.comments[0] ?? "").not.toContain("finished without recording a conclusion");
+  }, WAIT_LATE_CONCLUSION);
+
+  /**
    * A run GitHub calls `completed` with no conclusion in it: the run exists, the wait is
    * over, and no answer came out. It reaches the verdict with an empty conclusion like a
    * search that found nothing does — and the comment carries its URL, so the two must not
@@ -732,10 +775,19 @@ describe("notifyCiWaiting, through the whole script", () => {
    * about, one arm further in.
    */
   test("a run that completed without a conclusion is named, not denied", () => {
+    // Every read from the first poll on: completed, and no conclusion ever recorded. The
+    // wait re-reads it twice and then accepts it, which is the arm this test is about — so
+    // the loop needs room for all three polls, and every one of them answers the same thing.
     const finished = JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun("completed", null)] });
+    const same = { match: [`actions/workflows/${CI}/runs`], stdout: finished };
     const v = runValidation({
       asked: false,
-      extraRules: [{ match: [`actions/workflows/${CI}/runs`], stdout: finished, attempt: 2 }],
+      timeoutSeconds: "45",
+      extraRules: [
+        { ...same, attempt: 2 },
+        { ...same, attempt: 3 },
+        { ...same, attempt: 4 },
+      ],
     });
     const brief = v.comments[0] ?? "";
     expect(brief).toContain("finished without recording a conclusion");
@@ -743,7 +795,13 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(brief).toContain("Run finished without a conclusion");
     expect(brief).toContain(`https://github.com/o/r/actions/runs/${RUN_ID}`);
     expect(v.out.ci_run).toBe(String(RUN_ID));
-  }, WAIT);
+    // The read that keeps the state from being the answer: one reuse read, then the loop
+    // reads it a second and a third time before accepting it. Two reads is what the loop
+    // does WITHOUT the re-read (reuse, then the first poll's verdict) — so the count is the
+    // half of this test that holds the behaviour, and the wording is the other half.
+    const reads = v.ghCalls.filter((call) => call.join(" ").includes(`actions/workflows/${CI}/runs`)).length;
+    expect(reads).toBe(4);
+  }, WAIT_LATE_CONCLUSION);
 
   /**
    * The hisho PR #116 shape (#1158), which is what the line above used to get wrong: the

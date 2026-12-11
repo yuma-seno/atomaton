@@ -872,6 +872,14 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
     stdout: JSON.stringify([{ databaseId: 48843760145, displayTitle: "atomaton on #197", status: "queued" }]),
   };
 
+  /** The node's own state, for the label move a notice makes. */
+  const NODE: FakeGhRule = {
+    match: ["api", "repos/yuma-seno/hisho/issues/197"],
+    stdout: '{"state":"open","labels":[{"name":"atomaton/in-progress"}]}',
+  };
+  /** The label writes, answered so the move after a notice does not throw. */
+  const LABEL_WRITES: FakeGhRule[] = [{ match: ["label"] }, { match: ["api", "labels"] }];
+
   /** Every rule a hand-back that stands needs, and nothing that answers `run list`. */
   const rules = (ciRun: FakeGhRule, ...extra: FakeGhRule[]): FakeGhRule[] => [
     ciRun,
@@ -921,6 +929,32 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
     expect(r.stderr).toContain("has not finished");
     // The read that answers it was actually made — the notice's sentence is not a guess.
     expect(r.ghCalls.some((call) => call[0] === "run" && call[1] === "list")).toBe(true);
+  });
+
+  /**
+   * The person's own ask, left open by the notice — pinned because the notice hands the
+   * turn over beside a command it does not answer (#1270's report: `answers=0` and an open
+   * ask on the same thread).
+   *
+   * `answers=<ask>` is the thread's record that an ENDING answered that ask, and a later run
+   * claiming it reads that record (`claim-turn.ts`'s `answeredOn`) to learn the work is
+   * already done. This notice's news is the opposite — the wait ended and nothing happened —
+   * so writing the ask there would tell the next run to skip work nobody did. The expiry
+   * answers only the claim its own wait left (`claimAftermath`), and the person's command is
+   * not one: the fix is the answering run that follows, which is what hisho PR #197 got.
+   */
+  test("a notice over the person's own ask does not record it as answered", () => {
+    const r = runWithFakeGh(
+      scriptPath("expire-checks-wait.ts"),
+      [...RUN, "--why", "no-conclusion", "--ask", "7629995042", "--ci-run", WAIT_RUN],
+      { rules: rules(waitRun("in_progress", null), NODE, ...LABEL_WRITES) },
+    );
+    expect(r.status, r.stderr).toBe(0);
+    const call = postedComments(r)[0] ?? [];
+    const body = call[call.indexOf("--body") + 1] ?? "";
+    expect(body).toContain("<!-- atomaton:ended=done answers=0 run=0 -->");
+    // The reader a re-claiming run uses: no ending answers that ask.
+    expect(endingWalkReaders.ended(body)?.answers).toBe(0);
   });
 
   /**
