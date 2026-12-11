@@ -1,0 +1,111 @@
+diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
+index a0155c3..c8a2d16 100644
+--- a/src/entrypoints/machinery/post-result-comment.test.ts
++++ b/src/entrypoints/machinery/post-result-comment.test.ts
+@@ -8,7 +8,7 @@ import { buildFooter } from "./lib/post-result/footer.ts";
+ import { lastAgentText } from "./lib/post-result/run-facts.ts";
+ import type { Session } from "../../domain/work/session.ts";
+ import { logExcerpt } from "./lib/failure-notice.ts";
+-import { postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
++import { parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
+ 
+ describe("post-result-comment.ts buildCommentBody", () => {
+   test("mentions notify when there is no directive and the chain does not continue", () => {
+@@ -1075,6 +1075,48 @@ describe("post-result-comment.ts main", () => {
+     }
+   });
+ 
++  /**
++   * The appended comment is the run's ending, so it is what `comment_id` names.
++   * #1242: with the output left empty, the label release anchored on the ask while
++   * the thread's newest turn event was the tool's `ended=done` ending itself -- the
++   * handback judgment read that as the thread having moved and stood the move down,
++   * and a run that asked a person to close it kept `atomaton/in-progress`.
++   */
++  test("publishes the recorded ending comment as comment_id", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
++    const output = join(dir, "step-output");
++    writeFileSync(output, "");
++    try {
++      writeFileSync(join(dir, "atomaton_output.txt"), "");
++      writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [] }));
++      writeFileSync(join(dir, "ending-comment.json"), JSON.stringify({ commentId: "42", node: "5" }));
++      const r = runWithFakeGh(
++        scriptPath("post-result-comment.ts"),
++        [
++          "--number", "5", "--type", "issue", "--agent", "atomaton", "--run-url", "http://example.com/run/1",
++          "--session", join(dir, "session.json"),
++          "--output", join(dir, "atomaton_output.txt"),
++          "--ending-comment", join(dir, "ending-comment.json"),
++        ],
++        {
++          cwd: dir,
++          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: output },
++          rules: [{ match: ["issues/comments/42"], stdout: "<!-- atomaton:ended=done answers=7 run=9 -->\nDone. Please close this issue." }],
++        },
++      );
++      expect(r.status, r.stderr).toBe(0);
++      // No second comment was posted beside the ending; the anchor is the ending.
++      expect(r.ghCalls.some((c) => c.includes("PATCH"))).toBe(true);
++      expect(r.ghCalls.some((c) => c.includes("POST"))).toBe(false);
++      expect(parseGithubOutput(readFileSync(output, "utf8")).comment_id).toBe("42");
++      // `notified` is deliberately absent here: the machinery adds no mention on
++      // this path, and the limit notice's fallback reads its absence as such.
++      expect(parseGithubOutput(readFileSync(output, "utf8")).notified).toBeUndefined();
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++
+   /**
+    * An assistant turn whose `tool_calls` is an empty array proves nothing: a
+    * call that is not a call is not a session-ending tool call, and the empty
+diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
+index f301707..66d0a17 100644
+--- a/src/entrypoints/machinery/post-result-comment.ts
++++ b/src/entrypoints/machinery/post-result-comment.ts
+@@ -16,7 +16,8 @@
+  *     [--merged true] [--open-under N] [--open-under-unread true]
+  *     [--outcome success|failure] [--atoma-failed true]
+  *     --run-url URL [--ending-comment PATH]
+- * Writes `comment_id=<id>` to $GITHUB_OUTPUT when a comment is posted.
++ * Writes `comment_id=<id>` to $GITHUB_OUTPUT when a comment is posted -- the
++ * comment that ended the run's turn, whichever of the two below wrote it.
+  *
+  * A person-ward ending whose turn something newer took is not posted at all (#998):
+  * the shared handover judgment (`domain/work/handback.ts`) stands it down before the
+@@ -380,6 +381,15 @@ async function main(): Promise<void> {
+         tokenLine: tokenUsageLine(values["logs-file"] ?? ""),
+         toolTrouble: toolTroubleLine(readSession(values.session), Number(values["messages-before"])),
+       });
++      // That comment IS the run's ending, so it is the one `comment_id` names. The
++      // release step's label move anchors on it (#1242): with the output left empty
++      // the anchor fell back to the ask while the thread's newest turn event was
++      // this very ending, the handback judgment read that as the thread having
++      // moved, and a run that ended `ended=done` kept `atomaton/in-progress`
++      // forever. `notified` is deliberately left out: the machinery adds no mention
++      // on this path, so claiming it would silence the limit notice's fallback on a
++      // shape that never mentioned anybody.
++      writeStepOutput({ comment_id: ending.commentId });
+       return;
+     }
+     if (failed) {
+diff --git a/src/workflows/runner/report.ts b/src/workflows/runner/report.ts
+index 37ae5ac..aea9f28 100644
+--- a/src/workflows/runner/report.ts
++++ b/src/workflows/runner/report.ts
+@@ -453,9 +453,11 @@ export const postResultCommentStep = new TypedOutputsStep(
+       // Where a session-ending tool recorded the comment this run ended on, when
+       // one did. Read only when the output is empty, and it is the ONE evidence
+       // that something already spoke for this run: where it exists the footer is
+-      // appended onto that comment, and where it does not this script posts the
+-      // ending itself. See `ending-comment.ts`, and #441 for what a guess about the
+-      // session's shape cost instead.
++      // appended onto that comment, `comment_id` is that comment's id -- the anchor
++      // the label release rides behind, the same one the posted-comment path
++      // publishes -- and where it does not this script posts the ending itself.
++      // See `ending-comment.ts`, and #441 for what a guess about the session's
++      // shape cost instead.
+       "ending-comment": `${RUN_DIR}/ending-comment.json`,
+       // Written by the run above when the closing message called more than one thing
+       // and was still not fixed the second time: its calls are left as text, and this
