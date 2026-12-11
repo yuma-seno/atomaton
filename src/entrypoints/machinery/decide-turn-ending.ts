@@ -136,7 +136,7 @@ function main(): void {
     },
   });
   if (!values.outcome) {
-    console.error("decide-turn-ending: --outcome missing/empty -- treating as a failed turn (releases the guard)");
+    console.error("decide-turn-ending: --outcome missing/empty -- treating as a failed turn");
   }
 
   const isPullRequest = values.type === "pr";
@@ -144,7 +144,8 @@ function main(): void {
   // One read, at the decision (#1066): the thread, the run listing it is judged against,
   // the node's closure, the head's checks on a pull request, and the issue tree under
   // anything else. A node whose number was not passed cannot be judged, and the read is
-  // then the empty thread — which decides nothing, and releases the guard.
+  // then the empty thread — which decides nothing, and leaves the labels to
+  // what the thread already says (the projection, not this step).
   const standing = threadStandingOn({
     repo: process.env.GITHUB_REPOSITORY ?? "",
     number: values.number ?? "",
