@@ -1,0 +1,64 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1270: 結果コメントが見送られて ending が書かれず、expiry が実態と違う文面で本人の番に渡す\n**Labels:** atomaton/in-progress\n\nkonban PR #119（https://github.com/yuma-seno/konban/pull/119、配布版 v0.40.0）で起きました。engineer run 48842232973 は修正を push して作業自体は成功しましたが、結果コメントの投稿が「the result comment on #119 stands down: the thread's newest turn event is newer than this handover's own word」で見送られ、ending が書かれませんでした。スレッド上、engineer の claim（took=7629744292）の後に新しいコメントは無く、見送りの根拠が見当たりません。\n\nその後、チェック待ちを張るステップが「the result comment was not posted, so the wait has no ask to carry」で失敗し、expiry 通知（コメント 7629894040）が「the validation that would have waited on them could not be started / the turn is yours」と本人の番に渡しました。実際には検証は dispatch 済みで、チェックも走って成功しています。文面も状態も実態と違います。\n\npatrol run 48842900115 は engineer run の終了処理中に走り、機械保持中として触らなかったもので、これは正しい挙動です。直す対象ではありません。問題は見送り判定と、その後の expiry の2点です。\n\nなお expiry が parked claim に答える修正 #1267 は v0.40.1 に入っています。今回の expiry は ask 空の not-armed 腕なので、#1267 で解消済みかどうかを最初に確認してください。見送り判定の方は v0.40.1 でも変わっていないはずです。\n\n調査して、あるべき形で直してください。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1270",
+        "author": "yuma-seno",
+        "created_at": "2026-12-11T18:08:41Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "同族の実例をもう1件。hisho PR #197（https://github.com/yuma-seno/hisho/pull/197）で、validate run 48843551588 が CI failure の判定後に atomaton の run を dispatch し（18:07:10 UTC）、その直後に同じ検証の expiry ステップが「no agent run is going or queued to start, so the turn is yours」と本人の番の通知を投稿しました（コメント 7630047938、18:07:14 UTC）。実際には dispatch 済みで、18:07:55 UTC に claim（took=7629995042 run=48843760145）が付いています。次手番を起動した検証自身が expiry を立てるのは矛盾で、expiry の判定・文面が standing と食い違う点で本件と同族です。調査範囲に含めてください。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7630167761,
+        "author": "yuma-seno",
+        "created_at": "2026-12-11T18:11:03Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7630170001,
+        "author": "yuma-seno",
+        "created_at": "2026-12-11T18:11:07Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "調査がまとまった。v0.40.0/v0.40.1/現行ツリーで `handback.ts` と `post-result-comment.ts` は同一（diff済み）、konban は v0.40.0、hisho は v0.40.1 を配備していること、両スレッドの実コメント列を実測し、実コードで再現実行したところまで確定した。\n\n/engineer\n\nhisho PR #197 の no-conclusion expiry が「turn is yours」を投稿してしまう障害（#1270 障害B）を、記録済みスレッドの再現テストを付けて直してください。あわせて konban PR #119 の stand-down（障害A）は、現行コードでは再現しないことを回帰テストで固定し、stand-down の理由が run ログでしか読めない問題を診断可能にしてください。\n\n<details><summary>調査結果（実測）</summary>\n\n**共通**: konban/hisho とも v0.40.x 系。`src/domain/work/handback.ts` と `src/entrypoints/machinery/post-result-comment.ts` は v0.40.0・v0.40.1・現行ツリーで完全一致、konban のバンドル済み build も同内容。#1267 以降この2ファイルは変わっていない。\n\n**障害B（hisho #197、実測・確定）**:\n- スレッド: 18:05:41 本人 `/atomaton`（7629995042）→ 18:06:28 検証 run 48843551588 が「CI is running」通知（7630021978）→ **18:07:14 同じ検証 run が no-conclusion expiry 通知（7630047938、`ended=done answers=0 run=0`）** → 18:07:55 atomaton run 48843760145 が本人の ask を claim。\n- CI run 48843598853 は待ち打ち切り後に `failure` で完了。expiry の通知は「GitHub now reports that run as finished, with `failure`, and the wait ended without it — so nothing read that answer」と正しく書いているが、**結論が存在するのに読まないまま本人に投げている**のが矛盾の核。赤 CI + 誰も dispatch されていない状態は通常の red path（mirror 書き + 修正 dispatch）が扱うはずのもの。\n- 具体の修正案（導出済み・境界明確）: `expire-checks-wait.ts` の no-conclusion 経路で、`--ci-run` が指す run が書き込み時点で**結論済み（failure/success）**なら expiry せず、その結論を待ちの答えとして扱う（red なら mirror を書いて red path に合流、green なら green path）。#1158 の「通知が run の状態を読む」仕組みをそのまま判定に使う形。still-running/never-started の場合は現行どおり expiry でよい。\n- 併せて、通知の `answers=0` が本人の ask（7629995042）を開いたままにしてスレッドと通知が食い違う点は、ask が読める検証 run（inputs.ask = 本人コマンド）では答えるか、少なくともテストで固定すること。\n\n**障害A（konban #119、実測だが未再現）**:\n- スレッド実測: 7629655933（reviewer marker+claim）→ 7629744292（reviewer `ended=handoff answers=7629655933`、engineer が claim する ask）→ 7629764188（`dispatch=engineer` marker）→ 7629795543（claim `took=7629744292 run=48842232973`）。その後結果コメント無し。arm step が空 ASK で失敗 → not-armed expiry 7629894040（`answers=0 run=0`）。\n- 実コードでの再現実行（shapeComment + handbackStands にスレッドをそのまま通した。再現スクリプトは `/tmp/atomaton-workspace/repro/konban.ts`）: post-result-comment の anchor `{newest:7629744292, ask:7629744292, run:48842232973}` では **stands:true（投稿されるべき）**。waiver anchor では stands:false「a newer claim holds the turn」。つまりスレッドそのままだと stand-down は起きない。\n- 未確定の残り: 実際に stand-down を出した why 行（run ログは 403 で取得不可）。`--ask` の実値か、standing の読み（checks/liveness）に差があった可能性が残る。run ログへの匿名アクセスは不可能なので、ここは本 run では確定できない。\n\n</details>\n\n**スコープ**\n1. 障害B再現テスト: hisho #197 のスレッド（上記 id/本文）を `withFakeGh` で再現し、現行コードで no-conclusion expiry が「結論済み failure の CI run」を無視して本人に投げることを失敗テストとして固定する。\n2. 修正: no-conclusion expiry が `--ci-run` の書き込み時読みで結論済みを検出したら expiry せず、その結論を待ちの答えとして処理する（failure → red path 合流、success → green path 合流）。still running / never started / 読めない場合は現行挙動を維持。`src/entrypoints/machinery/expire-checks-wait.ts` と `src/workflows/atomaton-validate-pr.wac.ts`（CI_RUN は `validateStep.outputs.ci_run` から既に渡っている）。\n3. 障害A回帰テスト: konban #119 スレッドで `handbackStands` が post-result-comment anchor に対して stands:true を返すことを固定（現行の正しい挙動の退行防止）。stand-down の why をステップサマリ/`::warning::` にも出力し、run ログ以外から診断できるようにする（post-result-comment.ts の stand-down 経路）。\n\n**制約**: patrol の挙動・#1267 の修正（claimAftermath）・package.json の version は触らない。`handbackStands` の判定規則（handback.ts の rule 1–7）は変更しない——判定の根は触れず、expiry の入力（結論の遅着）を正す。通知文の文面変更は最小限に。\n\n**検証**: `bun run synth` が通り、該当テストが緑、既存の `expire-checks-wait` / `handback` 関連テストが退行していないこと。repro スクリプト `/tmp/atomaton-workspace/repro/konban.ts` は現在 `stands:true` を返す（現行コードの挙動として維持）。\n\n\n---\n_Tokens: 27870484 total (27794754 prompt + 75730 completion, 26831040 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/48844496718) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 12 refused or errored tool calls._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7631839880,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T19:15:45Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "c2b1b2ac13cd85758917dd1b2c4929e9019e8c65d6403b5516a722d64ff0ce96",
+      "event_count": 4,
+      "agent": "engineer"
+    }
+  }
+}
