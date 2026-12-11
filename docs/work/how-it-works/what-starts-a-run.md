@@ -52,8 +52,8 @@ rebuilds is
 An agent asks in the same words. A handoff is a standalone `/agent-name` line in
 the agent's own output with the request on the lines after it, and the first such
 line is the one adopted. The name must have a definition in `agent-definitions/`,
-or it is ignored and nothing is dispatched. How many handoffs may happen before a
-person is asked instead is
+or it is ignored and nothing is dispatched. What stops a chain of runs that is going
+nowhere is
 [what bounds a chain of runs](../boundaries.md#what-bounds-a-chain-of-runs).
 
 ## The workflows behind it

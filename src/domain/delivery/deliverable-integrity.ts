@@ -127,7 +127,6 @@ const CONFIG_SCHEMA: ConfigSchema = {
     update: { children: { on_new_release: null, detection_scope: null } },
     chain: {
       children: {
-        after_handoffs: null,
         after_runs_without_change: null,
         // The four names come from `CHAIN_LABELS`, which is also what
         // `AtomatonConfig.chain.labels` names: `labels`'s index signature lets a

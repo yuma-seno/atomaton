@@ -8,7 +8,7 @@ import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
 import type { Session } from "../../domain/work/session.ts";
 import { logExcerpt } from "./lib/failure-notice.ts";
-import { postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
+import { parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
 
 describe("post-result-comment.ts buildCommentBody", () => {
   test("mentions notify when there is no directive and the chain does not continue", () => {
@@ -1070,6 +1070,48 @@ describe("post-result-comment.ts main", () => {
         "_run by [atomaton](http://example.com/run/1) · [metrics](https://github.com/owner/repo/blob/atomaton-data/metrics/report.md)_",
       );
       expect(patched).toContain("Atomaton: PR #123 created");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * The appended comment is the run's ending, so it is what `comment_id` names.
+   * #1242: with the output left empty, the label release anchored on the ask while
+   * the thread's newest turn event was the tool's `ended=done` ending itself -- the
+   * handback judgment read that as the thread having moved and stood the move down,
+   * and a run that asked a person to close it kept `atomaton/in-progress`.
+   */
+  test("publishes the recorded ending comment as comment_id", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
+    const output = join(dir, "step-output");
+    writeFileSync(output, "");
+    try {
+      writeFileSync(join(dir, "atomaton_output.txt"), "");
+      writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [] }));
+      writeFileSync(join(dir, "ending-comment.json"), JSON.stringify({ commentId: "42", node: "5" }));
+      const r = runWithFakeGh(
+        scriptPath("post-result-comment.ts"),
+        [
+          "--number", "5", "--type", "issue", "--agent", "atomaton", "--run-url", "http://example.com/run/1",
+          "--session", join(dir, "session.json"),
+          "--output", join(dir, "atomaton_output.txt"),
+          "--ending-comment", join(dir, "ending-comment.json"),
+        ],
+        {
+          cwd: dir,
+          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: output },
+          rules: [{ match: ["issues/comments/42"], stdout: "<!-- atomaton:ended=done answers=7 run=9 -->\nDone. Please close this issue." }],
+        },
+      );
+      expect(r.status, r.stderr).toBe(0);
+      // No second comment was posted beside the ending; the anchor is the ending.
+      expect(r.ghCalls.some((c) => c.includes("PATCH"))).toBe(true);
+      expect(r.ghCalls.some((c) => c.includes("POST"))).toBe(false);
+      expect(parseGithubOutput(readFileSync(output, "utf8")).comment_id).toBe("42");
+      // `notified` is deliberately absent here: the machinery adds no mention on
+      // this path, and the limit notice's fallback reads its absence as such.
+      expect(parseGithubOutput(readFileSync(output, "utf8")).notified).toBeUndefined();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

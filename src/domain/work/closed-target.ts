@@ -340,6 +340,39 @@ export function dispatchRefusedNotice(refused: RefusedDispatch): string {
 }
 
 /**
+ * The notice for a dispatch whose request could not be identified (#1230).
+ *
+ * A verdict named the agent to start and the thread did not carry the request that
+ * named it — the read failed, the pull request's body was rewritten while CI ran, or the
+ * turn's hold could not be read. Nobody was started, and until this existed nobody was
+ * told either: the refusal was one line in a workflow log, and the pull request went
+ * green with the reviewer its body asked for never having run.
+ *
+ * `why` is the caller's sentence, quoting what the read could not establish. The advice
+ * is the one that always works — a comment naming the agent — because the machinery's
+ * own dispatch was refused and nothing retries it.
+ */
+export function dispatchUnidentifiedNotice(unidentified: {
+  agent: string;
+  number: number;
+  context: string;
+  notify: string;
+  /** What could not be established, as the dispatch's own read reported it. */
+  why: string;
+}): string {
+  const { agent, number, context, notify, why } = unidentified;
+  return [
+    `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because the request it was dispatched for could not be identified.`,
+    "",
+    `What was about to happen: ${context}.`,
+    "",
+    why + ".",
+    "",
+    `Nothing will retry this. Comment \`/${agent}\` on #${number} to start it.`,
+  ].join("\n");
+}
+
+/**
  * Whether a dispatch GitHub refused is worth sending again, from what `gh` printed.
  *
  * Measured: PR #914's reviewer dispatch after a green validation was refused, the notice

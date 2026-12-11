@@ -30,7 +30,7 @@
 import { addresseeName, type Addressee } from "./addressee.ts";
 import { handbackStands, type HandoverAnchor } from "./handback.ts";
 import type { ThreadStanding } from "./thread-standing.ts";
-import type { ThreadHold } from "./thread.ts";
+import type { RequestClaim, ResolvedRequest, ThreadHold } from "./thread.ts";
 import type { NextTurn } from "./turn.ts";
 
 /** Conclusions GitHub reports for a completed run that should count as passing. */
@@ -123,15 +123,22 @@ export interface ValidationOutcome {
    */
   verdict: ValidationVerdict;
   /**
-   * Who runs next, when anybody does. Absent hands back to a person.
+   * Who runs next, when anybody does, and the request that asks for it. Absent hands
+   * back to a person.
    *
    * It was `nextAgent: string`, where `""` meant nobody — the spelling of absence
    * this domain kept reaching for and the one that reads as a name until you
    * check. `NextTurn` is the same edge `domain/work/turn.ts` names when a run
    * hands off, which is what this is: the validation is a turn on the pull
    * request, and this is who it gives it to.
+   *
+   * The claim rides with the destination (#1230) because a dispatch that fulfils a
+   * request has to be able to name it: the comment the request lives on, or — for a
+   * pull request opened with its `/<agent>` line and nothing else — the body. It was a
+   * separate `ask` input on the dispatch, and an empty one there was read as "no
+   * request at all", which is how a named reviewer came to be silently skipped.
    */
-  next?: NextTurn;
+  next?: ValidationNext;
   /** One line saying what the verdict concluded and who it went to. */
   summary: string;
   /**
@@ -145,20 +152,20 @@ export interface ValidationOutcome {
 /**
  * The run being judged, and what the thread says about who holds the ball.
  *
- * An object rather than positional parameters because `reviewerAgent` and
- * `engineerAgent` are adjacent, same-typed, and mean opposite things: swapping
- * them type-checks, passes nothing, and inverts every routing decision this
- * function makes.
+ * An object rather than positional parameters because `reviewerRequest` and
+ * `engineerAgent` are adjacent, mean opposite things, and one of them carries the
+ * request's own identity as well: swapping them type-checks, passes nothing, and
+ * inverts every routing decision this function makes.
  *
  * ## Where the two names come from
  *
- * Neither is a setting and neither is a literal. `reviewerAgent` is what the pull
+ * Neither is a setting and neither is a literal. `reviewerRequest` is what the pull
  * request asks for -- the `/<agent>` line in its own body, or the newer call a
  * comment made. `engineerAgent` is who opened it, from the `atomaton:origin-agent`
  * tag. Both are read from the pull request and its thread, so a project that
  * renames an agent gets the new name everywhere without touching this file.
  *
- * Neither dispatches on its own: `reviewerAgent` runs only where the hold says a
+ * Neither dispatches on its own: `reviewerRequest` runs only where the hold says a
  * call is waiting (`free` or `parked`), and `engineerAgent` is never dispatched at
  * all -- it is the name the failure comment offers, the agent a person can ask for.
  *
@@ -175,8 +182,12 @@ export interface ValidationOutcome {
 export interface ValidationInput {
   /** GitHub's own conclusion for the dispatched run. Empty means it never reached one. */
   conclusion: string;
-  /** The agent the thread's newest call names: the body's `/<agent>` line, or a comment's. */
-  reviewerAgent?: Addressee;
+  /**
+   * The thread's newest call — the agent, and the request that carries it — from the
+   * body's `/<agent>` line or a comment's. This is who works next, and the ask the run
+   * that starts for it claims (#1230).
+   */
+  reviewerRequest?: ResolvedRequest;
   /** The agent that opened the pull request, from `atomaton:origin-agent` -- the name the failure comment offers. */
   engineerAgent?: Addressee;
   /**
@@ -259,15 +270,26 @@ export function contextsPassed(verdict: ValidationVerdict): boolean {
 }
 
 /**
+ * Who this verdict hands the turn to, and the request that asks for it (#1230).
+ *
+ * `NextTurn` plus the claim, because the dispatch that fulfils the request has to name
+ * it: a comment's id, or the node's body when that is what asked. The two travel
+ * together so the second cannot be forgotten by a caller that kept only the first.
+ */
+export interface ValidationNext extends NextTurn {
+  readonly claim: RequestClaim;
+}
+
+/**
  * The hand-off, or nothing when the caller has nobody configured for the role.
  *
- * An unset `reviewerAgent` or `engineerAgent` is a project that has not named one,
+ * An unset `reviewerRequest` or `engineerAgent` is a project that has not named one,
  * and a hand-off to the empty string is the bug that shape invites: it reads as a
  * dispatch right up to the moment something tries to run an agent called "". The
  * absent case is now absent all the way down — there is no name to spell "".
  */
-function handTo(agent: Addressee | undefined): { next?: NextTurn } {
-  return agent === undefined ? {} : { next: { agent } };
+function handTo(request: ResolvedRequest | undefined): { next?: ValidationNext } {
+  return request === undefined ? {} : { next: { agent: request.agent, claim: request.claim } };
 }
 
 /**
@@ -362,14 +384,14 @@ export function noConclusionLead(runStatus: string): string {
  * the pull request and decides.
  */
 export function decideValidationOutcome(input: ValidationInput): ValidationOutcome {
-  const { conclusion, reviewerAgent, engineerAgent } = input;
+  const { conclusion, reviewerRequest, engineerAgent } = input;
 
   // The one gate every verdict below reads. Absent is a caller that could not
   // answer, and it reads as `with-person` -- the direction that starts nothing,
   // which is the side that cannot start a run nobody asked for.
   const hold = input.hold ?? ({ kind: "with-person" } as const);
   const callWaiting = hold.kind === "free" || hold.kind === "parked";
-  const next = callWaiting ? handTo(reviewerAgent) : {};
+  const next = callWaiting ? handTo(reviewerRequest) : {};
   // Whether the work was actually handed on. Not the same question as `callWaiting`:
   // a call that names nobody starts nothing either, and then the failure comment is
   // the only thing that can carry a name.

@@ -38,17 +38,19 @@ import {
   listComments,
   readers as threadReaders,
   readRunWatchThread,
+  readThreadRequest,
   type Comment,
   type MarkerCheck,
 } from "../../adapters/github/thread.ts";
 import { askingRunId, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
 import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
-import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, mayStartWorkOn, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
+import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, mayStartWorkOn, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import type { LockVerdict, StandingAsk } from "../../domain/work/stale-lock.ts";
+import type { RequestClaim } from "../../domain/work/thread.ts";
 import { handoverRecordBody } from "../github/handover-record.ts";
 import { takeDownPersonCommand } from "../github/removed-comment.ts";
 
@@ -89,9 +91,9 @@ export interface RunnerDispatch {
    * started to carry forward.
    *
    * Passed as a workflow input rather than counted from anywhere, because a reload
-   * leaves nothing behind to count -- unlike a handoff, which leaves a comment
-   * (see `domain/work/dispatch-chain.ts`). The tally has to travel with the dispatch or
-   * it does not exist.
+   * leaves nothing behind to count -- unlike a run, which leaves a comment
+   * (see `domain/work/progress.ts`). The tally has to travel with the dispatch or it
+   * does not exist.
    *
    * Omitted by every other caller, which is correct: dispatching for any other
    * reason starts the count again, because the new run is not the result of a
@@ -113,58 +115,49 @@ export interface RunnerDispatch {
    */
   dispatchedBy?: string;
   /**
-   * The ask comment id this dispatch's run should claim when it starts (#285).
+   * The request this dispatch fulfils, when it fulfils one (#1230).
    *
-   * The second half of the turn's identity on the wire: the runner writes
-   * `atomaton:took=<ask> run=<run>` from this, and the ending it eventually writes
-   * names the same ask back. What it is depends on the dispatch:
+   * The two halves are the turn's identity: WHO the run will take the turn from, and
+   * HOW the thread carries that request. A comment has an id — a person's command, a
+   * hand-off, a dispatch marker, the push comment a re-validation was armed with — and
+   * the run claims it (`atomaton:took=<id>`, #285). The node's own body has no id: a
+   * pull request opened with a `/<agent>` line asks for a reviewer with nothing on the
+   * thread to claim, which is why the claim names the body and the run mints its own
+   * marker at claim time (#636).
    *
-   *   - a dispatch that posts a marker: the marker's own comment id, which
-   *     `postDispatchMarker` returns — the marker IS the ask this run takes up
-   *     (the marker kept as the intent, the claim as the start, decision #285);
-   *   - an answers-request dispatch: the ask it fulfils, which the caller names —
-   *     the person's command comment for validation, the hand-off comment
-   *     `reload_environment` just wrote, the `waiting` ending that opened the pull
-   *     request. Required there: an answers-request dispatch that names no ask has
-   *     nothing to verify its wait against, and is refused rather than sent.
+   * Supplied by a caller that is answering a request rather than starting one: the
+   * validation workflow (the request the pull request carries), and `reload_environment`
+   * (the hand-off comment it just wrote, which the new run claims). Verified here before
+   * the run starts — see `verifyClaim` — rather than trusted, because CI can hold a
+   * validation for minutes and the thread it lands on is the one that exists at the end
+   * of the wait (#283's two runs on one head).
    *
-   * A run started by a new issue's body has no ask comment at dispatch time (the
-   * body is not one), and is started by the reusable-workflow call rather than
-   * this dispatcher — its `ask` input stays empty, and the runner mints its ask
-   * at claim time: a dispatch marker of its own, the same shape this module
-   * posts (#636).
+   * It replaced a boolean `answersRequest` beside an optional `ask` id, and the pair is
+   * what #1230 is about: `answersRequest: true` with no ask was a state a caller could
+   * write, and the module answered it with one log line and nothing else. The union
+   * cannot be written without saying which request it is.
+   *
+   * Omitted by a dispatch that is not taking up a request: a new turn, which posts a
+   * marker and must not start on a node that already has one (`refuseOutstandingRequest`).
+   */
+  claim?: RequestClaim;
+  /**
+   * The ask comment this dispatch's run should claim, when the dispatch is NOT
+   * answering a request.
+   *
+   * The runner's hand-off names its own result comment — the comment carrying the
+   * directive, which is also the ask the successor answers back (#285) — and the
+   * aggregation names its completion marker; neither is a request this dispatch
+   * verifies, so the identity travels here instead. Defaults to the marker this
+   * dispatch posts, which is the ordinary "the run claims what asked for it".
+   *
+   * Ignored when `claim` is given: the claim IS the ask there, and naming a second one
+   * would leave the run claiming a comment the verified request did not name.
    */
   ask?: number | string;
   /**
-   * Whether this dispatch takes up a request already in the thread, rather than
-   * starting a turn nobody asked for.
-   *
-   * The claim is the caller's; the verification lives here (`refuseSupersededAsk`
-   * below). Two callers set it, and both would otherwise be refused by the
-   * outstanding-request check for the same reason: the thread's last turn-changing
-   * event is a request, and that request is this dispatch's own.
-   *
-   *   - `reload_environment`: the agent running right now is restarting itself, so
-   *     the request is the command that started that very run. It posts its handoff
-   *     comment first, passes its id as `ask` (the run claims it) and as
-   *     `freshnessProbeId` (the check sees it before it judges).
-   *   - validation: the dispatch fulfils the request the pull request carries — the
-   *     command a person typed, or the reviewer line `create_pr` wrote. The check is
-   *     what keeps that premise honest: CI can hold the dispatch for minutes, and the
-   *     thread it lands on is the one that exists at the end of the wait, not the one
-   *     the caller saw at the start. A ball that moved in the meantime — a hand-off
-   *     that already ran the reviewer, a verdict already on the thread, a newer ask
-   *     still open — is read off the quoted ask's own identity (#285), not guessed
-   *     from which event happens to be newest.
-   *
-   * Omitted everywhere else, which is the honest default: a dispatch that is not
-   * taking up a request is a new turn, and a new turn must not start on a node that
-   * already has one.
-   */
-  answersRequest?: boolean;
-  /**
    * A comment this dispatch's caller wrote moments before asking to be dispatched,
-   * which the answers-request check must be able to see before it judges the thread —
+   * which the claim's verification must be able to see before it judges the thread —
    * the freshness probe, the same instrument the marker is for the ordering check
    * (`MarkerCheck`).
    *
@@ -176,7 +169,7 @@ export interface RunnerDispatch {
    * handoff the claim rests on is not in it. Validation has no such write — its
    * thread was last touched minutes ago — and passes nothing, which reads once.
    *
-   * Omitted everywhere else. Only an answers-request dispatch has a claim about the
+   * Omitted everywhere else. Only a dispatch carrying a `claim` has a claim about the
    * thread's present state to verify, and only one of those has just written to it.
    */
   freshnessProbeId?: number | string;
@@ -213,8 +206,8 @@ export interface RunnerDispatch {
    * validation, `contextsPassed` of the verdict it wrote the checks from; for every
    * other caller, unsupplied.
    *
-   * The answers-request check reads it in one place only: the thread's last event is a
-   * `returned` verdict of the agent being dispatched. That verdict is then the
+   * The comment arm of `verifyClaim` reads it in one place only: the thread's last event
+   * is a `returned` verdict of the agent being dispatched. That verdict is then the
    * thread's newest word on the work, and what the caller judged decides whether it
    * still stands — a green run confirms it, and dispatching the same agent again would
    * re-deliver a judgement the thread already holds (#282); a red one refutes it, and
@@ -363,7 +356,7 @@ export type DispatchOutcome =
   /**
    * The wait this dispatch was answering had already resolved, or the thread could not
    * be read well enough to rule that out. Nobody was dispatched, nothing is posted,
-   * and no marker was written — the answers-request dispatch makes no marker to take
+   * and no marker was written — a dispatch carrying a claim makes no marker to take
    * back.
    *
    * Quiet on purpose, which is what separates it from every other refusal here. In the
@@ -376,6 +369,20 @@ export type DispatchOutcome =
    * line is the whole account, either way.
    */
   | "superseded"
+  /**
+   * The request this dispatch answers could not be identified — the thread would not
+   * read, the pull request's body no longer carries the `/<agent>` line it was
+   * dispatched for, or the name it carries is no longer the one being started. Nobody
+   * was dispatched, and a notice says so.
+   *
+   * The refusal `superseded` must not swallow (#1230). `superseded` says the thread
+   * already holds the judgement, which is a reason to stay quiet; this is the thread
+   * NOT holding one, and the old shape answered it with a line in the log and nothing
+   * else — a pull request whose body named a reviewer and which never got one, with no
+   * comment anywhere saying why. It is only reachable from a claim the thread has to
+   * be re-read to resolve (a body), because a comment claim carries its own id.
+   */
+  | "unidentified"
   /** GitHub rejected the dispatch. Nothing is running and nothing will retry. */
   | "failed";
 
@@ -417,10 +424,23 @@ function refuseClosedTarget(d: RunnerDispatch, state: TargetState): "refused-clo
   // And the request itself comes down (#822). Nothing will be dispatched onto a closed
   // node, so the command that asked for this run is a request nobody will answer: it
   // would sit on the thread looking exactly like a live one, and the next reader —
-  // `latestRequestedAgent`, a guard, a person — would read it as one. After the
+  // `latestRequest`, a guard, a person — would read it as one. After the
   // refusal notice, so the notice explaining the refusal is the one above it.
   takeDownAsk(d, "Nothing is started on a closed issue or pull request, so this command was never going to run.");
   return "refused-closed";
+}
+
+/**
+ * The comment id a dispatch's turn identity names, whichever spelling carried it.
+ *
+ * A `claim` names one when the request lives on a comment; a marker dispatch names one
+ * in `ask` (the caller's directive, or the marker that will be posted). The body claim
+ * names none — there is no comment to take down, and the body is the request itself.
+ */
+function askIdOf(d: RunnerDispatch): number | undefined {
+  const raw = d.claim === undefined ? d.ask : d.claim.kind === "comment" ? d.claim.id : undefined;
+  const askId = Number(raw);
+  return Number.isInteger(askId) && askId > 0 ? askId : undefined;
 }
 
 /**
@@ -439,8 +459,8 @@ function refuseClosedTarget(d: RunnerDispatch, state: TargetState): "refused-clo
  * thread's own standing is the reason and only an ask it has moved past comes down.
  */
 function takeDownAsk(d: RunnerDispatch, reason?: string): void {
-  const askId = Number(d.ask);
-  if (!Number.isInteger(askId) || askId <= 0) return;
+  const askId = askIdOf(d);
+  if (askId === undefined) return;
   takeDownPersonCommand({
     ...(d.repo === undefined ? {} : { repo: d.repo }),
     number: d.number,
@@ -814,43 +834,54 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
 }
 
 /**
- * Refuse an answers-request dispatch whose ask has already been answered or
- * superseded — the comparison that replaced the wait's shape-and-time guess (#285).
+ * Verify the request this dispatch answers, before anything is started.
  *
- * `answersRequest` claims the thread still waits for what this dispatch delivers.
- * Like every claim this module acts on, it is verified here rather than trusted: CI
- * can hold a validation for minutes, and the thread it lands on is the one that exists
- * at the END of the wait. #283 is what skipping the verification cost: while the
- * validation polled CI, a hand-off ran the reviewer, that reviewer reviewed and gave
- * the ball back to a person — and five minutes after the ball had settled, the
- * validation dispatched the same reviewer onto the same head.
+ * A dispatch carrying a `claim` says the thread still waits for what it delivers. Like
+ * every claim this module acts on, it is verified here rather than trusted: CI can hold
+ * a validation for minutes, and the thread it lands on is the one that exists at the
+ * END of the wait. #283 is what skipping the verification cost: while the validation
+ * polled CI, a hand-off ran the reviewer, that reviewer reviewed and gave the ball back
+ * to a person — and five minutes after the ball had settled, the validation dispatched
+ * the same reviewer onto the same head.
  *
- * ## The rule
+ * ## Two arms, one question
  *
- * The dispatch names the ask it fulfils (`ask`), and the thread is asked one
- * question about that ask's own identity: does it still need this delivery? See
- * `domain/work/thread.ts`'s `askSuperseded` for the three comparisons — an answering
- * `handed-off`/`waiting` ending (the ball moved to a run that delivers the answer),
- * the dispatched agent's own verdict already on the thread (#282, `verdictPassed`
- * deciding whether it stands), and a newer ask still open (someone else's live
- * request). A thread whose ask survives all three is still waiting, and the dispatch
- * goes. The marker an answers-request dispatch never posted stays unposted: the
- * runner's claim — `atomaton:took`, written at start — is the record that a run took
- * the turn, and it is what separates two racing validations' runs when both arrive
- * for one ask.
+ * The question is always "does the request still need this delivery?", and HOW to ask it
+ * depends on which half of `RequestClaim` the caller named (#1230):
  *
- * A dispatch that names no ask is refused: an answers-request dispatch without one
- * has nothing to verify its wait against, and sending it would be exactly the
- * unverified claim #283 was. The callers all name one — validation carries the
- * command comment's id or the `waiting` ending's, the reload its own hand-off's.
+ *   - `comment` — the request lives on a comment with an id, and the comparison is
+ *     `askSuperseded` (`domain/work/thread.ts`): an answering `handed-off`/`waiting`
+ *     ending (the ball moved to a run that delivers the answer), the dispatched agent's
+ *     own verdict already on the thread (#282, `verdictPassed` deciding whether it
+ *     stands), and a newer ask still open (someone else's live request). Unchanged, so
+ *     #283/#285's reasoning holds character for character.
+ *   - `body` — the request is the node's own `/<agent>` line, which is not a comment and
+ *     answers nothing. The thread is re-read and asked whether that line is still the
+ *     newest request and still names the agent being started, and whether the turn is
+ *     one this dispatch may take: `free`, or the park that promised the machinery would
+ *     collect it. A hand-off that already ran, a verdict already written, a run in
+ *     flight or a turn handed to a person is the thread having decided, which is quiet.
  *
- * A refused dispatch posts nothing: the person already holds the judgement, and a
- * notice restating it is the confusion #283 reports rather than a cure. One log line
- * is the account. The exception is a person's command that will never be run — the
- * `newer-open-ask` refusal, and a closed target — where the take-down notice
- * (`adapters/github/removed-comment.ts`) is the one thing posted: what the person
- * holds is a command nobody will act on, and leaving it on the thread is what made a
- * `/reviewer` sit unanswerable after a newer `/engineer` took the turn (#822).
+ * ## Quiet, and not quiet
+ *
+ * A resolved thread has the judgement this dispatch would produce — a reviewer has
+ * reviewed, a run has handed the ball back — so a notice would restate what a person can
+ * read above it and make the newest judgement harder to find: one log line is the whole
+ * account. `superseded` is that answer, and it is not a failure anywhere.
+ *
+ * The request failing to IDENTIFY is a different sentence (#1230): the read would not
+ * come back, the body no longer carries the line, the name it carries is no longer the
+ * one being started, or the turn's hold could not be read at all. Nothing on the thread
+ * holds the judgement then, and the old shape answered it by starting nobody and saying
+ * nothing — a pull request whose body named a reviewer, a green check, and no comment
+ * anywhere explaining the silence. `unidentified` posts a notice and is reported as a
+ * failure of the promise by the caller that made it.
+ *
+ * A refused dispatch posts nothing on `superseded`. The exception is a person's command
+ * that will never be run — the `newer-open-ask` refusal, and a closed target — where the
+ * take-down notice (`adapters/github/removed-comment.ts`) is the one thing posted: what
+ * the person holds is a command nobody will act on, and leaving it on the thread is what
+ * made a `/reviewer` sit unanswerable after a newer `/engineer` took the turn (#822).
  *
  * ## Why the read is probed before it is trusted
  *
@@ -862,26 +893,19 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
  * becomes visible is a read that cannot be trusted, and the answer is the one this
  * module gives every untrusted read: stand down, quietly.
  *
- * A read that fails refuses too — the module's standing asymmetry: an answer nobody
- * could determine must not be the one that lets work through.
- *
  * Returns the refusal, or `undefined` when the dispatch may proceed.
  */
-function refuseSupersededAsk(d: RunnerDispatch): "superseded" | undefined {
+function verifyClaim(d: RunnerDispatch, claim: RequestClaim): "superseded" | "unidentified" | undefined {
+  return claim.kind === "comment" ? verifyCommentClaim(d, claim.id) : verifyBodyClaim(d, claim);
+}
+
+/** The `comment` arm: the ask's own identity, asked the one question `askSuperseded` answers. */
+function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | undefined {
   const log = d.log ?? ((message: string) => console.error(message));
   // The repository as a `gh` path segment, the same way `postDispatchMarker` writes
   // it. Only `gh api` reads this one, which fills the placeholder in from the checkout;
   // the run listing `refuseOutstandingRequest` reads is the one that needs a real slug.
   const repoPath = d.repo ?? "{owner}/{repo}";
-
-  const askId = Number(d.ask);
-  if (!Number.isInteger(askId) || askId <= 0) {
-    log(
-      `${d.context}: the dispatch answers a request on #${d.number} but names no ask comment, ` +
-        `so ${d.agent} was not started`,
-    );
-    return "superseded";
-  }
 
   // Widening, like the marker check's: the point is to outlast a lag, not to sit out
   // an outage. A run holds a runner while this sleeps, so the total is bounded.
@@ -933,6 +957,101 @@ function refuseSupersededAsk(d: RunnerDispatch): "superseded" | undefined {
   // started, which stays.
   if (why === "newer-open-ask") takeDownAsk(d);
   return "superseded";
+}
+
+/**
+ * The `body` arm: the node's own `/<agent>` line, re-read at the moment of dispatch.
+ *
+ * Three answers, and each is a different sentence:
+ *
+ *   - the newest request is a COMMENT now — a person said `/[someone]` while CI ran, or
+ *     a hand-off named a successor. That comment is the live request and its own
+ *     dispatch is what delivers it; this one would be answering a superseded ask. Quiet,
+ *     like every other resolved thread.
+ *   - the body no longer names this agent (rewritten, or the line removed) or nothing in
+ *     the thread asks for one at all: the request this dispatch was told to fulfil is not
+ *     on the thread any more, and nobody would ever hear about it. `unidentified`.
+ *   - the hold is not one this dispatch may take (`free`, or the park the machinery
+ *     promised to collect): a run is in flight, a chain is already started, or the turn
+ *     was handed back to a person. The thread decided while CI ran. Quiet.
+ *
+ * A hold that could not be read is `unidentified` rather than quiet: the module's
+ * standing asymmetry is that an answer nobody could determine must not be the one that
+ * lets work through, and it must not be mistaken for a judgement either.
+ */
+function verifyBodyClaim(d: RunnerDispatch, claim: { kind: "body"; agent: string }): "superseded" | "unidentified" | undefined {
+  const log = d.log ?? ((message: string) => console.error(message));
+  // A real slug where the caller has one: the hold is judged by the run behind it and by
+  // the work open under the node, and both are API reads `{owner}/{repo}` cannot answer.
+  const repo = d.repo ?? resolveRepoSlug() ?? "{owner}/{repo}";
+  let read: ReturnType<typeof readThreadRequest>;
+  try {
+    read = readThreadRequest(repo, d.number);
+  } catch (e) {
+    return refuseUnidentified(
+      d,
+      `the thread on #${d.number} could not be read, so whether its body still asks for \`${claim.agent}\` could not be established (${(e as Error).message})`,
+    );
+  }
+
+  const newest = read.newest;
+  if (newest !== undefined && newest.claim.kind === "comment") {
+    log(
+      `${d.context}: a newer request stands on #${d.number} (comment #${newest.claim.id} names \`${newest.agent}\`), ` +
+        `so ${d.agent} was not started`,
+    );
+    return "superseded";
+  }
+  if (newest === undefined || newest.agent !== claim.agent) {
+    return refuseUnidentified(
+      d,
+      newest === undefined
+        ? `#${d.number} no longer asks for any agent, so the \`/${claim.agent}\` line this dispatch was answering is not on it`
+        : `#${d.number}'s body asks for \`${newest.agent}\` now, not the \`${claim.agent}\` this dispatch was answering`,
+    );
+  }
+  if (read.hold.kind === "free" || read.hold.kind === "parked") return undefined;
+  if (read.hold.kind === "unreadable") {
+    return refuseUnidentified(
+      d,
+      `where the turn on #${d.number} sits could not be read, so ${d.agent} was not started`,
+    );
+  }
+  log(
+    `${d.context}: the turn on #${d.number} is no longer waiting (${read.hold.kind}), ` +
+      `so ${d.agent} was not started`,
+  );
+  return "superseded";
+}
+
+/**
+ * Refuse to start an agent for a request that could not be identified, and say so (#1230).
+ *
+ * `superseded` is quiet because the thread's judgement is the answer; here nothing on the
+ * thread answers anything, so silence is the defect this outcome exists to remove. The
+ * notice is the only place a person can learn that the reviewer a pull request's body
+ * named was never started.
+ */
+function refuseUnidentified(d: RunnerDispatch, why: string): "unidentified" {
+  const log = d.log ?? ((message: string) => console.error(message));
+  log(`${d.context}: ${why}; ${d.agent} was not started`);
+  const body = [
+    ...refusalEndingLines(d),
+    dispatchUnidentifiedNotice({
+      agent: d.agent,
+      number: Number(d.number),
+      context: d.context,
+      notify: d.notify ?? "",
+      why,
+    }),
+  ].join("\n");
+  const { code, stderr, stdout } = gh(
+    "issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body,
+  );
+  if (code !== 0) {
+    log(`${d.context}: could not post the unidentified-request notice on #${d.number}: ${stderr || stdout}`);
+  }
+  return "unidentified";
 }
 
 /**
@@ -1177,17 +1296,18 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
   // The marker goes out before the check, so the check has something to be ordered
   // against. A dispatch that answers a request posts no marker — the request it would
   // find is its own — so instead of the ordering check its claim is verified the
-  // other way: the ask it names must still be waiting (#285). A dispatch whose caller
-  // already wrote the directive comment (`markerCommentId`) uses that comment as the
-  // marker rather than posting a second one. Either way the run starts with an `ask`
-  // to claim: the marker's id where the marker is the ask, the caller's where the
-  // dispatch answers a request.
+  // other way: the request it names must still be waiting (#285, #1230). A dispatch
+  // whose caller already wrote the directive comment (`markerCommentId`) uses that
+  // comment as the marker rather than posting a second one. Either way the run starts
+  // with an `ask` to claim: the claim's own comment where the request lives on one,
+  // the marker's id where the marker is the ask, and nothing for a request the node's
+  // body carries — that run mints its marker at claim time (#636).
   let ask: number | string | undefined;
   let markerId: string | undefined;
-  if (d.answersRequest) {
-    const refusal = refuseSupersededAsk(d);
+  if (d.claim !== undefined) {
+    const refusal = verifyClaim(d, d.claim);
     if (refusal !== undefined) return refusal;
-    ask = d.ask;
+    ask = d.claim.kind === "comment" ? d.claim.id : undefined;
   } else {
     const provided = d.markerCommentId === undefined ? "" : String(d.markerCommentId).trim();
     markerId = provided === "" ? postDispatchMarker(d) : provided;

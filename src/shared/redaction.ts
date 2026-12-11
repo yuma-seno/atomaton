@@ -31,7 +31,14 @@ const PATTERNS: readonly RegExp[] = [
   /\bASIA[0-9A-Z]{16}\b/g, // AWS temporary access key id
   /\bxox[abposr]-[A-Za-z0-9-]{10,}/g, // Slack
   /\bAIza[0-9A-Za-z_-]{35}\b/g, // Google API key
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----/g, // any PEM private key
+  // A PEM private key is one credential across three parts: the header line,
+  // the base64 body and the footer. Redacting the header alone leaves the key
+  // itself in the output, so the block goes as a whole. The second branch is for
+  // a key whose footer never reached the text: it takes the body lines, which is
+  // where the key material is. Body lines run 64 to 76 characters (openssl pads
+  // to 64, ssh-keygen to 70), so the floor keeps that guess from eating the
+  // ordinary single-word lines a log is full of.
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|(?:\r?\n[A-Za-z0-9+/=]{16,})*)/g,
 ];
 
 export const REDACTED = "[redacted]";

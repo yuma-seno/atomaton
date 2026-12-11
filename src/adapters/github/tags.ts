@@ -434,8 +434,8 @@ export const REPORT_HEAD_TAG = stringTag("report-head", "[0-9a-f]{7,40}");
  *
  * `yes` when it pushed a commit, opened a pull request or merged one; `no` when it
  * ran and left the repository as it found it. Read by `domain/work/progress.ts`, which
- * counts consecutive `no`s rather than keeping a counter -- see `dispatch-chain.ts`
- * for why a counter in the session could not work.
+ * counts consecutive `no`s rather than keeping a counter -- see that file for why a
+ * counter in the session could not work.
  */
 export const CHANGED_TAG = stringTag("changed", "yes|no");
 /** Marks a GitHub comment as human-visible operational audit only; excluded from future LLM context reconciliation. */
@@ -470,8 +470,9 @@ export const SUB_RESULT_TAG = numericTag("sub-result");
  *     would remove every person's comment on that pull request for good.
  *   - `check_merge_readiness`, on the pull request, under the same rule: it starts a
  *     validation of its own for a required context nothing has written, and the window
- *     that opens is the same one. Its dispatch names no ask, so no run claims the
- *     marker — the verdict's take-down below is the only end it has.
+ *     that opens is the same one. Its dispatch names no ask, so no run claims the marker
+ *     — the verdict's take-down, or the dispatch's when the agent it named was not
+ *     started (#1230), is the only end it has.
  *
  * The other end of its life is `validate-pull-request.ts`: a verdict that dispatches
  * nobody deletes the unclaimed hold markers, because nothing is coming to take them.
@@ -528,8 +529,8 @@ export const SESSION_UNSAVED_TAG = stringTag("session", "unsaved");
  * the thread is the only place it can live, the same reason `atomaton:workflow-notice`
  * doubles as its own receipt.
  *
- * The count is the RECORDS, not a number written on them: `progress.ts`'s argument for
- * its two counters is that a count nobody can recompute goes stale, and here the
+ * The count is the RECORDS, not a number written on them: the argument in
+ * `domain/work/progress.ts` is that a count nobody can recompute goes stale, and here the
  * comments are the count. A pass reads how many `redispatched` records stand since the
  * last thing that made progress — a person's comment, a claim, or an ending — because
  * that is what "the patrol keeps trying and nothing starts" means. Every re-dispatch
@@ -583,7 +584,7 @@ export const QUOTES_TAG = numericTag("quotes");
  * builder (`adapters/github/thread.ts`'s `entryOf`). But agent routing is not decided
  * by the thread fold alone: several readers scan RAW comment bodies -- `mostRecentAgent`
  * for `/resume` and the aggregation gate, `lastEnding` for a subtree resume,
- * `stopRequested` for the stop poll, the CI-retry count and the dispatch-chain tally.
+ * `stopRequested` for the stop poll, the CI-retry count and the no-progress count.
  * None of them builds an entry, so none of them can see `quoted` -- and the quoted
  * text is verbatim, so a `/agent` line or a tag inside it would be taken for this
  * repository's own speech, handing the deleted comment back the power the guard
@@ -614,8 +615,7 @@ export function isQuotation(body: string): boolean {
 }
 
 /**
- * Whether a body is an agent's RESULT comment — the thing the handoff tally and the
- * no-progress count walk.
+ * Whether a body is an agent's RESULT comment — the thing the no-progress count walks.
  *
  * `atomaton:agent` says which agent wrote a body, and that is no longer the same
  * question (#354). Since a turn comment that PARKS the node carries the tag too, the
@@ -627,11 +627,10 @@ export function isQuotation(body: string): boolean {
  *     turn is PARKED and its work is under it, not handed to the next agent on it
  *     (`domain/work/thread.ts`)
  *
- * `handoffsSincePerson` asks "how many times have agents passed this node among
- * themselves", to catch a chain going nowhere. A parked turn is not one of those: it
- * is a decomposition progressing, and a long orchestration parks once per batch. Counted
- * as handoffs, five batches reached the limit and the next automatic dispatch was
- * withheld with a message about an agent loop that was not happening.
+ * The no-progress count asks which runs reported changing nothing. A parked turn is
+ * not one of those: it is a decomposition progressing, and a long orchestration parks
+ * once per batch. Counted as a run that changed nothing, a batch of parks would reach
+ * the limit with an escalation about an agent loop that was not happening.
  *
  * A quotation is not a result comment either, for the reason `isQuotation` gives.
  *
@@ -639,9 +638,8 @@ export function isQuotation(body: string): boolean {
  *
  * A turn that ends `awaiting-checks` holds the node for the checks its merge needed,
  * and its own result comment says `waiting` — the same word a park uses, because it is
- * the same fact for every other reader. Excluded here, it is a run no hand-off count
- * and no no-progress count ever sees: a wait that keeps re-arming itself would spin
- * past every ceiling the chain has. What tells the two apart is the writer, not a
+ * the same fact for every other reader. Excluded here, it is a run the no-progress count never sees: a
+ * wait that keeps re-arming itself would spin past the only ceiling the chain has. What tells the two apart is the writer, not a
  * second vocabulary: `post-result-comment` writes `atomaton:changed` beside the agent
  * tag and the park's turn comment does not.
  */

@@ -81,13 +81,10 @@ export interface SessionMetadata {
 }
 
 export interface Session {
-  // Optional, not just realistically-always-present: manage-dispatch-loop.ts
-  // only ever touches `.metadata` and is tested against synthetic
-  // metadata-only objects, so this must type-check without a `messages`
-  // field. Every consumer that actually iterates messages already guards
-  // with `session.messages ?? []` (or, for record-run-metadata.ts /
-  // inject-uncommitted-notice.ts, requires it be present via their own
-  // narrower local usage -- see those files).
+  // Optional, not just realistically-always-present: a session read from disk may be
+  // a partial object, so this has to type-check without a `messages` field. Every
+  // consumer that iterates messages guards with `session.messages ?? []` rather than
+  // assuming it is there.
   messages?: SessionMessage[];
   metadata?: SessionMetadata;
   [key: string]: unknown;

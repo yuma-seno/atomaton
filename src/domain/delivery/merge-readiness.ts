@@ -182,6 +182,39 @@ export interface MergeSignals {
    */
   activeRuns: ActiveRun[];
   /**
+   * Whether anything was ever started for this head commit.
+   *
+   * True when the commit carries a check run of any name, a workflow run on it that has
+   * not finished, or a run of the CI workflow whose title names it (the check workflow
+   * is dispatched at the default branch, so its own run never appears on the commit —
+   * #813). False is the state #1229 was left in: `create_pr` lost the validation
+   * dispatch, so no check was ever written, and a base branch that requires no check —
+   * a stacked pull request into its parent's branch — leaves nothing else to notice it.
+   *
+   * `activeRuns` above cannot answer this. It holds what has not finished, so a head
+   * whose only run has concluded drops out of it, and "finished" is exactly the evidence
+   * that a dispatch is not a duplicate.
+   */
+  headStarted: boolean;
+  /**
+   * Whether a validation of this pull request has been dispatched and has not concluded.
+   *
+   * One fact, and no read of the head can answer it: a validation runs at the default
+   * branch, so between the dispatch and its first effect — the CI run it starts, which
+   * names the head in its title — there is a minute or two in which nothing on the commit
+   * says it was ever asked for. The pull request's hold marker is that window's only
+   * record, and this is what reads it.
+   *
+   * #1229's recovery is what needs it: a second dispatch in that window does not add a
+   * run, it CANCELS one — `atomaton-validate-pr.yml` goes out with a per-pull-request
+   * concurrency group and `cancel-in-progress: true`, so the run it replaces is killed
+   * before it writes the mirror, and the CI run it had started is left with no verdict
+   * coming. False is the safe answer here, and the adapter answers it for everything it
+   * cannot establish: no hold, a hold older than its bound, or a timestamp it could not
+   * read. One duplicate validation is cheaper than a head nothing will ever validate.
+   */
+  validationInFlight: boolean;
+  /**
    * Status check contexts the ruleset requires, from
    * `GET /repos/{owner}/{repo}/rules/branches/{branch}`. Empty when the branch
    * has no such rule.
@@ -363,15 +396,29 @@ export interface MergeReadiness {
    */
   needsCiDispatch: boolean;
   /**
-   * True when a required check's mirror holds an older verdict than CI's own run of the
-   * same name, and the head commit is not about to change.
+   * True when a validation would add something the head commit does not have, and the
+   * head is not about to change.
    *
-   * The recovery is a validation rather than CI: the verdict already exists, and what is
-   * missing is the check run the ruleset reads. `validate-pull-request.ts` writes it, so
-   * one dispatch moves the mirror and the next readiness check is clear. Before #807
-   * this state was invisible — the listing's default answer reported CI's own run as the
-   * context's verdict, so this module reported the pull request ready and the merge call
-   * came back `Required status check ... is failing`.
+   * Two states ask for one. A mirror holding an older verdict than CI's own run of the
+   * same name (#807): the recovery is a validation rather than CI, because the verdict
+   * already exists and what is missing is the check run the ruleset reads, which
+   * `validate-pull-request.ts` writes — one dispatch moves the mirror and the next
+   * readiness check is clear. Before #807 this state was invisible: the listing's
+   * default answer reported CI's own run as the context's verdict, so this module
+   * reported the pull request ready and the merge call came back `Required status check
+   * ... is failing`.
+   *
+   * And a head commit nothing was ever started for (#1229): no check run, no run on it,
+   * no CI run naming it. On a base branch that requires a check, `needsCiDispatch` is
+   * what notices an absent one — but a stacked pull request's base requires none, so
+   * nothing noticed at all, and a lost `create_pr` dispatch left the commit unvalidated
+   * with no reviewer ever started. `needsCiDispatch` stands down here rather than
+   * stacking: one validation answers both, and `ci_dispatched` beside this is what says
+   * which recovery it was.
+   *
+   * `validationInFlight` holds both reasons down while a dispatch of this pull request is
+   * still on its way: the run that would answer either question is already coming, and a
+   * second one would cancel it.
    */
   needsValidationDispatch: boolean;
 }
@@ -738,8 +785,21 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor): 
   // here: a stale mirror is a required check that is failing or pending, so that set
   // holds in exactly the state this exists for, and the dispatch never happened. Only a
   // head that is going to change stops it.
+  //
+  // `!headStarted` is the second state that asks for one — see `needsValidationDispatch`.
+  // It is subordinate to `needsCiDispatch` rather than an alternative to it: a commit
+  // with a required check missing is the CI recovery's, and saying both had fired would
+  // make one dispatch read as two.
+  //
+  // `!validationInFlight` is the repeat call: a validation dispatched a minute ago is
+  // already answering whichever question is open here, and the workflow replaces a running
+  // validation rather than joining it — so the second dispatch destroys the first instead
+  // of being redundant.
   const needsValidationDispatch =
-    blockers.some((b) => b.kind === "checks-stale") && !blockers.some((b) => HEAD_WILL_CHANGE.has(b.kind));
+    !needsCiDispatch &&
+    !signals.validationInFlight &&
+    (blockers.some((b) => b.kind === "checks-stale") || !signals.headStarted) &&
+    !blockers.some((b) => HEAD_WILL_CHANGE.has(b.kind));
 
   return { ready: blockers.length === 0, blockers, needsCiDispatch, needsValidationDispatch };
 }

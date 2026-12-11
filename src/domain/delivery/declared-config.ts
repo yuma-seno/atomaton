@@ -236,7 +236,6 @@ export interface AtomatonConfig {
 
   /** When a chain of runs stops and asks a person. */
   chain?: {
-    after_handoffs?: unknown;
     after_runs_without_change?: unknown;
     /**
      * State one run leaves for the next, not presentation.

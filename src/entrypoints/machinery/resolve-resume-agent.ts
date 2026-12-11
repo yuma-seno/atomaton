@@ -8,7 +8,7 @@
  * no instruction: `/<agent>` already resumes the same session AND carries one.
  *
  * The name is read from the thread rather than stored anywhere, the same choice
- * `dispatch-chain.ts` makes about handoffs. Every result comment already carries
+ * `domain/work/progress.ts` makes about its count. Every result comment already carries
  * `AGENT_TAG` -- `post-result-comment.ts` writes it so a later run can recognise its
  * own past output -- so the most recent one is the answer, and there is nothing extra
  * to keep in sync.

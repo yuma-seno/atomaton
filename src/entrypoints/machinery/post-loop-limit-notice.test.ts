@@ -21,7 +21,7 @@ import { ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 const ARGS = [
   "--number", "1124",
   "--directive", "reviewer",
-  "--reason", "This chain reached ITS limit (3 consecutive handoffs without a person).",
+  "--reason", "The last 2 agent runs changed nothing — no commit was pushed by any of them (limit 2).",
   "--notify", "octocat",
   "--ask-comment", "900",
   "--run-id", "4359",
@@ -58,7 +58,7 @@ describe("post-loop-limit-notice.ts", () => {
     });
     const body = noticeBody(r.ghCalls);
     expect(body, "the sentence manage-dispatch-loop decided, not one assembled here").toContain(
-      "3 consecutive handoffs without a person",
+      "The last 2 agent runs changed nothing",
     );
     expect(body).toContain("@octocat - ");
     expect(body).toContain("The next agent would have been reviewer.");

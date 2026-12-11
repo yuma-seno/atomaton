@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claimCommentBody, claimOnMarkerBody, raceOutcome } from "./claim-turn.ts";
 import { readers } from "../../adapters/github/thread.ts";
-import { DISPATCH_TAG, LLM_CONTEXT_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
+import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
 import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**
@@ -108,6 +108,38 @@ describe("raceOutcome", () => {
     // exception.
     const comments = [body(10, 55, 7), body(11, 55, 8)];
     expect(raceOutcome(comments, { id: 11, ask: 55 })).toBe("backed-off");
+  });
+
+  // #1194: the duplicate a lost dispatch response leaves behind. The older claim's run
+  // is finished, which the heal-on-read above would let this run take over — but that
+  // run wrote its ending, so the ask is answered and the turn would repeat the work.
+  test("an older claim whose finished run ANSWERED the ask backs this run off", () => {
+    const ending = { id: 14, body: ENDED_TAG.write({ verb: "done", answers: 55, run: 7 }) };
+    // The ending sits after this run's own claim: an answer's record is an answer
+    // wherever it landed, so the scan is not limited to the comments older than the claim.
+    const comments = [body(10, 55, 7), body(13, 55, 8), ending];
+    expect(raceOutcome(comments, { id: 13, ask: 55 }, (run) => run === 7)).toBe("backed-off");
+  });
+
+  test("an ending for another ask, or from another run, leaves the dead claim dead", () => {
+    // The answer has to be this ask, from this claim's run: anything else is a different
+    // turn's record, and the heal-on-read still releases the claim.
+    const withEnding = (answers: number, run: number) => [
+      body(10, 55, 7),
+      { id: 12, body: ENDED_TAG.write({ verb: "done", answers, run }) },
+      body(13, 55, 8),
+    ];
+    expect(raceOutcome(withEnding(56, 7), { id: 13, ask: 55 }, (run) => run === 7)).toBe("held");
+    expect(raceOutcome(withEnding(55, 8), { id: 13, ask: 55 }, (run) => run === 7)).toBe("held");
+  });
+
+  test("an ending quoted in a fenced sample has answered nothing", () => {
+    const quoted = {
+      id: 12,
+      body: ["The ending format:", "```html", ENDED_TAG.write({ verb: "done", answers: 55, run: 7 }), "```"].join("\n"),
+    };
+    const comments = [body(10, 55, 7), quoted, body(13, 55, 8)];
+    expect(raceOutcome(comments, { id: 13, ask: 55 }, (run) => run === 7)).toBe("held");
   });
 });
 
@@ -249,6 +281,78 @@ describe("claim-turn.ts on a dispatch marker", () => {
     expect(r.status).toBe(0);
     expect(r.output).toContain("claimed=false");
     expect(r.ghCalls.some((c) => c.includes("PATCH"))).toBe(false);
+  });
+
+  /**
+   * A whole thread as the claim's first read sees it: the marker's took line plus
+   * whatever else the listing carries.
+   */
+  const threadOf = (comments: unknown[]) => JSON.stringify(comments);
+
+  // #1194, the end condition: a dispatch whose response was lost leaves two runs for one
+  // ask, and the second one's claim reaches the marker only after the first has finished
+  // and answered. Its run id being completed is exactly what the heal-on-read reads as a
+  // dead claim — so without the answer check it takes the line over and repeats the work.
+  test("does not take over a marker whose finished holder answered the ask", () => {
+    const r = run([
+      { match: ["api", "actions/runs/9"], stdout: '{"status":"completed"}' },
+      {
+        match: ["api", "issues/5/comments", "--paginate"],
+        attempt: 1,
+        stdout: threadOf([
+          { id: 55, body: claimOnMarkerBody(MARKER, { ask: 55, run: 9 }), user: { type: "Bot" } },
+          { id: 60, body: ENDED_TAG.write({ verb: "done", answers: 55, run: 9 }) },
+        ]),
+      },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("claimed=false");
+    expect(r.ghCalls.some((c) => c.includes("PATCH"))).toBe(false);
+  });
+
+  test("a re-run whose earlier attempt answered the ask backs off instead of repeating it", () => {
+    // The same run id re-executed: the earlier attempt reported, so the attempt starting
+    // now would be the second turn on an answered ask.
+    const r = run([
+      { match: ["api", "actions/runs/7"], stdout: '{"status":"completed"}' },
+      {
+        match: ["api", "issues/5/comments", "--paginate"],
+        attempt: 1,
+        stdout: threadOf([
+          { id: 55, body: claimOnMarkerBody(MARKER, { ask: 55, run: 7 }), user: { type: "Bot" } },
+          { id: 60, body: ENDED_TAG.write({ verb: "done", answers: 55, run: 7 }) },
+        ]),
+      },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("claimed=false");
+    expect(r.ghCalls.some((c) => c.includes("PATCH"))).toBe(false);
+  });
+
+  test("takes the line over when the holder finished without answering", () => {
+    // The heal-on-read this must not regress: a finished run that left no ending is a dead
+    // claim, and the marker would wedge the ask if nobody took it over.
+    const r = run([
+      { match: ["api", "actions/runs/9"], stdout: '{"status":"completed"}' },
+      {
+        match: ["api", "issues/5/comments", "--paginate"],
+        attempt: 1,
+        stdout: threadOf([{ id: 55, body: claimOnMarkerBody(MARKER, { ask: 55, run: 9 }), user: { type: "Bot" } }]),
+      },
+      { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+      {
+        match: ["api", "issues/5/comments", "--paginate"],
+        attempt: 2,
+        stdout: threadOf([{ id: 55, body: claimOnMarkerBody(MARKER, { ask: 55, run: 7 }), user: { type: "Bot" } }]),
+      },
+      {
+        match: ["api", "issues/5/comments", "--paginate"],
+        attempt: 3,
+        stdout: threadOf([{ id: 55, body: claimOnMarkerBody(MARKER, { ask: 55, run: 7 }), user: { type: "Bot" } }]),
+      },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("claimed=true");
   });
 
   test("backs off when another run's claim overwrote this one between the edit and the read", () => {
