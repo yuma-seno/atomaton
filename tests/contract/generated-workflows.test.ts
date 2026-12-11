@@ -425,10 +425,17 @@ describe("generated workflows", () => {
       agent.env?.GH_TOKEN,
       "the agent's step keeps no credentials: its bash lives for the whole run",
     ).toBeUndefined();
-    expect(scriptsOf(agent), "the step runs the decision").toContain("decide-reask.ts");
+    expect(scriptsOf(agent), "and it decides nothing about the next turn").not.toContain("decide-reask.ts");
     expect(scriptsOf(agent), "and not the ending check, which needs the file this step cannot have").not.toContain(
       "check-ending.ts",
     );
+
+    // The decision is where the thread can be read, and nothing else: `Run agent`
+    // cannot hold the token the read needs, so the decision that asks the thread
+    // whether this run still holds the turn runs in a step of its own.
+    const decide = step(steps, "Decide on the second turn");
+    expect(scriptsOf(decide), "the short step runs the decision").toContain("decide-reask.ts");
+    expect(decide.env?.GH_TOKEN, "and holds the token for the seconds it runs").toBe("${{ github.token }}");
 
     for (const name of ["Tell the run who it may call", "Post result comment"]) {
       expect(argument(step(steps, name), "--people-file"), `${name} reads the same list`).toBeTruthy();
@@ -475,9 +482,11 @@ describe("generated workflows", () => {
   test("the turn, the re-ask and the ending are one ordered chain", () => {
     const steps = stepsIn("atomaton-runner.yml", "run");
     const agent = at(steps, "Run agent");
+    const decide = at(steps, "Decide on the second turn");
     const again = at(steps, "Ask the run for one more turn");
     const finish = at(steps, "Write the turn's ending");
-    expect(agent, "the re-ask follows the turn it continues").toBeLessThan(again);
+    expect(agent, "the decision follows the turn it is about").toBeLessThan(decide);
+    expect(decide, "the re-ask follows the decision it acts on").toBeLessThan(again);
     expect(again, "and the ending is read after both turns").toBeLessThan(finish);
 
     expect(
@@ -721,7 +730,7 @@ describe("generated workflows", () => {
    * than re-derived in bash: nobody was dispatched (`next_agent` empty), and the
    * script's own answer was green-with-no-agent-on-a-free-or-parked-thread
    * (`hand_to_person`). The second is where red is excluded — and red has to be
-   * excluded, because `manage-turn-labels --phase with-person` runs the hand-off
+   * excluded, because `manage-turn-labels --act giving-back` runs the hand-off
    * check (#632), which dispatches a validation for a required check failing on the
    * head. On red that is every time, and that validation's verdict lands back here:
    * a loop with CI at the bottom of it.
@@ -730,7 +739,7 @@ describe("generated workflows", () => {
     const steps = stepsIn("atomaton-validate-pr.yml", "validate");
     const label = steps.find((candidate) => scriptsOf(candidate).includes("manage-turn-labels.ts"));
     expect(label, "no step moves the turn labels on a validation verdict").toBeDefined();
-    expect(argument(label, "--phase"), "the turn goes to a person").toBe("with-person");
+    expect(argument(label, "--act"), "the turn goes to a person").toBe("giving-back");
     expect(argument(label, "--number"), "on the pull request this verdict judged").toBe("${NUMBER}");
     expect(label?.env?.NUMBER, "which is the number the validation was dispatched for").toBe(
       "${{ inputs.number }}",
@@ -1749,6 +1758,47 @@ describe("generated workflows", () => {
     expect(stop?.env?.ATOMATON_COMMENT_BODY ?? "", "without the body, the receipt has nothing to name").toContain(
       "github.event.comment.body",
     );
+  });
+
+  /**
+   * The entry reads the comment it was told about, instead of the payload's copy of it.
+   *
+   * `event.comment.body` and `event.issue.body` are snapshots of the moment the event fired.
+   * A comment edited a second later is a command the thread no longer holds — a `/recover`
+   * taken back, an agent name corrected, the command deleted — and a dispatch on that copy
+   * starts a run on words nobody can see. The payload keeps the POINTER (which comment, which
+   * issue) and the body comes from the API, which is why both steps now carry a token:
+   * without `GH_TOKEN` the read fails at run time, and a red dispatch step is the expensive
+   * way to learn it.
+   *
+   * The `/stop` step above is the exception that proves the rule: it DELETES the comment it
+   * was handed, so there is nothing left to read back afterwards and the text has to travel
+   * with the step (#297).
+   */
+  test("the entry parses and resolves from the thread, by the payload's pointer", () => {
+    const parse = stepsIn("atomaton-manual-comment.yml", "parse").find((candidate) =>
+      scriptsOf(candidate).includes("parse-comment-command.ts"),
+    );
+    expect(parse, "the parse step must exist").toBeDefined();
+    expect(parse?.env?.ATOMATON_COMMENT_ID ?? "", "the payload names the comment to read").toContain(
+      "github.event.comment.id",
+    );
+    expect(JSON.stringify(parse?.env ?? {}), "the payload's copy is not the input").not.toContain(
+      "github.event.comment.body",
+    );
+    expect(parse?.env?.GH_TOKEN ?? "", "the step reads the API, so it needs a token").not.toBe("");
+
+    const resolve = stepsIn("atomaton-entry.yml", "route").find((candidate) =>
+      scriptsOf(candidate).includes("resolve-entry-agent.ts"),
+    );
+    expect(resolve, "the resolve step must exist").toBeDefined();
+    expect(resolve?.env?.NUMBER ?? "", "the payload names the issue to read").toContain(
+      "github.event.issue.number",
+    );
+    expect(JSON.stringify(resolve?.env ?? {}), "the payload's copy is not the input").not.toContain(
+      "github.event.issue.body",
+    );
+    expect(resolve?.env?.GH_TOKEN ?? "", "the step reads the API, so it needs a token").not.toBe("");
   });
 
   /**

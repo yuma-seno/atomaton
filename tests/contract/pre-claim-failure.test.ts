@@ -72,7 +72,7 @@ describe("a run that stopped before it claimed the turn", () => {
     expect(step?.if ?? "").toContain("failure()");
     expect(step?.if ?? "").toContain("cancelled()");
     expect(step?.if ?? "").toContain("steps.claim.outcome != 'success'");
-    expect(step?.run ?? "").toContain('--phase "with-person"');
+    expect(step?.run ?? "").toContain('--act "giving-back"');
   });
 
   /**

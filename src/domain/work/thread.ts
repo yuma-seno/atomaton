@@ -34,17 +34,32 @@
  * `parse-comment-command.ts`; both reach here as readers, so this module is a fold
  * over strings and nothing else.
  */
-import { holderOf, type HandoverState } from "./handover.ts";
+import { holderOf, type HandoverState, type ThreadHolder } from "./handover.ts";
 import type { Addressee } from "./addressee.ts";
 
-/** One thing that happened on a node, as far as this question is concerned. */
+/**
+ * One thing that happened on a node, as far as this question is concerned: where the
+ * node's turn went, and why it moved.
+ *
+ * The coarsest of the three layers that say this — the others are `Ending` in
+ * `turn.ts` and the `atomaton:ended` verb on the comment — because the walk below only
+ * needs to know whose turn it is now. `docs/glossary.md` holds the three against each
+ * other in one table.
+ */
 export type TurnEvent =
-  /** The node was handed to an agent: a `/agent` command, or a dispatch. */
+  /**
+   * Destination: an agent. Why: the node was handed to an agent — a `/agent` command,
+   * or a dispatch — and the run it names has not ended.
+   */
   | "asked"
-  /** An agent handed the node to another agent, which runs on THIS node. */
+  /**
+   * Destination: an agent. Why: an agent handed the node to another agent, which runs
+   * on THIS node.
+   */
   | "handed-off"
   /**
-   * An agent finished by starting work UNDER this node, and waits for it.
+   * Destination: the machinery. Why: an agent finished by starting work UNDER this
+   * node, and the node is held until that work is collected.
    *
    * `launch_sub_agent` files children and `create_pr` opens a pull request; the run
    * ends inside that call, so no result comment follows. This event is how that
@@ -61,8 +76,9 @@ export type TurnEvent =
    */
   | "waiting"
   /**
-   * A handover that never completed: no run took the ask, and the machinery said so
-   * (`domain/work/handover.ts`, `atomaton:handover=wrapped-up`).
+   * Destination: a person. Why: a handover that never completed — no run took the ask,
+   * and the machinery said so (`domain/work/handover.ts`,
+   * `atomaton:handover=wrapped-up`).
    *
    * The ball is a PERSON's — no turn was taken, so nothing is in flight and nothing is
    * coming — and that is the whole of what this event says to the readers below. It is
@@ -72,25 +88,20 @@ export type TurnEvent =
    * guess.
    */
   | "wrapped-up"
-  /** An agent finished and gave the node back to a person. */
+  /** Destination: a person. Why: an agent finished and gave the node back. */
   | "returned";
 
-/** Who holds a node's turn, from the event rule `whoseTurn` answers. */
-export type TurnHolder = "agent" | "person";
-
 /**
- * Who holds a node's turn, as the SHAPED thread leaves it (#965).
+ * Who holds a node's turn, from the event rule `whoseTurn` answers.
  *
- * Three answers, because the machinery is not a person: a request it has put down and
- * no run has claimed yet (`atomaton:hold=validation`, a dispatch marker, a hand-off on
- * its way) is the ball in the MACHINERY's hands, and a person's comment there is an
- * interruption of a run that is coming — the same harm the guard removes a comment for
- * while a claim is open. A request nobody has claimed used to read as a person's, which
- * is the read #965 corrects.
- *
- * `person` is what a returned ending leaves, and the empty thread a person just opened.
+ * Two values where `handover.ts`'s `ThreadHolder` has three, and the fold of `machine`
+ * into `agent` is deliberate rather than a loss (#965): this type answers "is a run
+ * working, or coming", and an ask nobody has claimed yet and a claimed turn are the
+ * same answer to that. A question about WHOSE the ball is — the guard's removal rule,
+ * the notice naming who a person waits for — asks `ThreadHolder` instead, which keeps
+ * the machinery's window its own value.
  */
-export type ThreadHolder = "agent" | "machine" | "person";
+export type TurnHolder = "agent" | "person";
 
 /**
  * How to read the events out of a body.
@@ -491,8 +502,20 @@ export function isRequest(
   return readers.requestedAgent(body) !== "" || readers.isDispatchMarker(body);
 }
 
-/** One comment as the ask check reads it: a body, whose it is, and its GitHub id. */
-export type IdentifiedComment = ThreadEntry & { readonly id: number };
+/**
+ * One comment as the ask check reads it: a body, whose it is, and its GitHub id.
+ *
+ * `createdAt` is GitHub's `created_at`, and it is optional because most answers do not
+ * need it: a comment's identity is its id, and a walk that only asks "which comment said
+ * this" never reads the clock. The readers that do need it are the ones comparing a
+ * comment against an event outside the thread — the aggregation marker against the
+ * child's last reopen (#1196) — and an absent time there is a fact the reader has to
+ * handle rather than a zero.
+ */
+export type IdentifiedComment = ThreadEntry & {
+  readonly id: number;
+  readonly createdAt?: string;
+};
 
 /**
  * How a thread carries the request it names (#1230).

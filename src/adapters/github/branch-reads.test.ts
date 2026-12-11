@@ -207,6 +207,15 @@ function createsBranch(ghCalls: string[][]): boolean {
   return ghCalls.some((argv) => argv.some((arg) => arg.includes("git/refs")) && argv.includes("POST"));
 }
 
+/**
+ * The commit the branch creation asked GitHub for — the `sha=` field of the
+ * `git/refs` POST — or `undefined` when no creation was attempted.
+ */
+function createdBranchSha(ghCalls: string[][]): string | undefined {
+  const post = ghCalls.find((argv) => argv.some((arg) => arg.includes("git/refs")) && argv.includes("POST"));
+  return post?.find((arg) => arg.startsWith("sha="))?.slice("sha=".length);
+}
+
 describe("branch-placement.ts creation path", () => {
   /**
    * The defect, reproduced. #12's branch is absent FROM ORIGIN'S ANSWER, so creating
@@ -225,6 +234,41 @@ describe("branch-placement.ts creation path", () => {
       // was ATTEMPTED, which is what an absent branch licenses.
       expect(value.base).toBe("");
       expect(createsBranch(ghCalls)).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  /**
+   * #1247. The parent branch was cut at `rev-parse HEAD`, which is the commit the
+   * dispatching run was checked out at — the base as it stood when that run planned.
+   * Anything landing on the base in between left every child stacked on the older
+   * commit, and the child's push then carried the missed change as a rewind of it.
+   *
+   * The work clone is left behind while the seed pushes a second commit, so HEAD and
+   * origin/main disagree: exactly the state a run is in when the base moves between the
+   * parent's plan and this dispatch.
+   */
+  test("the parent branch is created at origin's base tip, not at this run's HEAD", () => {
+    const { root, seed, work } = makeRemote();
+    try {
+      writeFileSync(join(seed, "value.txt"), "two\n");
+      git(seed, "commit", "-am", "a change that landed after this run was dispatched");
+      git(seed, "push", "origin", "main");
+      const current = git(seed, "rev-parse", "main");
+      const stale = git(work, "rev-parse", "HEAD");
+      expect(current).not.toBe(stale);
+
+      const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
+      const { ghCalls } = run<{ base: string }>(body, work, {
+        rules: [SUB_ISSUE, { match: ["api", "git/refs"], stdout: "" }],
+      });
+      // The fake `gh` creates nothing on the remote, so the fetch after the creation
+      // still falls back — as in the test above. What is asserted is the commit the
+      // creation POSTED, which is the whole of this fix.
+      const posted = createdBranchSha(ghCalls);
+      expect(posted).toBe(current);
+      expect(posted).not.toBe(stale);
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 5 });
     }

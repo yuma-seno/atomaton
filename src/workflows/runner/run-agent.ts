@@ -11,7 +11,6 @@ import { CONFIG_FILE as CONFIG_FILE_PATH, TOOL_USER, UNTRUSTED_USER } from "../.
 import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-call.ts";
 import { ref as writeToolsFileRef } from "../../entrypoints/machinery/write-tools-file.ts";
 import { ref as launchAtomaRef } from "../../entrypoints/machinery/launch-atoma.ts";
-import { ref as decideReaskRef } from "../../entrypoints/machinery/decide-reask.ts";
 import { ref as watchForStopRef } from "../../entrypoints/machinery/watch-for-stop.ts";
 import {
   CREDENTIALS_FILE,
@@ -264,47 +263,19 @@ ${scriptCommandWithArgs(EXPORTED_MACHINERY, launchAtomaRef, {
 echo "=== Atoma Logs ===" >&2
 cat "${RUN_DIR}/atomaton_logs.txt" >&2
 
-# The one second turn this run is allowed is DECIDED here and RUN by the next
-# step: a closing message that broke the one-call rule, a run that stopped on a
-# sentence having changed nothing, or a run the loop guard stopped.
-#
-# The split is the credentials file's. atoma reads that file and deletes it before
-# starting any tool server -- tested, and what keeps the file and the servers from
-# ever coexisting -- so the file this run wrote is gone by the time this turn is
-# over. Only a step holding the values can write another, and holding them here
-# would put them in the step whose bash lived for the whole of that turn. So this
-# step decides, backs the session up and puts the note in; the step below launches
-# on a credentials file of its own. The bound is \`decide-reask.ts\`'s, and the
-# reason it prints is what crosses.
+# The exit code this turn had, for the two steps that decide what follows: whether
+# the run is asked for the one second turn it is allowed, and the ending the post
+# steps report. The decision itself is "Decide on the second turn"'s -- it reads the
+# thread, which needs a token, and this step deliberately holds none (see its env:
+# above: this bash lives for the whole of atoma run).
 #
 # Nothing here exits on atoma's failure: the exit code the run ends on is the one
 # the second turn leaves, and a first-turn failure that a second turn repairs must
 # not colour this step.
-REASK_RESULT=$(${scriptCommandWithArgs(EXPORTED_MACHINERY, decideReaskRef, {
-  "run-dir": `${RUN_DIR}`,
-  "stop-file": `${STOP_FILE}`,
-  "deadline-at": deadlineStep.outputs.at,
-  "min-budget-secs": `${MIN_AGENT_BUDGET_SECS}`,
-  "exit-code": "\${EXIT_CODE}",
-})}) || { echo "::error::the second-turn decision failed; the run's ending is unknown"; exit 1; }
-REASK=$(printf '%s' "$REASK_RESULT" | sed -n 's/^reask=//p')
-REASK_BUDGET=$(printf '%s' "$REASK_RESULT" | sed -n 's/^budget_secs=//p')
-EXIT_CODE=$(printf '%s' "$REASK_RESULT" | sed -n 's/^exit_code=//p')
-ENDING_INVALID=$(printf '%s' "$REASK_RESULT" | sed -n 's/^ending_invalid=//p')
-{
-  echo "reask=$REASK"
-  echo "reask_budget=$REASK_BUDGET"
-  echo "exit_code=$EXIT_CODE"
-  echo "ending_invalid=$ENDING_INVALID"
-} >> "$GITHUB_OUTPUT"
+echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
 `,
   },
-  // What the second step needs, and nothing else: the reason it is asked (empty
-  // when it is not), the budget decided for it, the ending this turn had, and
-  // whether that ending's calls were refused because there was no time to ask.
-  // The step outputs the post steps consume belong to "Write the turn's ending" --
-  // `reported` and `ended_because` are read out of the saved session by
-  // read-run-ending.ts, `atoma_failed` is written only for atoma's own failure, and
-  // both live where the run's final exit code is known.
-  ["reask", "reask_budget", "exit_code", "ending_invalid"] as const,
+  // What the decision and the reporting read. The reason the run is asked again and
+  // the budget decided for it are published by the step that decides them.
+  ["exit_code"] as const,
 );

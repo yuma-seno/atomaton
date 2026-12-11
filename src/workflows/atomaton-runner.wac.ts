@@ -77,9 +77,8 @@ import {
   writeCredentialsStep,
 } from "./runner/prepare.ts";
 import {
-  chainContinuesStep,
+  decideReaskStep,
   finishStep,
-  openUnderStep,
   postResultCommentStep,
   preClaimFailureCommentStep,
   preClaimFailureLabelStep,
@@ -501,16 +500,21 @@ git config user.email "atomaton-\${{ inputs.agent }}@users.noreply.github.com"
     // the machinery dispatched with an ask: #1038 made `hasTurn` open for
     // `inputs.ask != ''`, which covers nearly every machinery dispatch).
     name: "Add atomaton/in-progress label (the turn is with a run)",
-    if: `${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+    // `always()`, with the answer in the script: it moves the labels for a run that
+    // names a claim and moves nothing for one that does not (#1122 group 3). The claim
+    // step's output is the run's identity here, not the label move's trigger — a run that
+    // took no turn has no turn to label, and that is what an empty `ASK` says.
+    if: "always()",
     shell: "bash",
     env: {
       GH_TOKEN: "${{ github.token }}",
       NUMBER: "${{ inputs.number }}",
+      ASK: claimTurnStep.outputs.ask,
     },
     // One call moves both labels, because they are complements: the
     // waiting-for-person label comes off (the person's turn ended) and the
     // in-progress guard goes on (#223).
-    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { phase: "running", number: "\${NUMBER}" })}
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { act: "taking", number: "\${NUMBER}", ask: "\${ASK}" })}
 `,
   }),
   // Put every tool server on one OS user that cannot become root.
@@ -769,18 +773,14 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   writeCredentialsStep,
   startStopWatcherStep,
   runAgentStep,
-  // Immediately after it: the second turn it decided on runs here, in the one step
-  // that holds a credential, and the ending is read in the step after that, which
-  // holds none. Every output the post steps consume is the last one's.
+  // Immediately after it, and before the turn it is about: the second turn is asked
+  // for only when the thread still says this run holds it, and that read needs the
+  // token this short step holds. The asking step then writes the credentials file and
+  // runs the turn; the ending is read in the step after that, which holds none. Every
+  // output the post steps consume is the last one's.
+  decideReaskStep,
   reaskStep,
   finishStep,
-  // After the run and before the two steps that need it: the park is a fact about
-  // the thread, read once (#1118), and the result comment and the ending decision
-  // both consume this one value.
-  openUnderStep,
-  // The other fact the two consumers share, read once for the same reason: whether a run
-  // this turn started is still on its way (#1105).
-  chainContinuesStep,
   tokenUsageStep,
   postResultCommentStep,
   reportCancelledStep,

@@ -35,7 +35,7 @@ import { notifyTagPrefix, refuseClosingKeywords, refuseCommandLines, withChecked
  * The lines of a pull request body that Atomaton wrote rather than the caller.
  *
  * Each one is read by somebody: the `/<agent>` line names who reviews
- * (`extract-directive.ts`), the parent-issue tag is the link every reader prefers
+ * (`entrypoints/machinery/lib/directive.ts`), the parent-issue tag is the link every reader prefers
  * (`parse-pr-metadata.ts`, `issue-links.ts`), the origin-agent tag is who a rejection is
  * routed back to (`dispatch-targets.ts`), the notify tag is who is told when this
  * concludes, `Part of #N` is the same link written out for a person, and the

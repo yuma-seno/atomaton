@@ -11,7 +11,11 @@ import { makeConfigDir, runWithFakeGh, scriptPath, type FakeGhRule } from "./tes
  */
 const subIssues = (...numbers: number[]): FakeGhRule[] => [
   {
+    // `notMatch` the child-timeline query (#1196), which is a different GraphQL
+    // question: a fixture for "what is under this parent" must not answer it, or a test
+    // passes while the gate reads something nobody described.
     match: ["graphql"],
+    notMatch: ["REOPENED_EVENT"],
     stdout: JSON.stringify({
       data: {
         repository: {
@@ -104,14 +108,26 @@ describe("dispatch-if-siblings-done.ts", () => {
           cwd: configDir,
           rules: [
             ...subIssues(),
-            // The shared read: whole comment objects, no jq projection.
+            // The child's timeline: never reopened, so the marker below still covers the
+            // close it claimed (#1196).
+            {
+              match: ["graphql", "REOPENED_EVENT"],
+              stdout: JSON.stringify({
+                data: { repository: { issueOrPullRequest: { timelineItems: { nodes: [] } } } },
+              }),
+            },
+            // The shared read: whole comment objects, no jq projection. The marker needs
+            // its `created_at`, which is what "does this marker still cover the child"
+            // is decided on.
             {
               match: ["api", "issues/5/comments", "--paginate"],
-              // `Bot`, because a marker is the machinery's record: a comment the shaping
-              // read as a person's would have its tags dropped, and the gate would
-              // dispatch over a completion another caller had already claimed (#1192).
+              // `user.type: "Bot"` because the marker is the machinery's own comment:
+              // the read is the SHAPED thread (#1196, #1192), and a comment that looks
+              // like a person's has its tags stripped — a person cannot claim a
+              // completion. `created_at` is what "does this marker still cover the
+              // child" is decided on.
               stdout: JSON.stringify([
-                { id: 1, body: "<!-- atomaton:aggregated=9 -->", user: { type: "Bot" } },
+                { id: 1, body: "<!-- atomaton:aggregated=9 -->", user: { type: "Bot" }, created_at: "2024-05-01T00:00:00Z" },
                 { id: 2, body: "Atomaton: All sub-tasks completed.", user: { type: "Bot" } },
               ]),
             },
@@ -132,7 +148,15 @@ describe("dispatch-if-siblings-done.ts", () => {
       const r = runWithFakeGh(
         scriptPath("dispatch-if-siblings-done.ts"),
         ["--repo", "owner/repo", "--parent", "5", "--closed-num", "9"],
-        { cwd: configDir, rules: [...subIssues(1)] },
+        {
+          cwd: configDir,
+          rules: [
+            ...subIssues(1),
+            // The parent's thread, which the count reads for #1's completion report
+            // (#1149). Nothing has reported there, so #1 is still the parent's to wait for.
+            { match: ["api", "issues/5/comments", "--paginate"], stdout: "[]" },
+          ],
+        },
       );
       expect(r.status).toBe(0);
       expect(r.ghCalls.some((c) => c.includes("comment"))).toBe(false);

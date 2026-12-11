@@ -388,6 +388,22 @@ export const NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
 export const ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
 /** Slash-command-equivalent dispatch marker on a bot-authored comment. */
 export const DISPATCH_TAG = stringTag("dispatch", AGENT_NAME_PATTERN);
+
+/**
+ * The agent a run's ENDING handed this node to (#1122).
+ *
+ * Written by `post-result-comment.ts`, on the result comment itself, when the ending it
+ * decided is a hand-off — and read by `decide-turn-ending.ts` off that comment, so "who
+ * runs next" is a fact on the thread rather than a step output passed between two steps
+ * that read the same inputs at different moments. The closing message's `/agent` line is
+ * still where the name comes from; what changed is that the thread carries the answer the
+ * comment acted on, instead of the runner's memory of a file that was never posted.
+ *
+ * Deliberately NOT `atomaton:dispatch`: that marker is an ASK — a request a later run
+ * claims — and the readers of it (the claim, the supersede take-down, the dispatch hold)
+ * would take this comment for one. This says only what the ending said.
+ */
+export const NEXT_TAG = stringTag("next", AGENT_NAME_PATTERN);
 /** Tags a posted result comment with which agent generated it (used by reconcile-github-session.ts to exclude an agent's own past comments from its future shared context). */
 export const AGENT_TAG = stringTag("agent", AGENT_NAME_PATTERN);
 /**

@@ -349,7 +349,7 @@ async function handleRequestCloseIssue(args: z.infer<typeof REQUEST_CLOSE_ISSUE_
 
   // What the aggregation gate actually did, not merely that it ran. The old
   // wording -- "Phase-gating/aggregation for its parent has been checked" -- was
-  // true of all six outcomes, including the two where nothing was dispatched and
+  // true of every outcome, including the ones where nothing was dispatched and
   // nothing will retry.
   const aggregation = result.aggregation;
   const stalled = aggregation !== undefined && needsAttention(aggregation);

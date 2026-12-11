@@ -9,18 +9,37 @@
  * abort is reached through the session's verdict rather than through an ending word
  * or an exit code.
  *
+ * ## The thread is the other half of the judgement (#1161)
+ *
+ * The decision takes the thread as it stands beside the record the run left, so every
+ * case below answers a thread read as well: this run's claim open on an open node is
+ * the one shape that lets the reason through. A thread that cannot be read, a claim a
+ * later run took, and a node that closed each ask nothing, whatever the run's own
+ * record says — those are pinned here.
+ *
  * The second turn is `sudo ... atoma run`, which tests cannot run, and nothing here
- * launches — that is the property, so no fake `sudo` is needed on PATH.
+ * launches — that is the property, so no fake `sudo` is needed.
  */
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hermeticEnv, scriptPath } from "./testing/harness.ts";
+import { parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
-/** The breaking ending: two calls, the fixture `check-ending` refuses. */
+const REPO = "yuma-seno/atomaton";
+const NODE = "42";
+/** This run's id: the one the claim it wrote at start carries. */
+const RUN = "4242";
+
+/** The breaking ending: two calls, so `endingCallProblem` refuses it. */
 const BREAKING = "Done.\n\n/engineer\n\n@alice, your call.";
+
+/**
+ * palm #63's ending, in the shape it was lost on: the request written on the call's own
+ * line. One line, no second call, and nothing any reader starts — the defect that used
+ * to fall between "called nobody" and "called two things".
+ */
+const UNREADABLE = "Done.\n\n/engineer issue #63 を実装してください: 受け入れ基準は…";
 const PEOPLE = JSON.stringify({ humans: ["alice", "bob"], notify: "alice" });
 const SESSION = JSON.stringify({ messages: [{ role: "assistant", content: BREAKING }] });
 
@@ -57,9 +76,47 @@ const LOOP = JSON.stringify({
   atoma_runs: [{ ended_because: "failed", loop_abort: LOOP_ABORT }],
 });
 
+/**
+ * The claim this run wrote at start, as its comment reads on the thread.
+ *
+ * `atomaton:took=<ask> run=<id>` is the machinery's own marker — a bot comment, so the
+ * readers take the tag for the machinery speaking rather than for a quotation.
+ */
+function claimOf(run: string): FakeGhRule {
+  return {
+    match: ["--paginate", "/comments"],
+    stdout: JSON.stringify([
+      {
+        id: 901,
+        body: `<!-- atomaton:took=900 run=${run} -->\nAtomaton: claimed this turn.`,
+        user: { type: "Bot" },
+        created_at: "2026-12-10T10:17:43Z",
+        author_association: "CONTRIBUTOR",
+      },
+    ]),
+  };
+}
+
+/**
+ * The node's state, answered open unless a case says otherwise.
+ *
+ * `repos/<repo>/issues/<n>` is a prefix of the comments URL, so this rule matches that
+ * read too — which is why the thread's own rule comes FIRST in every case below: the
+ * fake answers with the first rule that matches, so the comments read is answered
+ * before it can reach this one.
+ */
+function nodeState(state: "open" | "closed"): FakeGhRule {
+  return { match: [`repos/${REPO}/issues/${NODE}`], stdout: JSON.stringify({ state }) };
+}
+
 interface RunResult {
   status: number;
+  /** What the script printed: `writeStepOutput` echoes the answer for a run by hand. */
   stdout: string;
+  /** What the step was handed: the four outputs the asking step reads. */
+  outputs: Record<string, string>;
+  /** What the script logged: the decision, with the two facts only a person reads. */
+  log: string;
   /** The session's roles after the decision, in order. */
   messages: string[];
   /** What the machinery told the run, in order. */
@@ -74,112 +131,155 @@ function run(opts: {
   output?: string;
   /** The session atoma left; the breaking ending by default. */
   session?: string;
-  withStopFile?: boolean;
+  /** The claim this run holds on the thread, and whether it is this run's. */
+  thread?: FakeGhRule[];
   /** Arguments to leave out, to hold the caller's contract. */
   omit?: string;
 }): RunResult {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-decide-"));
-  // The definitions live under the machinery root's `.github/atomaton/`, exactly
-  // where a deployed tree carries them — the decision resolves them itself.
-  const defs = join(dir, ".github", "atomaton", "agent-definitions");
-  mkdirSync(defs, { recursive: true });
-  writeFileSync(join(defs, "engineer.md"), "---\nname: engineer\n---\n");
-  const runDir = join(dir, "run");
-  mkdirSync(runDir, { recursive: true });
-  writeFileSync(join(runDir, "session.json"), opts.session ?? SESSION);
-  writeFileSync(join(runDir, "atomaton_output.txt"), opts.output ?? BREAKING);
-  writeFileSync(join(runDir, "callees.json"), PEOPLE);
-  const stopFile = join(dir, "stop-requested");
-  if (opts.withStopFile) writeFileSync(stopFile, "stop");
+  try {
+    // The definitions live under the machinery root's `.github/atomaton/`, exactly
+    // where a deployed tree carries them — the decision resolves them itself.
+    const defs = join(dir, ".github", "atomaton", "agent-definitions");
+    mkdirSync(defs, { recursive: true });
+    writeFileSync(join(defs, "engineer.md"), "---\nname: engineer\n---\n");
+    const runDir = join(dir, "run");
+    mkdirSync(runDir, { recursive: true });
+    writeFileSync(join(runDir, "session.json"), opts.session ?? SESSION);
+    writeFileSync(join(runDir, "atomaton_output.txt"), opts.output ?? BREAKING);
+    writeFileSync(join(runDir, "callees.json"), PEOPLE);
 
-  const deadline = Math.floor(Date.now() / 1000) + (opts.deadlineOffsetSecs ?? 3600);
-  const args: Record<string, string> = {
-    "run-dir": runDir,
-    "stop-file": stopFile,
-    "deadline-at": String(deadline),
-    "min-budget-secs": "60",
-    "exit-code": opts.exitCode,
-  };
-  const argv = ["run", scriptPath("decide-reask.ts")];
-  for (const [flag, value] of Object.entries(args)) {
-    if (flag === opts.omit) continue;
-    argv.push(`--${flag}`, value);
+    const deadline = Math.floor(Date.now() / 1000) + (opts.deadlineOffsetSecs ?? 3600);
+    const args: Record<string, string> = {
+      "run-dir": runDir,
+      repo: REPO,
+      node: NODE,
+      run: RUN,
+      "deadline-at": String(deadline),
+      "min-budget-secs": "60",
+      "exit-code": opts.exitCode,
+    };
+    const argv: string[] = [];
+    for (const [flag, value] of Object.entries(args)) {
+      if (flag === opts.omit) continue;
+      argv.push(`--${flag}`, value);
+    }
+
+    // A real `$GITHUB_OUTPUT`, because that is what the script writes the decision to
+    // in a workflow step: an assertion on stdout would pass here and fail in the step
+    // that actually runs it, since stdout is only the fallback for a run by hand.
+    const outputsPath = join(dir, "outputs.txt");
+    const decided = runWithFakeGh(scriptPath("decide-reask.ts"), argv, {
+      rules: opts.thread ?? [claimOf(RUN), nodeState("open")],
+      env: { AGENT: "engineer", ATOMATON_MACHINERY_ROOT: dir, GITHUB_OUTPUT: outputsPath },
+    });
+    const session = JSON.parse(readFileSync(join(runDir, "session.json"), "utf8")) as {
+      messages?: Array<{ role: string; content: string }>;
+    };
+    const messages = session.messages ?? [];
+    return {
+      status: decided.status ?? -1,
+      stdout: decided.stdout ?? "",
+      outputs: parseGithubOutput(existsSync(outputsPath) ? readFileSync(outputsPath, "utf8") : ""),
+      log: decided.stderr ?? "",
+      messages: messages.map((m) => m.role),
+      notes: messages.filter((m) => m.role === "user").map((m) => m.content),
+      keptSession: existsSync(join(runDir, "session_before_reask.json")),
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-
-  const decided = spawnSync("bun", argv, {
-    encoding: "utf8",
-    env: { ...hermeticEnv(), AGENT: "engineer", ATOMATON_MACHINERY_ROOT: dir },
-  });
-  const session = JSON.parse(readFileSync(join(runDir, "session.json"), "utf8")) as {
-    messages?: Array<{ role: string; content: string }>;
-  };
-  const messages = session.messages ?? [];
-  return {
-    status: decided.status ?? -1,
-    stdout: decided.stdout ?? "",
-    messages: messages.map((m) => m.role),
-    notes: messages.filter((m) => m.role === "user").map((m) => m.content),
-    keptSession: existsSync(join(runDir, "session_before_reask.json")),
-  };
 }
 
 describe("decide-reask.ts", () => {
   test("a failed first turn is never asked", () => {
     const r = run({ exitCode: "3" });
-    expect(r.status, r.stdout).toBe(0);
-    expect(r.stdout).toContain("reask=\n");
-    expect(r.stdout).toContain("exit_code=3");
-    expect(r.stdout).toContain("ending_invalid=false");
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask, "no reason was found, so none is handed on").toBe("");
+    expect(r.outputs.exit_code).toBe("3");
+    expect(r.outputs.ending_invalid).toBe("false");
     expect(r.messages, "the session stands as atoma wrote it").toEqual(["assistant"]);
     expect(r.keptSession, "and nothing is kept to restore from").toBe(false);
   });
 
+  /**
+   * The defect this run's fix is about: a closing message with no readable call as its
+   * ending. It is a reason to ask again exactly like two calls are, and the note names
+   * the line as it was written so the run can find it in its own text.
+   */
+  test("a closing message no reader could start is asked to be written again", () => {
+    const r = run({ exitCode: "0", output: UNREADABLE });
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask).toBe("ending");
+    expect(r.log).toContain("injected=true");
+    expect(r.outputs.ending_invalid).toBe("false");
+    expect(r.notes[0], "the note quotes the line, and says how to write it").toContain("/engineer issue #63");
+    expect(r.notes[0]).toContain("the name alone on its line");
+    expect(r.keptSession).toBe(true);
+  });
+
+  test("and with no time left its calls are refused without a second turn", () => {
+    const r = run({ exitCode: "0", output: UNREADABLE, deadlineOffsetSecs: -10 });
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask).toBe("");
+    expect(r.outputs.ending_invalid, "nothing will be started, and the comment has to say so").toBe("true");
+    expect(r.log, "and the reason is said where a person reads it").toContain("no time left to ask again");
+    expect(r.messages).toEqual(["assistant"]);
+  });
+
   test("and nor is a run the person stopped", () => {
-    const r = run({ exitCode: "0", withStopFile: true });
-    expect(r.status).toBe(0);
-    expect(r.stdout).toContain("reask=\n");
-    expect(r.stdout).toContain("exit_code=0");
+    // atoma exits 2 for a stop, and the first turn was cut off mid-sentence: asking it
+    // to finish the sentence would be asking it to ignore the person who said stop.
+    const r = run({ exitCode: "2", session: STALLED, output: STALLED_TEXT });
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask).toBe("");
+    expect(r.outputs.exit_code).toBe("2");
     expect(r.messages).toEqual(["assistant"]);
   });
 
   test("a breaking ending with no time left refuses its calls without a second turn", () => {
     const r = run({ exitCode: "0", deadlineOffsetSecs: -10 });
-    expect(r.status).toBe(0);
-    expect(r.stdout, "and there is no turn to hand a budget to").toContain("reask=\n");
-    expect(r.stdout).toContain("budget_secs=0");
-    expect(r.stdout).toContain("ending_invalid=true");
-    expect(r.stdout).toContain("exit_code=0");
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask, "and there is no turn to hand a budget to").toBe("");
+    expect(r.outputs.reask_budget).toBe("0");
+    expect(r.outputs.ending_invalid).toBe("true");
+    expect(r.outputs.exit_code).toBe("0");
     expect(r.messages, "nothing is injected when there is no time to ask").toEqual(["assistant"]);
     expect(r.keptSession, "and nothing is kept to restore from").toBe(false);
   });
 
   test("a breaking ending is rejected in the session, and a second turn is asked for", () => {
     const r = run({ exitCode: "0" });
-    expect(r.status, r.stdout).toBe(0);
-    expect(r.stdout).toContain("reask=ending\n");
-    expect(r.stdout, "the budget decided for the second turn travels with the reason").toMatch(/budget_secs=[1-9]\d*\n/);
-    expect(r.stdout).toContain("injected=true");
-    expect(r.stdout).toContain("exit_code=0");
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask).toBe("ending");
+    expect(
+      Number(r.outputs.reask_budget),
+      "the budget decided for the second turn travels with the reason",
+    ).toBeGreaterThan(0);
+    expect(r.outputs.exit_code).toBe("0");
+    expect(r.log, "the note was in the session before the asking step ran").toContain("injected=true");
     expect(r.messages, "the rejection is a user turn in the session").toContain("user");
+    expect(r.notes[0], "and it names both calls").toContain("/engineer");
     expect(r.keptSession, "the first ending is kept to restore from if the second turn dies").toBe(true);
   });
 
   test("a stalled run is continued the same way", () => {
-    // The judgement is `should-continue-stalled.ts`'s, and its own tests hold it;
-    // here it only has to be reachable, and to put its note in the session.
     const r = run({ exitCode: "0", session: STALLED, output: STALLED_TEXT });
-    expect(r.status, r.stdout).toBe(0);
-    expect(r.stdout).toContain("reask=stalled\n");
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask).toBe("stalled");
     expect(r.messages, "the note is a user turn in the session").toEqual(["assistant", "user"]);
     expect(r.keptSession).toBe(true);
   });
 
   test("a run the loop guard stopped is asked for one more turn", () => {
     const r = run({ exitCode: "1", session: LOOP });
-    expect(r.status, r.stdout).toBe(0);
-    expect(r.stdout, "the reason comes from the verdict, not the exit code").toContain("reask=loop\n");
-    expect(r.stdout, "the first turn's exit travels unchanged: the second turn's is the one that counts").toContain("exit_code=1");
-    expect(r.stdout).toContain("ending_invalid=false");
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask, "the reason comes from the verdict, not the exit code").toBe("loop");
+    expect(
+      r.outputs.exit_code,
+      "the first turn's exit travels unchanged: the second turn's is the one that counts",
+    ).toBe("1");
+    expect(r.outputs.ending_invalid).toBe("false");
     expect(r.messages, "the note is a user turn in the session").toEqual(["assistant", "user"]);
     expect(r.notes[0], "and it names the call that repeated").toContain('{"path":"src/domain/tool_loop.rs"}');
     expect(r.keptSession).toBe(true);
@@ -187,9 +287,9 @@ describe("decide-reask.ts", () => {
 
   test("a loop abort with no time left keeps the first turn's ending", () => {
     const r = run({ exitCode: "1", session: LOOP, deadlineOffsetSecs: -10 });
-    expect(r.status, r.stdout).toBe(0);
-    expect(r.stdout).toContain("reask=\n");
-    expect(r.stdout, "nothing was asked, so nothing changed the exit").toContain("exit_code=1");
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask).toBe("");
+    expect(r.outputs.exit_code, "nothing was asked, so nothing changed the exit").toBe("1");
     expect(r.messages, "nothing is injected when there is no time to ask").toEqual(["assistant"]);
   });
 
@@ -207,14 +307,48 @@ describe("decide-reask.ts", () => {
         atoma_runs: [{ ended_because: "loop" }],
       }),
     });
-    expect(r.status).toBe(0);
-    expect(r.stdout).toContain("reask=\n");
-    expect(r.stdout).toContain("exit_code=1");
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask).toBe("");
+    expect(r.outputs.exit_code).toBe("1");
     expect(r.messages).toEqual(["assistant"]);
   });
 
   test("a caller that leaves an argument out is refused, not defaulted", () => {
     const r = run({ exitCode: "0", omit: "min-budget-secs" });
     expect(r.status, "a missing bound cannot be read as a budget").toBe(2);
+  });
+
+  /**
+   * The thread's half of the judgement (#1161). Each of these is a run whose own record
+   * says "ask me again" — a stalled shape, which the case above pins as asked — and a
+   * thread that says this run is not the one to ask.
+   */
+  describe("the thread decides whether this run may be asked at all", () => {
+    const stalled = { exitCode: "0", session: STALLED, output: STALLED_TEXT };
+
+    test("a thread nobody can read asks nothing", () => {
+      const r = run({
+        ...stalled,
+        thread: [{ match: ["--paginate", "/comments"], code: 1 }, nodeState("open")],
+      });
+      expect(r.status, r.log).toBe(0);
+      expect(r.outputs.reask, "the run's own record is not enough on its own").toBe("");
+      expect(r.messages, "and nothing is put in the session").toEqual(["assistant"]);
+      expect(r.keptSession).toBe(false);
+    });
+
+    test("a claim another run took asks nothing", () => {
+      const r = run({ ...stalled, thread: [claimOf("999"), nodeState("open")] });
+      expect(r.status, r.log).toBe(0);
+      expect(r.outputs.reask).toBe("");
+      expect(r.messages).toEqual(["assistant"]);
+    });
+
+    test("a closed node asks nothing", () => {
+      const r = run({ ...stalled, thread: [claimOf(RUN), nodeState("closed")] });
+      expect(r.status, r.log).toBe(0);
+      expect(r.outputs.reask).toBe("");
+      expect(r.messages).toEqual(["assistant"]);
+    });
   });
 });

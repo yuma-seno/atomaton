@@ -20,25 +20,68 @@
  *
  * A directive line and an `@login` in prose are exactly the two ways a run can make
  * something happen to another participant, and both are already read by the
- * machinery for other purposes (`extract-directive.ts` dispatches on the first,
+ * machinery for other purposes (`entrypoints/machinery/lib/directive.ts` dispatches on the first,
  * `post-result-comment.ts` notifies on the second). Counting what those two readers
  * recognise keeps the check honest: a line that neither would act on is not a call,
  * and telling an agent it made a call that dispatched nothing would be a lie.
  *
+ * # Why a call no reader can read is a defect too
+ *
+ * A closing message can write a line that LOOKS like a call and is not one: the
+ * request on the call's own line (`/engineer issue #63 を実装してください`), the resume
+ * form (`/engineer recover`), or a name no roster holds (`/enginer`). No reader acts
+ * on any of them — `extract-directive.ts` starts only a name alone on its line — so
+ * such a message has the shape of a hand-off and starts nobody. palm #63 is the case:
+ * one closing message carried `/engineer <the request>` beside a bare `/atomaton`,
+ * only the second line was read, and the second turn broke the rule the same way, so
+ * the run ended with no dispatch AND no mention. Nothing was called and nothing looked
+ * miscalled, which is the one ending no other check catches.
+ *
+ * Counting it as a defect is wrong whenever the line was prose that happened to
+ * resemble a call, and that costs one re-ask. Missing it costs the turn: nobody holds
+ * the ball. One re-ask against a dropped turn is not a close call, and the asymmetry
+ * is why this is a defect rather than a warning. The alternative — dispatching on
+ * `/name <request>` — was considered and rejected: it would put a fourth reading on a
+ * syntax `domain/work/comment-command.ts` defines once, and `lineForms` strips a
+ * leading bullet, so a report line like "`` - `/engineer` の PR が… ``" would start a run
+ * from a sentence that was never a request.
+ *
+ * # Why the machinery's mention is what catches it
+ *
+ * The result comment stays silent only when something else holds the turn, and every
+ * one of those says WHO holds it by name:
+ *
+ *   - `chainContinues` names the run a tool call already started;
+ *   - `next` names the agent this message addressed;
+ *   - `awaiting-checks` names a validation the run already armed;
+ *   - `parked` names the children running under this node.
+ *
+ * A call no reader could start is the one ending that names nobody and is named by
+ * nobody, so it falls through every one of them — and the mention, which is the
+ * machinery's own single call, is what has to catch it. `check-ending.ts` hands this
+ * answer to the runner; the run is asked once to write the message again; an ending
+ * still unreadable after that is posted with nothing it named started or notified,
+ * under the machinery's mention.
+ *
  * Pure: the caller supplies what counts as a callable agent and a callable person.
  */
 import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "./addressee.ts";
-import { AGENT_NAME_PATTERN } from "./agent-name.ts";
-import { lineForms } from "./comment-command.ts";
+import { callOnLine } from "./comment-command.ts";
 import { mentionsIn } from "./mention.ts";
-
-const DIRECTIVE = new RegExp(`^\\/(${AGENT_NAME_PATTERN})$`);
 
 export interface EndingCalls {
   /** Agents called, in the order they were named, without repeats. */
   agents: Addressee[];
   /** People called, by the login as written, without repeats. */
   humans: string[];
+  /**
+   * Call-shaped lines no reader will start, as they were written, without repeats.
+   *
+   * A name alone that the roster holds is the only line `extract-directive.ts`
+   * dispatches on, so everything else call-shaped lands here: instructions after the
+   * name, the resume form, and a name the roster does not hold.
+   */
+  unreadable: string[];
 }
 
 export interface CallableSet {
@@ -51,25 +94,40 @@ export interface CallableSet {
 /**
  * Everything the closing message calls, in prose order, agent lines first.
  *
- * Agent lines are read the way `extract-directive.ts` reads them — the same
+ * Agent lines are read the way `entrypoints/machinery/lib/directive.ts` reads them — the same
  * `lineForms` tolerance for a markdown-backticked `/name`, and the same roster — so a
  * count here and a dispatch there cannot disagree about what a line is. The roster is
  * injected as the resolver rather than as a yes/no question, so the agent this counts
  * is the destination the reader would start, not a name that resembles it.
+ *
+ * A line that is call-shaped but resolves to nobody goes to `unreadable` rather than
+ * being dropped: a name the roster does not hold dispatches nothing, and a run that
+ * wrote one believes it handed the work on.
  */
 export function endingCalls(output: string, callable: CallableSet): EndingCalls {
   const agents: Addressee[] = [];
+  const unreadable: string[] = [];
+  const unreadableOnce = (line: string) => {
+    const written = line.trim();
+    if (written !== "" && !unreadable.includes(written)) unreadable.push(written);
+  };
+
   for (const rawLine of output.split("\n")) {
-    for (const candidate of lineForms(rawLine)) {
-      const match = DIRECTIVE.exec(candidate);
-      if (!match) continue;
-      const agent = addresseeOf(callable.resolveAgent(match[1]!));
-      if (!agent) continue;
-      if (!agents.some((seen) => addresseeName(seen) === addresseeName(agent))) agents.push(agent);
+    const line = callOnLine(rawLine);
+    if (line === undefined) continue;
+    if (line.kind === "unreadable") {
+      unreadableOnce(rawLine);
+      continue;
     }
+    const agent = addresseeOf(callable.resolveAgent(line.name));
+    if (!agent) {
+      unreadableOnce(rawLine);
+      continue;
+    }
+    if (!agents.some((seen) => addresseeName(seen) === addresseeName(agent))) agents.push(agent);
   }
 
-  return { agents, humans: calledHumans(output, callable.humans) };
+  return { agents, humans: calledHumans(output, callable.humans), unreadable };
 }
 
 /**
@@ -96,7 +154,7 @@ export function calledHumans(text: string, humans: Iterable<string>): string[] {
 }
 
 /** How many things this message calls. */
-function callCount(calls: EndingCalls): number {
+export function callCount(calls: EndingCalls): number {
   return calls.agents.length + calls.humans.length;
 }
 
@@ -109,16 +167,41 @@ function namedCalls(calls: EndingCalls): string {
 }
 
 /**
+ * The words for a closing message the machinery will not act on, wherever it says so.
+ *
+ * One fact in two shapes: more than one call, or a call-shaped line no reader would
+ * start. The flag (`--ending-invalid`), the warnings that announce it, and the comment
+ * that carries it all name the same thing; a second wording for one flag is how a log
+ * line and the comment it produced end up describing different runs.
+ */
+export const NOT_ONE_CALL = "calls more than one thing, or has a call-shaped line no reader would start";
+
+/** The call-shaped lines, as written, and the one sentence that fixes them. */
+function unreadableProblem(lines: readonly string[]): string {
+  const quoted = lines.map((line) => `"${line}"`).join(", ");
+  const what = lines.length === 1 ? "a call-shaped line" : `${lines.length} call-shaped lines`;
+  return (
+    `has ${what} no reader would start: ${quoted}. ` +
+    "A call is the name alone on its line, with the request on the line after it"
+  );
+}
+
+/**
  * The sentence naming what is wrong with the message, or `undefined` when it is fine.
  *
  * Written for the agent as much as for the log: it is what the run is handed when it
  * is asked to write the message again, and naming the calls it did make is the only
  * way it can see which of them to keep.
+ *
+ * The unreadable lines are quoted exactly as they were written, because the agent has
+ * to find them in its own text to fix them.
  */
 export function endingCallProblem(calls: EndingCalls): string | undefined {
+  const problems: string[] = [];
   const count = callCount(calls);
-  if (count <= 1) return undefined;
-  return `it calls ${count} things: ${namedCalls(calls)}`;
+  if (count > 1) problems.push(`calls ${count} things: ${namedCalls(calls)}`);
+  if (calls.unreadable.length > 0) problems.push(unreadableProblem(calls.unreadable));
+  return problems.length === 0 ? undefined : problems.join(". It also ");
 }
 
 /**
@@ -130,8 +213,8 @@ export function endingCallProblem(calls: EndingCalls): string | undefined {
  * then this, which is why it can say "write it again, whole" and mean it.
  *
  * The last paragraph says what happens if it breaks the rule again, because that is
- * not a threat but a fact: the fallback posts the text with the calls left as
- * marks, and the machinery makes the one call it can still make. A run that knows
+ * not a threat but a fact: the fallback posts the text with the calls left as marks,
+ * and the machinery makes the one call it can still make. A run that knows
  * this can choose the person to notify by simply naming nobody.
  */
 export function rejectionMessage(problem: string): string {
@@ -139,9 +222,9 @@ export function rejectionMessage(problem: string): string {
 
 Your closing message ${problem}. A closing message calls at most one thing:
 
-- one agent, as a line holding nothing but \`/name\`, taken from the colleagues named in your instructions;
+- one agent, as a line holding nothing but \`/name\`, taken from the colleagues named in your instructions, with the request on the lines after it;
 - or one person, as a single \`@login\` mention of somebody who is a collaborator or has taken part in this thread;
 - or nobody, in which case the machinery tells the person this work belongs to.
 
-Write the closing message again, whole: it is the comment that will be posted. End it by calling one thing, or none. If it still calls more than one, the comment is posted with its calls left as text, none of them made, and the machinery notifies the person itself.`;
+Write the closing message again, whole: it is the comment that will be posted. End it by calling one thing, or none. If it still does not make one clear call, the comment is posted with its calls left as text, none of them made, and the machinery notifies the person itself.`;
 }

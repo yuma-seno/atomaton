@@ -3,12 +3,29 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addressed } from "../../domain/work/testing/addressee.ts";
-import { buildCommentBody, makesCompletionMention } from "./lib/post-result/comment-body.ts";
+import { buildCommentBody as buildBody, makesCompletionMention as makesMention } from "./lib/post-result/comment-body.ts";
+import { ASKING, CHECKS_LANDED, CHECKS_NOT_LANDED, CHECKS_UNREAD, NO_RUN, RUN_COMING, RUN_UNREAD, SIBLINGS_UNREAD, openChildren, openPullRequests, standingOf } from "./lib/post-result/testing/standing.ts";
 import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
 import type { Session } from "../../domain/work/session.ts";
 import { logExcerpt } from "./lib/failure-notice.ts";
 import { parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
+
+/**
+ * The body over the thread these tests mean, with the read defaulted to "says nothing".
+ *
+ * Every fact about the node is the standing's now (#1122), so a test states the thread
+ * it is about (`standingOf({...})`) and leaves the rest empty. The two wrappers exist so
+ * a test about the SENTENCES does not restate the empty thread sixty times.
+ */
+const buildCommentBody = (args: Omit<Parameters<typeof buildBody>[0], "standing"> & { standing?: Parameters<typeof buildBody>[0]["standing"] }) =>
+  buildBody({ ...args, standing: args.standing ?? standingOf({}) });
+const makesCompletionMention = (
+  args: Parameters<typeof makesMention>[1] & { standing?: Parameters<typeof makesMention>[0] },
+) => {
+  const { standing, ...word } = args;
+  return makesMention(standing ?? standingOf({}), word);
+};
 
 describe("post-result-comment.ts buildCommentBody", () => {
   test("mentions notify when there is no directive and the chain does not continue", () => {
@@ -38,7 +55,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
     const args = {
       agent: "reviewer",
       notify: "octocat",
-      readinessBlockers: ["checks-pending"],
+      standing: standingOf({ mergeSignals: CHECKS_NOT_LANDED }),
       runUrl: "http://example.com/run/1",
       output: "The required check `test` has not finished, so this merge cannot be decided.",
     };
@@ -54,31 +71,53 @@ describe("post-result-comment.ts buildCommentBody", () => {
 
   /**
    * The other side of both conditions: a reviewer that delivered a judgement — a
-   * merge, or a directive naming who runs next — keeps the ending and the mention a
-   * finished run has.
+   * merge, or a directive naming who runs next — keeps the ending a finished run has.
    */
   test("a reviewer that merged, or handed off, is not waiting for checks", () => {
     const merged = buildCommentBody({
       agent: "reviewer",
       notify: "octocat",
-      readinessBlockers: ["checks-pending"],
-      merged: true,
+      standing: standingOf({ nodeClosed: true, mergeSignals: CHECKS_NOT_LANDED }),
       runUrl: "http://example.com/run/1",
       output: "Merged.",
     });
     expect(merged).toContain("<!-- atomaton:ended=done");
-    expect(merged).toContain("@octocat");
+    expect(merged).not.toContain("@octocat");
 
     const handedOff = buildCommentBody({
       agent: "reviewer",
       notify: "octocat",
-      readinessBlockers: ["checks-pending"],
+      standing: standingOf({ mergeSignals: CHECKS_NOT_LANDED }),
       directive: addressed("engineer"),
       runUrl: "http://example.com/run/1",
       output: "Three defects.\n\n/engineer",
     });
     expect(handedOff).toContain("<!-- atomaton:ended=handoff");
     expect(handedOff).not.toContain("@octocat");
+  });
+
+  /**
+   * #1195: a closed node keeps the run's report, and loses only the sentence to a person.
+   *
+   * The comment is the run's own account and the tag under it is what every later reader
+   * asks the thread; the mention would say "nothing runs next, the turn is yours" about a
+   * node that is nobody's turn at all. Withholding the whole comment for the mention's
+   * sake is what made a reviewer that merged its own pull request leave nothing behind.
+   */
+  test("a closed node keeps the report, the ending and the footer, and mentions nobody", () => {
+    const args = {
+      agent: "engineer",
+      notify: "octocat",
+      standing: standingOf({ nodeClosed: true }),
+      runUrl: "http://example.com/run/1",
+      output: "The pull request merged and the issue is done.",
+    };
+    const body = buildCommentBody(args);
+    expect(body).toContain("The pull request merged and the issue is done.");
+    expect(body).toContain("<!-- atomaton:ended=done");
+    expect(body).toContain("_run by [engineer](http://example.com/run/1)_");
+    expect(body).not.toContain("@octocat");
+    expect(makesCompletionMention(args)).toBe(false);
   });
 
   /**
@@ -98,7 +137,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
     const parked = buildCommentBody({
       agent: "engineer",
       notify: "octocat",
-      openUnder: 1,
+      standing: standingOf({ siblings: openChildren(1) }),
       runUrl: "http://example.com/run/1",
       output: "Opened PR #9. Running CI.",
     });
@@ -112,7 +151,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
     const handedOff = buildCommentBody({
       agent: "engineer",
       notify: "octocat",
-      openUnder: 1,
+      standing: standingOf({ siblings: openChildren(1) }),
       directive: addressed("reviewer"),
       runUrl: "http://example.com/run/1",
       output: "Opened PR #9 and handed the review over.\n\n/reviewer",
@@ -120,6 +159,25 @@ describe("post-result-comment.ts buildCommentBody", () => {
     expect(handedOff).toContain("<!-- atomaton:ended=handoff");
     // A hand-off silences the machinery's own sentence: somebody is already coming.
     expect(handedOff).not.toContain("@octocat");
+  });
+
+  /**
+   * And the park is the PULL REQUEST too, which is the shape a leaf issue is in (#1145
+   * review). `create_pr` posts its own `waiting` on the issue and dispatches validation for
+   * the pull request, so a result comment that wrote `done` over it cancelled the tool's
+   * park — `thread.ts`'s `newestWaiting` reads only the newest event — and released the
+   * node while a reviewer worked.
+   */
+  test("an open pull request under the node writes `waiting` too, with no child at all", () => {
+    const body = buildCommentBody({
+      agent: "engineer",
+      notify: "octocat",
+      standing: standingOf({ siblings: openPullRequests(1) }),
+      runUrl: "http://example.com/run/1",
+      output: "Opened PR #9. Running CI.",
+    });
+    expect(body).toContain("<!-- atomaton:ended=waiting");
+    expect(body).not.toContain("@octocat");
   });
 
   /**
@@ -414,7 +472,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
     const body = buildCommentBody({
       agent: "atomaton",
       notify: "octocat",
-      chainContinues: "true",
+      standing: standingOf({ comments: ASKING, runLiveness: RUN_COMING }),
       runUrl: "http://example.com/run/1",
       output: "Dispatched.",
     });
@@ -428,7 +486,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
     const body = buildCommentBody({
       agent: "atomaton",
       directive: addressed("engineer"),
-      chainContinues: "true",
+      standing: standingOf({ comments: ASKING, runLiveness: RUN_COMING }),
       runUrl: "http://example.com/run/1",
       output: "Handing off.",
     });
@@ -1333,7 +1391,11 @@ describe("post-result-comment.ts main", () => {
         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((c) => c.includes("view"))).toBe(false);
+      // `gh pr view` is what the head's own record is read through now (#1122), so the
+      // question this pins is narrower and exact: the NUMBER is never handed to the
+      // issue subcommand, which answers a pull request number with an error.
+      expect(r.ghCalls.some((c) => c.join(" ").includes("issue view"))).toBe(false);
+      expect(r.ghCalls.some((c) => c.join(" ").includes("pr view"))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1763,7 +1825,7 @@ describe("the run that reached a limit", () => {
     // A closed sub-issue is silent by design here, so the notice still speaks.
     expect(makesCompletionMention({ notify: "octocat", endedBecause: "runtime", isSubIssue: true, issueClosed: true })).toBe(false);
     // A tool call already started the next run.
-    expect(makesCompletionMention({ notify: "octocat", endedBecause: "runtime", chainContinues: "true" })).toBe(false);
+    expect(makesMention(standingOf({ comments: ASKING, runLiveness: RUN_COMING }), { notify: "octocat", endedBecause: "runtime" })).toBe(false);
   });
 });
 
@@ -1799,7 +1861,7 @@ describe("a closing message that was not a call", () => {
    * and it says why nothing in it was made -- without that sentence a reader would
    * take the text for a hand-off that happened.
    */
-  test("says the message called more than one thing, and makes the machinery's own call", () => {
+  test("says the message made no one clear call, and makes the machinery's own call", () => {
     const body = buildCommentBody({
       agent: "engineer",
       notify: "octocat",
@@ -1810,13 +1872,38 @@ describe("a closing message that was not a call", () => {
       escapedMentions: ["alice"],
       escapedMentionsReason: "not-a-call",
     });
-    expect(body).toContain("called more than one thing");
+    expect(body, "the warning names the flag it stands for").toContain("no reader would start");
     expect(body).toContain("none of its calls");
     // The mention is the machinery's, because the agent's calls were refused.
     expect(body).toContain("@octocat");
     // And the notice says the notification was refused rather than unknown.
     expect(body).toContain("this run's text was not a call");
     expect(body).not.toContain("could not confirm");
+  });
+
+  /**
+   * palm #63's ending, whole: the only call-shaped line is the request written on the
+   * call's own line, so `extract-directive.ts` finds no directive and starts nothing.
+   * The machinery's mention is then the one call left, and the tag says `done` rather
+   * than `handoff` because nothing was handed anywhere.
+   */
+  test("an unreadable call alone still reaches a person, and is not a hand-off", () => {
+    const body = buildCommentBody({
+      agent: "atomaton",
+      notify: "octocat",
+      endedBecause: "completed",
+      reported: true,
+      runUrl: "http://example.com/run/1",
+      output: "Done.\n\n/engineer issue #63 を実装してください: 受け入れ基準は…",
+      endingInvalid: true,
+    });
+    expect(body).toContain("no reader would start");
+    expect(body, "the text is kept, so the reader sees what was written").toContain("/engineer issue #63");
+    // No directive was extracted, so this is the ordinary-ending path: the mention is
+    // the machinery's, and the tag does not claim a hand-off that did not happen.
+    expect(body, "the machinery's own call is made").toContain("@octocat");
+    expect(body, "and the person is told nothing runs next").toContain("No agent runs next");
+    expect(body).toContain("ended=done");
   });
 
   /**
@@ -1916,7 +2003,7 @@ describe("post-result-comment.ts on a closing message", () => {
       writeFileSync(join(dir, "atomaton_output.txt"), "Done.\n\n/engineer\n\n@stranger, your call.\n");
       const body = post(dir, ["--notify", "owner", "--ending-invalid", "true"]);
       expect(body).toContain("`@stranger`");
-      expect(body).toContain("called more than one thing");
+      expect(body, "the warning names the flag it stands for").toContain("no reader would start");
       expect(body).toContain("@owner");
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -1935,7 +2022,7 @@ describe("post-result-comment.ts on a closing message", () => {
       writeFileSync(join(dir, "atomaton_output.txt"), "Done.\n\n/engineer\n\n@owner, your call.\n");
       const body = post(dir, ["--notify", "owner", "--reported", "true", "--ending-invalid", "true"]);
       expect(body).toContain("`@owner`");
-      expect(body).toContain("called more than one thing");
+      expect(body, "the warning names the flag it stands for").toContain("no reader would start");
       // The machinery's own sentence still reaches them: the turn comes back to a
       // person, it is only the refused text's own call that is not made.
       expect(body).toContain("No agent runs next");
@@ -1972,7 +2059,13 @@ describe("post-result-comment.ts on a run that reached its limit", () => {
           rules: [{ match: ["comments", "POST"], stdout: "42" }],
         },
       );
-      return { ...r, output: readFileSync(githubOutput, "utf8"), body: r.ghCalls.find((c) => c.includes("-f"))?.join(" ") ?? "" };
+      // The comment's own call, found by the body it carries: `-f` alone matches the
+      // links query too, which the canonical read makes before anything is posted.
+      return {
+        ...r,
+        output: readFileSync(githubOutput, "utf8"),
+        body: r.ghCalls.find((c) => c.some((arg) => arg.startsWith("body=")))?.join(" ") ?? "",
+      };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -2439,12 +2532,17 @@ describe("post-result-comment.ts on a hard crash", () => {
 
   /**
    * And the open-work read the runner passes reaches the thread (#1118). The fact comes
-   * from the thread through `read-open-under.ts`, the same read the runner's own
+   * from the thread through the canonical standing, the same read the runner's own
    * ending decision takes; this is the half that turns it into the tag every later
    * reader asks, so a run that parked and wrote `done` would be telling them nothing
    * was happening on a node whose child was already running.
    */
-  test("writes `waiting` when work is open under the node, from the read the runner passes", () => {
+  /**
+   * #1122: the park is read off the issue tree HERE, in this process, at the moment the
+   * comment is written. It used to be `--open-under` from a step of its own, read before
+   * this one and therefore before the comment existed.
+   */
+  test("writes `waiting` when work is open under the node, read off the thread", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-parked-"));
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "Dispatched the child and parked.");
@@ -2455,9 +2553,30 @@ describe("post-result-comment.ts on a hard crash", () => {
           "--reported", "true",
           "--run-url", "http://example.com/run/1",
           "--output", join(dir, "atomaton_output.txt"),
-          "--open-under", "1",
         ],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
+        {
+          cwd: dir,
+          env: { GITHUB_REPOSITORY: "owner/repo" },
+          rules: [
+            { match: ["comments", "POST"], stdout: "42" },
+            {
+              match: ["graphql"],
+              stdout: JSON.stringify({
+                data: {
+                  repository: {
+                    issueOrPullRequest: {
+                      __typename: "Issue",
+                      parent: null,
+                      subIssues: { nodes: [{ number: 6, title: "#6", state: "OPEN", labels: { nodes: [] } }] },
+                      closedByPullRequestsReferences: { nodes: [] },
+                      timelineItems: { nodes: [] },
+                    },
+                  },
+                },
+              }),
+            },
+          ],
+        },
       );
       expect(r.status, r.stderr).toBe(0);
       const posted = r.ghCalls.find((call) => call.includes("--method") && call.includes("POST")) ?? [];
@@ -2469,7 +2588,6 @@ describe("post-result-comment.ts on a hard crash", () => {
       // with no `waiting` on it at all.
       expect(body).not.toContain("@octocat");
       expect(body).not.toContain("No agent runs next");
-      expect(r.ghCalls.some((call) => call.includes("--paginate")), "no thread read for a park").toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -2491,13 +2609,15 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "Done.");
+      const output = join(dir, "github-output");
+      writeFileSync(output, "");
       const r = runWithFakeGh(
         scriptPath("post-result-comment.ts"),
         ["--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt"), ...args],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: output }, rules },
       );
       const post = r.ghCalls.filter((call) => call.includes("--method") && call.includes("POST"));
-      return { ...r, post, body: post[0]?.join(" ") ?? "" };
+      return { ...r, post, body: post[0]?.join(" ") ?? "", outputs: parseGithubOutput(readFileSync(output, "utf8")) };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -2518,6 +2638,8 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
   /** The ask, as the thread holds it: a person's command the run claimed. */
   const askCommand = { id: 800, body: "/engineer", created_at: minutesAt(0), user: { type: "User" } };
   const openNode = { match: ["api", "repos/owner/repo/issues/700"], stdout: '{"state":"open"}' };
+  /** The same read, answering what a merged pull request or a finished issue answers. */
+  const closedNode = { match: ["api", "repos/owner/repo/issues/700"], stdout: '{"state":"closed"}' };
   const post = { match: ["comments", "POST"], stdout: "42" };
   /**
    * The node's state reads, in the order they were made: `nodeFacts`'s (the mention
@@ -2582,6 +2704,30 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     expect(r.status).toBe(0);
     expect(r.post, "the newer flow owns the turn").toHaveLength(0);
     expect(r.stderr).toContain("stands down");
+  });
+
+  /**
+   * #1195: every stand-down above costs the whole comment, and on a closed node that was
+   * the wrong trade — the run's report, its `atomaton:ended` tag and its footer are the
+   * thread's record of what it did, and the only false part is the sentence handing the
+   * turn to a person on a node nobody can be handed. A reviewer that merged the pull
+   * request it was reviewing is the ordinary case: it delivered and vanished.
+   *
+   * `comment_id` is written as on any other ending, because the threads that read it —
+   * the label release's anchor (#1242) and the limit notice's — must see this comment as
+   * the run's ending rather than an empty output. `notified` is false, which is the same
+   * answer the body came to: nobody was named.
+   */
+  test("a closed node posts the report and its ending, and mentions nobody", () => {
+    const r = run(PERSON_ARGS, [listing([askCommand]), post, closedNode]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.post, "the report is the run's own, and the thread is where it belongs").toHaveLength(1);
+    expect(r.body).toContain("Done.");
+    expect(r.body).toContain("<!-- atomaton:ended=done answers=800 run=42 -->");
+    expect(r.body).toContain("_run by [engineer](http://example.com/run/1)");
+    expect(r.body).not.toContain("@octocat");
+    expect(r.outputs.comment_id).toBe("42");
+    expect(r.outputs.notified).toBe("false");
   });
 
   /**
@@ -2659,11 +2805,20 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     expect(r.stderr).toContain("stands down");
   });
 
-  test("a thread nobody could read stands the person's handover down", () => {
+  /**
+   * A thread nobody could read is not a thread that says nothing (#1122).
+   *
+   * The mention stands down — "no agent runs next" would be a claim about a thread that
+   * was never read — and the ending holds the guard (`chainContinuesUnread`), so nothing
+   * is dispatched and nothing hands the node to a person. What still happens is the
+   * report: it is this run's own, and the thread is where it belongs.
+   */
+  test("a thread nobody could read mentions nobody, and holds the turn", () => {
     const r = run(PERSON_ARGS, [listing([], 1), post, openNode]);
     expect(r.status).toBe(0);
-    expect(r.post).toHaveLength(0);
     expect(r.stderr).toContain("::warning::could not read the thread");
+    expect(r.post, "the run's own report still reaches the thread").toHaveLength(1);
+    expect(r.body).not.toContain("@octocat");
   });
 
   // The park (#937): the run waiting on its own required checks holds the turn for
@@ -2672,7 +2827,6 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
   // by its `check_merge_readiness` after the ask) is the newest event it may expect.
   const PARK_ARGS = [
     "--number", "710", "--type", "pr", "--agent", "reviewer", "--ask", "810", "--run-id", "42",
-    "--readiness-blockers", "checks-pending",
   ];
   const parkListing = (comments: unknown[]) => ({
     match: ["repos/owner/repo/issues/710/comments", "--paginate"],

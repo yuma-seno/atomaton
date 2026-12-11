@@ -1,6 +1,6 @@
 /**
- * handback.ts — the one judgment every person-ward handover passes before it writes
- * (#998).
+ * handback.ts — destination a person, because nothing is running and nothing is queued:
+ * the one judgment every turn moving to a person passes before it writes (#998).
  *
  * ## The rule
  *

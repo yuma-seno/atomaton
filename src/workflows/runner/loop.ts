@@ -17,13 +17,7 @@ import { RUN_DIR, RUN_DIR_EXPR } from "./paths.ts";
 import { notifyStep } from "./preflight.ts";
 import { resolvePrBranchStep } from "./branch.ts";
 import { claimTurnStep } from "./prepare.ts";
-import {
-  chainContinuesStep,
-  finishStep,
-  openUnderStep,
-  postResultCommentStep,
-  reportCancelledStep,
-} from "./report.ts";
+import { finishStep, postResultCommentStep, reportCancelledStep } from "./report.ts";
 
 export const dirtyStep = new TypedOutputsStep(
   {
@@ -95,91 +89,83 @@ export const loopControlStep = new TypedOutputsStep(
 );
 
 // How this turn ended is a domain decision -- see `domain/work/turn.ts` for the
-// eight endings and what each one means -- and not something to express as
-// hand-built GitHub Actions `if:` expressions. This step reads the signals once,
-// through the shared and unit-tested function, and publishes one output per
-// question the steps below ask.
+// ten endings and what each one means -- and not something to express as
+// hand-built GitHub Actions `if:` expressions. This step reads the NODE once, through
+// the canonical standing (`domain/work/turn-standing.ts`), and publishes one output
+// per question the steps below ask.
 //
-// It was two decisions taken two ways. This step computed `should_release`
-// through the domain; `DISPATCH_NEXT_GUARD`, thirty lines down, computed "does the
-// chain continue" from four of the same six signals as a four-term expression, in
-// the syntax `docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md` forbids,
-// beside the paragraph forbidding it.
+// It takes no step output about the node any more (#1122). A run on its way, work open
+// under the node, the head's checks and who the turn handed to used to arrive as four
+// published values read by steps of their own; the script now reads the thread itself,
+// in the process that decides, and reads the hand-off off the result comment it wrote.
+// What is still passed in is the run's own account of itself: its outcome, the core's
+// ending word, whether it reported, and the chain's count -- each a fact the thread
+// cannot carry.
 //
-// `always()`, because the first thing it decides is whether a lock comes off, and
-// that has to be decided even when "Run agent" failed or was skipped entirely.
+// It was two decisions taken two ways. This step asked the domain;
+// `DISPATCH_NEXT_GUARD`, thirty lines down, computed "does the chain continue" from four
+// of the same six signals as a four-term expression, in the syntax
+// `docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md` forbids, beside the
+// paragraph forbidding it.
+//
+// `always()`, because the dispatch, the arm and the limit's notice all hang off it, and
+// each has to be decided even when "Run agent" failed or was skipped entirely. The label
+// move is not among them any more: `removeLabelStep` reconciles from the thread itself
+// (#1122 group 3) and stands down on its own when the turn is not this run's to move.
 export const turnEndingStep = new TypedOutputsStep(
   {
     name: "Decide how this turn ended",
     id: "turn-ending",
     if: "always()",
     shell: "bash",
+    env: {
+      // The read is GitHub's, and made in this process (#1122): the thread, the node's
+      // closure, the run listing behind the dispatch question, the head's checks on a
+      // pull request, and the issue tree under anything else.
+      GH_TOKEN: "${{ github.token }}",
+      REPO: "${{ github.repository }}",
+      NUMBER: "${{ inputs.number }}",
+      TYPE: "${{ inputs.type }}",
+      RUN_ID: "${{ github.run_id }}",
+    },
     run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, decideTurnEndingRef, {
       outcome: finishStep.outcome,
+      number: "\${NUMBER}",
+      type: "\${TYPE}",
+      // This run's own id: the ending it wrote on the thread is the one carrying it, and
+      // the `atomaton:next` tag on that comment is who runs next (#1122).
+      "run-id": "\${RUN_ID}",
       "ended-because": finishStep.outputs.ended_because,
+      // The chain's own count, from the one step that owns it: it is a thread tally,
+      // and the notice it may post is built from the same answer.
       "loop-limit-reached": loopControlStep.outputs.loop_limit_reached,
-      // Whether a run this turn started is still on its way, read off the thread before
-      // the result comment was written — the same value that comment's tag used (#1105).
-      // It used to be the ops log's `"op":"dispatch"`, which a run that dispatched
-      // elsewhere mid-work also wrote.
-      "chain-continues": chainContinuesStep.outputs.chain_continues,
-      "chain-continues-unread": chainContinuesStep.outputs.chain_continues_unread,
-      // The park (#1118): how much work is open under this node, read off the thread
-      // before this step and before the result comment, so the label this decides and
-      // the tag that comment wrote are one answer. It used to be `--parked`, derived
-      // from a `dispatch-elsewhere` entry in this run's own ops log — a run that
-      // dispatched elsewhere mid-work and then handed off was filed as parked and its
-      // dispatch was dropped (#1105).
-      "open-under": openUnderStep.outputs.open_under,
-      "open-under-unread": openUnderStep.outputs.open_under_unread,
-      directive: finishStep.outputs.directive,
       reported: finishStep.outputs.reported,
-      // Whether this turn ended waiting for a required check, or for a readiness answer
-      // nobody could read (#937, #947). The step below is the one that arms the wait.
-      "readiness-blockers": finishStep.outputs.readiness_blockers,
-      "readiness-unread": finishStep.outputs.readiness_unread,
-      merged: finishStep.outputs.merged,
     })}\n`,
   },
-  ["ended", "should_release", "dispatch_to", "chain_over_to", "arm_checks", "held_by_open_work"] as const,
+  ["ended", "dispatch_to", "chain_over_to", "arm_checks", "held_by_open_work"] as const,
 );
 
 export const removeLabelStep = new TypedOutputsStep({
-  name: "Move the turn labels: the work hands back to a person",
-  // `claimed`, because only a run that TOOK the turn may move the labels: the
-  // release condition's `should_release` is true for every failed ending too, and
-  // a run that lost the claim race or did nothing (agent step skipped) would
-  // otherwise strip the in-progress label another run — a parked parent included
-  // — is still holding, and stamp waiting-for-person over it (#223's review).
-  if: `always() && ${turnEndingStep.rawOutputs.should_release} == 'true' && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+  name: "Move the turn labels: the labels the thread now says",
+  // `always()`, and nothing of this run's in the condition: the labels are a projection
+  // of the node's thread (#1122 group 3), and what this run's steps published about
+  // themselves is not that. It used to fire on two step outputs — the guard and the
+  // claim — which is how `palm` #4 and `atoma` #25 ended with the turn a person's and
+  // `atomaton/in-progress` still on the node: the bookkeeping did not both arrive, so no
+  // label ever moved. The script reads the standing at the call and stands down itself
+  // when the turn is not this run's to move.
+  if: "always()",
   shell: "bash",
   env: {
     GH_TOKEN: "${{ github.token }}",
     NUMBER: "${{ inputs.number }}",
-    // The run's own #285 identity, the judgment's anchor: the ask this run claimed
-    // and the run beside it. A release whose turn something newer took — a newer
-    // claim, a newer dispatch, a newer command — moves no label at all (#998): the
-    // dead run must not stamp waiting-for-person over the state a live holder
-    // left. The ending THIS run wrote is the thread word the move rides behind:
-    // the result step's comment on the ordinary endings, the cancellation report's
-    // on a cancelled run — both publish `comment_id`, and the anchor takes whichever
-    // wrote. When both are empty the writer stood down and the claim is the word.
-    ASK: claimTurnStep.outputs.ask,
-    RUN_ID: "${{ github.run_id }}",
-    ENDING_COMMENT: `\${{ ${postResultCommentStep.rawOutputs.comment_id} || ${reportCancelledStep.rawOutputs.comment_id} }}`,
   },
-  // One call moves both labels, because they are complements: the in-progress guard
-  // comes off and the waiting-for-person label goes on (#223). The exceptions that
-  // also release — a failure, a run that said nothing — end with a person being
-  // mentioned, so the person-ball label is true in every case this step runs for.
-  // The judgment the script passes first reads the thread and stands the move down
-  // on a takeover; this step's gate above only says a run that claimed may ASK.
+  // What the thread says, not what this run decided: an ending that answered the ask
+  // leaves the turn with a person, a parked or handed-off turn keeps the guard (a run is
+  // working or on its way), and a closed node gets neither (#352).
   run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, {
-    phase: "with-person",
+    act: "reconciling",
     number: "\${NUMBER}",
-    ask: "\${ASK}",
-    "run-id": "\${RUN_ID}",
-    "ending-comment-id": "\${ENDING_COMMENT}",
   })}
 `,
 });
@@ -203,7 +189,7 @@ export const stripClosedLabelsStep = new TypedOutputsStep({
     GH_TOKEN: "${{ github.token }}",
     NUMBER: "${{ inputs.number }}",
   },
-  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { phase: "closed", number: "\${NUMBER}" })
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { act: "closing", number: "\${NUMBER}" })
 }`,
 });
 

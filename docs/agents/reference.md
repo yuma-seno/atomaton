@@ -38,15 +38,18 @@ Selects the client, not the vendor:
 | `github-copilot` | Copilot, over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |
 | `claude-code` | The Claude Code CLI, run in place of an HTTP call | `CLAUDE_CODE_OAUTH_TOKEN` | — no endpoint; the CLI is installed by the runner |
 
-`claude-code` is **not usable yet**. The provider exists on atoma `main` only,
-and it reaches a run only when two things have happened: atoma ships a release
-carrying it, and the template's default `atoma_version` is raised past that
-release. Until then a definition naming `provider: claude-code` is refused
-before the run builds anything, with the missing provider named. Register the
-secret anyway if you are getting ahead of it — the credential is
-`CLAUDE_CODE_OAUTH_TOKEN`, the OAuth token from a Claude Code subscription, and
-`ANTHROPIC_API_KEY` is **not** it: that key authenticates the `anthropic`
-provider, and it does not work for `claude-code`.
+`claude-code` runs the Claude Code CLI in place of an HTTP call, so it has no
+endpoint of its own: the runner installs the CLI on every run, and each
+completion is one process carrying the run's tool servers and hooks. Its
+credential is `CLAUDE_CODE_OAUTH_TOKEN`, the OAuth token from a Claude Code
+subscription, and `ANTHROPIC_API_KEY` is **not** it: that key authenticates the
+`anthropic` provider and stands in for nothing here. The provider arrived in
+atoma v0.9.0, which is the release this template installs by default, so a
+definition that names it needs nothing else set. A repository that pinned an
+older `atoma_version` is the exception: that binary has no such provider. To use
+it, register the secret and name the provider in the definitions — [moving to a
+different provider](tasks/move-to-a-different-provider.md) is those two edits,
+including removing the credential the definitions were using before.
 
 The two `orcarouter` rows are the shipped default — [get a key from
 OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1).

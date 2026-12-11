@@ -10,7 +10,7 @@
  * the things `adapters/` holds, and there is no separate `app/` layer.
  *
  * Three call sites need this exact gate, previously reimplemented
- * independently with subtly different retry/exclude/idempotency behavior:
+ * independently with subtly different retry/idempotency behavior:
  *
  * - `dispatchOrchestratorIfSubIssueReady` below, reached from the MCP server
  *   whenever an agent closes a sub-issue (atomaton-side, post-close). The close
@@ -39,13 +39,17 @@ import { gh } from "./github/gh.ts";
 import { countOpenSiblings } from "./github/sibling-check.ts";
 import { dispatchRunner } from "./actions/dispatch.ts";
 import { resolveNotify } from "./github/notify.ts";
-import { AGGREGATED_TAG, DISPATCH_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
+import { AGGREGATED_TAG, DISPATCH_TAG, STOP_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
 import { parentIssueOf } from "./github/parent-issue.ts";
+import { lastReopenedAt } from "./github/reopened.ts";
 import { mostRecentAgentOn } from "./github/agent-on-issue.ts";
-import { listComments, shapeComment } from "./github/thread.ts";
+import { readers, threadOrUnreadable } from "./github/thread.ts";
 import { commentOn, commentOnWithId } from "./github/comments.ts";
 import { mergeProgressIntoReport, subIssueProgressLine } from "./github/sub-issue-report.ts";
+import { readThreadStanding } from "../domain/work/thread-standing.ts";
+import type { IdentifiedComment } from "../domain/work/thread.ts";
 import { dispatchFailedNotice } from "../domain/work/closed-target.ts";
+import { ASK_RUN_GRACE_MINUTES } from "../domain/work/stale-lock.ts";
 import { mentionPrefix } from "../domain/work/mention.ts";
 
 function sleep(ms: number): Promise<void> {
@@ -96,13 +100,6 @@ export interface DispatchGateOptions {
    * after OUR OWN close of `closedNum`.
    */
   retry?: boolean;
-  /**
-   * Exclude `closedNum` from the sibling count regardless of its live
-   * open/closed state -- needed when called from a PR-merge event, where
-   * `closedNum` may not be reflected as closed yet at all (native
-   * "Closes #N" auto-close is unreliable under the Actions GITHUB_TOKEN).
-   */
-  exclude?: boolean;
   /**
    * Post the "N sub-task(s) still in progress" line when siblings remain. Omit to
    * post nothing in that case, which is the manual-close fallback's behaviour: a
@@ -179,7 +176,19 @@ export type DispatchGateResult =
    * nothing and say so -- and a caller that cannot tell this from
    * `already-aggregated` reports a benign race when work has actually stalled.
    */
-  | { kind: "undetermined"; why: string };
+  | { kind: "undetermined"; why: string }
+  /**
+   * Everything was ready and a person had stopped the parent, so no atomaton was
+   * started (#1196).
+   *
+   * A stop nobody has taken the turn since is a live instruction, and re-invoking the
+   * parent over it is exactly what the person asked not to happen. Nothing
+   * malfunctioned, and work IS left undone — the aggregation has not run and nothing
+   * will run it on its own — so this needs a person as much as a failure does. The
+   * gate posts the reason on the parent's thread, which is why this kind carries no
+   * `why`: `withNotice`'s shape already says what a person can do about it.
+   */
+  | { kind: "parent-stopped" };
 
 /** True when the atomaton was not started and something is left undone. */
 export function needsAttention(result: DispatchGateResult): boolean {
@@ -187,7 +196,8 @@ export function needsAttention(result: DispatchGateResult): boolean {
     result.kind === "dispatch-failed" ||
     result.kind === "undetermined" ||
     result.kind === "parent-closed" ||
-    result.kind === "parent-busy"
+    result.kind === "parent-busy" ||
+    result.kind === "parent-stopped"
   );
 }
 
@@ -212,7 +222,11 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
     case "waiting":
       return `${result.remaining} sibling(s) of ${which} still open. No action needed.`;
     case "already-aggregated":
-      return `Another caller already aggregated #${closedNum}. Nothing to do -- this is the normal race.`;
+      return (
+        `Another caller already aggregated #${closedNum} — or is aggregating ${which} for a sibling's ` +
+        `completion written at the same moment. Nothing to do: this is the normal race, and the ` +
+        `parent is woken once.`
+      );
     case "dispatched":
       return `All sub-tasks of ${which} complete. The parent's agent was re-invoked.`;
     case "dispatch-failed":
@@ -236,11 +250,19 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
       );
     case "undetermined":
       return `Did not aggregate #${closedNum}: ${result.why}. Nothing was dispatched, and nothing will retry.`;
+    case "parent-stopped":
+      return (
+        `All sub-tasks of ${which} complete, but a person stopped ${which} and nothing has taken the turn ` +
+        `since, so no agent was started. Nothing will start it on its own: comment \`!resume\` on ${which} ` +
+        `to run the aggregation. The reason is on the thread.`
+      );
   }
 }
 export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Promise<DispatchGateResult> {
-  const excludeNum = opts.exclude ? opts.closedNum : undefined;
-  const count = () => countOpenSiblings({ repo: opts.repo, parent: opts.parent, exclude: excludeNum });
+  // No exclusion (#1149). The count reads each sibling's own record — its completion
+  // report on this thread, or its merged pull request — so the child whose completion
+  // woke this gate is already counted as done, whichever event said so.
+  const count = () => countOpenSiblings({ repo: opts.repo, parent: opts.parent });
 
   // `countOpenSiblings` throws when the sub-issue links could not be read, while every other
   // failure in this module is a return value. That exception used to escape the
@@ -292,42 +314,76 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
     return { kind: "waiting", remaining };
   }
 
+  // The parent as it stands, read ONCE (#1196): two questions are asked of this thread
+  // before anything is written — whether a person's stop still stands, and whether a
+  // marker already claims this completion — and two reads of the same thread could
+  // disagree about it when the second one lands.
+  //
   // The exit code matters here: this read IS the idempotency check. A failed one
   // returns no comments, the marker is not found, and both racing callers then
   // decide they are the first — which is the one thing the marker exists to
   // prevent. Not finding the marker and not being able to look are different
-  // answers, and only one of them means "go ahead".
+  // answers, and only one of them means "go ahead". `readThreadStanding` carries a
+  // failed read as `readable: false` rather than throwing, and every judgment over it
+  // stands down on that fact.
   //
-  // `--paginate` (inside the shared `listComments`), because `gh issue view --json
-  // comments` returns a bounded page: on a parent with a long thread the marker
-  // written by the first racer is not in the page the second racer reads, so the
-  // second concludes it is first and dispatches again. A missed aggregation is
-  // recoverable by the other racer; a double dispatch is not, which is why this read
-  // has to see the whole thread. The pagination used to be written here by hand, with
-  // its own parse, because its exit code is load-bearing; it is now the one reader
-  // every other caller uses, and the exit code is a throw this catches.
+  // The whole thread, not a page: `threadOrUnreadable` reads through `listComments`
+  // (`--paginate`), because `gh issue view --json comments` returns a bounded page — on
+  // a long thread the marker written by the first racer is not in the page the second
+  // racer reads, so the second concludes it is first and dispatches again. A missed
+  // aggregation is recoverable by the other racer; a double dispatch is not, which is why
+  // this read has to see the whole thread.
   //
-  // Shaped bodies, not joined text: the marker is decided per comment with
-  // `readProse` (#304) — a comment quoting the marker inside a fenced sample has not
-  // claimed anything, and an unclosed fence in one comment cannot swallow the next
-  // comment's marker the way one `proseOnly` over the joined stdout would. The shaping
-  // (`thread.ts`'s `shapeComment`) is what makes "the machinery wrote this marker" part
-  // of the read: the marker is a record, and a person's prose about it — a tag in
-  // somebody's comment — is not one (#1192).
-  let markerAlreadyWritten: boolean;
-  try {
-    markerAlreadyWritten = listComments(opts.repo, opts.parent)
-      .map(shapeComment)
-      .some((entry) => !entry.isHuman && AGGREGATED_TAG.readProse(entry.body) === opts.closedNum);
-  } catch {
+  // The marker is decided per body with `readProse` (#304): a comment quoting the marker
+  // inside a fenced sample has not claimed anything, and an unclosed fence in one
+  // comment cannot swallow the next comment's marker the way one `proseOnly` over the
+  // joined text would.
+  //
+  // And the bodies are the SHAPED ones, which is what makes "the machinery wrote this
+  // marker" part of the read: a person's tag is prose about the format, dropped by
+  // `shapeComment` before it reaches `markerCovering`, so their remark cannot claim a
+  // completion (#1192).
+  //
+  // `stopRequested` is the canonical stop reader (#1232), so "a person stopped this and
+  // nothing has taken the turn since" is the one answer `patrol-turns.ts` and
+  // `reask-decision.ts` also act on — a second spelling of it here is how the gate would
+  // come to re-invoke a node a person had already stopped.
+  const standing = readThreadStanding({
+    readers,
+    thread: () => threadOrUnreadable(opts.repo, opts.parent),
+    stopRequested: (body) => STOP_TAG.hasProse(body),
+  });
+  if (!standing.readable) {
     const why = `could not read #${opts.parent}'s comments, so this cannot tell whether the aggregation already ran`;
     console.error(`${why}; not dispatching`);
     return withNotice(opts, { kind: "undetermined", why });
   }
-  if (markerAlreadyWritten) {
+  // The claim is checked BEFORE the stop, because the two answer different questions and
+  // the order decides which one a reader is told. "This completion was already aggregated"
+  // is a fact about the work and needs nobody; "a person stopped this issue" is a fact
+  // about the next run and asks somebody to `!resume`. A thread that holds both — the
+  // gate ran, then a person stopped the parent, then the same child's close reached the
+  // gate again — used to answer the second, telling a person that no agent had been
+  // re-invoked about a completion that had been aggregated, and sending them to resume a
+  // run that was never stopped from happening.
+  const claimed = markerCovering(opts, standing.comments);
+  if (claimed.kind === "undetermined") return withNotice(opts, claimed);
+  if (claimed.kind === "claimed") {
     // Another caller already handled this exact completion (see module doc
     // comment for the race this guards against).
     return { kind: "already-aggregated" };
+  }
+
+  // A stop that nothing has taken the turn since is a person saying no to the next run
+  // on this node (#1196). The gate used to re-invoke the parent over it: a person stopped
+  // the parent, the remaining child closed, and the aggregation started the very run the
+  // stop had asked not to happen — with the stop receipt still standing above it.
+  //
+  // Nothing is claimed here, deliberately. Writing the marker would make every later
+  // close answer `already-aggregated` — the trap #7 is made of — so the completion stays
+  // unclaimed and a close after the person resumes aggregates it.
+  if (standing.standingStop !== undefined) {
+    return stoppedParentNotice(opts, standing.standingStop.id);
   }
 
   // The exit code matters here too, and used to be discarded.
@@ -404,6 +460,10 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
     repo: opts.repo,
     continuesChain: opts.continuesChain,
     markerCommentId: markerId,
+    // Two children closing within seconds give two gates, each of which finds the
+    // other's marker standing (#1196). Without this, both read that as "a run is
+    // already asked for" and both stand down, and the parent is woken by nobody.
+    peerMark: peerAggregationMarker,
     onRejected: (failed) => {
       rejection = failed;
     },
@@ -422,9 +482,9 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   //
   // It runs only for `failed`, the one outcome that leaves the marker standing. Since the
   // marker is the comment `dispatchRunner` was handed as its `markerCommentId`, its own
-  // refusals (`refused-outstanding`, `unconfirmed`) have already deleted it — see the
-  // outcomes below. `refused-closed` keeps it too, and edits it rather than deleting:
-  // `takeBackDispatchTag`.
+  // refusals (`refused-outstanding`, `refused-peer`, `unconfirmed`) have already deleted
+  // it — see the outcomes below. `refused-closed` keeps it too, and edits it rather than
+  // deleting: `takeBackDispatchTag`.
   const takeBackMarker = (why: string): boolean => {
     const removed = gh("api", "--method", "DELETE", `repos/${opts.repo}/issues/comments/${markerId}`);
     if (removed.code === 0) {
@@ -488,6 +548,13 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   // `dispatchRunner` deleted it, because the marker it was given is the one it removes
   // on this outcome — so there is no DELETE here, and a second one would answer 404.
   if (outcome === "refused-outstanding") return { kind: "parent-busy" };
+  // The other refusal of a marker: a PEER's marker was older, so it is the one carrying
+  // this completion and the parent is woken by it (#1196). Nothing is left undone, and
+  // nothing is left on the thread by this gate — the peer's marker is the record, which
+  // is why this answers `already-aggregated` rather than `parent-busy` (whose sentence
+  // would claim the parent already had an agent asked for, which is not what happened)
+  // and why it does not need attention: standing down here is the race resolving.
+  if (outcome === "refused-peer") return { kind: "already-aggregated" };
   // `unconfirmed`: the marker never became visible, or never got posted, so nothing
   // started and `dispatchRunner` has already deleted it — the same end state as a
   // rejection, reached by the other route. No `takeBackMarker`: a second DELETE answers
@@ -504,6 +571,139 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   const markerRemoved = takeBackMarker(`the dispatch of ${agent || "(no agent)"} onto #${opts.parent} failed`);
   withDispatchFailureNotice(opts, { agent, notify, context, rejection, markerRemoved });
   return { kind: "dispatch-failed" };
+}
+
+/**
+ * Whether a standing marker is a PEER of the one this gate just wrote (#1196).
+ *
+ * A peer is another aggregation marker that could still be carrying the SAME wake-up:
+ * two children closing together, two gates, one run. That is what the tie-break in
+ * `checkDispatchMarker` needs, and nothing more.
+ *
+ * ## Two things it is not
+ *
+ * A marker whose dispatch tag was taken back is not a peer: that edit is what a closed
+ * parent leaves behind (`takeBackDispatchTag`), so the marker promises no run and has no
+ * claim to win.
+ *
+ * And a marker older than `ASK_RUN_GRACE_MINUTES` is not a peer either. A gate that wrote
+ * its marker and then died — cancelled, rate-limited out, a crash between the POST and
+ * the workflow call — leaves a marker nothing will ever claim or answer. Reading it as a
+ * peer would make this gate stand down as "the normal race" for good: the parent is not
+ * woken by this close, and nothing is left on the thread to say why, which is the defect
+ * #1196 was filed for, reached one crash later. Answering "not a peer" hands it to the
+ * standing-ask judgement instead, which finds no claim, no answer, no run, an age past
+ * the grace — and settles it on the thread before dispatching.
+ *
+ * The same window a dispatch that never fired gets, from `stale-lock.ts`: one number for
+ * "a run that is real and not yet visible", so the two readers of that question cannot
+ * disagree.
+ *
+ * A marker whose time cannot be read is NOT a peer, for the same reason: the tie-break
+ * must not be decided on a fact nobody has.
+ */
+function peerAggregationMarker(body: string, createdAt: string): boolean {
+  if (!AGGREGATED_TAG.hasProse(body) || DISPATCH_TAG.readProse(body) === undefined) return false;
+  const written = Date.parse(createdAt);
+  if (!Number.isFinite(written)) return false;
+  return Date.now() - written < ASK_RUN_GRACE_MINUTES * 60_000;
+}
+
+/**
+ * Whether an `atomaton:aggregated` marker already covers THIS completion.
+ *
+ * ## Why the marker alone was not the answer (#1196)
+ *
+ * The marker used to be read as "this child's completion was aggregated", full stop, and
+ * that is true forever — while the child itself is not finished forever. Reopening a
+ * sub-issue and closing it again is the documented way back into an issue a run has
+ * already closed (`docs/work/tasks/close-an-issue-a-run-is-working-on.md`: reopen it,
+ * then `!resume`), and the second close is a completion the first marker says nothing
+ * about. The gate found the marker, answered `already-aggregated`, and the parent was
+ * never re-invoked — with `already-aggregated` outside `needsAttention`, so nothing
+ * failed and nobody was told either.
+ *
+ * ## Why the reopen, and not the close time
+ *
+ * Comparing the marker's `created_at` with the child's `closed_at` answers the wrong
+ * question, and wrongly in the direction that starts a second run: a child's pull request
+ * can merge while the child is still open, so the gate aggregates, writes its marker, and
+ * native auto-close lands on the child a moment LATER. `closed_at` is then newer than the
+ * marker for a completion the marker already covered. A REOPEN is not that: it says the
+ * completion the marker claimed was undone, so whatever close follows it is a different
+ * piece of work. See `adapters/github/reopened.ts`.
+ *
+ * A marker still covers the child when it was written at or after the child's last
+ * reopen. With no reopen at all, every marker for the child covers it — the only thing a
+ * later close can be is the auto-close of the same completion.
+ *
+ * ## What it will not guess
+ *
+ * A marker with no `created_at`, or a reopen that could not be read, is `undetermined`
+ * rather than a silent `already-aggregated`: that silence is the defect, and it is the
+ * one answer nothing retries. `withNotice` puts the reason on the parent's thread.
+ */
+function markerCovering(opts: DispatchGateOptions, comments: readonly IdentifiedComment[]):
+  | { readonly kind: "unclaimed" }
+  | { readonly kind: "claimed" }
+  | { readonly kind: "undetermined"; readonly why: string } {
+  const marks = comments.filter((comment) => AGGREGATED_TAG.readProse(comment.body) === opts.closedNum);
+  if (marks.length === 0) return { kind: "unclaimed" };
+
+  // The newest marker is the one whose claim is the strongest: an older marker that a
+  // reopen made stale cannot be the current one if a newer marker exists at all.
+  const written = marks.map((mark) => mark.createdAt).filter((at): at is string => at !== "" && at !== undefined);
+  if (written.length === 0) {
+    return {
+      kind: "undetermined",
+      why:
+        `the aggregation marker for #${opts.closedNum} on #${opts.parent} carries no creation time, so this ` +
+        `cannot tell whether a later close of #${opts.closedNum} was already aggregated`,
+    };
+  }
+  const newest = written.reduce((latest, at) => (at > latest ? at : latest));
+  const reopened = lastReopenedAt(opts.repo, opts.closedNum);
+  if (!reopened.known) return { kind: "undetermined", why: reopened.why };
+  if (reopened.at === undefined) return { kind: "claimed" };
+  // ISO-8601 UTC on both sides — GitHub writes `Z` for both a comment's `created_at`
+  // and an event's `createdAt` — so the comparison is the string's own ordering.
+  return newest >= reopened.at ? { kind: "claimed" } : { kind: "unclaimed" };
+}
+
+/**
+ * A `parent-stopped` result, with the reason left on the parent's thread (#1196).
+ *
+ * `withNotice`'s shape, and for the same reason: the answer on its own reaches the run
+ * log, and the log of a job nobody is watching is not where a person finds out that the
+ * aggregation they expected did not happen. The gate stands down because of something a
+ * person DID — a `!stop` nobody has taken the turn since — so the thread is where the
+ * answer belongs, beside the receipt that caused it.
+ *
+ * It carries `llm-context=exclude` for the envelope every machinery notice uses: it is
+ * bookkeeping about a stand-down, not a turn. It is not a turn event either way — no
+ * ending, no claim — so the stop it defers to goes on standing while the notice sits
+ * under it.
+ *
+ * Not deduplicated: two children closing within the same second while the parent is
+ * stopped write one notice each. Nothing is claimed before this point — writing the
+ * marker would make every later close answer `already-aggregated` after the person
+ * resumes — so there is nothing to deduplicate against, and the cost is a second copy of
+ * a sentence rather than a wrong answer.
+ */
+function stoppedParentNotice(opts: DispatchGateOptions, stopId: number): DispatchGateResult {
+  const body = withLLMContext(
+    "exclude",
+    `Atomaton: all sub-tasks of #${opts.parent} are complete, and no agent was re-invoked to aggregate them — ` +
+      `a person stopped this issue (#${stopId}), and nothing has taken the turn since.\n\n` +
+      `Nothing will start it on its own. Comment \`!resume\` here when you want the aggregation to run.`,
+  );
+  if (!commentOn(opts.repo, opts.parent, body)) {
+    console.error(
+      `could not post the "this issue is stopped" notice on #${opts.parent}, so the thread does not say why ` +
+        `nothing was aggregated — the stop receipt above it is the only record`,
+    );
+  }
+  return { kind: "parent-stopped" };
 }
 
 /**

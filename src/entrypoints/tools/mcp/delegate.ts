@@ -307,7 +307,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  *
  * They were, and it was wrong. `agent-definitions/` is the namespace a PERSON
  * dispatches from: `/<name>` on an issue starts a run, `{{COLLEAGUES_LIST}}` is
- * built from it, `extract-directive.ts` accepts a `/<name>` handoff only when
+ * built from it, `entrypoints/machinery/lib/directive.ts` accepts a `/<name>` handoff only when
  * `<name>.md` is there, and `agents.on_config_finding` may name any of them. A
  * delegate is none of those things — it is started by this server and by nothing
  * else, and it has no `task` argument a person could supply. Sitting in that

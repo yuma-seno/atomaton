@@ -150,8 +150,8 @@ describe("a server that exists for a call an agent must make", () => {
  *
  * `agent-definitions/` is the namespace a PERSON dispatches from. A `.md` file
  * there is four things at once: a `/<name>` a person can type on an issue, an entry
- * in every agent's `{{COLLEAGUES_LIST}}`, a name `extract-directive.ts` accepts as a
- * handoff, and a valid value for `agents.on_config_finding`. A delegate is none of
+ * in every agent's `{{COLLEAGUES_LIST}}`, a name `entrypoints/machinery/lib/directive.ts`
+ * accepts as a handoff, and a valid value for `agents.on_config_finding`. A delegate is none of
  * them — it is started by `mcp/delegate.ts` and by nothing else, and it has no
  * `task` argument a person could supply.
  *

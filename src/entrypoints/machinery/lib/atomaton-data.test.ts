@@ -24,6 +24,7 @@ import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hermeticEnv, removeTemp, scriptPath } from "../testing/harness.ts";
+import type { StoredSessionRefs } from "./atomaton-data.ts";
 
 /** Whether a mode can stop this process reading a file. Root is the exception. */
 const RUNS_AS_ROOT = process.getuid?.() === 0;
@@ -249,4 +250,54 @@ describe("saveWorkspace", () => {
       ).toContain("workspace/issue-7/notes.md");
     },
   );
+});
+
+/**
+ * `listSessionRefs` in a child process, whose `cwd` is where its `git` calls run — the
+ * store's reads are git's, so they run against the fixture's own origin.
+ */
+function listRefs(dir: string, cwd: string = repo): StoredSessionRefs {
+  const script = `
+    const { listSessionRefs } = await import(${JSON.stringify(join(import.meta.dir, "atomaton-data.ts"))});
+    process.stdout.write(JSON.stringify(listSessionRefs(${JSON.stringify(dir)})));
+  `;
+  const proc = spawnSync("bun", ["-e", script], { encoding: "utf8", cwd, env: hermeticEnv() });
+  if (proc.status !== 0) throw new Error(proc.stderr || proc.stdout);
+  return JSON.parse(proc.stdout) as StoredSessionRefs;
+}
+
+/** A node's session, an archived predecessor beside it, and another node's session. */
+function writeSessions(): void {
+  const script = `
+    const { saveSession } = await import(${JSON.stringify(join(import.meta.dir, "atomaton-data.ts"))});
+    const failed = [
+      saveSession("sessions/issue-42/engineer.json", "the session", "session: engineer"),
+      saveSession("sessions/issue-42/archive/engineer-1.json", "the replaced session", "archive"),
+      saveSession("sessions/issue-7/other.json", "another node", "elsewhere"),
+    ].filter((why) => why !== undefined);
+    if (failed.length > 0) { process.stderr.write(failed.join("\\n")); process.exit(1); }
+  `;
+  const proc = spawnSync("bun", ["-e", script], { encoding: "utf8", cwd: repo, env: hermeticEnv() });
+  if (proc.status !== 0) throw new Error(proc.stderr || proc.stdout);
+}
+
+describe("listSessionRefs", () => {
+  test("lists a node's sessions by path, and not the archive a later run replaced", () => {
+    writeSessions();
+    expect(listRefs("sessions/issue-42")).toEqual({ kind: "found", refs: ["sessions/issue-42/engineer.json"] });
+  });
+
+  test("a node with no session is an empty list, not a failure", () => {
+    writeSessions();
+    expect(listRefs("sessions/issue-99")).toEqual({ kind: "found", refs: [] });
+  });
+
+  test("a store nobody could reach is a failure, not an empty list", () => {
+    const nowhere = mkdtempSync(join(tmpdir(), "atomaton-data-norepo-"));
+    try {
+      expect(listRefs("sessions/issue-42", nowhere).kind).toBe("failed");
+    } finally {
+      removeTemp(nowhere);
+    }
+  });
 });

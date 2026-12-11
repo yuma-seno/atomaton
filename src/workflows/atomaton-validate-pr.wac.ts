@@ -361,7 +361,7 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           ASK: "${{ inputs.ask }}",
           RUN_ID: "${{ github.run_id }}",
         },
-        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}", repo: "\${{ github.repository }}", ask: "\${ASK}", "run-id": "\${RUN_ID}" })}\n`,
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { act: "giving-back", number: "\${NUMBER}", repo: "\${{ github.repository }}", ask: "\${ASK}", "run-id": "\${RUN_ID}" })}\n`,
       }),
       // The one verdict that leaves nobody to run and a node held for a wait that will
       // not finish (#937): a validation whose CI never concluded. A machinery-asked

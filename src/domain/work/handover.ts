@@ -1,6 +1,6 @@
 /**
- * handover.ts — the ask→claim handover: the machinery puts a request down, and only a
- * claim completes it.
+ * handover.ts — an ask the machinery puts down and a run takes up: destination an
+ * agent, because this node's work needs one.
  *
  * ## What a handover is
  *
@@ -24,7 +24,7 @@
  *     claimed nothing, and this is the record of that. The ball is `person`'s — back to
  *     whoever asked.
  *
- * `HandoverHolder` has no fourth value and `holderOf` is total over the three states, so
+ * `ThreadHolder` has no fourth value and `holderOf` is total over the three states, so
  * a settlement cannot say "nobody holds it". That is the invariant, put where it cannot
  * be forgotten instead of restated at each reader.
  *
@@ -82,8 +82,24 @@ import type { RunStatusRead } from "./stale-lock.ts";
 /** The three states a handover can stand in. There is no fourth, and none of them is "nobody". */
 export type HandoverState = "unclaimed" | "claimed" | "wrapped-up";
 
-/** Whose the ball is while a handover stands in a state. */
-export type HandoverHolder = "machine" | "agent" | "person";
+/**
+ * Whose the ball is, in every answer this codebase gives about a node's turn (#965):
+ * one type, so a value a handover needs is a value every reader of the holder has.
+ *
+ * Three answers, because the machinery is not a person: a request it has put down and
+ * no run has claimed yet (`atomaton:hold=validation`, a dispatch marker, a hand-off on
+ * its way) is the ball in the MACHINERY's hands, and a person's comment there is an
+ * interruption of a run that is coming — the same harm the guard removes a comment for
+ * while a claim is open. A request nobody has claimed used to read as a person's, which
+ * is the read #965 corrects.
+ *
+ * `person` is what a returned ending leaves, and the empty thread a person just opened.
+ *
+ * `thread.ts`'s `TurnHolder` is a different question and deliberately narrower: "is a
+ * run working or coming" folds the machinery into the agent, and an answer to that is
+ * not an answer about whose the ball is.
+ */
+export type ThreadHolder = "agent" | "machine" | "person";
 
 /**
  * How one ask's handover stands, as the thread reads it.
@@ -114,7 +130,7 @@ export interface HandoverSettlement {
 export type WrappedUpHandover = HandoverSettlement & { readonly state: "wrapped-up" };
 
 /** Who holds the ball in a state. Total over the three, which is the invariant. */
-export function holderOf(state: HandoverState): HandoverHolder {
+export function holderOf(state: HandoverState): ThreadHolder {
   if (state === "claimed") return "agent";
   if (state === "wrapped-up") return "person";
   return "machine";

@@ -9,11 +9,7 @@
  *
  * Usage:
  *   post-result-comment.ts --number N --agent NAME [--notify LOGIN]
- *     [--directive NAME] [--chain-continues true|false]
- *     [--chain-continues-unread true]
  *     [--ended-because completed|runtime|iterations|stopped|loop|failed]
- *     [--readiness-blockers checks-pending] [--readiness-unread true]
- *     [--merged true] [--open-under N] [--open-under-unread true]
  *     [--outcome success|failure] [--atoma-failed true]
  *     --run-url URL [--ending-comment PATH]
  * Writes `comment_id=<id>` to $GITHUB_OUTPUT when a comment is posted -- the
@@ -22,6 +18,14 @@
  * A person-ward ending whose turn something newer took is not posted at all (#998):
  * the shared handover judgment (`domain/work/handback.ts`) stands it down before the
  * post, `comment_id` stays empty, and the flow that took the turn speaks for the run.
+ *
+ * A CLOSED node is the one hand-back that costs the run no ending (#1195). The judgment
+ * stands a handover down there too — a closed node is nobody's turn — but what is false
+ * on a closed node is the sentence to a person, not the run's report. So the mention is
+ * not written (`makesCompletionMention` answers false off the same standing), the
+ * judgment is not asked, and the comment posts with its report, its `atomaton:ended` tag
+ * and its footer. Before that, a reviewer that merged the pull request it was reviewing
+ * discarded everything it had written.
  *
  * ## This is the only writer of a run's ending
  *
@@ -70,15 +74,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { readEndingComment } from "../../adapters/github/ending-comment.ts";
 import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
-import { addresseeOf } from "../../domain/work/addressee.ts";
 import { loopAbortFromSession } from "../../domain/work/loop-continuation.ts";
 import { toolTroubleLine } from "../../domain/record/tool-trouble.ts";
 import { toolCallTally } from "../../domain/record/tool-tally.ts";
 import { escapeUnknownMentions } from "../../domain/work/mention.ts";
 import { calledHumans } from "../../domain/work/ending-calls.ts";
 import { redact } from "../../shared/redaction.ts";
-import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { readCalleesFile } from "./lib/callees.ts";
+import { directiveOf } from "./lib/directive.ts";
 import { logExcerptFrom } from "./lib/failure-notice.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -89,6 +92,7 @@ import { buildCommentBody, makesCompletionMention, endingHere } from "./lib/post
 import { appendFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText, nodeFacts, readSession, tokenUsageLine } from "./lib/post-result/run-facts.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
+import { endingFromStanding } from "../../domain/work/turn-standing.ts";
 import { ownHold } from "../../domain/work/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 
@@ -97,14 +101,6 @@ export interface PostResultCommentArgs {
   agent: string;
   type?: string;
   notify?: string;
-  directive?: string;
-  "chain-continues"?: string;
-  /**
-   * Whether the dispatch check itself could not be made (#1105), from
-   * `read-chain-continues.ts`. Read beside the answer rather than folded into it: the
-   * tag and the mention take the hold, and `false` would hand the node back.
-   */
-  "chain-continues-unread"?: string;
   /** How the core says the run ended. See `read-run-ending.ts`. */
   "ended-because"?: string;
   /**
@@ -117,38 +113,6 @@ export interface PostResultCommentArgs {
    * session says which of the two happened; this carries that answer.
    */
   reported?: string;
-  /**
-   * The blockers this run's own merge-readiness answer reported, comma-separated, and
-   * whether it merged — the two facts that make the ending `awaiting-checks` (#937).
-   *
-   * Read from the ops log by `summarize-run.ts` and passed through here because the
-   * comment is where the ending is WRITTEN: its tag has to say `waiting` so the
-   * thread's ball reads as the machinery's, and the mention it would otherwise carry
-   * ("no agent will be executed next") would be false — a validation is armed and the
-   * verdict it brings back starts this agent again.
-   */
-  "readiness-blockers"?: string;
-  /**
-   * Whether that readiness read FAILED rather than answering (#947).
-   *
-   * The same ending follows, and the comment is where the ending is written: a turn
-   * nobody could get an answer for still has the ball in the machinery's hands, so its
-   * tag must say `waiting` and the mention must stay silent.
-   */
-  "readiness-unread"?: string;
-  merged?: string;
-  /**
-   * How much work is open under this node, and whether that could be read (#1118),
-   * as `read-open-under.ts` read it off the thread.
-   *
-   * The park, and this comment is where the ending is WRITTEN: its tag has to say
-   * `waiting` for a node with work still open under it, and the mention it would
-   * otherwise carry ("no agent will be executed next") is the same false claim when
-   * children are running. Absent is a caller that predates the park — the direction
-   * that cannot hold a node on a missing argument.
-   */
-  "open-under"?: string;
-  "open-under-unread"?: string;
   "messages-before"?: string | number;
   /** "true" when this run pushed a commit, opened a pull request, or merged one. */
   changed?: string;
@@ -184,7 +148,8 @@ export interface PostResultCommentArgs {
    */
   "ending-comment"?: string;
   /**
-   * "true" when the run's closing message called more than one thing.
+   * "true" when the run's closing message made no one clear call: more than one thing,
+   * or a call-shaped line no reader would start.
    *
    * The runner asks such a run to write the message again, once. This is the answer
    * when the second attempt broke the rule too, or when there was no time left to
@@ -261,16 +226,8 @@ async function main(): Promise<void> {
       agent: { type: "string" },
       type: { type: "string" },
       notify: { type: "string" },
-      directive: { type: "string" },
-      "chain-continues": { type: "string" },
-      "chain-continues-unread": { type: "string" },
       "ended-because": { type: "string" },
       reported: { type: "string" },
-      "readiness-blockers": { type: "string" },
-      "readiness-unread": { type: "string" },
-      merged: { type: "string" },
-      "open-under": { type: "string" },
-      "open-under-unread": { type: "string" },
       "messages-before": { type: "string" },
       "run-url": { type: "string" },
       changed: { type: "string" },
@@ -481,29 +438,63 @@ async function main(): Promise<void> {
   // run did, which no thread can change. On a pull request that is the read that costs
   // nothing on the ordinary review.
   const facts = nodeFacts(values.number, values.type, cutShort(values["ended-because"]));
-  // `--directive` arrives as the name `summarize-run.ts` wrote to a step output. A
-  // process boundary cannot carry an `Addressee`, so it is resolved here, once, and
-  // every question below reads the destination: the mention decision and the comment's
-  // own advice cannot then disagree about whether the run handed off.
-  const directive = addresseeOf(agentResolver()(values.directive ?? ""));
-  // The park's count, or nothing when the read could not answer — which travels as
-  // `--open-under-unread` beside it and never as a zero. See `read-open-under.ts`.
-  const openUnderCount = Number.parseInt(values["open-under"] ?? "", 10);
+  // The agent this run's closing line named — read off the very text this comment is
+  // about to post (#1122).
+  //
+  // It used to be a step output `summarize-run.ts` extracted from the same file before
+  // the comment existed, and a run whose comment never posted could still dispatch the
+  // successor it named — a hand-off the thread had no record of, executed anyway
+  // (palm PR #16). The text becoming a value here is also where the roster is asked
+  // (`domain/work/addressee.ts`): a name that resolves to no agent is not a hand-off.
+  //
+  // Nothing that was not a call names anybody: a salvaged fragment, a run cut short, and
+  // a message the one-call rule refused all carry their calls as text (see `notACall`).
+  const directive = notACall ? undefined : directiveOf(output);
+
+  // ## The forum this comment is written in, read once (#1122)
+  //
+  // One canonical read, made here, for BOTH halves of this script: the ending it writes
+  // onto the thread, and the handover judgment it passes before writing. They used to be
+  // two — the ending from four step outputs read by an earlier step, the judgment from a
+  // read taken later — and a run whose two readings disagreed wrote one ending's tag over
+  // another ending's label (#1105).
+  //
+  // The checks are only machinery-side on the park, but the ending decides whether this
+  // is a park, so a pull request asks for them rather than reading twice. A node that is
+  // not a pull request has no head to wait for and no children question to answer the
+  // other way round, which is why the two reads are chosen by the kind.
+  const isPullRequest = values.type === "pr";
+  const standing = threadStandingOn({
+    repo: process.env.GITHUB_REPOSITORY ?? "",
+    number: values.number,
+    checks: isPullRequest,
+    // A run this turn started is still on its way — the fact the guard and the mention
+    // both read. Read for every node: a park and a hand-off are the same question here.
+    runLiveness: true,
+    // Work open UNDER the node is an issue-tree fact. A pull request has no subtree.
+    siblings: !isPullRequest,
+    mergeSignals: isPullRequest,
+  });
+  // The run's own account of itself, and the standing's account of the node, folded
+  // where `decide-turn-ending.ts` folds them too — so the tag this comment writes and
+  // the label the next step moves are one answer asked twice (#1122).
+  const word = {
+    succeeded: true,
+    endedBecause,
+    loopLimitReached: false,
+    reported: isTrue(values.reported),
+    directive,
+  };
+  const standingEnding = endingFromStanding(standing, word);
+  const ending = standingEnding.ending;
   const mentionSignals = {
     notify: values.notify,
     directive,
-    chainContinues: values["chain-continues"],
-    chainContinuesUnread: isTrue(values["chain-continues-unread"]),
-    // The ending this script resolved, not the flag it was handed: a crash carries no
-    // `--ended-because` at all, and a mention decision that read the absent flag would
-    // file the failure with the runs that finished.
+    // The run's own ending word, deliberately not the flag: a crash carries no
+    // `--ended-because` at all, and a mention that read the absent flag would file the
+    // failure with the runs that finished.
     endedBecause,
-    reported: isTrue(values.reported),
-    readinessBlockers: (values["readiness-blockers"] ?? "").split(",").map((kind) => kind.trim()).filter(Boolean),
-    readinessUnread: isTrue(values["readiness-unread"]),
-    merged: isTrue(values.merged),
-    openUnder: Number.isFinite(openUnderCount) ? openUnderCount : undefined,
-    openUnderUnread: isTrue(values["open-under-unread"]),
+    reported: word.reported,
     agentCalledHuman: called.length === 1,
     isSubIssue: facts.isSubIssue,
     issueClosed: facts.issueClosed,
@@ -519,7 +510,7 @@ async function main(): Promise<void> {
   // the endings it was told are interrupted — and a crashed step carries no
   // `--ended-because`, which is exactly the shape whose death leaves the child open.
   const parentWait =
-    endedEarly && makesCompletionMention(mentionSignals) && values.type === "issue"
+    endedEarly && makesCompletionMention(standing, mentionSignals) && values.type === "issue"
       ? parkedParentOf(process.env.GITHUB_REPOSITORY ?? "", Number(values.number))
       : undefined;
 
@@ -546,20 +537,25 @@ async function main(): Promise<void> {
   // that reached here without a claim.
   const askId = Number(values.ask ?? 0) || 0;
   const runId = Number(values["run-id"] ?? 0) || 0;
-  const ending = endingHere(mentionSignals);
-  const personWard = makesCompletionMention(mentionSignals) || ending.ended === "awaiting-checks";
+  // A closed node whose thread was read never reaches the judgment below (#1195): the ONE
+  // thing a stand-down would withhold there is the mention — the report is the run's own
+  // and belongs on the thread either way — and `makesCompletionMention` answers false for
+  // it off this same standing. A closed node is never a park either (`endingFromStanding`
+  // folds closure into `merged`), so `personWard` is false, this branch is not asked, and
+  // the comment posts with its report, its ending tag and its footer. The judgment keeps
+  // rule 2 for every other caller (a limit notice, an expiry, a label move), and for an
+  // unreadable thread, where nobody can tell whether the run's own ending is still the
+  // thread's last word.
+  const personWard = makesCompletionMention(standing, mentionSignals) || ending.ended === "awaiting-checks";
   if (personWard && askId > 0) {
-    // The reads are the canonical read's, made at the judgment (#1066): the thread, the
-    // node's closure — re-read here rather than taken from the `facts` the mention
-    // decision read at the top of the step — and, on the park only, the head's required
-    // checks. The checks are this handover's own wait only on the park — the
-    // `concluded` scope: the verdict that wrote them owns the hand-off whichever way it
-    // went. Every other ending has nothing machinery-side standing behind them.
-    const standing = threadStandingOn({
-      repo: process.env.GITHUB_REPOSITORY ?? "",
-      number: values.number,
-      checks: ending.ended === "awaiting-checks",
-    });
+    // The standing above IS the read this judgment is passed on (#1066, #1122): the
+    // thread, the node's closure and the head's checks, asked once for the ending and the
+    // judgment together — so the tag this comment is about to write cannot describe a
+    // different thread from the one the judgment saw. The checks are this handover's own
+    // wait only on the park — the `concluded` scope: the verdict that wrote them owns the
+    // hand-off whichever way it went. Every other ending has nothing machinery-side
+    // standing behind them.
+    //
     // The anchor's word: the run's claim on the thread — or the hold its own tool armed
     // on the way to this park. A hold (`atomaton:hold=validation`) is a turn event this
     // run itself wrote after its ask, and it did not move the turn: it is the machinery
@@ -594,6 +590,7 @@ async function main(): Promise<void> {
   const body = buildCommentBody({
     ...mentionSignals,
     ...advice,
+    standing,
     parentWait,
     agent: values.agent,
     salvaged,
@@ -654,7 +651,7 @@ async function main(): Promise<void> {
     // Whether the comment named the person. The runner posts the separate limit
     // notice only when it did not: that notice says the same thing and mentions the
     // same login, and one event does not need two of them.
-    notified: makesCompletionMention(mentionSignals),
+    notified: makesCompletionMention(standing, mentionSignals),
   });
   console.error(`Posted comment ID: ${commentId}`);
 

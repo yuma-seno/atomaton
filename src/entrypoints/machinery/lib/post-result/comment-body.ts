@@ -6,14 +6,17 @@
  * which lives in `footer.ts` because the comment a session-ending tool posted carries
  * the same one.
  */
-import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, withoutTags } from "../../../../adapters/github/tags.ts";
-import type { Addressee } from "../../../../domain/work/addressee.ts";
+import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, NEXT_TAG, withoutTags } from "../../../../adapters/github/tags.ts";
+import { addresseeName, type Addressee } from "../../../../domain/work/addressee.ts";
 import { isMerged, type TargetState } from "../../../../domain/work/closed-target.ts";
 import { shouldMentionOnCompletion } from "../../../../domain/work/completion-mention.ts";
+import { NOT_ONE_CALL } from "../../../../domain/work/ending-calls.ts";
 import { loopAbortLines, type LoopAbort } from "../../../../domain/work/loop-continuation.ts";
 import { escapedMentionNotice } from "../../../../domain/work/mention.ts";
 import { parkedParentLine, type ParentWait } from "../../../../domain/work/parked-parent.ts";
-import { endingOf, type TurnEnding } from "../../../../domain/work/turn.ts";
+import type { ThreadStanding } from "../../../../domain/work/thread-standing.ts";
+import type { TurnEnding } from "../../../../domain/work/turn.ts";
+import { endingFromStanding } from "../../../../domain/work/turn-standing.ts";
 import { redact } from "../../../../shared/redaction.ts";
 import { failureLines } from "../failure-notice.ts";
 import { isTrue } from "../flags.ts";
@@ -158,42 +161,35 @@ function continuation(
  * Deriving the ending here rather than re-deriving the parts is what removes the
  * two copies this file used to hold — one for the mention, one for the tag.
  */
-export function endingHere(args: {
-  directive?: Addressee;
-  chainContinues?: string;
-  /** Whether the dispatch check could not be made — see `TurnSignals`. */
-  chainContinuesUnread?: boolean;
-  endedBecause?: string;
-  reported?: boolean;
-  readinessBlockers?: readonly string[];
-  readinessUnread?: boolean;
-  merged?: boolean;
-  /**
-   * How much work is open under this node, and whether that could be read (#1118) —
-   * the park this comment's tag has to say `waiting` for.
-   *
-   * The same two signals `decide-turn-ending.ts` is handed, from the same one step
-   * that read them (`read-open-under.ts`). They were read separately once — the
-   * runner from the ops log, this file not at all — and the run they disagreed about
-   * put `handoff` on a thread whose dispatch had been dropped (#1105).
-   */
-  openUnder?: number;
-  openUnderUnread?: boolean;
-}): TurnEnding {
-  return endingOf({
+export function endingHere(
+  standing: ThreadStanding,
+  word: {
+    /** `--ended-because`: how the core recorded this run's own end. */
+    endedBecause?: string;
+    /** Whether the run left a report — see `buildCommentBody`. */
+    reported?: boolean;
+    /** The agent its closing line named, resolved. The hand-off this ending may be. */
+    directive?: Addressee;
+  },
+): TurnEnding {
+  // `loopLimitReached` is NOT known here, and cannot be: the chain's own limit is counted
+  // from the thread by `manage-dispatch-loop.ts`, which runs after this because the tally
+  // includes the comment this is writing; and `succeeded` is true by construction, because
+  // the workflow only runs this step when the agent step did not fail outright.
+  //
+  // Neither silence changes the answer HERE. The limit can only turn a `handed-off` into
+  // a `chain-over`, and both carry the same `next` — which is what the comment writes.
+  // It changes the answer elsewhere, and the machinery says so on the thread rather than
+  // letting this guess: the limit's notice withdraws the hand-off this comment promised
+  // (`atomaton:ended=refused`, #194), and withholds its "post /X to resume" when work is
+  // open under the node the refused hand-off was written on (#1118).
+  return endingFromStanding(standing, {
     succeeded: true,
-    endedBecause: args.endedBecause ?? "",
+    endedBecause: word.endedBecause ?? "",
     loopLimitReached: false,
-    chainContinues: isTrue(args.chainContinues),
-    chainContinuesUnread: args.chainContinuesUnread === true,
-    directive: args.directive,
-    reported: args.reported === true,
-    readinessBlockers: args.readinessBlockers,
-    readinessUnread: args.readinessUnread === true,
-    merged: args.merged === true,
-    openUnder: args.openUnder,
-    openUnderUnread: args.openUnderUnread === true,
-  });
+    reported: word.reported === true,
+    directive: word.directive,
+  }).ending;
 }
 
 /**
@@ -204,31 +200,48 @@ export function endingHere(args: {
  * anything left to say. The limit notice used to repeat this sentence and the same
  * `@login` immediately after the comment that already contained it — two
  * notifications for one event.
+ *
+ * A CLOSED node mentions nobody (#1195). The sentence says "nothing runs next, the turn
+ * is yours", and a closed node is nobody's turn — the fact `domain/work/handback.ts`
+ * stands a handover down for. It is asked off this standing rather than being left to
+ * that judgment, because a stand-down there means the whole comment is not written: the
+ * report, its `atomaton:ended` tag and its footer all went missing on every closed node,
+ * which is how a reviewer that merged its own pull request left none of its report
+ * behind. Only the person-ward sentence is false on a closed node, so only
+ * it is withheld here, and the two readers of this answer — the body and `notified` —
+ * stay one answer.
  */
-export function makesCompletionMention(signals: {
-  notify?: string;
-  directive?: Addressee;
-  chainContinues?: string;
-  chainContinuesUnread?: boolean;
-  endedBecause?: string;
-  reported?: boolean;
-  readinessBlockers?: readonly string[];
-  readinessUnread?: boolean;
-  merged?: boolean;
-  /** The park's two signals — see `endingHere`. */
-  openUnder?: number;
-  openUnderUnread?: boolean;
-  agentCalledHuman?: boolean;
-  isSubIssue?: boolean;
-  issueClosed?: boolean;
-}): boolean {
+export function makesCompletionMention(
+  standing: ThreadStanding,
+  word: {
+    notify?: string;
+    endedBecause?: string;
+    reported?: boolean;
+    /** The agent the closing line named — resolved, and the ending it decides. */
+    directive?: Addressee;
+    agentCalledHuman?: boolean;
+    isSubIssue?: boolean;
+    issueClosed?: boolean;
+  },
+): boolean {
+  if (standing.nodeClosed) return false;
+  const derived = endingFromStanding(standing, {
+    succeeded: true,
+    endedBecause: word.endedBecause ?? "",
+    loopLimitReached: false,
+    reported: word.reported === true,
+    directive: word.directive,
+  });
   return shouldMentionOnCompletion({
-    ending: endingHere(signals),
-    chainContinues: isTrue(signals.chainContinues),
-    notify: signals.notify,
-    agentCalledHuman: signals.agentCalledHuman === true,
-    isSubIssue: signals.isSubIssue ?? false,
-    issueClosed: signals.issueClosed ?? false,
+    ending: derived.ending,
+    // Beside the ending rather than inside it: an ending decided above this fact (a stop,
+    // a ceiling) carries no `continues`, and a run that already went out is not unsent by
+    // the stop that arrived afterwards.
+    chainContinues: derived.chainContinues,
+    notify: word.notify,
+    agentCalledHuman: word.agentCalledHuman === true,
+    isSubIssue: word.isSubIssue ?? false,
+    issueClosed: word.issueClosed ?? false,
   });
 }
 
@@ -236,7 +249,15 @@ export function buildCommentBody(args: {
   agent: string;
   notify?: string;
   directive?: Addressee;
-  chainContinues?: string;
+  /**
+   * The thread as it stands, read by the caller at the moment it decided (#1122).
+   *
+   * Every fact about the NODE this comment writes comes from it: the park's count, the
+   * run the chain continues with, and whether the head still owes a check. It used to be
+   * four step outputs read by two steps at two moments, which is how one thread came to
+   * carry a tag and a label that described different endings (#1105).
+   */
+  standing: ThreadStanding;
   endedBecause?: string;
   /**
    * Whether the run left a report — its last assistant message had words in it.
@@ -246,24 +267,6 @@ export function buildCommentBody(args: {
    * too many rather than a silent run filed as a success.
    */
   reported?: boolean;
-  /**
-   * What the run's own merge-readiness answer said it was waiting for, whether the read
-   * itself failed, and whether the run merged anyway — how the ending knows this turn is
-   * `awaiting-checks` (#937, #947). Read from the ops log; see `domain/work/turn.ts`.
-   */
-  readinessBlockers?: readonly string[];
-  readinessUnread?: boolean;
-  merged?: boolean;
-  /**
-   * How much work is open under this node, and whether that could be read (#1118).
-   *
-   * The park, read from the thread by `read-open-under.ts` and passed down because
-   * the tag this comment writes is the ending: a node with work open under it reads
-   * `waiting`, exactly as the runner's own decision reads it, because both were
-   * handed the same read.
-   */
-  openUnder?: number;
-  openUnderUnread?: boolean;
   runUrl: string;
   /**
    * The ask this run claimed and its own run id (#285), written onto the ending tag.
@@ -309,8 +312,9 @@ export function buildCommentBody(args: {
    */
   escapedMentionsReason?: "unknown" | "not-a-call";
   /**
-   * Whether the closing message called more than one thing, and was posted anyway
-   * with its calls left as text. See `PostResultCommentArgs["ending-invalid"]`.
+   * Whether the closing message made no one clear call — more than one thing, or a
+   * call-shaped line no reader would start — and was posted anyway with its calls left
+   * as text. See `PostResultCommentArgs["ending-invalid"]`.
    */
   endingInvalid?: boolean;
   /**
@@ -392,7 +396,7 @@ export function buildCommentBody(args: {
 }): string {
   // Once, and asked twice below. It was derived twice, which is one derivation more
   // than there are facts.
-  const ending = endingHere(args);
+  const ending = endingHere(args.standing, args);
   // A failed run is the one ending whose body is not the agent's text: the failure
   // notice is (see `lib/failure-notice.ts`), because a run that died mid-work has no
   // closing judgement to publish. #441 is the case — the step succeeded, so the
@@ -425,6 +429,12 @@ export function buildCommentBody(args: {
       answers: Number(args.ask ?? 0) || 0,
       run: Number(args["run-id"] ?? 0) || 0,
     }),
+    // Who this ending handed the node to (#1122). Written only where the ending named
+    // somebody, and read off THIS comment by `decide-turn-ending.ts` — the label and the
+    // dispatch then come from the word the thread carries rather than from a step output
+    // passed beside it. Deliberately not `atomaton:dispatch`: that marker is an ask, and
+    // the end of a turn is not one.
+    ...(ending.next === undefined ? [] : [NEXT_TAG.write(addresseeName(ending.next.agent))]),
   ];
   if (failed) {
     lines.push(...failureLines({ agent: args.agent, excerpt: args.excerpt ?? "" }), "");
@@ -439,8 +449,8 @@ export function buildCommentBody(args: {
   if (args.endingInvalid === true) {
     lines.push(
       "> [!WARNING]",
-      "> This run's closing message called more than one thing, so none of its calls",
-      "> was made and nothing it named was started or notified. Below is what it wrote.",
+      `> This run's closing message ${NOT_ONE_CALL}, so none of its calls was made`,
+      "> and nothing it named was started or notified. Below is what it wrote.",
       "",
     );
   } else if (args.salvaged === true) {
@@ -478,7 +488,7 @@ export function buildCommentBody(args: {
   const escapedNotice = escapedMentionNotice(args.escapedMentions ?? [], args.escapedMentionsReason ?? "unknown");
   if (escapedNotice !== undefined) lines.push("", escapedNotice, "");
 
-  if (makesCompletionMention(args)) {
+  if (makesCompletionMention(args.standing, args)) {
     lines.push(mentionLine(ending, args), "");
   }
 

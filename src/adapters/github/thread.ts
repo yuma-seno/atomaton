@@ -35,7 +35,7 @@
  */
 import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
 import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG, withoutTags } from "./tags.ts";
-import { readRunStatus } from "./run-status.ts";
+import { runLivenessOn } from "./run-status.ts";
 import { openUnderOf } from "./issue-links.ts";
 import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "../../domain/work/addressee.ts";
 import { lockVerdict } from "../../domain/work/stale-lock.ts";
@@ -57,11 +57,11 @@ import {
   type ShapedThread,
   type ThreadEntry,
   type ThreadHold,
-  type ThreadHolder,
   type TurnEvent,
   type TurnHolder,
   type TurnReaders,
 } from "../../domain/work/thread.ts";
+import type { ThreadHolder } from "../../domain/work/handover.ts";
 import type { DatedComment, EndingWalkReaders, WatchComment } from "../../domain/work/run-report.ts";
 import type { ClaimLock } from "../../domain/work/stale-lock.ts";
 
@@ -308,6 +308,27 @@ export function readRunWatchThread(repo: string, number: string | number): RunWa
 export function keptCommentIds(comments: readonly Comment[]): Set<number> {
   const entries = comments.map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
   return new Set(shapedThread(entries, readers).comments.map((entry) => entry.id));
+}
+
+/**
+ * A node's thread entries, or `undefined` when the thread could not be read.
+ *
+ * The one place "a failed thread read is a fact, not an exception" is spelled for the
+ * canonical read (`domain/work/thread-standing.ts`): a judgment over it answers
+ * `readable: false` and stands down, which is a different answer from a thread that says
+ * nothing. Every other reader here throws instead, because its own answer for a failure
+ * is its own to give; this one has exactly one answer and it is the judgment's.
+ */
+export function threadOrUnreadable(
+  repo: string,
+  number: string | number,
+): readonly WatchComment[] | undefined {
+  try {
+    return readRunWatchThread(repo, number).entries;
+  } catch (error) {
+    console.error(`::warning::could not read the thread on #${number}: ${(error as Error).message}`);
+    return undefined;
+  }
 }
 
 /**
@@ -592,20 +613,76 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
 }
 
 /**
+ * The park a node's thread leaves standing, and the claim that took it back up — read by
+ * POSITION, not by what happens to be newest.
+ *
+ * A park is the `waiting` ending a child-starting tool writes when it ends its run
+ * (`turn.ts`), and it is collected by the aggregation that runs when the last child
+ * closes. The SAME verb written by `post-result-comment` is a validation's hold on its
+ * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting for
+ * a child — the two are told apart by the writer, exactly as `commentWouldBeRemoved`
+ * tells them apart.
+ *
+ * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask
+ * without writing a turn event, so the `waiting` ending stays the newest EVENT while its
+ * run works under it. And a claim is not an event, so the machinery's notices that
+ * follow the claim are not events either: the take-down of a command the parent wrote
+ * while parked (#1210) lands as the newest COMMENT, and "the newest comment is a claim"
+ * reads that as no run at all. So the answer is a comparison of positions — is there a
+ * claim written after the park's ending — which no later notice can move.
+ *
+ * Both halves come out of one comparison, so the two callers that ask it cannot answer
+ * differently — and the one fact they DO read differently is carried here rather than
+ * decided:
+ *
+ *   - `parked` — the newest event is a `waiting` ending and no claim was written after it.
+ *   - `claimed` — a claim written after that ending: the claim that took the park up.
+ *   - `awaitingChecks` — that ending is `post-result-comment`'s hold on its checks, not a
+ *     park on children (#937, #965). `parkedOn` speaks about a subtree and excludes it; a
+ *     person's `/stop` returns the turn from either wait, so `openClaimOn` counts it.
+ */
+interface ParkReading {
+  parked: boolean;
+  claimed: boolean;
+  awaitingChecks: boolean;
+}
+
+function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading {
+  const neither: ParkReading = { parked: false, claimed: false, awaitingChecks: false };
+  if (shaped.events[shaped.events.length - 1] !== "waiting") return neither;
+  // The ending the newest event came from: `eventOf` folds the same verb, so the entry
+  // that produced it is the newest one carrying it.
+  const comments = shaped.comments;
+  let ending = comments.length - 1;
+  for (; ending >= 0; ending -= 1) {
+    const entry = comments[ending]!;
+    if (entry.quoted) continue;
+    if (ENDED_TAG.readProse(entry.body)?.verb === "waiting") break;
+  }
+  const park = comments[ending];
+  if (park === undefined) return neither;
+  const awaitingChecks = isResultComment(park.body);
+  for (let index = ending + 1; index < comments.length; index += 1) {
+    const entry = comments[index]!;
+    if (entry.quoted) continue;
+    if (readers.claim(entry.body) !== undefined) return { parked: false, claimed: true, awaitingChecks };
+  }
+  return { parked: true, claimed: false, awaitingChecks };
+}
+
+/**
  * Whether this node's newest turn event is a park on the agents working under it, with
  * no run of its own on top of it.
  *
- * The park is the `waiting` ending a child-starting tool writes when it ends its run
- * (`turn.ts`), and it is collected by the aggregation that runs when the last child
- * closes. The SAME verb written by `post-result-comment` is a validation's hold on its
- * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting
- * for a child — the two are told apart by the writer, exactly as
- * `commentWouldBeRemoved` tells them apart.
+ * The question a child's death notice asks of its parent (`adapters/github/parked-
+ * parent.ts`), and it is about a SUBTREE: a validation's hold on its checks is the same
+ * `waiting` verb and a different wait, so `awaitingChecks` is excluded here.
  *
- * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask
- * without writing a turn event, so the `waiting` ending stays newest while its run
- * works under it. That is the `claimed` half of `openClaimOn`, and it is read here for
- * the same reason — a node with a run on it is working, not waiting for its children.
+ * What it must not say "yes" to either is the ordinary shape where the park's turn has
+ * been RE-TAKEN: a re-invoked parent claims the parked ask without writing a turn event,
+ * so the `waiting` ending stays newest while its run works. `parkReading` answers that by
+ * position, so a notice the resumed run's own turn drew afterwards — a take-down, for one
+ * — does not read the node as parked again.
  *
  * Throws when the thread cannot be read, like every other reader here. Its one caller
  * (`parked-parent.ts`) answers that by leaving its sentence out, which is the notice's
@@ -615,13 +692,8 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
  * guessing.
  */
 export function parkedOn(repo: string, number: string | number): boolean {
-  const shaped = readComments(repo, number);
-  if (shaped.events[shaped.events.length - 1] !== "waiting") return false;
-  if (newestWaiting(shaped.comments)?.awaitingChecks === true) return false;
-  // The park's own claim. `readers.claim` answers a comment that claims a turn without
-  // ending one, which is the re-invoked parent's shape.
-  const last = shaped.comments[shaped.comments.length - 1];
-  return last === undefined || readers.claim(last.body) === undefined;
+  const reading = parkReading(readComments(repo, number));
+  return reading.parked && !reading.awaitingChecks;
 }
 
 /**
@@ -630,13 +702,14 @@ export function parkedOn(repo: string, number: string | number): boolean {
  *
  * The stop receipt reads this to end a park: a `waiting` ending holds the claim
  * open with no run left to answer it, and the person's `/stop` is what returns the
- * turn. Two flags decide whether a stop MAY end it:
+ * turn. Whether a stop MAY end it is `parkReading`'s answer — `parked` is the `waiting`
+ * ending still standing, `claimed` the claim that took it back up — and both are read by
+ * position, so neither depends on which comment happens to be newest (#1210).
  *
- *   - `parked` — the newest event is a `waiting` ending. A live run's thread has an
- *     `asked` or nothing as its newest event, so this is false while a run works.
- *   - `claimed` — the newest comment is itself a claim. A re-invoked parent claims
- *     the parked ask without writing a turn event, so `parked` stays true while its
- *     run works; `claimed` is what says a live run holds the ball.
+ * Both waits are ended here. A validation's hold on its checks and a park on a subtree
+ * write the same ending and leave the same claim open with no run behind it, and the
+ * person who stops a node means the turn, not one of the two words for why it is waiting
+ * — which is why `awaitingChecks` is `parkedOn`'s distinction and not this one's.
  *
  * Throws when the thread cannot be read, like every other reader here: a caller
  * deciding whether to end a park must not read a failed read as "nothing to end".
@@ -647,12 +720,8 @@ export function openClaimOn(
 ): { ask: number; run: number; parked: boolean; claimed: boolean } | undefined {
   const shaped = readComments(repo, number);
   if (shaped.openClaim === undefined) return undefined;
-  const last = shaped.comments[shaped.comments.length - 1];
-  return {
-    ...shaped.openClaim,
-    parked: shaped.events[shaped.events.length - 1] === "waiting",
-    claimed: last !== undefined && readers.claim(last.body) !== undefined,
-  };
+  const { parked, claimed } = parkReading(shaped);
+  return { ...shaped.openClaim, parked, claimed };
 }
 
 /**
@@ -811,6 +880,20 @@ export interface MarkerCheck {
   markerVisible: boolean;
   /** Whether a request for an agent was outstanding BEFORE that marker. */
   outstanding: boolean;
+  /**
+   * How this dispatch's marker stands against a PEER's — another caller's marker for
+   * the same event, written within seconds of this one (#1196).
+   *
+   * `undefined` when the caller named no peer class, or when no peer marker stands at
+   * the end of the thread. `senior` says this marker was written first, which is the
+   * one fact two callers that cannot talk to each other both read off the thread.
+   */
+  peer?: {
+    /** Whether this dispatch's marker is the OLDER of the two — see `peerMark`. */
+    readonly senior: boolean;
+    /** The other peer marker's id, which is the one that wins when this one is not senior. */
+    readonly other: number;
+  };
 }
 
 /**
@@ -825,22 +908,88 @@ export interface MarkerCheck {
  * same exclusion `requestOutstandingOn` takes as an argument, folded in here so the
  * caller gets both answers from one call.
  *
+ * ## The peer tie (#1196)
+ *
+ * Two callers can write a marker for the same parent within the same second, and
+ * neither marker is a request the other should be refused by: they are two spellings of
+ * one wake-up, and refusing both is how a parent ended up with every child closed and
+ * nobody dispatched (unchanged: what the two callers are is the CALLER's vocabulary, so
+ * `peerMark` recognises one — see `RunnerDispatch.peerMark`).
+ *
+ * The tie is decided by marker age, and the ids carry it: a comment's id grows with the
+ * thread, so the earlier claimant's id is the smaller one. That direction is the one
+ * the freshness probe this read serves already relies on — a marker visible here means
+ * writes from before it are visible too — so a caller that stands down as the younger of two always
+ * does so having SEEN the older one. The reverse rule ("the newer one goes ahead") has
+ * no such guarantee: the older caller may read the thread before the younger marker
+ * exists, and both would dispatch.
+ *
+ * Only the markers standing at the END of the thread count, and that is what keeps a
+ * claimed one out: once a run takes a marker up, a claim follows it (or is appended to
+ * it), and everything before the claim is a dispatch that already happened rather than
+ * a caller still deciding. Without that, every later aggregation would find the parent's
+ * first marker older than its own and stand down forever.
+ *
+ * The peer's TIME comes with it, because being written is not the same as still being in
+ * flight: a caller whose dispatch died between the marker and the run leaves a marker
+ * that will never be claimed and never answered, and standing down over it forever is
+ * the same silence #1196 is about, one crash later. What counts as too old is the
+ * caller's to say — it passes the marker's `created_at` to `peersWith` — and it should
+ * err towards NOT being a peer, because the path a non-peer marker falls through to is
+ * the standing-ask judgement, which settles a dead ask on the thread instead.
+ *
  * Throws when the read fails, like every other reader here.
  */
 export function checkDispatchMarker(
   repo: string,
   number: string | number,
   markerId: string | number,
+  peersWith?: (body: string, at: string) => boolean,
 ): MarkerCheck {
   const comments = listComments(repo, number);
 
   const marker = String(markerId);
   const markerVisible = comments.some((comment) => String(comment.id) === marker);
-  const entries: ThreadEntry[] = comments
+  const entries = comments
     .filter((comment) => String(comment.id) !== marker)
-    .map(shapeComment);
+    .map((comment) => ({ id: comment.id, createdAt: comment.created_at ?? "", ...shapeComment(comment) }));
 
-  return { markerVisible, outstanding: requestOutstanding(shapedThread(entries, readers).events) };
+  const peerIds = peersWith === undefined ? [] : standingPeers(entries, peersWith);
+  return {
+    markerVisible,
+    outstanding: requestOutstanding(shapedThread(entries, readers).events),
+    ...(peerIds.length === 0 ? {} : { peer: peerOf(peerIds, marker) }),
+  };
+}
+
+/** This dispatch's marker against the oldest peer still standing — `MarkerCheck.peer`. */
+function peerOf(peerIds: readonly number[], marker: string): NonNullable<MarkerCheck["peer"]> {
+  const oldest = Math.min(...peerIds);
+  return { senior: Number(marker) < oldest, other: oldest };
+}
+
+/**
+ * The peer markers standing at the end of the thread, oldest first (#1196).
+ *
+ * A backward walk that stops at the first comment that is neither a peer's marker nor a
+ * quotation, and that stops on a CLAIM in particular: a claimed marker is a dispatch
+ * that already went out, so everything before it is history rather than a caller this
+ * one is racing.
+ */
+function standingPeers(
+  entries: readonly (ThreadEntry & { id: number; createdAt: string })[],
+  peerMark: (body: string, at: string) => boolean,
+): number[] {
+  const ids: number[] = [];
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index]!;
+    // A quotation of a marker is somebody else's words — the rule every walk here applies.
+    if (entry.quoted) continue;
+    if (readers.claim(entry.body) !== undefined) break;
+    if (!peerMark(entry.body, entry.createdAt)) break;
+    ids.push(entry.id);
+  }
+  return ids.reverse();
 }
 
 /** What an answers-request dispatch learns from one read of the thread. */
@@ -1062,10 +1211,9 @@ function holdHealed(
     parkedSince: lock.park?.at ?? "",
     awaitingChecks: lock.park?.awaitingChecks === true,
     openUnder: lock.park !== undefined ? openUnderOf(repo, number) : 0,
-    run:
-      lock.claim !== undefined && lock.claim.run > 0
-        ? readRunStatus(repo, lock.claim.run)
-        : { read: false, why: "the claim names no run" },
+    // The claim this walk left open, asked about by the canonical fact's own read (#1146):
+    // the pointer is the thread's, the answer never is.
+    liveness: runLivenessOn(repo, Number(number), lock.claim),
     nowMs: Date.now(),
   });
   // `undetermined` is not an answer, and the side that starts nothing stays.

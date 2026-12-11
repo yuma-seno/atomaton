@@ -17,20 +17,40 @@ import { wasLaunched } from "../../domain/work/thread.ts";
  * Its answer is written to `$GITHUB_OUTPUT` as `reinvoked=`, which is what the
  * aggregate job's `if:` reads, so that is what these assert.
  */
-function run(body: string, rules: { match: string[]; stdout?: string; code?: number }[]) {
+function run(
+  body: string,
+  rules: { match: string[]; stdout?: string; code?: number }[],
+  options: { thread?: (string | { body: string; type: string })[]; payload?: string } = {},
+) {
   const configDir = makeConfigDir({});
   const outDir = mkdtempSync(join(tmpdir(), "atomaton-post-merge-"));
   const outputFile = join(outDir, "github_output");
   try {
+    // The merged node, as the script reads it (#1149): its own statement, and its thread
+    // newest first. `payload` is what the closed event carried — no longer read, and the
+    // test below that puts the tags there proves it.
+    const node = [
+      { match: ["pr", "view", "20", "body"], stdout: JSON.stringify({ body }) },
+      {
+        match: ["api", "issues/20/comments", "--paginate"],
+        stdout: JSON.stringify(
+          (options.thread ?? []).map((entry, index) => ({
+            id: 900 + index,
+            body: typeof entry === "string" ? entry : entry.body,
+            user: { type: typeof entry === "string" ? "Bot" : entry.type },
+          })),
+        ),
+      },
+    ];
     const result = runWithFakeGh(scriptPath("dispatch-post-merge.ts"), [], {
       cwd: configDir,
-      rules,
+      rules: [...node, ...rules],
       env: {
-        PR_BODY: body,
         PR_NUMBER: "20",
         OWNER: "owner",
         REPO: "repo",
         GITHUB_OUTPUT: outputFile,
+        ...(options.payload === undefined ? {} : { PR_BODY: options.payload }),
       },
     });
     const output = readFileSync(outputFile, "utf8");
@@ -45,6 +65,9 @@ const open = { match: ["api", "issues/"], stdout: JSON.stringify({ state: "open"
 const closed = { match: ["api", "issues/"], stdout: JSON.stringify({ state: "closed", state_reason: "completed" }) };
 
 /** A PR body from an issue run: the two tags `create_pr` injects. */
+const PARENT = "<!-- atomaton:parent-issue=17 -->";
+const ORIGIN = "<!-- atomaton:origin-agent=engineer -->";
+
 const BODY = [
   "<!-- atomaton:parent-issue=17 -->",
   "<!-- atomaton:origin-agent=engineer -->",
@@ -98,6 +121,57 @@ describe("dispatch-post-merge.ts", () => {
     // body -- the standing request the restart took up, one comment carrying ask,
     // marker, and directive at once.
     expect(readers.requestedAgent(body)).toBe("engineer");
+  });
+
+  /**
+   * The payload's copy is not the record (#1149).
+   *
+   * A workflow event carries the pull request's body as it was when the event fired. The
+   * tags are read from the node now — its thread, then the statement it was opened with —
+   * so a body that only the PAYLOAD has names nobody, and a tag on the thread is found
+   * even though the body it was written to says nothing.
+   */
+  test("does not decide on the payload's copy of the body", () => {
+    const r = run("just a body with no tags", [{ match: ["api", "issues/"] }], { payload: BODY });
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("reinvoked=false");
+    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+  });
+
+  test("re-invokes the agent a tag on the thread names, when the body names none", () => {
+    const r = run("just a body with no tags", [
+      { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
+      {
+        match: ["api", "issues/17/comments", "--paginate"],
+        stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
+      },
+      { match: ["issue", "comment"] },
+      { match: ["workflow", "run"] },
+      open,
+    ], {
+      thread: [
+        "<!-- atomaton:parent-issue=17 -->",
+        "<!-- atomaton:origin-agent=engineer -->",
+      ],
+    });
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("reinvoked=true");
+    const dispatch = r.ghCalls.find((c) => c[0] === "workflow" && c[1] === "run") ?? [];
+    expect(dispatch.join(" ")).toContain("agent=engineer");
+  });
+
+  /**
+   * Whose word the handoff reads. A person with comment access can write any tag into a
+   * comment; this word closes an issue and starts an agent on it, so it is the machinery's
+   * and the pull request author's, never a stranger's.
+   */
+  test("a person's comment does not decide the handoff", () => {
+    const r = run("just a body with no tags", [{ match: ["api", "issues/"] }], {
+      thread: [{ body: `${PARENT}\n${ORIGIN}`, type: "User" }],
+    });
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("reinvoked=false");
+    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
   });
 
   test("does not re-invoke anyone when the pull request has no parent", () => {

@@ -60,7 +60,7 @@ function ending(output: string, people: string | null = PEOPLE): string {
 describe("check-ending.ts", () => {
   test("an agent and a person is the message the rule exists for", () => {
     const problem = ending("Done.\n\n/engineer\n\n@alice, your call.");
-    expect(problem).toContain("it calls 2 things");
+    expect(problem).toContain("calls 2 things");
     expect(problem).toContain("`/engineer`");
     expect(problem).toContain("`@alice`");
   });
@@ -74,16 +74,26 @@ describe("check-ending.ts", () => {
   });
 
   test("two people are two calls", () => {
-    expect(ending("@alice and @bob, your call.")).toContain("it calls 2 things");
+    expect(ending("@alice and @bob, your call.")).toContain("calls 2 things");
   });
 
   test("nobody is allowed", () => {
     expect(ending("Done; nothing left to run.")).toBe("");
   });
 
-  /** A name with no definition dispatches nothing, so it is not a call here either. */
-  test("a directive naming no definition is not a call", () => {
-    expect(ending("Done.\n\n/not-an-agent\n\n@alice, your call.")).toBe("");
+  /**
+   * A name with no definition dispatches nothing. It is not a call — and that is why it
+   * is a defect: a run that wrote it believed it handed the work on, and nothing
+   * starts. The one valid call beside it does not make the ending whole (palm #63).
+   */
+  test("a directive naming no definition is a line no reader would start", () => {
+    const problem = ending("Done.\n\n/not-an-agent\n\n@alice, your call.");
+    expect(problem).toContain("/not-an-agent");
+    expect(problem).toContain("no reader would start");
+  });
+
+  test("and on its own it is the whole problem", () => {
+    expect(ending("Done.\n\n/not-an-agent")).toContain("/not-an-agent");
   });
 
   /** Nor is a login the list leaves out: the comment escapes it, so nobody is reached. */

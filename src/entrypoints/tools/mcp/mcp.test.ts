@@ -1505,7 +1505,7 @@ describe("mcp/github.ts", () => {
   });
 
   /**
-   * A pull request body is read for the agent to dispatch by `extract-directive.ts`,
+   * A pull request body is read for the agent to dispatch by `entrypoints/machinery/lib/directive.ts`,
    * so an agent writing `/reviewer` into it would be asking for a run in the one place
    * a reader takes for a request. The route it meant is the `reviewer` argument, which
    * the machinery writes as that same line.
@@ -1663,7 +1663,7 @@ describe("mcp/github.ts", () => {
    *
    * What it must not do is lose the lines the machinery wrote, which is why the body is
    * composed AROUND the caller's text rather than replaced by it: the `/<agent>` line
-   * decides who reviews (`extract-directive.ts`), the parent-issue tag is the link
+   * decides who reviews (`entrypoints/machinery/lib/directive.ts`), the parent-issue tag is the link
    * `parse-pr-metadata.ts` and `issue-links.ts` prefer, and the origin-agent tag is
    * where a rejected review is routed back to.
    */
@@ -3161,7 +3161,7 @@ describe("mcp/github.ts", () => {
    * A command on a line of its own is a request from someone entitled to make it, and
    * a body an agent wrote is not one — but the next reader takes it for one:
    * `resolve-entry-agent.ts` reads an issue body for the agent to start, and
-   * `extract-directive.ts` reads a pull request body the same way. So an agent writing
+   * `entrypoints/machinery/lib/directive.ts` reads a pull request body the same way. So an agent writing
    * `/engineer` into a body would start a run by accident.
    */
   test("create_sub_issue refuses a body carrying a command on its own line", async () => {
@@ -4083,6 +4083,9 @@ describe("mcp/github.ts", () => {
             },
             { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
             { match: ["pulls/802/files"], stdout: "" },
+            // The thread, which the merge judgment reads beside the pull request (#1149):
+            // empty, so nothing on it hands this pull request to a person.
+            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
             {
               match: ["graphql", "num=300"],
               stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 299 } } } } }),
@@ -4263,6 +4266,9 @@ describe("mcp/github.ts", () => {
         { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
         { match: ["rules/branches/main"], stdout: "[]" },
         { match: ["pulls/802/files"], stdout: "" },
+        // The thread, which the merge judgment reads beside the pull request (#1149):
+        // empty, so nothing on it hands this pull request to a person.
+        { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
       ];
       const blockersFor = async (config: Record<string, unknown>) => {
         const configDir = makeConfigDir(config);
@@ -4342,6 +4348,9 @@ describe("mcp/github.ts", () => {
               ]),
             },
             { match: ["pulls/802/files"], stdout: "" },
+            // The thread, which the merge judgment reads beside the pull request (#1149):
+            // empty, so nothing on it hands this pull request to a person.
+            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
             { match: ["workflow", "run"], stdout: "" },
           ],
           { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
@@ -4456,6 +4465,9 @@ describe("mcp/github.ts", () => {
               ]),
             },
             { match: ["pulls/802/files"], stdout: "" },
+            // The thread, which the merge judgment reads beside the pull request (#1149):
+            // empty, so nothing on it hands this pull request to a person.
+            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
             { match: ["workflow", "run", "atomaton-validate-pr.yml"], stdout: "" },
             ...confirmedComment(802),
           ],
@@ -4541,6 +4553,9 @@ describe("mcp/github.ts", () => {
               ]),
             },
             { match: ["pulls/803/files"], stdout: "" },
+            // The thread, which the merge judgment reads beside the pull request (#1149):
+            // empty, so nothing on it hands this pull request to a person.
+            { match: ["api", "issues/803/comments", "--paginate"], stdout: "[]" },
             { match: ["workflow", "run"], stdout: "" },
             ...confirmedComment(803),
           ],
@@ -4612,6 +4627,9 @@ describe("mcp/github.ts", () => {
               ]),
             },
             { match: ["pulls/802/files"], stdout: "" },
+            // The thread, which the merge judgment reads beside the pull request (#1149):
+            // empty, so nothing on it hands this pull request to a person.
+            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
             { match: ["workflow", "run"], stdout: "" },
             ...confirmedComment(802),
           ],
@@ -4694,6 +4712,9 @@ describe("mcp/github.ts", () => {
               ]),
             },
             { match: ["pulls/802/files"], stdout: "" },
+            // The thread, which the merge judgment reads beside the pull request (#1149):
+            // empty, so nothing on it hands this pull request to a person.
+            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
             { match: ["workflow", "run"], stdout: "" },
             // The hold only: the dispatch was accepted, so the write happens and is
             // refused. GitHub's own words are what the caller is told.
@@ -4763,6 +4784,9 @@ describe("mcp/github.ts", () => {
               ]),
             },
             { match: ["pulls/802/files"], stdout: "" },
+            // The thread, which the merge judgment reads beside the pull request (#1149):
+            // empty, so nothing on it hands this pull request to a person.
+            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
             // GitHub refusing the dispatch. The fake answers on stdout whatever the code.
             { match: ["workflow", "run"], code: 1, stdout: "HTTP 404: Not Found" },
             { match: ["pr", "comment"], stdout: "" },
@@ -4943,15 +4967,15 @@ describe("mcp/github.ts", () => {
      * The full route the reviewer takes on every agent merge: the gate passes, the
      * merge lands, the body's parent tag resolves, and `dispatchPostMergeAgent`
      * wakes the delivered issue's agent. That dispatch is this run's own conclusion
-     * — it must reach the ops log as `"op":"dispatch"`, which is what
-     * `chain_continues` greps, or the merged pull request's result comment claims
+     * — it must reach the ops log as `"op":"dispatch"`, which is the record of what
+     * the run did, or the merged pull request's result comment claims
      * "No agent runs next" while a run has just been
      * started. Before the node env was renamed the node comparison stumbled into
      * this by accident (#259); the flag makes it explicit, and this test is the
      * route's only coverage.
      *
-     * The ops log is the assertion because it is the signal `chain_continues` reads,
-     * and #449 deliberately left it alone: the fix separates "a run started
+     * The ops log is the assertion because it is the run's own record of the
+     * dispatch, and #449 deliberately left it alone: the fix separates "a run started
      * somewhere" from "this node is held", and this is the former. What changed is
      * the pull request's own tag, which is now `done` rather than `handoff` — the
      * run dispatched to a different node, so nothing is working HERE. Both halves
@@ -5005,6 +5029,9 @@ describe("mcp/github.ts", () => {
               { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
               { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
               { match: ["pulls/802/files"], stdout: "" },
+              // The thread, which the merge judgment reads beside the pull request (#1149):
+              // empty, so nothing on it hands this pull request to a person.
+              { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
               {
                 match: ["graphql", "num=300"],
                 stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 299 } } } } }),
@@ -5136,6 +5163,9 @@ describe("mcp/github.ts", () => {
               { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
               { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
               { match: ["pulls/802/files"], stdout: "" },
+              // The thread, which the merge judgment reads beside the pull request (#1149):
+              // empty, so nothing on it hands this pull request to a person.
+              { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
               { match: ["pr", "merge", "802"], stdout: "" },
               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
               // The pull request delivers #300 and tags NO origin agent: nothing
@@ -5236,6 +5266,9 @@ describe("mcp/github.ts", () => {
               { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
               { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
               { match: ["pulls/802/files"], stdout: "" },
+              // The thread the merge judgment reads beside the pull request (#1149): nothing
+              // has been said on it, so the pull request's own facts are the whole verdict.
+              { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
               { match: ["pr", "merge", "802"], stdout: "" },
               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
               { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },

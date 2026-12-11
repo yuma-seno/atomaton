@@ -31,14 +31,29 @@ calling **one thing, or nobody**:
 - **or nobody**, and the comment then mentions the person the work belongs to, so
   that a turn coming back to a person is not silent.
 
+A closed node is the one place the mention is withheld while the comment is still
+written: an issue already closed, or a pull request already merged or dropped, has
+nobody to take the turn, so the report, its `atomaton:ended` tag and its footer go on
+the thread and the sentence to a person does not. Every other stand-down — a newer
+claim, dispatch or check conclusion — still writes nothing at all.
+
 People and agents are peers here: both take the turn, and one of them takes it.
 Two calls is not a hand-off with a courtesy copy — it is two people who each
-believe the work is theirs, and it is refused. The run is asked once more, in its
-own session, and a message that still calls two things is posted with its mentions
-left as text: nothing in it is started, nobody in it is notified, and the machinery
-makes the one call it still can by mentioning the person the work belongs to. The
-comment then carries a warning saying so, so the text is not read as a hand-off
-that happened.
+believe the work is theirs, and it is refused.
+
+So is a line that has the shape of a call and is not one: the request written on the
+call's line rather than the lines after it, `/name recover`, or a name no agent
+definition holds. `check-ending` classifies every line through
+`domain/work/comment-command.ts`, the one definition of a command, and the dispatch
+reader starts nothing from any of those — so a message ending that way looks like a
+hand-off and leaves nobody holding the work. Counting it as a defect costs one
+re-ask when the line was prose that resembled a call; missing it costs the turn.
+
+The run is asked once more, in its own session, and a message that still makes no one
+clear call is posted with its mentions left as text: nothing in it is started, nobody
+in it is notified, and the machinery makes the one call it still can by mentioning
+the person the work belongs to. The comment then carries a warning saying so, so the
+text is not read as a hand-off that happened.
 
 A run that was cut short never made a call either — its last message is a fragment
 of the work — so every mention in a salvaged fragment is escaped as well, and the

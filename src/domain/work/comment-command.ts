@@ -4,15 +4,17 @@
  * A command is a line that asks for an agent (`/engineer`, `/engineer recover`, or the
  * `atomaton:dispatch` marker the machinery writes) or commands the machinery
  * (`!stop`, `!resume`, `!upgrade` — the bang is the only spelling a control command
- * has; see `control-commands.ts`). This is the one definition of that syntax, and
- * three readers share it:
+ * has; see `control-commands.ts`). This is the one definition of that syntax, and four
+ * readers share it:
  *
  *   - `parse-comment-command.ts` reads a person's comment to decide what to start
  *   - `domain/work/thread.ts`, through the thread reader, reads a thread to decide
  *     whose turn it is
  *   - `create_pr`, `create_sub_issue` and `create_root_issue` read an agent's body to refuse one
+ *   - `domain/work/ending-calls.ts` reads a run's closing message to decide whether it
+ *     made one clear call, through `callOnLine`
  *
- * They used to be two: the parser had its own patterns, and `extract-directive.ts` had
+ * They used to be two: the parser had its own patterns, and `entrypoints/machinery/lib/directive.ts` had
  * another idea of what a command line looks like. Three readers with two definitions is
  * how a body ends up refused by one and dispatched by another.
  *
@@ -20,7 +22,7 @@
  *
  * A command is a request from someone entitled to make it. An agent writing
  * `/engineer` into a pull request body or an issue body is not asking; it is putting
- * words on a page that the next reader — `extract-directive.ts` on a pull request,
+ * words on a page that the next reader — `entrypoints/machinery/lib/directive.ts` on a pull request,
  * `resolve-entry-agent.ts` on an issue — will take for a request. The route an agent
  * has to start someone is a tool argument (`reviewer`, `launch_sub_agent`), which the
  * machinery writes in the form it reads and which the no-progress count sees as a
@@ -201,7 +203,7 @@ function readControl(name: ControlCommand, modifier: string | undefined): Parsed
  * A model's markdown mangles a bare `/engineer` in a few ordinary ways — a list bullet,
  * a quote marker, backticks around all of it or around the name — and the reader of an
  * agent's output tolerates them, because a backtick makes a real handoff disappear
- * while accepting one costs nothing. See `extract-directive.ts`.
+ * while accepting one costs nothing. See `entrypoints/machinery/lib/directive.ts`.
  *
  * Shared so the refusal below sees the same lines that reader accepts. A body refused
  * for `/engineer` and dispatched for `- /engineer` would be two definitions of one
@@ -222,12 +224,63 @@ export function lineForms(rawLine: string): string[] {
 }
 
 /**
+ * A name fenced on its own with the rest of the line after the closing backtick:
+ * `` `/engineer` do this `` — what markdown makes of a directive when the model fences
+ * the name rather than the whole line.
+ *
+ * `lineForms` reads a fence through only when it closes the line, because that is all
+ * a body reader needs. A closing message needs the rest read too: with the fence left
+ * on, the line is prose to every reader, and a hand-off written that way is silently
+ * lost. See `callOnLine`.
+ */
+const FENCED_NAME_RE = new RegExp("^`\\/(" + AGENT_NAME_PATTERN + ")`(.*)$");
+
+/** How a written line reads to a reader looking for a call. */
+export type CallLine =
+  /** The name alone on its line: what `extract-directive.ts` starts an agent from. */
+  | { readonly kind: "call"; readonly name: string }
+  /** Call-shaped, and no reader will start anything from it. */
+  | { readonly kind: "unreadable" };
+
+/**
+ * One written line, as a call.
+ *
+ * `undefined` is a line that is not about a call at all. `call` is the one shape a
+ * reader acts on: the agent's name and nothing else on the line. `unreadable` is every
+ * other line that looks like a call — instructions after the name (`/engineer fix it`),
+ * the resume form (`/engineer recover`), or a name fenced with prose after it — because
+ * a line that reads like a hand-off and starts nobody is a dropped ball, not a quiet
+ * line. Whether the roster holds the name is not decided here; the caller owns that.
+ *
+ * Here rather than in either reader because there is one definition of a command line
+ * and this must not become the fourth idea of one. `lineForms` supplies the spellings a
+ * model's markdown leaves, `parseCommandLine` the syntax, and this only says which of
+ * its answers a call reader can act on.
+ */
+export function callOnLine(rawLine: string): CallLine | undefined {
+  const forms = lineForms(rawLine);
+  if (forms.length === 0) return undefined;
+  const fenced = FENCED_NAME_RE.exec(forms[0]!);
+  if (fenced !== null) forms.push(`/${fenced[1]}${fenced[2]}`);
+  for (const form of forms) {
+    // A control command or a dispatch marker is not a hand-off: the slash is what makes
+    // a line a call, so a line without one is nothing to this reader.
+    if (!form.startsWith("/")) continue;
+    const command = parseCommandLine(form);
+    if (command === undefined) continue;
+    if (command.error !== "" || command.sessionMode !== "continue") return { kind: "unreadable" };
+    if (command.agent !== "") return { kind: "call", name: command.agent };
+  }
+  return undefined;
+}
+
+/**
  * The first command in text a model wrote, where markdown may have mangled it.
  *
  * `parseCommentCommand` is anchored on a line that begins with `/` — what a person
  * types and what the machinery writes. A model's markdown turns the same directive
  * into a list bullet (`- /engineer`), a quote marker (`> /engineer`), or wraps it in
- * backticks, and `extract-directive.ts` accepts every one of those as a real handoff
+ * backticks, and `entrypoints/machinery/lib/directive.ts` accepts every one of those as a real handoff
  * through `lineForms`. The runner then posts the model's final text back as the
  * result comment verbatim, so a directive dispatched from `- /engineer` sits in the
  * thread as a line the strict parser cannot see.
@@ -235,7 +288,7 @@ export function lineForms(rawLine: string): string[] {
  * That gap mattered to a reader of the THREAD asking "what was asked here, so a push
  * can be recognised as the answer" -- the question the routing asked through
  * `latestAsk`, since removed with the auto-start paths it served. What still needs
- * the tolerant parse is the handoff path itself: `extract-directive.ts` reads the
+ * the tolerant parse is the handoff path itself: `entrypoints/machinery/lib/directive.ts` reads the
  * directive the model wrote, whatever shape its markdown left it in.
  *
  * Not a looser definition of a command, and not used wherever `parseCommentCommand`
@@ -263,7 +316,7 @@ function isCommand(form: string): boolean {
  * The lines of `text` that a reader would take for a command.
  *
  * Code fences are not excluded. The readers this guards against do not skip them
- * either — `extract-directive.ts` takes a `/engineer` line from inside one — so a rule
+ * either — `entrypoints/machinery/lib/directive.ts` takes a `/engineer` line from inside one — so a rule
  * that did would refuse less than the thing it protects against acts on.
  *
  * A line with instructions after the name (`/engineer fix it`) is not a command to any

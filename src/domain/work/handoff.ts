@@ -1,7 +1,16 @@
 /**
- * handoff.ts — decision logic for the serial "Handoff" edges that follow a
- * pull request's outcome: who (if anyone) should be re-invoked to conclude the
- * linked parent WorkItem, versus closing it directly ourselves right now.
+ * handoff.ts — who concludes a pull request's PARENT node once the pull request's own
+ * turn is over, and why.
+ *
+ * Four words in this domain read as "hand over" in ordinary language and name four
+ * different situations; this module is the one that is not a turn moving. Nothing on
+ * the pull request's node changes here: the pull request has delivered (or been
+ * dropped), and the question is who owes the linked parent its conclusion — the origin
+ * agent (destination: an agent), or the machinery, which closes it itself when nobody
+ * is named. The `handed-off` ending and thread event are the other sense: one node's
+ * turn naming the next agent, which runs on that same node (`domain/work/turn.ts`,
+ * `domain/work/thread.ts`). `docs/glossary.md` holds the four against each other by
+ * destination and reason.
  *
  * Two decisions live here, and deliberately not one function with a flag --
  * they read the same three signals and answer the "no origin agent" case with

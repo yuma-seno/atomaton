@@ -43,7 +43,7 @@ import {
   type Comment,
   type MarkerCheck,
 } from "../../adapters/github/thread.ts";
-import { askingRunId, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
 import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, mayStartWorkOn, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
@@ -203,6 +203,33 @@ export interface RunnerDispatch {
    */
   markerCommentId?: number | string;
   /**
+   * Recognise a standing request as a PEER of this dispatch's own marker (#1196).
+   *
+   * Two callers can write a marker for the same node within the same second without
+   * either being wrong: the aggregation gate does, once per child that closes, and two
+   * children closing together give two gates that each see the other's marker as "a run
+   * is already asked for". Both then stood down, and the parent was woken by nobody.
+   *
+   * The caller that knows what its own marker means passes the predicate that recognises
+   * another one of the same kind — an aggregation marker is `atomaton:aggregated`, a
+   * dispatch directive is not — and then a peer marker is a TIE rather than a request to
+   * be refused by: the older marker wins, and the younger stands down with
+   * `refused-peer`, which the caller can report as the benign race it is rather than as
+   * a request it deferred to. See `checkDispatchMarker` for why age is the tie-break and
+   * how the ids carry it.
+   *
+   * It is handed the marker's `created_at` as well as its body, because a marker that was
+   * written is not the same as one still in flight, and only the caller knows how long
+   * its own kind may stand. A caller that answered "a peer" for a marker no run is
+   * coming for would make this refuse every later dispatch silently, over a claim nothing
+   * holds — the stand-down the tie-break exists to remove, delivered one crash later.
+   * Answering "not a peer" is safe: the marker falls through to the standing-ask
+   * judgement below, which settles a dead ask on the thread.
+   *
+   * Omitted by every caller whose marker is nothing another caller could duplicate.
+   */
+  peerMark?: (body: string, createdAt: string) => boolean;
+  /**
    * Whether the verdict this dispatch rides on judged the work `passed` — for
    * validation, `contextsPassed` of the verdict it wrote the checks from; for every
    * other caller, unsupplied.
@@ -341,6 +368,17 @@ export type DispatchOutcome =
   | "refused-closed"
   /** A request for an agent was already outstanding on the target. Nobody was dispatched, and the marker is removed. */
   | "refused-outstanding"
+  /**
+   * A PEER's marker for the same node was older than this one, so this dispatch stood
+   * down and took its own marker back (#1196).
+   *
+   * Separate from `refused-outstanding` because it is not a request this dispatch
+   * deferred to: the two markers are two spellings of ONE wake-up, and the older one is
+   * carrying it. The caller that lexically knows what a peer is (see
+   * `RunnerDispatch.peerMark`) reports this as the benign race, where `refused-outstanding`
+   * would tell its reader the node already had an agent asked for.
+   */
+  | "refused-peer"
   /**
    * The dispatch has no marker in the thread — the post failed, or it was posted and
    * never became visible — so the ordering check could not be trusted and could not
@@ -530,6 +568,9 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
  * Best-effort: a thread that will not read leaves the ask as it is and the dispatch goes
  * on anyway. The dead ask is a residue, and refusing the dispatch over a cleanup that
  * could not be made would hand the node back to the very state this exists to end.
+ *
+ * The ask a dispatch is ITSELF the run for never arrives here (#1207) — see
+ * `refuseOutstandingRequest`.
  */
 function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
   const log = d.log ?? ((message: string) => console.error(message));
@@ -621,6 +662,16 @@ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
  * posted is the newest request on the thread, and judging it would judge this dispatch's
  * own "a run is coming" instead of the ask behind it.
  *
+ * ## Unless this dispatch is the run that command is waiting for (#1207)
+ *
+ * An ask is not dead when this dispatch is the run it asked for: the patrol re-dispatches
+ * the agent of a person's stranded command, so the run it starts IS that command's
+ * execution. Settling it told the person their command would never be run in the same
+ * second the run for it started, and deleted their comment as the evidence. So a person's
+ * ask naming this dispatch's own agent is left alone and the dispatch goes ahead; an ask for
+ * a different agent is settled as before, because the dispatch is then not its execution.
+ * #986's machinery markers still settle — see the branch below for why.
+ *
  * ## Why the marker is confirmed before the check is trusted
  *
  * GitHub does not guarantee read-after-write: a comment can be missing from the listing
@@ -659,7 +710,11 @@ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
  *
  * Returns the refusal, or `undefined` when the dispatch may proceed.
  */
-function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefined, ownMarker: boolean): "refused-outstanding" | "unconfirmed" | undefined {
+function refuseOutstandingRequest(
+  d: RunnerDispatch,
+  markerId: string | undefined,
+  ownMarker: boolean,
+): "refused-outstanding" | "refused-peer" | "unconfirmed" | undefined {
   const log = d.log ?? ((message: string) => console.error(message));
   // The repository as a `gh` path segment, the same way `postDispatchMarker` writes it.
   // A caller that named none — the runner's own hand-off, via `dispatch-agent.ts` — gets
@@ -694,7 +749,7 @@ function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefine
   let check: MarkerCheck | undefined;
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
-      check = checkDispatchMarker(repoPath, d.number, markerId);
+      check = checkDispatchMarker(repoPath, d.number, markerId, d.peerMark);
     } catch (e) {
       removeMarker();
       log(`${d.context}: could not read the thread on #${d.number}, so ${d.agent} was not started: ${e}`);
@@ -742,6 +797,33 @@ function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefine
 
   if (!check.outstanding) return undefined;
 
+  // A peer's marker standing at the end of the thread is a TIE, not an ask to defer to
+  // (#1196) — and it is decided here, before the standing-ask judgement below, for a
+  // reason that judgement cannot: it would read the peer's marker as an ask with no run
+  // coming for it, which is exactly true for a gate that has not dispatched YET, and
+  // settle it as dead. The thread would then say the peer's completion was never
+  // aggregated, seconds before its run starts.
+  //
+  // The older marker wins because the two callers cannot talk to each other and the
+  // thread is the only fact they share; see `checkDispatchMarker` for why age is the
+  // discriminator and how the ids carry it. The callers that pass no `peerMark` never
+  // reach this: nothing on their threads is a peer.
+  if (check.peer !== undefined) {
+    if (check.peer.senior) {
+      log(
+        `${d.context}: the peer marker #${check.peer.other} standing on #${d.number} was written after this ` +
+          `dispatch's own, so it is the same completion being aggregated twice and this one — the older — goes ahead`,
+      );
+      return undefined;
+    }
+    removeMarker();
+    log(
+      `${d.context}: the peer marker #${check.peer.other} standing on #${d.number} was written first, so it is ` +
+        `the one carrying this completion; ${d.agent} was not started and this dispatch's marker was removed`,
+    );
+    return "refused-peer";
+  }
+
   // The outstanding ask may be one nothing is coming for — see this function's doc.
   //
   // The judgement is handed a real repository, not the placeholder: it reads the thread
@@ -754,13 +836,30 @@ function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefine
   const judgedIn = d.repo ?? resolveRepoSlug() ?? repoPath;
   let read: { standing: StandingAsk | undefined; verdict: LockVerdict };
   try {
-    read = standingAskVerdict(judgedIn, d.number, askingRunId(), markerId);
+    read = standingAskVerdict(judgedIn, d.number, runLivenessOn(judgedIn, Number(d.number)), markerId);
   } catch (e) {
     removeMarker();
     log(`${d.context}: could not read the request standing on #${d.number}, so ${d.agent} was not started: ${e}`);
     return "refused-outstanding";
   }
   if (read.verdict === "release" && read.standing !== undefined) {
+    // The one released ask that is not dead: a person's command asking for the agent this
+    // dispatch is about to start (#1207). The patrol re-dispatches the agent of a stranded
+    // command, so the run starting here IS the run that command waits for — and a
+    // take-down would tell its author it will never be run, seconds before it is.
+    //
+    // Nothing is written in its place: the marker above is the newer request, so the
+    // command stops standing on its own (`newestRequest`), and a `supersededBy` record
+    // cannot name a run that does not exist yet. A MACHINERY marker for the same agent
+    // settles as before — the run claims the NEW marker, so the old one really was never
+    // taken up.
+    if (read.standing.human && read.standing.agent === d.agent) {
+      log(
+        `${d.context}: the request #${read.standing.ask} standing on #${d.number} asks for ${d.agent}, ` +
+          `which is the run this dispatch is starting, so it is left on the thread and ${d.agent} was started`,
+      );
+      return undefined;
+    }
     settleDeadAsk(d, read.standing);
     log(
       `${d.context}: the request #${read.standing.ask} standing on #${d.number} has no run coming for it, ` +

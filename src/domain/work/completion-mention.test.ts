@@ -48,10 +48,10 @@ describe("shouldMentionOnCompletion", () => {
    * false promise made to the person the work belongs to.
    */
   test("says nothing when the turn ended waiting for checks", () => {
-    expect(shouldMentionOnCompletion({ ...base, ending: ended({ readinessBlockers: ["checks-pending"] }) })).toBe(false);
+    expect(shouldMentionOnCompletion({ ...base, ending: ended({ checksNotLanded: true }) })).toBe(false);
     // Whether or not the run left a report: a quiet run waiting on a check is still a
     // check that is coming, and the `no-report` override does not reach past it.
-    expect(shouldMentionOnCompletion({ ...base, ending: ended({ readinessBlockers: ["checks-missing"], reported: false }) })).toBe(false);
+    expect(shouldMentionOnCompletion({ ...base, ending: ended({ checksNotLanded: true, reported: false }) })).toBe(false);
   });
 
   /**
@@ -199,7 +199,7 @@ describe("shouldMentionOnCompletion", () => {
    */
   test("the ending's own `continues` silences it too", () => {
     expect(
-      shouldMentionOnCompletion({ ...base, ending: ended({ reported: false, chainContinues: true }) }),
+      shouldMentionOnCompletion({ ...base, chainContinues: true, ending: ended({ reported: false, chainContinues: true }) }),
     ).toBe(false);
   });
 });

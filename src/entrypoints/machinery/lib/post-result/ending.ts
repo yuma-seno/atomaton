@@ -4,11 +4,26 @@
  * One word in (`--ended-because`, or `failed` when a failed step left none), and out
  * comes the tag value the thread carries and the sentences a person reads. Pure: the
  * callers read the word the same way because it is decided in one place.
+ *
+ * The tag value is the middle of the three layers that say where a turn went and why it
+ * moved — `Ending` in `domain/work/turn.ts`, this, and the thread's `TurnEvent`. It has
+ * six words against the ten endings because it answers a narrower question: was the node
+ * interrupted, and who holds it now. Both halves have a reader — the thread's shaping
+ * folds `handoff` and `waiting` into its events, and `/resume` resumes the `stopped` ones
+ * and nothing else — and the three layers are held against each other in one table in
+ * `docs/glossary.md`.
  */
 import type { TurnEnding } from "../../../../domain/work/turn.ts";
 
 /**
- * The ending as `atomaton:ended` spells it: what `/resume` asks the thread.
+ * The ending as `atomaton:ended` spells it: the verb the thread carries, which is the
+ * whole of what `/resume` can learn about how a turn ended.
+ *
+ * Six words answer for the ten endings, and each says the destination and nothing more
+ * — `stopped`, `limit` and `done` leave the node with nobody working on it, `handoff`
+ * says a named agent holds it, `waiting` says the machinery does, and `refused` says
+ * the successor the ending promised will not come. The endings under each are in
+ * `docs/glossary.md`'s table.
  *
  * `stopped` is the only value with a reader — `lastEnding` compares against it —
  * so the rest collapse to "not interrupted". Kept as its own function so the
@@ -33,9 +48,9 @@ export function endedTag(ending: TurnEnding): string {
     case "spent":
     case "looped":
       return "limit";
-    // The one ending that leaves the node with an agent. `domain/work/thread.ts`
-    // reads it to tell a comment arriving mid-turn from one arriving after the work
-    // came back, which the three older values could not answer.
+    // The one ending whose destination is an agent: the node keeps a run.
+    // `domain/work/thread.ts` reads it to tell a comment arriving mid-turn from one
+    // arriving after the work came back, which the three older values could not answer.
     case "handed-off":
       return "handoff";
     // A parked run's own ending was written by the tool that parked it — this

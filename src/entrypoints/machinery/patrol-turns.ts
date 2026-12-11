@@ -77,7 +77,10 @@
  * The label move passes `handbackStands` first, the judgment every person-ward handover
  * passes (`dispatch-agent.ts`'s refusal path is the shape): the read the decision was
  * made on is seconds old by the time the notice writes, and a thread that moved under it
- * is not one to hand to a person over.
+ * is not one to hand to a person over. That read includes the node's own state, because a
+ * node can close while the pass walks the listing it took at the top: a closed node is
+ * nobody's turn, so it gets no notice and no label move — rather than a thread saying "a
+ * person has this" on a node `applyTurnLabels` has just stripped both labels off.
  *
  * ## When the record cannot be written
  *
@@ -110,7 +113,7 @@
  *
  * The agent to start is read off the ask the way every thread reader reads it
  * (`parseCommentCommand`): a `/agent` line of its own, or a dispatch marker. A hand-off
- * directive mangled by markdown (`- /engineer`) is a real handoff — `extract-directive.ts`
+ * directive mangled by markdown (`- /engineer`) is a real handoff — `entrypoints/machinery/lib/directive.ts`
  * accepts it — and this pass does not see it, so a node whose ONLY request is a mangled
  * directive is not recovered here. Reading it the tolerant way would be a second
  * definition of "a request" beside the one the fold uses, which is the drift this
@@ -128,7 +131,7 @@
 import { parseArgs } from "node:util";
 import { ghPaginated } from "../../adapters/github/gh.ts";
 import { openUnderOf } from "../../adapters/github/issue-links.ts";
-import { askingRunId, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import {
@@ -146,6 +149,7 @@ import type { IdentifiedComment } from "../../domain/work/thread.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 
 /** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
 export interface PatrolTurnsArgs {
@@ -324,7 +328,12 @@ function escalate(args: {
   recordFailed?: boolean;
 }): boolean {
   const { repo, number, type, agent, attempts, ask } = args;
-  const standing = threadStandingOn({ repo, number, nodeClosed: false });
+  // The node's closure is read here, at the handover, and not at the top of the pass: a node
+  // can close while the pass walks the listing (#1208), and `handbackStands`' rule 2 stands a
+  // closed node's handover down. Reading `nodeClosed: false` here instead would leave the
+  // notice's words on a node nobody can work, with both labels stripped off it (#352), which
+  // is the one state a reader cannot tell from a person holding the turn.
+  const standing = threadStandingOn({ repo, number });
   // The word this handover rides behind: the thread's newest turn event, which after a
   // re-dispatch is the machinery's own settle of the ask before this one, not the ask.
   // The ask is named too, so a claim on it — or a sweep record superseding it — stands
@@ -356,14 +365,14 @@ function escalate(args: {
   // may write a comment to cannot be told anything, which is a permission to fix rather than a
   // state to work around here.
   if (!posted) return false;
-  applyTurnLabels("with-person", repo, String(number));
+  applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, String(number));
   return true;
 }
 
 /** What the pass did about one node, for the log line at the end. */
 type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" | "refused";
 
-function patrolNode(repo: string, node: OpenNode, ownRunId: number | undefined): Verdict {
+function patrolNode(repo: string, node: OpenNode): Verdict {
   const number = node.number;
   const type: "issue" | "pr" = node.pull_request === undefined ? "issue" : "pr";
 
@@ -395,7 +404,7 @@ function patrolNode(repo: string, node: OpenNode, ownRunId: number | undefined):
   // answered or settled ask is `fresh`, a live run is `fresh`, a claimed ask is `fresh`, a
   // machinery hold leaves no standing ask at all, and a run listing that failed is
   // `undetermined` rather than stale.
-  const judgement = standingAskVerdict(repo, number, ownRunId);
+  const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number)));
   if (judgement.standing === undefined || judgement.verdict !== "release") return "skipped";
   const ask = judgement.standing.ask;
 
@@ -518,7 +527,6 @@ function main(): void {
   }
 
   const nodes = openNodes(repo);
-  const ownRunId = askingRunId();
   const tally: Record<Verdict, number> = {
     skipped: 0,
     redispatched: 0,
@@ -528,7 +536,7 @@ function main(): void {
   };
   for (const node of nodes) {
     try {
-      tally[patrolNode(repo, node, ownRunId)] += 1;
+      tally[patrolNode(repo, node)] += 1;
     } catch (error) {
       // One node that could not be read is not the pass: the next node may be the one
       // that needed starting, and a patrol that stopped at the first flaky read would

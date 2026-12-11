@@ -51,6 +51,7 @@ import type { WatchComment } from "../../domain/work/run-report.ts";
 import { ENDED_TAG, HANDOVER_TAG } from "../../adapters/github/tags.ts";
 import { handbackStands, type HandoverAnchor } from "../../domain/work/handback.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { isTrue } from "./lib/flags.ts";
 import { takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
 import type { RequestClaim } from "../../domain/work/thread.ts";
@@ -339,7 +340,9 @@ function main(): void {
   const refusalLabelMove = refusalEnding !== undefined && (outcome === "refused-closed" || outcome === "unconfirmed" || outcome === "failed");
   if (refusalLabelMove) {
     if (outcome === "refused-closed") {
-      applyTurnLabels("with-person", values.repo ?? "", String(number));
+      // No read: the act names its side, and a closed node's labels come off through the
+      // applier's own #352 read.
+      applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, values.repo ?? "", String(number));
     } else {
       const repo = values.repo ?? "{owner}/{repo}";
       const anchor = refusalHandover(repo, number, refusalEnding);
@@ -348,7 +351,7 @@ function main(): void {
       const standing = threadStandingOn({ repo, number, nodeClosed: false });
       const verdict = handbackStands({ standing, checksScope: "none", anchor });
       if (verdict.stands) {
-        applyTurnLabels("with-person", values.repo ?? "", String(number));
+        applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, values.repo ?? "", String(number));
       } else {
         console.error(`the label move on #${number} stands down: ${verdict.why}`);
       }

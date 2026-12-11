@@ -24,11 +24,18 @@
  * So the signals are read once, into a name, and every question is asked of the
  * name.
  *
- * ## Why these eight endings
+ * ## Why these ten endings
  *
  * Each is a different sentence a person says about a run that has stopped, and that
  * is the test applied: not "which flags were set" but "what would you tell somebody
  * who asked what happened".
+ *
+ * Each sentence names two things — where the node's turn went (an agent, the machinery,
+ * or a person) and why it moved — and that pair is what the first line of every variant
+ * below is. The `atomaton:ended` verb and the thread's `TurnEvent` say the same pair
+ * more coarsely; `docs/glossary.md` holds the three layers against each other in one
+ * table, so that a situation nobody has seen yet arrives as a row there rather than as
+ * another word for hand-over.
  *
  * `control-commands.ts` argued the hard part already — a stop is not a state of its
  * own, because "a stopped run has ended and handed back to a person, which is the
@@ -54,7 +61,7 @@ export interface NextTurn {
 }
 
 /**
- * How a turn ended.
+ * How a turn ended: where the node's turn went, and why it moved.
  *
  * `spent` and `chain-over` are two different ceilings and are named apart because a
  * person goes and looks at different things: the first is this run reaching the
@@ -68,11 +75,11 @@ export interface NextTurn {
  * different runs.
  */
 export type Ending =
-  /** The run itself did not complete. Nothing below it is known. */
+  /** Destination: a person. Why: the run itself did not complete, so nothing below it is known. */
   | "failed"
   /**
-   * The repetition circuit breaker fired: the model got stuck repeating itself and
-   * the completion was cut off.
+   * Destination: a person. Why: the repetition circuit breaker fired — the model got
+   * stuck repeating itself and the completion was cut off.
    *
    * Named apart from `failed` because it is the one failure a person can act on. A
    * provider that hung up is nothing to look at; a run that looped is a run whose
@@ -80,14 +87,18 @@ export type Ending =
    * which of the two they have.
    */
   | "looped"
-  /** A person asked it to stop, and it did. */
+  /** Destination: a person. Why: a person asked it to stop, and it did. */
   | "stopped"
-  /** It reached the limit set on this run. */
+  /** Destination: a person. Why: it reached the limit set on this run. */
   | "spent"
-  /** The chain of runs reached ITS limit, so a named hand-off is refused rather than taken. */
+  /**
+   * Destination: a person. Why: the chain of runs reached ITS limit, so the successor
+   * the run named is refused rather than started.
+   */
   | "chain-over"
   /**
-   * Work continues ON THIS NODE: it named the next agent, and that agent runs here.
+   * Destination: an agent. Why: work continues ON THIS NODE — it named the next agent,
+   * and that agent runs here.
    *
    * Deliberately not "a run started somewhere". A tool call that dispatches onto
    * ANOTHER node — a merged pull request re-invoking the issue it delivers — starts a
@@ -97,8 +108,9 @@ export type Ending =
    */
   | "handed-off"
   /**
-   * Work is still open UNDER this node — a sub-issue, or a pull request — so the
-   * node is held rather than handed back.
+   * Destination: the machinery. Why: work is still open UNDER this node — a
+   * sub-issue, or a pull request — so the node is held rather than handed back, and
+   * the collection of that work is what calls the node again.
    *
    * Read off the thread's own links (`openUnderOf`), not off what the run did
    * (#1118). It used to mean "the run ended inside a child-starting call", derived
@@ -117,32 +129,31 @@ export type Ending =
    */
   | "parked"
   /**
-   * The merge this turn was asked to make is held by required checks that have not
-   * landed — or by an answer nobody could read — and the turn ended without delivering
-   * a verdict.
+   * Destination: the machinery. Why: the merge this turn was asked to make is held by
+   * required checks that have not landed — or by an answer nobody could read — and the
+   * turn ended without delivering a verdict, so the validation the ending armed reads
+   * the head again and its verdict calls the same agent.
    *
    * `parked`'s sibling (#937). A park waits on work UNDER the node; this waits on a
    * check run on the node's own head, which the machinery is holding the ticket to
-   * collect: one Validate PR dispatch was armed when the turn ended, and the verdict
-   * that comes back calls the same agent again.
+   * collect: one Validate PR dispatch was armed when the turn ended.
    *
    * The two conditions are both required, and both are read rather than guessed. The
-   * run's own `check_merge_readiness` answer named `checks-missing`/`checks-pending`
-   * and nothing else (a check that will land, rather than a merge that is refused), or
-   * the read itself failed and named nothing at all (`readinessUnread`, #947) — the same
-   * "nobody knows yet" from the other side, and one an empty blocker list would have
-   * written as "the merge is ready". And the run delivered no judgement of its own — no
-   * directive (`next` below is what a hand-off is), no merge. A reviewer that returned
-   * findings, merged, or handed the work on has answered; nothing here is waiting for a
-   * check.
+   * head carries a required check that has not landed (`checksNotLanded`), or that state
+   * could not be read at all (`checksUnread`, #947) — the same "nobody knows yet" from
+   * the other side, and one a `false` would have written as "the merge is ready". Both
+   * are read off the node's own record at the moment of the ending (#1122), not off what
+   * the run happened to ask. And the run delivered no judgement of its own — no directive
+   * (`next` below is what a hand-off is), no merge. A reviewer that returned findings,
+   * merged, or handed the work on has answered; nothing here is waiting for a check.
    *
    * The guard is held, exactly as for `parked` and `handed-off`: the node is still
    * somebody's, and `atomaton/waiting-for-person` would say the opposite.
    */
   | "awaiting-checks"
   /**
-   * It ran to an ordinary end and left no report: a last turn of tool calls and no
-   * words.
+   * Destination: a person. Why: it ran to an ordinary end and left no report — a last
+   * turn of tool calls and no words.
    *
    * Named so it cannot be read as a success, because it was being read as one.
    * Measured over 396 stored sessions: 39 ended without a line of closing text, and
@@ -152,7 +163,12 @@ export type Ending =
    * really had finished.
    */
   | "no-report"
-  /** It is done, it said so, and nothing follows. */
+  /**
+   * Destination: a person. Why: it is done, it said so, and nothing follows.
+   *
+   * A run this turn started elsewhere, still on its way (`continues`), does not
+   * change the destination: the run is real and it is not on this node.
+   */
   | "finished";
 
 export interface TurnEnding {
@@ -230,19 +246,19 @@ export interface TurnSignals {
   /**
    * A run this turn started is still on its way, as the thread says.
    *
-   * Read by `read-chain-continues.ts` from asks nobody has taken up
-   * (`stale-lock.ts`'s `StandingAsk`): the node's own newest request, and — for a
-   * pull request this run merged — the issue it delivers to, whose marker
-   * `dispatchPostMergeAgent` writes. It used to be the ops log's `"op":"dispatch"`
-   * grepped out of the run's own artifacts, which was a fact about the run's path
-   * rather than about the two threads that decide whether a run is coming (#1105).
+   * Read from the canonical standing (#1122): the thread asks and nobody has taken it up
+   * — the machinery's turn — and the run infrastructure lists a run for the node that has
+   * not finished. It used to be the ops log's `"op":"dispatch"`, then a step of its own
+   * reading the node's newest unclaimed ask; both are facts beside the thread rather than
+   * in it, and `domain/work/turn-standing.ts` is where the standing becomes this
+   * signal now.
    */
   chainContinues: boolean;
   /**
    * The dispatch check could not be made: the thread, or the run listing behind it,
    * could not be read.
    *
-   * Its own signal for the reason `readinessUnread` is one — "a run is coming" and
+   * Its own signal for the reason `checksUnread` is one — "a run is coming" and
    * "nobody could tell" must not arrive as the same `false` — and it holds: the
    * label stays and the person is told nothing about nothing running. The hold is
    * the label's only, and it lasts until the node is read again; the same grace that
@@ -251,13 +267,12 @@ export interface TurnSignals {
    */
   chainContinuesUnread?: boolean;
   /**
-   * How many things are open UNDER this node: its sub-issues and its pull requests,
-   * as `openUnderOf` counts them off the thread's own links.
+   * How many things are open UNDER this node, off the canonical standing's own read of
+   * the issue tree (#1118, #1122).
    *
-   * The park's whole signal (#1118). It is read rather than inferred, and read from
-   * the same source the guard already asks about a `waiting` thread
-   * (`stale-lock.ts`'s `lockVerdict`), so the two cannot describe one node
-   * differently.
+   * The park's whole signal. It is read rather than inferred, and read from the same
+   * account of the node the guard asks about a `waiting` thread, so the two cannot
+   * describe one node differently.
    *
    * Optional, and absent means "nothing known open" — which is the answer for every
    * caller that predates the park concept, and the same answer those runs deserve.
@@ -267,7 +282,7 @@ export interface TurnSignals {
   /**
    * The links could not be read, so nobody knows whether work is open under this node.
    *
-   * Its own signal for the reason `readinessUnread` is one: an empty count and a
+   * Its own signal for the reason `checksUnread` is one: an empty count and a
    * count of zero would otherwise be the same number, and they are opposite answers.
    * The turn is parked on it — the node is held rather than released under work that
    * may be running, which is `lockVerdict`'s `undetermined` said the other way round
@@ -275,30 +290,30 @@ export interface TurnSignals {
    */
   openUnderUnread?: boolean;
   /**
-   * The blockers the turn's own merge-readiness answer reported, when it asked.
+   * The head's required checks have not landed, read off the thread's own record of the
+   * pull request at the moment the ending was decided (#1122).
    *
-   * Read from the ops log, where `check_merge_readiness` records its answer
-   * (`entrypoints/tools/mcp/lib/github/pr-read.ts`): the kinds, and nothing a prose
-   * scan would have to interpret. Absent when the run never asked, or asked and was
-   * told the merge was ready — the same answer for both, because neither leaves a
-   * check to wait for.
+   * It used to be the blocker KINDS the run's own `check_merge_readiness` answer
+   * reported, read out of the run's ops log — a fact about what the run asked, in place
+   * of the fact the question is about. A check that has not landed is a state of the
+   * node, and the node's record says it whether or not the run asked.
    */
-  readinessBlockers?: readonly string[];
+  checksNotLanded?: boolean;
   /**
-   * Whether the turn's own merge-readiness read failed rather than answering (#947).
+   * That state could not be read at all (#947, #1122).
    *
-   * The other half of an answer that could not be given, and deliberately separate from
-   * `readinessBlockers`: an empty blocker list is the answer "the merge is ready", while
-   * a read that refused knows nothing at all. Read from the ops log's `read: "failed"`
-   * entry, which `check_merge_readiness` writes before it raises.
+   * Its own signal rather than folded into `checksNotLanded`: "a check is still
+   * coming" and "nobody could tell" are opposite answers that decide the same ending
+   * from opposite premises, and a `false` there would say the merge is ready.
    */
-  readinessUnread?: boolean;
+  checksUnread?: boolean;
   /**
-   * Whether the turn carried out a merge (`"op":"merge_pr"` in the ops log).
+   * Whether the turn carried out a merge, as the node's own state says it did.
    *
-   * Beside the blockers rather than derived from them: a reviewer that asked, was
-   * told a check had not landed, and merged once it had, did deliver its judgement —
-   * and its last readiness answer belongs to the state before it did.
+   * Beside the checks rather than derived from them: a reviewer told a check had not
+   * landed and that merged once it had did deliver its judgement — and what the head's
+   * checks say belongs to the state before it did. Read off the node's closure, which
+   * is the record the merge left, not off the run's own account of itself (#1122).
    */
   merged?: boolean;
   /**
@@ -411,40 +426,14 @@ export function endingOf(signals: TurnSignals): TurnEnding {
   // limit too — that refusal is a sentence a person reads, and the check it might also
   // have been waiting for is no longer what holds the node.
   //
-  // `readinessUnread` is the same sentence from the other side (#947): the readiness read
-  // refused, so there is no blocker kind to compare, and an empty list there would read
+  // `checksUnread` is the same sentence from the other side (#947): the head's checks
+  // could not be read, so there is no standing to compare, and `false` there would read
   // as "the merge is ready" — the opposite of what happened. The ball goes to the
   // validation the machinery arms, which reads it again.
-  if (!signals.merged && (signals.readinessUnread === true || waitingOnChecks(signals.readinessBlockers)))
+  if (!signals.merged && (signals.checksUnread === true || signals.checksNotLanded === true))
     return { ended: "awaiting-checks", ...continues };
   if (!signals.reported) return { ended: "no-report", ...continues };
   return { ended: "finished", ...continues };
-}
-
-/**
- * The blocker kinds that mean "not yet" rather than "no".
- *
- * `checks-missing` is a required check that has not run on the head; `checks-pending`
- * is one that is running, or that a run in flight has not registered yet;
- * `checks-stale` is one whose mirror holds an older verdict than CI's own run of the
- * same name. All three are answered by another validation of the same head — the
- * stale one is exactly what a re-validation rewrites (`merge-readiness.ts`'s
- * `needsValidationDispatch`, which stacks the blocker independently of the others).
- * Every other kind is a decision — a red check, a conflict, a branch policy, a
- * person's merge — that waiting cannot change.
- */
-export const CHECKS_NOT_YET_LANDED: readonly string[] = ["checks-missing", "checks-pending", "checks-stale"];
-
-/**
- * Whether a merge-readiness answer is waiting for checks rather than refusing a merge.
- *
- * Empty is not waiting: an answer with no blockers says the merge is ready, which is
- * the opposite of this. Only a list made ENTIRELY of landing kinds counts —
- * one `checks-failing` beside them and the turn has a real defect to report, which is
- * a judgement rather than a wait.
- */
-export function waitingOnChecks(blockers: readonly string[] | undefined): boolean {  if (blockers === undefined || blockers.length === 0) return false;
-  return blockers.every((kind) => CHECKS_NOT_YET_LANDED.includes(kind));
 }
 
 /**

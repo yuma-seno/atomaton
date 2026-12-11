@@ -81,8 +81,8 @@ import { gh, ghRead } from "../../adapters/github/gh.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commentWouldBeRemoved, type ThreadLock } from "../../adapters/github/thread.ts";
-import type { ThreadHolder } from "../../domain/work/thread.ts";
-import { askingRunId, lockAbandoned } from "../../adapters/github/node-lock.ts";
+import type { ThreadHolder } from "../../domain/work/handover.ts";
+import { lockAbandoned, runLivenessOn } from "../../adapters/github/node-lock.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
@@ -154,8 +154,10 @@ interface Standing {
  * `domain/work/stale-lock.ts` is the one judgement, shared with the dispatch hold
  * (`latestRequestOn`) and the claim path.
  *
- * `askingRunId` is passed because this guard is a run of its own on this node, and its own
- * job would otherwise answer "a run is coming" with the read that is asking (#985).
+ * The liveness read is the canonical fact (`runLivenessOn`, #1146), so this guard asks the
+ * run question the way every other reader does. The run this guard is a step of is excluded
+ * from the listing that answers it — counting it would answer "a run is coming" with the
+ * read that is asking (#985).
  */
 function standingOn(repo: string, number: string | number, commentId: string | number): Standing {
   const hold = commentWouldBeRemoved(repo, number, commentId);
@@ -164,7 +166,13 @@ function standingOn(repo: string, number: string | number, commentId: string | n
   // run read, which is the conservative side: `unknown` is not `dead`.
   if ((hold.removed || hold.holder !== "person") && hold.lock !== undefined) {
     try {
-      abandoned = lockAbandoned(repo, number, hold.lock, Date.now(), askingRunId());
+      abandoned = lockAbandoned(
+        repo,
+        number,
+        hold.lock,
+        runLivenessOn(repo, Number(number), hold.lock.claim),
+        Date.now(),
+      );
     } catch (e) {
       // `lockAbandoned` answers false for a failed run read; this catches anything
       // unexpected, and it keeps the comment: the conservative side is the one that does
