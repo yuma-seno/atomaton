@@ -459,15 +459,15 @@ index 1322b149b..f6444a159 100644
 +Write the closing message again, whole: it is the comment that will be posted. End it by calling one thing, or none. If it still does not make one clear call, the comment is posted with its calls left as text, none of them made, and the machinery notifies the person itself.`;
  }
 diff --git a/src/entrypoints/machinery/ask-again.test.ts b/src/entrypoints/machinery/ask-again.test.ts
-index 6f83588a6..2827dac10 100644
+index 491f3ac53..2135e8858 100644
 --- a/src/entrypoints/machinery/ask-again.test.ts
 +++ b/src/entrypoints/machinery/ask-again.test.ts
 @@ -27,7 +27,7 @@ const REPORT = "Nothing needs changing, for these grounds.\n\n- the call the sen
  const PEOPLE = JSON.stringify({ humans: ["alice", "bob"], notify: "alice" });
  const SESSION = JSON.stringify({ messages: [{ role: "assistant", content: BREAKING }] });
  
--type Mode = "ok" | "fail" | "stop" | "breaking";
-+type Mode = "ok" | "fail" | "stop" | "breaking" | "unreadable";
+-type Mode = "ok" | "fail" | "stop" | "stop-silent" | "breaking";
++type Mode = "ok" | "fail" | "stop" | "stop-silent" | "breaking" | "unreadable";
  
  function makeSudo(dir: string): string {
    const bin = join(dir, "bin");
@@ -501,11 +501,11 @@ index 6f83588a6..2827dac10 100644
 +    expect(r.stdout, "and nothing it named is started").toContain("ending_invalid=true");
 +  });
 +
-   test("the person stopping during the second turn makes the run a soft stop", () => {
-     const r = run({ mode: "stop" });
-     expect(r.status, r.stdout).toBe(0);
+   test("a person's stop during the second turn keeps the report and adds what the turn wrote", () => {
+     // What the person stopped was the second turn, not the report the run already
+     // delivered: the second attempt's message is often a fragment ("stopped
 diff --git a/src/entrypoints/machinery/ask-again.ts b/src/entrypoints/machinery/ask-again.ts
-index f7d1c7ffd..0c38e4259 100644
+index a3c1d7101..7310eb3de 100644
 --- a/src/entrypoints/machinery/ask-again.ts
 +++ b/src/entrypoints/machinery/ask-again.ts
 @@ -31,6 +31,7 @@ import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "n
@@ -516,7 +516,7 @@ index f7d1c7ffd..0c38e4259 100644
  import { machineryRoot } from "../../adapters/runner/machinery.ts";
  import { buildAgentEnv } from "./lib/agent-env.ts";
  import { launchAtoma } from "./lib/atoma-launch.ts";
-@@ -157,7 +158,7 @@ async function main(): Promise<void> {
+@@ -165,7 +166,7 @@ async function main(): Promise<void> {
      // the bound.
      sibling("check-ending.ts", checkArgs);
      if (readFileSync(problemFile, "utf8").length > 0) {
