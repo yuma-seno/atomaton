@@ -8,8 +8,13 @@ receive, and **this repository's own tooling**, which they must never see.
 The deliverable:
 
 - `src/`: hand-authored source for the template — agent definitions, skills, MCP
-  servers, workflow definitions. Adopter-agnostic by rule: no reference to this
-  repository's build pipeline, no incident history, no PR numbers.
+  servers, workflow definitions. The text an adopter receives verbatim is
+  adopter-agnostic by rule: no reference to this repository's build pipeline, no
+  incident history, no PR numbers. The rule's scope is the tree that ships word
+  for word — `src/content/**` — plus the `docs/` pages, and
+  `tests/contract/adopter-terms.test.ts` is what enforces it over both. The
+  machinery code beside it may carry `(#NNN)` references in comments: each one is
+  where a decision's grounds live, and the contract test does not read it.
 - `dist/.github/`: generated from `src/` by `bun run synth`. This is what adopters
   receive. **Not tracked in git** — it is a pure function of `src/`, and the
   release deployment publishes it as a release asset rather than committing it.
