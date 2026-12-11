@@ -954,7 +954,6 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
     const body = call[call.indexOf("--body") + 1] ?? "";
     expect(body).toContain("<!-- atomaton:ended=done answers=0 run=0 -->");
     // The reader a re-claiming run uses: no ending answers that ask.
-    // The reader a re-claiming run uses: no ending answers that ask.
     expect(endingWalkReaders.ended(body)?.answers).toBe(0);
   });
 
