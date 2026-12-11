@@ -21,6 +21,13 @@ import { hermeticEnv, scriptPath } from "./testing/harness.ts";
 
 /** The breaking ending: two calls, the fixture `check-ending` refuses. */
 const BREAKING = "Done.\n\n/engineer\n\n@alice, your call.";
+
+/**
+ * palm #63's ending, in the shape it was lost on: the request written on the call's own
+ * line. One line, no second call, and nothing any reader starts — the defect that used
+ * to fall between "called nobody" and "called two things".
+ */
+const UNREADABLE = "Done.\n\n/engineer issue #63 を実装してください: 受け入れ基準は…";
 const PEOPLE = JSON.stringify({ humans: ["alice", "bob"], notify: "alice" });
 const SESSION = JSON.stringify({ messages: [{ role: "assistant", content: BREAKING }] });
 
@@ -132,6 +139,30 @@ describe("decide-reask.ts", () => {
     expect(r.stdout).toContain("ending_invalid=false");
     expect(r.messages, "the session stands as atoma wrote it").toEqual(["assistant"]);
     expect(r.keptSession, "and nothing is kept to restore from").toBe(false);
+  });
+
+  /**
+   * The defect this run's fix is about: a closing message with no readable call as its
+   * ending. It is a reason to ask again exactly like two calls are, and the note names
+   * the line as it was written so the run can find it in its own text.
+   */
+  test("a closing message no reader could start is asked to be written again", () => {
+    const r = run({ exitCode: "0", output: UNREADABLE });
+    expect(r.status, r.stdout).toBe(0);
+    expect(r.stdout).toContain("reask=ending\n");
+    expect(r.stdout).toContain("injected=true");
+    expect(r.stdout).toContain("ending_invalid=false");
+    expect(r.notes[0], "the note quotes the line, and says how to write it").toContain("/engineer issue #63");
+    expect(r.notes[0]).toContain("the name alone on its line");
+    expect(r.keptSession).toBe(true);
+  });
+
+  test("and with no time left its calls are refused without a second turn", () => {
+    const r = run({ exitCode: "0", output: UNREADABLE, deadlineOffsetSecs: -10 });
+    expect(r.status, r.stdout).toBe(0);
+    expect(r.stdout).toContain("reask=\n");
+    expect(r.stdout, "nothing will be started, and the comment has to say so").toContain("ending_invalid=true");
+    expect(r.messages).toEqual(["assistant"]);
   });
 
   test("and nor is a run the person stopped", () => {

@@ -10,6 +10,7 @@ import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, withoutTags } from "../../../../adap
 import type { Addressee } from "../../../../domain/work/addressee.ts";
 import { isMerged, type TargetState } from "../../../../domain/work/closed-target.ts";
 import { shouldMentionOnCompletion } from "../../../../domain/work/completion-mention.ts";
+import { NOT_ONE_CALL } from "../../../../domain/work/ending-calls.ts";
 import { loopAbortLines, type LoopAbort } from "../../../../domain/work/loop-continuation.ts";
 import { escapedMentionNotice } from "../../../../domain/work/mention.ts";
 import { parkedParentLine, type ParentWait } from "../../../../domain/work/parked-parent.ts";
@@ -309,8 +310,9 @@ export function buildCommentBody(args: {
    */
   escapedMentionsReason?: "unknown" | "not-a-call";
   /**
-   * Whether the closing message called more than one thing, and was posted anyway
-   * with its calls left as text. See `PostResultCommentArgs["ending-invalid"]`.
+   * Whether the closing message made no one clear call — more than one thing, or a
+   * call-shaped line no reader would start — and was posted anyway with its calls left
+   * as text. See `PostResultCommentArgs["ending-invalid"]`.
    */
   endingInvalid?: boolean;
   /**
@@ -439,8 +441,8 @@ export function buildCommentBody(args: {
   if (args.endingInvalid === true) {
     lines.push(
       "> [!WARNING]",
-      "> This run's closing message called more than one thing, so none of its calls",
-      "> was made and nothing it named was started or notified. Below is what it wrote.",
+      `> This run's closing message ${NOT_ONE_CALL}, so none of its calls was made`,
+      "> and nothing it named was started or notified. Below is what it wrote.",
       "",
     );
   } else if (args.salvaged === true) {

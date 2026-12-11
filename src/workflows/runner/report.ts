@@ -459,9 +459,10 @@ export const postResultCommentStep = new TypedOutputsStep(
       // See `ending-comment.ts`, and #441 for what a guess about the session's
       // shape cost instead.
       "ending-comment": `${RUN_DIR}/ending-comment.json`,
-      // Written by the run above when the closing message called more than one thing
-      // and was still not fixed the second time: its calls are left as text, and this
-      // is what makes the comment say so and the machinery make the call itself.
+      // Written by the run above when the closing message made no one clear call —
+      // more than one thing, or a call-shaped line no reader would start — and was
+      // still not fixed the second time: its calls are left as text, and this is what
+      // makes the comment say so and the machinery make the call itself.
       "ending-invalid": finishStep.outputs.ending_invalid,
       // The people the run was told it may call, read before it started. The comment's
       // escaping and the ending check's counting are the same set because they are the

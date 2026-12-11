@@ -8,6 +8,10 @@
  * make a mention a call — and it hands the answer to the runner, which decides
  * whether to ask for the message again.
  *
+ * "At most one" is not the whole answer: a call-shaped line no reader would start
+ * counts as a problem too, because a message that looks like a hand-off and starts
+ * nobody is the ending nobody picks up. See `ending-calls.ts`.
+ *
  * Usage: check-ending.ts --output-file FILE --def-dir DIR --problem-file FILE
  *          --people-file FILE
  *
@@ -68,15 +72,15 @@ function main(): void {
   const problem = endingCallProblem(calls);
 
   writeFileSync(problemFile, problem ?? "", "utf8");
-  const named = [
-    ...calls.agents.map((agent) => `/${addresseeName(agent)}`),
-    ...calls.humans.map((login) => `@${login}`),
-  ];
-  console.error(
-    named.length === 0
-      ? "closing message calls nobody"
-      : `closing message calls ${named.join(", ")}${problem ? " -- more than one" : ""}`,
-  );
+  if (problem !== undefined) {
+    console.error(`closing message ${problem}`);
+  } else {
+    const named = [
+      ...calls.agents.map((agent) => `/${addresseeName(agent)}`),
+      ...calls.humans.map((login) => `@${login}`),
+    ];
+    console.error(named.length === 0 ? "closing message calls nobody" : `closing message calls ${named.join(", ")}`);
+  }
 }
 
 if (import.meta.main) main();

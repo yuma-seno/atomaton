@@ -12,7 +12,7 @@
  *
  *   - `inject-callees-notice.ts`, which names the people to the run so the run can
  *     write one of those logins in its closing message;
- *   - `check-ending.ts`, which decides whether that message called more than one thing;
+ *   - `check-ending.ts`, which decides whether that message made one clear call;
  *   - `post-result-comment.ts`, which decides which mentions in it may notify.
  *
  * One file rather than three reads, because those answers have to be the same set by
