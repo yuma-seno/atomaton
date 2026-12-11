@@ -1142,7 +1142,7 @@
     },
     {
       "role": "user",
-      "content": "Atomaton: All sub-tasks completed (last: #1210). Re-invoking the parent's agent for aggregation.",
+      "content": "Atomaton: All sub-tasks completed (last: #1210). Re-invoking the parent's agent for aggregation.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-11T02:33:06Z",
@@ -1224,12 +1224,12 @@
           }
         }
       ],
-      "reasoning_content": "Full suite: 3849 pass / 0 fail on the combined head 2993ec4 (includes synth via pretest). Also run typecheck quickly? Children reported typecheck clean; the combined tree includes all changes — a quick typecheck is cheap insurance.",
-      "finish_reason": "tool_calls",
       "atoma_metadata": {
-        "github_comment_id": 7607963824,
-        "agent": "atomaton"
-      }
+        "agent": "atomaton",
+        "github_comment_id": 7607963824
+      },
+      "reasoning_content": "Full suite: 3849 pass / 0 fail on the combined head 2993ec4 (includes synth via pretest). Also run typecheck quickly? Children reported typecheck clean; the combined tree includes all changes — a quick typecheck is cheap insurance.",
+      "finish_reason": "tool_calls"
     },
     {
       "role": "tool",
@@ -1274,16 +1274,260 @@
       "role": "tool",
       "content": "{\"number\":1248,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1248\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-b29874b7662a8a5b"
+    },
+    {
+      "role": "user",
+      "content": "PR #1248: 見回り・聞き直し・止めるときの知らせが、実際の状態と食い違う 4 場面を直す（#1191）\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1191\n\n/reviewer\n\nPart of #1191\n## 何を直したか\n\n#1191 の 4 つの場面 — 人への知らせが、そのとき実際に起きていることと逆になる箇所 — を場面ごとに子 Issue で直し、この PR でまとめて届けます。\n\n| 場面 | 根 | 子 | PR |\n| --- | --- | --- | --- |\n| 1. 見回りの起こし直しが、実行しようとしている人の依頼を「never run」と消して知らせる | 進む dispatch と同一 agent の依頼を `settleDeadAsk` が死んだ依頼として取り下げていた | #1207 | #1219 |\n| 2. 巡回中に閉じたノードに「Start it by hand, or close...」が載る | `escalate` が `nodeClosed: false` を渡し、`handbackStands` の閉じ規則が発火できなかった | #1208 | #1213 |\n| 3. 聞き直し中の /stop が 1 通目の報告を 2 通目の出力で置き換える | 止めた枝が `rmSync`/`writeFileSync(output, \"\")` で 1 通目を消していた | #1209 | #1217 |\n| 4. 停止待ちの親に /stop が「Nothing is running」と書き、終わりが 2 つになる | park の 2 門が「最後のコメント」で読み、claim の後に載った取り下げ知らせで `claimed=false` になっていた | #1210 | #1214 |\n\n## 検証\n\n- 統合 head `2993ec4` のチェックアウトで `bun run test` 一式: **3849 pass / 0 fail**（259 ファイル、synth 込み）。子の報告ではそれぞれの head で 3840〜3844 だったのが、4 つの変更が載った状態での一式はこの run で測定。\n- `bun run typecheck` exit 0。\n- 場面ごとの試験: #1207 は dispatch と claim の両段で 2 本、#1208 は閉じたノードの stand-down、#1209 は並べる形と空の 2 通目、#1210 は位置読みの thread 試験と end-to-end。いずれも旧コードで赤になることを子が確認済み。\n\n## 既知の残り\n\n- #1122（群 4 の #1148 が開いている）の枝も同じファイル群に触る。後から入るほうで取り込みが要る。\n- 場面 2 の記録書き失敗経路のログ文面の過大表現（`patrol-turns.ts` の \"nothing on this thread will stop the next pass\"）は文面だけの指摘として残した。\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/48699017496)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T02:45:17Z",
+        "event_type": "pr_opened",
+        "id": "pr-1248",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\n`main` と衝突しているため、この PR はまだマージできません。`atomaton/issue-1191` で `merge_base_into_branch` を呼び、取り込みで出た衝突を解消してから `bun run test` と `bun run typecheck` を通して push してください。解消後の head で CI がもう一度走り、そこでレビューを再開できます。\n\nレビューでは、4 つの場面のどれにもマージを止める欠陥は見つかりませんでした。知らせを書く側が実際の状態を読み直す形に直っていて、場面ごとの試験も差分に載っています。head `2993ec4` では必須チェック `atomaton-check` が成功しています（verify ジョブが scan-secrets・typecheck・synth・test を実行します）。\n\n衝突はこの issue が予告していたとおりですが、中身のある解消が要ります。枝を切ったあとに `main` へ #1236（依頼の宛先を名指しする変更）が入り、`dispatch.ts`・`dispatch.test.ts`・`thread.ts`・`thread.test.ts` を書き換えています。この PR が同じ 4 ファイルに足した `parkReading` と、`StandingAsk` の `agent`/`human` を両方残す必要があります。#1236 は `refuseOutstandingRequest`・`parkedOn`・`openClaimOn` の本体には触れていないので、関数ごと両側を残せると考えられます。どのファイルが実際に衝突するかは、マージを実行する側でしか読めないため、こちらでは確かめていません。\n\n<details><summary>確認した中身と、確かめられなかったこと</summary>\n\n- 場面1（#1207）: dispatch は `human` かつ同じ agent の依頼だけを取り下げずに残し、claim の掃除も同じ agent の依頼を残します。`claimOf` は ending を claim として読まないので、残す判定が本物の claim を飲み込むことはありません。\n- 場面2（#1208）: `escalate` は `threadStandingOn({ repo, number })` で閉じたかを読み、`handbackStands` の規則2で stand-down します。巡回の先頭の読みは `nodeClosed: false` のままで、2 つの escalation 経路は同じ関数を通ります。\n- 場面3（#1209）: 止めた枝は1通目を残し、2通目が何か書いたときだけ `beside()` で後ろに並べます。stalled の枝の結果は変わりません。`copyFileSync` は失敗の枝で今も使われています。\n- 場面4（#1210）: `parkReading` が「park の ending より後ろに claim があるか」で `parked` と `claimed` を出し、`parkedOn` と `openClaimOn` の両方がそれを読みます。`removed-comment.ts` の `takeDownDuringPark` は以前から同じ位置の規則で読んでいたので、読みが 2 つに割れることはありません。\n- `StandingAsk` の `agent`/`human` は必須になりましたが、作っているのは `standingAskOn` と 2 つの試験ヘルパーだけで、`node-lock.test.ts` は型としてしか使いません。\n- `.github/atomaton-runtime/scripts/*.ts` が古いままなのは欠陥ではありません。`config.yaml` の 44〜49 行目が「このリポジトリでは `.github/` は最後のリリースで、変更よりデプロイ 1 つ分遅れる」と書いています。\n- 場面2 の記録書き失敗経路のログ文面（`patrol-turns.ts` の \"nothing on this thread will stop the next pass\"）は、閉じたノードでは言い過ぎです。スレッドに出る知らせではないので、この PR を止める理由にはしないという判断に同意します。\n- 確かめられなかったこと: 4 つの試験が旧コードで赤になること（子の報告はそう言っていますが、私は読みで確かめただけです）と、解消後の一式の結果（解消はこの run の外です）。\n\n</details>\n\n\n---\n_Tokens: 4433208 total (4392567 prompt + 40641 completion, 4233195 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48701948128) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T03:00:54Z",
+        "event_type": "pr_comment",
+        "id": 7608245415,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts\nindex 3210b9e2c..9082ad913 100644\n--- a/src/adapters/actions/dispatch.test.ts\n+++ b/src/adapters/actions/dispatch.test.ts\n@@ -2,7 +2,8 @@ import { describe, expect, test } from \"bun:test\";\n import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from \"node:fs\";\n import { tmpdir } from \"node:os\";\n import { join } from \"node:path\";\n-import { importable, runWithFakeGh, type FakeGhRule } from \"../../entrypoints/machinery/testing/harness.ts\";\n+import { importable, runWithFakeGh, scriptPath, type FakeGhRule } from \"../../entrypoints/machinery/testing/harness.ts\";\n+import { claimOnMarkerBody } from \"../../entrypoints/machinery/claim-turn.ts\";\n \n /**\n  * dispatch.test.ts — how `dispatchRunner` classifies a dispatch in the ops log.\n@@ -809,6 +810,111 @@ console.log(outcome);\n     expect(body).toContain(\"No run exists for this request\");\n   });\n \n+  /**\n+   * #1207: the dispatch that IS the run a stranded command is waiting for must not settle\n+   * that command.\n+   *\n+   * The patrol re-dispatches the agent a person's command named, and that dispatch meets\n+   * the same command on the thread with the same `release` verdict the patrol acted on.\n+   * Settling it deleted the command and told its author it would never be run — in the very\n+   * call that started the run executing it. Nothing has to be written in the old command's\n+   * place: the marker above it is the newer request, so the command stops standing on its\n+   * own.\n+   */\n+  test(\"a dead ask this dispatch is the run for is left on the thread, and the dispatch goes\", () => {\n+    const dead = { id: 300, body: \"/reviewer\", user: { type: \"User\" }, created_at: ago(70) };\n+    const { outcome, ghCalls } = runHandoff({\n+      target: 400,\n+      state: \"open\",\n+      thread: [dead],\n+      env: { GITHUB_RUN_ID: \"900\" },\n+      // `askRead` is what a settling dispatch would read the command's body with: without\n+      // it the take-down would fail on an unreadable comment and take nothing down, and\n+      // the assertions below would pass on the code this test exists against.\n+      beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, \"/reviewer\", \"User\")],\n+    });\n+    expect(outcome).toBe(\"dispatched\");\n+    expect(ghCalls.some((call) => call[0] === \"workflow\")).toBe(true);\n+    // The command stays: it is the instruction the run that just started is working from.\n+    expect(ghCalls.some((call) => call.includes(\"DELETE\") && call.join(\" \").includes(\"comments/300\"))).toBe(false);\n+    // And nothing on the thread says the run for it is not coming.\n+    const bodies = ghCalls\n+      .filter((call) => call[0] === \"issue\" && call[1] === \"comment\")\n+      .map((call) => call[call.indexOf(\"--body\") + 1] ?? \"\");\n+    expect(bodies.join(\"\\n\")).not.toContain(\"will never be run\");\n+    expect(bodies.join(\"\\n\")).not.toContain(\"never taken up\");\n+  });\n+\n+  /**\n+   * #1207, end to end: the dispatch AND the claim of the run it starts.\n+   *\n+   * The dispatch's own half is the test above, but it is not the whole behaviour: the run\n+   * it starts claims the MARKER, and `claim-turn.ts` sweeps every person's command older\n+   * than the ask it took up — so the command the dispatch had just spared was removed\n+   * seconds later by the run's first step, with the same \"will never be run\" notice, and\n+   * the thread a person read afterwards was unchanged from before the fix. This runs both\n+   * steps, on the thread the dispatch itself leaves behind.\n+   */\n+  test(\"the run this dispatch starts leaves the command it executes alone\", () => {\n+    const dead = { id: 300, body: \"/reviewer\", user: { type: \"User\" }, created_at: ago(70) };\n+    const handoff = runHandoff({\n+      target: 400,\n+      state: \"open\",\n+      thread: [dead],\n+      env: { GITHUB_RUN_ID: \"900\" },\n+      beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, \"/reviewer\", \"User\")],\n+    });\n+    expect(handoff.outcome).toBe(\"dispatched\");\n+\n+    // The two facts the run starts from, taken from the calls the dispatch made rather\n+    // than restated here: the marker it posted, and the ask it told the runner to claim.\n+    const markerPost = handoff.ghCalls.find((call) => call.includes(\"POST\"));\n+    const markerBody = (markerPost?.find((arg) => arg.startsWith(\"body=\")) ?? \"\").slice(\"body=\".length);\n+    expect(markerBody).toContain(\"atomaton:dispatch=reviewer\");\n+    // The run claims the MARKER, not the command — which is why the command is older than\n+    // the ask the claim sweeps from, and why the sweep has to know what it is executing.\n+    const runnerCall = handoff.ghCalls.find((call) => call[0] === \"workflow\") ?? [];\n+    expect(runnerCall.find((arg) => arg.startsWith(\"ask=\"))).toBe(\"ask=555\");\n+\n+    const dir = mkdtempSync(join(tmpdir(), \"atomaton-claim-after-dispatch-\"));\n+    const outputFile = join(dir, \"github_output\");\n+    const marker = { id: 555, body: markerBody, user: { type: \"Bot\" } };\n+    const claimed = { id: 555, body: claimOnMarkerBody(markerBody, { ask: 555, run: 900 }), user: { type: \"Bot\" } };\n+    const thread = JSON.stringify([dead, marker]);\n+    const afterClaim = JSON.stringify([dead, claimed]);\n+    try {\n+      const claim = runWithFakeGh(\n+        scriptPath(\"claim-turn.ts\"),\n+        [\"--number\", \"400\", \"--ask\", \"555\", \"--run-id\", \"900\", \"--agent\", \"reviewer\", \"--type\", \"issue\", \"--repo\", \"owner/repo\"],\n+        {\n+          rules: [\n+            // The DELETE first: a rule for the comment's own path answers a DELETE on it too.\n+            { match: [\"api\", \"--method\", \"DELETE\"], stdout: \"\" },\n+            {\n+              match: [\"api\", \"issues/comments/300\"],\n+              stdout: JSON.stringify({ body: \"/reviewer\", login: \"mocha\", type: \"User\" }),\n+            },\n+            { match: [\"api\", \"issues/400/comments\", \"--paginate\"], attempt: 1, stdout: thread },\n+            { match: [\"api\", \"issues/comments/555\", \"--method\", \"PATCH\"], stdout: \"\" },\n+            { match: [\"api\", \"issues/400/comments\", \"--paginate\"], attempt: 2, stdout: afterClaim },\n+            { match: [\"api\", \"issues/400/comments\", \"--paginate\"], attempt: 3, stdout: afterClaim },\n+            // The take-down's own fresh read, which a sweep that removed the command would\n+            // make before it removed it. Unused by the code this test wants.\n+            { match: [\"api\", \"issues/400/comments\", \"--paginate\"], attempt: 4, stdout: afterClaim },\n+            { match: [\"issue\", \"comment\"], stdout: \"\" },\n+          ],\n+          env: { GITHUB_REPOSITORY: \"owner/repo\", GITHUB_OUTPUT: outputFile },\n+        },\n+      );\n+      expect(claim.status).toBe(0);\n+      expect(readFileSync(outputFile, \"utf8\")).toContain(\"claimed=true\");\n+      expect(claim.ghCalls.some((call) => call.includes(\"DELETE\"))).toBe(false);\n+      expect(claim.ghCalls.some((call) => call[0] === \"issue\" && call[1] === \"comment\")).toBe(false);\n+    } finally {\n+      rmSync(dir, { recursive: true, force: true });\n+    }\n+  });\n+\n   test(\"a machinery ask nobody is coming for is settled with its wrapped-up record\", () => {\n     const dead = {\n       id: 300,\ndiff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts\nindex 43be8c026..a8d36a5f2 100644\n--- a/src/adapters/actions/dispatch.ts\n+++ b/src/adapters/actions/dispatch.ts\n@@ -509,6 +509,9 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {\n  * Best-effort: a thread that will not read leaves the ask as it is and the dispatch goes\n  * on anyway. The dead ask is a residue, and refusing the dispatch over a cleanup that\n  * could not be made would hand the node back to the very state this exists to end.\n+ *\n+ * The ask a dispatch is ITSELF the run for never arrives here (#1207) — see\n+ * `refuseOutstandingRequest`.\n  */\n function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {\n   const log = d.log ?? ((message: string) => console.error(message));\n@@ -595,6 +598,16 @@ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {\n  * posted is the newest request on the thread, and judging it would judge this dispatch's\n  * own \"a run is coming\" instead of the ask behind it.\n  *\n+ * ## Unless this dispatch is the run that command is waiting for (#1207)\n+ *\n+ * An ask is not dead when this dispatch is the run it asked for: the patrol re-dispatches\n+ * the agent of a person's stranded command, so the run it starts IS that command's\n+ * execution. Settling it told the person their command would never be run in the same\n+ * second the run for it started, and deleted their comment as the evidence. So a person's\n+ * ask naming this dispatch's own agent is left alone and the dispatch goes ahead; an ask for\n+ * a different agent is settled as before, because the dispatch is then not its execution.\n+ * #986's machinery markers still settle — see the branch below for why.\n+ *\n  * ## Why the marker is confirmed before the check is trusted\n  *\n  * GitHub does not guarantee read-after-write: a comment can be missing from the listing\n@@ -735,6 +748,23 @@ function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefine\n     return \"refused-outstanding\";\n   }\n   if (read.verdict === \"release\" && read.standing !== undefined) {\n+    // The one released ask that is not dead: a person's command asking for the agent this\n+    // dispatch is about to start (#1207). The patrol re-dispatches the agent of a stranded\n+    // command, so the run starting here IS the run that command waits for — and a\n+    // take-down would tell its author it will never be run, seconds before it is.\n+    //\n+    // Nothing is written in its place: the marker above is the newer request, so the\n+    // command stops standing on its own (`newestRequest`), and a `supersededBy` record\n+    // cannot name a run that does not exist yet. A MACHINERY marker for the same agent\n+    // settles as before — the run claims the NEW marker, so the old one really was never\n+    // taken up.\n+    if (read.standing.human && read.standing.agent === d.agent) {\n+      log(\n+        `${d.context}: the request #${read.standing.ask} standing on #${d.number} asks for ${d.agent}, ` +\n+          `which is the run this dispatch is starting, so it is left on the thread and ${d.agent} was started`,\n+      );\n+      return undefined;\n+    }\n     settleDeadAsk(d, read.standing);\n     log(\n       `${d.context}: the request #${read.standing.ask} standing on #${d.number} has no run coming for it, ` +\ndiff --git a/src/adapters/github/node-lock.ts b/src/adapters/github/node-lock.ts\nindex f224142ac..79677ffb2 100644\n--- a/src/adapters/github/node-lock.ts\n+++ b/src/adapters/github/node-lock.ts\n@@ -193,6 +193,8 @@ export function standingAskOn(\n   const bodies = comments.map((comment) => comment.body);\n   return {\n     ask: ask.id,\n+    agent: readers.requestedAgent(ask.body),\n+    human: ask.isHuman,\n     at: ask.createdAt,\n     claimed: status === \"claimed\",\n     answered: status === \"answered\",\ndiff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts\nindex 269ba62ff..65f1be6f3 100644\n--- a/src/adapters/github/thread.test.ts\n+++ b/src/adapters/github/thread.test.ts\n@@ -506,3 +506,110 @@ describe(\"parkedOn\", () => {\n     ).toBe(false);\n   });\n });\n+\n+/**\n+ * The park a thread leaves, read by POSITION (#1210).\n+ *\n+ * Two shapes, and they are the pair a single reading has to keep apart:\n+ *\n+ *   - a park a resumed run took back up, with the take-down the machinery posted because\n+ *     that run's own turn removed a person's command. The claim is not a turn event and\n+ *     neither is the notice, so the park's `waiting` ending is still the newest EVENT while\n+ *     the notice is the newest COMMENT — the pair that used to read the node as parked with\n+ *     nobody on it, and had `/stop` write \"nothing is running\" over a run that was;\n+ *   - a validation's hold on its checks, which is the same `waiting` ending from\n+ *     `post-result-comment`. A child's death notice may not call that a park on a subtree,\n+ *     and a person's `/stop` returns the turn from it all the same — the two callers read\n+ *     the same comparison and differ on this one fact, so both are pinned here.\n+ */\n+describe(\"the park a thread leaves, read by position (#1210)\", () => {\n+  const ASK = 500;\n+  const scene = [\n+    comment(30, \"2026-10-24T09:00:00Z\", \"<!-- atomaton:dispatch=engineer -->\"),\n+    comment(31, \"2026-10-24T09:01:00Z\", \"<!-- atomaton:took=500 run=4000 -->\"),\n+    comment(\n+      32,\n+      \"2026-10-24T09:30:00Z\",\n+      [\n+        \"<!-- atomaton:agent=engineer -->\",\n+        \"<!-- atomaton:ended=waiting answers=500 run=4000 -->\",\n+        \"Waiting on the children.\",\n+      ].join(\"\\n\"),\n+    ),\n+    // The re-invoked parent, claiming the parked ask under a run of its own.\n+    comment(33, \"2026-10-24T10:00:00Z\", \"<!-- atomaton:took=500 run=4001 -->\"),\n+    // And the machinery's own notice, newest on the thread: a quotation, so no reader\n+    // folds it into the turn — which is exactly why it must not decide the park either.\n+    comment(\n+      34,\n+      \"2026-10-24T10:00:05Z\",\n+      [\n+        \"<!-- atomaton:llm-context=exclude -->\",\n+        \"<!-- atomaton:quotes=9100 -->\",\n+        \"@someone Your `!resume` command will never be run, so the comment carrying it was removed.\",\n+        \"A newer command on this issue/PR is the one the machinery took up, so this one was never going to be acted on.\",\n+      ].join(\"\\n\"),\n+    ),\n+  ];\n+\n+  /** Both answers a park's readers give, read through the adapter with the fake `gh`. */\n+  function read(comments: unknown[]): { parkedOn: boolean; openClaim: unknown } {\n+    const script = `\n+      const { openClaimOn, parkedOn } = await import(${JSON.stringify(SRC)});\n+      process.stdout.write(\n+        JSON.stringify({ parkedOn: parkedOn(\"o/r\", 7), openClaim: openClaimOn(\"o/r\", 7) }),\n+      );\n+    `;\n+    const proc = Bun.spawnSync({\n+      cmd: [process.execPath, \"-e\", script],\n+      stdout: \"pipe\",\n+      stderr: \"pipe\",\n+      env: {\n+        ...process.env,\n+        ATOMATON_FAKE_GH: FAKE_GH_IMPL,\n+        FAKE_GH_RESPONSES: JSON.stringify([{ match: [\"repos/o/r/issues/7/comments\"], stdout: JSON.stringify(comments) }]),\n+        GH_TOKEN: \"fake-gh-must-be-used\",\n+        GITHUB_TOKEN: \"fake-gh-must-be-used\",\n+      },\n+    });\n+    const out = proc.stdout.toString();\n+    if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);\n+    return JSON.parse(out);\n+  }\n+\n+  test(\"the resumed run's claim is the ball, wherever the notice landed\", () => {\n+    const answers = read(scene);\n+    expect(answers.openClaim).toEqual({ ask: ASK, run: 4001, parked: false, claimed: true });\n+    expect(answers.parkedOn).toBe(false);\n+  });\n+\n+  test(\"the same park without the resumed claim is still a park\", () => {\n+    const answers = read(scene.filter((entry) => (entry as { id: number }).id !== 33));\n+    expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });\n+    expect(answers.parkedOn).toBe(true);\n+  });\n+\n+  /**\n+   * The distinction the two callers keep, so neither can quietly take the other's shape:\n+   * a validation's hold is a wait a person's `/stop` ends, and not a park on a subtree.\n+   */\n+  test(\"a validation's hold is a wait to stop, and not a park on children\", () => {\n+    const held = [\n+      comment(40, \"2026-10-24T09:00:00Z\", \"<!-- atomaton:dispatch=engineer -->\"),\n+      comment(41, \"2026-10-24T09:01:00Z\", \"<!-- atomaton:took=500 run=4000 -->\"),\n+      comment(\n+        42,\n+        \"2026-10-24T10:00:00Z\",\n+        [\n+          \"<!-- atomaton:agent=engineer -->\",\n+          \"<!-- atomaton:changed=yes -->\",\n+          \"<!-- atomaton:ended=waiting answers=500 run=4000 -->\",\n+          \"Waiting for the required checks.\",\n+        ].join(\"\\n\"),\n+      ),\n+    ];\n+    const answers = read(held);\n+    expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });\n+    expect(answers.parkedOn).toBe(false);\n+  });\n+});\ndiff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts\nindex 07f21d23d..e25bf14c0 100644\n--- a/src/adapters/github/thread.ts\n+++ b/src/adapters/github/thread.ts\n@@ -577,20 +577,76 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com\n }\n \n /**\n- * Whether this node's newest turn event is a park on the agents working under it, with\n- * no run of its own on top of it.\n+ * The park a node's thread leaves standing, and the claim that took it back up — read by\n+ * POSITION, not by what happens to be newest.\n  *\n- * The park is the `waiting` ending a child-starting tool writes when it ends its run\n+ * A park is the `waiting` ending a child-starting tool writes when it ends its run\n  * (`turn.ts`), and it is collected by the aggregation that runs when the last child\n  * closes. The SAME verb written by `post-result-comment` is a validation's hold on its\n- * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting\n- * for a child — the two are told apart by the writer, exactly as\n- * `commentWouldBeRemoved` tells them apart.\n+ * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting for\n+ * a child — the two are told apart by the writer, exactly as `commentWouldBeRemoved`\n+ * tells them apart.\n  *\n  * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask\n- * without writing a turn event, so the `waiting` ending stays newest while its run\n- * works under it. That is the `claimed` half of `openClaimOn`, and it is read here for\n- * the same reason — a node with a run on it is working, not waiting for its children.\n+ * without writing a turn event, so the `waiting` ending stays the newest EVENT while its\n+ * run works under it. And a claim is not an event, so the machinery's notices that\n+ * follow the claim are not events either: the take-down of a command the parent wrote\n+ * while parked (#1210) lands as the newest COMMENT, and \"the newest comment is a claim\"\n+ * reads that as no run at all. So the answer is a comparison of positions — is there a\n+ * claim written after the park's ending — which no later notice can move.\n+ *\n+ * Both halves come out of one comparison, so the two callers that ask it cannot answer\n+ * differently — and the one fact they DO read differently is carried here rather than\n+ * decided:\n+ *\n+ *   - `parked` — the newest event is a `waiting` ending and no claim was written after it.\n+ *   - `claimed` — a claim written after that ending: the claim that took the park up.\n+ *   - `awaitingChecks` — that ending is `post-result-comment`'s hold on its checks, not a\n+ *     park on children (#937, #965). `parkedOn` speaks about a subtree and excludes it; a\n+ *     person's `/stop` returns the turn from either wait, so `openClaimOn` counts it.\n+ */\n+interface ParkReading {\n+  parked: boolean;\n+  claimed: boolean;\n+  awaitingChecks: boolean;\n+}\n+\n+function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading {\n+  const neither: ParkReading = { parked: false, claimed: false, awaitingChecks: false };\n+  if (shaped.events[shaped.events.length - 1] !== \"waiting\") return neither;\n+  // The ending the newest event came from: `eventOf` folds the same verb, so the entry\n+  // that produced it is the newest one carrying it.\n+  const comments = shaped.comments;\n+  let ending = comments.length - 1;\n+  for (; ending >= 0; ending -= 1) {\n+    const entry = comments[ending]!;\n+    if (entry.quoted) continue;\n+    if (ENDED_TAG.readProse(entry.body)?.verb === \"waiting\") break;\n+  }\n+  const park = comments[ending];\n+  if (park === undefined) return neither;\n+  const awaitingChecks = isResultComment(park.body);\n+  for (let index = ending + 1; index < comments.length; index += 1) {\n+    const entry = comments[index]!;\n+    if (entry.quoted) continue;\n+    if (readers.claim(entry.body) !== undefined) return { parked: false, claimed: true, awaitingChecks };\n+  }\n+  return { parked: true, claimed: false, awaitingChecks };\n+}\n+\n+/**\n+ * Whether this node's newest turn event is a park on the agents working under it, with\n+ * no run of its own on top of it.\n+ *\n+ * The question a child's death notice asks of its parent (`adapters/github/parked-\n+ * parent.ts`), and it is about a SUBTREE: a validation's hold on its checks is the same\n+ * `waiting` verb and a different wait, so `awaitingChecks` is excluded here.\n+ *\n+ * What it must not say \"yes\" to either is the ordinary shape where the park's turn has\n+ * been RE-TAKEN: a re-invoked parent claims the parked ask without writing a turn event,\n+ * so the `waiting` ending stays newest while its run works. `parkReading` answers that by\n+ * position, so a notice the resumed run's own turn drew afterwards — a take-down, for one\n+ * — does not read the node as parked again.\n  *\n  * Throws when the thread cannot be read, like every other reader here. Its one caller\n  * (`parked-parent.ts`) answers that by leaving its sentence out, which is the notice's\n@@ -600,13 +656,8 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com\n  * guessing.\n  */\n export function parkedOn(repo: string, number: string | number): boolean {\n-  const shaped = readComments(repo, number);\n-  if (shaped.events[shaped.events.length - 1] !== \"waiting\") return false;\n-  if (newestWaiting(shaped.comments)?.awaitingChecks === true) return false;\n-  // The park's own claim. `readers.claim` answers a comment that claims a turn without\n-  // ending one, which is the re-invoked parent's shape.\n-  const last = shaped.comments[shaped.comments.length - 1];\n-  return last === undefined || readers.claim(last.body) === undefined;\n+  const reading = parkReading(readComments(repo, number));\n+  return reading.parked && !reading.awaitingChecks;\n }\n \n /**\n@@ -615,13 +666,14 @@ export function parkedOn(repo: string, number: string | number): boolean {\n  *\n  * The stop receipt reads this to end a park: a `waiting` ending holds the claim\n  * open with no run left to answer it, and the person's `/stop` is what returns the\n- * turn. Two flags decide whether a stop MAY end it:\n+ * turn. Whether a stop MAY end it is `parkReading`'s answer — `parked` is the `waiting`\n+ * ending still standing, `claimed` the claim that took it back up — and both are read by\n+ * position, so neither depends on which comment happens to be newest (#1210).\n  *\n- *   - `parked` — the newest event is a `waiting` ending. A live run's thread has an\n- *     `asked` or nothing as its newest event, so this is false while a run works.\n- *   - `claimed` — the newest comment is itself a claim. A re-invoked parent claims\n- *     the parked ask without writing a turn event, so `parked` stays true while its\n- *     run works; `claimed` is what says a live run holds the ball.\n+ * Both waits are ended here. A validation's hold on its checks and a park on a subtree\n+ * write the same ending and leave the same claim open with no run behind it, and the\n+ * person who stops a node means the turn, not one of the two words for why it is waiting\n+ * — which is why `awaitingChecks` is `parkedOn`'s distinction and not this one's.\n  *\n  * Throws when the thread cannot be read, like every other reader here: a caller\n  * deciding whether to end a park must not read a failed read as \"nothing to end\".\n@@ -632,12 +684,8 @@ export function openClaimOn(\n ): { ask: number; run: number; parked: boolean; claimed: boolean } | undefined {\n   const shaped = readComments(repo, number);\n   if (shaped.openClaim === undefined) return undefined;\n-  const last = shaped.comments[shaped.comments.length - 1];\n-  return {\n-    ...shaped.openClaim,\n-    parked: shaped.events[shaped.events.length - 1] === \"waiting\",\n-    claimed: last !== undefined && readers.claim(last.body) !== undefined,\n-  };\n+  const { parked, claimed } = parkReading(shaped);\n+  return { ...shaped.openClaim, parked, claimed };\n }\n \n /**\ndiff --git a/src/domain/work/stale-lock.test.ts b/src/domain/work/stale-lock.test.ts\nindex f904f1748..dc4959ad4 100644\n--- a/src/domain/work/stale-lock.test.ts\n+++ b/src/domain/work/stale-lock.test.ts\n@@ -267,6 +267,8 @@ describe(\"the machinery's standing ask (#985)\", () => {\n \n   const standing = (over: Partial<StandingAsk> = {}): StandingAsk => ({\n     ask: 60,\n+    agent: \"engineer\",\n+    human: false,\n     at: ago(ASK_RUN_GRACE_MINUTES + 1),\n     claimed: false,\n     answered: false,\ndiff --git a/src/domain/work/stale-lock.ts b/src/domain/work/stale-lock.ts\nindex 2512cf114..a40167059 100644\n--- a/src/domain/work/stale-lock.ts\n+++ b/src/domain/work/stale-lock.ts\n@@ -179,6 +179,24 @@ export type RunPresenceRead =\n export interface StandingAsk {\n   /** The ask comment's id — the name every record about it carries. */\n   readonly ask: number;\n+  /**\n+   * The agent it asks for, as the comment names it — `/engineer`, or a dispatch\n+   * marker's `agent=`, which `readers.requestedAgent` parses with the same rules.\n+   *\n+   * A dispatch reads it to tell a dead ask from one it IS the run for: the ask this\n+   * dispatch is about to execute is not one nothing is coming for, however old it is\n+   * (#1207).\n+   */\n+  readonly agent: string;\n+  /**\n+   * Whether it is a person's own words rather than the machinery's record.\n+   *\n+   * A person's command is a promise to its author, so a dispatch that IS the run it asked\n+   * for must not take it down (#1207). A dispatch marker is the machinery's own\n+   * bookkeeping, and the run that starts claims the NEW marker — the old one really was\n+   * never taken up, so settling it says nothing false.\n+   */\n+  readonly human: boolean;\n   /** When it was written, as GitHub's `created_at`. Empty when the read had none. */\n   readonly at: string;\n   /** A run took it — `atomaton:took=<ask>`. From here the claim's own judgement decides. */\ndiff --git a/src/entrypoints/machinery/ask-again.test.ts b/src/entrypoints/machinery/ask-again.test.ts\nindex 6f83588a6..491f3ac53 100644\n--- a/src/entrypoints/machinery/ask-again.test.ts\n+++ b/src/entrypoints/machinery/ask-again.test.ts\n@@ -27,7 +27,7 @@ const REPORT = \"Nothing needs changing, for these grounds.\\n\\n- the call the sen\n const PEOPLE = JSON.stringify({ humans: [\"alice\", \"bob\"], notify: \"alice\" });\n const SESSION = JSON.stringify({ messages: [{ role: \"assistant\", content: BREAKING }] });\n \n-type Mode = \"ok\" | \"fail\" | \"stop\" | \"breaking\";\n+type Mode = \"ok\" | \"fail\" | \"stop\" | \"stop-silent\" | \"breaking\";\n \n function makeSudo(dir: string): string {\n   const bin = join(dir, \"bin\");\n@@ -39,13 +39,13 @@ function makeSudo(dir: string): string {\n       \"#!/usr/bin/env bash\",\n       \"# Fakes `sudo -n -u USER env ... atoma run ...` — the exec and its exit code.\",\n       'mode=\"${FAKE_SUDO_MODE:-ok}\"',\n-      'if [ \"$mode\" = \"stop\" ]; then',\n+      'if [ \"$mode\" = \"stop\" ] || [ \"$mode\" = \"stop-silent\" ]; then',\n       '  prev=\"\"',\n       '  for a in \"$@\"; do',\n       '    if [ \"$prev\" = \"--stop-file\" ]; then touch \"$a\"; fi',\n       '    prev=\"$a\"',\n       \"  done\",\n-      '  echo \"stopped mid-sentence\"',\n+      '  if [ \"$mode\" = \"stop\" ]; then echo \"stopped mid-sentence\"; fi',\n       \"  # atoma saw the stop and answered with its own soft stop.\",\n       \"  exit 2\",\n       \"fi\",\n@@ -169,11 +169,26 @@ describe(\"ask-again.ts\", () => {\n     expect(r.stdout, \"and its calls are posted as text, not started\").toContain(\"ending_invalid=true\");\n   });\n \n-  test(\"the person stopping during the second turn makes the run a soft stop\", () => {\n-    const r = run({ mode: \"stop\" });\n+  test(\"a person's stop during the second turn keeps the report and adds what the turn wrote\", () => {\n+    // What the person stopped was the second turn, not the report the run already\n+    // delivered: the second attempt's message is often a fragment (\"stopped\n+    // mid-sentence\" here), and publishing it in place of the report left the thread\n+    // holding the fragment with nothing above it.\n+    const r = run({ mode: \"stop\", firstOutput: REPORT });\n     expect(r.status, r.stdout).toBe(0);\n     expect(r.stdout, \"the stop outranks the retry\").toContain(\"exit_code=2\");\n-    expect(r.output, \"whatever the second attempt wrote stands\").toContain(\"stopped mid-sentence\");\n+    expect(r.output, \"the first turn's report stands\").toContain(REPORT);\n+    expect(r.output, \"and whatever the second attempt wrote is there too\").toContain(\"stopped mid-sentence\");\n+    expect(r.output.indexOf(REPORT), \"the report first, the fragment after it\").toBeLessThan(\n+      r.output.indexOf(\"stopped mid-sentence\"),\n+    );\n+  });\n+\n+  test(\"a person's stop during a second turn that wrote nothing leaves the report as it was\", () => {\n+    const r = run({ mode: \"stop-silent\", firstOutput: REPORT });\n+    expect(r.status, r.stdout).toBe(0);\n+    expect(r.stdout, \"the run still ends on the stop\").toContain(\"exit_code=2\");\n+    expect(r.output, \"an empty second turn takes nothing away from the report\").toBe(REPORT);\n   });\n \n   test(\"a second attempt that failed leaves the first ending standing, and restores the session\", () => {\ndiff --git a/src/entrypoints/machinery/ask-again.ts b/src/entrypoints/machinery/ask-again.ts\nindex f7d1c7ffd..a3c1d7101 100644\n--- a/src/entrypoints/machinery/ask-again.ts\n+++ b/src/entrypoints/machinery/ask-again.ts\n@@ -50,6 +50,17 @@ export interface AskAgainArgs {\n \n export const ref = defineScript<AskAgainArgs>(import.meta.url);\n \n+/**\n+ * The first turn's report with `again` after it, one blank line between them, or\n+ * `again` alone when there is no report to stand beside. Trailing blank lines of the\n+ * report go, so the seam is one blank line rather than however many the first turn's\n+ * file ended with.\n+ */\n+function beside(firstFile: string, again: string): string {\n+  const first = (existsSync(firstFile) ? readFileSync(firstFile, \"utf8\") : \"\").replace(/\\s+$/, \"\");\n+ \n```\n\n*[Diff truncated at 30000 characters due to size]*",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-11T03:01:51Z",
+        "event_type": "pr_diff",
+        "id": "pr-1248-diff",
+        "layer": "github-context",
+        "sha": "2993ec4e",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8f6c1c9e6386dc7f",
+          "type": "function",
+          "function": {
+            "name": "merge_base_into_branch",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "reasoning_content": "The reviewer says PR #1248 conflicts with main (because #1236 landed after branch creation, touching dispatch.ts, dispatch.test.ts, thread.ts, thread.test.ts). Instruction: call merge_base_into_branch, resolve conflicts, run bun run test + typecheck, push (commit_and_push). Then CI re-runs and review resumes.\n\nLet me call merge_base_into_branch.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"conflicts\",\"branch\":\"atomaton/issue-1191\",\"base\":\"main\",\"base_sha\":\"19997ceabe100e60bdd94183d278743cb14e0f45\",\"files\":[\"src/entrypoints/machinery/claim-turn.ts\"],\"note\":\"Nothing was committed. The conflicts are in the worktree: a text file with git's markers, and every one of them with both sides in the index (`git show :2:<path>` for this branch, `git show :3:<path>` for the base). Resolve each and declare it in resolved_paths on commit_and_push, which closes the merge.\"}",
+      "tool_call_id": "chatcmpl-tool-8f6c1c9e6386dc7f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bb555d21be85eac8",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git status --short; echo ---; git diff --name-only --diff-filter=U\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"M  .github/atomaton-release.json\\nM  .github/atomaton-runtime/config-declaration.json\\nM  .github/atomaton-runtime/scripts/aggregate-sub-issues.ts\\nM  .github/atomaton-runtime/scripts/claim-turn.ts\\nM  .github/atomaton-runtime/scripts/dispatch-agent.ts\\nM  .github/atomaton-runtime/scripts/dispatch-cd.ts\\nM  .github/atomaton-runtime/scripts/dispatch-ci.ts\\nM  .github/atomaton-runtime/scripts/dispatch-deploy-entry.ts\\nM  .github/atomaton-runtime/scripts/dispatch-if-siblings-done.ts\\nM  .github/atomaton-runtime/scripts/dispatch-new-tags.ts\\nM  .github/atomaton-runtime/scripts/dispatch-post-merge.ts\\nM  .github/atomaton-runtime/scripts/dispatch-pr-validation.ts\\nM  .github/atomaton-runtime/scripts/dispatch-update.ts\\nM  .github/atomaton-runtime/scripts/expire-checks-wait.ts\\nM  .github/atomaton-runtime/scripts/guard-comment-during-run.ts\\nM  .github/atomaton-runtime/scripts/manage-dispatch-loop.ts\\nM  .github/atomaton-runtime/scripts/manage-turn-labels.ts\\nM  .github/atomaton-runtime/scripts/merge-pr.ts\\nM  .github/atomaton-runtime/scripts/merge-tool-packages.ts\\nM  .github/atomaton-runtime/scripts/notify-limit-reached.ts\\nM  .github/atomaton-runtime/scripts/notify-new-release.ts\\nM  .github/atomaton-runtime/scripts/notify-pr-rejected.ts\\nM  .github/atomaton-runtime/scripts/patrol-turns.ts\\nM  .github/atomaton-runtime/scripts/plan-checks.ts\\nM  .github/atomaton-runtime/scripts/plan-deploy.ts\\nM  .github/atomaton-runtime/scripts/post-result-comment.ts\\nM  .github/atomaton-runtime/scripts/pru\\n\\n[1380 characters dropped from the middle; 6000 shown]\\n\\nM  .github/atomaton-runtime/tools/mcp/delegate.ts\\nM  .github/atomaton-runtime/tools/mcp/github.ts\\nM  .github/atomaton-runtime/tools/mcp/search.ts\\nM  .github/atomaton-runtime/tools/mcp/shell.ts\\nM  .github/atomaton-runtime/tools/mcp/web.ts\\nM  .github/atomaton/agent-definitions/atomaton.md\\nM  .github/atomaton/agent-definitions/engineer.md\\nM  .github/atomaton/config.yaml\\nM  .github/atomaton/prompt-template.md\\nM  .github/workflows/atomaton-runner.yml\\nM  .github/workflows/atomaton-validate-pr.yml\\nA  .gitleaksignore\\nM  CONTRIBUTING.md\\nM  docs/README.md\\nM  docs/agents/reference.md\\nM  docs/agents/tasks/move-to-a-different-provider.md\\nM  docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\\nM  docs/config/reference.md\\nA  docs/glossary.md\\nM  docs/template/architecture.md\\nM  docs/work/boundaries.md\\nM  docs/work/how-it-works/how-a-run-ends.md\\nM  docs/work/how-it-works/what-starts-a-run.md\\nD  docs/work/how-it-works/why-there-are-two-counters.md\\nM  docs/work/reference.md\\nM  docs/work/tasks/stop-an-agent-loop-that-is-going-nowhere.md\\nM  docs/work/when-it-breaks.md\\nM  package.json\\nM  src/adapters/actions/dispatch-targets.ts\\nM  src/adapters/actions/dispatch.test.ts\\nM  src/adapters/actions/dispatch.ts\\nM  src/adapters/github/actor.test.ts\\nM  src/adapters/github/issue-index.test.ts\\nM  src/adapters/github/issue-index.ts\\nM  src/adapters/github/merge-signals.test.ts\\nM  src/adapters/github/merge-signals.ts\\nM  src/adapters/github/tags.test.ts\\nM  src/adapters/github/tags.ts\\nM  src/adapters/github/thread.test.ts\\nM  src/adapters/github/thread.ts\\nM  src/adapters/runner/config.ts\\nM  src/content/agent-definitions/engineer.md\\nM  src/content/config.yaml\\nM  src/content/prompt-template.md\\nM  src/domain/delivery/declared-config.ts\\nM  src/domain/delivery/declared-secrets.ts\\nM  src/domain/delivery/deliverable-integrity.ts\\nM  src/domain/delivery/merge-readiness.test.ts\\nM  src/domain/delivery/merge-readiness.ts\\nM  src/domain/work/actor.ts\\nM  src/domain/work/closed-target.ts\\nM  src/domain/work/comment-command.ts\\nM  src/domain/work/control-commands.ts\\nD  src/domain/work/dispatch-chain.test.ts\\nD  src/domain/work/dispatch-chain.ts\\nM  src/domain/work/environment-reload.ts\\nM  src/domain/work/filed-issue.ts\\nM  src/domain/work/limits.ts\\nM  src/domain/work/pr-validation.test.ts\\nM  src/domain/work/pr-validation.ts\\nM  src/domain/work/progress.test.ts\\nM  src/domain/work/progress.ts\\nM  src/domain/work/session.ts\\nM  src/domain/work/thread.test.ts\\nM  src/domain/work/thread.ts\\nM  src/domain/work/turn.test.ts\\nM  src/domain/work/turn.ts\\nM  src/entrypoints/machinery/claim-turn.test.ts\\nUU src/entrypoints/machinery/claim-turn.ts\\nM  src/entrypoints/machinery/dispatch-agent.test.ts\\nM  src/entrypoints/machinery/dispatch-agent.ts\\nA  src/entrypoints/machinery/lib/declined-update.ts\\nM  src/entrypoints/machinery/lib/handoff-validation.test.ts\\nM  src/entrypoints/machinery/lib/open-pull-request.test.ts\\nM  src/entrypoints/machinery/lib/open-pull-request.ts\\nM  src/entrypoints/machinery/manage-dispatch-loop.ts\\nM  src/entrypoints/machinery/notify-new-release.test.ts\\nM  src/entrypoints/machinery/notify-new-release.ts\\nM  src/entrypoints/machinery/post-loop-limit-notice.test.ts\\nM  src/entrypoints/machinery/post-result-comment.test.ts\\nM  src/entrypoints/machinery/post-result-comment.ts\\nM  src/entrypoints/machinery/resolve-resume-agent.ts\\nM  src/entrypoints/machinery/stop-on-pr-close.test.ts\\nM  src/entrypoints/machinery/update-atomaton.test.ts\\nM  src/entrypoints/machinery/update-atomaton.ts\\nM  src/entrypoints/machinery/validate-pull-request.ts\\nM  src/entrypoints/machinery/watch-for-stop.test.ts\\nM  src/entrypoints/machinery/watch-for-stop.ts\\nM  src/entrypoints/tools/defaults.yaml\\nM  src/entrypoints/tools/mcp/atomaton.ts\\nM  src/entrypoints/tools/mcp/lib/github/git.ts\\nM  src/entrypoints/tools/mcp/lib/github/pr-read.ts\\nM  src/entrypoints/tools/mcp/lib/github/pr-write.ts\\nM  src/entrypoints/tools/mcp/mcp.test.ts\\nM  src/shared/html-to-markdown.test.ts\\nM  src/shared/html-to-markdown.ts\\nM  src/shared/redaction.test.ts\\nM  src/shared/redaction.ts\\nM  src/workflows/atomaton-validate-pr.wac.ts\\nM  src/workflows/runner/inputs.ts\\nM  src/workflows/runner/loop.ts\\nM  src/workflows/runner/report.ts\\nM  tests/contract/awaiting-checks.test.ts\\nM  tests/contract/comment-read-sites.test.ts\\nM  tests/contract/generated-workflows.test.ts\\nM  tests/contract/new-release-notice.test.ts\\nM  tests/contract/tools-yaml.test.ts\\n---\\nsrc/entrypoints/machinery/claim-turn.ts\\n\",\"stderr\":\"\",\"output_truncated\":true,\"execution_time_ms\":299}",
+      "tool_call_id": "chatcmpl-tool-bb555d21be85eac8"
+    },
+    {
+      "role": "assistant",
+      "content": "1 つの競合ファイル: `claim-turn.ts`。それを確認します。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bde84ef3c37034f8",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"grep -n '^<<<<<<<\\\\|^=======\\\\|^>>>>>>>' src/entrypoints/machinery/claim-turn.ts\"}"
+          }
+        }
+      ],
+      "reasoning_content": "One conflicted file: `src/entrypoints/machinery/claim-turn.ts`. Let me look at the conflict.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"123:<<<<<<< HEAD\\n126:=======\\n129:>>>>>>> refs/remotes/origin/main\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":203}",
+      "tool_call_id": "chatcmpl-tool-bde84ef3c37034f8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9fc7aa6af65a6ffe",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\": 80, \"offset\": 80, \"path\": \"src/entrypoints/machinery/claim-turn.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/claim-turn.ts lines 80-159 of 601\n\n80\t * the claim of a dead attempt on the way in. And a line another run wrote was\n81\t * never this run's to touch: the read-back below shows whose the marker holds, and\n82\t * the answer is to stand down.\n83\t *\n84\t * ## The minted ask (#636)\n85\t *\n86\t * A run started by a new issue's body has no comment to claim — the body is the ask,\n87\t * and the body is not a comment. It used to take no turn the thread could name,\n88\t * write no claim, and stay silent on the watch: the honest shape of \"the body is\n89\t * not an ask\", until #634 showed what that honesty cost. The guard's shaping reads\n90\t * the ball from an open claim, so a body-started run was invisible to it for its\n91\t * whole life — a person's comment mid-run arrived on the page and, worse, raced a\n92\t * slash-command dispatch.\n93\t *\n94\t * So a run with no ask mints one. The claim step posts the machinery's dispatch\n95\t * marker for the run's own agent — the same body `dispatchRunner` posts for a\n96\t * machinery-dispatched run, `llm-context=exclude` and all — takes the marker's\n97\t * comment id as its ask, and claims it in place like any other marker. One comment\n98\t * says \"an agent is starting on this issue\", and the claim's line on it is the\n99\t * naming what took it up. Every ending the run writes answers the marker back\n100\t * (`ATOMATON_ASK_ID` carries the minted id from the runner), and the run watch\n101\t * compares the pair by id exactly as it does for a claimed command.\n102\t *\n103\t * The agent name is required on this path. A marker read as an ask names the agent\n104\t * the thread should route to (`parseCommentCommand` reads it off the dispatch tag),\n105\t * so minting one without a name would put an unroutable ask on the thread; the run\n106\t * exits non-zero instead.\n107\t *\n108\t * ## The exit code\n109\t *\n110\t * A claim GitHub refused is a machinery failure and exits non-zero: the run would\n111\t * otherwise work without its identity on the thread, which is the state every\n112\t * later comparison misreads. A backed-off claim is `0` — the back-off is the\n113\t * correct outcome, not a fault — and the job goes green having done nothing,\n114\t * which is what losing a race looks like.\n115\t *\n116\t * Usage:\n117\t *   claim-turn.ts --number N --ask ID --run-id ID [--agent NAME] [--type issue|pr] [--repo R]\n118\t * Writes `claimed=true|false` and `ask=<id>` to $GITHUB_OUTPUT.\n119\t */\n120\timport { parseArgs } from \"node:util\";\n121\timport { gh, mustSucceed } from \"../../adapters/github/gh.ts\";\n122\timport { actorOfUserType } from \"../../adapters/github/actor.ts\";\n123\t<<<<<<< HEAD\n124\timport { DISPATCH_TAG, TOOK_TAG, proseOnly, withLLMContext } from \"../../adapters/github/tags.ts\";\n125\timport { listComments, readers } from \"../../adapters/github/thread.ts\";\n126\t=======\n127\timport { DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from \"../../adapters/github/tags.ts\";\n128\timport { listComments } from \"../../adapters/github/thread.ts\";\n129\t>>>>>>> refs/remotes/origin/main\n130\timport { readRunStatus } from \"../../adapters/github/run-status.ts\";\n131\timport { commandsIn } from \"../../domain/work/comment-command.ts\";\n132\timport { takeDownPersonCommand } from \"../../adapters/github/removed-comment.ts\";\n133\timport { defineScript } from \"./lib/script-ref.ts\";\n134\timport { writeStepOutput } from \"./lib/step-output.ts\";\n135\t\n136\texport interface ClaimTurnArgs {\n137\t  number: string | number;\n138\t  /** The ask comment id this run takes up; empty when the run mints its own (see below). */\n139\t  ask?: string;\n140\t  \"run-id\"?: string;\n141\t  repo?: string;\n142\t  /**\n143\t   * The agent this run is, named on the marker an ask-less run mints for itself.\n144\t   *\n145\t   * Required once `--ask` is absent: the mint is a dispatch marker, and a marker\n146\t   * that names no agent would be an ask no reader could route (`parseCommentCommand`\n147\t   * reads the agent off the tag). The runner always has one; a call without it is a\n148\t   * broken dispatcher, which exits non-zero rather than claiming identity-less.\n149\t   */\n150\t  agent?: string;\n151\t  /** The node's kind, `\"issue\"` or `\"pr\"` — the marker's visible line says which. */\n152\t  type?: string;\n153\t}\n154\t\n155\texport const ref = defineScript<ClaimTurnArgs>(import.meta.url);\n156\t\n157\t/** Delays between reads while waiting for the listing to show the claim. */\n158\tconst READ_DELAYS_MS = [1_000, 2_000, 4_000];\n159\t\n\n[442 more lines. Continue with read(path: \"src/entrypoints/machinery/claim-turn.ts:160\"), or add offset: 160 to this call.]",
+      "tool_call_id": "chatcmpl-tool-9fc7aa6af65a6ffe"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9ce97a1af1020421",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"grep -n 'readers\\\\.' src/entrypoints/machinery/claim-turn.ts; echo ---; grep -n 'ENDED_TAG' src/entrypoints/machinery/claim-turn.ts\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Only an import-statement conflict:\n\n- HEAD (this branch): `import { DISPATCH_TAG, TOOK_TAG, proseOnly, withLLMContext } from tags.ts` + `import { listComments, readers } from thread.ts`\n- main: `import { DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from tags.ts` + `import { listComments } from thread.ts`\n\nUnion: `import { DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from tags.ts` and `import { listComments, readers } from thread.ts`.\n\nBut wait — does this branch's claim-turn.ts actually use `readers`? The scene-1 change kept claims from sweeping commands the run executes — did it add usage of `readers`? Let me check both sides' usage: search the merged file for `readers.` and `ENDED_TAG` usage.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"258:    if (agent !== \\\"\\\" && readers.requestedAgent(comment.body) === agent) continue;\\n---\\n127:import { DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from \\\"../../adapters/github/tags.ts\\\";\\n176: * The ending (`ENDED_TAG`) names the ask it answers and the run that wrote it, so the\\n184:    const ended = ENDED_TAG.readProse(comment.body);\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":206}",
+      "tool_call_id": "chatcmpl-tool-9ce97a1af1020421"
+    },
+    {
+      "role": "assistant",
+      "content": "どちらの側も必要です — imports を統合します。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-89347cb27d44286d",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"import { DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from \\\"../../adapters/github/tags.ts\\\";\\nimport { listComments, readers } from \\\"../../adapters/github/thread.ts\\\";\", \"old_string\": \"<<<<<<< HEAD\\nimport { DISPATCH_TAG, TOOK_TAG, proseOnly, withLLMContext } from \\\"../../adapters/github/tags.ts\\\";\\nimport { listComments, readers } from \\\"../../adapters/github/thread.ts\\\";\\n=======\\nimport { DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from \\\"../../adapters/github/tags.ts\\\";\\nimport { listComments } from \\\"../../adapters/github/thread.ts\\\";\\n>>>>>>> refs/remotes/origin/main\", \"path\": \"src/entrypoints/machinery/claim-turn.ts\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Both sides are used: `readers.requestedAgent` (line 258, this branch's change) and `ENDED_TAG` (line 184, main's #1236). Union the imports.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/claim-turn.ts.",
+      "tool_call_id": "chatcmpl-tool-89347cb27d44286d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-af814ece217c2174",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git diff --check | head -5; git diff --cached --stat | tail -3; bun run typecheck 2>&1 | tail -3\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" tests/contract/new-release-notice.test.ts          |    2 +-\\n tests/contract/tools-yaml.test.ts                  |   36 +\\n 157 files changed, 8346 insertions(+), 2421 deletions(-)\\n$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":6930}",
+      "tool_call_id": "chatcmpl-tool-af814ece217c2174"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b3c7cf6c4386c793",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun run test 2>&1 | tail -6\", \"timeout_seconds\": 1500}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) shell-guard.ts > unparseable input is refused [8.82ms]\\n\\n 3902 pass\\n 0 fail\\n 12982 expect() calls\\nRan 3902 tests across 258 files. [614.09s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":615000}",
+      "tool_call_id": "chatcmpl-tool-b3c7cf6c4386c793"
+    },
+    {
+      "role": "assistant",
+      "content": "マージ済みツリーでの Green: 3902 pass / 0 fail, typecheck clean。マージをコミットします。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9a0b021fbe7e73a3",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"Merge main into atomaton/issue-1191 (#1236 dispatch ask-naming, resolved: claim-turn.ts imports)\", \"resolved_paths\": [\"src/entrypoints/machinery/claim-turn.ts\"]}"
+          }
+        }
+      ],
+      "reasoning_content": "The suite is green on the resolved merge: 3902 pass / 0 fail, typecheck clean. Now commit_and_push with resolved_paths naming the conflicted file — the merge commit closes the merge.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true,\"merge_head\":\"19997ceabe100e60bdd94183d278743cb14e0f45\"}",
+      "tool_call_id": "chatcmpl-tool-9a0b021fbe7e73a3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a7fdf456f8e90309",
+          "type": "function",
+          "function": {
+            "name": "sync_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-1191\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-1191\",\"status\":\"up_to_date\",\"ahead\":0,\"behind\":0}",
+      "tool_call_id": "chatcmpl-tool-a7fdf456f8e90309"
+    },
+    {
+      "role": "assistant",
+      "content": "PR #1248 はマージ可能な状態になりました。衝突は `src/entrypoints/machinery/claim-turn.ts` の 1 ファイルだけ（import 行）で、HEAD 側の `readers`（#1207 の残す判定で使用）と `main` 側の `ENDED_TAG`（#1236 の掃除判定で使用）を両方残す形で解消しました。reviewer が指摘していた `parkReading`・`StandingAsk` の `agent`/`human` は衝突せずそのまま入っています。\n\n解消後の head で測定したもの: `bun run typecheck` exit 0、`bun run test` 一式が **3902 pass / 0 fail**（258 ファイル、synth 込み）。#1236 の取り込みで試験数は前回測定の 3849 から増えています。マージは `merge_base_into_branch` → 解消 → `commit_and_push`（resolved_paths 宣言）で完了し、枝は `main` と up_to_date です。CI がこの head で走り、レビューを再開できます。",
+      "finish_reason": "stop"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 7,
-      "snapshot_hash": "5e43f9bd4718648d119bb41bb84317344717d3cd785f58fa2e0e8fe3be44a8a6",
-      "version": 1,
+      "event_count": 10,
+      "session_number": "1191",
+      "snapshot_hash": "a6b5b6260bfa5251c2025eb12466e0b39142bb451e567a0b8f5a0a9e48280d82",
       "type": "issue",
-      "session_number": "1191"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -1338,6 +1582,30 @@
         }
       },
       "started": "2026-12-11T02:34:37Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-11T03:15:14Z",
+      "ended_because": "completed",
+      "iterations": 11,
+      "loop_recoveries": 0,
+      "messages": 150,
+      "seconds": 719,
+      "server_calls": {
+        "files": {
+          "edit": 1,
+          "read": 1
+        },
+        "github": {
+          "commit_and_push": 1,
+          "merge_base_into_branch": 1,
+          "sync_branch": 1
+        },
+        "shell": {
+          "bash": 5
+        }
+      },
+      "started": "2026-12-11T03:03:15Z"
     }
   ]
 }
