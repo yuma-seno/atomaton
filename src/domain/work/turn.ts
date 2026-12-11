@@ -24,11 +24,18 @@
  * So the signals are read once, into a name, and every question is asked of the
  * name.
  *
- * ## Why these eight endings
+ * ## Why these ten endings
  *
  * Each is a different sentence a person says about a run that has stopped, and that
  * is the test applied: not "which flags were set" but "what would you tell somebody
  * who asked what happened".
+ *
+ * Each sentence names two things — where the node's turn went (an agent, the machinery,
+ * or a person) and why it moved — and that pair is what the first line of every variant
+ * below is. The `atomaton:ended` verb and the thread's `TurnEvent` say the same pair
+ * more coarsely; `docs/glossary.md` holds the three layers against each other in one
+ * table, so that a situation nobody has seen yet arrives as a row there rather than as
+ * another word for hand-over.
  *
  * `control-commands.ts` argued the hard part already — a stop is not a state of its
  * own, because "a stopped run has ended and handed back to a person, which is the
@@ -54,7 +61,7 @@ export interface NextTurn {
 }
 
 /**
- * How a turn ended.
+ * How a turn ended: where the node's turn went, and why it moved.
  *
  * `spent` and `chain-over` are two different ceilings and are named apart because a
  * person goes and looks at different things: the first is this run reaching the
@@ -68,11 +75,11 @@ export interface NextTurn {
  * different runs.
  */
 export type Ending =
-  /** The run itself did not complete. Nothing below it is known. */
+  /** Destination: a person. Why: the run itself did not complete, so nothing below it is known. */
   | "failed"
   /**
-   * The repetition circuit breaker fired: the model got stuck repeating itself and
-   * the completion was cut off.
+   * Destination: a person. Why: the repetition circuit breaker fired — the model got
+   * stuck repeating itself and the completion was cut off.
    *
    * Named apart from `failed` because it is the one failure a person can act on. A
    * provider that hung up is nothing to look at; a run that looped is a run whose
@@ -80,14 +87,18 @@ export type Ending =
    * which of the two they have.
    */
   | "looped"
-  /** A person asked it to stop, and it did. */
+  /** Destination: a person. Why: a person asked it to stop, and it did. */
   | "stopped"
-  /** It reached the limit set on this run. */
+  /** Destination: a person. Why: it reached the limit set on this run. */
   | "spent"
-  /** The chain of runs reached ITS limit, so a named hand-off is refused rather than taken. */
+  /**
+   * Destination: a person. Why: the chain of runs reached ITS limit, so the successor
+   * the run named is refused rather than started.
+   */
   | "chain-over"
   /**
-   * Work continues ON THIS NODE: it named the next agent, and that agent runs here.
+   * Destination: an agent. Why: work continues ON THIS NODE — it named the next agent,
+   * and that agent runs here.
    *
    * Deliberately not "a run started somewhere". A tool call that dispatches onto
    * ANOTHER node — a merged pull request re-invoking the issue it delivers — starts a
@@ -97,8 +108,9 @@ export type Ending =
    */
   | "handed-off"
   /**
-   * Work is still open UNDER this node — a sub-issue, or a pull request — so the
-   * node is held rather than handed back.
+   * Destination: the machinery. Why: work is still open UNDER this node — a
+   * sub-issue, or a pull request — so the node is held rather than handed back, and
+   * the collection of that work is what calls the node again.
    *
    * Read off the thread's own links (`openUnderOf`), not off what the run did
    * (#1118). It used to mean "the run ended inside a child-starting call", derived
@@ -117,14 +129,14 @@ export type Ending =
    */
   | "parked"
   /**
-   * The merge this turn was asked to make is held by required checks that have not
-   * landed — or by an answer nobody could read — and the turn ended without delivering
-   * a verdict.
+   * Destination: the machinery. Why: the merge this turn was asked to make is held by
+   * required checks that have not landed — or by an answer nobody could read — and the
+   * turn ended without delivering a verdict, so the validation the ending armed reads
+   * the head again and its verdict calls the same agent.
    *
    * `parked`'s sibling (#937). A park waits on work UNDER the node; this waits on a
    * check run on the node's own head, which the machinery is holding the ticket to
-   * collect: one Validate PR dispatch was armed when the turn ended, and the verdict
-   * that comes back calls the same agent again.
+   * collect: one Validate PR dispatch was armed when the turn ended.
    *
    * The two conditions are both required, and both are read rather than guessed. The
    * head carries a required check that has not landed (`checksNotLanded`), or that state
@@ -140,8 +152,8 @@ export type Ending =
    */
   | "awaiting-checks"
   /**
-   * It ran to an ordinary end and left no report: a last turn of tool calls and no
-   * words.
+   * Destination: a person. Why: it ran to an ordinary end and left no report — a last
+   * turn of tool calls and no words.
    *
    * Named so it cannot be read as a success, because it was being read as one.
    * Measured over 396 stored sessions: 39 ended without a line of closing text, and
@@ -151,7 +163,12 @@ export type Ending =
    * really had finished.
    */
   | "no-report"
-  /** It is done, it said so, and nothing follows. */
+  /**
+   * Destination: a person. Why: it is done, it said so, and nothing follows.
+   *
+   * A run this turn started elsewhere, still on its way (`continues`), does not
+   * change the destination: the run is real and it is not on this node.
+   */
   | "finished";
 
 export interface TurnEnding {

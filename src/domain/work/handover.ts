@@ -1,6 +1,6 @@
 /**
- * handover.ts — the ask→claim handover: the machinery puts a request down, and only a
- * claim completes it.
+ * handover.ts — an ask the machinery puts down and a run takes up: destination an
+ * agent, because this node's work needs one.
  *
  * ## What a handover is
  *
