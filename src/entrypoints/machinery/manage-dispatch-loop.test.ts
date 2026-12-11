@@ -7,11 +7,11 @@ import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 /**
  * What this script HANDS the domain, which is the only half that is this file's.
  *
- * `domain/work/dispatch-chain.ts` and `progress.ts` decide the counts and are tested
- * there. What they are given is here: the shaped body (`thread.ts`'s `shapeComment`),
- * so a person's prose is prose. A tag typed into somebody's own comment is not a run's
- * record (#1192), and counted as one it would withhold the next automatic dispatch with
- * a message about a chain that was not happening.
+ * `domain/work/progress.ts` decides the counts and is tested there. What it is given is
+ * here: the shaped body (`thread.ts`'s `shapeComment`), so a person's prose is prose. A
+ * tag typed into somebody's own comment is not a run's record (#1192), and counted as
+ * one it would withhold the next automatic dispatch with a message about a chain that
+ * was not happening.
  */
 interface ApiComment {
   id: number;
