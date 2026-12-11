@@ -83,10 +83,10 @@ import {
   eventOf,
   shapedThread,
   type IdentifiedComment,
-  type ThreadHolder,
   type TurnEvent,
   type TurnReaders,
 } from "./thread.ts";
+import type { ThreadHolder } from "./handover.ts";
 import type { RunPresenceRead, RunStatusRead } from "./stale-lock.ts";
 import type { NodeState } from "./work-tree.ts";
 

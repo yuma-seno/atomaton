@@ -34,7 +34,7 @@
  * `parse-comment-command.ts`; both reach here as readers, so this module is a fold
  * over strings and nothing else.
  */
-import { holderOf, type HandoverState } from "./handover.ts";
+import { holderOf, type HandoverState, type ThreadHolder } from "./handover.ts";
 import type { Addressee } from "./addressee.ts";
 
 /** One thing that happened on a node, as far as this question is concerned. */
@@ -75,22 +75,17 @@ export type TurnEvent =
   /** An agent finished and gave the node back to a person. */
   | "returned";
 
-/** Who holds a node's turn, from the event rule `whoseTurn` answers. */
-export type TurnHolder = "agent" | "person";
-
 /**
- * Who holds a node's turn, as the SHAPED thread leaves it (#965).
+ * Who holds a node's turn, from the event rule `whoseTurn` answers.
  *
- * Three answers, because the machinery is not a person: a request it has put down and
- * no run has claimed yet (`atomaton:hold=validation`, a dispatch marker, a hand-off on
- * its way) is the ball in the MACHINERY's hands, and a person's comment there is an
- * interruption of a run that is coming — the same harm the guard removes a comment for
- * while a claim is open. A request nobody has claimed used to read as a person's, which
- * is the read #965 corrects.
- *
- * `person` is what a returned ending leaves, and the empty thread a person just opened.
+ * Two values where `handover.ts`'s `ThreadHolder` has three, and the fold of `machine`
+ * into `agent` is deliberate rather than a loss (#965): this type answers "is a run
+ * working, or coming", and an ask nobody has claimed yet and a claimed turn are the
+ * same answer to that. A question about WHOSE the ball is — the guard's removal rule,
+ * the notice naming who a person waits for — asks `ThreadHolder` instead, which keeps
+ * the machinery's window its own value.
  */
-export type ThreadHolder = "agent" | "machine" | "person";
+export type TurnHolder = "agent" | "person";
 
 /**
  * How to read the events out of a body.
