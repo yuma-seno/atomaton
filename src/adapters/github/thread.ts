@@ -577,20 +577,76 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
 }
 
 /**
+ * The park a node's thread leaves standing, and the claim that took it back up — read by
+ * POSITION, not by what happens to be newest.
+ *
+ * A park is the `waiting` ending a child-starting tool writes when it ends its run
+ * (`turn.ts`), and it is collected by the aggregation that runs when the last child
+ * closes. The SAME verb written by `post-result-comment` is a validation's hold on its
+ * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting for
+ * a child — the two are told apart by the writer, exactly as `commentWouldBeRemoved`
+ * tells them apart.
+ *
+ * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask
+ * without writing a turn event, so the `waiting` ending stays the newest EVENT while its
+ * run works under it. And a claim is not an event, so the machinery's notices that
+ * follow the claim are not events either: the take-down of a command the parent wrote
+ * while parked (#1210) lands as the newest COMMENT, and "the newest comment is a claim"
+ * reads that as no run at all. So the answer is a comparison of positions — is there a
+ * claim written after the park's ending — which no later notice can move.
+ *
+ * Both halves come out of one comparison, so the two callers that ask it cannot answer
+ * differently — and the one fact they DO read differently is carried here rather than
+ * decided:
+ *
+ *   - `parked` — the newest event is a `waiting` ending and no claim was written after it.
+ *   - `claimed` — a claim written after that ending: the claim that took the park up.
+ *   - `awaitingChecks` — that ending is `post-result-comment`'s hold on its checks, not a
+ *     park on children (#937, #965). `parkedOn` speaks about a subtree and excludes it; a
+ *     person's `/stop` returns the turn from either wait, so `openClaimOn` counts it.
+ */
+interface ParkReading {
+  parked: boolean;
+  claimed: boolean;
+  awaitingChecks: boolean;
+}
+
+function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading {
+  const neither: ParkReading = { parked: false, claimed: false, awaitingChecks: false };
+  if (shaped.events[shaped.events.length - 1] !== "waiting") return neither;
+  // The ending the newest event came from: `eventOf` folds the same verb, so the entry
+  // that produced it is the newest one carrying it.
+  const comments = shaped.comments;
+  let ending = comments.length - 1;
+  for (; ending >= 0; ending -= 1) {
+    const entry = comments[ending]!;
+    if (entry.quoted) continue;
+    if (ENDED_TAG.readProse(entry.body)?.verb === "waiting") break;
+  }
+  const park = comments[ending];
+  if (park === undefined) return neither;
+  const awaitingChecks = isResultComment(park.body);
+  for (let index = ending + 1; index < comments.length; index += 1) {
+    const entry = comments[index]!;
+    if (entry.quoted) continue;
+    if (readers.claim(entry.body) !== undefined) return { parked: false, claimed: true, awaitingChecks };
+  }
+  return { parked: true, claimed: false, awaitingChecks };
+}
+
+/**
  * Whether this node's newest turn event is a park on the agents working under it, with
  * no run of its own on top of it.
  *
- * The park is the `waiting` ending a child-starting tool writes when it ends its run
- * (`turn.ts`), and it is collected by the aggregation that runs when the last child
- * closes. The SAME verb written by `post-result-comment` is a validation's hold on its
- * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting
- * for a child — the two are told apart by the writer, exactly as
- * `commentWouldBeRemoved` tells them apart.
+ * The question a child's death notice asks of its parent (`adapters/github/parked-
+ * parent.ts`), and it is about a SUBTREE: a validation's hold on its checks is the same
+ * `waiting` verb and a different wait, so `awaitingChecks` is excluded here.
  *
- * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask
- * without writing a turn event, so the `waiting` ending stays newest while its run
- * works under it. That is the `claimed` half of `openClaimOn`, and it is read here for
- * the same reason — a node with a run on it is working, not waiting for its children.
+ * What it must not say "yes" to either is the ordinary shape where the park's turn has
+ * been RE-TAKEN: a re-invoked parent claims the parked ask without writing a turn event,
+ * so the `waiting` ending stays newest while its run works. `parkReading` answers that by
+ * position, so a notice the resumed run's own turn drew afterwards — a take-down, for one
+ * — does not read the node as parked again.
  *
  * Throws when the thread cannot be read, like every other reader here. Its one caller
  * (`parked-parent.ts`) answers that by leaving its sentence out, which is the notice's
@@ -600,13 +656,8 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
  * guessing.
  */
 export function parkedOn(repo: string, number: string | number): boolean {
-  const shaped = readComments(repo, number);
-  if (shaped.events[shaped.events.length - 1] !== "waiting") return false;
-  if (newestWaiting(shaped.comments)?.awaitingChecks === true) return false;
-  // The park's own claim. `readers.claim` answers a comment that claims a turn without
-  // ending one, which is the re-invoked parent's shape.
-  const last = shaped.comments[shaped.comments.length - 1];
-  return last === undefined || readers.claim(last.body) === undefined;
+  const reading = parkReading(readComments(repo, number));
+  return reading.parked && !reading.awaitingChecks;
 }
 
 /**
@@ -615,13 +666,14 @@ export function parkedOn(repo: string, number: string | number): boolean {
  *
  * The stop receipt reads this to end a park: a `waiting` ending holds the claim
  * open with no run left to answer it, and the person's `/stop` is what returns the
- * turn. Two flags decide whether a stop MAY end it:
+ * turn. Whether a stop MAY end it is `parkReading`'s answer — `parked` is the `waiting`
+ * ending still standing, `claimed` the claim that took it back up — and both are read by
+ * position, so neither depends on which comment happens to be newest (#1210).
  *
- *   - `parked` — the newest event is a `waiting` ending. A live run's thread has an
- *     `asked` or nothing as its newest event, so this is false while a run works.
- *   - `claimed` — the newest comment is itself a claim. A re-invoked parent claims
- *     the parked ask without writing a turn event, so `parked` stays true while its
- *     run works; `claimed` is what says a live run holds the ball.
+ * Both waits are ended here. A validation's hold on its checks and a park on a subtree
+ * write the same ending and leave the same claim open with no run behind it, and the
+ * person who stops a node means the turn, not one of the two words for why it is waiting
+ * — which is why `awaitingChecks` is `parkedOn`'s distinction and not this one's.
  *
  * Throws when the thread cannot be read, like every other reader here: a caller
  * deciding whether to end a park must not read a failed read as "nothing to end".
@@ -632,12 +684,8 @@ export function openClaimOn(
 ): { ask: number; run: number; parked: boolean; claimed: boolean } | undefined {
   const shaped = readComments(repo, number);
   if (shaped.openClaim === undefined) return undefined;
-  const last = shaped.comments[shaped.comments.length - 1];
-  return {
-    ...shaped.openClaim,
-    parked: shaped.events[shaped.events.length - 1] === "waiting",
-    claimed: last !== undefined && readers.claim(last.body) !== undefined,
-  };
+  const { parked, claimed } = parkReading(shaped);
+  return { ...shaped.openClaim, parked, claimed };
 }
 
 /**
