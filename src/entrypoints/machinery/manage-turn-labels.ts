@@ -9,7 +9,7 @@
  * steps published about themselves.
  *
  * It used to take the phase straight from the caller, and the runner's release fired on
- * `should_release` and `claimed`. That is how `palm` #4 and `atoma` #25 kept
+ * two of its own step outputs. That is how `palm` #4 and `atoma` #25 kept
  * `atomaton/in-progress` on a node whose turn was a person's: the label move was decided
  * by the run's bookkeeping instead of by the node. The step now runs always and this
  * script answers from the thread; a move the thread says is not the caller's stands

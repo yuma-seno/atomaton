@@ -19,8 +19,9 @@
  *
  * And the facts beside the thread (#1144), each left out unless the path asks:
  *
- *   - `runLiveness` — `readRunStatus` for the run the claim names and `liveRunForNode`
- *     for the node, the two reads `domain/work/stale-lock.ts` already judges on;
+ *   - `runLiveness` — `runLivenessOn`, the one assembly of the two reads (the run the
+ *     claim names, and whether a run for the node has not finished) that
+ *     `domain/work/stale-lock.ts` already judges on;
  *   - `sessions` — `listSessionRefs`, which lists a directory on the ledger and never
  *     reads a session;
  *   - `mergeSignals` — `gatherMergeSignals`, whose failures throw by design and are
@@ -30,9 +31,8 @@
  */
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
 import { gatherMergeSignals } from "../../../adapters/github/merge-signals.ts";
-import { askingRunId, liveRunForNode } from "../../../adapters/github/node-lock.ts";
+import { runLivenessOn } from "../../../adapters/github/node-lock.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
-import { readRunStatus } from "../../../adapters/github/run-status.ts";
 import { findSubIssueReport } from "../../../adapters/github/sub-issue-report.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
 import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
@@ -43,7 +43,6 @@ import {
   readThreadStanding,
   type CheckStanding,
   type MergeSignalsRead,
-  type RunLiveness,
   type SessionLedger,
   type SiblingsRead,
   type ThreadFacts,
@@ -103,7 +102,7 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
     ...(source.nodeClosed === false ? {} : { nodeClosed: () => nodeIsClosed(source.repo, number) }),
     ...(source.checks === true ? { checks: () => checksHaveConclusion(source.repo, number) } : {}),
     ...(source.runLiveness === true
-      ? { runLiveness: (facts: ThreadFacts) => livenessOn(source.repo, Number(number), facts) }
+      ? { runLiveness: (facts: ThreadFacts) => runLivenessOn(source.repo, Number(number), facts.openClaim) }
       : {}),
     ...(sessions !== undefined ? { sessions: () => sessionsOn(sessions, number) } : {}),
     ...(source.mergeSignals === true
@@ -127,25 +126,6 @@ function checksHaveConclusion(repo: string, number: string): readonly CheckStand
   ]);
   if (!pr.known) return undefined;
   return checksOnHead(repo, pr.value);
-}
-
-/**
- * The runs' answer about the claim this thread leaves open, and about the node.
- *
- * The pointer is the thread's and the liveness is the infrastructure's — the split the
- * shape's `source` field makes visible. A claim naming no run lands on "could not read"
- * rather than on a run id of 0: there is nothing to ask about, and the judgment's
- * fallback for that is its own (`stale-lock.ts`'s timer), not this read's guess.
- */
-function livenessOn(repo: string, number: number, facts: ThreadFacts): RunLiveness {
-  const claim = facts.openClaim;
-  return {
-    source: "run-infrastructure",
-    ...(claim === undefined
-      ? {}
-      : { claim: claim.run > 0 ? readRunStatus(repo, claim.run) : { read: false, why: "the claim names no run" } }),
-    node: liveRunForNode(repo, number, askingRunId()),
-  };
 }
 
 /** The ledger's references for this node, and never a session's content. */

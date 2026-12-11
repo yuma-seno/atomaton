@@ -500,10 +500,11 @@ export const reportCancelledStep = new TypedOutputsStep({
  * cancelled run" closes the claim it took.
  *
  * The run that claimed and then died before the agent is not this pair's either: "Move
- * the turn labels: the work hands back to a person" releases its labels through
- * `should_release` already. That run does lose a comment, and this pair deliberately
- * does not cover it: it took a turn, so its silence is the watch's question rather than
- * a failed setup's.
+ * the turn labels: the labels the thread now says" reconciles the labels against the
+ * thread whatever ending the run left, so a node it claimed does not keep
+ * `atomaton/in-progress` for want of a comment. That run does lose a comment, and this
+ * pair deliberately does not cover it: it took a turn, so its silence is the watch's
+ * question rather than a failed setup's.
  */
 const diedBeforeClaim = `always() && (failure() || cancelled()) && ${claimTurnStep.rawOutcome} != 'success'`;
 

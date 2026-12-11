@@ -545,7 +545,6 @@ describe("a head nobody could read (#947)", () => {
   test("a refused read is its own fact, and decides the held ending and its one arm", () => {
     const ending = decide(true);
     expect(ending.ended).toBe("awaiting-checks");
-    expect(ending.should_release, "the node is the machinery's, not a person's").toBe("false");
     expect(ending.arm_checks, "one Validate PR reads the answer again").toBe("true");
   });
 
