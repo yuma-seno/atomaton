@@ -1,0 +1,193 @@
+diff --git a/docs/work/how-it-works/how-a-run-ends.md b/docs/work/how-it-works/how-a-run-ends.md
+index fa66dddd..7e81ae09 100644
+--- a/docs/work/how-it-works/how-a-run-ends.md
++++ b/docs/work/how-it-works/how-a-run-ends.md
+@@ -31,6 +31,12 @@ calling **one thing, or nobody**:
+ - **or nobody**, and the comment then mentions the person the work belongs to, so
+   that a turn coming back to a person is not silent.
+ 
++A closed node is the one place the mention is withheld while the comment is still
++written: an issue already closed, or a pull request already merged or dropped, has
++nobody to take the turn, so the report, its `atomaton:ended` tag and its footer go on
++the thread and the sentence to a person does not. Every other stand-down — a newer
++claim, dispatch or check conclusion — still writes nothing at all.
++
+ People and agents are peers here: both take the turn, and one of them takes it.
+ Two calls is not a hand-off with a courtesy copy — it is two people who each
+ believe the work is theirs, and it is refused.
+diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+index b7363296..a98e40fe 100644
+--- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
++++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+@@ -200,6 +200,16 @@ export function endingHere(
+  * anything left to say. The limit notice used to repeat this sentence and the same
+  * `@login` immediately after the comment that already contained it — two
+  * notifications for one event.
++ *
++ * A CLOSED node mentions nobody (#1195). The sentence says "nothing runs next, the turn
++ * is yours", and a closed node is nobody's turn — the fact `domain/work/handback.ts`
++ * stands a handover down for. It is asked off this standing rather than being left to
++ * that judgment, because a stand-down there means the whole comment is not written: the
++ * report, its `atomaton:ended` tag and its footer all went missing on every closed node,
++ * which is how a reviewer that merged its own pull request left none of its report
++ * behind. Only the person-ward sentence is false on a closed node, so only
++ * it is withheld here, and the two readers of this answer — the body and `notified` —
++ * stay one answer.
+  */
+ export function makesCompletionMention(
+   standing: ThreadStanding,
+@@ -214,6 +224,7 @@ export function makesCompletionMention(
+     issueClosed?: boolean;
+   },
+ ): boolean {
++  if (standing.nodeClosed) return false;
+   const derived = endingFromStanding(standing, {
+     succeeded: true,
+     endedBecause: word.endedBecause ?? "",
+diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
+index 996ec2ea..20bfd46f 100644
+--- a/src/entrypoints/machinery/post-result-comment.test.ts
++++ b/src/entrypoints/machinery/post-result-comment.test.ts
+@@ -71,8 +71,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
+ 
+   /**
+    * The other side of both conditions: a reviewer that delivered a judgement — a
+-   * merge, or a directive naming who runs next — keeps the ending and the mention a
+-   * finished run has.
++   * merge, or a directive naming who runs next — keeps the ending a finished run has.
+    */
+   test("a reviewer that merged, or handed off, is not waiting for checks", () => {
+     const merged = buildCommentBody({
+@@ -83,7 +82,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
+       output: "Merged.",
+     });
+     expect(merged).toContain("<!-- atomaton:ended=done");
+-    expect(merged).toContain("@octocat");
++    expect(merged).not.toContain("@octocat");
+ 
+     const handedOff = buildCommentBody({
+       agent: "reviewer",
+@@ -97,6 +96,30 @@ describe("post-result-comment.ts buildCommentBody", () => {
+     expect(handedOff).not.toContain("@octocat");
+   });
+ 
++  /**
++   * #1195: a closed node keeps the run's report, and loses only the sentence to a person.
++   *
++   * The comment is the run's own account and the tag under it is what every later reader
++   * asks the thread; the mention would say "nothing runs next, the turn is yours" about a
++   * node that is nobody's turn at all. Withholding the whole comment for the mention's
++   * sake is what made a reviewer that merged its own pull request leave nothing behind.
++   */
++  test("a closed node keeps the report, the ending and the footer, and mentions nobody", () => {
++    const args = {
++      agent: "engineer",
++      notify: "octocat",
++      standing: standingOf({ nodeClosed: true }),
++      runUrl: "http://example.com/run/1",
++      output: "The pull request merged and the issue is done.",
++    };
++    const body = buildCommentBody(args);
++    expect(body).toContain("The pull request merged and the issue is done.");
++    expect(body).toContain("<!-- atomaton:ended=done");
++    expect(body).toContain("_run by [engineer](http://example.com/run/1)_");
++    expect(body).not.toContain("@octocat");
++    expect(makesCompletionMention(args)).toBe(false);
++  });
++
+   /**
+    * #1118: the tag this comment writes and the label the runner decides are one
+    * ending, because both were handed the same read of the thread.
+@@ -2586,13 +2609,15 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
+     try {
+       writeFileSync(join(dir, "atomaton_output.txt"), "Done.");
++      const output = join(dir, "github-output");
++      writeFileSync(output, "");
+       const r = runWithFakeGh(
+         scriptPath("post-result-comment.ts"),
+         ["--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt"), ...args],
+-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules },
++        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: output }, rules },
+       );
+       const post = r.ghCalls.filter((call) => call.includes("--method") && call.includes("POST"));
+-      return { ...r, post, body: post[0]?.join(" ") ?? "" };
++      return { ...r, post, body: post[0]?.join(" ") ?? "", outputs: parseGithubOutput(readFileSync(output, "utf8")) };
+     } finally {
+       rmSync(dir, { recursive: true, force: true });
+     }
+@@ -2613,6 +2638,8 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
+   /** The ask, as the thread holds it: a person's command the run claimed. */
+   const askCommand = { id: 800, body: "/engineer", created_at: minutesAt(0), user: { type: "User" } };
+   const openNode = { match: ["api", "repos/owner/repo/issues/700"], stdout: '{"state":"open"}' };
++  /** The same read, answering what a merged pull request or a finished issue answers. */
++  const closedNode = { match: ["api", "repos/owner/repo/issues/700"], stdout: '{"state":"closed"}' };
+   const post = { match: ["comments", "POST"], stdout: "42" };
+   /**
+    * The node's state reads, in the order they were made: `nodeFacts`'s (the mention
+@@ -2679,6 +2706,30 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
+     expect(r.stderr).toContain("stands down");
+   });
+ 
++  /**
++   * #1195: every stand-down above costs the whole comment, and on a closed node that was
++   * the wrong trade — the run's report, its `atomaton:ended` tag and its footer are the
++   * thread's record of what it did, and the only false part is the sentence handing the
++   * turn to a person on a node nobody can be handed. A reviewer that merged the pull
++   * request it was reviewing is the ordinary case: it delivered and vanished.
++   *
++   * `comment_id` is written as on any other ending, because the threads that read it —
++   * the label release's anchor (#1242) and the limit notice's — must see this comment as
++   * the run's ending rather than an empty output. `notified` is false, which is the same
++   * answer the body came to: nobody was named.
++   */
++  test("a closed node posts the report and its ending, and mentions nobody", () => {
++    const r = run(PERSON_ARGS, [listing([askCommand]), post, closedNode]);
++    expect(r.status, r.stderr).toBe(0);
++    expect(r.post, "the report is the run's own, and the thread is where it belongs").toHaveLength(1);
++    expect(r.body).toContain("Done.");
++    expect(r.body).toContain("<!-- atomaton:ended=done answers=800 run=42 -->");
++    expect(r.body).toContain("_run by [engineer](http://example.com/run/1)");
++    expect(r.body).not.toContain("@octocat");
++    expect(r.outputs.comment_id).toBe("42");
++    expect(r.outputs.notified).toBe("false");
++  });
++
+   /**
+    * #1139's real order, and the reason both halves of a run's ending went missing: the
+    * hand-off ending (the ask this run claims), the marker the hand-off's dispatch posted
+diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
+index d1d477a6..0f3c167b 100644
+--- a/src/entrypoints/machinery/post-result-comment.ts
++++ b/src/entrypoints/machinery/post-result-comment.ts
+@@ -19,6 +19,14 @@
+  * the shared handover judgment (`domain/work/handback.ts`) stands it down before the
+  * post, `comment_id` stays empty, and the flow that took the turn speaks for the run.
+  *
++ * A CLOSED node is the one hand-back that costs the run no ending (#1195). The judgment
++ * stands a handover down there too — a closed node is nobody's turn — but what is false
++ * on a closed node is the sentence to a person, not the run's report. So the mention is
++ * not written (`makesCompletionMention` answers false off the same standing), the
++ * judgment is not asked, and the comment posts with its report, its `atomaton:ended` tag
++ * and its footer. Before that, a reviewer that merged the pull request it was reviewing
++ * discarded everything it had written.
++ *
+  * ## This is the only writer of a run's ending
+  *
+  * It used to speak only for a run whose "Run agent" step SUCCEEDED. The step can also
+@@ -529,6 +537,15 @@ async function main(): Promise<void> {
+   // that reached here without a claim.
+   const askId = Number(values.ask ?? 0) || 0;
+   const runId = Number(values["run-id"] ?? 0) || 0;
++  // A closed node whose thread was read never reaches the judgment below (#1195): the ONE
++  // thing a stand-down would withhold there is the mention — the report is the run's own
++  // and belongs on the thread either way — and `makesCompletionMention` answers false for
++  // it off this same standing. A closed node is never a park either (`endingFromStanding`
++  // folds closure into `merged`), so `personWard` is false, this branch is not asked, and
++  // the comment posts with its report, its ending tag and its footer. The judgment keeps
++  // rule 2 for every other caller (a limit notice, an expiry, a label move), and for an
++  // unreadable thread, where nobody can tell whether the run's own ending is still the
++  // thread's last word.
+   const personWard = makesCompletionMention(standing, mentionSignals) || ending.ended === "awaiting-checks";
+   if (personWard && askId > 0) {
+     // The standing above IS the read this judgment is passed on (#1066, #1122): the
