@@ -57,7 +57,11 @@ const wroteMarker = (calls: string[][]) =>
  */
 const subIssues = (...numbers: number[]): FakeGhRule[] => [
   {
+    // `notMatch` the child-timeline query: this rule answers "what is under this parent",
+    // and a fixture for one GraphQL question silently answering another is how a test
+    // passes while the code under it reads something nobody described.
     match: ["graphql"],
+    notMatch: ["REOPENED_EVENT"],
     stdout: JSON.stringify({
       data: {
         repository: {
@@ -107,7 +111,28 @@ const NO_SIBLINGS: FakeGhRule[] = subIssues();
  */
 const MARKER_ID = 777;
 
-function thread(bodies: string[], firstId = 555): FakeGhRule {
+/**
+ * When every comment in these fixtures was written.
+ *
+ * A fixed moment rather than a clock, because one reader compares it against a time
+ * outside the thread: the aggregation marker against the child's last reopen (#1196). A
+ * fixture that left the time out would read as "this marker cannot be dated", which is an
+ * `undetermined` answer rather than the one most of these tests are about.
+ */
+const WRITTEN = "2024-05-01T00:00:00Z";
+
+function thread(
+  bodies: string[],
+  firstId = 555,
+  opts: { createdAt?: string; tail?: { id: number; body: string }[] } = {},
+): FakeGhRule {
+  const at = opts.createdAt ?? WRITTEN;
+  const dated = (comment: { id: number; body: string }, body: string) => ({
+    id: comment.id,
+    body,
+    user: { type: "Bot" },
+    ...(at === "" ? {} : { created_at: at }),
+  });
   return {
     match: ["api", "issues/5/comments", "--paginate"],
     stdout: JSON.stringify([
@@ -116,12 +141,42 @@ function thread(bodies: string[], firstId = 555): FakeGhRule {
       // comment (#965), and a thread that left them looking like a person's would be
       // testing something no runner produces: a human comment arriving mid-turn is
       // removed, which would turn the `waiting` ending into an outstanding request.
-      ...bodies.map((body, i) => ({ id: firstId + i, body, user: { type: "Bot" } })),
+      ...bodies.map((body, i) => dated({ id: firstId + i, body }, body)),
       // The aggregation marker, as the freshness probe must find it. Neutral on
       // purpose: a body claiming `atomaton:aggregated` here would be the gate's own
       // idempotency read answering `already-aggregated` before the gate ever ran.
-      { id: MARKER_ID, body: "a comment with no tag on it", user: { type: "Bot" } },
+      dated({ id: MARKER_ID, body: "a comment with no tag on it" }, "a comment with no tag on it"),
+      // Comments written AFTER the marker this gate posted. The one race that needs
+      // them is a peer whose marker is newer than this one (#1196): the ids are the
+      // ordering, so a peer that has to be the youngest goes above `MARKER_ID`.
+      ...(opts.tail ?? []).map((comment) => dated(comment, comment.body)),
     ]),
+  };
+}
+
+/**
+ * The child's timeline, answered as "never reopened".
+ *
+ * Read only when a marker for this child already stands (#1196), and the answer that
+ * makes it stand: no reopen means every close of the child is the completion the marker
+ * claimed. `subIssues`' rule refuses to answer this query (`notMatch`), so a test that
+ * reaches the read without saying what it answers fails rather than passing on a fixture
+ * that described a different question.
+ */
+const NO_REOPEN: FakeGhRule = {
+  match: ["graphql", "REOPENED_EVENT"],
+  stdout: JSON.stringify({
+    data: { repository: { issueOrPullRequest: { timelineItems: { nodes: [] } } } },
+  }),
+};
+
+/** The same read, answered with a reopen AFTER the marker was written. */
+function reopened(at: string): FakeGhRule {
+  return {
+    match: ["graphql", "REOPENED_EVENT"],
+    stdout: JSON.stringify({
+      data: { repository: { issueOrPullRequest: { timelineItems: { nodes: [{ createdAt: at }] } } } },
+    }),
   };
 }
 
@@ -299,6 +354,7 @@ describe("aggregation.ts dispatch gate", () => {
   test("another caller's marker makes this one a no-op", () => {
     const { kind, ghCalls } = runGate([
       ...NO_SIBLINGS,
+      NO_REOPEN,
       thread(["<!-- atomaton:aggregated=10 -->"]),
     ]);
     expect(kind).toBe("already-aggregated");
@@ -339,6 +395,7 @@ describe("aggregation.ts dispatch gate", () => {
   test("a marker written in prose still makes this one a no-op", () => {
     const { kind } = runGate([
       ...NO_SIBLINGS,
+      NO_REOPEN,
       thread([
         "<!-- atomaton:aggregated=10 -->\nAtomaton: All sub-tasks completed (last: #10). Re-invoking the parent's agent for aggregation.",
       ]),
@@ -695,6 +752,155 @@ describe("aggregation.ts dispatch gate", () => {
 });
 
 /**
+ * The three scenes #1196 was filed for, one test each.
+ *
+ * All three are the same gate and the same thread read, which is why they are one change:
+ * the marker, the stop and the peer all decide whether THIS completion may wake the
+ * parent, and a fix to one that read the thread differently from the others would trade
+ * one silence for another. Each test states the scene in the issue's own words — two
+ * children closing together, a parent a person stopped, a child reopened and closed again
+ * — and asserts the two things a reader can check: whether the parent was woken once, and
+ * whether the thread says why it was not.
+ */
+describe("the aggregation scenes of #1196", () => {
+  /** A peer gate's marker: the same shape this gate writes, for a sibling's completion. */
+  const PEER_MARKER = [
+    "<!-- atomaton:dispatch=atomaton -->",
+    "<!-- atomaton:aggregated=11 -->",
+    "Atomaton: All sub-tasks completed (last: #11). Re-invoking the parent's agent for aggregation.",
+  ].join("\n");
+
+  /** The notice the gate leaves when it stands down; `withNotice`'s envelope. */
+  const noticeOn = (calls: string[][]) => calls.find((c) => c[0] === "issue" && c[1] === "comment");
+
+  test("two children closing together: the older marker goes ahead, and the parent is woken once", () => {
+    const { kind, ghCalls } = runGate([
+      ...NO_SIBLINGS,
+      // The other gate wrote its marker after this one's (777), so this gate holds the
+      // older claim. A zero sub-issue count is the same "everything is done" the peer
+      // saw — the two gates are two spellings of one wake-up.
+      // The peer's marker is 900: this gate's own (777) is older, so the wake-up is
+      // this gate's to make.
+      thread(["<!-- atomaton:dispatch=atomaton -->", PARKED], 555, {
+        tail: [{ id: 900, body: PEER_MARKER }],
+      }),
+      AGGREGATION_MARKER_POST,
+      DISPATCH_WORKS,
+      PARENT_IS_OPEN,
+    ]);
+    expect(kind, "the older marker carries the completion: this gate must not stand down on its peer").toBe(
+      "dispatched",
+    );
+    expect(ghCalls.filter((c) => c.includes("workflow") && c.includes("run")), "one wake-up, not two").toHaveLength(1);
+    expect(
+      ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/777")),
+      "the winning marker is the run's ask, so it stays",
+    ).toBe(false);
+  }, 15_000);
+
+  test("two children closing together: the younger marker stands down as the race it is, and says so", () => {
+    const { kind, ghCalls } = runGate([
+      ...NO_SIBLINGS,
+      // The peer's marker (557) was written before this gate's (777), so the peer is the
+      // one carrying the wake-up and this gate is the duplicate.
+      thread(["<!-- atomaton:dispatch=atomaton -->", PARKED, PEER_MARKER]),
+      AGGREGATION_MARKER_POST,
+      DISPATCH_WORKS,
+      PARENT_IS_OPEN,
+      MARKER_DELETE,
+    ]);
+    expect(kind, "a peer is aggregating this parent; there is nothing left undone here").toBe("already-aggregated");
+    expect(dispatched(ghCalls), "the parent is woken by the peer, not twice").toBe(false);
+    expect(
+      ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/777")),
+      "this gate's own claim has to come back, or the thread says two agents were asked for",
+    ).toBe(true);
+    expect(noticeOn(ghCalls), "nothing failed, so the thread gets no notice").toBeUndefined();
+  }, 15_000);
+
+  test("a parent a person stopped is not re-invoked, and the reason is left on its thread", () => {
+    const { kind, ghCalls } = runGate([
+      ...NO_SIBLINGS,
+      // A stop receipt with nothing after it that took the turn — the window #1232
+      // describes, and the one a person's `!stop` leaves when no run is left to honour
+      // it. The remaining child closing must not start the run the stop asked not to.
+      thread([
+        "<!-- atomaton:dispatch=atomaton -->",
+        PARKED,
+        "<!-- atomaton:stop=requested -->\nAtomaton: this run stops at its next turn.",
+      ]),
+      AGGREGATION_MARKER_POST,
+      DISPATCH_WORKS,
+      PARENT_IS_OPEN,
+      { match: ["issue", "comment"], stdout: "" },
+    ]);
+    expect(kind).toBe("parent-stopped");
+    expect(wroteMarker(ghCalls), "nothing is claimed, so a close after the resume still aggregates").toBe(false);
+    expect(dispatched(ghCalls)).toBe(false);
+
+    const notice = noticeOn(ghCalls);
+    expect(notice, "the gate stood down over a person's instruction: the thread has to say so").toBeDefined();
+    const text = notice?.join(" ") ?? "";
+    expect(text, "it goes on the parent").toContain("issue comment 5");
+    expect(text, "it says what did not happen").toContain("no agent was re-invoked");
+    expect(text, "and names the stop that caused it").toContain("a person stopped this issue");
+    expect(text, "the way back is the command that takes the turn back").toContain("!resume");
+    expect(text, "and it is not a turn: a reader must not take it for a request").toContain("llm-context=exclude");
+  });
+
+  test("a child reopened after it was aggregated is aggregated again", () => {
+    const { kind, ghCalls } = runGate([
+      ...NO_SIBLINGS,
+      // Reopened a month after the marker that claimed the first close — the documented
+      // way back into an issue a run has closed. The old marker claims a completion that
+      // was undone, so this one is a new completion and the parent has to be woken.
+      reopened("2024-06-01T00:00:00Z"),
+      thread(["<!-- atomaton:dispatch=atomaton -->", PARKED, "<!-- atomaton:aggregated=10 -->"]),
+      AGGREGATION_MARKER_POST,
+      DISPATCH_WORKS,
+      PARENT_IS_OPEN,
+    ]);
+    expect(kind, "an old marker must not stand for a completion it never saw").toBe("dispatched");
+    expect(wroteMarker(ghCalls), "and the second completion gets a marker of its own").toBe(true);
+    expect(dispatched(ghCalls)).toBe(true);
+  }, 15_000);
+
+  /**
+   * The other half of that scene, and the one the issue calls out by name: the answer
+   * that used to swallow it was `already-aggregated`, which is outside `needsAttention`
+   * — so nothing failed, nothing retried, and nobody was told. Where the gate cannot tell
+   * whether the marker covers this close, the answer is the one that says so, on the
+   * thread.
+   */
+  test("a marker that cannot be dated is undetermined and says so, never already-aggregated", () => {
+    const { kind, ghCalls } = runGate([
+      ...NO_SIBLINGS,
+      // A marker with no `created_at` on it — a read that did not carry the time, which
+      // is exactly the fact the old marker's standing depends on.
+      thread(["<!-- atomaton:aggregated=10 -->"], 555, { createdAt: "" }),
+      AGGREGATION_MARKER_POST,
+      DISPATCH_WORKS,
+      PARENT_IS_OPEN,
+      { match: ["issue", "comment"], stdout: "" },
+    ]);
+    expect(kind).toBe("undetermined");
+    expect(dispatched(ghCalls)).toBe(false);
+    const text = noticeOn(ghCalls)?.join(" ") ?? "";
+    expect(text, "the reason travels, so a person can act on it").toContain("no creation time");
+  });
+
+  test("a reopen that cannot be read is undetermined too, rather than a silent no-op", () => {
+    const { kind } = runGate([
+      ...NO_SIBLINGS,
+      { match: ["graphql", "REOPENED_EVENT"], code: 1, stdout: "gh: server error" },
+      thread(["<!-- atomaton:aggregated=10 -->"]),
+      { match: ["issue", "comment"], stdout: "" },
+    ]);
+    expect(kind).toBe("undetermined");
+  });
+});
+
+/**
  * What each outcome tells a READER, which is a different question from what the gate
  * did, and the one that misled a model into a second comment on #109.
  *
@@ -727,6 +933,11 @@ describe("describeGateResult", () => {
    * find the same answer, forever.
    */
   test("the two outcomes that keep the marker never promise one", () => {
+    const stopped = describeGateResult({ kind: "parent-stopped" }, 10, 5);
+    expect(stopped, "nothing takes a marker back either: the gate writes none at all").not.toMatch(/retr/i);
+    expect(stopped, "the way back is the one command that takes the turn the stop holds").toContain("!resume");
+    expect(stopped, "and a person has to be able to tell it from a failure").toContain("stopped");
+
     const closed = describeGateResult({ kind: "parent-closed" }, 10, 5);
     expect(closed, "the marker stays, so nothing retries").toContain("no other caller will retry");
     expect(closed, "and the reader is told what to do instead").toMatch(/reopen it and run .* by hand/);

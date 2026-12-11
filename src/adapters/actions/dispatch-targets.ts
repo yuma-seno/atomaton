@@ -715,6 +715,7 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
     case "dispatched":
       return "";
     case "refused-outstanding":
+    case "refused-peer":
       return "A run on this issue had already been asked for, so nobody was started twice.";
     case "refused-closed":
       return "The issue is closed, so nothing was started on it and nothing will be.";

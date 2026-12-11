@@ -869,6 +869,20 @@ export interface MarkerCheck {
   markerVisible: boolean;
   /** Whether a request for an agent was outstanding BEFORE that marker. */
   outstanding: boolean;
+  /**
+   * How this dispatch's marker stands against a PEER's — another caller's marker for
+   * the same event, written within seconds of this one (#1196).
+   *
+   * `undefined` when the caller named no peer class, or when no peer marker stands at
+   * the end of the thread. `senior` says this marker was written first, which is the
+   * one fact two callers that cannot talk to each other both read off the thread.
+   */
+  peer?: {
+    /** Whether this dispatch's marker is the OLDER of the two — see `peerMark`. */
+    readonly senior: boolean;
+    /** The other peer marker's id, which is the one that wins when this one is not senior. */
+    readonly other: number;
+  };
 }
 
 /**
@@ -883,22 +897,80 @@ export interface MarkerCheck {
  * same exclusion `requestOutstandingOn` takes as an argument, folded in here so the
  * caller gets both answers from one call.
  *
+ * ## The peer tie (#1196)
+ *
+ * Two callers can write a marker for the same parent within the same second, and
+ * neither marker is a request the other should be refused by: they are two spellings of
+ * one wake-up, and refusing both is how a parent ended up with every child closed and
+ * nobody dispatched (unchanged: what the two callers are is the CALLER's vocabulary, so
+ * `peerMark` recognises one — see `RunnerDispatch.peerMark`).
+ *
+ * The tie is decided by marker age, and the ids carry it: a comment's id grows with the
+ * thread, so the earlier claimant's id is the smaller one. That direction is the one
+ * the freshness probe this read serves already relies on — a marker visible here means
+ * writes from before it are visible too — so a caller that stands down as the younger of two always
+ * does so having SEEN the older one. The reverse rule ("the newer one goes ahead") has
+ * no such guarantee: the older caller may read the thread before the younger marker
+ * exists, and both would dispatch.
+ *
+ * Only the markers standing at the END of the thread count, and that is what keeps a
+ * claimed one out: once a run takes a marker up, a claim follows it (or is appended to
+ * it), and everything before the claim is a dispatch that already happened rather than
+ * a caller still deciding. Without that, every later aggregation would find the parent's
+ * first marker older than its own and stand down forever.
+ *
  * Throws when the read fails, like every other reader here.
  */
 export function checkDispatchMarker(
   repo: string,
   number: string | number,
   markerId: string | number,
+  peersWith?: (body: string) => boolean,
 ): MarkerCheck {
   const comments = listComments(repo, number);
 
   const marker = String(markerId);
   const markerVisible = comments.some((comment) => String(comment.id) === marker);
-  const entries: ThreadEntry[] = comments
+  const entries = comments
     .filter((comment) => String(comment.id) !== marker)
-    .map(entryOf);
+    .map((comment) => ({ id: comment.id, ...entryOf(comment) }));
 
-  return { markerVisible, outstanding: requestOutstanding(shapedThread(entries, readers).events) };
+  const peerIds = peersWith === undefined ? [] : standingPeers(entries, peersWith);
+  return {
+    markerVisible,
+    outstanding: requestOutstanding(shapedThread(entries, readers).events),
+    ...(peerIds.length === 0 ? {} : { peer: peerOf(peerIds, marker) }),
+  };
+}
+
+/** This dispatch's marker against the oldest peer still standing — `MarkerCheck.peer`. */
+function peerOf(peerIds: readonly number[], marker: string): NonNullable<MarkerCheck["peer"]> {
+  const oldest = Math.min(...peerIds);
+  return { senior: Number(marker) < oldest, other: oldest };
+}
+
+/**
+ * The peer markers standing at the end of the thread, oldest first (#1196).
+ *
+ * A backward walk that stops at the first comment that is neither a peer's marker nor a
+ * quotation, and that stops on a CLAIM in particular: a claimed marker is a dispatch
+ * that already went out, so everything before it is history rather than a caller this
+ * one is racing.
+ */
+function standingPeers(
+  entries: readonly (ThreadEntry & { id: number })[],
+  peerMark: (body: string) => boolean,
+): number[] {
+  const ids: number[] = [];
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index]!;
+    // A quotation of a marker is somebody else's words — the rule every walk here applies.
+    if (entry.quoted) continue;
+    if (readers.claim(entry.body) !== undefined) break;
+    if (!peerMark(entry.body)) break;
+    ids.push(entry.id);
+  }
+  return ids.reverse();
 }
 
 /** What an answers-request dispatch learns from one read of the thread. */

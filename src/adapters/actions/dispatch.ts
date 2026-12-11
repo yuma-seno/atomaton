@@ -202,6 +202,25 @@ export interface RunnerDispatch {
    */
   markerCommentId?: number | string;
   /**
+   * Recognise a standing request as a PEER of this dispatch's own marker (#1196).
+   *
+   * Two callers can write a marker for the same node within the same second without
+   * either being wrong: the aggregation gate does, once per child that closes, and two
+   * children closing together give two gates that each see the other's marker as "a run
+   * is already asked for". Both then stood down, and the parent was woken by nobody.
+   *
+   * The caller that knows what its own marker means passes the predicate that recognises
+   * another one of the same kind — an aggregation marker is `atomaton:aggregated`, a
+   * dispatch directive is not — and then a peer marker is a TIE rather than a request to
+   * be refused by: the older marker wins, and the younger stands down with
+   * `refused-peer`, which the caller can report as the benign race it is rather than as
+   * a request it deferred to. See `checkDispatchMarker` for why age is the tie-break and
+   * how the ids carry it.
+   *
+   * Omitted by every caller whose marker is nothing another caller could duplicate.
+   */
+  peerMark?: (body: string) => boolean;
+  /**
    * Whether the verdict this dispatch rides on judged the work `passed` — for
    * validation, `contextsPassed` of the verdict it wrote the checks from; for every
    * other caller, unsupplied.
@@ -340,6 +359,17 @@ export type DispatchOutcome =
   | "refused-closed"
   /** A request for an agent was already outstanding on the target. Nobody was dispatched, and the marker is removed. */
   | "refused-outstanding"
+  /**
+   * A PEER's marker for the same node was older than this one, so this dispatch stood
+   * down and took its own marker back (#1196).
+   *
+   * Separate from `refused-outstanding` because it is not a request this dispatch
+   * deferred to: the two markers are two spellings of ONE wake-up, and the older one is
+   * carrying it. The caller that lexically knows what a peer is (see
+   * `RunnerDispatch.peerMark`) reports this as the benign race, where `refused-outstanding`
+   * would tell its reader the node already had an agent asked for.
+   */
+  | "refused-peer"
   /**
    * The dispatch has no marker in the thread — the post failed, or it was posted and
    * never became visible — so the ordering check could not be trusted and could not
@@ -666,7 +696,11 @@ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
  *
  * Returns the refusal, or `undefined` when the dispatch may proceed.
  */
-function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefined, ownMarker: boolean): "refused-outstanding" | "unconfirmed" | undefined {
+function refuseOutstandingRequest(
+  d: RunnerDispatch,
+  markerId: string | undefined,
+  ownMarker: boolean,
+): "refused-outstanding" | "refused-peer" | "unconfirmed" | undefined {
   const log = d.log ?? ((message: string) => console.error(message));
   // The repository as a `gh` path segment, the same way `postDispatchMarker` writes it.
   // A caller that named none — the runner's own hand-off, via `dispatch-agent.ts` — gets
@@ -701,7 +735,7 @@ function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefine
   let check: MarkerCheck | undefined;
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
-      check = checkDispatchMarker(repoPath, d.number, markerId);
+      check = checkDispatchMarker(repoPath, d.number, markerId, d.peerMark);
     } catch (e) {
       removeMarker();
       log(`${d.context}: could not read the thread on #${d.number}, so ${d.agent} was not started: ${e}`);
@@ -748,6 +782,33 @@ function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefine
   }
 
   if (!check.outstanding) return undefined;
+
+  // A peer's marker standing at the end of the thread is a TIE, not an ask to defer to
+  // (#1196) — and it is decided here, before the standing-ask judgement below, for a
+  // reason that judgement cannot: it would read the peer's marker as an ask with no run
+  // coming for it, which is exactly true for a gate that has not dispatched YET, and
+  // settle it as dead. The thread would then say the peer's completion was never
+  // aggregated, seconds before its run starts.
+  //
+  // The older marker wins because the two callers cannot talk to each other and the
+  // thread is the only fact they share; see `checkDispatchMarker` for why age is the
+  // discriminator and how the ids carry it. The callers that pass no `peerMark` never
+  // reach this: nothing on their threads is a peer.
+  if (check.peer !== undefined) {
+    if (check.peer.senior) {
+      log(
+        `${d.context}: the peer marker #${check.peer.other} standing on #${d.number} was written after this ` +
+          `dispatch's own, so it is the same completion being aggregated twice and this one — the older — goes ahead`,
+      );
+      return undefined;
+    }
+    removeMarker();
+    log(
+      `${d.context}: the peer marker #${check.peer.other} standing on #${d.number} was written first, so it is ` +
+        `the one carrying this completion; ${d.agent} was not started and this dispatch's marker was removed`,
+    );
+    return "refused-peer";
+  }
 
   // The outstanding ask may be one nothing is coming for — see this function's doc.
   //
