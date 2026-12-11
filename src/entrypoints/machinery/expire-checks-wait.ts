@@ -103,6 +103,24 @@
  * the same reason: the machinery closing a turn nobody is going to report, not an
  * agent's result.
  *
+ * ## The claim the park left open (#1265)
+ *
+ * A turn that ended `awaiting-checks` wrote `ended=waiting answers=<ask> run=<run>`, and
+ * that ending does not close the claim it answers (#208): a park keeps it open, so the
+ * thread reads the ball as an agent's until something answers that ask. An expiry that
+ * wrote `done answers=0` answered nothing, and the two readers then disagreed — the
+ * notice told a person the turn was theirs while the thread still said the machinery held
+ * it, and the guard took down the very comment the notice had invited (palm PR #110). So
+ * the expiry's ending ANSWERS the parked claim whenever it can name it: the ask and run
+ * come off the wait's own ending, and only when the thread still holds that exact pair is
+ * the claim closed. `run=0` is the honest zero for the run field — no run wrote this
+ * notice — and it is what keeps the ending from reading as the parked run's own report.
+ *
+ * Where the wait cannot name its claim (the ask-less `not-armed` arm, whose result comment
+ * was never posted, so no id ties this wait to any ask), nothing is fabricated: the ending
+ * keeps `answers=0`, and both the notice and the label follow the thread's standing instead
+ * of handing the turn over.
+ *
  * The first expiry for a head posts the notice, addressed to a person and tagged out of
  * the model's context like every other notice a person reads. Every later expiry for
  * the SAME head posts the return record: the tags and one sentence, none of the notice's
@@ -122,7 +140,7 @@ import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { takeDownDuringPark, type UnaddressedTakeDown } from "../../adapters/github/removed-comment.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { handbackStands, type HandoverAnchor } from "../../domain/work/handback.ts";
-import { standingComments, type ThreadStanding } from "../../domain/work/thread-standing.ts";
+import { standingComments, type OpenClaim, type ThreadStanding } from "../../domain/work/thread-standing.ts";
 import { EXPIRY_HEAD_TAG, ENDED_TAG } from "../../adapters/github/tags.ts";
 import { readRunState, runFinished, type RunStateRead } from "../../adapters/github/run-status.ts";
 import { runNeverStarted } from "../../domain/work/pr-validation.ts";
@@ -183,6 +201,27 @@ export interface CiRunState extends RunStateRead {
 }
 
 /**
+ * What the thread's claim is to the notice this expiry writes (#1265).
+ *
+ * The expiry is the one handover whose word can ANSWER the claim a park left open, and
+ * whether it does decides what the notice may say: "the turn is yours" is true only once
+ * nothing holds the turn, and an ending that names no ask leaves the claim standing — the
+ * guard then takes down the comment the notice just invited (palm PR #110).
+ *
+ * Three states, because the identity decides and never a guess:
+ *
+ *   - `answered` — the parked claim's own ask: the wait's ending names it and the thread
+ *     still holds that exact claim, so this ending closes it;
+ *   - `open` — a claim the thread holds that this wait cannot name (the ask-less
+ *     `not-armed` arm): nothing is fabricated for it, and the notice says what stands;
+ *   - `none` — nothing is claimed, so the person's next comment starts the next turn.
+ */
+export type WaitClaim =
+  | { readonly state: "answered"; readonly ask: number }
+  | { readonly state: "open" }
+  | { readonly state: "none" };
+
+/**
  * The notice a person reads — the first expiry for a head. Pure, so the wording is
  * testable apart from the writes.
  *
@@ -200,29 +239,60 @@ export function checksWaitExpiredNotice(input: {
   takenDown?: UnaddressedTakeDown;
   /** The run the validation waited on, as read at the moment of this notice. */
   ciRun?: CiRunState;
+  /**
+   * What this notice does about the thread's claim (#1265) — required, because omitting it
+   * is the bug: an ending written as if nothing were claimed is what told a person the turn
+   * was theirs over a thread the guard still read as an agent's.
+   */
+  claim: WaitClaim;
 }): string {
-  const { notify, why, number, repo, head = "", takenDown, ciRun } = input;
+  const { notify, why, number, repo, head = "", takenDown, ciRun, claim } = input;
   const who = notify === "" ? "" : `@${notify} — `;
   const lines = [
     // The one identity the notice carries (#961): the head it was posted for, so a
     // later expiry of a different wait on the same head can see the person was
     // already told and hand back with the return record instead of this prose.
     ...(head ? [EXPIRY_HEAD_TAG.write(head)] : []),
-    ...turnHeader({ ended: "done", audience: "person" }),
+    // `answers=<ask>` when the parked claim can be named, so the walk that folds the
+    // thread sees this ending close it; `run=0` because no run wrote this (#1265).
+    ...turnHeader({ ended: "done", audience: "person", ...(claim.state === "answered" ? { answers: claim.ask } : {}) }),
     `${who}a turn on #${number} ended waiting for a required check before it could decide the merge, and that wait did not finish: ${WHY[why]}.`,
     "",
     ...(why === "no-conclusion" ? noConclusionLines(repo, ciRun) : []),
-    why === "no-conclusion"
-      ? // Scoped to the runs a person is waiting on: a CI run can still be sitting in
-        // Actions' queue while this is written, and "nothing is queued to start" over one
-        // is the contradiction #1158 is about. What is true on every arm is that no agent
-        // run is going or queued, which is what the expiry's own judgment read.
-        "Nothing here is waiting on CI any more, and no agent run is going or queued to start, so the turn is yours."
-      : "Nothing is running now and nothing is queued to start, so the turn is yours.",
+    ...handoverLines(why, claim),
     ...nextStepLines(why),
     ...(takenDown === undefined ? [] : ["", takenDownDuringParkLine(notify, takenDown)]),
   ];
   return lines.join("\n");
+}
+
+/**
+ * What the notice says about the turn itself: handed back, or still claimed.
+ *
+ * Derived from the claim and not from the expiry's own verdict (#1265). The wait is over
+ * either way, but where the thread still holds a claim this write could not answer, "the
+ * turn is yours" is the sentence the guard contradicts by removing the comment that
+ * answer invites — so the notice says what stands, and names the guard's own notice as
+ * the word on when to come back, the way the take-down sentence does.
+ */
+function handoverLines(why: ExpiryReason, claim: WaitClaim): string[] {
+  if (claim.state === "open") {
+    // No "nothing is running" here: an open claim may name a run that is, and what this
+    // expiry knows is that its own WAIT is over — not what the claim's run is doing.
+    return [
+      "The wait is over, but a claim on this node is still open: a run took this turn and no ending has answered it, and this notice is written for a wait that cannot name that ask.",
+      "The guard reads the thread rather than the label, so a comment written now is taken down while that claim stands; if that happens, the guard's own notice says when to comment again.",
+    ];
+  }
+  // Scoped to the runs a person is waiting on: a CI run can still be sitting in Actions'
+  // queue while this is written, and "nothing is queued to start" over one is the
+  // contradiction #1158 is about. What is true on every arm is that no agent run is
+  // going or queued, which is what the expiry's own judgment read.
+  const nothingRunning =
+    why === "no-conclusion"
+      ? "Nothing here is waiting on CI any more, and no agent run is going or queued to start"
+      : "Nothing is running now and nothing is queued to start";
+  return [`${nothingRunning}, so the turn is yours.`];
 }
 
 /**
@@ -304,19 +374,22 @@ function runStateLine(repo: string, ciRun: CiRunState | undefined): string {
  * is the state #937 exists to remove, and the guard reads that park for as long as it
  * is the thread's newest word. So the record carries the same tags the notice does —
  * the head, so a third expiry finds it and repeats none of this either; the `ended=done`
- * that lifts the park — and one sentence saying why it says nothing else.
+ * that lifts the park, answering the parked claim's ask when this wait can name it
+ * (#1265) — and one sentence saying why it says nothing else.
  *
  * A take-down the park between two expiries produced rides on the record when there was
  * one: the first notice's prose was about the earlier wait, so this is not a repetition
  * but the one word about a command this park took down (#967) — and the same head's
  * successive waits are where hisho PR #52 posted the take-downs this feature answers.
  */
-export function checksWaitReturnRecord(head: string, takenDown?: UnaddressedTakeDown): string {
+export function checksWaitReturnRecord(head: string, claim: WaitClaim, takenDown?: UnaddressedTakeDown): string {
   const lines = [
     EXPIRY_HEAD_TAG.write(head),
-    ...turnHeader({ ended: "done", audience: "person" }),
-    "An expiry notice for this commit is already on the thread above; this wait expired the same way, and the turn stays with a person.",
-    "This record repeats none of that notice — it closes this newer wait so nothing is left parked on it.",
+    ...turnHeader({ ended: "done", audience: "person", ...(claim.state === "answered" ? { answers: claim.ask } : {}) }),
+    claim.state === "open"
+      ? "An expiry notice for this commit is already on the thread above, and this wait expired the same way: a claim on this node is still open and this record cannot name the ask it holds, so the guard still reads the turn as an agent's."
+      : "An expiry notice for this commit is already on the thread above; this wait expired the same way, and the turn stays with a person.",
+    "This record repeats none of that notice — it ends this newer wait, which is what a repeat is for.",
     ...(takenDown === undefined ? [] : ["", takenDownDuringParkLine("", takenDown)]),
   ];
   return lines.join("\n");
@@ -350,8 +423,8 @@ export interface ChecksWaitState {
  */
 export type ChecksWaitWrite =
   | { write: "none"; why: string }
-  | { write: "notice" }
-  | { write: "return-record" };
+  | { write: "notice"; claim: WaitClaim }
+  | { write: "return-record"; claim: WaitClaim };
 
 /**
  * What this expiry should write (#961).
@@ -368,6 +441,9 @@ export type ChecksWaitWrite =
  *   - the anchor is the wait's ending: `--ask` is the comment id that must still be
  *     the thread's newest turn event, and the ask/run pair is read off that comment's
  *     own ending tag — the turn this wait ends is the run that wrote the park.
+ *   - what the write does about the thread's claim is `claimAftermath`'s (#1265): the
+ *     parked claim is answered when this wait can name it, and left alone when it
+ *     cannot.
  *   - a hand-back that survives the judgment is deduped against the head: the thread
  *     already carrying an expiry notice for this head is the return record, the
  *     hand-back without the prose; one that does not is the full notice. The SHA is
@@ -376,16 +452,44 @@ export type ChecksWaitWrite =
  *     never stands a newer one down.
  */
 export function checksWaitWrite(state: ChecksWaitState): ChecksWaitWrite {
+  const anchor = waitAnchor(state.standing, state.ask, state.why);
   const verdict = handbackStands({
     standing: state.standing,
     checksScope: state.why === "no-conclusion" ? "passing" : "none",
-    anchor: waitAnchor(state.standing, state.ask, state.why),
+    anchor,
   });
   if (!verdict.stands) return { write: "none", why: verdict.why };
+  const claim = claimAftermath(state.standing, anchor);
   const head = (state.head ?? "").trim();
   return head && standingComments(state.standing).some((comment) => EXPIRY_HEAD_TAG.readProse(comment.body) === head)
-    ? { write: "return-record" }
-    : { write: "notice" };
+    ? { write: "return-record", claim }
+    : { write: "notice", claim };
+}
+
+/**
+ * What this expiry's ending does about the thread's open claim (#1265).
+ *
+ * The claim it may answer is the one THIS wait left, and both halves are required: the
+ * ask/run pair off the wait's own `waiting` ending, which makes the claim this wait's
+ * business, and the standing's `openClaim`, which says the thread still holds exactly
+ * that pair. A claim another run took over (the same ask under a newer run, an ask of its
+ * own) is never answered by a notice written for this wait, and neither is a claim the
+ * wait cannot name at all: the ask-less `not-armed` arm has no id tying it to any ask, so
+ * an ending written there would close a claim on a comment this expiry was never given.
+ *
+ * The pair identifies the claim; the ending carries its ASK and `run=0`, because that
+ * field names the run that wrote the ending and no run wrote this one — the same honest
+ * zero `request-stop.ts` gives the ending that ends a park. Writing the parked run's id
+ * there would make the expiry read as that run's own report (#1265): `askUnanswered` and
+ * `endingLeftBy` are both read by run id, and a run re-claiming the ask would then be told
+ * the work was already done.
+ */
+function claimAftermath(standing: ThreadStanding, anchor: HandoverAnchor): WaitClaim {
+  const open: OpenClaim | undefined = standing.readable ? standing.openClaim : undefined;
+  if (open === undefined) return { state: "none" };
+  return anchor.ask === open.ask && anchor.run === open.run
+    ? { state: "answered", ask: open.ask }
+    : { state: "open" };
 }
 
 /**
@@ -422,6 +526,10 @@ export function checksWaitWrite(state: ChecksWaitState): ChecksWaitWrite {
  * A `no-conclusion` expiry without an ask is the other corner: the validation it belongs
  * to carried none, and nothing on the node says that wait is the outstanding one, so it
  * names nothing and the judgment stands it down.
+ *
+ * The pair read off that ending is also what decides whether the notice can ANSWER the
+ * claim the park left open (#1265). This arm reads no pair, so it answers no claim and
+ * says what the thread still holds instead — see `claimAftermath`.
  */
 function waitAnchor(standing: ThreadStanding, ask: number | undefined, why: ExpiryReason): HandoverAnchor {
   if (ask === undefined) {
@@ -444,13 +552,15 @@ function waitAnchor(standing: ThreadStanding, ask: number | undefined, why: Expi
  * The sentence that says what became of a command written during the wait (#967).
  *
  * The guard took it down while the node was parked, its author was told then, and the
- * re-post is the way to still get the run. The sentence does not promise a moment for
- * it: the expiry's hand-back does not close the parked claim (#208's own question), so
- * inside the hold window the guard refuses a re-post the same way it refused the
- * first — and its refusal notice is what names the moment to come back. Addressed to
- * the removed command's author when the take-down notice named one and it is not the
- * person the node was handed back to, and left to the opening mention when it is the
- * same person or the notice named nobody.
+ * re-post is the way to still get the run. The hand-back this sentence rides on closes
+ * the parked claim when the wait can name it (#1265), so the re-post lands — and the
+ * sentence says what to do if it does not, because one arm cannot name the claim: the
+ * ask-less `not-armed` expiry has no id of its own, its ending therefore answers nothing,
+ * and the guard refuses a re-post there the way it refused the first. Its refusal notice
+ * is still what names the moment to come back, which is why the sentence does not
+ * promise one. Addressed to the removed command's author when the take-down notice named
+ * one and it is not the person the node was handed back to, and left to the opening
+ * mention when it is the same person or the notice named nobody.
  */
 function takenDownDuringParkLine(notify: string, takenDown: UnaddressedTakeDown): string {
   const author = takenDown.author.trim();
@@ -533,13 +643,13 @@ function main(): void {
     // the repetition hisho PR #52 posted five of. What must still happen is the
     // hand-back itself — the turn cannot stay parked on a `waiting` ending nothing
     // will answer, or the guard reads the node as the machinery's and takes a person's
-    // next comment down while nothing runs. So the record closes the turn as returned
-    // and the labels move, without a word of the notice repeated — unless the park
-    // between the two expiries took a person's command down, which is new information
-    // the notice never carried (#967).
-    const recorded = commentOnDetailed(repo, num, checksWaitReturnRecord(head, takenDown));
+    // next comment down while nothing runs. So the record answers the parked claim when
+    // this wait can name it and the labels follow, without a word of the notice repeated
+    // — unless the park between the two expiries took a person's command down, which is
+    // new information the notice never carried (#967).
+    const recorded = commentOnDetailed(repo, num, checksWaitReturnRecord(head, decision.claim, takenDown));
     if (!recorded.ok) console.error(`::warning::could not post the hand-back record: ${recorded.stderr || recorded.stdout}`);
-    applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, number, { handoffCheck: false });
+    handbackLabels(repo, number, standing, decision.claim);
     console.error(`the head of #${num} already has its expiry notice; recorded the hand-back without repeating it`);
     return;
   }
@@ -564,12 +674,37 @@ function main(): void {
   const posted = commentOnDetailed(
     repo,
     num,
-    checksWaitExpiredNotice({ notify, why, number, repo, head, takenDown, ciRun }),
+    checksWaitExpiredNotice({ notify, why, number, repo, head, takenDown, ciRun, claim: decision.claim }),
   );
   if (!posted.ok) console.error(`::warning::could not post the expiry notice: ${posted.stderr || posted.stdout}`);
 
-  applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, number, { handoffCheck: false });
-  console.error(`expired an awaiting-checks wait on #${num} (${why}); the turn is a person's`);
+  handbackLabels(repo, number, standing, decision.claim);
+  console.error(
+    decision.claim.state === "open"
+      ? `expired an awaiting-checks wait on #${num} (${why}); the thread's claim stays open`
+      : `expired an awaiting-checks wait on #${num} (${why}); the turn is a person's`,
+  );
+}
+
+/**
+ * The label move the expiry makes, from the same claim fact its notice was written with
+ * (#1265, #1122).
+ *
+ * A hand-back whose ending answered the park's claim leaves the thread saying the turn is
+ * a person's, so the label follows the caller's own act (`giving-back`). One that could
+ * not answer it leaves a thread still reading as an agent's, and stamping
+ * `waiting-for-person` over that is the same contradiction the notice is being fixed for:
+ * that arm asks the thread instead (`reconciling`), which stands the move down where the
+ * run's life is the deciding fact this read does not carry — a label named from nothing is
+ * the drift #1122 exists to remove.
+ */
+function handbackLabels(repo: string, number: string, standing: ThreadStanding, claim: WaitClaim): void {
+  const move = projectTurnLabels(standing, claim.state === "open" ? "reconciling" : "giving-back");
+  if (!move.write) {
+    console.error(`the labels on #${number} stay as they are: ${move.why}`);
+    return;
+  }
+  applyTurnLabels(move.phase, repo, number, { handoffCheck: false });
 }
 
 if (import.meta.main) main();
