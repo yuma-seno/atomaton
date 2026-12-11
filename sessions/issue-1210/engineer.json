@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1210: 停止待ちの親の取り下げ知らせのせいで、/stop が「何も動いていない」と書き終わりが 2 つになる（#1191 場面4）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1191\n\n**Sub-issue of:** #1191（場面 4）\n\n## 背景\n\n止めて待っていた親（park されたノード）を再開した run の上に、取り下げの知らせ（`removed-comment.ts` の take-down 通知）が最後のコメントとして載ると、親は「止まって待っている」と読まれる。そこで `/stop` すると「何も動いていない」と書かれ、終わりが 2 つになる（run 自体は止まる）。\n\n根は park の 2 つの門（`src/adapters/github/thread.ts:629-641` `openClaimOn`）:\n\n- `parked` = 最新の**イベント**が `waiting` の ending であること。claim はイベントではなく、機械の通知もイベントではないので、再開 run の claim の後も `waiting` ending が最新イベントのまま残り、`parked` は true のままでいる。\n- `claimed` = **最後のコメント**が claim であること。取り下げの知らせが最後のコメントとして載ると、この門は false になる。\n\n再開 run は claim を書いて仕事をしているが、この 2 つの門の答え（parked=true、claimed=false）で `parkExit`（`src/entrypoints/machinery/request-stop.ts:202`）が発火し、`parkEndedNotice`（`request-stop.ts:218-225`）が **`ended=stopped` の ending** で \"the turn this node's agent parked on its subtree came back to you — your stop ended the park. **Nothing is running on this node.**\" を投稿する。実際には run が claim を持って動いていて、止められると自分の `ended=stopped` の報告も書く — 1 つの turn に終わりが 2 つ、機械の側の知らせは「何も動いていない」で実際と逆。\n\n`thread.ts:622-624` の doc は意図を述べている: \"`claimed` is what says a live run holds the ball\"。この門が claim の後のどんなコメントにも耐えられないのが欠陥。`parkedOn`（`thread.ts:602-610`）が同じ 2 門で同じように読むので、「止まって待っている」という読みの側も同じ直しに載る。\n\n## やること\n\n2 門を読みを「最後のコメントか」から「位置関係か」に直す。`waiting` の ending より後に書かれた claim があるなら、park は再開 run に取って代わられたもの — ノードは parked ではない。`openClaimStopState`（`thread.ts:675-690`）がすでに同じ位置読みをしているので、その形を踏む。`parkedOn` と `openClaimOn` が同じ読みを 2 箇所で書くなら、1 つの場所に寄せること。\n\n## 受け入れ基準（観測可能）\n\n1. スレッド形の試験（park → `waiting` ending → 再開 run の claim → 取り下げの知らせが最新コメント）: `openClaimOn` は `parked=false` を答え（`parkExit` は undefined）、`parkedOn` は false を答える。\n2. `request-stop.test.ts` に同じスレッドでの end-to-end の試験がある: park-ended の ending は投稿されず、stranded の記録も書かれず、領収書の run についての文は「run が現在のステップの後に止める」を述べる。run 自身の stopped 報告が唯一の ending として残る。\n3. 既存の park の試験（`request-stop.test.ts:194-213` と park の end-to-end の試験群）と `parkedOn` の試験がそのまま通る。\n4. `bun test` の一式が通る。\n\n## 検証\n\n`bun test src/adapters/github/thread*.test.ts src/entrypoints/machinery/request-stop.test.ts` と一式。\n\n## 閉じる条件\n\nこの Issue の枝（親 #1191 の枝 atomaton/issue-1191）に載った統合 PR の head で、上の 1〜4 が観測できること。\n\n## 依存\n\n- #1122 の枝も `thread.ts` に触る。後から入るほうで取り込みが要る。\n- 兄弟場面 1〜3 とのファイル的重複はない。",
+      "content": "Issue #1210: 停止待ちの親の取り下げ知らせのせいで、/stop が「何も動いていない」と書き終わりが 2 つになる（#1191 場面4）\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1191\n\n**Sub-issue of:** #1191（場面 4）\n\n## 背景\n\n止めて待っていた親（park されたノード）を再開した run の上に、取り下げの知らせ（`removed-comment.ts` の take-down 通知）が最後のコメントとして載ると、親は「止まって待っている」と読まれる。そこで `/stop` すると「何も動いていない」と書かれ、終わりが 2 つになる（run 自体は止まる）。\n\n根は park の 2 つの門（`src/adapters/github/thread.ts:629-641` `openClaimOn`）:\n\n- `parked` = 最新の**イベント**が `waiting` の ending であること。claim はイベントではなく、機械の通知もイベントではないので、再開 run の claim の後も `waiting` ending が最新イベントのまま残り、`parked` は true のままでいる。\n- `claimed` = **最後のコメント**が claim であること。取り下げの知らせが最後のコメントとして載ると、この門は false になる。\n\n再開 run は claim を書いて仕事をしているが、この 2 つの門の答え（parked=true、claimed=false）で `parkExit`（`src/entrypoints/machinery/request-stop.ts:202`）が発火し、`parkEndedNotice`（`request-stop.ts:218-225`）が **`ended=stopped` の ending** で \"the turn this node's agent parked on its subtree came back to you — your stop ended the park. **Nothing is running on this node.**\" を投稿する。実際には run が claim を持って動いていて、止められると自分の `ended=stopped` の報告も書く — 1 つの turn に終わりが 2 つ、機械の側の知らせは「何も動いていない」で実際と逆。\n\n`thread.ts:622-624` の doc は意図を述べている: \"`claimed` is what says a live run holds the ball\"。この門が claim の後のどんなコメントにも耐えられないのが欠陥。`parkedOn`（`thread.ts:602-610`）が同じ 2 門で同じように読むので、「止まって待っている」という読みの側も同じ直しに載る。\n\n## やること\n\n2 門を読みを「最後のコメントか」から「位置関係か」に直す。`waiting` の ending より後に書かれた claim があるなら、park は再開 run に取って代わられたもの — ノードは parked ではない。`openClaimStopState`（`thread.ts:675-690`）がすでに同じ位置読みをしているので、その形を踏む。`parkedOn` と `openClaimOn` が同じ読みを 2 箇所で書くなら、1 つの場所に寄せること。\n\n## 受け入れ基準（観測可能）\n\n1. スレッド形の試験（park → `waiting` ending → 再開 run の claim → 取り下げの知らせが最新コメント）: `openClaimOn` は `parked=false` を答え（`parkExit` は undefined）、`parkedOn` は false を答える。\n2. `request-stop.test.ts` に同じスレッドでの end-to-end の試験がある: park-ended の ending は投稿されず、stranded の記録も書かれず、領収書の run についての文は「run が現在のステップの後に止める」を述べる。run 自身の stopped 報告が唯一の ending として残る。\n3. 既存の park の試験（`request-stop.test.ts:194-213` と park の end-to-end の試験群）と `parkedOn` の試験がそのまま通る。\n4. `bun test` の一式が通る。\n\n## 検証\n\n`bun test src/adapters/github/thread*.test.ts src/entrypoints/machinery/request-stop.test.ts` と一式。\n\n## 閉じる条件\n\nこの Issue の枝（親 #1191 の枝 atomaton/issue-1191）に載った統合 PR の head で、上の 1〜4 が観測できること。\n\n## 依存\n\n- #1122 の枝も `thread.ts` に触る。後から入るほうで取り込みが要る。\n- 兄弟場面 1〜3 とのファイル的重複はない。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-10T15:56:18Z",
@@ -1864,14 +1864,671 @@
       "role": "tool",
       "content": "{\"number\":1214,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1214\",\"base\":\"atomaton/issue-1191\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-b6edbb314b0e422c"
+    },
+    {
+      "role": "user",
+      "content": "PR #1214: park を「最新」ではなく位置で読む（#1210）\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1210\n\n/reviewer\n\nPart of #1210\n待っていた親（park されたノード）を再開 run が取り戻したあと、機構の取り下げの知らせが最新コメントとして載っても、そのノードはもう「park されていて誰も動いていない」とは読まれません。`/stop` は park の ending を書かず、止めた run 自身の報告だけがこの turn の終わりになります。\n\n原因は park を見る 2 つの門が「いま一番新しいもの」を読んでいたことでした。claim は turn のイベントではないので、再開 run が claim を書いても park の `waiting` ending が最新イベントのまま残ります。`claimed` は「最新コメントが claim か」を読んでいたので、そのあとに取り下げの知らせが投稿されると false に戻りました。その 2 つ（parked=true、claimed=false）で `parkExit` が発火し、`parkEndedNotice` が「Nothing is running on this node.」を投稿します。動いている run の上で、1 つの turn に終わりが 2 つ、しかも機構の側が事実と逆でした。\n\n`src/adapters/github/thread.ts` の `parkReading` が両方を 1 か所で位置から読みます。park の ending より後に claim があれば、その park は取り戻されたもの — `parked` は false、`claimed` は true です。`parkedOn` と `openClaimOn` はこの 1 つの答えを使うので、子の死亡通知が親を「止まって待っている」と読む側も同じ直しに載ります。\n\n`openClaimOn` の `claimed` の意味は「最新コメントが claim」から「park の ending より後の claim」に変わります。park の無いスレッドでは false になりますが、唯一の利用者 `parkExit` はそこでは `parked` が false なので答えは変わりません。\n\n## 検証\n\n- `bun test src/adapters/github/thread.test.ts src/entrypoints/machinery/request-stop.test.ts` — 85 pass、0 fail。新規は thread 側 2 件、request-stop 側 1 件です。\n- 新しい end-to-end の試験（park → `waiting` ending → 再開 run の claim → 取り下げの知らせが最新コメント）は、`parkReading` を修正前の読みに戻すと落ちることを確かめました。投稿は 1 件ではなく 2 件になり、receipt の文も「run が現在のステップの後に止める」ではなくなります。thread 側の試験も、同じ戻しで `parked` が true になって落ちます。\n- `bun run test` の一式 — 3842 pass、0 fail。\n- `bun run typecheck` 通過。`scan-secrets.ts` は commit がまだ無い時点で走らせると 0 件を走査します（commit 後に走らせていません）。\n\n## 触っていないところ\n\n`lockOf` が返す `park`（guard の notice の文言と `lockVerdict` の判断に渡る、park の `at`・`answers`・`awaitingChecks` の記録）は「最新イベントが `waiting` ending」のままにしています。`lockVerdict` は park のあとの claim を自分で読み分けて `hold` を選ぶので（`src/domain/work/stale-lock.ts`）、ここを動かすと guard と dispatch の判断がこの leaf の外へ広がります。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48586490037)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T16:12:46Z",
+        "event_type": "pr_opened",
+        "id": "pr-1214",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\n`openClaimOn` の `parked` が検証待ち（`awaitingChecks`）のノードでも false になり、そういうノードへの `/stop` は park の ending も出さずラベルも動かさなくなりました。位置で読む共有の判定はそのままに、検証待ちを除く条件だけを `parkedOn` 側に残し、`/stop` の門は「最新イベントが `waiting` の ending で、その後に claim がない」に戻してください。\n\n`src/adapters/github/thread.ts:610-629` の `parkReading` は、最新の `waiting` ending が `isResultComment` なら 622 行で `{parked:false, claimed:false}` を返します。`openClaimOn`（666-673 行）はこの `parked` をそのまま返すので、検証待ちで終わったノードが non-parked になります。変更前の `openClaimOn` は `parked` を `events[last] === \"waiting\"` だけで決め、検証待ちを除いていませんでした。`parkExit`（`src/entrypoints/machinery/request-stop.ts:206-211`）は `parked=false` で undefined を返すため、`request-stop.ts:566-593` の park 終了（`parkEndedNotice` と `waiting-for-person` へのラベル移動）が走りません。`/stop` の受領証だけが残り、ターンは run の claim のままです。\n\n直し方は 2 つあります。`parkReading` に検証待ちの事実を返させ、`parkedOn` だけがそれを除く。あるいは、検証待ちを `/stop` で終わらせないのが意図なら、その挙動を試験で固定し、PR 本文に書いてください。前者を勧めます。`/stop` は人が明示的に止める操作で、いまの変更では受領証以外に何も起きず、止めたはずの待ちが残ります。\n\n確かめられなかったこと: `check_merge_readiness` は GitHub のインストールのレート制限で読めず（`gh: API rate limit exceeded for installation. ... HTTP 403`）、merge の blocker は確認できていません。CI の `atomaton-check` は head `110fdc9` で green です。\n\n<details><summary>根拠（変更前後の比較と、既存試験で押さえられていないこと）</summary>\n\n検証待ちのスレッドは、claim のあとに `agent` と `changed=yes` と `ended=waiting` を持つ結果コメントが来た形です。`shapedThread` は `waiting` の ending で claim を閉じないので `openClaim` は残り、`openClaimOn` は undefined になりません。変更前の答えは `parked=true, claimed=false`（最新コメントは claim ではない）で、`parkExit` が発火していました。変更後の `parkReading` は `isResultComment(park.body)` が真なので `parked=false` を返します。\n\nこの差は `request-stop.test.ts` のどの試験にも出てきません（`awaitingChecks` を含む stop の試験はありません）。`openClaimOn` の `claimed` の意味が変わることは PR 本文にありますが、`parked` が変わることには触れていません。\n\n検証待ちのあいだ `lockVerdict` は `parked` と `awaitingChecks` の grace（`AWAITING_CHECKS_GRACE_MINUTES`）で `hold` を返すので、ガードはその間このノードを hold と読み、人のコメントを取り下げます（`src/domain/work/stale-lock.ts:386-396`、`guard-comment-during-run.ts:161-179`）。これはコードから導いた帰結で、動かして測ったものではありません。\n\n`parkedOn` 側の検証待ちの除外は既存試験（`src/adapters/github/thread.test.ts:489-501`）が固定しているので、共有の判定から検証待ちの事実を落とすのではなく、返り値として分けてください。\n\n`bun run test` は `atomaton-check` の `verify` ジョブ（`.github/atomaton/config.yaml:42-53`）に含まれるので、一式が通ることは green の check で確認できています。\n\n</details>\n\n\n---\n_Tokens: 152778 total (149047 prompt + 3731 completion, 0 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48685576195) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T00:55:45Z",
+        "event_type": "pr_comment",
+        "id": 7605870434,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts\nindex 269ba62f..02b00b08 100644\n--- a/src/adapters/github/thread.test.ts\n+++ b/src/adapters/github/thread.test.ts\n@@ -506,3 +506,82 @@ describe(\"parkedOn\", () => {\n     ).toBe(false);\n   });\n });\n+\n+/**\n+ * A park read by POSITION, with the notice a resumed run drew afterwards (#1210).\n+ *\n+ * The measured thread, in order: the ask, the run that took it and parked on its\n+ * children, the re-invoked run that claimed the parked ask back, and then the take-down\n+ * the machinery posted because that run's own turn removed a person's command. The claim\n+ * is not a turn event and neither is the notice, so the park's `waiting` ending is still\n+ * the newest EVENT while the notice is the newest COMMENT — the pair that used to read\n+ * the node as parked with nobody on it, and had `/stop` write \"nothing is running\" over a\n+ * run that was.\n+ */\n+describe(\"a park a later notice followed (#1210)\", () => {\n+  const ASK = 500;\n+  const scene = [\n+    comment(30, \"2026-10-24T09:00:00Z\", \"<!-- atomaton:dispatch=engineer -->\"),\n+    comment(31, \"2026-10-24T09:01:00Z\", \"<!-- atomaton:took=500 run=4000 -->\"),\n+    comment(\n+      32,\n+      \"2026-10-24T09:30:00Z\",\n+      [\n+        \"<!-- atomaton:agent=engineer -->\",\n+        \"<!-- atomaton:ended=waiting answers=500 run=4000 -->\",\n+        \"Waiting on the children.\",\n+      ].join(\"\\n\"),\n+    ),\n+    // The re-invoked parent, claiming the parked ask under a run of its own.\n+    comment(33, \"2026-10-24T10:00:00Z\", \"<!-- atomaton:took=500 run=4001 -->\"),\n+    // And the machinery's own notice, newest on the thread: a quotation, so no reader\n+    // folds it into the turn — which is exactly why it must not decide the park either.\n+    comment(\n+      34,\n+      \"2026-10-24T10:00:05Z\",\n+      [\n+        \"<!-- atomaton:llm-context=exclude -->\",\n+        \"<!-- atomaton:quotes=9100 -->\",\n+        \"@someone Your `!resume` command will never be run, so the comment carrying it was removed.\",\n+        \"A newer command on this issue/PR is the one the machinery took up, so this one was never going to be acted on.\",\n+      ].join(\"\\n\"),\n+    ),\n+  ];\n+\n+  /** Both answers a park's readers give, read through the adapter with the fake `gh`. */\n+  function read(comments: unknown[]): { parkedOn: boolean; openClaim: unknown } {\n+    const script = `\n+      const { openClaimOn, parkedOn } = await import(${JSON.stringify(SRC)});\n+      process.stdout.write(\n+        JSON.stringify({ parkedOn: parkedOn(\"o/r\", 7), openClaim: openClaimOn(\"o/r\", 7) }),\n+      );\n+    `;\n+    const proc = Bun.spawnSync({\n+      cmd: [process.execPath, \"-e\", script],\n+      stdout: \"pipe\",\n+      stderr: \"pipe\",\n+      env: {\n+        ...process.env,\n+        ATOMATON_FAKE_GH: FAKE_GH_IMPL,\n+        FAKE_GH_RESPONSES: JSON.stringify([{ match: [\"repos/o/r/issues/7/comments\"], stdout: JSON.stringify(comments) }]),\n+        GH_TOKEN: \"fake-gh-must-be-used\",\n+        GITHUB_TOKEN: \"fake-gh-must-be-used\",\n+      },\n+    });\n+    const out = proc.stdout.toString();\n+    if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);\n+    return JSON.parse(out);\n+  }\n+\n+  test(\"the resumed run's claim is the ball, wherever the notice landed\", () => {\n+    const answers = read(scene);\n+    expect(answers.openClaim).toEqual({ ask: ASK, run: 4001, parked: false, claimed: true });\n+    expect(answers.parkedOn).toBe(false);\n+  });\n+\n+  test(\"the same park without the resumed claim is still a park\", () => {\n+    const answers = read(scene.filter((entry) => (entry as { id: number }).id !== 33));\n+    expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });\n+    expect(answers.parkedOn).toBe(true);\n+  });\n+});\ndiff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts\nindex 07f21d23..333e85e4 100644\n--- a/src/adapters/github/thread.ts\n+++ b/src/adapters/github/thread.ts\n@@ -577,20 +577,67 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com\n }\n \n /**\n- * Whether this node's newest turn event is a park on the agents working under it, with\n- * no run of its own on top of it.\n+ * The park a node's thread leaves standing, and the claim that took it back up — read by\n+ * POSITION, not by what happens to be newest.\n  *\n- * The park is the `waiting` ending a child-starting tool writes when it ends its run\n+ * A park is the `waiting` ending a child-starting tool writes when it ends its run\n  * (`turn.ts`), and it is collected by the aggregation that runs when the last child\n  * closes. The SAME verb written by `post-result-comment` is a validation's hold on its\n- * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting\n- * for a child — the two are told apart by the writer, exactly as\n- * `commentWouldBeRemoved` tells them apart.\n+ * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting for\n+ * a child — the two are told apart by the writer, exactly as `commentWouldBeRemoved`\n+ * tells them apart.\n  *\n  * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask\n- * without writing a turn event, so the `waiting` ending stays newest while its run\n- * works under it. That is the `claimed` half of `openClaimOn`, and it is read here for\n- * the same reason — a node with a run on it is working, not waiting for its children.\n+ * without writing a turn event, so the `waiting` ending stays the newest EVENT while its\n+ * run works under it. And a claim is not an event, so the machinery's notices that\n+ * follow the claim are not events either: the take-down of a command the parent wrote\n+ * while parked (#1210) lands as the newest COMMENT, and \"the newest comment is a claim\"\n+ * reads that as no run at all. So the answer is a comparison of positions — is there a\n+ * claim written after the park's ending — which no later notice can move.\n+ *\n+ * Both halves come out of one comparison, so the two callers that ask it (`parkedOn` and\n+ * `openClaimOn`) cannot answer differently:\n+ *\n+ *   - `parked` — the newest event is a park's `waiting` ending and no claim was written\n+ *     after it.\n+ *   - `claimed` — a claim written after that ending: the claim that took the park up.\n+ */\n+interface ParkReading {\n+  parked: boolean;\n+  claimed: boolean;\n+}\n+\n+function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading {\n+  if (shaped.events[shaped.events.length - 1] !== \"waiting\") return { parked: false, claimed: false };\n+  // The ending the newest event came from: `eventOf` folds the same verb, so the entry\n+  // that produced it is the newest one carrying it.\n+  const comments = shaped.comments;\n+  let ending = comments.length - 1;\n+  for (; ending >= 0; ending -= 1) {\n+    const entry = comments[ending]!;\n+    if (entry.quoted) continue;\n+    if (ENDED_TAG.readProse(entry.body)?.verb === \"waiting\") break;\n+  }\n+  const park = comments[ending];\n+  if (park === undefined || isResultComment(park.body)) return { parked: false, claimed: false };\n+  for (let index = ending + 1; index < comments.length; index += 1) {\n+    const entry = comments[index]!;\n+    if (entry.quoted) continue;\n+    if (readers.claim(entry.body) !== undefined) return { parked: false, claimed: true };\n+  }\n+  return { parked: true, claimed: false };\n+}\n+\n+/**\n+ * Whether this node's newest turn event is a park on the agents working under it, with\n+ * no run of its own on top of it.\n+ *\n+ * The question a child's death notice asks of its parent (`adapters/github/parked-\n+ * parent.ts`). What it must not say \"yes\" to is the ordinary shape where the park's\n+ * turn has been RE-TAKEN: a re-invoked parent claims the parked ask without writing a\n+ * turn event, so the `waiting` ending stays newest while its run works. `parkReading`\n+ * answers that by position, so a notice the resumed run's own turn drew afterwards —\n+ * a take-down, for one — does not read the node as parked again.\n  *\n  * Throws when the thread cannot be read, like every other reader here. Its one caller\n  * (`parked-parent.ts`) answers that by leaving its sentence out, which is the notice's\n@@ -600,13 +647,7 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com\n  * guessing.\n  */\n export function parkedOn(repo: string, number: string | number): boolean {\n-  const shaped = readComments(repo, number);\n-  if (shaped.events[shaped.events.length - 1] !== \"waiting\") return false;\n-  if (newestWaiting(shaped.comments)?.awaitingChecks === true) return false;\n-  // The park's own claim. `readers.claim` answers a comment that claims a turn without\n-  // ending one, which is the re-invoked parent's shape.\n-  const last = shaped.comments[shaped.comments.length - 1];\n-  return last === undefined || readers.claim(last.body) === undefined;\n+  return parkReading(readComments(repo, number)).parked;\n }\n \n /**\n@@ -615,13 +656,9 @@ export function parkedOn(repo: string, number: string | number): boolean {\n  *\n  * The stop receipt reads this to end a park: a `waiting` ending holds the claim\n  * open with no run left to answer it, and the person's `/stop` is what returns the\n- * turn. Two flags decide whether a stop MAY end it:\n- *\n- *   - `parked` — the newest event is a `waiting` ending. A live run's thread has an\n- *     `asked` or nothing as its newest event, so this is false while a run works.\n- *   - `claimed` — the newest comment is itself a claim. A re-invoked parent claims\n- *     the parked ask without writing a turn event, so `parked` stays true while its\n- *     run works; `claimed` is what says a live run holds the ball.\n+ * turn. Whether a stop MAY end it is `parkReading`'s answer — `parked` is the park still\n+ * standing, `claimed` the claim that took it back up — and both are read by position, so\n+ * neither depends on which comment happens to be newest (#1210).\n  *\n  * Throws when the thread cannot be read, like every other reader here: a caller\n  * deciding whether to end a park must not read a failed read as \"nothing to end\".\n@@ -632,12 +669,7 @@ export function openClaimOn(\n ): { ask: number; run: number; parked: boolean; claimed: boolean } | undefined {\n   const shaped = readComments(repo, number);\n   if (shaped.openClaim === undefined) return undefined;\n-  const last = shaped.comments[shaped.comments.length - 1];\n-  return {\n-    ...shaped.openClaim,\n-    parked: shaped.events[shaped.events.length - 1] === \"waiting\",\n-    claimed: last !== undefined && readers.claim(last.body) !== undefined,\n-  };\n+  return { ...shaped.openClaim, ...parkReading(shaped) };\n }\n \n /**\ndiff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts\nindex 7c061a87..d2c190c7 100644\n--- a/src/entrypoints/machinery/request-stop.test.ts\n+++ b/src/entrypoints/machinery/request-stop.test.ts\n@@ -526,6 +526,114 @@ describe(\"request-stop.ts on a request no run ever took up (#987)\", () => {\n   });\n });\n \n+/**\n+ * A park a resumed run took back up, with the machinery's notice landing after the claim\n+ * (#1210).\n+ *\n+ * The measured thread, in order: the ask, the run that took it and parked on its\n+ * children, the re-invoked parent claiming the parked ask back, and the take-down of a\n+ * command that parent's own turn removed. The claim is not a turn event and neither is\n+ * the notice, so the park's `waiting` ending is still the newest event while the notice\n+ * is the newest comment. Read as \"parked, and the newest word is not a claim\", that pair\n+ * made `/stop` write \"Nothing is running on this node\" over a run that was — one turn\n+ * with two endings, and the machinery's the one that was false.\n+ */\n+describe(\"request-stop.ts and a park a resumed run took back up (#1210)\", () => {\n+  const ARGS = [\"--number\", \"987\", \"--comment-id\", \"9001\", \"--commenter\", \"octocat\"];\n+  const NOW = Date.now();\n+  const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();\n+  const ASK = 500;\n+\n+  const SCENE = [\n+    { id: ASK, body: \"<!-- atomaton:dispatch=engineer -->\", created_at: minutesAgo(90), user: { type: \"Bot\" } },\n+    // The run that took the ask and parked on the agents under this node.\n+    { id: 501, body: \"<!-- atomaton:took=500 run=4000 -->\", created_at: minutesAgo(89), user: { type: \"Bot\" } },\n+    {\n+      id: 502,\n+      body: \"<!-- atomaton:agent=engineer -->\\n<!-- atomaton:ended=waiting answers=500 run=4000 -->\\nWaiting on the children.\",\n+      created_at: minutesAgo(85),\n+      user: { type: \"Bot\" },\n+    },\n+    // The re-invoked parent, claiming the parked ask under a run of its own.\n+    { id: 503, body: \"<!-- atomaton:took=500 run=4001 -->\", created_at: minutesAgo(3), user: { type: \"Bot\" } },\n+    // And the notice that parent's turn drew: newest on the thread, and a quotation, so\n+    // no reader folds it into the turn — which is why it must not decide the park either.\n+    {\n+      id: 504,\n+      body: [\n+        \"<!-- atomaton:llm-context=exclude -->\",\n+        \"<!-- atomaton:quotes=9100 -->\",\n+        \"@octocat Your `!resume` command will never be run, so the comment carrying it was removed.\",\n+        \"A newer command on this issue/PR is the one the machinery took up, so this one was never going to be acted on.\",\n+      ].join(\"\\n\"),\n+      created_at: minutesAgo(2),\n+      user: { type: \"Bot\" },\n+    },\n+  ];\n+\n+  const thread = { match: [\"api\", \"issues/987/comments\", \"--paginate\"], stdout: JSON.stringify(SCENE) };\n+  const NODE = {\n+    match: [\"api\", \"issues/987\"],\n+    notMatch: [\"labels\"],\n+    stdout: JSON.stringify({ state: \"open\", labels: [{ name: \"atomaton/in-progress\" }] }),\n+  };\n+  const NO_PRS = { match: [\"pr\", \"list\", \"parent-issue=\"], stdout: \"[]\" };\n+  const NO_LINKS = {\n+    match: [\"api\", \"graphql\"],\n+    stdout: JSON.stringify({\n+      data: {\n+        repository: {\n+          issueOrPullRequest: {\n+            __typename: \"Issue\",\n+            parent: null,\n+            subIssues: { nodes: [] },\n+            closedByPullRequestsReferences: { nodes: [] },\n+            timelineItems: { nodes: [] },\n+          },\n+        },\n+      },\n+    }),\n+  };\n+  const NO_RUNS = { match: [\"run\", \"list\"], stdout: \"[]\" };\n+  const WRITES = [\n+    { match: [\"--method\", \"DELETE\"] },\n+    { match: [\"issue\", \"comment\"] },\n+    { match: [\"api\", \"labels\"] },\n+    { match: [\"label\"] },\n+  ];\n+\n+  function stop() {\n+    const configDir = makeConfigDir({});\n+    try {\n+      return runWithFakeGh(scriptPath(\"request-stop.ts\"), ARGS, {\n+        cwd: configDir,\n+        env: { GITHUB_REPOSITORY: \"owner/repo\" },\n+        rules: [...COMMENT_READBACK_RULES, thread, NODE, NO_PRS, NO_LINKS, NO_RUNS, ...WRITES],\n+      });\n+    } finally {\n+      rmSync(configDir, { recursive: true, force: true });\n+    }\n+  }\n+  const posted = (r: ReturnType<typeof stop>) => commentWrites(r.ghCalls).map((write) => write.body);\n+  const moved = (r: ReturnType<typeof stop>) => [...addedLabels(r.ghCalls), ...removedLabels(r.ghCalls)];\n+\n+  test(\"the stop reaches the run that holds the node, and writes no ending of its own\", () => {\n+    const r = stop();\n+    expect(r.status).toBe(0);\n+    const bodies = posted(r);\n+    // The receipt alone: no park-ended ending, and no stranded-ask record either — a run\n+    // took this ask, which is what makes it no wait to settle.\n+    expect(bodies).toHaveLength(1);\n+    expect(bodies.every((body) => ENDED_TAG.readProse(body) === undefined)).toBe(true);\n+    expect(bodies.every((body) => !HANDOVER_TAG.has(body))).toBe(true);\n+    // The receipt's sentence about the run is the true one: it stops after the step it is\n+    // on, and its own report is the ending this turn will have.\n+    expect(bodies[0]).toContain(\"will stop after its current step\");\n+    // And the turn stays the run's: nothing here hands the node to a person.\n+    expect(moved(r)).toEqual([]);\n+  });\n+});\n+\n /**\n  * #998: the stranded-ask exit is a handover — \"no run ever took the request, so the\n  * turn is a person's\" — and it passes the shared handover judgment before it writes.\ndiff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts\nindex 3dd9cba9..503cf81b 100644\n--- a/src/entrypoints/machinery/request-stop.ts\n+++ b/src/entrypoints/machinery/request-stop.ts\n@@ -163,14 +163,18 @@ export function commandsAfterStop(original: string): string[] {\n  *\n  * Both gates are about not writing an ending a lie would cost:\n  *\n- *   - `parked` — the newest event is a `waiting` ending. A live run's thread has an\n- *     `asked` or nothing newest, and an ending written here would release the guard\n- *     while the run is still going: the interruption window 案1 exists to close,\n- *     reopened by the stop itself.\n- *   - `!claimed` — the newest comment is not itself a claim. A re-invoked parent\n- *     claims the parked ask without writing a turn event, so `parked` stays true\n- *     while its run works; `claimed` is what says a live run holds the ball, and\n- *     its own ending will answer the claim in time.\n+ *   - `parked` — the newest event is a `waiting` ending that no later claim has taken\n+ *     back up. A live run's thread has an `asked` or nothing newest, and a park a resumed\n+ *     run took back up is not parked — an ending written here would release the guard\n+ *     while that run is still going: the interruption window 案1 exists to close, reopened\n+ *     by the stop itself.\n+ *   - `!claimed` — no claim took the park back up. A re-invoked parent claims the parked\n+ *     ask without writing a turn event, and its own ending will answer the claim in time.\n+ *\n+ * The two are one comparison in `openClaimOn` (`parkReading`), read by position so that a\n+ * notice the resumed turn drew afterwards cannot resurrect the park (#1210). `parkExit`\n+ * checks each gate on the shape it is handed rather than re-reading the thread, so a\n+ * caller holding the park and the claim as two facts gets the same answer.\n  *\n  * The ending's `run` is 0: no run wrote it, the person did. Everything else about\n  * the shape is an ordinary ending, because the readers are the same readers.\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-11T02:03:25Z",
+        "event_type": "pr_diff",
+        "id": "pr-1214-diff",
+        "layer": "github-context",
+        "sha": "110fdc94",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "The reviewer found a real regression: my shared reading also excluded a validation's hold from `openClaimOn`, which silently took away `/stop`'s park ending for a node held on its checks. Restoring that gate and pinning it with tests.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b08ff5c33fce8ccd",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/adapters/github/thread.ts:577-680\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer found a real regression: `parkReading` excludes `awaitingChecks` (validation hold), so `openClaimOn`'s `parked` is now false for a validation-held node, whereas before it was true (the old `openClaimOn` computed `parked` as `events[last] === \"waiting\"` without the awaitingChecks exclusion; only `parkedOn` excluded it).\n\nSo `/stop` on a node held for its checks no longer ends the hold — before my change, it did end it (parkExit fired). The reviewer asks: keep the shared positional reading but exclude `awaitingChecks` only in `parkedOn`, restoring `openClaimOn`'s gate to \"newest event is a waiting ending with no claim after it\".\n\nThat's a valid finding: my change silently narrowed `openClaimOn`. Let me verify: old `openClaimOn`:\n\n```ts\nparked: shaped.events[shaped.events.length - 1] === \"waiting\",\n```\nNo awaitingChecks check. Yes. So a validation hold (result comment `ended=waiting` + `changed`) gave parked=true, claimed=(last comment is claim). The result comment is not a claim → claimed=false → parkExit fired → the stop wrote `parkEndedNotice` and moved labels to waiting-for-person. That is the documented behaviour? Let's check whether there's a test for `/stop` on an awaiting-checks node... reviewer says no test covers it. But the behaviour change is real, and the reviewer's recommendation: make `parkedOn` exclude awaitingChecks, not the shared reading.\n\nSo the fix:\n- `parkReading` returns the park's facts including `awaitingChecks` (or `parked` without the awaitingChecks exclusion, plus a separate flag).\n- `parkedOn` = `parked && !awaitingChecks`.\n- `openClaimOn` returns `parked` from the positional reading without the awaitingChecks exclusion.\n\nDesign:\n\n```ts\ninterface ParkReading {\n  /** The newest event is a `waiting` ending and no claim was written after it. */\n  parked: boolean;\n  /** A claim written after that ending: the claim that took the park up. */\n  claimed: boolean;\n  /** The `waiting` ending was written by `post-result-comment`: a validation's hold on its checks, not a park on children (#937, #965). */\n  awaitingChecks: boolean;\n}\n```\n\nReturn `{parked, claimed, awaitingChecks}` and:\n- `parkedOn`: `const reading = parkReading(...); return reading.parked && !reading.awaitingChecks;`\n- `openClaimOn`: `return { ...shaped.openClaim, parked: reading.parked, claimed: reading.claimed }` — must NOT spread awaitingChecks into the return type (the type is `{ask, run, parked, claimed}`). Extra property in an object literal returned as a declared type → excess property check error? Since I return an object literal with a declared return type that doesn't include awaitingChecks, TS would error on the excess property. So destructure:\n\n```ts\nconst { parked, claimed } = parkReading(shaped);\nreturn { ...shaped.openClaim, parked, claimed };\n```\n\nNow, wait: what does the earlier `parkReading` return when the newest event isn't waiting, or no park found? `{parked:false, claimed:false, awaitingChecks:false}`.\n\nAlso note: the previous `parkedOn` behaviour — awaitingChecks excluded. So `parkedOn = parked && !awaitingChecks` matches.\n\nBut hold on: is `openClaimOn`'s `parked` = true for an awaiting-checks node correct/desired? The reviewer says the old behaviour did that and `/stop` ended it. Consider: `parkEndedNotice` says \"the turn this node's agent parked on its subtree came back to you — your stop ended the park.\" For an awaiting-checks node, the message is a bit off (\"parked on its subtree\"), but that was the pre-existing behaviour, and the reviewer's point is that my change silently removed a `/stop` capability (labels move to waiting-for-person, node returns to the person). The issue's scope is the take-down-notice defect; not narrowing validation holds. Right — restore.\n\nAlternative: reviewer offers a second option (\"if not ending an awaiting-checks wait is intended, pin it with a test and write it in the PR\"). The recommended option is the first. I'll do the first: it preserves existing behaviour and keeps the fix minimal.\n\nAlso should I add a regression test for the awaiting-checks stop path, so this narrowing can't come back? The reviewer says no test covers `awaitingChecks` + `/stop`. Adding one is valuable: a `/stop` on a validation-held node still ends it (parkExit fires, `stopped` ending posted, labels moved). That pins the behaviour I'm restoring. Yes — add a test in request-stop.test.ts:\n- openClaimOn-level: await a thread test asserting `openClaimOn` gives parked=true, claimed=false for the awaiting-checks shape while `parkedOn` is false (that's exactly the distinction and would have caught my regression).\n\nWhere? thread.test.ts has the \"a validation's hold is not a park on children\" test for parkedOn (line 489-501). I'll extend my new describe or add a test there. Better in thread.test.ts: a test that `openClaimOn` still answers parked=true for the validation hold (with the parkExit consequence noted), and `parkedOn` false. That's the precise regression guard.\n\nAnd an e2e in request-stop.test.ts? The reviewer's finding is about the `/stop` gate; an e2e showing the park ending still goes out for a validation-held node pins the user-visible behaviour. Criterion-wise, adding both is reasonable but maybe one is enough. The e2e is stronger evidence. Let me add the e2e in my new describe (it has a harness) with a validation-held scene: dispatch ask, claim by the validation's run, result comment `agent` + `changed=yes` + `ended=waiting`, no claim after → parkExit → 2 posted and labels moved.\n\nHmm, careful with the e2e: after parkEndedNotice, `applyTurnLabels(\"with-person\", ...)` — writes labels; WRITES rules cover `label`/`api labels`. And `moved(r)` should contain atomaton/waiting-for-person.\n\nBut wait: for the awaiting-checks thread, `openClaimOn` → shaped.openClaim must be non-undefined. The shaped walk: claim (took=500 run=4000) then result comment with `agent`+`changed`+`ended=waiting`: claim stays open (waiting doesn't close). ✓. parked=true (positional, no claim after), claimed=false → parkExit → {ask:500, run:0}.\n\nThen `standstandingAskOn` isn't called (park defined). Receipt posted + ending. 2 comments.\n\nAlso note: for the thread test, the awaiting-checks body must be `isResultComment` — that needs `atomaton:agent` + `atomaton:changed`. Existing test at 489-501 uses exactly that. I'll reuse it.\n\nLet me now restructure `parkReading` to return `awaitingChecks`, update the two consumers and their docs, add the two tests, run, and push.\n\nImplementation:\n\n```ts\ninterface ParkReading {\n  parked: boolean;\n  claimed: boolean;\n  awaitingChecks: boolean;\n}\n\nfunction parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading {\n  const none = { parked: false, claimed: false, awaitingChecks: false };\n  if (shaped.events[shaped.events.length - 1] !== \"waiting\") return none;\n  ...\n  const park = comments[ending];\n  if (park === undefined) return none;\n  const awaitingChecks = isResultComment(park.body);\n  for (...) if claim → return { parked: false, claimed: true, awaitingChecks };\n  return { parked: true, claimed: false, awaitingChecks };\n}\n```\n\nNote: returning the shared `none` object is fine (immutable use).\n\nHmm, one subtlety: with `claimed: true` for a claim after a validation hold — the old `claimed` for that shape was \"newest comment is a claim\". Whatever; the park is `parked=false` then.\n\n`parkedOn`:\n```ts\nexport function parkedOn(repo: string, number: string | number): boolean {\n  const reading = parkReading(readComments(repo, number));\n  // A validation's hold is not a park on children (#937, #965): the same `waiting` verb\n  // from `post-result-comment` waits on a check, not on a subtree, and a child's death\n  // notice naming the subtree would name a wait that is not there.\n  return reading.parked && !reading.awaitingChecks;\n}\n```\n\n`openClaimOn`:\n```ts\n  const shaped = readComments(repo, number);\n  if (shaped.openClaim === undefined) return undefined;\n  // A validation's hold IS ended by a stop: the person's `/stop` returns the turn whether\n  // the wait was an aggregation's or a check's, so `awaitingChecks` is not read here —\n  // only `parkedOn`, which speaks about a subtree, tells them apart.\n  const { parked, claimed } = parkReading(shaped);\n  return { ...shaped.openClaim, parked, claimed };\n```\n\nDocs: update ParkReading doc to describe awaitingChecks, and openClaimOn's doc to say both waits end.\n\nAlso update the PR body via update_pr (the change now differs: awaiting-checks gate restored).\n\nAnd a test. Let me write it.\n\nFirst, thread.test.ts: add to the new describe (or a separate one) a test:\n\n```ts\n  test(\"a validation's hold is a park for the stop, and not a park on children\", () => {\n    const held = [\n      comment(40, \"2026-10-24T09:00:00Z\", \"<!-- atomaton:dispatch=engineer -->\"),\n      comment(41, \"2026-10-24T09:01:00Z\", \"<!-- atomaton:took=500 run=4000 -->\"),\n      comment(42, \"2026-10-24T10:00:00Z\", [\n        \"<!-- atomaton:agent=engineer -->\",\n        \"<!-- atomaton:changed=yes -->\",\n        \"<!-- atomaton:ended=waiting answers=500 run=4000 -->\",\n        \"Waiting for the required checks.\",\n      ].join(\"\\n\")),\n    ];\n    const answers = read(held);\n    expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });\n    expect(answers.parkedOn).toBe(false);\n  });\n```\n\nThe describe is named \"a park a later notice followed (#1210)\" — this test isn't about a later notice. Better to put it in the `parkedOn` describe? That describe's helper only returns parkedOn. Hmm. Options: rename my describe to something like \"the park a thread leaves: read by position (#1210)\" and include both. That's reasonable — the describe documents the positional reading, its two shapes: the resumed park under a notice, and the validation hold.\n\nLet me restructure: keep describe name, or rename to \"the park a thread leaves (#1210)\". I'll rename the describe to \"the park a thread leaves, read by position (#1210)\" and add the third test with a comment explaining why `openClaimOn` keeps it as a park: a `/stop` returns the turn from either wait, and only a notice about a subtree may not call a check-hold a park.\n\nThen the e2e in request-stop.test.ts: add a second test in my #1210 describe:\n\n```ts\n  test(\"a stop still ends a node held for its checks\", () => {\n    ...\n  });\n```\n\nusing a separate SCENE2 and a `stop(rules)`. My harness's `stop()` takes no args and uses the module-level `thread`. I'll parametrize `stop(scene)`.\n\nLet me restructure the harness: `function stop(scene: unknown[])` building `thread` from scene each call.\n\nNow — one more check on the e2e expectation: for the awaiting-checks scene, does anything else post? park defined → no stranded read. Receipt + ending = 2 comments. `moved(r)` should include `atomaton/waiting-for-person`.\n\nLet me make sure `applyTurnLabels` writes via `api ... labels` or `label` commands — covered by WRITES.\n\nLet me implement now.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2aaf5b10-38a7-47ae-8c98-c9f21be6a4f9",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/adapters/github/thread.ts lines 577-680 of 1059\n\n577\t}\n578\t\n579\t/**\n580\t * The park a node's thread leaves standing, and the claim that took it back up — read by\n581\t * POSITION, not by what happens to be newest.\n582\t *\n583\t * A park is the `waiting` ending a child-starting tool writes when it ends its run\n584\t * (`turn.ts`), and it is collected by the aggregation that runs when the last child\n585\t * closes. The SAME verb written by `post-result-comment` is a validation's hold on its\n586\t * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting for\n587\t * a child — the two are told apart by the writer, exactly as `commentWouldBeRemoved`\n588\t * tells them apart.\n589\t *\n590\t * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask\n591\t * without writing a turn event, so the `waiting` ending stays the newest EVENT while its\n592\t * run works under it. And a claim is not an event, so the machinery's notices that\n593\t * follow the claim are not events either: the take-down of a command the parent wrote\n594\t * while parked (#1210) lands as the newest COMMENT, and \"the newest comment is a claim\"\n595\t * reads that as no run at all. So the answer is a comparison of positions — is there a\n596\t * claim written after the park's ending — which no later notice can move.\n597\t *\n598\t * Both halves come out of one comparison, so the two callers that ask it (`parkedOn` and\n599\t * `openClaimOn`) cannot answer differently:\n600\t *\n601\t *   - `parked` — the newest event is a park's `waiting` ending and no claim was written\n602\t *     after it.\n603\t *   - `claimed` — a claim written after that ending: the claim that took the park up.\n604\t */\n605\tinterface ParkReading {\n606\t  parked: boolean;\n607\t  claimed: boolean;\n608\t}\n609\t\n610\tfunction parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading {\n611\t  if (shaped.events[shaped.events.length - 1] !== \"waiting\") return { parked: false, claimed: false };\n612\t  // The ending the newest event came from: `eventOf` folds the same verb, so the entry\n613\t  // that produced it is the newest one carrying it.\n614\t  const comments = shaped.comments;\n615\t  let ending = comments.length - 1;\n616\t  for (; ending >= 0; ending -= 1) {\n617\t    const entry = comments[ending]!;\n618\t    if (entry.quoted) continue;\n619\t    if (ENDED_TAG.readProse(entry.body)?.verb === \"waiting\") break;\n620\t  }\n621\t  const park = comments[ending];\n622\t  if (park === undefined || isResultComment(park.body)) return { parked: false, claimed: false };\n623\t  for (let index = ending + 1; index < comments.length; index += 1) {\n624\t    const entry = comments[index]!;\n625\t    if (entry.quoted) continue;\n626\t    if (readers.claim(entry.body) !== undefined) return { parked: false, claimed: true };\n627\t  }\n628\t  return { parked: true, claimed: false };\n629\t}\n630\t\n631\t/**\n632\t * Whether this node's newest turn event is a park on the agents working under it, with\n633\t * no run of its own on top of it.\n634\t *\n635\t * The question a child's death notice asks of its parent (`adapters/github/parked-\n636\t * parent.ts`). What it must not say \"yes\" to is the ordinary shape where the park's\n637\t * turn has been RE-TAKEN: a re-invoked parent claims the parked ask without writing a\n638\t * turn event, so the `waiting` ending stays newest while its run works. `parkReading`\n639\t * answers that by position, so a notice the resumed run's own turn drew afterwards —\n640\t * a take-down, for one — does not read the node as parked again.\n641\t *\n642\t * Throws when the thread cannot be read, like every other reader here. Its one caller\n643\t * (`parked-parent.ts`) answers that by leaving its sentence out, which is the notice's\n644\t * rule rather than this reader's: an addition to a dead run's notice may not be\n645\t * invented about a parent nobody could read, and it may not be dropped as though the\n646\t * read had said \"no\" either. Both leave the sentence unsaid; neither is this function\n647\t * guessing.\n648\t */\n649\texport function parkedOn(repo: string, number: string | number): boolean {\n650\t  return parkReading(readComments(repo, number)).parked;\n651\t}\n652\t\n653\t/**\n654\t * The claim a node's thread leaves open, when one is, and what kind of hold it is\n655\t * (#208).\n656\t *\n657\t * The stop receipt reads this to end a park: a `waiting` ending holds the claim\n658\t * open with no run left to answer it, and the person's `/stop` is what returns the\n659\t * turn. Whether a stop MAY end it is `parkReading`'s answer — `parked` is the park still\n660\t * standing, `claimed` the claim that took it back up — and both are read by position, so\n661\t * neither depends on which comment happens to be newest (#1210).\n662\t *\n663\t * Throws when the thread cannot be read, like every other reader here: a caller\n664\t * deciding whether to end a park must not read a failed read as \"nothing to end\".\n665\t */\n666\texport function openClaimOn(\n667\t  repo: string,\n668\t  number: string | number,\n669\t): { ask: number; run: number; parked: boolean; claimed: boolean } | undefined {\n670\t  const shaped = readComments(repo, number);\n671\t  if (shaped.openClaim === undefined) return undefined;\n672\t  return { ...shaped.openClaim, ...parkReading(shaped) };\n673\t}\n674\t\n675\t/**\n676\t * What a stop aimed at an in-flight run on this node has to know before writing: whether\n677\t * a run holds the turn, and whether a stop is already on the thread that this run would\n678\t * see.\n679\t *\n680\t * ## Why the claim, and not `runInFlight`\n\n[379 more lines. Continue with read(path: \"src/adapters/github/thread.ts:681\"), or add offset: 681 to this call.]",
+      "tool_call_id": "chatcmpl-tool-b08ff5c33fce8ccd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a24147d0a54014d4",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \" * Both halves come out of one comparison, so the two callers that ask it cannot answer\\n * differently — and the one fact they DO read differently is carried here rather than\\n * decided:\\n *\\n *   - `parked` — the newest event is a `waiting` ending and no claim was written after it.\\n *   - `claimed` — a claim written after that ending: the claim that took the park up.\\n *   - `awaitingChecks` — that ending is `post-result-comment`'s hold on its checks, not a\\n *     park on children (#937, #965). `parkedOn` speaks about a subtree and excludes it; a\\n *     person's `/stop` returns the turn from either wait, so `openClaimOn` counts it.\\n */\\ninterface ParkReading {\\n  parked: boolean;\\n  claimed: boolean;\\n  awaitingChecks: boolean;\\n}\\n\\nfunction parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading {\\n  const neither: ParkReading = { parked: false, claimed: false, awaitingChecks: false };\\n  if (shaped.events[shaped.events.length - 1] !== \\\"waiting\\\") return neither;\\n  // The ending the newest event came from: `eventOf` folds the same verb, so the entry\\n  // that produced it is the newest one carrying it.\\n  const comments = shaped.comments;\\n  let ending = comments.length - 1;\\n  for (; ending >= 0; ending -= 1) {\\n    const entry = comments[ending]!;\\n    if (entry.quoted) continue;\\n    if (ENDED_TAG.readProse(entry.body)?.verb === \\\"waiting\\\") break;\\n  }\\n  const park = comments[ending];\\n  if (park === undefined) return neither;\\n  const awaitingChecks = isResultComment(park.body);\\n  for (let index = ending + 1; index < comments.length; index += 1) {\\n    const entry = comments[index]!;\\n    if (entry.quoted) continue;\\n    if (readers.claim(entry.body) !== undefined) return { parked: false, claimed: true, awaitingChecks };\\n  }\\n  return { parked: true, claimed: false, awaitingChecks };\\n}\\n\\n/**\\n * Whether this node's newest turn event is a park on the agents working under it, with\\n * no run of its own on top of it.\\n *\\n * The question a child's death notice asks of its parent (`adapters/github/parked-\\n * parent.ts`), and it is about a SUBTREE: a validation's hold on its checks is the same\\n * `waiting` verb and a different wait, so `awaitingChecks` is excluded here.\\n *\\n * What it must not say \\\"yes\\\" to either is the ordinary shape where the park's turn has\\n * been RE-TAKEN: a re-invoked parent claims the parked ask without writing a turn event,\\n * so the `waiting` ending stays newest while its run works. `parkReading` answers that by\\n * position, so a notice the resumed run's own turn drew afterwards — a take-down, for one\\n * — does not read the node as parked again.\\n *\\n * Throws when the thread cannot be read, like every other reader here. Its one caller\\n * (`parked-parent.ts`) answers that by leaving its sentence out, which is the notice's\\n * rule rather than this reader's: an addition to a dead run's notice may not be\\n * invented about a parent nobody could read, and it may not be dropped as though the\\n * read had said \\\"no\\\" either. Both leave the sentence unsaid; neither is this function\\n * guessing.\\n */\\nexport function parkedOn(repo: string, number: string | number): boolean {\\n  const reading = parkReading(readComments(repo, number));\\n  return reading.parked && !reading.awaitingChecks;\\n}\\n\\n/**\\n * The claim a node's thread leaves open, when one is, and what kind of hold it is\\n * (#208).\\n *\\n * The stop receipt reads this to end a park: a `waiting` ending holds the claim\\n * open with no run left to answer it, and the person's `/stop` is what returns the\\n * turn. Whether a stop MAY end it is `parkReading`'s answer — `parked` is the `waiting`\\n * ending still standing, `claimed` the claim that took it back up — and both are read by\\n * position, so neither depends on which comment happens to be newest (#1210).\\n *\\n * Both waits are ended here. A validation's hold on its checks and a park on a subtree\\n * write the same ending and leave the same claim open with no run behind it, and the\\n * person who stops a node means the turn, not one of the two words for why it is waiting\\n * — which is why `awaitingChecks` is `parkedOn`'s distinction and not this one's.\\n *\\n * Throws when the thread cannot be read, like every other reader here: a caller\\n * deciding whether to end a park must not read a failed read as \\\"nothing to end\\\".\\n */\\nexport function openClaimOn(\\n  repo: string,\\n  number: string | number,\\n): { ask: number; run: number; parked: boolean; claimed: boolean } | undefined {\\n  const shaped = readComments(repo, number);\\n  if (shaped.openClaim === undefined) return undefined;\\n  const { parked, claimed } = parkReading(shaped);\\n  return { ...shaped.openClaim, parked, claimed };\\n}\", \"old_string\": \" * Both halves come out of one comparison, so the two callers that ask it (`parkedOn` and\\n * `openClaimOn`) cannot answer differently:\\n *\\n *   - `parked` — the newest event is a park's `waiting` ending and no claim was written\\n *     after it.\\n *   - `claimed` — a claim written after that ending: the claim that took the park up.\\n */\\ninterface ParkReading {\\n  parked: boolean;\\n  claimed: boolean;\\n}\\n\\nfunction parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading {\\n  if (shaped.events[shaped.events.length - 1] !== \\\"waiting\\\") return { parked: false, claimed: false };\\n  // The ending the newest event came from: `eventOf` folds the same verb, so the entry\\n  // that produced it is the newest one carrying it.\\n  const comments = shaped.comments;\\n  let ending = comments.length - 1;\\n  for (; ending >= 0; ending -= 1) {\\n    const entry = comments[ending]!;\\n    if (entry.quoted) continue;\\n    if (ENDED_TAG.readProse(entry.body)?.verb === \\\"waiting\\\") break;\\n  }\\n  const park = comments[ending];\\n  if (park === undefined || isResultComment(park.body)) return { parked: false, claimed: false };\\n  for (let index = ending + 1; index < comments.length; index += 1) {\\n    const entry = comments[index]!;\\n    if (entry.quoted) continue;\\n    if (readers.claim(entry.body) !== undefined) return { parked: false, claimed: true };\\n  }\\n  return { parked: true, claimed: false };\\n}\\n\\n/**\\n * Whether this node's newest turn event is a park on the agents working under it, with\\n * no run of its own on top of it.\\n *\\n * The question a child's death notice asks of its parent (`adapters/github/parked-\\n * parent.ts`). What it must not say \\\"yes\\\" to is the ordinary shape where the park's\\n * turn has been RE-TAKEN: a re-invoked parent claims the parked ask without writing a\\n * turn event, so the `waiting` ending stays newest while its run works. `parkReading`\\n * answers that by position, so a notice the resumed run's own turn drew afterwards —\\n * a take-down, for one — does not read the node as parked again.\\n *\\n * Throws when the thread cannot be read, like every other reader here. Its one caller\\n * (`parked-parent.ts`) answers that by leaving its sentence out, which is the notice's\\n * rule rather than this reader's: an addition to a dead run's notice may not be\\n * invented about a parent nobody could read, and it may not be dropped as though the\\n * read had said \\\"no\\\" either. Both leave the sentence unsaid; neither is this function\\n * guessing.\\n */\\nexport function parkedOn(repo: string, number: string | number): boolean {\\n  return parkReading(readComments(repo, number)).parked;\\n}\\n\\n/**\\n * The claim a node's thread leaves open, when one is, and what kind of hold it is\\n * (#208).\\n *\\n * The stop receipt reads this to end a park: a `waiting` ending holds the claim\\n * open with no run left to answer it, and the person's `/stop` is what returns the\\n * turn. Whether a stop MAY end it is `parkReading`'s answer — `parked` is the park still\\n * standing, `claimed` the claim that took it back up — and both are read by position, so\\n * neither depends on which comment happens to be newest (#1210).\\n *\\n * Throws when the thread cannot be read, like every other reader here: a caller\\n * deciding whether to end a park must not read a failed read as \\\"nothing to end\\\".\\n */\\nexport function openClaimOn(\\n  repo: string,\\n  number: string | number,\\n): { ask: number; run: number; parked: boolean; claimed: boolean } | undefined {\\n  const shaped = readComments(repo, number);\\n  if (shaped.openClaim === undefined) return undefined;\\n  return { ...shaped.openClaim, ...parkReading(shaped) };\\n}\", \"path\": \"src/adapters/github/thread.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/github/thread.ts.",
+      "tool_call_id": "chatcmpl-tool-a24147d0a54014d4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ae0bf2fa5bddfaeb",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/adapters/github/thread.ts:579-700\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Wait — my old_string had a mangled line (\"Whether a stop MAY end it is `parkReading`'s answer — `parked` is the park still\") vs the file's \"`parked` is the park still standing\". The edit succeeded with exactly one occurrence, so my old_string must have matched exactly... but I typed \"is the park still\\n * standing\" in old and the file has \"is the park still\\n * standing\"? Let me check the current file to make sure nothing got duplicated or lost, and that the \"park still\" text wasn't corrupted (I wrote a shorter phrase in old_string at one point: \"`parked` is the `waiting`\\n\" ...). Actually I need to verify the file content now.\n\nHold on — this is worrying: my old_string contains a line \"turn. Whether a stop MAY end it is `parkReading`'s answer — `parked` is the park still\" and the new_string contains \"turn. Whether a stop MAY end it is `parkReading`'s answer — `parked` is the `waiting`\". The edit tool requires exact match of old_string once. It succeeded, so the old_string did match exactly — meaning the file's text was \"`parked` is the park still\". OK fine (I had written that in the original edit's new... let me just read the file region to confirm it's coherent).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_db055a4d-197e-4885-bccf-5a7815debd7a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/adapters/github/thread.ts lines 579-700 of 1075\n\n579\t/**\n580\t * The park a node's thread leaves standing, and the claim that took it back up — read by\n581\t * POSITION, not by what happens to be newest.\n582\t *\n583\t * A park is the `waiting` ending a child-starting tool writes when it ends its run\n584\t * (`turn.ts`), and it is collected by the aggregation that runs when the last child\n585\t * closes. The SAME verb written by `post-result-comment` is a validation's hold on its\n586\t * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting for\n587\t * a child — the two are told apart by the writer, exactly as `commentWouldBeRemoved`\n588\t * tells them apart.\n589\t *\n590\t * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask\n591\t * without writing a turn event, so the `waiting` ending stays the newest EVENT while its\n592\t * run works under it. And a claim is not an event, so the machinery's notices that\n593\t * follow the claim are not events either: the take-down of a command the parent wrote\n594\t * while parked (#1210) lands as the newest COMMENT, and \"the newest comment is a claim\"\n595\t * reads that as no run at all. So the answer is a comparison of positions — is there a\n596\t * claim written after the park's ending — which no later notice can move.\n597\t *\n598\t * Both halves come out of one comparison, so the two callers that ask it cannot answer\n599\t * differently — and the one fact they DO read differently is carried here rather than\n600\t * decided:\n601\t *\n602\t *   - `parked` — the newest event is a `waiting` ending and no claim was written after it.\n603\t *   - `claimed` — a claim written after that ending: the claim that took the park up.\n604\t *   - `awaitingChecks` — that ending is `post-result-comment`'s hold on its checks, not a\n605\t *     park on children (#937, #965). `parkedOn` speaks about a subtree and excludes it; a\n606\t *     person's `/stop` returns the turn from either wait, so `openClaimOn` counts it.\n607\t */\n608\tinterface ParkReading {\n609\t  parked: boolean;\n610\t  claimed: boolean;\n611\t  awaitingChecks: boolean;\n612\t}\n613\t\n614\tfunction parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading {\n615\t  const neither: ParkReading = { parked: false, claimed: false, awaitingChecks: false };\n616\t  if (shaped.events[shaped.events.length - 1] !== \"waiting\") return neither;\n617\t  // The ending the newest event came from: `eventOf` folds the same verb, so the entry\n618\t  // that produced it is the newest one carrying it.\n619\t  const comments = shaped.comments;\n620\t  let ending = comments.length - 1;\n621\t  for (; ending >= 0; ending -= 1) {\n622\t    const entry = comments[ending]!;\n623\t    if (entry.quoted) continue;\n624\t    if (ENDED_TAG.readProse(entry.body)?.verb === \"waiting\") break;\n625\t  }\n626\t  const park = comments[ending];\n627\t  if (park === undefined) return neither;\n628\t  const awaitingChecks = isResultComment(park.body);\n629\t  for (let index = ending + 1; index < comments.length; index += 1) {\n630\t    const entry = comments[index]!;\n631\t    if (entry.quoted) continue;\n632\t    if (readers.claim(entry.body) !== undefined) return { parked: false, claimed: true, awaitingChecks };\n633\t  }\n634\t  return { parked: true, claimed: false, awaitingChecks };\n635\t}\n636\t\n637\t/**\n638\t * Whether this node's newest turn event is a park on the agents working under it, with\n639\t * no run of its own on top of it.\n640\t *\n641\t * The question a child's death notice asks of its parent (`adapters/github/parked-\n642\t * parent.ts`), and it is about a SUBTREE: a validation's hold on its checks is the same\n643\t * `waiting` verb and a different wait, so `awaitingChecks` is excluded here.\n644\t *\n645\t * What it must not say \"yes\" to either is the ordinary shape where the park's turn has\n646\t * been RE-TAKEN: a re-invoked parent claims the parked ask without writing a turn event,\n647\t * so the `waiting` ending stays newest while its run works. `parkReading` answers that by\n648\t * position, so a notice the resumed run's own turn drew afterwards — a take-down, for one\n649\t * — does not read the node as parked again.\n650\t *\n651\t * Throws when the thread cannot be read, like every other reader here. Its one caller\n652\t * (`parked-parent.ts`) answers that by leaving its sentence out, which is the notice's\n653\t * rule rather than this reader's: an addition to a dead run's notice may not be\n654\t * invented about a parent nobody could read, and it may not be dropped as though the\n655\t * read had said \"no\" either. Both leave the sentence unsaid; neither is this function\n656\t * guessing.\n657\t */\n658\texport function parkedOn(repo: string, number: string | number): boolean {\n659\t  const reading = parkReading(readComments(repo, number));\n660\t  return reading.parked && !reading.awaitingChecks;\n661\t}\n662\t\n663\t/**\n664\t * The claim a node's thread leaves open, when one is, and what kind of hold it is\n665\t * (#208).\n666\t *\n667\t * The stop receipt reads this to end a park: a `waiting` ending holds the claim\n668\t * open with no run left to answer it, and the person's `/stop` is what returns the\n669\t * turn. Whether a stop MAY end it is `parkReading`'s answer — `parked` is the `waiting`\n670\t * ending still standing, `claimed` the claim that took it back up — and both are read by\n671\t * position, so neither depends on which comment happens to be newest (#1210).\n672\t *\n673\t * Both waits are ended here. A validation's hold on its checks and a park on a subtree\n674\t * write the same ending and leave the same claim open with no run behind it, and the\n675\t * person who stops a node means the turn, not one of the two words for why it is waiting\n676\t * — which is why `awaitingChecks` is `parkedOn`'s distinction and not this one's.\n677\t *\n678\t * Throws when the thread cannot be read, like every other reader here: a caller\n679\t * deciding whether to end a park must not read a failed read as \"nothing to end\".\n680\t */\n681\texport function openClaimOn(\n682\t  repo: string,\n683\t  number: string | number,\n684\t): { ask: number; run: number; parked: boolean; claimed: boolean } | undefined {\n685\t  const shaped = readComments(repo, number);\n686\t  if (shaped.openClaim === undefined) return undefined;\n687\t  const { parked, claimed } = parkReading(shaped);\n688\t  return { ...shaped.openClaim, parked, claimed };\n689\t}\n690\t\n691\t/**\n692\t * What a stop aimed at an in-flight run on this node has to know before writing: whether\n693\t * a run holds the turn, and whether a stop is already on the thread that this run would\n694\t * see.\n695\t *\n696\t * ## Why the claim, and not `runInFlight`\n697\t *\n698\t * `runInFlight` answers \"should you expect a run here\", and for a merged pull request it\n699\t * deliberately drops half the answer (#449): nothing can be started on one, so \"a request\n700\t * is the newest word\" stops being evidence of anything. This asks the other question —\n\n[375 more lines. Continue with read(path: \"src/adapters/github/thread.ts:701\"), or add offset: 701 to this call.]",
+      "tool_call_id": "chatcmpl-tool-ae0bf2fa5bddfaeb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8e2cdf9fc4e0792f",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/adapters/github/thread.test.ts:508-590\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Good. Now add the tests.\n\n1. thread.test.ts: add the validation-hold test into the existing describe. Rename the describe to cover both shapes.\n\nCurrent describe name: \"a park a later notice followed (#1210)\". I'll rename to \"the park a thread leaves, read by position (#1210)\" and update its doc to cover both: the resumed park under a notice, and the validation hold the two callers read differently.\n\n2. request-stop.test.ts: parametrize `stop(scene)` and add the awaiting-checks e2e.\n\nLet me do thread.test.ts first: read the describe region and rewrite its header + add a test.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_47c147a5-d755-4108-9858-e2e8581eb9b2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/adapters/github/thread.test.ts lines 508-587 of 587\n\n508\t});\n509\t\n510\t/**\n511\t * A park read by POSITION, with the notice a resumed run drew afterwards (#1210).\n512\t *\n513\t * The measured thread, in order: the ask, the run that took it and parked on its\n514\t * children, the re-invoked run that claimed the parked ask back, and then the take-down\n515\t * the machinery posted because that run's own turn removed a person's command. The claim\n516\t * is not a turn event and neither is the notice, so the park's `waiting` ending is still\n517\t * the newest EVENT while the notice is the newest COMMENT — the pair that used to read\n518\t * the node as parked with nobody on it, and had `/stop` write \"nothing is running\" over a\n519\t * run that was.\n520\t */\n521\tdescribe(\"a park a later notice followed (#1210)\", () => {\n522\t  const ASK = 500;\n523\t  const scene = [\n524\t    comment(30, \"2026-10-24T09:00:00Z\", \"<!-- atomaton:dispatch=engineer -->\"),\n525\t    comment(31, \"2026-10-24T09:01:00Z\", \"<!-- atomaton:took=500 run=4000 -->\"),\n526\t    comment(\n527\t      32,\n528\t      \"2026-10-24T09:30:00Z\",\n529\t      [\n530\t        \"<!-- atomaton:agent=engineer -->\",\n531\t        \"<!-- atomaton:ended=waiting answers=500 run=4000 -->\",\n532\t        \"Waiting on the children.\",\n533\t      ].join(\"\\n\"),\n534\t    ),\n535\t    // The re-invoked parent, claiming the parked ask under a run of its own.\n536\t    comment(33, \"2026-10-24T10:00:00Z\", \"<!-- atomaton:took=500 run=4001 -->\"),\n537\t    // And the machinery's own notice, newest on the thread: a quotation, so no reader\n538\t    // folds it into the turn — which is exactly why it must not decide the park either.\n539\t    comment(\n540\t      34,\n541\t      \"2026-10-24T10:00:05Z\",\n542\t      [\n543\t        \"<!-- atomaton:llm-context=exclude -->\",\n544\t        \"<!-- atomaton:quotes=9100 -->\",\n545\t        \"@someone Your `!resume` command will never be run, so the comment carrying it was removed.\",\n546\t        \"A newer command on this issue/PR is the one the machinery took up, so this one was never going to be acted on.\",\n547\t      ].join(\"\\n\"),\n548\t    ),\n549\t  ];\n550\t\n551\t  /** Both answers a park's readers give, read through the adapter with the fake `gh`. */\n552\t  function read(comments: unknown[]): { parkedOn: boolean; openClaim: unknown } {\n553\t    const script = `\n554\t      const { openClaimOn, parkedOn } = await import(${JSON.stringify(SRC)});\n555\t      process.stdout.write(\n556\t        JSON.stringify({ parkedOn: parkedOn(\"o/r\", 7), openClaim: openClaimOn(\"o/r\", 7) }),\n557\t      );\n558\t    `;\n559\t    const proc = Bun.spawnSync({\n560\t      cmd: [process.execPath, \"-e\", script],\n561\t      stdout: \"pipe\",\n562\t      stderr: \"pipe\",\n563\t      env: {\n564\t        ...process.env,\n565\t        ATOMATON_FAKE_GH: FAKE_GH_IMPL,\n566\t        FAKE_GH_RESPONSES: JSON.stringify([{ match: [\"repos/o/r/issues/7/comments\"], stdout: JSON.stringify(comments) }]),\n567\t        GH_TOKEN: \"fake-gh-must-be-used\",\n568\t        GITHUB_TOKEN: \"fake-gh-must-be-used\",\n569\t      },\n570\t    });\n571\t    const out = proc.stdout.toString();\n572\t    if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);\n573\t    return JSON.parse(out);\n574\t  }\n575\t\n576\t  test(\"the resumed run's claim is the ball, wherever the notice landed\", () => {\n577\t    const answers = read(scene);\n578\t    expect(answers.openClaim).toEqual({ ask: ASK, run: 4001, parked: false, claimed: true });\n579\t    expect(answers.parkedOn).toBe(false);\n580\t  });\n581\t\n582\t  test(\"the same park without the resumed claim is still a park\", () => {\n583\t    const answers = read(scene.filter((entry) => (entry as { id: number }).id !== 33));\n584\t    expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });\n585\t    expect(answers.parkedOn).toBe(true);\n586\t  });\n587\t});",
+      "tool_call_id": "chatcmpl-tool-8e2cdf9fc4e0792f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b3efc30e15321cb3",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"/**\\n * The park a thread leaves, read by POSITION (#1210).\\n *\\n * Two shapes, and they are the pair a single reading has to keep apart:\\n *\\n *   - a park a resumed run took back up, with the take-down the machinery posted because\\n *     that run's own turn removed a person's command. The claim is not a turn event and\\n *     neither is the notice, so the park's `waiting` ending is still the newest EVENT while\\n *     the notice is the newest COMMENT — the pair that used to read the node as parked with\\n *     nobody on it, and had `/stop` write \\\"nothing is running\\\" over a run that was;\\n *   - a validation's hold on its checks, which is the same `waiting` ending from\\n *     `post-result-comment`. A child's death notice may not call that a park on a subtree,\\n *     and a person's `/stop` returns the turn from it all the same — the two callers read\\n *     the same comparison and differ on this one fact, so both are pinned here.\\n */\\ndescribe(\\\"the park a thread leaves, read by position (#1210)\\\", () => {\\n  const ASK = 500;\\n  const scene = [\\n    comment(30, \\\"2026-10-24T09:00:00Z\\\", \\\"<!-- atomaton:dispatch=engineer -->\\\"),\\n    comment(31, \\\"2026-10-24T09:01:00Z\\\", \\\"<!-- atomaton:took=500 run=4000 -->\\\"),\\n    comment(\\n      32,\\n      \\\"2026-10-24T09:30:00Z\\\",\\n      [\\n        \\\"<!-- atomaton:agent=engineer -->\\\",\\n        \\\"<!-- atomaton:ended=waiting answers=500 run=4000 -->\\\",\\n        \\\"Waiting on the children.\\\",\\n      ].join(\\\"\\\\n\\\"),\\n    ),\\n    // The re-invoked parent, claiming the parked ask under a run of its own.\\n    comment(33, \\\"2026-10-24T10:00:00Z\\\", \\\"<!-- atomaton:took=500 run=4001 -->\\\"),\\n    // And the machinery's own notice, newest on the thread: a quotation, so no reader\\n    // folds it into the turn — which is exactly why it must not decide the park either.\\n    comment(\\n      34,\\n      \\\"2026-10-24T10:00:05Z\\\",\\n      [\\n        \\\"<!-- atomaton:llm-context=exclude -->\\\",\\n        \\\"<!-- atomaton:quotes=9100 -->\\\",\\n        \\\"@someone Your `!resume` command will never be run, so the comment carrying it was removed.\\\",\\n        \\\"A newer command on this issue/PR is the one the machinery took up, so this one was never going to be acted on.\\\",\\n      ].join(\\\"\\\\n\\\"),\\n    ),\\n  ];\", \"old_string\": \"/**\\n * A park read by POSITION, with the notice a resumed run drew afterwards (#1210).\\n *\\n * The measured thread, in order: the ask, the run that took it and parked on its\\n * children, the re-invoked run that claimed the parked ask back, and then the take-down\\n * the machinery posted because that run's own turn removed a person's command. The claim\\n * is not a turn event and neither is the notice, so the park's `waiting` ending is still\\n * the newest EVENT while the notice is the newest COMMENT — the pair that used to read\\n * the node as parked with nobody on it, and had `/stop` write \\\"nothing is running\\\" over a\\n * run that was.\\n */\\ndescribe(\\\"a park a later notice followed (#1210)\\\", () => {\\n  const ASK = 500;\\n  const scene = [\\n    comment(30, \\\"2026-10-24T09:00:00Z\\\", \\\"<!-- atomaton:dispatch=engineer -->\\\"),\\n    comment(31, \\\"2026-10-24T09:01:00Z\\\", \\\"<!-- atomaton:took=500 run=4000 -->\\\"),\\n    comment(\\n      32,\\n      \\\"2026-10-24T09:30:00Z\\\",\\n      [\\n        \\\"<!-- atomaton:agent=engineer -->\\\",\\n        \\\"<!-- atomaton:ended=waiting answers=500 run=4000 -->\\\",\\n        \\\"Waiting on the children.\\\",\\n      ].join(\\\"\\\\n\\\"),\\n    ),\\n    // The re-invoked parent, claiming the parked ask under a run of its own.\\n    comment(33, \\\"2026-10-24T10:00:00Z\\\", \\\"<!-- atomaton:took=500 run=4001 -->\\\"),\\n    // And the machinery's own notice, newest on the thread: a quotation, so no reader\\n    // folds it into the turn — which is exactly why it must not decide the park either.\\n    comment(\\n      34,\\n      \\\"2026-10-24T10:00:05Z\\\",\\n      [\\n        \\\"<!-- atomaton:llm-context=exclude -->\\\",\\n        \\\"<!-- atomaton:quotes=9100 -->\\\",\\n        \\\"@someone Your `!resume` command will never be run, so the comment carrying it was removed.\\\",\\n        \\\"A newer command on this issue/PR is the one the machinery took up, so this one was never going to be acted on.\\\",\\n      ].join(\\\"\\\\n\\\"),\\n    ),\\n  ];\", \"path\": \"src/adapters/github/thread.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/github/thread.test.ts.",
+      "tool_call_id": "chatcmpl-tool-b3efc30e15321cb3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-90fff1cf1fb1426f",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/adapters/github/thread.test.ts:508-560\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Oops — I accidentally introduced a typo in the old/new text: the comment line became `comment(34, \"2026-10-24T10:00:05Z\",` — I wrote `comment(34, \"2026-10-24T10:00:05Z\",` incorrectly as `comment(34, \"2026-10-24T10:00:05Z\"`? Let me look: my new_string has `comment(34, \"2026-10-24T10:00:05Z\",` — no wait, I typed `comment(34, \"2026-10-24T10:00:05Z\",` ... Actually in the new_string I see:\n\n```\n    comment(\n      34,\n      \"2026-10-24T10:00:05Z\",\n```\nHmm no — I wrote:\n```\n    comment(\n      34,\n      \"2026-10-24T10:00:05Z\",\n```\nLooking at my new_string text above: `comment(\\n      34,\\n      \"2026-10-24T10:00:05Z\",` — hmm, the message I typed shows `comment(34, \"2026-10-24T10:00:05Z\"`? The grep output of my edit shows:\n\n```\n+    comment(\n+      34,\n+      \"2026-10-24T10:00:05Z\",\n```\nNo, I can't see it from here. Let me just read the file and check.\n\nActually I recall typing in new_string: `comment(34, \"2026-10-24T10:00:05Z\",` with a stray `h`? I typed `\"2026-10-24T10:00:05Z\"` — hmm, in the old_string I typed `comment(34, \"2026-10-24T10:00:05Z\",` and in new `comment(\\n      34,\\n      \"2026-10-24T10:00:05Z\",`. But the edit succeeded, so old_string matched exactly — meaning the file's original had what I typed in old_string. That old_string I wrote included `comment(34, \"2026-10-24T10:00:05Z\",`? The original file (which I appended via heredoc) had:\n\n```\n    comment(\n      34,\n      \"2026-10-24T10:00:05Z\",\n```\n\nand my old_string had `comment(34, \"2026-10-24T10:00:05Z\",` — if they differed, the edit would fail. It succeeded, so they matched... which means my old_string did contain the multi-line form. I can't reliably reconstruct; just read the file.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_bdd727ba-bef7-4c7d-924c-602930cd93e6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/adapters/github/thread.test.ts lines 508-560 of 591\n\n508\t});\n509\t\n510\t/**\n511\t * The park a thread leaves, read by POSITION (#1210).\n512\t *\n513\t * Two shapes, and they are the pair a single reading has to keep apart:\n514\t *\n515\t *   - a park a resumed run took back up, with the take-down the machinery posted because\n516\t *     that run's own turn removed a person's command. The claim is not a turn event and\n517\t *     neither is the notice, so the park's `waiting` ending is still the newest EVENT while\n518\t *     the notice is the newest COMMENT — the pair that used to read the node as parked with\n519\t *     nobody on it, and had `/stop` write \"nothing is running\" over a run that was;\n520\t *   - a validation's hold on its checks, which is the same `waiting` ending from\n521\t *     `post-result-comment`. A child's death notice may not call that a park on a subtree,\n522\t *     and a person's `/stop` returns the turn from it all the same — the two callers read\n523\t *     the same comparison and differ on this one fact, so both are pinned here.\n524\t */\n525\tdescribe(\"the park a thread leaves, read by position (#1210)\", () => {\n526\t  const ASK = 500;\n527\t  const scene = [\n528\t    comment(30, \"2026-10-24T09:00:00Z\", \"<!-- atomaton:dispatch=engineer -->\"),\n529\t    comment(31, \"2026-10-24T09:01:00Z\", \"<!-- atomaton:took=500 run=4000 -->\"),\n530\t    comment(\n531\t      32,\n532\t      \"2026-10-24T09:30:00Z\",\n533\t      [\n534\t        \"<!-- atomaton:agent=engineer -->\",\n535\t        \"<!-- atomaton:ended=waiting answers=500 run=4000 -->\",\n536\t        \"Waiting on the children.\",\n537\t      ].join(\"\\n\"),\n538\t    ),\n539\t    // The re-invoked parent, claiming the parked ask under a run of its own.\n540\t    comment(33, \"2026-10-24T10:00:00Z\", \"<!-- atomaton:took=500 run=4001 -->\"),\n541\t    // And the machinery's own notice, newest on the thread: a quotation, so no reader\n542\t    // folds it into the turn — which is exactly why it must not decide the park either.\n543\t    comment(\n544\t      34,\n545\t      \"2026-10-24T10:00:05Z\",\n546\t      [\n547\t        \"<!-- atomaton:llm-context=exclude -->\",\n548\t        \"<!-- atomaton:quotes=9100 -->\",\n549\t        \"@someone Your `!resume` command will never be run, so the comment carrying it was removed.\",\n550\t        \"A newer command on this issue/PR is the one the machinery took up, so this one was never going to be acted on.\",\n551\t      ].join(\"\\n\"),\n552\t    ),\n553\t  ];\n554\t\n555\t  /** Both answers a park's readers give, read through the adapter with the fake `gh`. */\n556\t  function read(comments: unknown[]): { parkedOn: boolean; openClaim: unknown } {\n557\t    const script = `\n558\t      const { openClaimOn, parkedOn } = await import(${JSON.stringify(SRC)});\n559\t      process.stdout.write(\n560\t        JSON.stringify({ parkedOn: parkedOn(\"o/r\", 7), openClaim: openClaimOn(\"o/r\", 7) }),\n\n[31 more lines. Continue with read(path: \"src/adapters/github/thread.test.ts:561\"), or add offset: 561 to this call.]",
+      "tool_call_id": "chatcmpl-tool-90fff1cf1fb1426f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9bd3bbbc7db68579",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  test(\\\"the same park without the resumed claim is still a park\\\", () => {\\n    const answers = read(scene.filter((entry) => (entry as { id: number }).id !== 33));\\n    expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });\\n    expect(answers.parkedOn).toBe(true);\\n  });\\n\\n  /**\\n   * The distinction the two callers keep, so neither can quietly take the other's shape:\\n   * a validation's hold is a wait a person's `/stop` ends, and not a park on a subtree.\\n   */\\n  test(\\\"a validation's hold is a wait to stop, and not a park on children\\\", () => {\\n    const held = [\\n      comment(40, \\\"2026-10-24T09:00:00Z\\\", \\\"<!-- atomaton:dispatch=engineer -->\\\"),\\n      comment(41, \\\"2026-10-24T09:01:00Z\\\", \\\"<!-- atomaton:took=500 run=4000 -->\\\"),\\n      comment(\\n        42,\\n        \\\"2026-10-24T10:00:00Z\\\",\\n        [\\n          \\\"<!-- atomaton:agent=engineer -->\\\",\\n          \\\"<!-- atomaton:changed=yes -->\\\",\\n          \\\"<!-- atomaton:ended=waiting answers=500 run=4000 -->\\\",\\n          \\\"Waiting for the required checks.\\\",\\n        ].join(\\\"\\\\n\\\"),\\n      ),\\n    ];\\n    const answers = read(held);\\n    expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });\\n    expect(answers.parkedOn).toBe(false);\\n  });\\n});\", \"old_string\": \"  test(\\\"the same park without the resumed claim is still a park\\\", () => {\\n    const answers = read(scene.filter((entry) => (entry as { id: number }).id !== 33));\\n    expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });\\n    expect(answers.parkedOn).toBe(true);\\n  });\\n});\", \"path\": \"src/adapters/github/thread.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The file is correct (my worry was unfounded; the comment reads properly). Now add the validation-hold test at the end of this describe.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c62883c5-7b25-4ab0-8005-3597e5433be2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/github/thread.test.ts.",
+      "tool_call_id": "chatcmpl-tool-9bd3bbbc7db68579"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-84c7e9376a2cf694",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 588,620p src/adapters/github/thread.test.ts && bun test src/adapters/github/thread.test.ts 2>&1 | tail -12\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "I typed `expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });` with a stray character? I wrote `{ ask: ASK, run: 4000...` — in my new_string I see `{ ask: ASK, run: 4000, parked: true...}` hmm, I typed `{ ask: ASK, run: 4000` — the text shows `run: 4000` fine. Wait, actually I see in my new_string: `toEqual({ ask: ASK, run: 4000, parked: true, claimed: false })`. Hmm, there's a chance I typed a weird character. Let me read the file to verify and then run the test.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_03be5adb-8e18-40aa-bcd0-e64cf037e078",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"    expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });\\n    expect(answers.parkedOn).toBe(true);\\n  });\\n\\n  /**\\n   * The distinction the two callers keep, so neither can quietly take the other's shape:\\n   * a validation's hold is a wait a person's `/stop` ends, and not a park on a subtree.\\n   */\\n  test(\\\"a validation's hold is a wait to stop, and not a park on children\\\", () => {\\n    const held = [\\n      comment(40, \\\"2026-10-24T09:00:00Z\\\", \\\"<!-- atomaton:dispatch=engineer -->\\\"),\\n      comment(41, \\\"2026-10-24T09:01:00Z\\\", \\\"<!-- atomaton:took=500 run=4000 -->\\\"),\\n      comment(\\n        42,\\n        \\\"2026-10-24T10:00:00Z\\\",\\n        [\\n          \\\"<!-- atomaton:agent=engineer -->\\\",\\n          \\\"<!-- atomaton:changed=yes -->\\\",\\n          \\\"<!-- atomaton:ended=waiting answers=500 run=4000 -->\\\",\\n          \\\"Waiting for the required checks.\\\",\\n        ].join(\\\"\\\\n\\\"),\\n      ),\\n    ];\\n    const answers = read(held);\\n    expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });\\n    expect(answers.parkedOn).toBe(false);\\n  });\\n});\\n(pass) parkedOn > a park nothing has taken again is a park [25.55ms]\\n(pass) parkedOn > a park a run claimed again is that run's, not a park (#621 review) [25.56ms]\\n(pass) parkedOn > a validation's hold is not a park on children [26.16ms]\\n(pass) parkedOn > a node whose newest event is not a waiting ending is not parked [26.22ms]\\n(pass) the park a thread leaves, read by position (#1210) > the resumed run's claim is the ball, wherever the notice landed [32.61ms]\\n(pass) the park a thread leaves, read by position (#1210) > the same park without the resumed claim is still a park [32.63ms]\\n(pass) the park a thread leaves, read by position (#1210) > a validation's hold is a wait to stop, and not a park on children [33.08ms]\\n\\n 29 pass\\n 0 fail\\n 41 expect() calls\\nRan 29 tests across 1 file. [778.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":960}",
+      "tool_call_id": "chatcmpl-tool-84c7e9376a2cf694"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ab9062c694c7930f",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/machinery/request-stop.test.ts:600-640\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All good. Now the e2e in request-stop.test.ts: parametrize `stop(scene)` and add the awaiting-checks test. Let me edit the harness and add the test.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_673824bd-587f-4752-90c4-c6b5edd9f948",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/request-stop.test.ts lines 600-640 of 1053\n\n600\t    { match: [\"issue\", \"comment\"] },\n601\t    { match: [\"api\", \"labels\"] },\n602\t    { match: [\"label\"] },\n603\t  ];\n604\t\n605\t  function stop() {\n606\t    const configDir = makeConfigDir({});\n607\t    try {\n608\t      return runWithFakeGh(scriptPath(\"request-stop.ts\"), ARGS, {\n609\t        cwd: configDir,\n610\t        env: { GITHUB_REPOSITORY: \"owner/repo\" },\n611\t        rules: [...COMMENT_READBACK_RULES, thread, NODE, NO_PRS, NO_LINKS, NO_RUNS, ...WRITES],\n612\t      });\n613\t    } finally {\n614\t      rmSync(configDir, { recursive: true, force: true });\n615\t    }\n616\t  }\n617\t  const posted = (r: ReturnType<typeof stop>) => commentWrites(r.ghCalls).map((write) => write.body);\n618\t  const moved = (r: ReturnType<typeof stop>) => [...addedLabels(r.ghCalls), ...removedLabels(r.ghCalls)];\n619\t\n620\t  test(\"the stop reaches the run that holds the node, and writes no ending of its own\", () => {\n621\t    const r = stop();\n622\t    expect(r.status).toBe(0);\n623\t    const bodies = posted(r);\n624\t    // The receipt alone: no park-ended ending, and no stranded-ask record either — a run\n625\t    // took this ask, which is what makes it no wait to settle.\n626\t    expect(bodies).toHaveLength(1);\n627\t    expect(bodies.every((body) => ENDED_TAG.readProse(body) === undefined)).toBe(true);\n628\t    expect(bodies.every((body) => !HANDOVER_TAG.has(body))).toBe(true);\n629\t    // The receipt's sentence about the run is the true one: it stops after the step it is\n630\t    // on, and its own report is the ending this turn will have.\n631\t    expect(bodies[0]).toContain(\"will stop after its current step\");\n632\t    // And the turn stays the run's: nothing here hands the node to a person.\n633\t    expect(moved(r)).toEqual([]);\n634\t  });\n635\t});\n636\t\n637\t/**\n638\t * #998: the stranded-ask exit is a handover — \"no run ever took the request, so the\n639\t * turn is a person's\" — and it passes the shared handover judgment before it writes.\n640\t * The park exit is the documented exception: the person's `/stop` is what the\n\n[413 more lines. Continue with read(path: \"src/entrypoints/machinery/request-stop.test.ts:641\"), or add offset: 641 to this call.]",
+      "tool_call_id": "chatcmpl-tool-ab9062c694c7930f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a81a055d70f8aeeb",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  function stop(comments: unknown[] = SCENE) {\\n    const configDir = makeConfigDir({});\\n    try {\\n      return runWithFakeGh(scriptPath(\\\"request-stop.ts\\\"), ARGS, {\\n        cwd: configDir,\\n        env: { GITHUB_REPOSITORY: \\\"owner/repo\\\" },\\n        rules: [\\n          ...COMMENT_READBACK_RULES,\\n          { ...thread, stdout: JSON.stringify(comments) },\\n          NODE,\\n          NO_PRS,\\n          NO_LINKS,\\n          NO_RUNS,\\n          ...WRITES,\\n        ],\\n      });\\n    } finally {\\n      rmSync(configDir, { recursive: true, force: true });\\n    }\\n  }\\n  const posted = (r: ReturnType<typeof stop>) => commentWrites(r.ghCalls).map((write) => write.body);\\n  const moved = (r: ReturnType<typeof stop>) => [...addedLabels(r.ghCalls), ...removedLabels(r.ghCalls)];\\n\\n  test(\\\"the stop reaches the run that holds the node, and writes no ending of its own\\\", () => {\\n    const r = stop();\\n    expect(r.status).toBe(0);\\n    const bodies = posted(r);\\n    // The receipt alone: no park-ended ending, and no stranded-ask record either — a run\\n    // took this ask, which is what makes it no wait to settle.\\n    expect(bodies).toHaveLength(1);\\n    expect(bodies.every((body) => ENDED_TAG.readProse(body) === undefined)).toBe(true);\\n    expect(bodies.every((body) => !HANDOVER_TAG.has(body))).toBe(true);\\n    // The receipt's sentence about the run is the true one: it stops after the step it is\\n    // on, and its own report is the ending this turn will have.\\n    expect(bodies[0]).toContain(\\\"will stop after its current step\\\");\\n    // And the turn stays the run's: nothing here hands the node to a person.\\n    expect(moved(r)).toEqual([]);\\n  });\\n\\n  /**\\n   * The shape the reading above must not swallow: a node held for its checks writes the\\n   * same `waiting` ending from `post-result-comment`. `parkedOn` excludes it (that is a\\n   * wait on a check, not on a subtree) and `/stop` does not — a person stopping the node\\n   * means the turn, whichever of the two words says why it is waiting.\\n   */\\n  test(\\\"a node held for its checks is still ended by the stop\\\", () => {\\n    const held = [\\n      SCENE[0]!,\\n      SCENE[1]!,\\n      {\\n        id: 505,\\n        body: [\\n          \\\"<!-- atomaton:agent=engineer -->\\\",\\n          \\\"<!-- atomaton:changed=yes -->\\\",\\n          \\\"<!-- atomaton:ended=waiting answers=500 run=4000 -->\\\",\\n          \\\"Waiting for the required checks.\\\",\\n        ].join(\\\"\\\\n\\\"),\\n        created_at: minutesAgo(2),\\n        user: { type: \\\"Bot\\\" },\\n      },\\n    ];\\n    const r = stop(held);\\n    expect(r.status).toBe(0);\\n    const bodies = posted(r);\\n    expect(bodies).toHaveLength(2);\\n    expect(ENDED_TAG.readProse(bodies[1] ?? \\\"\\\")).toEqual({ verb: \\\"stopped\\\", answers: ASK, run: 0 });\\n    expect(moved(r)).toContain(\\\"atomaton/waiting-for-person\\\");\\n  });\\n});\", \"old_string\": \"  function stop() {\\n    const configDir = makeConfigDir({});\\n    try {\\n      return runWithFakeGh(scriptPath(\\\"request-stop.ts\\\"), ARGS, {\\n        cwd: configDir,\\n        env: { GITHUB_REPOSITORY: \\\"owner/repo\\\" },\\n        rules: [...COMMENT_READBACK_RULES, thread, NODE, NO_PRS, NO_LINKS, NO_RUNS, ...WRITES],\\n      });\\n    } finally {\\n      rmSync(configDir, { recursive: true, force: true });\\n    }\\n  }\\n  const posted = (r: ReturnType<typeof stop>) => commentWrites(r.ghCalls).map((write) => write.body);\\n  const moved = (r: ReturnType<typeof stop>) => [...addedLabels(r.ghCalls), ...removedLabels(r.ghCalls)];\\n\\n  test(\\\"the stop reaches the run that holds the node, and writes no ending of its own\\\", () => {\\n    const r = stop();\\n    expect(r.status).toBe(0);\\n    const bodies = posted(r);\\n    // The receipt alone: no park-ended ending, and no stranded-ask record either — a run\\n    // took this ask, which is what makes it no wait to settle.\\n    expect(bodies).toHaveLength(1);\\n    expect(bodies.every((body) => ENDED_TAG.readProse(body) === undefined)).toBe(true);\\n    expect(bodies.every((body) => !HANDOVER_TAG.has(body))).toBe(true);\\n    // The receipt's sentence about the run is the true one: it stops after the step it is\\n    // on, and its own report is the ending this turn will have.\\n    expect(bodies[0]).toContain(\\\"will stop after its current step\\\");\\n    // And the turn stays the run's: nothing here hands the node to a person.\\n    expect(moved(r)).toEqual([]);\\n  });\\n});\", \"path\": \"src/entrypoints/machinery/request-stop.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/request-stop.test.ts.",
+      "tool_call_id": "chatcmpl-tool-a81a055d70f8aeeb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8eb38e6220a9cf7e",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/machinery/request-stop.test.ts:596-690\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "I again likely mangled: in old_string I wrote a corrupted line (`expect(bodies).toHaveLength(1);` became something?) but the edit succeeded so it matched exactly... suspicious. Let me read the region to verify the file is intact and the first test body is right.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_50489bc2-aaea-451f-b89b-b4bee64c4801",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/request-stop.test.ts lines 596-690 of 1091\n\n596\t  };\n597\t  const NO_RUNS = { match: [\"run\", \"list\"], stdout: \"[]\" };\n598\t  const WRITES = [\n599\t    { match: [\"--method\", \"DELETE\"] },\n600\t    { match: [\"issue\", \"comment\"] },\n601\t    { match: [\"api\", \"labels\"] },\n602\t    { match: [\"label\"] },\n603\t  ];\n604\t\n605\t  function stop(comments: unknown[] = SCENE) {\n606\t    const configDir = makeConfigDir({});\n607\t    try {\n608\t      return runWithFakeGh(scriptPath(\"request-stop.ts\"), ARGS, {\n609\t        cwd: configDir,\n610\t        env: { GITHUB_REPOSITORY: \"owner/repo\" },\n611\t        rules: [\n612\t          ...COMMENT_READBACK_RULES,\n613\t          { ...thread, stdout: JSON.stringify(comments) },\n614\t          NODE,\n615\t          NO_PRS,\n616\t          NO_LINKS,\n617\t          NO_RUNS,\n618\t          ...WRITES,\n619\t        ],\n620\t      });\n621\t    } finally {\n622\t      rmSync(configDir, { recursive: true, force: true });\n623\t    }\n624\t  }\n625\t  const posted = (r: ReturnType<typeof stop>) => commentWrites(r.ghCalls).map((write) => write.body);\n626\t  const moved = (r: ReturnType<typeof stop>) => [...addedLabels(r.ghCalls), ...removedLabels(r.ghCalls)];\n627\t\n628\t  test(\"the stop reaches the run that holds the node, and writes no ending of its own\", () => {\n629\t    const r = stop();\n630\t    expect(r.status).toBe(0);\n631\t    const bodies = posted(r);\n632\t    // The receipt alone: no park-ended ending, and no stranded-ask record either — a run\n633\t    // took this ask, which is what makes it no wait to settle.\n634\t    expect(bodies).toHaveLength(1);\n635\t    expect(bodies.every((body) => ENDED_TAG.readProse(body) === undefined)).toBe(true);\n636\t    expect(bodies.every((body) => !HANDOVER_TAG.has(body))).toBe(true);\n637\t    // The receipt's sentence about the run is the true one: it stops after the step it is\n638\t    // on, and its own report is the ending this turn will have.\n639\t    expect(bodies[0]).toContain(\"will stop after its current step\");\n640\t    // And the turn stays the run's: nothing here hands the node to a person.\n641\t    expect(moved(r)).toEqual([]);\n642\t  });\n643\t\n644\t  /**\n645\t   * The shape the reading above must not swallow: a node held for its checks writes the\n646\t   * same `waiting` ending from `post-result-comment`. `parkedOn` excludes it (that is a\n647\t   * wait on a check, not on a subtree) and `/stop` does not — a person stopping the node\n648\t   * means the turn, whichever of the two words says why it is waiting.\n649\t   */\n650\t  test(\"a node held for its checks is still ended by the stop\", () => {\n651\t    const held = [\n652\t      SCENE[0]!,\n653\t      SCENE[1]!,\n654\t      {\n655\t        id: 505,\n656\t        body: [\n657\t          \"<!-- atomaton:agent=engineer -->\",\n658\t          \"<!-- atomaton:changed=yes -->\",\n659\t          \"<!-- atomaton:ended=waiting answers=500 run=4000 -->\",\n660\t          \"Waiting for the required checks.\",\n661\t        ].join(\"\\n\"),\n662\t        created_at: minutesAgo(2),\n663\t        user: { type: \"Bot\" },\n664\t      },\n665\t    ];\n666\t    const r = stop(held);\n667\t    expect(r.status).toBe(0);\n668\t    const bodies = posted(r);\n669\t    expect(bodies).toHaveLength(2);\n670\t    expect(ENDED_TAG.readProse(bodies[1] ?? \"\")).toEqual({ verb: \"stopped\", answers: ASK, run: 0 });\n671\t    expect(moved(r)).toContain(\"atomaton/waiting-for-person\");\n672\t  });\n673\t});\n674\t\n675\t/**\n676\t * #998: the stranded-ask exit is a handover — \"no run ever took the request, so the\n677\t * turn is a person's\" — and it passes the shared handover judgment before it writes.\n678\t * The park exit is the documented exception: the person's `/stop` is what the\n679\t * machinery dispatches over, and its test is the one with a newer dispatch marker on\n680\t * the thread, which the park ends anyway.\n681\t */\n682\tdescribe(\"request-stop.ts and the handover judgment (#998)\", () => {\n683\t  const ARGS = [\"--number\", \"987\", \"--comment-id\", \"9001\", \"--commenter\", \"octocat\"];\n684\t  const NOW = Date.now();\n685\t  const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();\n686\t  const ASK = 500;\n687\t  const ask = { id: ASK, body: \"<!-- atomaton:dispatch=engineer -->\", created_at: minutesAgo(90), user: { type: \"Bot\" } };\n688\t\n689\t  // The attempts answer the reads before the judgment — the park's read, the standing\n690\t  // ask's, and the tree's, in that order — and the tail answers every read after them,\n\n[401 more lines. Continue with read(path: \"src/entrypoints/machinery/request-stop.test.ts:691\"), or add offset: 691 to this call.]",
+      "tool_call_id": "chatcmpl-tool-8eb38e6220a9cf7e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a96d707ef9e191f6",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test src/entrypoints/machinery/request-stop.test.ts -t \\\"1210\\\" 2>&1 | tail -12\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"bun test v1.4.2 (744846f84)\\n\\nsrc/entrypoints/machinery/request-stop.test.ts:\\n(pass) request-stop.ts and a park a resumed run took back up (#1210) > the stop reaches the run that holds the node, and writes no ending of its own [156.66ms]\\n(pass) request-stop.ts and a park a resumed run took back up (#1210) > a node held for its checks is still ended by the stop [171.62ms]\\n\\n 2 pass\\n 56 filtered out\\n 0 fail\\n 10 expect() calls\\nRan 2 tests across 1 file. [352.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":530}",
+      "tool_call_id": "chatcmpl-tool-a96d707ef9e191f6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-83ba84c516263926",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && cp src/adapters/github/thread.ts /tmp/thread-restored.ts && git show 110fdc94:src/adapters/github/thread.ts > src/adapters/github/thread.ts && bun test src/entrypoints/machinery/request-stop.test.ts src/adapters/github/thread.test.ts -t \\\"checks\\\" 2>&1 | grep -E \\\"^\\\\(fail\\\\)|^\\\\(pass\\\\)|Expected|Received|Ran \\\" | head -20; cp /tmp/thread-restored.ts src/adapters/github/thread.ts && echo restored\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Both pass. Now confirm the validation-hold test actually catches the regression I just restored — i.e. run it against the version where `parkReading` returned `{parked:false}` for awaitingChecks (the state the reviewer reviewed = commit 110fdc94). I can check out that file version to /tmp and test... Simplest: temporarily patch `parkReading` to add back the exclusion (`if (park === undefined || isResultComment(park.body)) return {parked:false,...}`) and run the two new tests; expect failure. Then restore.\n\nActually the previous commit (110fdc94) is the reviewer's reviewed head; I can extract that file with `git show 110fdc94:src/adapters/github/thread.ts` into the worktree temporarily, run the new tests (which live in the new test files — but thread.test.ts at that commit didn't have the new tests). I can just swap in the old thread.ts and run the current tests: the new thread test asserts `openClaimOn` parked=true for the hold → old code returns parked=false → fails. And the e2e asserts 2 posted → old code posts 1 → fails. That's exactly the reviewer's finding, measured.\n\nLet me do it with cp and restore.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_08f7618d-d2dc-411e-9806-2850a3cce1d2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"Expected length: 2\\nReceived length: 1\\n(fail) request-stop.ts and a park a resumed run took back up (#1210) > a node held for its checks is still ended by the stop [151.60ms]\\nRan 1 test across 2 files. [174.00ms]\\nrestored\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":360}",
+      "tool_call_id": "chatcmpl-tool-83ba84c516263926"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-98deb5700d9e848a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git show 110fdc94:src/adapters/github/thread.ts > src/adapters/github/thread.ts && bun test src/adapters/github/thread.test.ts -t \\\"wait to stop\\\" 2>&1 | grep -E \\\"^\\\\(fail\\\\)|^\\\\(pass\\\\)|Expected|Received|Ran \\\" | head; cp /tmp/thread-restored.ts src/adapters/github/thread.ts && echo restored && bun test src/adapters/github/thread.test.ts src/entrypoints/machinery/request-stop.test.ts 2>&1 | tail -5\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: against the reviewed head (110fdc94), the new e2e fails with 1 posted instead of 2 — exactly the reviewer's finding. (The thread-side \"checks\" test didn't match the -t filter; the thread describe name doesn't include \"checks\". Let me verify the thread test also catches it: run with -t \"validation's hold is a wait to stop\".)\n\nLet me do that quickly, then run the focused files and the full suite.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_71803e40-9834-4432-97e6-478568aa2b27",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"- Expected  - 1\\n+ Received  + 1\\n(fail) the park a thread leaves, read by position (#1210) > a validation's hold is a wait to stop, and not a park on children [32.52ms]\\nRan 1 test across 1 file. [42.00ms]\\nrestored\\n\\n 87 pass\\n 0 fail\\n 190 expect() calls\\nRan 87 tests across 2 files. [7.56s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":7791}",
+      "tool_call_id": "chatcmpl-tool-98deb5700d9e848a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9461419e103c2338",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck 2>&1 | tail -3 && bun run test 2>&1 | tail -6\", \"timeout_seconds\": 2400}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Both new tests fail against the reviewed head and pass now. 87 tests pass in the two focused files.\n\nNow: typecheck + full suite again (the change touches thread.ts used broadly). Run typecheck first (fast), then full test.\n\nAlso update the docs in request-stop.ts's parkExit? Its doc says \"`parked` — the newest event is a `waiting` ending that no later claim has taken back up.\" Still accurate (both waits end). Fine.\n\nThen commit and push, and update the PR body (since the change now also restores the awaiting-checks gate).\n\nLet me run typecheck now, and full test.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_9cf21dd5-bff8-4686-a8ec-272d39b6ae7c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\n(pass) shell-guard.ts > unparseable input is refused [8.02ms]\\n\\n 3844 pass\\n 0 fail\\n 12704 expect() calls\\nRan 3844 tests across 259 files. [582.30s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":588551}",
+      "tool_call_id": "chatcmpl-tool-9461419e103c2338"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8d421f8c0f4f6f7c",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"Keep a validation's hold a wait a stop ends (#1210 review)\\n\\nThe shared positional reading also carried the awaitingChecks distinction, and\\n`openClaimOn` had never excluded it: a `/stop` stopped ending a node held for its\\nchecks — no park ending, no labels moved, the claim left holding the turn.\\n\\n`parkReading` now returns that fact and lets each caller decide: `parkedOn`\\nexcludes it (a notice about a subtree may not call a check's wait a park on\\nchildren), `openClaimOn` counts it (a person stopping the node means the turn,\\nwhichever of the two words says why it is waiting).\\n\\nBoth shapes are pinned — the thread reading, and the whole script still ending a\\nheld node — and both tests fail against the reviewed head.\\n\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Typecheck passes and full suite: 3844 pass, 0 fail (2 more than before: my two new tests).\n\nNow commit and push, then update the PR body.\n\nCommit message: describe the fix (why). The change since the last commit: the awaiting-checks gate restored, plus tests. Since it's a single commit branch, I'll amend? `commit_and_push` creates one commit per call. Better a second commit describing the review fix — the history shows the review round. Repo convention? Previous PR mentioned \"Review round\" in the body. A second commit is fine and honest.\n\nCommit message:\n\n```\nKeep a validation's hold a wait a stop ends (#1210 review)\n\nThe shared positional reading also carried the awaitingChecks distinction,\nwhich only parkedOn had excluded before: /stop stopped ending a node held for\nits checks — no park ending, no labels moved, the claim left holding the turn.\nThe reading now returns the fact and parkedOn alone excludes it, so openClaimOn\nkeeps the gate it had. Both shapes are pinned: the thread reading, and the whole\nscript ending a held node.\n```\n\nThen update_pr with a body covering the current state (behaviour + verification + the review round).\n\nLet me write the new body — reuse the earlier one, add the review round paragraph and update verification counts (87 focused / 3844 full), and mention the awaiting-checks distinction.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_00f1a75d-794e-4d77-b2c7-3ce319b5f49d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-8d421f8c0f4f6f7c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9a2fc28d1b60f793",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"待っていた親（park されたノード）を再開 run が取り戻したあと、機構の取り下げの知らせが最新コメントとして載っても、そのノードはもう「park されていて誰も動いていない」とは読まれません。`/stop` は park の ending を書かず、止めた run 自身の報告だけがこの turn の終わりになります。\\n\\n原因は park を見る 2 つの門が「いま一番新しいもの」を読んでいたことでした。claim は turn のイベントではないので、再開 run が claim を書いても park の `waiting` ending が最新イベントのまま残ります。`claimed` は「最新コメントが claim か」を読んでいたので、そのあとに取り下げの知らせが投稿されると false に戻りました。その 2 つ（parked=true、claimed=false）で `parkExit` が発火し、`parkEndedNotice` が「Nothing is running on this node.」を投稿します。動いている run の上で、1 つの turn に終わりが 2 つ、しかも機構の側が事実と逆でした。\\n\\n`src/adapters/github/thread.ts` の `parkReading` が両方を 1 か所で位置から読みます。park の ending より後に claim があれば、その park は取り戻されたもの — `parked` は false、`claimed` は true です。`parkedOn` と `openClaimOn` はこの 1 つの比較を使うので、子の死亡通知が親を「止まって待っている」と読む側も同じ直しに載ります。\\n\\n`openClaimOn` の `claimed` の意味は「最新コメントが claim」から「park の ending より後の claim」に変わります。park の無いスレッドでは false になりますが、唯一の利用者 `parkExit` はそこでは `parked` が false なので答えは変わりません。\\n\\n## レビューを受けて直したこと\\n\\n最初の版では、共有の判定に検証待ち（`awaitingChecks`）の除外まで入れてしまい、`openClaimOn` の `parked` が検証待ちのノードでも false になっていました。`parkExit` が undefined を返すので、そういうノードへの `/stop` は park の ending もラベル移動もせず、受領証だけを残していました。共有の判定からは事実として返し、`parkedOn` だけが除外する形にしています。`parkedOn` は「子の上で待っている」を語るので検証待ちを含めず、`/stop` は人が明示的にターンを返す操作なのでどちらの待ちでも終わらせます。この 2 つの形は試験で固定しました。\\n\\n## 検証\\n\\n- `bun test src/adapters/github/thread.test.ts src/entrypoints/machinery/request-stop.test.ts` — 87 pass、0 fail。新規は thread 側 3 件、request-stop 側 2 件です。\\n- レビューで指摘された退行は、レビュー時点の head `110fdc9` の `thread.ts` に戻すと新しい 2 件が落ちることで確かめました。`/stop` の投稿は 1 件（��領証だけ）になり、thread 側は `openClaimOn` が `parked=false` を返します。\\n- 元の欠陥（park → `waiting` ending → 再開 run の claim → 取り下げの知らせが最新コメント）も、`parkReading` を修正前の読みに戻すと落ちます。投稿は 1 件ではなく 2 件になります。\\n- `bun run test` の一式 — 3844 pass、0 fail。`bun run typecheck` 通過。\\n- `scan-secrets.ts` は commit の無い時点で走らせると 0 件を走査します。commit 後に走らせた結果はこの本文を書いた時点では見ていません（CI の `verify` ジョブが走らせます）。\\n\\n## 触っていないところ\\n\\n`lockOf` が返す `park`（guard の notice の文言と `lockVerdict` の判断に渡る、park の `at`・`answers`・`awaitingChecks` の記録）は「最新イベントが `waiting` ending」のままにしています。`lockVerdict` は park のあとの claim を自分で読み分けて `hold` を選ぶので（`src/domain/work/stale-lock.ts`）、ここを動かすと guard と dispatch の判断がこの leaf の外へ広がります。\\n\", \"pull_number\": 1214}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1214,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1214\"}",
+      "tool_call_id": "chatcmpl-tool-9a2fc28d1b60f793"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b34a87852e47cd87",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"待っていた親（park されたノード）を再開 run が取り戻したあと、機構の取り下げの知らせが最新コメントとして載っても、そのノードはもう「park されていて誰も動いていない」とは読まれません。`/stop` は park の ending を書かず、止めた run 自身の報告だけがこの turn の終わりになります。\\n\\n原因は park を見る 2 つの門が「いま一番新しいもの」を読んでいたことでした。claim は turn のイベントではないので、再開 run が claim を書いても park の `waiting` ending が最新イベントのまま残ります。`claimed` は「最新コメントが claim か」を読んでいたので、そのあとに取り下げの知らせが投稿されると false に戻りました。その 2 つ（parked=true、claimed=false）で `parkExit` が発火し、`parkEndedNotice` が「Nothing is running on this node.」を投稿します。動いている run の上で、1 つの turn に終わりが 2 つ、しかも機構の側が事実と逆でした。\\n\\n`src/adapters/github/thread.ts` の `parkReading` が両方を 1 か所で位置から読みます。park の ending より後に claim があれば、その park は取り戻されたもの — `parked` は false、`claimed` は true です。`parkedOn` と `openClaimOn` はこの 1 つの比較を使うので、子の死亡通知が親を「止まって待っている」と読む側も同じ直しに載ります。\\n\\n`openClaimOn` の `claimed` の意味は「最新コメントが claim」から「park の ending より後の claim」に変わります。park の無いスレッドでは false になりますが、唯一の利用者 `parkExit` はそこでは `parked` が false なので答えは変わりません。\\n\\n## レビューを受けて直したこと\\n\\n最初の版では、共有の判定に検証待ち（`awaitingChecks`）の除外まで入れてしまい、`openClaimOn` の `parked` が検証待ちのノードでも false になっていました。`parkExit` が undefined を返すので、そういうノードへの `/stop` は park の ending もラベル移動もせず、受領証だけを残していました。共有の判定からは事実として返し、`parkedOn` だけが除外する形にしています。`parkedOn` は「子の上で待っている」を語るので検証待ちを含めず、`/stop` は人が明示的にターンを返す操作なのでどちらの待ちでも終わらせます。この 2 つの形は試験で固定しました。\\n\\n## 検証\\n\\n- `bun test src/adapters/github/thread.test.ts src/entrypoints/machinery/request-stop.test.ts` — 87 pass、0 fail。新規は thread 側 3 件、request-stop 側 2 件です。\\n- レビューで指摘された退行は、レビュー時点の head `110fdc9` の `thread.ts` に戻すと新しい 2 件が落ちることで確かめました。`/stop` の投稿は 1 件（受領証だけ）になり、thread 側は `openClaimOn` が `parked=false` を返します。\\n- 元の欠陥（park → `waiting` ending → 再開 run の claim → 取り下げの知らせが最新コメント）も、`parkReading` を修正前の読みに戻すと落ちます。投稿は 1 件ではなく 2 件になります。\\n- `bun run test` の一式 — 3844 pass、0 fail。`bun run typecheck` 通過。\\n- `scan-secrets.ts` は commit の無い時点で走らせると 0 件を走査します。commit 後に走らせた結果はこの本文を書いた時点では見ていません（CI の `verify` ジョブが走らせます）。\\n\\n## 触っていないところ\\n\\n`lockOf` が返す `park`（guard の notice の文言と `lockVerdict` の判断に渡る、park の `at`・`answers`・`awaitingChecks` の記録）は「最新イベントが `waiting` ending」のままにしています。`lockVerdict` は park のあとの claim を自分で読み分けて `hold` を選ぶので（`src/domain/work/stale-lock.ts`）、ここを動かすと guard と dispatch の判断がこの leaf の外へ広がります。\\n\", \"pull_number\": 1214}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "I noticed a typo in the body I just wrote: \"1 件（��領証だけ）\" — a corrupted character \"受領証\" got mangled. I should fix it with another update_pr call. Let me rewrite the body with the correction (only that word). Also check other possible mangling: \"レビュー時点の head `110fdc9`\" fine.\n\nLet me call update_pr again with the corrected body.\n\nAlso — is there anything else to verify? The reviewer also said it couldn't read merge readiness due to rate limits; not my problem.\n\nAfter fixing the body, the run's outcome: the PR is open with a review round addressed; CI validation dispatches on push? The commit_and_push pushed to the branch; create_pr's validation was dispatched earlier (validation_dispatched true ended that session). Now in this re-entry session (engineer, after review requested changes), after pushing, does the machinery dispatch validation again? Typically the push triggers the workflow. My role's outcome: \"If a review requests changes, inspect the current pull request and address only concrete findings, then validate, commit, and update the same pull request.\" Done. Then end with `/atomaton` to report back to the agent that started me... Wait — the run was started by `atomaton` (per the prompt: \"This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`\").\n\nHmm, but the role contract also says after create_pr read `validation_dispatched`; when true the session ends there. That was the previous session. This session is the review-change request. I should end with `/atomaton` and a report.\n\nWait — careful: is `/atomaton` the right call here, or should the PR go back to reviewer? The machinery dispatches validation on push automatically (the push triggers CI; then validation dispatches reviewer). If I call `/atomaton`, the parent agent is told the work is done and may aggregate/close. Hmm, but the PR hasn't merged yet; the reviewer will re-review after CI. Calling `/atomaton` says \"review findings addressed, PR updated\" — that's the hand-off my contract names for a non-code/deliverable outcome? My role's table: \"The work is implemented and validated → commit_and_push, then create_pr\" (already done; PR exists). For a review round: \"address only concrete findings, then validate, commit, and update the same pull request.\" Then the reviewer is dispatched by validation machinery (since the PR carries `/reviewer`). Ending the session is fine; whom do I call?\n\nThe prompt says the run was started by atomaton and it is waiting on my result; end with `/atomaton`. But hold on — that instruction appears in the *original* run prompt. The reviewer's message re-invoked... The current context says: \"This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next.\"\n\nSo yes: end with `/atomaton` and a report. One call only — no @yuma-seno mention.\n\nLet me first fix the PR body typo.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_016b413d-2f96-4fdd-be59-896f8aa213e5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1214,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1214\"}",
+      "tool_call_id": "chatcmpl-tool-b34a87852e47cd87"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-80beb1ec8da11853",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1214}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now verify the PR body landed without the mangled character — fetch it? I can use `get_pr`.\n\nActually `get_pr` returns metadata not body. Hmm. The `update_pr` result gave the URL. I can't easily read the body back with these tools... `get_pr` returns \"metadata, including state and base/head branches\" — maybe body too? Let me call get_pr on 1214 to check the body field.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_aef0bbf5-f634-4180-ae91-d7ecc0a89e44",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"atomaton/issue-1191\",\"createdAt\":\"2026-12-10T16:12:46Z\",\"headRefName\":\"atomaton/issue-1210\",\"number\":1214,\"state\":\"OPEN\",\"title\":\"park を「最新」ではなく位置で読む（#1210）\",\"body\":\"/reviewer\\n\\nPart of #1210\\n待っていた親（park されたノード）を再開 run が取り戻したあと、機構の取り下げの知らせが最新コメントとして載っても、そのノードはもう「park されていて誰も動いていない」とは読まれません。`/stop` は park の ending を書かず、止めた run 自身の報告だけがこの turn の終わりになります。\\n\\n原因は park を見る 2 つの門が「いま一番新しいもの」を読んでいたことでした。claim は turn のイベントではないので、再開 run が claim を書いても park の `waiting` ending が最新イベントのまま残ります。`claimed` は「最新コメントが claim か」を読んでいたので、そのあとに取り下げの知らせが投稿されると false に戻りました。その 2 つ（parked=true、claimed=false）で `parkExit` が発火し、`parkEndedNotice` が「Nothing is running on this node.」を投稿します。動いている run の上で、1 つの turn に終わりが 2 つ、しかも機構の側が事実と逆でした。\\n\\n`src/adapters/github/thread.ts` の `parkReading` が両方を 1 か所で位置から読みます。park の ending より後に claim があれば、その park は取り戻されたもの — `parked` は false、`claimed` は true です。`parkedOn` と `openClaimOn` はこの 1 つの比較を使うので、子の死亡通知が親を「止まって待っている」と読む側も同じ直しに載ります。\\n\\n`openClaimOn` の `claimed` の意味は「最新コメントが claim」から「park の ending より後の claim」に変わります。park の無いスレッドでは false になりますが、唯一の利用者 `parkExit` はそこでは `parked` が false なので答えは変わりません。\\n\\n## レビューを受けて直したこと\\n\\n最初の版では、共有の判定に検証待ち（`awaitingChecks`）の除外まで入れてしまい、`openClaimOn` の `parked` が検証待ちのノードでも false になっていました。`parkExit` が undefined を返すので、そういうノードへの `/stop` は park の ending もラベル移動もせず、受領証だけを残していました。共有の判定からは事実として返し、`parkedOn` だけが除外する形にしています。`parkedOn` は「子の上で待っている」を語るので検証待ちを含めず、`/stop` は人が明示的にターンを返す操作なのでどちらの待ちでも終わらせます。この 2 つの形は試験で固定しました。\\n\\n## 検証\\n\\n- `bun test src/adapters/github/thread.test.ts src/entrypoints/machinery/request-stop.test.ts` — 87 pass、0 fail。新規は thread 側 3 件、request-stop 側 2 件です。\\n- レビューで指摘された退行は、レビュー時点の head `110fdc9` の `thread.ts` に戻すと新しい 2 件が落ちることで確かめました。`/stop` の投稿は 1 件（受領証だけ）になり、thread 側は `openClaimOn` が `parked=false` を返します。\\n- 元の欠陥（park → `waiting` ending → 再開 run の claim → 取り下げの知らせが最新コメント）も、`parkReading` を修正前の読みに戻すと落ちます。投稿は 1 件ではなく 2 件になります。\\n- `bun run test` の一式 — 3844 pass、0 fail。`bun run typecheck` 通過。\\n- `scan-secrets.ts` は commit の無い時点で走らせると 0 件を走査します。commit 後に走らせた結果はこの本文を書いた時点では見ていません（CI の `verify` ジョブが走らせます）。\\n\\n## 触っていないところ\\n\\n`lockOf` が返す `park`（guard の notice の文言と `lockVerdict` の判断に渡る、park の `at`・`answers`・`awaitingChecks` の記録）は「最新イベントが `waiting` ending」のままにしています。`lockVerdict` は park のあとの claim を自分で読み分けて `hold` を選ぶので（`src/domain/work/stale-lock.ts`）、ここを動かすと guard と dispatch の判断がこの leaf の外へ広がります。\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48586490037)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-80beb1ec8da11853"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a59a6efe4be0653e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --short; git log --oneline -3; git rev-parse HEAD origin/atomaton/issue-1210\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The body is clean now (\"受領証だけ\" is correct). \n\nAlso check that the commit is pushed and worktree clean.\n\nOne more thing to consider: the reviewer's other observation — \"確かめられなかったこと: check_merge_readiness ... rate limited\". Not mine to fix.\n\nAlso should I check the PR's check runs? The push triggers the workflow. The machinery's validation dispatch happens via the CI workflow. My role: after addressing review findings, validate, commit, update the PR — done. Should I call `check_merge_readiness`? No — that's the reviewer/merge side, and I don't merge.\n\nLet me verify worktree clean and remote head matches.\n\nThen write the final report in Japanese, ending with `/atomaton`.\n\nReport contents:\n- What's true now: review finding fixed (validation hold restored), tests added, all pass.\n- What's left: reviewer re-review after CI.\n- What I couldn't establish: scan-secrets after commit not run; CI result not observed in this run.\n\nLet me check git status/head.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_89e32b85-3448-4ada-9f81-d90483f9fb8f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"e989216 Keep a validation's hold a wait a stop ends (#1210 review)\\n110fdc9 Read a park by position, not by what is newest (#1210)\\ne989216dff5ed86da8660c87721f579b52315550\\ne989216dff5ed86da8660c87721f579b52315550\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":182}",
+      "tool_call_id": "chatcmpl-tool-a59a6efe4be0653e"
+    },
+    {
+      "role": "assistant",
+      "content": "レビューで指摘された退行を直し、`atomaton/issue-1210` に push しました（`e989216`）。検証待ちのノードへの `/stop` が park の ending もラベル移動も書かなくなる問題で、修正前の挙動に戻っています。CI が green になれば reviewer が再レビューに入ります。\n\n`parkReading` が「その `waiting` ending は検証待ちか」を事実として返すようにしました。`parkedOn` はそれを除き（子の上で待っているとは言えないため）、`openClaimOn` は数えます（人が明示的にターンを返す操作なので、待ちの言い方が 2 つあっても終わらせる）。位置で読む比較そのものは変えていないので、#1210 の欠陥は直ったままで、今回の退行だけが戻っています。\n\n試験は 2 件足しました。レビュー時点の head `110fdc9` に戻すとどちらも落ちます — `/stop` の投稿が 2 件ではなく 1 件（受領証だけ）になり、thread 側は `openClaimOn` が `parked=false` を返します。修正後は `bun test src/adapters/github/thread.test.ts src/entrypoints/machinery/request-stop.test.ts` が 87 pass、`bun run test` の一式が 3844 pass、`bun run typecheck` も通っています。\n\n確かめられていないことが 2 つあります。新しい head での CI の結果はこの run では見ていません（push したところまでです）。`scan-secrets.ts` は commit の後に走らせていないので、secret の走査は CI の `verify` ジョブに任せています。\n\n/atomaton\nレビュー指摘への対応は PR #1214 に入り、CI が走る状態になっています。green になったあとの再レビュー結果を見て、マージ判断まで進めてください。この枝は親 #1191 の枝に載ります。\n",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Clean tree, local head == remote head. \n\nNow the final report in Japanese, ending with `/atomaton`.\n\nReport:\n- First sentence: the answer — the review's finding is fixed and pushed; the PR is ready for re-review once CI is green.\n- What changed: parkReading returns awaitingChecks; parkedOn excludes, openClaimOn counts.\n- Verification measured: 87 focused pass; both new tests fail against 110fdc9 (1 posted instead of 2; parked=false); full suite 3844 pass; typecheck.\n- What I couldn't establish: CI result on the new head not observed; scan-secrets not run against the new commit (CI's verify job runs it).\n- What next: the reviewer is dispatched once CI passes; nothing else needed.\n\nKeep it concise prose, a fold for the evidence maybe. No headings needed? It's moderately long — one small heading might help but the guidance says headings only for a long answer; this is a short reply. I'll write prose with a `<details>` for the measurement detail.\n\nWrite in Japanese, following the skill: 主述 close, plain verbs, 文末 facts (\"〜です/〜ました\"), no bold labels, no 予告だけの文, 結論 first.\n\nDraft:\n\nレビューで指摘された退行を直して `atomaton/issue-1210` に push しました（`e989216`）。検証待ちのノードへの `/stop` が park の ending を書かなくなる問題で、`parkedOn` だけが検証待ちを除く形に戻しています。CI が green になれば reviewer が再レビューに入れます。\n\n`parkReading` は検証待ちかどうかを事実として返すようになりました。`parkedOn` はそれを除き（子の上で待っているとは言えないため）、`openClaimOn` は数えます（人が明示的にターンを返す操作なので、待ちの言い方が 2 つあっても終わらせる）。位置で読む比較そのものは変えていないので #1210 の欠陥は直ったままで、今回の退行だけが戻っています。\n\n新しい試験は 2 件で、レビュー時点の head `110fdc9` に戻すとどちらも落ちます。実行すると `/stop` の投稿が 2 件ではなく 1 件（受領証だけ）になり、thread 側は `openClaimOn` が `parked=false` を返します。修正後は `bun test src/adapters/github/thread.test.ts src/entrypoints/machinery/request-stop.test.ts` が 87 pass、`bun run test` の一式が 3844 pass、`bun run typecheck` も通っています。\n\n確かめられていないのは 2 つです。新しい head での CI の結果はこの run では見ていない（push したところまでです）。`scan-secrets.ts` は commit の後に走らせていないので、secret の走査は CI の `verify` ジョブに任せています。\n\n/atomaton\n\nHmm, the last call line must be a line holding nothing but `/atomaton`, and \"what follows it is the request\". So put `/atomaton` then the request lines after? The instructions: \"one agent, as a line holding nothing but `/` and the agent's name, from the list below. What follows it is the request\". And \"Lead with the request itself ... and fold the grounds\".\n\nHmm — in my closing message, is the line at the end or beginning? \"end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next.\" So the line comes, then the report after? That reads: the message is `\\n/atomaton\\n<report>`. The machinery presumably scans for a line holding nothing but the slash command anywhere in the message. Earlier instructions: \"A closing message calls at most one thing ... The call is in your closing message, and it is the last thing that message does\". But then \"end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next\" — so the line then the content after it.\n\nSafest: report prose first, then on a line by itself `/atomaton`, then the request/conclusion lines after it? Hmm, \"end your response with a line holding nothing but /atomaton, followed by what you concluded\" — that says the line is followed by the conclusion text. So order: prose... hmm, but then the response doesn't \"end\" with the line.\n\nIn practice, machinery detects the call line anywhere in the final message; the instruction says the line should hold nothing but the slash and name. I'll put the report, then a blank line, then `/atomaton`, then a short \"what to do next\" tail. That satisfies \"ends with a line holding /atomaton followed by what you concluded\". Actually that's contradictory (\"ends with\" vs \"followed by\"). The parent agent receives the whole message as the request anyway.\n\nI'll structure: main report prose, then `/atomaton` on its own line, then a two-line hand-off of what to do next. Hmm, that puts content after the call line, which per \"What follows it is the request\" is exactly the request text. Good — that's the documented shape: slash line, then the request.\n\nBut then the \"report\" part should be the request? The guidance: \"Lead with the request itself — what to do, in the work's own words — and fold the grounds for it.\" So the agent call should lead with the ask. For reporting back to atomaton, the ask is: \"PR #1214 のレビュー指摘を直して push しました。CI green 後に reviewer の再レビューで判断してください\" — that's the request to atomaton (aggregate/follow up).\n\nSo: `/atomaton` line first, then the request/conclusion. Let me put the report before? The instruction in the run prompt says \"end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next\". I'll do: brief lead sentence, then `/atomaton` line, then the conclusion details. Hmm, that's odd too.\n\nSimplest robust: write the report prose, then blank line, then `/atomaton`, then blank line, then 2-3 sentences: what to do next (nothing needed from it until CI; the reviewer is dispatched by CI). Since the parent reads the whole message as the request, that's fine and the call line is present and clean.\n\nWait, risk: machinery may treat everything after the call line as the request and ignore the preceding report? Unlikely — the whole message is posted as the comment too.\n\nI'll go: report first, then the call line, then a short next-step note.\n\nLet me finalize the Japanese text with the skill's rules: no bold labels, conclusion first, plain verbs, 文末 \"〜です/ました\", avoid preambles.\n\nFinal:\n\nレビューで指摘された退行を直し、`atomaton/issue-1210` に push しました（`e989216`）。検証待ちのノードへの `/stop` が park の ending もラベル移動も書かなくなる問題で、修正前の挙動に戻っています。CI が green になれば reviewer が再レビューします。\n\n`parkReading` が検証待ちかどうかを事実として返すようにしました。`parkedOn` はそれを除き（子の上で待っているとは言えないため）、`openClaimOn` は数えます（人が明示的にターンを返す操作なので、待ちの言い方が 2 つあっても終わらせる）。位置で読む比較そのものは変えていないので、#1210 の欠陥は直ったままで、今回の退行だけが戻っています。\n\n試験は 2 件足しました。レビュー時点の head `110fdc9` に戻すとどちらも落ちます — `/stop` の投稿が 2 件ではなく 1 件（���領証だけ）になり、thread 側は `openClaimOn` が `parked=false` を返します。修正後は `bun test src/adapters/github/thread.test.ts src/entrypoints/machinery/request-stop.test.ts` が 87 pass、`bun run test` の一式が 3844 pass、`bun run typecheck` も通っています。\n\n確かめられていないことが 2 つあります。新しい head での CI の結果はこの run では見ていません（push まで）。`scan-secrets.ts` は commit の後に走らせていないので、secret の走査は CI の `verify` ジョブが見ます。\n\n/atomaton\nレビュー指摘への対応は PR #1214 に入っています。CI が green になったあとの再レビュー結果を見て、マージ判断まで進めてください。親 #1191 の枝がこれを取り込む形になります。\n\nHmm, \"what it should do next\" — atomaton aggregates; ok.\n\nOne concern: \"レビューで指摘された退行\" — 退行 (regression) is fine.\n\nLength is fine. Make sure no `@` mentions besides permitted (none).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b703fa5c-aa7e-4dd3-9ad3-dde0672c5bac",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7607438453,
+        "agent": "engineer"
+      }
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 1,
-      "snapshot_hash": "75999aeed32e2a50519c08869f93a3510a607cc958ba4ed265c9ee9b1e9a5719",
-      "version": 1
+      "event_count": 4,
+      "snapshot_hash": "6f541282c3d94bd28878fc658ef290041de6f40d224172b292978c8366d623d1",
+      "version": 1,
+      "type": "issue",
+      "session_number": "1210"
     }
   },
   "atoma_runs": [
@@ -1899,6 +2556,30 @@
         }
       },
       "started": "2026-12-10T15:58:24Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-11T02:16:24Z",
+      "ended_because": "completed",
+      "iterations": 21,
+      "loop_recoveries": 0,
+      "messages": 170,
+      "seconds": 680,
+      "server_calls": {
+        "files": {
+          "edit": 4,
+          "read": 6
+        },
+        "github": {
+          "commit_and_push": 1,
+          "get_pr": 1,
+          "update_pr": 2
+        },
+        "shell": {
+          "bash": 6
+        }
+      },
+      "started": "2026-12-11T02:05:04Z"
     }
   ]
 }
