@@ -1,2 +1,0 @@
-(fail) mcp/delegate.ts > the read-only delegate's sub-run is given files_readonly, both ways the path resolves
-(fail) mcp/delegate.ts > the writing delegate's shell guard is resolved to an absolute path
