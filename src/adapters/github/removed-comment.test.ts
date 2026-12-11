@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { importable, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
 import { takeDownDuringPark } from "./removed-comment.ts";
-import { ENDED_TAG, QUOTES_TAG, TOOK_TAG } from "./tags.ts";
+import { ENDED_TAG, isQuotation, QUOTES_TAG, TOOK_TAG } from "./tags.ts";
 import type { WatchComment } from "../../domain/work/run-report.ts";
 
 /**
@@ -104,6 +104,11 @@ describe("takeDownPersonCommand", () => {
     expect(body).toContain("Comment again if you still want that run.");
     // No ending: this is machinery speech about a removal, not a turn ending.
     expect(body).not.toContain("atomaton:ended");
+    // And the pair above is what makes the notice a QUOTATION: the marker is read from
+    // the raw body (#304), and the absence of an ending in it is what keeps the whole
+    // notice from being read as a turn's own record instead (#1192). Both halves are
+    // this writer's shape, so they are pinned here rather than assumed.
+    expect(isQuotation(body!)).toBe(true);
     // And no supersession record: this was not a replacement (a validation, a closed
     // target), so the ask's closing is not this notice's to write (#827).
     expect(body).not.toContain("atomaton:supersede");

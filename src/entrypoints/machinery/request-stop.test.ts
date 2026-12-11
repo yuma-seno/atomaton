@@ -12,7 +12,7 @@ import {
 import { stopRequested } from "./watch-for-stop.ts";
 import { COMMENT_READBACK_RULES, commentWrites, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
-import { ENDED_TAG, HANDOVER_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
+import { ENDED_TAG, HANDOVER_TAG, isQuotation, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { shapedThread } from "../../domain/work/thread.ts";
 import type { StandingAsk } from "../../domain/work/stale-lock.ts";
@@ -23,6 +23,21 @@ describe("request-stop.ts", () => {
   // nothing.
   test("carries the tag the running job polls for", () => {
     expect(STOP_TAG.has(stopRequestedNotice("octocat", [], [], "run"))).toBe(true);
+  });
+
+  // The receipt's own shape, as the one definition reads it. A receipt that preserved
+  // the rest of the comment carries the `quotes` marker and no ending, so the thread
+  // reads the `/reviewer` under it as somebody else's words; a receipt with nothing to
+  // preserve carries neither, and its stop tag is the machinery's own speech (#304).
+  test("a receipt that quotes the removed comment is a quotation, and one that quotes nothing is not", () => {
+    const quoted = stopRequestedNotice("octocat", [], [], "run", {
+      commands: ["/reviewer"],
+      original: "!stop\n/reviewer",
+      commentId: 77,
+    });
+    expect(quoted).toContain(QUOTES_TAG.write(77));
+    expect(isQuotation(quoted)).toBe(true);
+    expect(isQuotation(stopRequestedNotice("octocat", [], [], "run"))).toBe(false);
   });
 
   // A stop must not become the next run's context, and neither must the notice

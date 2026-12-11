@@ -575,11 +575,12 @@ export const PATROL_ESCALATED = "escalated";
  * The machinery's notice that preserves a removed person's comment, and the id of the
  * comment it quotes.
  *
- * Written by the two notices that remove a person's comment. The mid-run guard
+ * Written by the three notices that take a person's comment off the page. The mid-run guard
  * (`guard-comment-during-run.ts`) replaces a deleted comment with one that reads its body
  * back before the delete and folds it in inside a `<details>` block, so what somebody
  * spent time writing survives on the page. The stop receipt (`request-stop.ts`) does the
- * same with the rest of a comment that began with `/stop`. The value is the deleted
+ * same with the rest of a comment that began with `/stop`, and a take-down
+ * (`removed-comment.ts`) does it once its DELETE has landed. The value is the deleted
  * comment's id -- the record of what the notice is quoting, though the comment it names
  * is gone.
  *
@@ -596,38 +597,52 @@ export const QUOTES_TAG = numericTag("quotes");
  * Whether this body is the machinery's notice that preserves a removed person's
  * comment.
  *
- * The domain reads the same fact as `ThreadEntry.quoted`, through the one entry
- * builder (`adapters/github/thread.ts`'s `entryOf`). But agent routing is not decided
- * by the thread fold alone: several readers scan RAW comment bodies -- `mostRecentAgent`
- * for `/resume` and the aggregation gate, `lastEnding` for a subtree resume,
- * `stopRequested` for the stop poll, the CI-retry count and the no-progress count.
- * None of them builds an entry, so none of them can see `quoted` -- and the quoted
- * text is verbatim, so a `/agent` line or a tag inside it would be taken for this
- * repository's own speech, handing the deleted comment back the power the guard
- * removed it to take away. They ask the tag here instead.
- *
- * The tag is written only by the machinery -- the guard's notice and the stop receipt --
- * so on a raw body it marks a quotation. A person writing the same tag in their own text
- * is prose about the machinery, and their command was already acted on when the comment
- * was posted; a reader that steps over the body falls through to the record underneath
- * rather than losing anything that has not already been spent.
+ * The thread fold reads the same fact as `ThreadEntry.quoted`, decided by the one
+ * shaping (`adapters/github/thread.ts`'s `shapeComment`). Readers that fold over raw
+ * bodies ask here instead -- the stop poll and the ending walks over
+ * `run-report.ts`'s `EndingWalkReaders` -- because the quoted text is verbatim: a
+ * `/agent` line or a tag inside it would be taken for this repository's own speech,
+ * handing the deleted comment back the power the guard removed it to take away.
  *
  * Stepping over the WHOLE body is right for a reader asking whose words a tag is: the
- * quoted text is the deleted author's, and these notices write no such tag in their own
- * prose. It is wrong where the notice's own prose IS the signal -- a stop receipt quotes
- * the removed comment and carries the stop tag in its prose -- so `watch-for-stop.ts`
- * asks `proseOnly` instead (#297).
+ * quoted text is the deleted author's, and a notice writes no such tag in its own
+ * prose. It is wrong where the notice's own prose IS the signal -- a stop receipt
+ * quotes the removed comment and carries the stop tag in its prose -- so that reader
+ * asks about prose instead (#297).
  *
- * Read raw rather than `hasProse`, deliberately (#304's boundary). The tag is written
- * only by the machinery, in prose, so the fence rule buys nothing on the notices -- and
- * the failure directions are not symmetric. A quotation notice whose tag line sat inside
- * a fence would stop being a quotation, and the deleted comment preserved inside it
- * would speak again: the exact power the guard removed it to take away. A person quoting
- * the tag in a fence of their own comment is skipped by these readers, which is the
- * safer loss -- one ask to re-post, not a deleted comment back in the machinery's mouth.
+ * ## Read raw, deliberately (#304's boundary)
+ *
+ * The tag is written only by the machinery, in prose, so the fence rule buys nothing on
+ * the notices -- and the failure directions are not symmetric. A quotation notice whose
+ * tag line sat inside a fence would stop being a quotation, and the deleted comment
+ * preserved inside it would speak again. A person quoting the tag in a fence of their
+ * own comment is skipped by these readers, which is the safer loss -- one ask to
+ * re-post, not a deleted comment back in the machinery's mouth. For that reason a
+ * POSITION rule cannot replace this one either ("the marker is in the body's first
+ * prose, before its first fence"): it would take a notice's marker away the moment that
+ * line arrived inside a fenced block.
+ *
+ * ## What keeps a REPORT from reading as a quotation (#1192)
+ *
+ * A result comment may quote the marker while explaining the format, usually inside a
+ * code block -- and read as a quotation it took the report's own ending and agent tag
+ * with it: the report ended no turn and named no agent, in every reader that walked
+ * bodies instead of shaped entries.
+ *
+ * The two are told apart by what the body IS, not by where the marker sits: a body that
+ * ends a turn is the run's own record, never somebody else's words. No writer gives one
+ * comment both tags -- `turn-comment.ts`, `post-result-comment.ts` and
+ * `post-loop-limit-notice.ts` write the ending; the guard, the stop receipt and the
+ * take-down write the quotation -- so the two cannot be true together, and the ending is
+ * the stronger claim about what a body is. That is the order `claimOf`
+ * (`adapters/github/thread.ts`) already applies to a quoted `took` (#972).
+ *
+ * The ending is read with `readProse`, which is #304's boundary again from this side: a
+ * notice that quotes somebody's ending in a fenced block is still a quotation, because
+ * the quoted ending is inside the fence and the notice's own prose has none.
  */
 export function isQuotation(body: string): boolean {
-  return QUOTES_TAG.has(body);
+  return QUOTES_TAG.has(body) && ENDED_TAG.readProse(body) === undefined;
 }
 
 /**

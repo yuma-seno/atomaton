@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
-import { endingWalkReaders, keptCommentIds, readers } from "./thread.ts";
-import { AGENT_TAG, ENDED_TAG, TOOK_TAG } from "./tags.ts";
+import { endingWalkReaders, keptCommentIds, readers, shapeComment } from "./thread.ts";
+import { AGENT_TAG, ENDED_TAG, QUOTES_TAG, TOOK_TAG } from "./tags.ts";
 import { shapedThread, type ThreadEntry } from "../../domain/work/thread.ts";
 import { turnClaimedBy } from "../../domain/work/run-report.ts";
 
@@ -507,6 +507,52 @@ describe("parkedOn", () => {
     expect(
       parkedBody([park, comment(23, "2026-10-24T09:10:00Z", "<!-- atomaton:ended=done answers=41 run=9 -->")]),
     ).toBe(false);
+  });
+});
+
+/**
+ * The one shaping every reader of markers and commands starts from (#1192).
+ *
+ * Four answers, and a raw body gives none of them: what the body says once a person's
+ * tags are dropped, whether its words are a quotation, who wrote it, and whether that
+ * author could start a run. The tests below pin each, because a reader that re-derives
+ * any of them from `comment.body` is the drift this shape exists to stop.
+ */
+describe("shapeComment", () => {
+  test("a person's tags are dropped, and a fenced sample is left for `proseOnly` to blank", () => {
+    const outside = shapeComment({
+      id: 1,
+      user: { type: "User" },
+      author_association: "MEMBER",
+      body: [TOOK_TAG.write({ ask: 5, run: 7 }), "Hello."].join("\n"),
+    });
+    expect(outside.body).toBe("Hello.");
+    const fenced = shapeComment({
+      id: 2,
+      user: { type: "User" },
+      author_association: "MEMBER",
+      body: ["```", AGENT_TAG.write("engineer"), "```"].join("\n"),
+    });
+    expect(AGENT_TAG.readProse(fenced.body)).toBeUndefined();
+  });
+
+  test("the machinery's own tags stay", () => {
+    const entry = shapeComment({ id: 3, user: { type: "Bot" }, body: AGENT_TAG.write("engineer") });
+    expect(entry.isHuman).toBe(false);
+    expect(AGENT_TAG.readProse(entry.body)).toBe("engineer");
+  });
+
+  // `quoted` is read from the tag only on the machinery's comments: a person writing it
+  // in their own text is prose about the machinery, and their commands stay theirs.
+  test("a machinery notice is a quotation; a person's own marker is not", () => {
+    expect(shapeComment({ id: 4, user: { type: "Bot" }, body: QUOTES_TAG.write(9) }).quoted).toBe(true);
+    expect(shapeComment({ id: 5, user: { type: "User" }, body: QUOTES_TAG.write(9) }).quoted).toBe(false);
+  });
+
+  test("membership is the API's answer, and an absent one is not a member", () => {
+    expect(shapeComment({ id: 6, body: "/engineer" }).authorIsMember).toBe(false);
+    expect(shapeComment({ id: 7, body: "/engineer", author_association: "COLLABORATOR" }).authorIsMember).toBe(true);
+    expect(shapeComment({ id: 8, body: "/engineer", author_association: "CONTRIBUTOR" }).authorIsMember).toBe(false);
   });
 });
 

@@ -14,9 +14,27 @@ import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts
  */
 const SRC = join(import.meta.dir, "agent-on-issue.ts");
 
-/** A page of comments in the shape the API returns: whole objects, bodies inside. */
-function asComments(bodies: string[]): { id: number; body: string }[] {
-  return bodies.map((body, i) => ({ id: i + 1, body }));
+interface ApiComment {
+  id: number;
+  body: string;
+  user: { type: string };
+  author_association?: string;
+}
+
+/** The machinery's comment, in the shape the API returns it. */
+function machine(body: string, id = 1): ApiComment {
+  return { id, body, user: { type: "Bot" } };
+}
+
+/**
+ * A person's comment, in the same shape.
+ *
+ * `association` is the repository's answer to "may they start a run here": a member
+ * (`MEMBER`, `OWNER`, `COLLABORATOR`) may, and their `/<agent>` command counts; an
+ * outside contributor may not, and their command is prose the machinery never acts on.
+ */
+function human(body: string, association = "MEMBER", id = 1): ApiComment {
+  return { id, body, user: { type: "User" }, author_association: association };
 }
 
 /** Who was last working on #9, through the real adapter with the fake `gh` answering. */
@@ -47,12 +65,12 @@ function mostRecentAgentOn(stdout: string): string {
 
 describe("mostRecentAgentOn", () => {
   test("answers from one page", () => {
-    expect(mostRecentAgentOn(JSON.stringify(asComments(["<!-- atomaton:agent=engineer -->\nDone."])))).toBe("engineer");
+    expect(mostRecentAgentOn(JSON.stringify([machine("<!-- atomaton:agent=engineer -->\nDone.")]))).toBe("engineer");
   });
 
   test("answers past one page", () => {
-    const firstPage = JSON.stringify(asComments(["just a remark"]));
-    const secondPage = JSON.stringify(asComments(["<!-- atomaton:agent=reviewer -->\nDone."]));
+    const firstPage = JSON.stringify([human("just a remark")]);
+    const secondPage = JSON.stringify([machine("<!-- atomaton:agent=reviewer -->\nDone.")]);
     expect(mostRecentAgentOn(firstPage + secondPage)).toBe("reviewer");
   });
 
@@ -73,7 +91,9 @@ describe("mostRecentAgentOn", () => {
       "",
       "</details>",
     ].join("\n");
-    expect(mostRecentAgentOn(JSON.stringify(asComments(["<!-- atomaton:agent=atomaton -->\nDone.", notice])))).toBe("atomaton");
+    expect(
+      mostRecentAgentOn(JSON.stringify([machine("<!-- atomaton:agent=atomaton -->\nDone.", 1), machine(notice, 2)])),
+    ).toBe("atomaton");
   });
 
   // The tag decides an attribution, and the fence decides it is a sample: a person
@@ -86,8 +106,45 @@ describe("mostRecentAgentOn", () => {
       "<!-- atomaton:agent=engineer -->",
       "```",
     ].join("\n");
-    expect(mostRecentAgentOn(JSON.stringify(asComments([quoted])))).toBe("");
-    expect(mostRecentAgentOn(JSON.stringify(asComments([quoted, "<!-- atomaton:agent=atomaton -->\nDone."])))).toBe("atomaton");
+    expect(mostRecentAgentOn(JSON.stringify([machine(quoted)]))).toBe("");
+    expect(
+      mostRecentAgentOn(JSON.stringify([machine(quoted, 1), machine("<!-- atomaton:agent=atomaton -->\nDone.", 2)])),
+    ).toBe("atomaton");
+  });
+
+  // A command is a request from somebody entitled to make it (#217). The entry points
+  // refuse an outside contributor's, and `/resume` and the aggregation gate must not be
+  // the way around that: a `/reviewer` line from a passer-by cannot name the agent a
+  // later `!resume` starts or an aggregation re-invokes.
+  test("an outside contributor's command names nobody; a member's names its agent", () => {
+    expect(mostRecentAgentOn(JSON.stringify([human("/reviewer", "CONTRIBUTOR")]))).toBe("");
+    expect(mostRecentAgentOn(JSON.stringify([human("/reviewer")]))).toBe("reviewer");
+  });
+
+  // A tag is a record only where the machinery wrote it (#972). A person explaining the
+  // format -- outside a fence, so `withoutTags` rather than `proseOnly` is what has to
+  // step over it -- is writing prose, and naming them as the agent that ran would start
+  // a run nobody asked for.
+  test("a person's own agent tag names nobody", () => {
+    expect(mostRecentAgentOn(JSON.stringify([human("<!-- atomaton:agent=engineer -->\nDone.")]))).toBe("");
+    expect(
+      mostRecentAgentOn(JSON.stringify([human("<!-- atomaton:agent=engineer -->", "MEMBER", 1), machine("<!-- atomaton:agent=atomaton -->\nDone.", 2)])),
+    ).toBe("atomaton");
+  });
+
+  // #1192: a report may show the removal notice's marker as a sample. Its own `agent` tag
+  // still names the run -- the body is not a quotation, because a body that ends a turn
+  // is never somebody else's words (`isQuotation`).
+  test("a report that samples the quotes marker still names its agent", () => {
+    const report = [
+      "<!-- atomaton:agent=engineer -->",
+      "<!-- atomaton:ended=done answers=0 run=34 -->",
+      "The removal notice looks like this:",
+      "```html",
+      "<!-- atomaton:quotes=9 -->",
+      "```",
+    ].join("\n");
+    expect(mostRecentAgentOn(JSON.stringify([machine(report)]))).toBe("engineer");
   });
 
   test("a failed read is not a name", () => {

@@ -36,7 +36,7 @@
  */
 import { ghRead } from "../github/gh.ts";
 import { commentOnDetailed } from "../github/comments.ts";
-import { listComments } from "../github/thread.ts";
+import { listComments, shapeComment } from "../github/thread.ts";
 import { withLLMContext, WORKFLOW_NOTICE_TAG } from "../github/tags.ts";
 
 function log(message: string): void {
@@ -137,14 +137,21 @@ function changesWorkflows(repo: string, prNumber: number): boolean {
 }
 
 /**
- * Whether the notice is already on this pull request's thread.
+ * Whether the machinery's notice is already on this pull request's thread.
  *
  * `false` when it is not, `true` when it is, and `undefined` when the thread could not be
  * read — the caller posts on `false` alone.
+ *
+ * The marker is read off the SHAPED comment (`thread.ts`'s `shapeComment`), because it
+ * is the machinery's record of having spoken: a person quoting the wire form in their own
+ * remark has posted no notice, and reading it as one would leave the pull request that
+ * changes a workflow untold (#1192).
  */
 function noticeAlreadyPosted(repo: string, prNumber: number): boolean | undefined {
   try {
-    return listComments(repo, prNumber).some((comment) => WORKFLOW_NOTICE_TAG.hasProse(comment.body ?? ""));
+    return listComments(repo, prNumber)
+      .map(shapeComment)
+      .some((entry) => !entry.isHuman && WORKFLOW_NOTICE_TAG.hasProse(entry.body));
   } catch (error) {
     log(`WARN could not read the thread of #${prNumber}; leaving the workflow-change notice for a later entry: ${String(error)}`);
     return undefined;

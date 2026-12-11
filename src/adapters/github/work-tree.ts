@@ -40,16 +40,9 @@
 import { gh, ghRead } from "./gh.ts";
 import { commentOn, commentOnVerified } from "./comments.ts";
 import { issueLinks } from "./issue-links.ts";
-import { commentBodies, runInFlight } from "./thread.ts";
+import { listComments, runInFlight, shapeComment } from "./thread.ts";
 import { issueOutcome, pullRequestOutcome, saysOpen } from "./outcome.ts";
-import {
-  ENDED_TAG,
-  PARENT_ISSUE_TAG,
-  STOP_TAG,
-  isQuotation,
-  stopRequestTagsOnly,
-  withLLMContext,
-} from "./tags.ts";
+import { ENDED_TAG, PARENT_ISSUE_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "./tags.ts";
 import { requesterLookup } from "./notify.ts";
 import { receiptRepeatsRunReport, sameLogin } from "../../domain/work/stop-receipt.ts";
 import {
@@ -328,11 +321,12 @@ export type LastEnding =
  * work it was not asked for; a thread that could not be read is not that answer, and
  * comes back as itself.
  *
- * The bodies are read as one JSON array rather than flattened into lines, because the
- * reader must know where a body ENDS: the notice quoting a removed comment carries
- * that comment verbatim, and an `atomaton:ended` tag inside it is the DELETED author's
- * words -- a subtree resume reading it would treat the quoted ending as the node's own.
- * See `isQuotation`.
+ * The comments arrive as whole objects and are read through `shapeComment`
+ * (`thread.ts`) — the one shaping — because the walk needs all three facts a body
+ * alone cannot give: whose words it is (the notice quoting a removed comment carries
+ * that comment verbatim, and an `atomaton:ended` tag inside it is the DELETED
+ * author's), whether the author is the machinery at all (a person explaining the
+ * format writes prose, not an ending), and where the body's fences are.
  *
  * With `--paginate`, `gh` writes one JSON document per page to the same stream, and
  * the splitting of those pages is `thread.ts`'s `listComments` — the one reader of
@@ -341,18 +335,18 @@ export type LastEnding =
  * it as itself: that policy is this function's, the I/O is the reader's.
  */
 export function lastEnding(repo: string, number: number): LastEnding {
-  let bodies: string[];
+  let entries: ReturnType<typeof shapeComment>[];
   try {
-    bodies = commentBodies(repo, number);
+    entries = listComments(repo, number).map(shapeComment);
   } catch (e) {
     return { readable: false, problem: `could not read the thread on #${number}: ${(e as Error).message}` };
   }
-  for (let i = bodies.length - 1; i >= 0; i -= 1) {
-    const body = bodies[i] ?? "";
-    if (isQuotation(body)) continue;
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    const entry = entries[i]!;
+    if (entry.quoted === true) continue;
     // `readProse`: a person quoting `atomaton:ended` in a fenced sample is writing
     // about endings, not ending anything (#304).
-    const ended = ENDED_TAG.readProse(body);
+    const ended = ENDED_TAG.readProse(entry.body);
     if (ended) return { readable: true, ending: ended.verb };
   }
   return { readable: true, ending: undefined };

@@ -34,6 +34,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { ghPaginated } from "../../adapters/github/gh.ts";
 import { STOP_TAG } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -62,6 +63,25 @@ const DEFAULT_INTERVAL_SECONDS = 30;
 export interface StopComment {
   body?: string;
   created_at?: string;
+  /** Who wrote it, as the API reports it — read to tell the machinery's receipt from a person's prose. */
+  user?: { type?: string } | null;
+}
+
+/**
+ * Whether GitHub says a person wrote this comment.
+ *
+ * An ABSENT `user` is not a person here, and that is the one place this disagrees with
+ * `actor.ts`'s direction on purpose. The field is absent only when the projection this
+ * file asks `gh` for dropped it, and losing a stop leaves a run nobody can interrupt —
+ * the same direction the unparseable timestamp below takes. The tag itself is written
+ * only by the machinery (`request-stop.ts`) in a comment `github-actions[bot]` posts, so
+ * a comment that arrives without an author is one of those, not an outside contributor's
+ * remark.
+ */
+function writtenByPerson(comment: StopComment): boolean {
+  // `?.` as well as the absent case: GitHub answers `user: null` for a deleted account,
+  // and a poll that threw on one comment would leave the run unwatchable.
+  return comment.user?.type !== undefined && actorOfUserType(comment.user.type) === "person";
 }
 
 /**
@@ -73,16 +93,23 @@ export interface StopComment {
  */
 export function stopRequested(comments: StopComment[], since: Date): boolean {
   return comments.some((c) => {
-    // A stop tag counts only where the machinery is speaking. The notice that preserves
-    // a removed comment carries that comment verbatim, and a stop tag inside the
-    // preserved text is the DELETED author's words on a notice whose own line says the
-    // comment will not be acted on -- acting on it would stop a run the notice told
-    // somebody would keep going. Preserved text is always fenced (`adapters/github/removed-comment.ts`),
-    // so the prose is the machinery's own speech.
+    // A stop tag counts only where the machinery is speaking, which is two questions.
+    //
+    // WHO: the receipt `request-stop.ts` posts is the machinery's; a person typing the
+    // wire form into their own comment is writing about the format, and `/stop` is the
+    // way to ask (#1192).
+    //
+    // WHERE: the notice that preserves a removed comment carries that comment verbatim,
+    // and a stop tag inside the preserved text is the DELETED author's words on a notice
+    // whose own line says the comment will not be acted on -- acting on it would stop a
+    // run the notice told somebody would keep going. Preserved text is always fenced
+    // (`adapters/github/removed-comment.ts`), so the prose is the machinery's own
+    // speech.
     //
     // Not `isQuotation`: a stop RECEIPT quotes the removed comment too, and its stop tag
     // is in its prose. Refusing every body that quotes anybody made `/stop` + `/reviewer`
     // delete the comment, say the run would stop, and leave the run going (#297).
+    if (writtenByPerson(c)) return false;
     if (!STOP_TAG.hasProse(c.body ?? "")) return false;
     const at = c.created_at ? Date.parse(c.created_at) : NaN;
     // An unparseable timestamp is not a reason to ignore a stop somebody asked for.

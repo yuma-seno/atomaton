@@ -122,8 +122,10 @@ describe("dispatch-if-siblings-done.ts", () => {
             {
               match: ["api", "issues/5/comments", "--paginate"],
               // `user.type: "Bot"` because the marker is the machinery's own comment:
-              // the read is the SHAPED thread now (#1196), and a comment that looks like
-              // a person's has its tags stripped — a person cannot claim a completion.
+              // the read is the SHAPED thread (#1196, #1192), and a comment that looks
+              // like a person's has its tags stripped — a person cannot claim a
+              // completion. `created_at` is what "does this marker still cover the
+              // child" is decided on.
               stdout: JSON.stringify([
                 { id: 1, body: "<!-- atomaton:aggregated=9 -->", user: { type: "Bot" }, created_at: "2024-05-01T00:00:00Z" },
                 { id: 2, body: "Atomaton: All sub-tasks completed.", user: { type: "Bot" } },

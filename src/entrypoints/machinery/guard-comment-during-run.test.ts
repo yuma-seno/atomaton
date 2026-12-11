@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { isQuotation } from "../../adapters/github/tags.ts";
 
 /**
  * The thread the guard reads, as the fake `gh` returns it.
@@ -167,6 +168,10 @@ describe("guard-comment-during-run.ts", () => {
       expect(notice).toContain("atomaton:quotes=123");
       expect(notice).toContain("<details>");
       expect(notice).toContain("my careful note");
+      // The tag is what makes the whole notice a quotation, so the `/engineer` inside
+      // the preserved text cannot name the next agent (#304). Pinned through the one
+      // definition, because that is what every reader asks.
+      expect(isQuotation(notice)).toBe(true);
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }

@@ -339,6 +339,11 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   // comment cannot swallow the next comment's marker the way one `proseOnly` over the
   // joined text would.
   //
+  // And the bodies are the SHAPED ones, which is what makes "the machinery wrote this
+  // marker" part of the read: a person's tag is prose about the format, dropped by
+  // `shapeComment` before it reaches `markerCovering`, so their remark cannot claim a
+  // completion (#1192).
+  //
   // `stopRequested` is the canonical stop reader (#1232), so "a person stopped this and
   // nothing has taken the turn since" is the one answer `patrol-turns.ts` and
   // `reask-decision.ts` also act on — a second spelling of it here is how the gate would

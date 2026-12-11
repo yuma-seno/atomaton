@@ -4,17 +4,31 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mostRecentAgent } from "./resolve-resume-agent.ts";
 import { AGENT_TAG, DISPATCH_TAG } from "../../adapters/github/tags.ts";
+import type { Comment } from "../../adapters/github/thread.ts";
 import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
-const from = (agent: string) => `${AGENT_TAG.write(agent)}\nwork happened`;
-const asked = (agent: string) => `/${agent}`;
-const dispatched = (agent: string) => `${DISPATCH_TAG.write(agent)}\nAtomaton: \`${agent}\` starting on this issue.`;
+let nextId = 1;
+
+/** A comment the machinery wrote: a result comment, a dispatch marker, a notice. */
+const machine = (body: string): Comment => ({ id: nextId++, body, user: { type: "Bot" } });
+
+/** A comment a person wrote — by default a member, which is the only kind whose command counts. */
+const human = (body: string, member = true): Comment => ({
+  id: nextId++,
+  body,
+  user: { type: "User" },
+  author_association: member ? "MEMBER" : "CONTRIBUTOR",
+});
+
+const from = (agent: string) => machine(`${AGENT_TAG.write(agent)}\nwork happened`);
+const asked = (agent: string) => human(`/${agent}`);
+const dispatched = (agent: string) => machine(`${DISPATCH_TAG.write(agent)}\nAtomaton: \`${agent}\` starting on this issue.`);
 
 /** The thread on #5, as `gh` answers it: whole comment objects, newest last. */
-function thread(bodies: string[]): FakeGhRule {
+function thread(comments: Comment[]): FakeGhRule {
   return {
     match: ["repos/o/r/issues/5/comments"],
-    stdout: JSON.stringify(bodies.map((body, i) => ({ id: i + 1, body }))),
+    stdout: JSON.stringify(comments),
   };
 }
 
@@ -58,15 +72,15 @@ describe("resolve-resume-agent.ts", () => {
   // engineer. Reading in chronological order would resume whoever went first, for
   // the whole life of the issue.
   test("takes the agent from the most recent comment that names one", () => {
-    expect(mostRecentAgent([from("atomaton"), "a human comment", from("engineer")])).toBe("engineer");
+    expect(mostRecentAgent([from("atomaton"), human("a human comment"), from("engineer")])).toBe("engineer");
   });
 
   test("skips comments that name no agent", () => {
-    expect(mostRecentAgent([from("engineer"), "looks good to me", "+1"])).toBe("engineer");
+    expect(mostRecentAgent([from("engineer"), human("looks good to me"), human("+1")])).toBe("engineer");
   });
 
   test("finds nothing on an issue no agent has run on", () => {
-    expect(mostRecentAgent(["please look at this", ""])).toBe("");
+    expect(mostRecentAgent([human("please look at this"), machine("")])).toBe("");
     expect(mostRecentAgent([])).toBe("");
   });
 
@@ -75,8 +89,8 @@ describe("resolve-resume-agent.ts", () => {
   // result comment and leaves no `atomaton:agent`. The request that started it is
   // the only record, and the aggregation gate reads this to re-invoke the parent.
   test("falls back to the request when the run left no result comment", () => {
-    expect(mostRecentAgent([asked("atomaton"), "Atomaton: Launched sub-agent(s): #23→engineer"])).toBe("atomaton");
-    expect(mostRecentAgent([dispatched("atomaton"), "Atomaton: Launched sub-agent(s): #23→engineer"])).toBe("atomaton");
+    expect(mostRecentAgent([asked("atomaton"), machine("Atomaton: Launched sub-agent(s): #23→engineer")])).toBe("atomaton");
+    expect(mostRecentAgent([dispatched("atomaton"), machine("Atomaton: Launched sub-agent(s): #23→engineer")])).toBe("atomaton");
   });
 
   // Newest-first across BOTH records, not "result first": a node asked for
@@ -105,7 +119,7 @@ describe("resolve-resume-agent.ts", () => {
       "",
       "</details>",
     ].join("\n");
-    expect(mostRecentAgent([dispatched("atomaton"), notice])).toBe("atomaton");
+    expect(mostRecentAgent([dispatched("atomaton"), machine(notice)])).toBe("atomaton");
   });
 });
 
@@ -144,7 +158,7 @@ describe("resolve-resume-agent.ts under `!resume`", () => {
   // is a confirmed answer, and the report that `!resume` produced no run goes on the
   // issue so the person is not left watching nothing happen.
   test("a thread that was read and names nobody reports it", () => {
-    const r = resume([thread(["please look at this"])]);
+    const r = resume([thread([human("please look at this")])]);
 
     expect(r.agent).toBe("");
     expect(r.stderr).not.toContain("::warning::");

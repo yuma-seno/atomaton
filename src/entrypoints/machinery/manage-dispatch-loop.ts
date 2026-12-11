@@ -22,7 +22,7 @@
 import { parseArgs } from "node:util";
 import { resolveNoProgressLimit, runsWithoutChange, stopReason, type ChainComment } from "../../domain/work/progress.ts";
 import { getNoProgressLimit } from "../../adapters/runner/config.ts";
-import { listComments } from "../../adapters/github/thread.ts";
+import { listComments, shapeComment } from "../../adapters/github/thread.ts";
 import { CHANGED_TAG, isResultComment } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -50,7 +50,11 @@ export const ref = defineScript<ManageDispatchLoopArgs>(import.meta.url);
 function readComments(repo: string, number: string): { comments: ChainComment[]; read: boolean } {
   try {
     return {
-      comments: listComments(repo, number).map((comment) => ({ body: comment.body ?? "" })),
+      // The shaped body, not the posted one (#1192). The reader below asks a tag
+      // question of every body it walks -- `isResultComment` and `CHANGED_TAG` -- and a
+      // person's prose is prose: a tag they typed while explaining the format is not a
+      // run's record, and the shaping is the one place that drops it (`withoutTags`).
+      comments: listComments(repo, number).map((comment) => ({ body: shapeComment(comment).body })),
       read: true,
     };
   } catch {
