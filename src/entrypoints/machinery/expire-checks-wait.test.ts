@@ -23,7 +23,7 @@ import { runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 import { endingWalkReaders, readers } from "../../adapters/github/thread.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
-import { askUnanswered, endingLeftBy, turnClaimedBy } from "../../domain/work/run-report.ts";
+import { endingLeftBy, turnClaimedBy } from "../../domain/work/run-report.ts";
 
 /**
  * The claim state of a notice written where no thread was read (#1265). The writer
@@ -351,24 +351,30 @@ describe("expire-checks-wait.ts", () => {
   });
 
   /**
-   * The run watch and the reconcile read that ending too (#1265). `askUnanswered` is what
-   * makes the watch's missing-ending notice a once-per-ask event: with the ask answered,
-   * it stands down instead of posting a second hand-back for one wait — which is what the
-   * `answers=0` notice below left it free to do.
+   * The run watch's side (#1265). `reconcile-run-ending.ts` asks three questions in order:
+   * did a run claim an ask, did that run leave an ending, and does the ask still have no
+   * answer. The run that parked answered the first two itself — its `waiting` ending names
+   * it — so the watch is already silent about that run, and the expiry answers only a claim
+   * whose parked ending named that run (`claimAftermath` requires both halves of the pair).
+   * So this change cannot double-report a run's ending; what must hold is the other
+   * direction, that the expiry's own ending reads as no run's report at all.
    */
-  test("leaves the parked run's ask answered, so the reconcile posts no second hand-back", () => {
+  test("answers only a wait whose run already reported, and names no run itself", () => {
     const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
       rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),
     });
     expect(r.status, r.stderr).toBe(0);
     const comments = [PARKED_CLAIM, WAIT_ENDING, { id: 950, body: postedBody(r) }];
+    // The gate that silences the watch for the parked run is the park's own ending, not
+    // this one — `endingLeftBy` is what stands the watch down before it ever asks whether
+    // the ask has an answer.
     expect(turnClaimedBy(comments, 42, endingWalkReaders)).toBe(800);
-    expect(askUnanswered(comments, 800, endingWalkReaders)).toBe(false);
-    // And it is nobody's ending but the machinery's: `run=0` cannot collide with a run id,
-    // so no run's own report is written a second time.
+    expect(endingLeftBy(comments, 42, endingWalkReaders)).toBe(true);
+    // The expiry's ending: the ask it closes, and the zero that keeps any run's read
+    // (`endingLeftBy`, `claim-turn.ts`'s `answeredOn`) from taking it for that run's own
+    // report — a later run claiming this ask is not told the work is already done.
+    expect(endingWalkReaders.ended(comments[2]!.body)?.answers).toBe(800);
     expect(endingWalkReaders.ended(comments[2]!.body)?.run).toBe(0);
-    const before = comments.map((comment) => ({ body: comment.body.replace("answers=800", "answers=0") }));
-    expect(askUnanswered(before, 800, endingWalkReaders)).toBe(true);
   });
 
   /**
@@ -387,6 +393,8 @@ describe("expire-checks-wait.ts", () => {
     expect(text).toContain("<!-- atomaton:ended=done answers=0 run=0 -->");
     expect(text).not.toContain("the turn is yours");
     expect(text).toContain("a claim on this node is still open");
+    // The instruction is conditioned on the claim, not offered as the next thing to type.
+    expect(text).toContain("once the claim above is answered");
     // No claim is fabricated: the folded thread still holds the one it had.
     const after = standingOf([PARKED_CLAIM, WAIT_ENDING, { id: 950, body: text }]);
     expect(after.readable ? after.openClaim : undefined).toEqual({ ask: 800, run: 42 });

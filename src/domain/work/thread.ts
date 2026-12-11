@@ -813,8 +813,10 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read
         // come back until the aggregation re-invokes the parent. Keeping the claim
         // open across the park is what makes a person's comment during the wait an
         // interruption the shaping excludes -- and the guard removes -- instead of
-        // a turn the person holds. The claim closes when the re-invoked run claims
-        // the parked ask and answers it, or when a `/stop` ends the park.
+        // a turn the person holds. Any OTHER ending naming the ask closes it: the
+        // re-invoked run answering the parked ask, a `/stop` ending the park, and the
+        // expiry's hand-back when the wait ran out (`expire-checks-wait.ts` writes
+        // `done answers=<ask>`, #1265).
         if (answered !== undefined && answered === openClaim && event !== "waiting") openClaim = undefined;
       }
       if (event !== undefined) events.push(event);

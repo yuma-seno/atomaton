@@ -260,7 +260,7 @@ export function checksWaitExpiredNotice(input: {
     "",
     ...(why === "no-conclusion" ? noConclusionLines(repo, ciRun) : []),
     ...handoverLines(why, claim),
-    ...nextStepLines(why),
+    ...nextStepLines(why, claim),
     ...(takenDown === undefined ? [] : ["", takenDownDuringParkLine(notify, takenDown)]),
   ];
   return lines.join("\n");
@@ -304,7 +304,14 @@ function handoverLines(why: ExpiryReason, claim: WaitClaim): string[] {
  * told a person the ball was theirs while the one action that clears the failure went
  * unnamed.
  */
-function nextStepLines(why: ExpiryReason): string[] {
+function nextStepLines(why: ExpiryReason, claim: WaitClaim): string[] {
+  // A notice that could not close the claim must not invite a command the guard will take
+  // down: the instruction waits for the claim to be answered (#1265).
+  if (claim.state === "open")
+    return [
+      "The head commit's required checks are what to look at; `/<agent>` is what asks for",
+      "the next run, once the claim above is answered.",
+    ];
   return why === "no-conclusion"
     ? [
         "The head commit's required checks are what to look at, and `/<agent>` is how to have",

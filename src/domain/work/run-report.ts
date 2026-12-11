@@ -310,8 +310,13 @@ export function askAwaitingRun(
  * The check that makes the watch's notice a once-per-ask event: the notice itself is
  * an ending carrying `answers=<ask>`, so the ask it healed no longer reads as
  * unanswered, and the next watch that fires — for this run's own completion, a
- * re-run of the watch, or any other run's — stays silent. Machinery notices carry
- * `answers=0`, which matches no ask and answers nothing.
+ * re-run of the watch, or any other run's — stays silent.
+ *
+ * Two machinery endings carry an ask, and both close a turn the thread already names:
+ * this watch's missing-ending notice, which answers the ask the dead run claimed, and
+ * the expiry's `awaiting-checks` hand-back, which answers the claim the park left open
+ * (#1265). Every other machinery ending carries `answers=0`, which matches no ask — the
+ * honest reading of a notice that answers none.
  */
 export function askUnanswered(
   comments: readonly { readonly body: string }[],
