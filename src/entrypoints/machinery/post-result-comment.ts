@@ -578,8 +578,13 @@ async function main(): Promise<void> {
       anchor: { newest: hold ?? askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
     });
     if (!verdict.stands) {
-      console.error(`the result comment on #${values.number} stands down: ${verdict.why}`);
-      console.error("the run's ending was not posted: something newer owns the turn, and its flow will speak for it");
+      // An annotation, not a bare log line: a stand-down posts nothing, so the only way
+      // anyone learns why the run's ending never appeared is this reason — and the run's
+      // log is not where the person reading the pull request can see it (#1270).
+      console.error(
+        `::warning::the result comment on #${values.number} stands down: ${verdict.why}; ` +
+          "the run's ending was not posted, and the flow that owns the turn will speak for it",
+      );
       // The run's colour is still the run's colour: a machinery failure whose ending
       // was stood down stays red for the same reason it would have with the notice.
       colourForStepFailure(stepFailed, isTrue(values["atoma-failed"]), "The machinery failed, not the agent; the run stays red even with the ending stood down.");

@@ -798,3 +798,150 @@ describe("the hand-back's acknowledgment of a take-down during the wait (#967)",
     expect(text).toContain("Comment again if you still want that run");
   });
 });
+
+/**
+ * #1270: the hand-back the run infrastructure contradicts.
+ *
+ * hisho PR #197, as the thread records it on 2026-12-11 — the fixture below is that
+ * thread and those ids:
+ *
+ *   - `7629853825` 18:01:33Z — the previous verdict's red brief: "CI concluded failure.
+ *     Nobody was dispatched to fix it."
+ *   - `7629995042` 18:05:41Z — the person's `/atomaton`, which is the ask this validation
+ *     was started for.
+ *   - `7630021978` 18:06:28Z — the "CI is running" notice, naming run `48843598853`.
+ *   - `7630047938` 18:07:14Z — the expiry notice this file writes. It said "GitHub now
+ *     reports that run as finished, with `failure`, and the wait ended without it — so
+ *     nothing read that answer", and then "no agent run is going or queued to start, so
+ *     the turn is yours".
+ *   - `7630070439` 18:07:55Z — `atomaton:took=7629995042 run=48843760145`: a run claimed
+ *     the ask 41s AFTER that notice, dispatched 5s before it (run created 18:07:09Z).
+ *
+ * Neither the failing run's answer nor the run on its way was in the thread the expiry
+ * judged, and both were in the run infrastructure it never asked. The cases below pin
+ * each of the two facts on its own, so a later change that drops one is a failing test
+ * rather than a notice nobody can reproduce.
+ */
+describe("the hand-back the run infrastructure contradicts (#1270)", () => {
+  const RUN = ["--repo", "yuma-seno/hisho", "--number", "197"];
+  const HEAD = "5b683991c46cb30bb4e0c3225927d8b98eb9b233";
+  const WAIT_RUN = "48843598853";
+  const postedComments = (r: { ghCalls: string[][] }) => r.ghCalls.filter((call) => call.includes("comment"));
+  const added = (r: { ghCalls: string[][] }) => addedLabels(r.ghCalls);
+  const removed = (r: { ghCalls: string[][] }) => removedLabels(r.ghCalls);
+
+  /** The pull request the wait was armed on. */
+  const PR: FakeGhRule = {
+    match: ["pr", "view", "197"],
+    stdout: JSON.stringify({ state: "open", headRefOid: HEAD, baseRefName: "main" }),
+  };
+
+  /** The failing mirror the `no-conclusion` verdict wrote on the head (#961's premise). */
+  const MIRROR: FakeGhRule = {
+    match: [`commits/${HEAD}/check-runs`],
+    stdout: JSON.stringify({ check_runs: [{ name: "check", status: "completed", conclusion: "failure" }] }),
+  };
+
+  /** The wait's own run, as the expiry reads it at the write. */
+  const waitRun = (status: string, conclusion: string | null): FakeGhRule => ({
+    match: ["api", `repos/yuma-seno/hisho/actions/runs/${WAIT_RUN}`],
+    stdout: JSON.stringify({ status, conclusion }),
+  });
+
+  /** The thread above, oldest first: only the person's command is a person's. */
+  const thread: FakeGhRule = {
+    match: ["api", "repos/yuma-seno/hisho/issues/197/comments"],
+    stdout: JSON.stringify([
+      {
+        id: 7629853825,
+        body: `<!-- atomaton:llm-context=include -->\n<!-- atomaton:report-head=${HEAD} -->\nAtomaton: CI concluded failure. Nobody was dispatched to fix it. Comment /atomaton on this pull request to ask for it.`,
+        user: { type: "Bot" },
+      },
+      { id: 7629995042, body: "/atomaton\n\nCI の失敗を直してください。", user: { type: "User" } },
+      {
+        id: 7630021978,
+        body: `<!-- atomaton:llm-context=exclude -->\nAtomaton: CI is running on this pull request (https://github.com/yuma-seno/hisho/actions/runs/${WAIT_RUN}). Its result decides who works next.`,
+        user: { type: "Bot" },
+      },
+    ]),
+  };
+
+  /** A run of the node's own runner workflow, queued and not yet claiming. */
+  const queuedRun: FakeGhRule = {
+    match: ["run", "list", "atomaton-runner.yml"],
+    stdout: JSON.stringify([{ databaseId: 48843760145, displayTitle: "atomaton on #197", status: "queued" }]),
+  };
+
+  /** Every rule a hand-back that stands needs, and nothing that answers `run list`. */
+  const rules = (ciRun: FakeGhRule, ...extra: FakeGhRule[]): FakeGhRule[] => [
+    ciRun,
+    thread,
+    PR,
+    BRANCH_RULES,
+    MIRROR,
+    ...extra,
+  ];
+
+  /**
+   * The conclusion, not the notice. The verdict gave up while GitHub still reported no
+   * conclusion, CI recorded `failure` a moment later, and the expiry's own read — the one
+   * #1158 added for the notice's prose — is the only place that answer exists. A person
+   * told "nothing read that answer" beside a check that answered `failure` is being sent
+   * to ask again for an answer that is already on the head.
+   */
+  test("a run that concluded after the verdict ends the wait, and no notice is written", () => {
+    const r = runWithFakeGh(
+      scriptPath("expire-checks-wait.ts"),
+      [...RUN, "--why", "no-conclusion", "--ask", "7629995042", "--ci-run", WAIT_RUN],
+      { rules: rules(waitRun("completed", "failure")) },
+    );
+    expect(r.status, r.stderr).toBe(0);
+    expect(postedComments(r)).toEqual([]);
+    expect([...added(r), ...removed(r)]).toEqual([]);
+    // An annotation, because a stand-down's only trace is this line (#1270's diagnosis).
+    expect(r.stderr).toContain("::warning::");
+    expect(r.stderr).toContain("concluded `failure`");
+  });
+
+  /**
+   * The other half: the run this expiry could not see, because a dispatch posts no claim
+   * until the run starts its first step. The wait was still going (so the closing notice is
+   * what a person would get) and a run for the node is queued — #197's state 5s before the
+   * notice and 41s before the claim.
+   */
+  test("a run queued for the node stands the hand-back down before it says the turn is yours", () => {
+    const r = runWithFakeGh(
+      scriptPath("expire-checks-wait.ts"),
+      [...RUN, "--why", "no-conclusion", "--ask", "7629995042", "--ci-run", WAIT_RUN],
+      { rules: rules(waitRun("in_progress", null), queuedRun) },
+    );
+    expect(r.status, r.stderr).toBe(0);
+    expect(postedComments(r)).toEqual([]);
+    expect([...added(r), ...removed(r)]).toEqual([]);
+    expect(r.stderr).toContain("has not finished");
+    // The read that answers it was actually made — the notice's sentence is not a guess.
+    expect(r.ghCalls.some((call) => call[0] === "run" && call[1] === "list")).toBe(true);
+  });
+
+  /**
+   * A listing that could not be read is the question unanswered, not "no run is coming".
+   * Handing back on it would say "nothing is queued to start" with nobody having looked —
+   * the asymmetry the thread read already keeps for rule 1.
+   */
+  test("an unreadable run listing stands the hand-back down rather than calling it empty", () => {
+    const r = runWithFakeGh(
+      scriptPath("expire-checks-wait.ts"),
+      [...RUN, "--why", "no-conclusion", "--ask", "7629995042", "--ci-run", WAIT_RUN],
+      {
+        rules: rules(waitRun("in_progress", null), {
+          match: ["run", "list", "atomaton-runner.yml"],
+          stderr: "gh: Not Found (HTTP 404)",
+          code: 1,
+        }),
+      },
+    );
+    expect(r.status, r.stderr).toBe(0);
+    expect(postedComments(r)).toEqual([]);
+    expect(r.stderr).toContain("could not be read");
+  });
+});
