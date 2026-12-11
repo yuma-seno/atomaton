@@ -1812,11 +1812,11 @@
           }
         }
       ],
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7608875381,
-        "agent": "engineer"
-      }
+        "agent": "engineer",
+        "github_comment_id": 7608875381
+      },
+      "finish_reason": "stop"
     },
     {
       "role": "tool",
@@ -2623,16 +2623,427 @@
       "role": "tool",
       "content": "{\"number\":1252,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1252\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-86eb2370449a41be"
+    },
+    {
+      "role": "user",
+      "content": "PR #1252: 終了コメントの読めない呼び出しを不備として扱い、再依頼か人間への引き渡しに必ず落とす\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1249\n\n/reviewer\n\nPart of #1249\n## 何が変わるか\n\n終了コメントの中で「呼び出しの形をしているのに機構が読めない行」を不備として検知します。`/engineer issue #63 を実装してください: …` のように依頼を呼び出し行へ続けた行、`/engineer recover`、名簿に無い名前だけの行が該当します。これらは `extract-directive.ts` が何も起動しないため、従来は「誰も呼んでいない」と分類され、再依頼も dispatch も mention も起きない隙間になっていました (palm #63)。\n\n- 行ごとの読みは `src/domain/work/comment-command.ts` の `callOnLine` に寄せ、構文の定義を一つに保ちました。`lineForms` の綴りに加え、名前だけをバッククォートで囲んで後ろに文言が続く形 (`- `/engineer` …`) も同じ行として読みます。\n- `endingCalls` は `unreadable` を返し、`endingCallProblem` はそれを不備として扱います。行は書かれたまま引用し、「呼び出しは名前だけの行、依頼はその次の行」という直し方を1文で示します。\n- 再依頼の経路 (`decide-reask.ts` / `ask-again.ts`) は problem ファイルが空でないことで動く既存のままです。警告、`rejectionMessage`、ending-invalid の警告は `NOT_ONE_CALL` の一つの文言を共有します。\n- `src/content/prompt-template.md` と `docs/work/how-it-works/how-a-run-ends.md` を、機構の実際の読みに合わせました。\n\ndispatch 側 (`src/entrypoints/machinery/extract-directive.ts`) は変えていません。解決しない名前で起動しない既存の防御と backtick の許容はそのままです。\n\n## 検証\n\n- `bun run typecheck` — 通りました。\n- `bun run test` (pretest の synth 込み、クリーンなツリー) — 3907 pass / 0 fail。\n- 追加・更新したテスト: 不備の検知と引用 (`src/domain/work/ending-calls.test.ts`)、dispatch しない (`src/entrypoints/machinery/extract-directive.test.ts`)、再依頼がかかる (`decide-reask.test.ts`)、再依頼後も直らなければ `ending_invalid=true` (`ask-again.test.ts`)、ending-invalid で mention が出て handoff にならない (`post-result-comment.test.ts`)、`check-ending.test.ts`。\n\n## 判断\n\n読めない呼び出しを不備と数える偽陽性のコストは再依頼1回、見落としのコストは誰も動かないことです。この非対称が判断の理由で、根拠と「mention を黙らせる既存経路はいずれも保持者を名前で決める (chainContinues・next・awaiting-checks・parked)」対応表は `src/domain/work/ending-calls.ts` のヘッダーに書きました。\n\n`docs/` を触っているのは、依頼の「やること 5」が docs の規則の記述の更新を求めているためです。`.github/atomaton-runtime/` と `.github/workflows/` は触っていません。\n\n`.github/atomaton/prompt-template.md` (このリポジトリの実行時のコピー) は今回の変更に含めていません。次にリリースを適用したときに `src/content/` の文言が入ります。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48702267201)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T03:35:19Z",
+        "event_type": "pr_opened",
+        "id": "pr-1252",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\nThe branch conflicts with `main`, so this pull request cannot merge as it stands. Call `merge_base_into_branch`, resolve what it leaves, and `commit_and_push`; the review found nothing else that needs changing.\n\n<details><summary>Review grounds: what I verified, what I could not run, and the likely conflict</summary>\n\n- No merge-blocking defect found. `callOnLine` accepts exactly the spelling `extract-directive.ts` starts — a bare name alone on its line — and the fenced-name variant it pushes is a classification only, never a dispatch, so the ending check cannot count a hand-off the runner will not make. A roster miss goes to `unreadable`, which is the case palm #63 lost.\n- The ending-invalid ending lands with a person rather than nobody, which is the state the issue is about: `src/entrypoints/machinery/summarize-run.ts:131` clears the directive, so the comment's \"none of its calls was made\" is true and no dispatch occurs, and `src/entrypoints/machinery/post-result-comment.ts:468` empties the callable list so `agentCalledHuman` is false and `shouldMentionOnCompletion` does not silence the mention.\n- Not covered, and unchanged from before this pull request: a line the shared parser does not recognise at all — a name followed by punctuation instead of a space, or a numbered list item — is not flagged. It dispatches nothing either, so it stays the \"called nobody\" ending rather than a new gap.\n- Verification: the required `atomaton-check` run on the head commit is green. I did not run `bun run typecheck` or the suite myself — this run has no shell — so that check is the whole of my verification, not a second opinion on it.\n- Likely conflict: `src/entrypoints/machinery/ask-again.ts` and `ask-again.test.ts`, which merged pull request #1248 edited in the same places this one does.\n</details>\n\n\n---\n_Tokens: 2461540 total (2430952 prompt + 30588 completion, 2325224 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48708301248) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T03:50:43Z",
+        "event_type": "pr_comment",
+        "id": 7609159436,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/docs/work/how-it-works/how-a-run-ends.md b/docs/work/how-it-works/how-a-run-ends.md\nindex 87abae76d..fa66dddd1 100644\n--- a/docs/work/how-it-works/how-a-run-ends.md\n+++ b/docs/work/how-it-works/how-a-run-ends.md\n@@ -33,12 +33,21 @@ calling **one thing, or nobody**:\n \n People and agents are peers here: both take the turn, and one of them takes it.\n Two calls is not a hand-off with a courtesy copy — it is two people who each\n-believe the work is theirs, and it is refused. The run is asked once more, in its\n-own session, and a message that still calls two things is posted with its mentions\n-left as text: nothing in it is started, nobody in it is notified, and the machinery\n-makes the one call it still can by mentioning the person the work belongs to. The\n-comment then carries a warning saying so, so the text is not read as a hand-off\n-that happened.\n+believe the work is theirs, and it is refused.\n+\n+So is a line that has the shape of a call and is not one: the request written on the\n+call's line rather than the lines after it, `/name recover`, or a name no agent\n+definition holds. `check-ending` classifies every line through\n+`domain/work/comment-command.ts`, the one definition of a command, and the dispatch\n+reader starts nothing from any of those — so a message ending that way looks like a\n+hand-off and leaves nobody holding the work. Counting it as a defect costs one\n+re-ask when the line was prose that resembled a call; missing it costs the turn.\n+\n+The run is asked once more, in its own session, and a message that still makes no one\n+clear call is posted with its mentions left as text: nothing in it is started, nobody\n+in it is notified, and the machinery makes the one call it still can by mentioning\n+the person the work belongs to. The comment then carries a warning saying so, so the\n+text is not read as a hand-off that happened.\n \n A run that was cut short never made a call either — its last message is a fragment\n of the work — so every mention in a salvaged fragment is escaped as well, and the\ndiff --git a/src/content/prompt-template.md b/src/content/prompt-template.md\nindex 6b5f998c1..0d74d9020 100644\n--- a/src/content/prompt-template.md\n+++ b/src/content/prompt-template.md\n@@ -392,7 +392,8 @@ yours.\n message, and it is the last thing that message does:\n \n - one agent, as a line holding nothing but `/` and the agent's name, from the list\n-  below. What follows it is the request;\n+  below. The request goes on the lines after it — nothing but the name on the call's\n+  line;\n - or one person, as a single `@login` mention of somebody named to you at the start\n   of this run as callable — usually whoever's decision this is, or whoever started\n   it. A mention is a call: write one only when you are handing the work to them;\n@@ -404,6 +405,14 @@ copy: it is two people who each believe the work is theirs. The machinery refuse\n such a message — nothing in it is started, nobody in it is notified — and asks you\n for it once more.\n \n+A line that has the shape of a call and is not one is refused the same way, because\n+it hands the work to nobody: the request written on the call's line instead of the\n+lines after it, `/name recover`, or a name that is not one of the colleagues below.\n+No reader starts anything from those, so the message would otherwise end with nobody\n+holding the ball. The machinery asks you once more for that too, and a message that\n+still makes no one clear call is posted with nothing in it started or notified, and\n+the work goes to the person it belongs to.\n+\n **Report to whoever started this run.** A run is started by a person, by another\n agent, or by the machinery, and the one that started it is the one waiting on the\n result. When another agent started it, that agent is named to you at the start of\ndiff --git a/src/domain/work/comment-command.ts b/src/domain/work/comment-command.ts\nindex 70d475221..b9214fda9 100644\n--- a/src/domain/work/comment-command.ts\n+++ b/src/domain/work/comment-command.ts\n@@ -4,13 +4,15 @@\n  * A command is a line that asks for an agent (`/engineer`, `/engineer recover`, or the\n  * `atomaton:dispatch` marker the machinery writes) or commands the machinery\n  * (`!stop`, `!resume`, `!upgrade` — the bang is the only spelling a control command\n- * has; see `control-commands.ts`). This is the one definition of that syntax, and\n- * three readers share it:\n+ * has; see `control-commands.ts`). This is the one definition of that syntax, and four\n+ * readers share it:\n  *\n  *   - `parse-comment-command.ts` reads a person's comment to decide what to start\n  *   - `domain/work/thread.ts`, through the thread reader, reads a thread to decide\n  *     whose turn it is\n  *   - `create_pr`, `create_sub_issue` and `create_root_issue` read an agent's body to refuse one\n+ *   - `domain/work/ending-calls.ts` reads a run's closing message to decide whether it\n+ *     made one clear call, through `callOnLine`\n  *\n  * They used to be two: the parser had its own patterns, and `extract-directive.ts` had\n  * another idea of what a command line looks like. Three readers with two definitions is\n@@ -221,6 +223,57 @@ export function lineForms(rawLine: string): string[] {\n   return variants;\n }\n \n+/**\n+ * A name fenced on its own with the rest of the line after the closing backtick:\n+ * `` `/engineer` do this `` — what markdown makes of a directive when the model fences\n+ * the name rather than the whole line.\n+ *\n+ * `lineForms` reads a fence through only when it closes the line, because that is all\n+ * a body reader needs. A closing message needs the rest read too: with the fence left\n+ * on, the line is prose to every reader, and a hand-off written that way is silently\n+ * lost. See `callOnLine`.\n+ */\n+const FENCED_NAME_RE = new RegExp(\"^`\\\\/(\" + AGENT_NAME_PATTERN + \")`(.*)$\");\n+\n+/** How a written line reads to a reader looking for a call. */\n+export type CallLine =\n+  /** The name alone on its line: what `extract-directive.ts` starts an agent from. */\n+  | { readonly kind: \"call\"; readonly name: string }\n+  /** Call-shaped, and no reader will start anything from it. */\n+  | { readonly kind: \"unreadable\" };\n+\n+/**\n+ * One written line, as a call.\n+ *\n+ * `undefined` is a line that is not about a call at all. `call` is the one shape a\n+ * reader acts on: the agent's name and nothing else on the line. `unreadable` is every\n+ * other line that looks like a call — instructions after the name (`/engineer fix it`),\n+ * the resume form (`/engineer recover`), or a name fenced with prose after it — because\n+ * a line that reads like a hand-off and starts nobody is a dropped ball, not a quiet\n+ * line. Whether the roster holds the name is not decided here; the caller owns that.\n+ *\n+ * Here rather than in either reader because there is one definition of a command line\n+ * and this must not become the fourth idea of one. `lineForms` supplies the spellings a\n+ * model's markdown leaves, `parseCommandLine` the syntax, and this only says which of\n+ * its answers a call reader can act on.\n+ */\n+export function callOnLine(rawLine: string): CallLine | undefined {\n+  const forms = lineForms(rawLine);\n+  if (forms.length === 0) return undefined;\n+  const fenced = FENCED_NAME_RE.exec(forms[0]!);\n+  if (fenced !== null) forms.push(`/${fenced[1]}${fenced[2]}`);\n+  for (const form of forms) {\n+    // A control command or a dispatch marker is not a hand-off: the slash is what makes\n+    // a line a call, so a line without one is nothing to this reader.\n+    if (!form.startsWith(\"/\")) continue;\n+    const command = parseCommandLine(form);\n+    if (command === undefined) continue;\n+    if (command.error !== \"\" || command.sessionMode !== \"continue\") return { kind: \"unreadable\" };\n+    if (command.agent !== \"\") return { kind: \"call\", name: command.agent };\n+  }\n+  return undefined;\n+}\n+\n /**\n  * The first command in text a model wrote, where markdown may have mangled it.\n  *\ndiff --git a/src/domain/work/ending-calls.test.ts b/src/domain/work/ending-calls.test.ts\nindex 34c869e6f..f977bfe3a 100644\n--- a/src/domain/work/ending-calls.test.ts\n+++ b/src/domain/work/ending-calls.test.ts\n@@ -11,6 +11,9 @@ const CALLABLE = {\n /** The agents a message called, by name: the count is about names, not identities. */\n const agentNames = (output: string, callable = CALLABLE) => endingCalls(output, callable).agents.map(addresseeName);\n \n+/** The call-shaped lines no reader would start, as they were written. */\n+const unreadable = (output: string, callable = CALLABLE) => endingCalls(output, callable).unreadable;\n+\n describe(\"what a closing message calls\", () => {\n   test(\"a bare directive line calls that agent\", () => {\n     expect(agentNames(\"/engineer\\n\\nPlease build it.\")).toEqual([\"engineer\"]);\n@@ -58,39 +61,110 @@ describe(\"what a closing message calls\", () => {\n   });\n });\n \n+/**\n+ * The other half of the ending: a line that has the shape of a call and that no reader\n+ * starts anything from. It is a defect, not a quiet line — see the header of\n+ * `ending-calls.ts` for why the false positive is cheaper than the dropped turn.\n+ */\n+describe(\"a call-shaped line no reader would start\", () => {\n+  test(\"the request on the call's own line is a defect, quoted as it was written\", () => {\n+    const line = \"/engineer issue #63 を実装してください: 受け入れ基準は…\";\n+    const output = `Done.\\n\\n${line}`;\n+    expect(agentNames(output), \"nothing is dispatched from it\").toEqual([]);\n+    expect(unreadable(output)).toEqual([line]);\n+    const problem = endingCallProblem(endingCalls(output, CALLABLE));\n+    expect(problem).toContain(line);\n+    expect(problem, \"and the one sentence that fixes it\").toContain(\"the name alone on its line\");\n+  });\n+\n+  /** The spelling a model's markdown leaves: a bullet, and the name fenced on its own. */\n+  test(\"a bullet and a fenced name do not hide it\", () => {\n+    const line = \"- `/engineer` issue #63 を実装してください: 受け入れ基準は…\";\n+    expect(unreadable(line)).toEqual([line]);\n+  });\n+\n+  test(\"a name alone in backticks is still a call\", () => {\n+    expect(agentNames(\"`/engineer`\")).toEqual([\"engineer\"]);\n+    expect(endingCallProblem(endingCalls(\"Done.\\n\\n`/engineer`\", CALLABLE))).toBeUndefined();\n+  });\n+\n+  /** `/name recover` is the resume form, and `extract-directive.ts` starts nothing from it. */\n+  test(\"the resume form starts nothing, so it is a defect\", () => {\n+    expect(unreadable(\"/engineer recover\")).toEqual([\"/engineer recover\"]);\n+  });\n+\n+  /**\n+   * palm #63's first ending: a bare `/atomaton` that WAS read, and the hand-off the run\n+   * meant, which was not. One valid call is not enough — the second line is the one it\n+   * lost the turn on.\n+   */\n+  test(\"a valid call beside an unreadable line is still a defect\", () => {\n+    const output = \"/atomaton\\n\\n/engineer issue #63 を実装してください: 受け入れ基準は…\";\n+    const calls = endingCalls(output, CALLABLE);\n+    expect(calls.agents.map(addresseeName)).toEqual([\"atomaton\"]);\n+    const problem = endingCallProblem(calls);\n+    expect(problem).toContain(\"/engineer issue #63\");\n+    expect(problem).toContain(\"no reader would start\");\n+  });\n+\n+  test(\"a name the roster does not hold is a defect, because it starts nobody\", () => {\n+    const calls = endingCalls(\"Done.\\n\\n/enginer\", CALLABLE);\n+    expect(calls.agents).toEqual([]);\n+    expect(calls.unreadable).toEqual([\"/enginer\"]);\n+    expect(endingCallProblem(calls)).toContain(\"/enginer\");\n+  });\n+\n+  test(\"a line that is not about a call is not a defect\", () => {\n+    expect(endingCallProblem(endingCalls(\"Use /engineer for implementation work.\", CALLABLE))).toBeUndefined();\n+    expect(endingCallProblem(endingCalls(\"Done; nothing left to run.\", CALLABLE))).toBeUndefined();\n+  });\n+});\n+\n describe(\"the one-call rule\", () => {\n   test(\"nobody is allowed, and is how a run asks the machinery to notify\", () => {\n-    expect(endingCallProblem({ agents: [], humans: [] })).toBeUndefined();\n+    expect(endingCallProblem({ agents: [], humans: [], unreadable: [] })).toBeUndefined();\n   });\n \n   test(\"one agent is allowed\", () => {\n-    expect(endingCallProblem({ agents: [addressed(\"engineer\")], humans: [] })).toBeUndefined();\n+    expect(endingCallProblem({ agents: [addressed(\"engineer\")], humans: [], unreadable: [] })).toBeUndefined();\n   });\n \n   test(\"one person is allowed\", () => {\n-    expect(endingCallProblem({ agents: [], humans: [\"yuma-seno\"] })).toBeUndefined();\n+    expect(endingCallProblem({ agents: [], humans: [\"yuma-seno\"], unreadable: [] })).toBeUndefined();\n   });\n \n   test(\"an agent and a person is two calls, and the problem names both\", () => {\n-    expect(endingCallProblem({ agents: [addressed(\"engineer\")], humans: [\"yuma-seno\"] })).toBe(\n-      \"it calls 2 things: `/engineer`, `@yuma-seno`\",\n+    expect(endingCallProblem({ agents: [addressed(\"engineer\")], humans: [\"yuma-seno\"], unreadable: [] })).toBe(\n+      \"calls 2 things: `/engineer`, `@yuma-seno`\",\n     );\n   });\n \n   test(\"two of either is two calls\", () => {\n-    expect(endingCallProblem({ agents: [addressed(\"engineer\"), addressed(\"reviewer\")], humans: [] })).toBe(\n-      \"it calls 2 things: `/engineer`, `/reviewer`\",\n-    );\n-    expect(endingCallProblem({ agents: [], humans: [\"a\", \"b\"] })).toBe(\"it calls 2 things: `@a`, `@b`\");\n+    expect(\n+      endingCallProblem({ agents: [addressed(\"engineer\"), addressed(\"reviewer\")], humans: [], unreadable: [] }),\n+    ).toBe(\"calls 2 things: `/engineer`, `/reviewer`\");\n+    expect(endingCallProblem({ agents: [], humans: [\"a\", \"b\"], unreadable: [] })).toBe(\"calls 2 things: `@a`, `@b`\");\n+  });\n+\n+  test(\"an unreadable line is named beside the calls that were made\", () => {\n+    const problem = endingCallProblem({\n+      agents: [addressed(\"engineer\"), addressed(\"reviewer\")],\n+      humans: [],\n+      unreadable: [\"/atomaton fix it\"],\n+    });\n+    expect(problem).toContain(\"calls 2 things: `/engineer`, `/reviewer`\");\n+    expect(problem).toContain('It also has a call-shaped line no reader would start: \"/atomaton fix it\"');\n   });\n });\n \n describe(\"the message handed back to the run\", () => {\n   test(\"states what was wrong and what the rule is\", () => {\n-    const message = rejectionMessage(\"it calls 2 things: `/engineer`, `@yuma-seno`\");\n+    const message = rejectionMessage(\"calls 2 things: `/engineer`, `@yuma-seno`\");\n     expect(message).toContain(\"Your closing message was not posted\");\n-    expect(message).toContain(\"it calls 2 things: `/engineer`, `@yuma-seno`\");\n+    expect(message).toContain(\"calls 2 things: `/engineer`, `@yuma-seno`\");\n     expect(message).toContain(\"calls at most one thing\");\n+    // The fix for an unreadable call, where the run reads the rule again.\n+    expect(message).toContain(\"with the request on the lines after it\");\n     // The fallback is stated, because it is what happens next and not a threat.\n     expect(message).toContain(\"with its calls left as text\");\n   });\ndiff --git a/src/domain/work/ending-calls.ts b/src/domain/work/ending-calls.ts\nindex 1322b149b..f6444a159 100644\n--- a/src/domain/work/ending-calls.ts\n+++ b/src/domain/work/ending-calls.ts\n@@ -25,20 +25,63 @@\n  * recognise keeps the check honest: a line that neither would act on is not a call,\n  * and telling an agent it made a call that dispatched nothing would be a lie.\n  *\n+ * # Why a call no reader can read is a defect too\n+ *\n+ * A closing message can write a line that LOOKS like a call and is not one: the\n+ * request on the call's own line (`/engineer issue #63 を実装してください`), the resume\n+ * form (`/engineer recover`), or a name no roster holds (`/enginer`). No reader acts\n+ * on any of them — `extract-directive.ts` starts only a name alone on its line — so\n+ * such a message has the shape of a hand-off and starts nobody. palm #63 is the case:\n+ * one closing message carried `/engineer <the request>` beside a bare `/atomaton`,\n+ * only the second line was read, and the second turn broke the rule the same way, so\n+ * the run ended with no dispatch AND no mention. Nothing was called and nothing looked\n+ * miscalled, which is the one ending no other check catches.\n+ *\n+ * Counting it as a defect is wrong whenever the line was prose that happened to\n+ * resemble a call, and that costs one re-ask. Missing it costs the turn: nobody holds\n+ * the ball. One re-ask against a dropped turn is not a close call, and the asymmetry\n+ * is why this is a defect rather than a warning. The alternative — dispatching on\n+ * `/name <request>` — was considered and rejected: it would put a fourth reading on a\n+ * syntax `domain/work/comment-command.ts` defines once, and `lineForms` strips a\n+ * leading bullet, so a report line like \"`` - `/engineer` の PR が… ``\" would start a run\n+ * from a sentence that was never a request.\n+ *\n+ * # Why the machinery's mention is what catches it\n+ *\n+ * The result comment stays silent only when something else holds the turn, and every\n+ * one of those says WHO holds it by name:\n+ *\n+ *   - `chainContinues` names the run a tool call already started;\n+ *   - `next` names the agent this message addressed;\n+ *   - `awaiting-checks` names a validation the run already armed;\n+ *   - `parked` names the children running under this node.\n+ *\n+ * A call no reader could start is the one ending that names nobody and is named by\n+ * nobody, so it falls through every one of them — and the mention, which is the\n+ * machinery's own single call, is what has to catch it. `check-ending.ts` hands this\n+ * answer to the runner; the run is asked once to write the message again; an ending\n+ * still unreadable after that is posted with nothing it named started or notified,\n+ * under the machinery's mention.\n+ *\n  * Pure: the caller supplies what counts as a callable agent and a callable person.\n  */\n import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from \"./addressee.ts\";\n-import { AGENT_NAME_PATTERN } from \"./agent-name.ts\";\n-import { lineForms } from \"./comment-command.ts\";\n+import { callOnLine } from \"./comment-command.ts\";\n import { mentionsIn } from \"./mention.ts\";\n \n-const DIRECTIVE = new RegExp(`^\\\\/(${AGENT_NAME_PATTERN})$`);\n-\n export interface EndingCalls {\n   /** Agents called, in the order they were named, without repeats. */\n   agents: Addressee[];\n   /** People called, by the login as written, without repeats. */\n   humans: string[];\n+  /**\n+   * Call-shaped lines no reader will start, as they were written, without repeats.\n+   *\n+   * A name alone that the roster holds is the only line `extract-directive.ts`\n+   * dispatches on, so everything else call-shaped lands here: instructions after the\n+   * name, the resume form, and a name the roster does not hold.\n+   */\n+  unreadable: string[];\n }\n \n export interface CallableSet {\n@@ -56,20 +99,35 @@ export interface CallableSet {\n  * count here and a dispatch there cannot disagree about what a line is. The roster is\n  * injected as the resolver rather than as a yes/no question, so the agent this counts\n  * is the destination the reader would start, not a name that resembles it.\n+ *\n+ * A line that is call-shaped but resolves to nobody goes to `unreadable` rather than\n+ * being dropped: a name the roster does not hold dispatches nothing, and a run that\n+ * wrote one believes it handed the work on.\n  */\n export function endingCalls(output: string, callable: CallableSet): EndingCalls {\n   const agents: Addressee[] = [];\n+  const unreadable: string[] = [];\n+  const unreadableOnce = (line: string) => {\n+    const written = line.trim();\n+    if (written !== \"\" && !unreadable.includes(written)) unreadable.push(written);\n+  };\n+\n   for (const rawLine of output.split(\"\\n\")) {\n-    for (const candidate of lineForms(rawLine)) {\n-      const match = DIRECTIVE.exec(candidate);\n-      if (!match) continue;\n-      const agent = addresseeOf(callable.resolveAgent(match[1]!));\n-      if (!agent) continue;\n-      if (!agents.some((seen) => addresseeName(seen) === addresseeName(agent))) agents.push(agent);\n+    const line = callOnLine(rawLine);\n+    if (line === undefined) continue;\n+    if (line.kind === \"unreadable\") {\n+      unreadableOnce(rawLine);\n+      continue;\n+    }\n+    const agent = addresseeOf(callable.resolveAgent(line.name));\n+    if (!agent) {\n+      unreadableOnce(rawLine);\n+      continue;\n     }\n+    if (!agents.some((seen) => addresseeName(seen) === addresseeName(agent))) agents.push(agent);\n   }\n \n-  return { agents, humans: calledHumans(output, callable.humans) };\n+  return { agents, humans: calledHumans(output, callable.humans), unreadable };\n }\n \n /**\n@@ -108,17 +166,42 @@ function namedCalls(calls: EndingCalls): string {\n   ].join(\", \");\n }\n \n+/**\n+ * The words for a closing message the machinery will not act on, wherever it says so.\n+ *\n+ * One fact in two shapes: more than one call, or a call-shaped line no reader would\n+ * start. The flag (`--ending-invalid`), the warnings that announce it, and the comment\n+ * that carries it all name the same thing; a second wording for one flag is how a log\n+ * line and the comment it produced end up describing different runs.\n+ */\n+export const NOT_ONE_CALL = \"calls more than one thing, or has a call-shaped line no reader would start\";\n+\n+/** The call-shaped lines, as written, and the one sentence that fixes them. */\n+function unreadableProblem(lines: readonly string[]): string {\n+  const quoted = lines.map((line) => `\"${line}\"`).join(\", \");\n+  const what = lines.length === 1 ? \"a call-shaped line\" : `${lines.length} call-shaped lines`;\n+  return (\n+    `has ${what} no reader would start: ${quoted}. ` +\n+    \"A call is the name alone on its line, with the request on the line after it\"\n+  );\n+}\n+\n /**\n  * The sentence naming what is wrong with the message, or `undefined` when it is fine.\n  *\n  * Written for the agent as much as for the log: it is what the run is handed when it\n  * is asked to write the message again, and naming the calls it did make is the only\n  * way it can see which of them to keep.\n+ *\n+ * The unreadable lines are quoted exactly as they were written, because the agent has\n+ * to find them in its own text to fix them.\n  */\n export function endingCallProblem(calls: EndingCalls): string | undefined {\n+  const problems: string[] = [];\n   const count = callCount(calls);\n-  if (count <= 1) return undefined;\n-  return `it calls ${count} things: ${namedCalls(calls)}`;\n+  if (count > 1) problems.push(`calls ${count} things: ${namedCalls(calls)}`);\n+  if (calls.unreadable.length > 0) problems.push(unreadableProblem(calls.unreadable));\n+  return problems.length === 0 ? undefined : problems.join(\". It also \");\n }\n \n /**\n@@ -130,8 +213,8 @@ export function endingCallProblem(calls: EndingCalls): string | undefined {\n  * then this, which is why it can say \"write it again, whole\" and mean it.\n  *\n  * The last paragraph says what happens if it breaks the rule again, because that is\n- * not a threat but a fact: the fallback posts the text with the calls left as\n- * marks, and the machinery makes the one call it can still make. A run that knows\n+ * not a threat but a fact: the fallback posts the text with the calls left as marks,\n+ * and the machinery makes the one call it can still make. A run that knows\n  * this can choose the person to notify by simply naming nobody.\n  */\n export function rejectionMessage(problem: string): string {\n@@ -139,9 +222,9 @@ export function rejectionMessage(problem: string): string {\n \n Your closing message ${problem}. A closing message calls at most one thing:\n \n-- one agent, as a line holding nothing but \\`/name\\`, taken from the colleagues named in your instructions;\n+- one agent, as a line holding nothing but \\`/name\\`, taken from the colleagues named in your instructions, with the request on the lines after it;\n - or one person, as a single \\`@login\\` mention of somebody who is a collaborator or has taken part in this thread;\n - or nobody, in which case the machinery tells the person this work belongs to.\n \n-Write the closing message again, whole: it is the comment that will be posted. End it by calling one thing, or none. If it still calls more than one, the comment is posted with its calls left as text, none of them made, and the machinery notifies the person itself.`;\n+Write the closing message again, whole: it is the comment that will be posted. End it by calling one thing, or none. If it still does not make one clear call, the comment is posted with its calls left as text, none of them made, and the machinery notifies the person itself.`;\n }\ndiff --git a/src/entrypoints/machinery/ask-again.test.ts b/src/entrypoints/machinery/ask-again.test.ts\nindex 6f83588a6..2827dac10 100644\n--- a/src/entrypoints/machinery/ask-again.test.ts\n+++ b/src/entrypoints/machinery/ask-again.test.ts\n@@ -27,7 +27,7 @@ const REPORT = \"Nothing needs changing, for these grounds.\\n\\n- the call the sen\n const PEOPLE = JSON.stringify({ humans: [\"alice\", \"bob\"], notify: \"alice\" });\n const SESSION = JSON.stringify({ messages: [{ role: \"assistant\", content: BREAKING }] });\n \n-type Mode = \"ok\" | \"fail\" | \"stop\" | \"breaking\";\n+type Mode = \"ok\" | \"fail\" | \"stop\" | \"breaking\" | \"unreadable\";\n \n function makeSudo(dir: string): string {\n   const bin = join(dir, \"bin\");\n@@ -58,6 +58,12 @@ function makeSudo(dir: string): string {\n       '  printf \"Done.\\\\n\\\\n/engineer\\\\n\\\\n@alice, your call.\\\\n\"',\n       \"  exit 0\",\n       \"fi\",\n+      'if [ \"$mode\" = \"unreadable\" ]; then',\n+      \"  # A second closing message whose only call-shaped line is one no reader starts:\",\n+      \"  # the request on the call's own line (palm #63).\",\n+      '  printf \"Done.\\\\n\\\\n/engineer issue #63 please implement this.\\\\n\"',\n+      \"  exit 0\",\n+      \"fi\",\n       'echo \"Done; nothing left to run.\"',\n       \"exit 0\",\n       \"\",\n@@ -169,6 +175,19 @@ describe(\"ask-again.ts\", () => {\n     expect(r.stdout, \"and its calls are posted as text, not started\").toContain(\"ending_invalid=true\");\n   });\n \n+  /**\n+   * The bound is one turn, so a second attempt that still writes a call-shaped line no\n+   * reader would start is not asked again: its calls are refused and the machinery is\n+   * what reaches a person. This is the positive outcome of the defect — the ending\n+   * lands somewhere instead of falling between \"called nobody\" and \"called two things\".\n+   */\n+  test(\"a second closing message no reader could start has its calls refused\", () => {\n+    const r = run({ mode: \"unreadable\" });\n+    expect(r.status, r.stdout).toBe(0);\n+    expect(r.output, \"the second attempt's report is still the run's\").toContain(\"/engineer issue #63\");\n+    expect(r.stdout, \"and nothing it named is started\").toContain(\"ending_invalid=true\");\n+  });\n+\n   test(\"the person stopping during the second turn makes the run a soft stop\", () => {\n     const r = run({ mode: \"stop\" });\n     expect(r.status, r.stdout).toBe(0);\ndiff --git a/src/entrypoints/machinery/ask-again.ts b/src/entrypoints/machinery/ask-again.ts\nindex f7d1c7ffd..0c38e4259 100644\n--- a/src/entrypoints/machinery/ask-again.ts\n+++ b/src/entrypoints/machinery/ask-again.ts\n@@ -31,6 +31,7 @@ import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from \"n\n import { join } from \"node:path\";\n import { parseArgs } from \"node:util\";\n import { AGENT_DEFINITIONS_DIR } from \"../../domain/machinery/machinery-layout.ts\";\n+import { NOT_ONE_CALL } from \"../../domain/work/ending-calls.ts\";\n import { machineryRoot } from \"../../adapters/runner/machinery.ts\";\n import { buildAgentEnv } from \"./lib/agent-env.ts\";\n import { launchAtoma } from \"./lib/atoma-launch.ts\";\n@@ -157,7 +158,7 @@ async function main(): Promise<void> {\n     // the bound.\n     sibling(\"check-ending.ts\", checkArgs);\n     if (readFileSync(problemFile, \"utf8\").length > 0) {\n-      console.error(\"::warning::the closing message still calls more than one thing; nothing it calls will be started\");\n+      console.error(`::warning::the closing message still ${NOT_ONE_CALL}; nothing it calls will be started`);\n       endingInvalid = true;\n     }\n   } else if (existsSync(stopFile)) {\ndiff --git a/src/entrypoints/machinery/check-ending.test.ts b/src/entrypoints/machinery/check-ending.test.ts\nindex 6b112d5d2..a5c11818d 100644\n--- a/src/entrypoints/machinery/check-ending.test.ts\n+++ b/src/entrypoints/machinery/check-ending.test.ts\n@@ -60,7 +60,7 @@ function ending(output: string, people: string | null = PEOPLE): string {\n describe(\"check-ending.ts\", () => {\n   test(\"an agent and a person is the message the rule exists for\", () => {\n     const problem = ending(\"Done.\\n\\n/engineer\\n\\n@alice, your call.\");\n-    expect(problem).toContain(\"it calls 2 things\");\n+    expect(problem).toContain(\"calls 2 things\");\n     expect(problem).toContain(\"`/engineer`\");\n     expect(problem).toContain(\"`@alice`\");\n   });\n@@ -74,16 +74,26 @@ describe(\"check-ending.ts\", () => {\n   });\n \n   test(\"two people are two calls\", () => {\n-    expect(ending(\"@alice and @bob, your call.\")).toContain(\"it calls 2 things\");\n+    expect(ending(\"@alice and @bob, your call.\")).toContain(\"calls 2 things\");\n   });\n \n   test(\"nobody is allowed\", () => {\n     expect(ending(\"Done; nothing left to run.\")).toBe(\"\");\n   });\n \n-  /** A name with no definition dispatches nothing, so it is not a call here either. */\n-  test(\"a directive naming no definition is not a call\", () => {\n-    expect(ending(\"Done.\\n\\n/not-an-agent\\n\\n@alice, your call.\")).toBe(\"\");\n+  /**\n+   * A name with no definition dispatches nothing. It is not a call — and that is why it\n+   * is a defect: a run that wrote it believed it handed the work on, and nothing\n+   * starts. The one valid call beside it does not make the ending whole (palm #63).\n+   */\n+  test(\"a directive naming no definition is a line no reader would start\", () => {\n+    const problem = ending(\"Done.\\n\\n/not-an-agent\\n\\n@alice, your call.\");\n+    expect(problem).toContain(\"/not-an-agent\");\n+    expect(problem).toContain(\"no reader would start\");\n+  });\n+\n+  test(\"and on its own it is the whole problem\", () => {\n+    expect(ending(\"Done.\\n\\n/not-an-agent\")\n```\n\n*[Diff truncated at 30000 characters due to size]*",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-11T03:51:36Z",
+        "event_type": "pr_diff",
+        "id": "pr-1252-diff",
+        "layer": "github-context",
+        "sha": "539c0d4f",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9e6bb9e77a929724",
+          "type": "function",
+          "function": {
+            "name": "merge_base_into_branch",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer says the branch conflicts with main and asks me to call `merge_base_into_branch`, resolve, and `commit_and_push`. The likely conflict: `src/entrypoints/machinery/ask-again.ts` and `ask-again.test.ts` edited by merged PR #1248.\n\nLet me do it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c14ad1d8-4f0c-45ea-965e-223b32517c61",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"conflicts\",\"branch\":\"atomaton/issue-1249\",\"base\":\"main\",\"base_sha\":\"9b36e951a4ac0f70017821176fa9f6f139c679e1\",\"files\":[\"src/entrypoints/machinery/ask-again.test.ts\"],\"note\":\"Nothing was committed. The conflicts are in the worktree: a text file with git's markers, and every one of them with both sides in the index (`git show :2:<path>` for this branch, `git show :3:<path>` for the base). Resolve each and declare it in resolved_paths on commit_and_push, which closes the merge.\"}",
+      "tool_call_id": "chatcmpl-tool-9e6bb9e77a929724"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bc35ac56cea5b7da",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --short && grep -n \\\"<<<<<<<\\\\|=======\\\\|>>>>>>>\\\" src/entrypoints/machinery/ask-again.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Only ask-again.test.ts conflicts (not ask-again.ts). Let me look at the conflict.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_353f9d0e-40fe-4f24-9bc1-2aa1a9706602",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"M  docs/agents/reference.md\\nM  src/adapters/actions/dispatch.test.ts\\nM  src/adapters/actions/dispatch.ts\\nM  src/adapters/github/branch-placement.ts\\nM  src/adapters/github/branch-reads.test.ts\\nM  src/adapters/github/node-lock.ts\\nM  src/adapters/github/thread.test.ts\\nM  src/adapters/github/thread.ts\\nM  src/domain/work/stale-lock.test.ts\\nM  src/domain/work/stale-lock.ts\\nUU src/entrypoints/machinery/ask-again.test.ts\\nM  src/entrypoints/machinery/ask-again.ts\\nM  src/entrypoints/machinery/claim-turn.test.ts\\nM  src/entrypoints/machinery/claim-turn.ts\\nM  src/entrypoints/machinery/patrol-turns.test.ts\\nM  src/entrypoints/machinery/patrol-turns.ts\\nM  src/entrypoints/machinery/request-stop.test.ts\\nM  src/entrypoints/machinery/request-stop.ts\\nM  src/workflows/actions/atoma-cli.ts\\n30:<<<<<<< HEAD\\n32:=======\\n34:>>>>>>> refs/remotes/origin/main\\n182:<<<<<<< HEAD\\n198:=======\\n205:>>>>>>> refs/remotes/origin/main\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":189}",
+      "tool_call_id": "chatcmpl-tool-bc35ac56cea5b7da"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-899af4fc745063ff",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 1,60p src/entrypoints/machinery/ask-again.test.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9d6313b897018948",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 160,225p src/entrypoints/machinery/ask-again.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"/**\\n * ask-again.test.ts — the one second turn itself, once the decision has been made.\\n *\\n * The second turn is `sudo ... atoma run`, and tests cannot run sudo — so a fake\\n * `sudo` on PATH stands in for it, driven by `FAKE_SUDO_MODE`. What the fake\\n * answers for is the exec and its exit code; the launch library's argv is held by\\n * the contract tests on the generated workflow.\\n *\\n * What this pins is what the turn leaves behind, which is the part a refactor can\\n * break without anything failing: a second report that arrived is the run's, a\\n * person's stop during the ask outranks the retry, an attempt that died without one\\n * leaves the first turn's ending standing, and a machinery failure of the script's\\n * own is loud rather than silent. The fake is a shell script because the exec it\\n * stands in for is the POSIX one, and the suite runs on ubuntu.\\n */\\nimport { describe, expect, test } from \\\"bun:test\\\";\\nimport { spawnSync } from \\\"node:child_process\\\";\\nimport { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from \\\"node:fs\\\";\\nimport { tmpdir } from \\\"node:os\\\";\\nimport { join } from \\\"node:path\\\";\\nimport { hermeticEnv, scriptPath } from \\\"./testing/harness.ts\\\";\\n\\n/** The breaking ending the first turn left: two calls, which `check-ending` refuses. */\\nconst BREAKING = \\\"Done.\\\\n\\\\n/engineer\\\\n\\\\n@alice, your call.\\\";\\n/** A first message that is a finished report rather than an announcement: what a stalled run legitimately ends on. */\\nconst REPORT = \\\"Nothing needs changing, for these grounds.\\\\n\\\\n- the call the sentence announced has no work behind it\\\\n- the tree is as it should be\\\";\\nconst PEOPLE = JSON.stringify({ humans: [\\\"alice\\\", \\\"bob\\\"], notify: \\\"alice\\\" });\\nconst SESSION = JSON.stringify({ messages: [{ role: \\\"assistant\\\", content: BREAKING }] });\\n\\n<<<<<<< HEAD\\ntype Mode = \\\"ok\\\" | \\\"fail\\\" | \\\"stop\\\" | \\\"breaking\\\" | \\\"unreadable\\\";\\n=======\\ntype Mode = \\\"ok\\\" | \\\"fail\\\" | \\\"stop\\\" | \\\"stop-silent\\\" | \\\"breaking\\\";\\n>>>>>>> refs/remotes/origin/main\\n\\nfunction makeSudo(dir: string): string {\\n  const bin = join(dir, \\\"bin\\\");\\n  mkdirSync(bin, { recursive: true });\\n  const sudo = join(bin, \\\"sudo\\\");\\n  writeFileSync(\\n    sudo,\\n    [\\n      \\\"#!/usr/bin/env bash\\\",\\n      \\\"# Fakes `sudo -n -u USER env ... atoma run ...` — the exec and its exit code.\\\",\\n      'mode=\\\"${FAKE_SUDO_MODE:-ok}\\\"',\\n      'if [ \\\"$mode\\\" = \\\"stop\\\" ] || [ \\\"$mode\\\" = \\\"stop-silent\\\" ]; then',\\n      '  prev=\\\"\\\"',\\n      '  for a in \\\"$@\\\"; do',\\n      '    if [ \\\"$prev\\\" = \\\"--stop-file\\\" ]; then touch \\\"$a\\\"; fi',\\n      '    prev=\\\"$a\\\"',\\n      \\\"  done\\\",\\n      '  if [ \\\"$mode\\\" = \\\"stop\\\" ]; then echo \\\"stopped mid-sentence\\\"; fi',\\n      \\\"  # atoma saw the stop and answered with its own soft stop.\\\",\\n      \\\"  exit 2\\\",\\n      \\\"fi\\\",\\n      'if [ \\\"$mode\\\" = \\\"fail\\\" ]; then',\\n      '  echo \\\"the second attempt died\\\" >&2',\\n      \\\"  exit 3\\\",\\n      \\\"fi\\\",\\n      'if [ \\\"$mode\\\" = \\\"breaking\\\" ]; then',\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":167}",
+      "tool_call_id": "chatcmpl-tool-899af4fc745063ff"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"    expect(r.stdout).toContain(\\\"ending_invalid=false\\\");\\n    expect(r.output, \\\"the second attempt's report is the run's\\\").toContain(\\\"Done; nothing left to run.\\\");\\n    expect(r.output).not.toContain(BREAKING);\\n  });\\n\\n  test(\\\"a loop abort's exit is replaced by the turn whose report is published\\\", () => {\\n    // The reason the exit code is rewritten at all: a loop abort arrives as exit 1,\\n    // and a second turn that produced a report did not fail.\\n    const r = run({ mode: \\\"ok\\\", reask: \\\"loop\\\", exitCode: \\\"1\\\" });\\n    expect(r.status, r.stdout).toBe(0);\\n    expect(r.stdout).toContain(\\\"exit_code=0\\\");\\n    expect(r.output).toContain(\\\"Done; nothing left to run.\\\");\\n    expect(r.output, \\\"the abandoned turn's fragment is not published beside it\\\").not.toContain(BREAKING);\\n  });\\n\\n  test(\\\"a second closing message that breaks the rule has its calls refused\\\", () => {\\n    const r = run({ mode: \\\"breaking\\\" });\\n    expect(r.status, r.stdout).toBe(0);\\n    expect(r.output, \\\"the second attempt's report is still the run's\\\").toContain(BREAKING);\\n    expect(r.stdout, \\\"and its calls are posted as text, not started\\\").toContain(\\\"ending_invalid=true\\\");\\n  });\\n\\n<<<<<<< HEAD\\n  /**\\n   * The bound is one turn, so a second attempt that still writes a call-shaped line no\\n   * reader would start is not asked again: its calls are refused and the machinery is\\n   * what reaches a person. This is the positive outcome of the defect — the ending\\n   * lands somewhere instead of falling between \\\"called nobody\\\" and \\\"called two things\\\".\\n   */\\n  test(\\\"a second closing message no reader could start has its calls refused\\\", () => {\\n    const r = run({ mode: \\\"unreadable\\\" });\\n    expect(r.status, r.stdout).toBe(0);\\n    expect(r.output, \\\"the second attempt's report is still the run's\\\").toContain(\\\"/engineer issue #63\\\");\\n    expect(r.stdout, \\\"and nothing it named is started\\\").toContain(\\\"ending_invalid=true\\\");\\n  });\\n\\n  test(\\\"the person stopping during the second turn makes the run a soft stop\\\", () => {\\n    const r = run({ mode: \\\"stop\\\" });\\n=======\\n  test(\\\"a person's stop during the second turn keeps the report and adds what the turn wrote\\\", () => {\\n    // What the person stopped was the second turn, not the report the run already\\n    // delivered: the second attempt's message is often a fragment (\\\"stopped\\n    // mid-sentence\\\" here), and publishing it in place of the report left the thread\\n    // holding the fragment with nothing above it.\\n    const r = run({ mode: \\\"stop\\\", firstOutput: REPORT });\\n>>>>>>> refs/remotes/origin/main\\n    expect(r.status, r.stdout).toBe(0);\\n    expect(r.stdout, \\\"the stop outranks the retry\\\").toContain(\\\"exit_code=2\\\");\\n    expect(r.output, \\\"the first turn's report stands\\\").toContain(REPORT);\\n    expect(r.output, \\\"and whatever the second attempt wrote is there too\\\").toContain(\\\"stopped mid-sentence\\\");\\n    expect(r.output.indexOf(REPORT), \\\"the report first, the fragment after it\\\").toBeLessThan(\\n      r.output.indexOf(\\\"stopped mid-sentence\\\"),\\n    );\\n  });\\n\\n  test(\\\"a person's stop during a second turn that wrote nothing leaves the report as it was\\\", () => {\\n    const r = run({ mode: \\\"stop-silent\\\", firstOutput: REPORT });\\n    expect(r.status, r.stdout).toBe(0);\\n    expect(r.stdout, \\\"the run still ends on the stop\\\").toContain(\\\"exit_code=2\\\");\\n    expect(r.output, \\\"an empty second turn takes nothing away from the report\\\").toBe(REPORT);\\n  });\\n\\n  test(\\\"a second attempt that failed leaves the first ending standing, and restores the session\\\", () => {\\n    const r = run({ mode: \\\"fail\\\", reask: \\\"ending\\\" });\\n    expect(r.status, r.stdout).toBe(0);\\n    expect(r.stdout, \\\"the first ending is the one the run had\\\").toContain(\\\"exit_code=0\\\");\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":168}",
+      "tool_call_id": "chatcmpl-tool-9d6313b897018948"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aa54ae4f05b71e66",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'EOF'\\np='src/entrypoints/machinery/ask-again.test.ts'\\ns=open(p).read()\\n\\nold='''<<<<<<< HEAD\\ntype Mode = \\\"ok\\\" | \\\"fail\\\" | \\\"stop\\\" | \\\"breaking\\\" | \\\"unreadable\\\";\\n=======\\ntype Mode = \\\"ok\\\" | \\\"fail\\\" | \\\"stop\\\" | \\\"stop-silent\\\" | \\\"breaking\\\";\\n>>>>>>> refs/remotes/origin/main\\n'''\\nnew='''type Mode = \\\"ok\\\" | \\\"fail\\\" | \\\"stop\\\" | \\\"stop-silent\\\" | \\\"breaking\\\" | \\\"unreadable\\\";\\n'''\\nassert old in s\\ns = s.replace(old, new)\\n\\nold='''<<<<<<< HEAD\\n  /**\\n   * The bound is one turn, so a second attempt that still writes a call-shaped line no\\n   * reader would start is not asked again: its calls are refused and the machinery is\\n   * what reaches a person. This is the positive outcome of the defect — the ending\\n   * lands somewhere instead of falling between \\\"called nobody\\\" and \\\"called two things\\\".\\n   */\\n  test(\\\"a second closing message no reader could start has its calls refused\\\", () => {\\n    const r = run({ mode: \\\"unreadable\\\" });\\n    expect(r.status, r.stdout).toBe(0);\\n    expect(r.output, \\\"the second attempt's report is still the run's\\\").toContain(\\\"/engineer issue #63\\\");\\n    expect(r.stdout, \\\"and nothing it named is started\\\").toContain(\\\"ending_invalid=true\\\");\\n  });\\n\\n  test(\\\"the person stopping during the second turn makes the run a soft stop\\\", () => {\\n    const r = run({ mode: \\\"stop\\\" });\\n=======\\n  test(\\\"a person's stop during the second turn keeps the report and adds what the turn wrote\\\", () => {\\n    // What the person stopped was the second turn, not the report the run already\\n    // delivered: the second attempt's message is often a fragment (\\\"stopped\\n    // mid-sentence\\\" here), and publishing it in place of the report left the thread\\n    // holding the fragment with nothing above it.\\n    const r = run({ mode: \\\"stop\\\", firstOutput: REPORT });\\n>>>>>>> refs/remotes/origin/main\\n'''\\nnew='''  /**\\n   * The bound is one turn, so a second attempt that still writes a call-shaped line no\\n   * reader would start is not asked again: its calls are refused and the machinery is\\n   * what reaches a person. This is the positive outcome of the defect — the ending\\n   * lands somewhere instead of falling between \\\"called nobody\\\" and \\\"called two things\\\".\\n   */\\n  test(\\\"a second closing message no reader could start has its calls refused\\\", () => {\\n    const r = run({ mode: \\\"unreadable\\\" });\\n    expect(r.status, r.stdout).toBe(0);\\n    expect(r.output, \\\"the second attempt's report is still the run's\\\").toContain(\\\"/engineer issue #63\\\");\\n    expect(r.stdout, \\\"and nothing it named is started\\\").toContain(\\\"ending_invalid=true\\\");\\n  });\\n\\n  test(\\\"a person's stop during the second turn keeps the report and adds what the turn wrote\\\", () => {\\n    // What the person stopped was the second turn, not the report the run already\\n    // delivered: the second attempt's message is often a fragment (\\\"stopped\\n    // mid-sentence\\\" here), and publishing it in place of the report left the thread\\n    // holding the fragment with nothing above it.\\n    const r = run({ mode: \\\"stop\\\", firstOutput: REPORT });\\n'''\\nassert old in s\\ns = s.replace(old, new)\\nopen(p,'w').write(s)\\nEOF\\ngrep -n \\\"<<<<<<<\\\\|=======\\\\|>>>>>>>\\\" src/entrypoints/machinery/ask-again.test.ts; grep -n \\\"unreadable\\\\|stop-silent\\\" src/entrypoints/machinery/ask-again.test.ts | head -20\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "I need to resolve both conflicts by taking both sides:\n\n1. Line 30-34: Mode type should include both new modes: `\"ok\" | \"fail\" | \"stop\" | \"stop-silent\" | \"breaking\" | \"unreadable\"`.\n\n2. Lines 182-205: Keep my new \"unreadable\" test AND the base's renamed stop test. The base replaced my \"the person stopping during the second turn makes the run a soft stop\" test with \"a person's stop during the second turn keeps the report and adds what the turn wrote\" (mode \"stop\", firstOutput: REPORT). The HEAD side has my unreadable test plus the old stop test's opening lines; base side has the new stop test opening. The common tail after the conflict marker (expect status, exit_code=2, output contains \"stopped mid-sentence\") belongs to the new stop test.\n\nSo resolution: my unreadable test, blank line, then the base's version of the stop test (its `test(...)` line, comment, and `const r = run({ mode: \"stop\", firstOutput: REPORT });`), then the shared tail.\n\nLet me also check whether the fake sudo's \"unreadable\" block survived (it was outside the conflict, in the merged file at lines 60-70). It should be present since only two conflicts. Let me verify after resolving.\n\nLet me write the resolution with python.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d43d14e4-e6c8-48ec-bd91-18926fa101a3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"30:type Mode = \\\"ok\\\" | \\\"fail\\\" | \\\"stop\\\" | \\\"stop-silent\\\" | \\\"breaking\\\" | \\\"unreadable\\\";\\n42:      'if [ \\\"$mode\\\" = \\\"stop\\\" ] || [ \\\"$mode\\\" = \\\"stop-silent\\\" ]; then',\\n61:      'if [ \\\"$mode\\\" = \\\"unreadable\\\" ]; then',\\n185:    const r = run({ mode: \\\"unreadable\\\" });\\n207:    const r = run({ mode: \\\"stop-silent\\\", firstOutput: REPORT });\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":183}",
+      "tool_call_id": "chatcmpl-tool-aa54ae4f05b71e66"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-94ea52adc04f05d9",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 25,45p src/entrypoints/machinery/ask-again.ts && grep -n \\\"NOT_ONE_CALL\\\\|stop-silent\\\\|REPORT\\\\|stopFile\\\" src/entrypoints/machinery/ask-again.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Conflict markers gone. Now check `ask-again.ts` (it merged cleanly? git status showed `M src/entrypoints/machinery/ask-again.ts` staged — it was auto-merged). Let me verify that the merged ask-again.ts still has my NOT_ONE_CALL import and that the base's changes (stop handling: \"keeps the report and adds what the turn wrote\") are present, and that my `NOT_ONE_CALL` import didn't get duplicated or lost.\n\nLet me view ask-again.ts around imports and the stop branch.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e1f320f5-fdfe-4d8d-8fa2-82861c9141db",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" *\\n * Prints `exit_code=` and `ending_invalid=` to stdout. The caller's step writes both\\n * into its outputs, and the ending classification reads them there.\\n */\\nimport { spawnSync } from \\\"node:child_process\\\";\\nimport { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from \\\"node:fs\\\";\\nimport { join } from \\\"node:path\\\";\\nimport { parseArgs } from \\\"node:util\\\";\\nimport { AGENT_DEFINITIONS_DIR } from \\\"../../domain/machinery/machinery-layout.ts\\\";\\nimport { NOT_ONE_CALL } from \\\"../../domain/work/ending-calls.ts\\\";\\nimport { machineryRoot } from \\\"../../adapters/runner/machinery.ts\\\";\\nimport { buildAgentEnv } from \\\"./lib/agent-env.ts\\\";\\nimport { launchAtoma } from \\\"./lib/atoma-launch.ts\\\";\\nimport { requireFlags } from \\\"./lib/flags.ts\\\";\\nimport { defineScript } from \\\"./lib/script-ref.ts\\\";\\n\\nexport interface AskAgainArgs {\\n  \\\"run-dir\\\": string;\\n  \\\"tool-cache\\\": string;\\n  \\\"tools-file\\\": string;\\n  \\\"credentials-file\\\": string;\\n34:import { NOT_ONE_CALL } from \\\"../../domain/work/ending-calls.ts\\\";\\n100:  const stopFile = values[\\\"stop-file\\\"]!;\\n130:    stopFile,\\n169:      console.error(`::warning::the closing message still ${NOT_ONE_CALL}; nothing it calls will be started`);\\n172:  } else if (existsSync(stopFile)) {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":170}",
+      "tool_call_id": "chatcmpl-tool-94ea52adc04f05d9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a4b70add41a8ed78",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck 2>&1 | tail -5 && bun test src/entrypoints/machinery/ask-again.test.ts src/domain/work/ending-calls.test.ts src/entrypoints/machinery/check-ending.test.ts src/entrypoints/machinery/decide-reask.test.ts src/entrypoints/machinery/post-result-comment.test.ts src/entrypoints/machinery/extract-directive.test.ts 2>&1 | tail -8\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "ask-again.ts merged cleanly with both changes. Good.\n\nNow run typecheck and the focused tests on the merged tree (and ideally the full suite again — the base brought changes across many files; the merge could break other things, but a full run is 10 minutes. Let me first typecheck + run the affected file tests, then decide).\n\nActually since the base moved substantially (stale-lock, claim-turn, patrol-turns, etc.), a full `bun run test` is the honest verification before pushing. It costs ~10 min but I have time. Let's first run typecheck and the focused tests quickly, then the full suite.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c80f0a27-0e78-429c-8252-bdef49befa23",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\n(pass) decide-reask.ts > a loop abort with no time left keeps the first turn's ending [17.52ms]\\n(pass) decide-reask.ts > a loop ending with no verdict is treated as it is today [17.59ms]\\n(pass) decide-reask.ts > a caller that leaves an argument out is refused, not defaulted [13.05ms]\\n\\n 182 pass\\n 0 fail\\n 519 expect() calls\\nRan 182 tests across 6 files. [7.18s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":12471}",
+      "tool_call_id": "chatcmpl-tool-a4b70add41a8ed78"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a1c3e229fa7b6ce1",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run test 2>&1 | tail -8\", \"timeout_seconds\": 2400}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Good. Now the full suite with pretest synth (dist was built from the pre-merge tree; the merge brought workflow source changes, so re-synth).\n\nRun `bun run test`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_70470808-aff9-459d-94de-80406eec7ca8",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) shell-guard.ts > a delegated sub-run's shell > searching is not counted, and leaves nothing on disk [163.59ms]\\n(pass) shell-guard.ts > a delegated sub-run's shell > the rules that are not routing still hold [24.59ms]\\n(pass) shell-guard.ts > unparseable input is refused [7.39ms]\\n\\n 3918 pass\\n 0 fail\\n 13028 expect() calls\\nRan 3918 tests across 258 files. [587.77s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":588475}",
+      "tool_call_id": "chatcmpl-tool-a1c3e229fa7b6ce1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a034717c10827a65",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"main を取り込み、ask-again.test.ts の衝突を両側のテストを残して解決する\\n\\nmain 側は二つ目のターンが停止されたときの扱いを変え (報告を残したまま断片を足す)、\\nこちらは読めない呼び出しのテストを足していたので、Mode の型と停止のテストは両方を残す。\\n\", \"resolved_paths\": [\"src/entrypoints/machinery/ask-again.test.ts\"]}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "3918 pass, 0 fail on the merged tree.\n\nNow commit the merge with resolved_paths=[\"src/entrypoints/machinery/ask-again.test.ts\"], then update the PR body (it now needs to note the conflict resolution and the new verification numbers? The body says 3907 pass; now 3918. And the merge was made. Let me update the body after commit, per re-entry instructions: \"When a later push changes what it does -- findings fixed, a conflict resolved, the base brought in -- call update_pr with a body that describes the change as it now stands\".\n\nCommit message: merge commit — the tool records the base taken in. Message should be the merge resolution note, e.g. \"main を取り込み、ask-again.test.ts の衝突を両側のテストを残して解決\".\n\nThen `check_merge_readiness`? The reviewer's ask was: merge_base_into_branch, resolve, commit_and_push. After commit_and_push, the PR is updated; CI runs on push presumably. create_pr already dispatched validation earlier; after a new push, checks re-run. I should verify with check_merge_readiness after pushing.\n\nLet me commit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_5ee44ef1-6456-4ba9-8a23-e4a4e6a9675a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true,\"merge_head\":\"9b36e951a4ac0f70017821176fa9f6f139c679e1\"}",
+      "tool_call_id": "chatcmpl-tool-a034717c10827a65"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-baf979d991495a7a",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"## 何が変わるか\\n\\n終了コメントの中で「呼び出しの形をしているのに機構が読めない行」を不備として検知します。`/engineer issue #63 を実装してください: …` のように依頼を呼び出し行へ続けた行、`/engineer recover`、名簿に無い名前だけの行が該当します。これらは `extract-directive.ts` が何も起動しないため、従来は「誰も呼んでいない」と分類され、再依頼も dispatch も mention も起きない隙間になっていました (palm #63)。\\n\\n- 行ごとの読みは `src/domain/work/comment-command.ts` の `callOnLine` に寄せ、構文の定義を一つに保ちました。`lineForms` の綴りに加え、名前だけをバッククォートで囲んで後ろに文言が続く形 (`- `/engineer` …`) も同じ行として読みます。\\n- `endingCalls` は `unreadable` を返し、`endingCallProblem` はそれを不備として扱います。行は書かれたまま引用し、「呼び出しは名前だけの行、依頼はその次の行」という直し方を1文で示します。\\n- 再依頼の経路 (`decide-reask.ts` / `ask-again.ts`) は problem ファイルが空でないことで動く既存のままです。警告、`rejectionMessage`、ending-invalid の警告は `NOT_ONE_CALL` の一つの文言を共有します。\\n- `src/content/prompt-template.md` と `docs/work/how-it-works/how-a-run-ends.md` を、機構の実際の読みに合わせました。\\n\\ndispatch 側 (`src/entrypoints/machinery/extract-directive.ts`) は変えていません。解決しない名前で起動しない既存の防御と backtick の許容はそのままです。\\n\\n## 検証\\n\\n- `bun run typecheck` — 通りました。\\n- `bun run test` (pretest の synth 込み、クリーンなツリー) — 3918 pass / 0 fail。\\n- 追加・更新したテスト: 不備の検知と引用 (`src/domain/work/ending-calls.test.ts`)、dispatch しない (`src/entrypoints/machinery/extract-directive.test.ts`)、再依頼がかかる (`decide-reask.test.ts`)、再依頼後も直らなければ `ending_invalid=true` (`ask-again.test.ts`)、ending-invalid で mention が出て handoff にならない (`post-result-comment.test.ts`)、`check-ending.test.ts`。\\n\\n## 取り込んだ main と衝突の解決\\n\\n`main` を取り込みました (`9b36e95`)。衝突は `src/entrypoints/machinery/ask-again.test.ts` の一箇所だけで、main 側が足した「停止された二つ目のターンは報告を残したまま断片を足す」テストと、こちらが足した「読めない呼び出しの二つ目のターン」テストは別の事実を固定しているので、`Mode` の型と停止のテストの両方を残しました。`ask-again.ts` 本体は自動で両方の変更が入っています。\\n\\n## 判断\\n\\n読めない呼び出しを不備と数える偽陽性のコストは再依頼1回、見落としのコストは誰も動かないことです。この非対称が判断の理由で、根拠と「mention を黙らせる既存経路はいずれも保持者を名前で決める (chainContinues・next・awaiting-checks・parked)」対応表は `src/domain/work/ending-calls.ts` のヘッダーに書きました。\\n\\n`docs/` を触っているのは、依頼の「やること 5」が docs の規則の記述の更新を求めているためです。`.github/atomaton-runtime/` と `.github/workflows/` は触っていません。\\n\\n`.github/atomaton/prompt-template.md` (このリポジトリの実行時のコピー) は今回の変更に含めていません。次にリリースを適用したときに `src/content/` の文言が入ります。\\n\", \"pull_number\": 1252}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1252,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1252\"}",
+      "tool_call_id": "chatcmpl-tool-baf979d991495a7a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9995ab699a5c0b8e",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1252}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1252,\"ready\":false,\"blockers\":[{\"kind\":\"checks-missing\",\"detail\":\"required check \\\"atomaton-check\\\" has not run on the head commit\"}],\"stacked_merge\":false,\"merge_state_status\":\"BLOCKED\",\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":true,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-missing] required check \\\"atomaton-check\\\" has not run on the head commit\\n\\nValidation has been started for the head commit; re-check shortly.\"}",
+      "tool_call_id": "chatcmpl-tool-9995ab699a5c0b8e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9a2cbe1d011851b9",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --short && git log --oneline -3 && git log -1 --format='%H %s'\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-adbc2c3fd99278da",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git show --stat --format='%H%n%s' HEAD | head -30\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "CI was dispatched for the head commit by check_merge_readiness (`ci_dispatched: true`). I cannot wait — nothing resumes this run. The reviewer asked me to resolve the conflict and commit; that's done. The next step is the reviewer/validation being re-dispatched.\n\nThe reviewer is the PR's holder. After the push, validation runs and dispatches the reviewer. Since I was asked by the reviewer to fix the conflict, and the work is done, should I end with `/reviewer` to hand back? The run is on an issue (issue #1249) — I was re-invoked... Actually, looking at the context: this run's user message is the reviewer's comment on PR #1252 asking me to merge base and push. The instruction says \"Report to whoever started this run\" — the reviewer started it (the `/engineer` line in the reviewer's comment). So I should end with `/reviewer` to tell it the work is done.\n\nWait — is this an issue run or a PR run? The issue says \"PR #1252: ...\" at the top of the last message, and \"Linked Issue: #1249\". The run's node seems to be the PR now. The role contract for a pull request run: outcome is merge_pr, but I'm the engineer responding to a review request. My role says \"If a review requests changes, inspect the current pull request and address only concrete findings, then validate, commit, and update the same pull request.\"\n\nThe reviewer asked for the conflict fix, which is done. The next holder is the reviewer (their line was `/engineer`, so they dispatched me; I report back with `/reviewer`).\n\nHmm, but I'm not on a pull request run — the tools said create_pr was on an issue run. The current turn is a fresh run started by the reviewer's comment. The guidance: \"Report to whoever started this run. ... When another agent started it, that agent is named to you at the start of this run, and the way to reach it is the same slash line: end with `/<that agent>`.\"\n\nThe reviewer started this run with `/engineer`. So end with `/reviewer`.\n\nBut careful: ending with `/reviewer` dispatches the reviewer again. Is that right? Yes — the validation will also dispatch them once CI passes, but the run that starts validation on push... Hmm, `check_merge_readiness` dispatched CI; when checks pass, does the machinery dispatch the reviewer? The PR has a `/reviewer` line in its body (reviewer field). The validation flow dispatches the agent named on the PR when checks pass. So ending with `/reviewer` now might start the reviewer before CI is green.\n\nHmm. What does the guidance say about ending a run whose work is a fix to a PR? \"Report to whoever started this run\" — and the slash line is that. But if I dispatch `/reviewer` immediately, the reviewer will look at a PR with pending checks and may be unable to merge — though the reviewer's role includes applying the merge policy, and check_merge_readiness would say checks pending.\n\nAlternatively: end without calling anyone. But then the reviewer isn't told. The machinery's own comment is posted on the node; since this node is the PR, the reviewer is presumably watching... The rule: \"A run that finishes with a plain comment and no such line leaves the agent that started it never told the work is done.\"\n\nSo I should end with `/reviewer`, giving the request in the lines after. That's the documented behaviour.\n\nLet me write the report: first sentence is the answer — the conflict is resolved and main is merged, the suite is green on the merged tree; the required `atomaton-check` has not run yet on the new head, and CI was dispatched by check_merge_readiness.\n\nWait, I should double check the head commit and that the push succeeded. commit_and_push returned ok with merge_head 9b36e95 (the base). Let me confirm the remote branch head and whether a merge commit exists. Also confirm worktree clean.\n\nLet me check git status / log.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c6316b4e-5b4a-4360-8eff-93b57dd11075",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"2544e9ed main を取り込み、ask-again.test.ts の衝突を両側のテストを残して解決する\\n9b36e951 Merge pull request #1248 from yuma-seno/atomaton/issue-1191\\n539c0d4f 終了コメントの読めない呼び出しを不備として扱い、誰もボールを持たない終わりをなくす\\n2544e9ed3912cab67096b229be0b7fa65c780d01 main を取り込み、ask-again.test.ts の衝突を両側のテストを残して解決する\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":171}",
+      "tool_call_id": "chatcmpl-tool-9a2cbe1d011851b9"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"2544e9ed3912cab67096b229be0b7fa65c780d01\\nmain を取り込み、ask-again.test.ts の衝突を両側のテストを残して解決する\\n\\n docs/agents/reference.md                       |  21 ++--\\n src/adapters/actions/dispatch.test.ts          | 108 +++++++++++++++++-\\n src/adapters/actions/dispatch.ts               |  30 +++++\\n src/adapters/github/branch-placement.ts        |  69 ++++++++++--\\n src/adapters/github/branch-reads.test.ts       |  44 ++++++++\\n src/adapters/github/node-lock.ts               |   2 +\\n src/adapters/github/thread.test.ts             | 107 ++++++++++++++++++\\n src/adapters/github/thread.ts                  | 104 ++++++++++++-----\\n src/domain/work/stale-lock.test.ts             |   2 +\\n src/domain/work/stale-lock.ts                  |  18 +++\\n src/entrypoints/machinery/ask-again.test.ts    |  27 ++++-\\n src/entrypoints/machinery/ask-again.ts         |  34 +++---\\n src/entrypoints/machinery/claim-turn.test.ts   |  44 +++++++-\\n src/entrypoints/machinery/claim-turn.ts        |  21 +++-\\n src/entrypoints/machinery/patrol-turns.test.ts |  46 ++++++++\\n src/entrypoints/machinery/patrol-turns.ts      |  12 +-\\n src/entrypoints/machinery/request-stop.test.ts | 148 +++++++++++++++++++++++++\\n src/entrypoints/machinery/request-stop.ts      |  20 ++--\\n src/workflows/actions/atoma-cli.ts             |  13 ++-\\n 19 files changed, 783 insertions(+), 87 deletions(-)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":172}",
+      "tool_call_id": "chatcmpl-tool-adbc2c3fd99278da"
+    },
+    {
+      "role": "assistant",
+      "content": "`main` を取り込み、衝突を解消して `2544e9e` まで push しました。`2544e9e` の `atomaton-check` が緑になったところで、この PR を見てください。\n\n<details><summary>根拠: 衝突していたファイル、解決の内容、マージ後の検証</summary>\n\n- 衝突は `src/entrypoints/machinery/ask-again.test.ts` の一箇所だけでした。`git show :2:` / `git show :3:` の両側を読み、`Mode` の型は main の `stop-silent` とこちらの `unreadable` の両方を含め、停止のテストは main が書き換えた「報告を残したまま断片を足す」版を採用し、こちらの「読めない呼び出しの二つ目のターン」テストはそのまま残しました。どちらも別の事実を固定しているので、片方を落とす理由がありません。\n- `src/entrypoints/machinery/ask-again.ts` 本体は自動マージで、main の停止処理とこちらの `NOT_ONE_CALL` の両方が入っていることを確認しました。\n- マージ後のツリーで `bun run typecheck` はエラーなし、`bun run test` (pretest の synth 込み) は 3918 pass / 0 fail でした。\n- `check_merge_readiness` は head `2544e9e` について `checks-missing` (`atomaton-check` がまだ走っていない) を返し、同時に CI を dispatch しました (`ci_dispatched: true`)。私は待てないので、緑かどうかは見ていません。\n- PR 本文は、main の取り込みと衝突の解決、検証の数字を反映したものに更新済みです。\n\n</details>\n\n/reviewer\n`main` を取り込み、`src/entrypoints/machinery/ask-again.test.ts` の衝突を両側のテストを残して解決しました。`2544e9e` の `atomaton-check` が緑になったところで、この PR のレビューとマージ判断をお願いします。",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merge commit is HEAD on the branch, pushed. Worktree clean.\n\nNow report. The head commit is `2544e9e`; required check `atomaton-check` has not run on it and check_merge_readiness dispatched CI.\n\nEnd with `/reviewer` and the ask: wait for the check on 2544e9e then review/merge per policy. Grounds folded.\n\nLet me write the message in Japanese (thread language), with the first sentence being the answer.\n\nFormat: two lines of ask, then `<details>` with the grounds.\n\nThe ask line: \"`main` を取り込み、衝突は解消済みです。`2544e9e` の `atomaton-check` が緑になったところで、この PR をレビューしてください。\"\n\nThen details:\n- Conflicted file was only src/entrypoints/machinery/ask-again.test.ts; both sides kept (Mode type now includes stop-silent and unreadable; the stop test from main and my unreadable test both stand). ask-again.ts merged automatically with both changes.\n- Verification: bun run typecheck clean; bun run test 3918 pass / 0 fail on the merged tree (pretest synth).\n- check_merge_readiness on the head says checks-missing for atomaton-check on 2544e9e and dispatched CI; not merged.\n- PR body updated to describe the merge.\n\nThen `/reviewer`.\n\nCareful about the rule: only one call; the slash line must hold nothing but `/reviewer`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_48df1f6e-1b56-4bbc-9559-0c395230ae43",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7609424198,
+        "agent": "engineer"
+      }
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "e32eaa5bf01b55482f6c1e98d312dadd2a2f21326891390204e804815595ded3",
-      "version": 1,
+      "event_count": 6,
+      "session_number": "1249",
+      "snapshot_hash": "3852629c6859b96d6830917e1b2842e4cb37c95a6cb7622be1eb1bca1b613ab1",
       "type": "issue",
-      "session_number": "1249"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -2659,6 +3070,27 @@
         }
       },
       "started": "2026-12-11T02:59:45Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-11T04:04:29Z",
+      "ended_because": "completed",
+      "iterations": 12,
+      "loop_recoveries": 0,
+      "messages": 212,
+      "seconds": 675,
+      "server_calls": {
+        "github": {
+          "check_merge_readiness": 1,
+          "commit_and_push": 1,
+          "merge_base_into_branch": 1,
+          "update_pr": 1
+        },
+        "shell": {
+          "bash": 9
+        }
+      },
+      "started": "2026-12-11T03:53:14Z"
     }
   ]
 }
