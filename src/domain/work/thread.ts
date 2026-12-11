@@ -491,8 +491,20 @@ export function isRequest(
   return readers.requestedAgent(body) !== "" || readers.isDispatchMarker(body);
 }
 
-/** One comment as the ask check reads it: a body, whose it is, and its GitHub id. */
-export type IdentifiedComment = ThreadEntry & { readonly id: number };
+/**
+ * One comment as the ask check reads it: a body, whose it is, and its GitHub id.
+ *
+ * `createdAt` is GitHub's `created_at`, and it is optional because most answers do not
+ * need it: a comment's identity is its id, and a walk that only asks "which comment said
+ * this" never reads the clock. The readers that do need it are the ones comparing a
+ * comment against an event outside the thread — the aggregation marker against the
+ * child's last reopen (#1196) — and an absent time there is a fact the reader has to
+ * handle rather than a zero.
+ */
+export type IdentifiedComment = ThreadEntry & {
+  readonly id: number;
+  readonly createdAt?: string;
+};
 
 /**
  * How a thread carries the request it names (#1230).
