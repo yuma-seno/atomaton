@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1196: 集約で、親が起こされない・起こされすぎる（#1122 のあと）\n**Labels:** atomaton/in-progress\n\n（#1122 が main に入るまで起動しないでください。起票のみです。）\n\n子が閉じたときに親を起こす集約で、起きるべき run が起きない場面と、起きてはいけない run が起きる場面が 3 つあります。どれも人に知らせが出ないので、気づけません。\n\nやること（場面ごとのチェックリスト）\n\n- [ ] 子が 2 つほぼ同時に閉じると、2 つの集約がお互いの起こす印を「まだ答えられていない依頼」と読んで、どちらも退く。親は誰にも起こされず、親スレッドにも何も出ず、見回りも拾わない（src/adapters/github/thread.ts、src/adapters/aggregation.ts）。どちらが起こすかを ID で決める（決めないと、今度は親が 2 回起こされる）。\n- [ ] 人が親を止めたあとに残りの子が閉じると、集約が親を起こし直す。集約は親が止められているかを読んでいない（aggregation.ts）。\n- [ ] 一度集約された子を開き直して閉じ直しても、親が起こされない。前回の集約の印を、時刻を見ずに「集約済み」と読んでいる（aggregation.ts）。しかも already-aggregated は人に知らせる結果に入っていないので、どこも失敗にならない。開き直しは文書が正式な手順として案内している（docs/work/tasks/close-an-issue-a-run-is-working-on.md）。\n\n順番\n\n集約の判定は #1122（#1149）で読み方が変わっています。#1122 が main に入ってから始めます。\n\n終わりの条件\n\n上の 3 つの場面それぞれで、親が 1 回だけ起こされるか、起こさない理由がスレッドに残る。場面ごとに試験がある。テスト一式が通る。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1196",
+        "author": "yuma-seno",
+        "created_at": "2026-12-10T15:30:26Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7611809013,
+        "author": "yuma-seno",
+        "created_at": "2026-12-11T06:09:31Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "`#1122` は main に入っています（PR #1254 が MERGED）。起動条件を満たしたので、この課題を1枚のエンジニアチケットとして渡します。3つの場面がすべて同じ集約ゲートの判定（`src/adapters/aggregation.ts` とそのスレッド読み）に載っていて、互いにマーカー読みの意味を変え合うため、分割せず1本のPRにします。\n\n/engineer\n\n親 Issue #1196 の3つの場面を、集約ゲート（`src/adapters/aggregation.ts` の `dispatchOrchestratorIfReady` とその読み）の1つのPRで直してください。\n\n**スコープ（場面ごと）**\n\n1. **同時クローズの譲り合い** — 兄弟がほぼ同時に閉じると、2つのゲートが互いの `atomaton:dispatch` マーカーを「まだ答えられていない依頼」と読み、両方とも `refuseOutstandingRequest`（src/adapters/actions/dispatch.ts:669、`standingAskVerdict` 経由）で退く。マーカーは両側で削除され、親は誰にも起こされず、スレッドにも何も残らない。マーカーが両方機械の集約マーカー（`AGGREGATED_TAG` + `DISPATCH_TAG`）同士の場合、時計を使わず ID（例: 小さい方の `closedNum` が起こす）で勝者を一意に決め、負けた側は退くこと。決めないと親が2回起こされる。\n2. **止められた親の再起こし** — 人が親を止めた（`atomaton:stop=requested` が立ち、何もターンを取っていない）あとに残りの子が閉じると、ゲートが親を起こし直す。#1232 が作った正典の読みの `standingStop`（src/domain/work/thread-standing.ts、`entrypoints/machinery/lib/thread-standing.ts`）を親の判定に入れ、stop が立っている間は dispatch しない。起こさない理由は親スレッドに残すこと（既存の `withNotice` の形にならう）。\n3. **開き直し・再クローズで集約されない** — マーカー読み（`AGGREGATED_TAG.readProse(body) === opts.closedNum`、src/adapters/aggregation.ts:311）が時刻を見ずに「集約済み」と答えるため、マーカー以降に子が開き直されて再クローズされても親が起こされない。マーカーの時刻と子の開き直し以降のクローズを比較し、古いマーカーは集約済みと読まないこと。`Comment` は `created_at` を持っている（src/adapters/github/thread.ts:191）。古いマーカーでブロックされて `already-aggregated` になった場合、それが人に知らせない結果のまま残らないようにすること（`needsAttention` と各呼び出し側の扱いを見て、漏れる経路を潰す）。\n\n**受け入れ基準（終わりの条件）**\n\n- 3つの場面それぞれで、親が1回だけ起こされるか、起こさない理由が親スレッドに残る。\n- 場面ごとに試験がある（既存の `tests/e2e/request-close-issue-aggregation.e2e.test.ts` の形にならう）。\n- テスト一式が通る（`bun run test`）。\n\n<details>\n<summary>背景と制約</summary>\n\n- 順序の制約: #1122（PR #1254）は main に MERGED 済み。判定は #1149 以降の読み方（正典の読み `readThreadStanding`）に乗せること。既読の二手読みを足すのではなく、`ThreadStandingReads` に載る形が望ましい。ただしタイブレークはどのゲートも共通の事実（両ゲートが読めるマーカーの ID/閉じた子の番号）から決まる必要がある。\n- `docs/work/tasks/close-an-issue-a-run-is-working-on.md` が「開き直して `!resume`」を正式手順として案内しているので、開き直し後の再集約は正規経路として動くこと。\n- 既存の結果分類（7種の `DispatchGateResult`、`needsAttention`、`describeGateResult`）は、新しく分からなくなった事実を新種で足すのではなく、既存の型で語れる形に寄せること。どうしても新しい答えが必要なら、呼び出し側3つ（mcp close、dispatch-if-siblings-done、aggregate-sub-issues）の扱いも一貫させること。\n- 並行性の前提: `refuseOutstandingRequest` はマーカー可視性のプローブ（待ち+再読）を持つ。タイブレークはその上に載せる形で、マーカーの新規性判定は created_at と ID のどちらかで一意に。\n- `version` は触らない（conventions）。`src/**` のみ変更、`dist/` は生成物。\n</details>\n\n検証は `bun run typecheck` と `bun run test` をクリーンで通してから PR を出してください。\n\n\n---\n_Tokens: 527807 total (522178 prompt + 5629 completion, 442816 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/48726100142) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7611886980,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T06:13:20Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "c29769ded08e872105b3c9312eeea3bc92a69c031b3cac235c285b1b27cc92f3",
+      "event_count": 3,
+      "agent": "engineer"
+    }
+  }
+}
