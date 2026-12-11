@@ -1,0 +1,529 @@
+diff --git a/docs/glossary.md b/docs/glossary.md
+index f55c9ab9..7b4169a8 100644
+--- a/docs/glossary.md
++++ b/docs/glossary.md
+@@ -11,25 +11,81 @@ is where to check.
+ - **run** — one execution of an agent on one node, started for one ask and identified by a run id. A re-run keeps the run id; a fresh dispatch gets a new one.
+ - **ball**, or **holder** — whose turn it is: the machinery's, an agent's, or a person's. One of the three always holds it, and there is no fourth.
+ 
++## Where a turn goes, and why
++
++Every word for a turn moving says two things: **where** the node's turn went — an
++agent, the machinery (`machine` in `thread.ts`), or a person — and **why** it moved.
++Said that way the words stop being synonyms for each other, and a situation nobody has
++thought of yet arrives as a row rather than as a fourth name for hand-over.
++
++The same fact is spelled three times over, at three moments, so this is the one place
++the three layers are held against each other:
++
++- `Ending` — the domain's word for how a turn ended, in `turn.ts`.
++- `atomaton:ended` — the verb on the comment the thread carries, written by
++  `ending.ts`.
++- `TurnEvent` — what the walk over a thread's comments folds one comment into, in
++  `thread.ts`.
++
++| Destination | Why the turn moved | `Ending` | `atomaton:ended` | `TurnEvent` |
++| --- | --- | --- | --- | --- |
++| an agent | a run was asked for, and nothing has ended yet | — | — | `asked` |
++| an agent | it named the next agent, and that agent runs on this same node | `handed-off` | `handoff` | `handed-off` |
++| the machinery | it ended by starting work under this node, and collecting that work calls the node again | `parked` | `waiting` | `waiting` |
++| the machinery | the head's required checks had not landed, so the validation the ending armed calls the agent again | `awaiting-checks` | `waiting` | `waiting` |
++| a person | the run did not complete, so nothing below it is known | `failed` | `done` | `returned` |
++| a person | the repetition breaker cut it off, and the turn can be asked again | `looped` | `limit` | `returned` |
++| a person | a person asked it to stop | `stopped` | `stopped` | `returned` |
++| a person | it reached the limit set on this run | `spent` | `limit` | `returned` |
++| a person | the chain reached its own limit, so the successor it named was refused rather than started | `chain-over` | `refused` | `returned` |
++| a person | it ran to an ordinary end and said nothing | `no-report` | `done` | `returned` |
++| a person | it is done, it said so, and nothing follows | `finished` | `done` | `returned` |
++| a person | no run ever claimed the ask, so the request is back with whoever asked | — | `atomaton:handover=wrapped-up` | `wrapped-up` |
++
++There are ten endings, six `atomaton:ended` verbs and five `TurnEvent`s, and the
++layers are not the same length because each is asked a different question.
++
++The tag's six are the narrowest: it records whether the node was interrupted and who
++holds it now, not which ceiling or which failure it was — that is the comment's
++sentence. So several endings share a verb. `handoff` says a named agent holds the
++node; `waiting` says the machinery does; `refused` says the successor the ending
++promised will not come; and `done`, `limit` and `stopped` all leave it with nobody
++working on it. Of those three only `stopped` is resumed automatically, because a stop
++is an interruption while a spent budget and an ordinary end are not. `limit` and `done`
++stay different words for the person reading the thread — what ran out, or that nothing
++did — even though no reader tells them apart.
++
++Two rows carry nothing in the ending column, and neither is an omission. Nothing has
++ended when a run is only asked for, so `asked` has no ending and no tag. And the
++`wrapped-up` record moves the turn without a turn ever ending, so it is written in its
++own tag (`atomaton:handover=wrapped-up`) rather than in `atomaton:ended`. The
++machinery's hold marker (`atomaton:hold=validation`) folds to `asked` for the same
++reason: it is a request the machinery put down for a run, and a verdict takes it up.
++
++A turn that hands back hands back to a person even when a run it started elsewhere is
++still coming — `finished` with `continues`, and the same on the endings above it. The
++run is real and it is not on this node, which is why `continues` is a signal beside
++the ending rather than a word of its own.
++
+ ## Getting the turn, and passing it
+ 
+ - **ask** — the request a run is started for: a person's command, a marker the machinery posts before dispatching, or the body of a new issue.
+ - **claim** — the line a run writes at start naming the ask it took, by ask id and run id. It is how the thread says that an agent holds the ball.
+-- **handover** — the machinery putting an ask down and a run claiming it. Three states: `unclaimed` (the machinery holds the ball), `claimed` (an agent does), and `wrapped-up` (a person does, because the run that was to take it never did).
+-- **handoff** — naming the next agent in the ending, so that the same node moves to a run of that agent.
+-- **handed-off** — the ending that records a handoff: work continues on this node, in the named agent's run.
+-- **handback** — moving the turn to a person: the labels go to waiting-for-person and a notice says what stopped. The judgment behind it re-reads the thread first, so a handback decided on a read that has gone stale writes nothing.
++- **handover** — the machinery putting an ask down and a run taking it up: destination an agent, because this node's work needs one. Three states: `unclaimed` (the machinery holds the ball, and a run may still arrive), `claimed` (an agent does), and `wrapped-up` (a person does, because the run that was to take it never did).
++- **handoff** — destination an agent, because the work continues on this node: the turn names the agent that runs next here, and the `handed-off` ending and event are the record of it. The word also names the other thing `handoff.ts` decides — who concludes a pull request's PARENT node once the pull request has delivered (its origin agent, or the machinery when nobody is named) — and that is a different node's conclusion, not this node's turn.
++- **handed-off** — the ending and the thread event that a handoff leaves: destination an agent, because the work continues on this node.
++- **handback** — destination a person, because nothing is running and nothing is queued: the labels go to waiting-for-person and a notice says what stopped. The judgment behind it re-reads the thread first, so a handback decided on a read that has gone stale writes nothing.
+ 
+ ## How a turn ended
+ 
+-- **ending** — the word on the turn-ending comment, plus the agent it named to go next, if it named one. Every ending answers the ask the turn claimed, and [how a run ends](work/how-it-works/how-a-run-ends.md) is the whole of it.
+-- **failed** — the run itself did not complete, so nothing below it is known.
+-- **looped** — the repetition breaker cut the model off. Named apart from `failed` because it is the one a person can act on: the turn can be asked again.
+-- **stopped** — a person asked the run to stop, and it did.
+-- **spent** — it reached the limit set on this run.
+-- **chain-over** — the chain of runs reached its own limit, so the handoff the run named was refused rather than taken.
+-- **handed-off** — the next agent was named, and it runs on this node (see above).
+-- **parked** — work is still open under this node, a sub-issue or a pull request, so the node is held rather than handed back.
+-- **awaiting-checks** — the merge this turn was asked to make is held by required checks that have not landed, so the turn ended without a verdict and the verdict calls the agent again.
+-- **no-report** — it ran to an ordinary end and left no words: a last turn of tool calls and no closing message.
+-- **finished** — it is done, it said so, and nothing follows.
++"Ending" is the row of the table above: the word on the turn-ending comment, plus the
++agent it named to go next if it named one. Every ending answers the ask the turn
++claimed, and [how a run ends](work/how-it-works/how-a-run-ends.md) is the whole of it.
++
++The words easiest to confuse are kept apart even where they share a tag, because a
++person goes and looks at a different thing for each: `spent` is this run reaching the
++limit set on it, `looped` is the repetition breaker, `chain-over` is a chain of runs
++going on too long without getting anywhere — which is what refuses the successor the
++run named — and `stopped` is a person deciding to stop. `no-report` is a different
++sentence again: an ordinary end with nothing said, which is not the same as
++`finished`.
+diff --git a/src/domain/work/handback.ts b/src/domain/work/handback.ts
+index 957cd66e..3f8bd07d 100644
+--- a/src/domain/work/handback.ts
++++ b/src/domain/work/handback.ts
+@@ -1,6 +1,6 @@
+ /**
+- * handback.ts — the one judgment every person-ward handover passes before it writes
+- * (#998).
++ * handback.ts — destination a person, because nothing is running and nothing is queued:
++ * the one judgment every turn moving to a person passes before it writes (#998).
+  *
+  * ## The rule
+  *
+diff --git a/src/domain/work/handoff.ts b/src/domain/work/handoff.ts
+index eef43505..e6f2053d 100644
+--- a/src/domain/work/handoff.ts
++++ b/src/domain/work/handoff.ts
+@@ -1,7 +1,16 @@
+ /**
+- * handoff.ts — decision logic for the serial "Handoff" edges that follow a
+- * pull request's outcome: who (if anyone) should be re-invoked to conclude the
+- * linked parent WorkItem, versus closing it directly ourselves right now.
++ * handoff.ts — who concludes a pull request's PARENT node once the pull request's own
++ * turn is over, and why.
++ *
++ * Four words in this domain read as "hand over" in ordinary language and name four
++ * different situations; this module is the one that is not a turn moving. Nothing on
++ * the pull request's node changes here: the pull request has delivered (or been
++ * dropped), and the question is who owes the linked parent its conclusion — the origin
++ * agent (destination: an agent), or the machinery, which closes it itself when nobody
++ * is named. The `handed-off` ending and thread event are the other sense: one node's
++ * turn naming the next agent, which runs on that same node (`domain/work/turn.ts`,
++ * `domain/work/thread.ts`). `docs/glossary.md` holds the four against each other by
++ * destination and reason.
+  *
+  * Two decisions live here, and deliberately not one function with a flag --
+  * they read the same three signals and answer the "no origin agent" case with
+diff --git a/src/domain/work/handover.ts b/src/domain/work/handover.ts
+index 05542723..0c90b9bc 100644
+--- a/src/domain/work/handover.ts
++++ b/src/domain/work/handover.ts
+@@ -1,6 +1,6 @@
+ /**
+- * handover.ts — the ask→claim handover: the machinery puts a request down, and only a
+- * claim completes it.
++ * handover.ts — an ask the machinery puts down and a run takes up: destination an
++ * agent, because this node's work needs one.
+  *
+  * ## What a handover is
+  *
+diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
+index a0f30c20..352eb31a 100644
+--- a/src/domain/work/thread.ts
++++ b/src/domain/work/thread.ts
+@@ -37,14 +37,29 @@
+ import { holderOf, type HandoverState } from "./handover.ts";
+ import type { Addressee } from "./addressee.ts";
+ 
+-/** One thing that happened on a node, as far as this question is concerned. */
++/**
++ * One thing that happened on a node, as far as this question is concerned: where the
++ * node's turn went, and why it moved.
++ *
++ * The coarsest of the three layers that say this — the others are `Ending` in
++ * `turn.ts` and the `atomaton:ended` verb on the comment — because the walk below only
++ * needs to know whose turn it is now. `docs/glossary.md` holds the three against each
++ * other in one table.
++ */
+ export type TurnEvent =
+-  /** The node was handed to an agent: a `/agent` command, or a dispatch. */
++  /**
++   * Destination: an agent. Why: the node was handed to an agent — a `/agent` command,
++   * or a dispatch — and the run it names has not ended.
++   */
+   | "asked"
+-  /** An agent handed the node to another agent, which runs on THIS node. */
++  /**
++   * Destination: an agent. Why: an agent handed the node to another agent, which runs
++   * on THIS node.
++   */
+   | "handed-off"
+   /**
+-   * An agent finished by starting work UNDER this node, and waits for it.
++   * Destination: the machinery. Why: an agent finished by starting work UNDER this
++   * node, and the node is held until that work is collected.
+    *
+    * `launch_sub_agent` files children and `create_pr` opens a pull request; the run
+    * ends inside that call, so no result comment follows. This event is how that
+@@ -61,8 +76,9 @@ export type TurnEvent =
+    */
+   | "waiting"
+   /**
+-   * A handover that never completed: no run took the ask, and the machinery said so
+-   * (`domain/work/handover.ts`, `atomaton:handover=wrapped-up`).
++   * Destination: a person. Why: a handover that never completed — no run took the ask,
++   * and the machinery said so (`domain/work/handover.ts`,
++   * `atomaton:handover=wrapped-up`).
+    *
+    * The ball is a PERSON's — no turn was taken, so nothing is in flight and nothing is
+    * coming — and that is the whole of what this event says to the readers below. It is
+@@ -72,7 +88,7 @@ export type TurnEvent =
+    * guess.
+    */
+   | "wrapped-up"
+-  /** An agent finished and gave the node back to a person. */
++  /** Destination: a person. Why: an agent finished and gave the node back. */
+   | "returned";
+ 
+ /** Who holds a node's turn, from the event rule `whoseTurn` answers. */
+diff --git a/src/domain/work/turn.ts b/src/domain/work/turn.ts
+index abaef338..e0633dda 100644
+--- a/src/domain/work/turn.ts
++++ b/src/domain/work/turn.ts
+@@ -24,12 +24,19 @@
+  * So the signals are read once, into a name, and every question is asked of the
+  * name.
+  *
+- * ## Why these eight endings
++ * ## Why these ten endings
+  *
+  * Each is a different sentence a person says about a run that has stopped, and that
+  * is the test applied: not "which flags were set" but "what would you tell somebody
+  * who asked what happened".
+  *
++ * Each sentence names two things — where the node's turn went (an agent, the machinery,
++ * or a person) and why it moved — and that pair is what the first line of every variant
++ * below is. The `atomaton:ended` verb and the thread's `TurnEvent` say the same pair
++ * more coarsely; `docs/glossary.md` holds the three layers against each other in one
++ * table, so that a situation nobody has seen yet arrives as a row there rather than as
++ * another word for hand-over.
++ *
+  * `control-commands.ts` argued the hard part already — a stop is not a state of its
+  * own, because "a stopped run has ended and handed back to a person, which is the
+  * same terminal state as an agent that finished its turn, ran out of time, or hit
+@@ -54,7 +61,7 @@ export interface NextTurn {
+ }
+ 
+ /**
+- * How a turn ended.
++ * How a turn ended: where the node's turn went, and why it moved.
+  *
+  * `spent` and `chain-over` are two different ceilings and are named apart because a
+  * person goes and looks at different things: the first is this run reaching the
+@@ -68,11 +75,11 @@ export interface NextTurn {
+  * different runs.
+  */
+ export type Ending =
+-  /** The run itself did not complete. Nothing below it is known. */
++  /** Destination: a person. Why: the run itself did not complete, so nothing below it is known. */
+   | "failed"
+   /**
+-   * The repetition circuit breaker fired: the model got stuck repeating itself and
+-   * the completion was cut off.
++   * Destination: a person. Why: the repetition circuit breaker fired — the model got
++   * stuck repeating itself and the completion was cut off.
+    *
+    * Named apart from `failed` because it is the one failure a person can act on. A
+    * provider that hung up is nothing to look at; a run that looped is a run whose
+@@ -80,14 +87,18 @@ export type Ending =
+    * which of the two they have.
+    */
+   | "looped"
+-  /** A person asked it to stop, and it did. */
++  /** Destination: a person. Why: a person asked it to stop, and it did. */
+   | "stopped"
+-  /** It reached the limit set on this run. */
++  /** Destination: a person. Why: it reached the limit set on this run. */
+   | "spent"
+-  /** The chain of runs reached ITS limit, so a named hand-off is refused rather than taken. */
++  /**
++   * Destination: a person. Why: the chain of runs reached ITS limit, so the successor
++   * the run named is refused rather than started.
++   */
+   | "chain-over"
+   /**
+-   * Work continues ON THIS NODE: it named the next agent, and that agent runs here.
++   * Destination: an agent. Why: work continues ON THIS NODE — it named the next agent,
++   * and that agent runs here.
+    *
+    * Deliberately not "a run started somewhere". A tool call that dispatches onto
+    * ANOTHER node — a merged pull request re-invoking the issue it delivers — starts a
+@@ -97,8 +108,9 @@ export type Ending =
+    */
+   | "handed-off"
+   /**
+-   * Work is still open UNDER this node — a sub-issue, or a pull request — so the
+-   * node is held rather than handed back.
++   * Destination: the machinery. Why: work is still open UNDER this node — a
++   * sub-issue, or a pull request — so the node is held rather than handed back, and
++   * the collection of that work is what calls the node again.
+    *
+    * Read off the thread's own links (`openUnderOf`), not off what the run did
+    * (#1118). It used to mean "the run ended inside a child-starting call", derived
+@@ -117,14 +129,14 @@ export type Ending =
+    */
+   | "parked"
+   /**
+-   * The merge this turn was asked to make is held by required checks that have not
+-   * landed — or by an answer nobody could read — and the turn ended without delivering
+-   * a verdict.
++   * Destination: the machinery. Why: the merge this turn was asked to make is held by
++   * required checks that have not landed — or by an answer nobody could read — and the
++   * turn ended without delivering a verdict, so the validation the ending armed reads
++   * the head again and its verdict calls the same agent.
+    *
+    * `parked`'s sibling (#937). A park waits on work UNDER the node; this waits on a
+    * check run on the node's own head, which the machinery is holding the ticket to
+-   * collect: one Validate PR dispatch was armed when the turn ended, and the verdict
+-   * that comes back calls the same agent again.
++   * collect: one Validate PR dispatch was armed when the turn ended.
+    *
+    * The two conditions are both required, and both are read rather than guessed. The
+    * head carries a required check that has not landed (`checksNotLanded`), or that state
+@@ -140,8 +152,8 @@ export type Ending =
+    */
+   | "awaiting-checks"
+   /**
+-   * It ran to an ordinary end and left no report: a last turn of tool calls and no
+-   * words.
++   * Destination: a person. Why: it ran to an ordinary end and left no report — a last
++   * turn of tool calls and no words.
+    *
+    * Named so it cannot be read as a success, because it was being read as one.
+    * Measured over 396 stored sessions: 39 ended without a line of closing text, and
+@@ -151,7 +163,12 @@ export type Ending =
+    * really had finished.
+    */
+   | "no-report"
+-  /** It is done, it said so, and nothing follows. */
++  /**
++   * Destination: a person. Why: it is done, it said so, and nothing follows.
++   *
++   * A run this turn started elsewhere, still on its way (`continues`), does not
++   * change the destination: the run is real and it is not on this node.
++   */
+   | "finished";
+ 
+ export interface TurnEnding {
+diff --git a/src/entrypoints/machinery/lib/post-result/ending.ts b/src/entrypoints/machinery/lib/post-result/ending.ts
+index 38bf593d..d7e1d2fb 100644
+--- a/src/entrypoints/machinery/lib/post-result/ending.ts
++++ b/src/entrypoints/machinery/lib/post-result/ending.ts
+@@ -4,11 +4,26 @@
+  * One word in (`--ended-because`, or `failed` when a failed step left none), and out
+  * comes the tag value the thread carries and the sentences a person reads. Pure: the
+  * callers read the word the same way because it is decided in one place.
++ *
++ * The tag value is the middle of the three layers that say where a turn went and why it
++ * moved — `Ending` in `domain/work/turn.ts`, this, and the thread's `TurnEvent`. It has
++ * six words against the ten endings because it answers a narrower question: was the node
++ * interrupted, and who holds it now. Both halves have a reader — the thread's shaping
++ * folds `handoff` and `waiting` into its events, and `/resume` resumes the `stopped` ones
++ * and nothing else — and the three layers are held against each other in one table in
++ * `docs/glossary.md`.
+  */
+ import type { TurnEnding } from "../../../../domain/work/turn.ts";
+ 
+ /**
+- * The ending as `atomaton:ended` spells it: what `/resume` asks the thread.
++ * The ending as `atomaton:ended` spells it: the verb the thread carries, which is the
++ * whole of what `/resume` can learn about how a turn ended.
++ *
++ * Six words answer for the ten endings, and each says the destination and nothing more
++ * — `stopped`, `limit` and `done` leave the node with nobody working on it, `handoff`
++ * says a named agent holds it, `waiting` says the machinery does, and `refused` says
++ * the successor the ending promised will not come. The endings under each are in
++ * `docs/glossary.md`'s table.
+  *
+  * `stopped` is the only value with a reader — `lastEnding` compares against it —
+  * so the rest collapse to "not interrupted". Kept as its own function so the
+@@ -33,9 +48,9 @@ export function endedTag(ending: TurnEnding): string {
+     case "spent":
+     case "looped":
+       return "limit";
+-    // The one ending that leaves the node with an agent. `domain/work/thread.ts`
+-    // reads it to tell a comment arriving mid-turn from one arriving after the work
+-    // came back, which the three older values could not answer.
++    // The one ending whose destination is an agent: the node keeps a run.
++    // `domain/work/thread.ts` reads it to tell a comment arriving mid-turn from one
++    // arriving after the work came back, which the three older values could not answer.
+     case "handed-off":
+       return "handoff";
+     // A parked run's own ending was written by the tool that parked it — this
+diff --git a/src/workflows/runner/loop.ts b/src/workflows/runner/loop.ts
+index d30f75ae..400f3274 100644
+--- a/src/workflows/runner/loop.ts
++++ b/src/workflows/runner/loop.ts
+@@ -89,7 +89,7 @@ export const loopControlStep = new TypedOutputsStep(
+ );
+ 
+ // How this turn ended is a domain decision -- see `domain/work/turn.ts` for the
+-// eight endings and what each one means -- and not something to express as
++// ten endings and what each one means -- and not something to express as
+ // hand-built GitHub Actions `if:` expressions. This step reads the NODE once, through
+ // the canonical standing (`domain/work/turn-standing.ts`), and publishes one output
+ // per question the steps below ask.
+diff --git a/tests/contract/glossary-vocabulary.test.ts b/tests/contract/glossary-vocabulary.test.ts
+new file mode 100644
+index 00000000..f955be46
+--- /dev/null
++++ b/tests/contract/glossary-vocabulary.test.ts
+@@ -0,0 +1,126 @@
++/**
++ * glossary-vocabulary.test.ts — the three layers that say where a turn went and why
++ * are held against each other in one table, and that table lists every word of each.
++ *
++ * ## The failure this exists for
++ *
++ * The same fact is spelled three times: `Ending` in the domain, the `atomaton:ended`
++ * verb on the comment, and the `TurnEvent` a walk over the thread folds it into. Each
++ * layer had its own list and nothing compared them, so they drifted — and the counts
++ * written beside them drifted further, a comment reading "eight endings" over a union
++ * of ten for as long as nobody counted. A word added to one layer and left out of the
++ * table is the same defect arriving the next time.
++ *
++ * ## What it pins, and what it leaves free
++ *
++ * The table's ROWS and the count words, not the sentences around them: the
++ * explanation of why `spent` and `looped` share a tag may be rewritten by whoever
++ * measures something new, and the release that teaches it differently will not fail
++ * here. Adding a variant of `Ending` or `TurnEvent` fails to compile until the list
++ * below carries it, and then fails to run until `docs/glossary.md` has a row for it.
++ */
++import { describe, expect, test } from "bun:test";
++import { readFileSync } from "node:fs";
++import type { TurnEvent } from "../../src/domain/work/thread.ts";
++import type { Ending } from "../../src/domain/work/turn.ts";
++import { endedTag } from "../../src/entrypoints/machinery/lib/post-result/ending.ts";
++
++/** Every `Ending`, in the order the type declares them. */
++const ENDINGS = [
++  "failed",
++  "looped",
++  "stopped",
++  "spent",
++  "chain-over",
++  "handed-off",
++  "parked",
++  "awaiting-checks",
++  "no-report",
++  "finished",
++] as const satisfies readonly Ending[];
++
++/** Every `TurnEvent`, in the order the type declares them. */
++const EVENTS = ["asked", "handed-off", "waiting", "wrapped-up", "returned"] as const satisfies readonly TurnEvent[];
++
++/**
++ * The tag verbs, derived rather than listed: `endedTag` is the one projection from the
++ * endings to the words the thread carries, so asking it is asking the layer itself.
++ */
++const TAGS = [...new Set(ENDINGS.map((ended) => endedTag({ ended })))];
++
++/**
++ * The `satisfies` above catches a variant that was RENAMED. These catch one that was
++ * ADDED, which is the direction that leaves a word without a row: an unlisted variant
++ * makes `Exclude` non-empty, and `true` stops type-checking.
++ */
++const everyEndingListed: Exclude<Ending, (typeof ENDINGS)[number]> extends never
++  ? true
++  : ["unlisted Ending — add it here and to the table", Exclude<Ending, (typeof ENDINGS)[number]>] = true;
++const everyEventListed: Exclude<TurnEvent, (typeof EVENTS)[number]> extends never
++  ? true
++  : ["unlisted TurnEvent — add it here and to the table", Exclude<TurnEvent, (typeof EVENTS)[number]>] = true;
++
++const GLOSSARY = readFileSync("docs/glossary.md", "utf8");
++
++/** The table's own rows: the lines of `|` cells inside the correspondence section. */
++const ROWS = (
++  GLOSSARY.split(/^## /m).find((section) => section.startsWith("Where a turn goes, and why")) ?? ""
++)
++  .split("\n")
++  .filter((line) => line.startsWith("|"));
++
++/**
++ * One table column, as the rows wrote it.
++ *
++ * `| destination | why | Ending | atomaton:ended | TurnEvent |` splits with an empty
++ * cell at each edge, so the five columns are 1 to 5.
++ */
++function column(index: number): string {
++  return ROWS.map((line) => line.split("|")[index] ?? "").join("\n");
++}
++
++const COUNT_WORDS = [
++  "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
++];
++
++function countWord(count: number): string {
++  return COUNT_WORDS[count] ?? String(count);
++}
++
++describe("the correspondence table in docs/glossary.md", () => {
++  test("an Ending is on it", () => {
++    expect(ROWS.length).toBeGreaterThan(0);
++    for (const ending of ENDINGS) expect(column(3)).toContain(`\`${ending}\``);
++  });
++
++  test("an atomaton:ended verb is on it", () => {
++    for (const tag of TAGS) expect(column(4)).toContain(`\`${tag}\``);
++  });
++
++  test("a TurnEvent is on it", () => {
++    for (const event of EVENTS) expect(column(5)).toContain(`\`${event}\``);
++  });
++
++  test("the counts it states are the layers' own", () => {
++    const page = GLOSSARY.toLowerCase();
++    expect(page).toContain(`${countWord(ENDINGS.length)} endings`);
++    expect(page).toContain(`${countWord(TAGS.length)} \`atomaton:ended\` verbs`);
++    expect(page).toContain(`${countWord(EVENTS.length)} \`turnevent\`s`);
++  });
++});
++
++describe("the four hand- words", () => {
++  /**
++   * Each is defined by the destination it moves the turn to. That is what tells the
++   * four apart: in ordinary language they are one word.
++   */
++  const DESTINATIONS = ["agent", "machinery", "machine", "person"];
++
++  for (const word of ["handoff", "handed-off", "handover", "handback"]) {
++    test(`${word} is defined by a destination`, () => {
++      const line = GLOSSARY.split("\n").find((each) => each.startsWith(`- **${word}**`));
++      expect(line).toBeDefined();
++      expect(DESTINATIONS.some((destination) => line?.includes(destination))).toBe(true);
++    });
++  }
++});
