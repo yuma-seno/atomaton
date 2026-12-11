@@ -89,7 +89,7 @@ export const loopControlStep = new TypedOutputsStep(
 );
 
 // How this turn ended is a domain decision -- see `domain/work/turn.ts` for the
-// eight endings and what each one means -- and not something to express as
+// ten endings and what each one means -- and not something to express as
 // hand-built GitHub Actions `if:` expressions. This step reads the NODE once, through
 // the canonical standing (`domain/work/turn-standing.ts`), and publishes one output
 // per question the steps below ask.

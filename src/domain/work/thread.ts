@@ -37,14 +37,29 @@
 import { holderOf, type HandoverState, type ThreadHolder } from "./handover.ts";
 import type { Addressee } from "./addressee.ts";
 
-/** One thing that happened on a node, as far as this question is concerned. */
+/**
+ * One thing that happened on a node, as far as this question is concerned: where the
+ * node's turn went, and why it moved.
+ *
+ * The coarsest of the three layers that say this — the others are `Ending` in
+ * `turn.ts` and the `atomaton:ended` verb on the comment — because the walk below only
+ * needs to know whose turn it is now. `docs/glossary.md` holds the three against each
+ * other in one table.
+ */
 export type TurnEvent =
-  /** The node was handed to an agent: a `/agent` command, or a dispatch. */
+  /**
+   * Destination: an agent. Why: the node was handed to an agent — a `/agent` command,
+   * or a dispatch — and the run it names has not ended.
+   */
   | "asked"
-  /** An agent handed the node to another agent, which runs on THIS node. */
+  /**
+   * Destination: an agent. Why: an agent handed the node to another agent, which runs
+   * on THIS node.
+   */
   | "handed-off"
   /**
-   * An agent finished by starting work UNDER this node, and waits for it.
+   * Destination: the machinery. Why: an agent finished by starting work UNDER this
+   * node, and the node is held until that work is collected.
    *
    * `launch_sub_agent` files children and `create_pr` opens a pull request; the run
    * ends inside that call, so no result comment follows. This event is how that
@@ -61,8 +76,9 @@ export type TurnEvent =
    */
   | "waiting"
   /**
-   * A handover that never completed: no run took the ask, and the machinery said so
-   * (`domain/work/handover.ts`, `atomaton:handover=wrapped-up`).
+   * Destination: a person. Why: a handover that never completed — no run took the ask,
+   * and the machinery said so (`domain/work/handover.ts`,
+   * `atomaton:handover=wrapped-up`).
    *
    * The ball is a PERSON's — no turn was taken, so nothing is in flight and nothing is
    * coming — and that is the whole of what this event says to the readers below. It is
@@ -72,7 +88,7 @@ export type TurnEvent =
    * guess.
    */
   | "wrapped-up"
-  /** An agent finished and gave the node back to a person. */
+  /** Destination: a person. Why: an agent finished and gave the node back. */
   | "returned";
 
 /**
