@@ -42,9 +42,9 @@
  *     what was drawn and can judge it — which is what makes the second
  *     generation a revision rather than another guess;
  *   - on disk, under the output directory above, so the same bytes can ship
- *     as a deliverable through `attachments`: `attach_file` takes a path, and
+ *     as a deliverable through `attachments`: `publish_draft` takes a path, and
  *     the result text names every path it wrote. The two lives are kept
- *     apart in that text — one is for looking, the other for attaching.
+ *     apart in that text — one is for looking, the other for publishing.
  *
  * An image over the preview cap is still saved and shipped; the text says it
  * was not previewed, because the cap exists for the cost of one tool result on
@@ -329,7 +329,7 @@ async function decodeEntry(entry: ApiImage): Promise<{ bytes: Uint8Array; mimeTy
   if (typeof entry.url === "string" && entry.url.length > 0) {
     // The gateway's other images come back as a URL. Their bytes are fetched
     // here rather than handed to the caller as an address: the caller's two
-    // consumers — the inline preview and `attach_file` — both want bytes or a
+    // consumers — the inline preview and `publish_draft` — both want bytes or a
     // local path, and neither can follow a URL that expires.
     const response = await fetch(entry.url, { signal: AbortSignal.timeout(60_000) });
     if (!response.ok) {
@@ -374,7 +374,7 @@ const SAVED_EXTENSIONS = ["png", "jpg", "webp", "gif"];
  * Refuses a base name whose slots are already taken on disk, BEFORE the draw —
  * a refusal after the API call would discard a picture the gateway already
  * charged for. What it protects is the earlier result's own text: its paths
- * are what the model has already quoted, and what `attach_file` may still be
+ * are what the model has already quoted, and what `publish_draft` may still be
  * pointing at, so a second generation must not overwrite them.
  */
 async function assertNameIsFree(base: string, n: number): Promise<void> {
@@ -441,8 +441,8 @@ async function generateImage(args: unknown): Promise<{ text: string; images: { t
     text:
       `${saved.length} image(s) drawn with ${a.model} at ${a.size}/${a.quality}.\n\n` +
       lines.join("\n") +
-      `\n\nSaved under ${OUTPUT_DIR}. Attach the ones the deliverable needs with ` +
-      "`attach_file` (alt text in this thread's language), and judge them from the inline preview above.",
+      `\n\nSaved under ${OUTPUT_DIR}. Publish the ones the deliverable needs with ` +
+      "`publish_draft` — the alt text is the file's own name — and judge them from the inline preview above.",
     images: saved
       .filter((s) => !s.withheld)
       .map((s) => ({ type: "image" as const, data: s.data, mimeType: s.mimeType })),
@@ -462,7 +462,7 @@ const TOOLS: { name: string; description: string; inputSchema: Record<string, un
   {
     name: "generate",
     description:
-      "Generates images from a prompt and returns them inline (for looking) and on disk (for attaching). " +
+      "Generates images from a prompt and returns them inline (for looking) and on disk (for publishing). " +
       "Calls OrcaRouter's /v1/images/generations in OpenAI shape; the OpenAI, Google Imagen and Grok Imagine families serve that endpoint. " +
       "A call that fails names what failed — a credential, a model that does not serve the endpoint, the gateway's own error — " +
       "and failing calls draw nothing, so retrying a refused credential is calling the tool again on purpose.",

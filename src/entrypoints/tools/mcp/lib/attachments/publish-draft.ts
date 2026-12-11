@@ -160,11 +160,11 @@ export function extensionOf(target: string): string {
 /**
  * The two fields an image adds to `publish_draft`'s answer, or nothing for any other file.
  *
- * The alt text is the file's own name without its extension, escaped by the same
- * `escapeLabel` `attach_file` uses — an alt containing `](` would otherwise close the
- * image early and turn it into a link to wherever it pointed. The caller gets the
- * markdown to paste rather than the pieces, because the rule that a video needs its own
- * paragraph has no analogue here: this is always a whole image.
+ * The alt text is the file's own name without its extension, escaped by `escapeLabel`
+ * — an alt containing `](` would otherwise close the image early and turn it into a
+ * link to wherever it pointed. The caller gets the markdown to paste rather than the
+ * pieces, because the rule that a video needs its own paragraph has no analogue here:
+ * this is always a whole image.
  */
 export function inlineImageFor(
   repo: string,

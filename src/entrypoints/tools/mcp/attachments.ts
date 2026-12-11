@@ -1,13 +1,12 @@
 #!/usr/bin/env bun
 /**
- * attachments.ts — the three things about files a run cannot do through the shell:
- * read a document a person attached to an issue (`fetch_attachment`), attach a file
- * to the thread the way a person drags one in (`attach_file`), and put a document
- * where a person can open it (`publish_draft`, onto an orphan branch).
+ * attachments.ts — the two things about files a run cannot do through the shell:
+ * read a document a person attached to an issue (`fetch_attachment`), and put a
+ * document where a person can open it (`publish_draft`, onto an orphan branch).
  *
  * ## Why a server, and not the shell
  *
- * All three are refused there. `curl` and `wget` are routed away from the shell by
+ * Both are refused there. `curl` and `wget` are routed away from the shell by
  * `shell-guard`, so a GET has no way to run at all — measured, the command is
  * refused before a request is built. Every mutating `git` subcommand is refused
  * the same way, and `commit_and_push` names a branch from the work-branch
@@ -36,33 +35,20 @@
  * this is a tool server: it runs `git` in its own process, and the checkout it
  * inherits already carries what `actions/checkout` wrote into `.git/config`. No
  * token is read here and none is passed — the point is that the command runs
- * where the run's own credential is, rather than in a shell that has none.
+ * where the run's own credential is, rather than in a shell that has none. That
+ * is also why this server declares no credential: it has no use for the run's token.
  *
- * ## `attach_file` is the one tool here that spends the token
+ * ## Where the two tools live
  *
- * It sends the token to two hosts, and both are names rather than anything derived
- * from a caller's argument: `api.github.com`, for the one read of the repository's
- * numeric id the upload requires, and `uploads.github.com`, where the bytes go — the
- * single endpoint gh's own `--attach` uses. `uploads.github.com` is the host this
- * change added. The other two tools deliberately send nothing, so the boundary
- * comment in `defaults.yaml` names which one spends it and where.
- *
- * An upload cannot be undone: there is no endpoint to delete an asset. That is why
- * every file is validated before the first byte goes out, and why a failure part-way
- * stops rather than carrying on over the rest.
- *
- * ## Where the three tools live
- *
- * This file is the server and nothing else: the hardening, the three tool definitions,
+ * This file is the server and nothing else: the hardening, the two tool definitions,
  * and the entry. What each tool does is under `lib/attachments/`, one module per tool —
- * `fetch-attachment.ts`, `attach-file.ts`, `publish-draft.ts` — with the few things more
- * than one of them answers with in `shared.ts`. `lib/` is excluded from the bundle walk
+ * `fetch-attachment.ts`, `publish-draft.ts` — with the few things more than one of
+ * them answers with in `shared.ts`. `lib/` is excluded from the bundle walk
  * (`src/build-dist.ts`), so a module there is inlined into this server rather than
  * shipped as a second script nobody runs.
  */
 import { buildMcpTools, defineMcpTool, serveMcpServer } from "../../../adapters/mcp/mcp-tool.ts";
 import { hardenCredentialHolder } from "../lib/harden.ts";
-import { ATTACH_DESCRIPTION, ATTACH_SCHEMA, attachFile } from "./lib/attachments/attach-file.ts";
 import {
   FETCH_ATTACHMENT_DESCRIPTION,
   FETCH_ATTACHMENT_SCHEMA,
@@ -77,7 +63,7 @@ import { log } from "./lib/attachments/shared.ts";
 
 // This path is the server: `run_as_untrusted.sh` and the tools file name it, and the
 // contract tests read the pieces they drive from here. So every name this file exported
-// before the split is still exported here, from the module that now owns it — the three
+// before the split is still exported here, from the module that now owns it — the two
 // tools' insides moved to `lib/attachments/`, their surface did not.
 export {
   ATTACHMENT_DIR,
@@ -88,23 +74,6 @@ export {
   FETCH_ATTACHMENT_SCHEMA,
 } from "./lib/attachments/fetch-attachment.ts";
 export {
-  ATTACH_BUDGET_MS,
-  ATTACH_SCHEMA,
-  ATTACH_TYPES,
-  IMAGE_LIMIT_BYTES,
-  MAX_ATTACH_FILES,
-  VIDEO_LIMIT_BYTES,
-  attachFile,
-  attachTypeFor,
-  isSingleImage,
-  markdownFor,
-  repositoryIdFor,
-  resolveAttachFiles,
-  supportedExtensions,
-  uploadAttachment,
-  uploadRefusal,
-} from "./lib/attachments/attach-file.ts";
-export {
   INLINE_IMAGE_EXTENSIONS,
   PUBLISH_DRAFT_SCHEMA,
   blobUrlFor,
@@ -114,8 +83,7 @@ export {
   rawUrlFor,
   resolveDraftFiles,
 } from "./lib/attachments/publish-draft.ts";
-export { REQUEST_ABORT_MS, UPLOAD_LIMIT_BYTES } from "./lib/attachments/shared.ts";
-export type { AttachFile, AttachHosts } from "./lib/attachments/attach-file.ts";
+export { REQUEST_ABORT_MS, UPLOAD_LIMIT_BYTES, isSingleImage } from "./lib/attachments/shared.ts";
 export type { DraftFile } from "./lib/attachments/publish-draft.ts";
 
 // On the trusted OS user: this process holds a credential, and the shell and every
@@ -136,12 +104,6 @@ const { tools, dispatch } = buildMcpTools([
     description: FETCH_ATTACHMENT_DESCRIPTION,
     schema: FETCH_ATTACHMENT_SCHEMA,
     handler: fetchAttachment,
-  }),
-  defineMcpTool({
-    name: "attach_file",
-    description: ATTACH_DESCRIPTION,
-    schema: ATTACH_SCHEMA,
-    handler: attachFile,
   }),
 ]);
 

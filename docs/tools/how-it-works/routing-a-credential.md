@@ -11,18 +11,17 @@ can read is a credential the agent can read and send anywhere. It ships with
 — which is what makes "the tool holds the secret, the agent does not" true rather
 than aspirational.
 
-That is also why five of the shipped servers declare the run's GitHub token
-rather than inheriting it. `github`, `search`, `atomaton`, `attachments` and
-`atomaton_env` reach GitHub's API; the declaration on each is what keeps the same
-token out of `shell`.
+That is also why four of the shipped servers declare the run's GitHub token
+rather than inheriting it. `github`, `search`, `atomaton` and `atomaton_env`
+reach GitHub's API; the declaration on each is what keeps the same token out of
+`shell`.
 
-Declaring it and spending it are two decisions. Within `attachments`, only
-`attach_file` sends the token, and it sends it to two hosts: `api.github.com`, to
-read the repository's numeric id, and `uploads.github.com`, where the bytes go —
-the endpoint GitHub CLI's own `--attach` posts to. The other two tools there are
-`fetch_attachment`, which reads anonymously, and `publish_draft`, which uses the
-credential already in the checkout's `.git/config`. Each tool's description says
-which it is.
+`attachments` is the one that reaches GitHub without it, and deliberately: of its
+two tools, `fetch_attachment` reads an attachment URL anonymously, and
+`publish_draft` uses the credential `actions/checkout` already left in the
+checkout's own `.git/config`. Neither is a reason to declare a token there, and a
+declaration would widen where the run's token can be read for no tool that spends
+it.
 
 ## Which layer decides what
 

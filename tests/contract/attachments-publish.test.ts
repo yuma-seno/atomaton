@@ -179,7 +179,7 @@ function payloadOf(response: any): any {
 }
 
 describe("the tool the agents are handed", () => {
-  test("tools/list offers publish_draft, fetch_attachment and attach_file, and nothing else", async () => {
+  test("tools/list offers publish_draft and fetch_attachment, and nothing else", async () => {
     const response = await sendRequest("attachments.ts", {
       jsonrpc: "2.0",
       id: 1,
@@ -187,7 +187,7 @@ describe("the tool the agents are handed", () => {
       params: {},
     });
     const names = (response.result.tools as { name: string }[]).map((tool) => tool.name);
-    expect(names.sort()).toEqual(["attach_file", "fetch_attachment", "publish_draft"]);
+    expect(names.sort()).toEqual(["fetch_attachment", "publish_draft"]);
   }, 30_000);
 
   /** The interface #111's skill is written against, pin names and all. */
@@ -268,8 +268,9 @@ describe("the strings whose exact shape decides what lands on the branch", () =>
    *
    * Measured on #489's thread: `![描画テスト](https://raw.githubusercontent.com/.../attach-render-test.png)`
    * renders in place in a comment on this private repository, because GitHub proxies the
-   * raw host through camo. That is the fact this rests on, and it is the reason
-   * `attach_file` is not the only way a run can put a picture in a comment.
+   * raw host through camo. That is the fact this rests on, and it is why a
+   * published image comes with a raw URL at all: without one, a picture a run
+   * produced could only be linked, never shown.
    */
   describe("an image is published so a comment renders it", () => {
     test("the raw URL is the same path on the host a comment renders from", () => {
