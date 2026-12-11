@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1260: attach_file が既定トークンで使えないことを、ツール説明と定義に一貫させる\n**Labels:** atomaton/in-progress\n\nhisho #188 の run がスクリーンショットを `attach_file` で添付しようとして、uploads.github.com から404を受けました。再現と測定は https://github.com/yuma-seno/hisho/issues/189 にあります。既定の run トークン（github-actions 由来の installation token）ではこの経路が使えないことは、designer 定義については #1011 で直りましたが、engineer と atomaton の定義にはその結論が無く、通常の Issue で再発見しました。\n\n定義へ注意書きを複写するだけでは、次に別のエージェントやスキルで同じことが起きます。既定環境では `attach_file` が使えないことを、ツール説明などエージェントが実際に読む場所で明示し、既定の納品経路は `publish_draft`、`attach_file` は添付可能な資格を明示的に設定した場合だけ使う形にそろえてください。添付を指示し得る定義・スキル・README の記述も一貫させてください。使えない資格しかない環境では `attach_file` 自体を提示しない、あるいは呼び出し前に理由と代替経路を返す形にできるなら、そのほうがよいです。\n\n配備先の hisho で配備コピーを直す PR が出ましたが、上流で直して配布するのが正しいので、そちらは閉じます。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1260",
+        "author": "yuma-seno",
+        "created_at": "2026-12-11T11:22:44Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7618811131,
+        "author": "yuma-seno",
+        "created_at": "2026-12-11T11:22:49Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "`/engineer`\n\n# 依頼: attach_file に「既定トークンでは使えない」を機構として持たせ、読まれる場所すべてに一貫させる\n\n`attach_file` を、既定環境では提示されず、明示的に設定された添付可能な資格 (`GITHUB_ATTACH_TOKEN`) があるときだけ使える形にしてください。既定の納品経路は `publish_draft` であることと、既定の run トークン (Actions の installation token) では `uploads.github.com` が 404 を返す実測済みの事実を、ツール説明・エージェント定義・ドキュメントすべてで同じ内容に揃えてください。\n\n## 実装内容 (手段は決めてあります)\n\n- **機構** (`src/entrypoints/tools/mcp/lib/attachments/attach-file.ts`, `src/entrypoints/tools/mcp/attachments.ts`): `GITHUB_ATTACH_TOKEN` が空なら `attach_file` を `tools/list` に登録しない。登録条件を満たさないまま呼ばれた場合は、どのリクエストも送る前に拒否し、理由と代替経路 (`publish_draft`) を文中で返す。トークン読み取りを `GH_TOKEN` から `GITHUB_ATTACH_TOKEN` に替え、リポジトリ ID の読み取りもそのトークンで行う。\n- **env** (`src/entrypoints/tools/defaults.yaml`): `attachments` エントリの `env` に `GITHUB_ATTACH_TOKEN: \"${GITHUB_ATTACH_TOKEN}\"` を宣言し、`GH_TOKEN` はこのサーバーから外す。upload エンドポイントが拒む資格を渡し続ける理由はないためです (`fetch_attachment` は匿名読み取り、`publish_draft` は `.git/config` の資格で、`GH_TOKEN` の用途が `attach_file` だけになっていることを確認してから外すこと)。\n- **文言を一貫させる場所**: `ATTACH_DESCRIPTION` (`attach-file.ts:664`)、`defaults.yaml:182` のサーバー説明と `defaults.yaml:157-180` の境界コメント、`uploadRefusal` の 404 文 (`attach-file.ts:558-566`、現在は「どちらか測っていない」となっているので実測結果に書き換える)、`src/content/agent-definitions/engineer.md:27-32` と `atomaton.md:51-57` の attachments コメント (designer.md:58-64 に #1011 で書かれた結論を、新機構に合わせた形で複写)、`designer.md` の同箇所も新機構の文言に合わせる、`src/content/README.md:122`、`docs/tools/reference.md:18` (説明と資格列の両方)、`docs/tools/how-it-works/routing-a-credential.md:14-23`。\n- **テスト**: `tests/contract/attachments-publish.test.ts:182` の tools/list 期待 (資格なしでは2ツール、ありでは3ツール) と `tests/contract/attachments-attach.test.ts:456` 以降の説明文・無資格拒否のアサーションを新機構に合わせて更新。\n\n## 受け入れ基準\n\n- `GITHUB_ATTACH_TOKEN` 無しで起動した attachments サーバーの `tools/list` に `attach_file` が含まれない。`tools/call` で直接呼ぶと、ネットワーク要求の前に拒否され、理由と `publish_draft` が本文にある。\n- `GITHUB_ATTACH_TOKEN` ありでは 3 ツールすべてが提示され、両ホストへのリクエストがそのトークンを使う。\n- 上記のすべての箇所が「既定の納品経路は publish_draft」「attach_file は明示的に設定された資格があるときだけ提示される」「Actions installation token は uploads.github.com から 404 (実測済み)」を同じ内容で書いている。\n- `bun test` が緑。実測済みの添付契約テスト (`tests/contract/attachments-attach.test.ts` と `attachments-publish.test.ts`) は現時点で 59 件全 pass が基準線です。\n\n## 制約\n\n- `.github/atomaton-runtime/**` と `.github/atomaton/**` の配備コピーは触らない。上流 (`src/`, `docs/`) だけを直し、リリースで各リポジトリに届けます。\n- `publish_draft` と `fetch_attachment` の挙動は変えない。all-or-nothing 検証、`ATTACH_BUDGET_MS`、各種上限は据え置き。\n- 変数名 `GITHUB_ATTACH_TOKEN` は、リポジトリの慣例が別の名を指すなら変更して構いません。その場合、説明文と拒否文に最終的な名を書くこと (資格がない理由をエージェントが読める場所に載せるため)。\n- コード・テスト・コミット・コメントの四層の使い分けはこのリポジトリの規約に従うこと。\n\n## 検証と完了条件\n\n`bun test` 全体 (少なくとも attachments 関連の契約テストと、ツール一覧を確認するテスト) を清潔なツリーから実行して緑にし、`commit_and_push` と `create_pr` で納品。完了条件は、この issue のブランチへの PR がマージされ、その head で上記の受け入れ基準が観測できることです。マージ後は `request_close_issue` で締めてください。\n\n<details>\n<summary>根拠: 実測の出所と、現状で事実が抜けている箇所の一覧</summary>\n\n- 実測の出所: hisho #188 の run が `uploads.github.com` から 404 を受け、hisho #189 で再現と測定がされた。同じトークンでリポジトリの読み書きはできており、upload エンドポイントだけがこのトークン種別を受け付けない (atomaton #1011、配布元の designer 定義の修正は PR #1013)。\n- 現状で結論が抜けている箇所: `engineer.md:31` と `atomaton.md:55` は「このサーバーが `fetch_attachment`, `attach_file`, `publish_draft` を呼び出し可能にする」とだけ書いており、`attach_file` が既定トークンで使えないことに触れていない。`ATTACH_DESCRIPTION` と `defaults.yaml:182` の説明も送信先ホストの話だけで、使える資格の条件がない。`uploadRefusal` の 404 文 (`attach-file.ts:561-564`) は「installation token が拒否されている可能性があるが、どちらかは測っていない」と書いた時点のままで、#1011 で実測が済んだ後に古くなった。\n- 機構の判断理由: トークンの値から種別を判別する確実な方法はなく、起動時や呼び出し時のプローブは追加の要求と未検証の前提を要する。一方「明示的に設定された資格があるときだけ使える」という形は、issue の指示そのものであり、拒否条件が読める値 (`GITHUB_ATTACH_TOKEN` の有無) で決まるため、プローブなしで「使えない環境では提示しない」を実現できる。\n- 現在の拒否文 (`attachFile` 内、`GH_TOKEN` なし) と `tools/list` 契約テストが `GH_TOKEN` を前提にしている箇所は、新しい変数に合わせる必要がある。\n</details>\n\n\n---\n_Tokens: 998219 total (982690 prompt + 15529 completion, 900864 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/48772516409) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7618982222,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T11:30:33Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "5799b16c9107d31f3dd038bd7066435170aa9e96e1e2e40996f96180f2191d46",
+      "event_count": 3,
+      "agent": "engineer"
+    }
+  }
+}
