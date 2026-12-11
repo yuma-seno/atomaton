@@ -221,6 +221,24 @@ export type RunPresenceRead =
 export interface StandingAsk {
   /** The ask comment's id — the name every record about it carries. */
   readonly ask: number;
+  /**
+   * The agent it asks for, as the comment names it — `/engineer`, or a dispatch
+   * marker's `agent=`, which `readers.requestedAgent` parses with the same rules.
+   *
+   * A dispatch reads it to tell a dead ask from one it IS the run for: the ask this
+   * dispatch is about to execute is not one nothing is coming for, however old it is
+   * (#1207).
+   */
+  readonly agent: string;
+  /**
+   * Whether it is a person's own words rather than the machinery's record.
+   *
+   * A person's command is a promise to its author, so a dispatch that IS the run it asked
+   * for must not take it down (#1207). A dispatch marker is the machinery's own
+   * bookkeeping, and the run that starts claims the NEW marker — the old one really was
+   * never taken up, so settling it says nothing false.
+   */
+  readonly human: boolean;
   /** When it was written, as GitHub's `created_at`. Empty when the read had none. */
   readonly at: string;
   /** A run took it — `atomaton:took=<ask>`. From here the claim's own judgement decides. */

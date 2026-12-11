@@ -83,6 +83,13 @@ describe.skipIf(!atomaAvailable)("E2E: the aggregation branch of request_close_i
         match: ["issue", "view"],
         stdout: JSON.stringify({ author: { id: "1", is_bot: true, login: "atomaton[bot]", name: "Atomaton" } }),
       },
+      // The branch gate's read (#1156). #99 owns no branch in this fixture, so
+      // the gate has nothing to hold the close on and the delivery verdict is
+      // "clear" — this file is about the aggregation, not about delivery.
+      {
+        match: ["matching-refs"],
+        stdout: "[]",
+      },
       // The conclusion comment and the close, both on the child.
       //
       // Anchored on `--repo`, which is what a `gh issue` subcommand carries and what no

@@ -320,6 +320,8 @@ var AGGREGATED_TAG = numericTag("aggregated");
 var SUB_RESULT_TAG = numericTag("sub-result");
 var HOLD_TAG = stringTag("hold", "validation");
 var WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
+var SESSION_UNSAVED_TAG = stringTag("session", "unsaved");
+var PATROL_TAG = stringTag("patrol", "redispatched|escalated");
 var QUOTES_TAG = numericTag("quotes");
 function isQuotation(body) {
   return QUOTES_TAG.has(body);
@@ -346,16 +348,28 @@ var FINISHED_STATUS = "completed";
 function runFinished(status) {
   return status === FINISHED_STATUS;
 }
-function readRunStatus(repo, runId) {
-  const read = ghRead("api", `repos/${repo}/actions/runs/${runId}`, "--jq", ".status");
+function readRunState(repo, runId) {
+  const read = ghRead("api", `repos/${repo}/actions/runs/${runId}`);
   if (read.code !== 0) {
-    return { read: false, why: (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split(`
-`)[0] ?? "" };
+    const why = (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split(`
+`)[0] ?? "";
+    return { read: false, status: "", conclusion: "", why };
   }
-  const status = (read.stdout ?? "").trim();
+  let body;
+  try {
+    body = JSON.parse(read.stdout || "{}");
+  } catch {
+    return { read: false, status: "", conclusion: "", why: "the run read did not answer JSON" };
+  }
+  const status = typeof body.status === "string" ? body.status.trim() : "";
   if (status === "")
-    return { read: false, why: "the run read returned no status" };
-  return { read: true, finished: runFinished(status) };
+    return { read: false, status: "", conclusion: "", why: "the run read returned no status" };
+  const conclusion = typeof body.conclusion === "string" ? body.conclusion.trim() : "";
+  return { read: true, status, conclusion, why: "" };
+}
+function readRunStatus(repo, runId) {
+  const state = readRunState(repo, runId);
+  return state.read ? { read: true, finished: runFinished(state.status) } : { read: false, why: state.why };
 }
 
 // src/domain/work/addressee.ts
@@ -432,6 +446,14 @@ function readControl(name, modifier) {
     ...NOTHING,
     error: `'${controlLabel(name)}' takes nothing after it. To resume with an instruction, use '/<agent>' and put the instruction on the following lines.`
   };
+}
+
+// src/domain/work/author-membership.ts
+var MEMBER_ASSOCIATIONS = ["OWNER", "MEMBER", "COLLABORATOR"];
+function isMemberAssociation(value) {
+  if (typeof value !== "string")
+    return false;
+  return MEMBER_ASSOCIATIONS.includes(value.trim().toUpperCase());
 }
 
 // src/domain/work/handover.ts
@@ -600,6 +622,7 @@ function entryOf(comment) {
     body: isHuman ? withoutTags(body) : body,
     isHuman,
     quoted: !isHuman && QUOTES_TAG.has(body),
+    authorIsMember: isMemberAssociation(comment.author_association),
     at: comment.created_at
   };
 }
@@ -757,6 +780,7 @@ var TOOL_HOOKS_DIR = `${TOOLS_DIR}/hooks`;
 var TOOL_PACKAGES_FILE = `${TOOLS_DIR}/packages.json`;
 var RULESETS_DIR = `${USER_ROOT}/rulesets`;
 var SCRIPTS_DIR = `${RUNTIME_ROOT}/scripts`;
+var CONFIG_DECLARATION = `${RUNTIME_ROOT}/config-declaration.json`;
 
 // src/entrypoints/machinery/lib/script-ref.ts
 function defineScript(importMetaUrl) {
@@ -796,6 +820,12 @@ var READ_DELAYS_MS = [1000, 2000, 4000];
 function runFinishedOn(repo, run) {
   const read = readRunStatus(repo, run);
   return read.read && read.finished;
+}
+function answeredOn(comments, ask, run) {
+  return comments.some((comment) => {
+    const ended = ENDED_TAG.readProse(comment.body);
+    return ended !== undefined && ended.answers === ask && ended.run === run;
+  });
 }
 function readComments(repo, number) {
   return listComments(repo, number).map((comment) => ({
@@ -852,8 +882,10 @@ function raceOutcome(comments, mine, runFinished) {
     const claim = TOOK_TAG.readProse(comment.body);
     if (claim === undefined || claim.ask !== mine.ask)
       continue;
-    if (runFinished !== undefined && claim.run > 0 && runFinished(claim.run))
-      continue;
+    if (runFinished !== undefined && claim.run > 0 && runFinished(claim.run)) {
+      if (!answeredOn(comments, claim.ask, claim.run))
+        continue;
+    }
     return "backed-off";
   }
   return "held";
@@ -909,7 +941,7 @@ async function main() {
     const original = askComment.body;
     const existing = TOOK_TAG.readProse(original);
     if (existing !== undefined) {
-      if (!runFinishedOn(repo, existing.run)) {
+      if (answeredOn(comments, ask, existing.run) || !runFinishedOn(repo, existing.run)) {
         record(false, ask);
         return;
       }

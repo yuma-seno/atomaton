@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { importable, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
+import { importable, runWithFakeGh, scriptPath, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
+import { claimOnMarkerBody } from "../../entrypoints/machinery/claim-turn.ts";
 
 /**
  * dispatch.test.ts — how `dispatchRunner` classifies a dispatch in the ops log.
@@ -40,20 +41,19 @@ const outcome = dispatchRunner({
   type: "${opts.type}",
   number: ${opts.target},
   repo: "owner/repo",
-  answersRequest: true,
-  ask: 7,
+  claim: { kind: "comment", id: 7 },
  ${opts.continuesChain ? "continuesChain: true," : ""}
 });
 console.log(outcome);
 `,
   );
   // The target must be open (`mayStartWorkOn`), and the dispatch itself is one
-  // `workflow run`. `answersRequest` posts no marker and runs no ordering check — its
-  // claim is verified against the thread instead (#285), so the fixture answers that
-  // read with a `waiting` turn event that answers no ask: the state a validation
-  // dispatch is still owed. Endings carry `answers=`/`run=` now (#285) — an old-format
-  // ending is unreadable, which is the migration's own rule. The comments rule is
-  // listed BEFORE the state rule, whose path is a substring of the comments path too.
+  // `workflow run`. A dispatch carrying a claim posts no marker and runs no ordering
+  // check — its claim is verified against the thread instead (#285), so the fixture
+  // answers that read with a `waiting` turn event that answers no ask: the state a
+  // validation dispatch is still owed. Endings carry `answers=`/`run=` now (#285) — an
+  // old-format ending is unreadable, which is the migration's own rule. The comments rule
+  // is listed BEFORE the state rule, whose path is a substring of the comments path too.
   const rules: FakeGhRule[] = [
     {
       match: ["api", `repos/owner/repo/issues/${opts.target}/comments`],
@@ -107,12 +107,15 @@ describe("dispatchRunner's ops-log classification", () => {
 });
 
 /**
- * dispatch.test.ts — the answers-request check (#283).
+ * dispatch.test.ts — the claim's verification (#283, #1230).
  *
- * `answersRequest` claims the thread still waits for what the dispatch delivers. The
- * claim is the caller's (the validation workflow passes `--answers-request true`
- * unconditionally); the verification lives in `refuseResolvedWait`, which reads the
- * thread and refuses when the ball has moved on. #282 is the case: while validation
+ * A dispatch carrying a `claim` says the thread still waits for what it delivers, and
+ * says WHICH request that is: a comment by id, or the node's own body. That replaced a
+ * boolean `answersRequest` beside an optional `ask` id, where "answers a request" and
+ * "names no request" could be written together and the module's answer was one log line
+ * (#1230). The verification lives in `verifyClaim`, which reads the thread and refuses
+ * when the ball has moved on — and, for a body claim, notices when the request cannot be
+ * identified at all. #282 is the case: while validation
  * polled CI, the run handed off to the reviewer, that reviewer reviewed and returned
  * the ball — and validation then dispatched the same reviewer onto the same head
  * again, posting no marker and so leaving the thread silent about who started it.
@@ -168,8 +171,10 @@ function runAnswers(opts: {
   probeId?: number;
   agent?: string;
   verdictPassed?: boolean;
-  /** The ask comment id the dispatch quotes (#285) — required for it to go at all. */
+  /** The ask comment id the dispatch quotes (#285), when it answers a comment. */
   ask?: number;
+  /** Which carrier the request lives on (#1230): a comment's id, or the node's body. */
+  claim?: "comment" | "body";
 }): { outcome: string; stderr: string; ghCalls: string[][] } {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-"));
   const opsLog = join(dir, "ops.log");
@@ -183,8 +188,7 @@ const outcome = dispatchRunner({
   type: "pr",
   number: ${opts.target},
   repo: "owner/repo",
-  answersRequest: true,
-  ask: ${opts.ask ?? 1},
+  claim: ${opts.claim === "body" ? `{ kind: "body", agent: ${JSON.stringify(opts.agent ?? "reviewer")} }` : `{ kind: "comment", id: ${opts.ask ?? 1} }`},
   ${opts.probeId !== undefined ? `freshnessProbeId: ${opts.probeId},` : ""}
   ${opts.verdictPassed !== undefined ? `verdictPassed: ${opts.verdictPassed},` : ""}
 });
@@ -349,12 +353,6 @@ describe("the answers-request check (#285)", () => {
     expect(stderr).toContain("could not read the thread");
   });
 
-  test("a dispatch that names no ask is refused — there is nothing to verify the wait against", () => {
-    const { outcome, stderr } = runAnswers({ target: 300, ask: 0, thread: [threadRule(300, [])] });
-    expect(outcome).toBe("superseded");
-    expect(stderr).toContain("names no ask comment");
-  });
-
   test("a thread with no turn events yet is dispatched — nothing has moved", () => {
     // A pull request whose body names a reviewer and whose thread is empty: the body
     // is not a comment and is deliberately not read as an event, so there is no
@@ -429,6 +427,108 @@ describe("the answers-request check (#285)", () => {
     },
     15_000,
   );
+});
+
+/**
+ * dispatch.test.ts — the request a pull request's own BODY carries (#1230).
+ *
+ * A pull request opened with a `/<agent>` line in its body asks for that agent, and
+ * there is no comment on its thread to name the ask. The reader used to answer the NAME
+ * and drop the carrier, so the dispatch went out with an empty `ask`, `refuseSupersededAsk`
+ * refused it for naming nothing, and the refusal was one line in a log: green CI, no
+ * reviewer, and nothing on the thread saying why — the reported case.
+ *
+ * The claim now names the body, and what is verified is the body's own question: does
+ * this pull request still say it asks for this agent, and is the turn still one a verdict
+ * may take? A request that cannot be identified any more is a NOTICE, not silence.
+ */
+describe("a request the pull request's body carries (#1230)", () => {
+  /** The node's own body, as `readThread` reads it — the `--jq .body` read. */
+  const body = (text: string): FakeGhRule => ({ match: ["api", "repos/owner/repo/issues/300", "--jq"], stdout: text });
+  const bodyNames = (agent: string) => body(`/${agent}\n\nPart of #219`);
+
+  const notice = (calls: string[][]): string =>
+    calls
+      .filter((call) => call[0] === "issue" && call[1] === "comment")
+      .map((call) => call[call.indexOf("--body") + 1] ?? "")
+      .join("\n");
+
+  test("a body-named reviewer is dispatched, and the run mints its own ask", () => {
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      claim: "body",
+      thread: [bodyNames("reviewer"), threadRule(300, [])],
+    });
+    expect(outcome).toBe("dispatched");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
+    // A body is not a comment: there is no id to claim, so the run mints its own marker
+    // at claim time (#636) — the same shape a body-started run has always had.
+    const dispatch = ghCalls.find((call) => call[0] === "workflow") ?? [];
+    expect(dispatch.join(" ")).toContain("ask= ");
+  });
+
+  test("a body rewritten while CI ran starts nobody, and says so", () => {
+    // `update_pr` is not the only way a body changes: a person can edit it. The request
+    // the verdict was told to fulfil is not on the thread any more, and the old answer
+    // was to start nobody and write nothing anywhere a person would look.
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      claim: "body",
+      thread: [bodyNames("engineer"), threadRule(300, [])],
+    });
+    expect(outcome).toBe("unidentified");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    expect(notice(ghCalls)).toContain("could not be identified");
+    expect(notice(ghCalls)).toContain("asks for `engineer` now, not the `reviewer`");
+  });
+
+  test("a body that asks for nobody at all is unidentified too", () => {
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      claim: "body",
+      thread: [body("Part of #219"), threadRule(300, [])],
+    });
+    expect(outcome).toBe("unidentified");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    expect(notice(ghCalls)).toContain("no longer asks for any agent");
+  });
+
+  test("a newer comment request stands the dispatch down, quietly", () => {
+    // A person said `/engineer` while CI ran. That comment is the live request and its
+    // own validation is what delivers it; this one would re-deliver a superseded ask, so
+    // it stays silent — the resolved case #283 says must not be restated on the thread.
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      claim: "body",
+      thread: [bodyNames("reviewer"), threadRule(300, [{ id: 9, body: "/engineer", user: { type: "User" } }])],
+    });
+    expect(outcome).toBe("superseded");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    expect(ghCalls.some((call) => call.includes("POST") || call.includes("DELETE"))).toBe(false);
+  });
+
+  test("a turn already handed back to a person is not taken", () => {
+    const done = { id: 9, body: "<!-- atomaton:ended=done answers=0 run=4 -->", user: { type: "Bot" } };
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      claim: "body",
+      thread: [bodyNames("reviewer"), threadRule(300, [done])],
+    });
+    expect(outcome).toBe("superseded");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    expect(ghCalls.some((call) => call.includes("POST"))).toBe(false);
+  });
+
+  test("a thread the body claim depends on cannot be read: nobody starts, and a notice says so", () => {
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      claim: "body",
+      thread: [{ match: ["api", "repos/owner/repo/issues/300/comments"], code: 1, stdout: "gh: boom" }],
+    });
+    expect(outcome).toBe("unidentified");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    expect(notice(ghCalls)).toContain("could not be read");
+  });
 });
 
 /**
@@ -807,6 +907,111 @@ console.log(outcome);
     const body = notice[notice.indexOf("--body") + 1] ?? "";
     expect(body).toContain("will never be run");
     expect(body).toContain("No run exists for this request");
+  });
+
+  /**
+   * #1207: the dispatch that IS the run a stranded command is waiting for must not settle
+   * that command.
+   *
+   * The patrol re-dispatches the agent a person's command named, and that dispatch meets
+   * the same command on the thread with the same `release` verdict the patrol acted on.
+   * Settling it deleted the command and told its author it would never be run — in the very
+   * call that started the run executing it. Nothing has to be written in the old command's
+   * place: the marker above it is the newer request, so the command stops standing on its
+   * own.
+   */
+  test("a dead ask this dispatch is the run for is left on the thread, and the dispatch goes", () => {
+    const dead = { id: 300, body: "/reviewer", user: { type: "User" }, created_at: ago(70) };
+    const { outcome, ghCalls } = runHandoff({
+      target: 400,
+      state: "open",
+      thread: [dead],
+      env: { GITHUB_RUN_ID: "900" },
+      // `askRead` is what a settling dispatch would read the command's body with: without
+      // it the take-down would fail on an unreadable comment and take nothing down, and
+      // the assertions below would pass on the code this test exists against.
+      beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, "/reviewer", "User")],
+    });
+    expect(outcome).toBe("dispatched");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
+    // The command stays: it is the instruction the run that just started is working from.
+    expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/300"))).toBe(false);
+    // And nothing on the thread says the run for it is not coming.
+    const bodies = ghCalls
+      .filter((call) => call[0] === "issue" && call[1] === "comment")
+      .map((call) => call[call.indexOf("--body") + 1] ?? "");
+    expect(bodies.join("\n")).not.toContain("will never be run");
+    expect(bodies.join("\n")).not.toContain("never taken up");
+  });
+
+  /**
+   * #1207, end to end: the dispatch AND the claim of the run it starts.
+   *
+   * The dispatch's own half is the test above, but it is not the whole behaviour: the run
+   * it starts claims the MARKER, and `claim-turn.ts` sweeps every person's command older
+   * than the ask it took up — so the command the dispatch had just spared was removed
+   * seconds later by the run's first step, with the same "will never be run" notice, and
+   * the thread a person read afterwards was unchanged from before the fix. This runs both
+   * steps, on the thread the dispatch itself leaves behind.
+   */
+  test("the run this dispatch starts leaves the command it executes alone", () => {
+    const dead = { id: 300, body: "/reviewer", user: { type: "User" }, created_at: ago(70) };
+    const handoff = runHandoff({
+      target: 400,
+      state: "open",
+      thread: [dead],
+      env: { GITHUB_RUN_ID: "900" },
+      beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, "/reviewer", "User")],
+    });
+    expect(handoff.outcome).toBe("dispatched");
+
+    // The two facts the run starts from, taken from the calls the dispatch made rather
+    // than restated here: the marker it posted, and the ask it told the runner to claim.
+    const markerPost = handoff.ghCalls.find((call) => call.includes("POST"));
+    const markerBody = (markerPost?.find((arg) => arg.startsWith("body=")) ?? "").slice("body=".length);
+    expect(markerBody).toContain("atomaton:dispatch=reviewer");
+    // The run claims the MARKER, not the command — which is why the command is older than
+    // the ask the claim sweeps from, and why the sweep has to know what it is executing.
+    const runnerCall = handoff.ghCalls.find((call) => call[0] === "workflow") ?? [];
+    expect(runnerCall.find((arg) => arg.startsWith("ask="))).toBe("ask=555");
+
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-after-dispatch-"));
+    const outputFile = join(dir, "github_output");
+    const marker = { id: 555, body: markerBody, user: { type: "Bot" } };
+    const claimed = { id: 555, body: claimOnMarkerBody(markerBody, { ask: 555, run: 900 }), user: { type: "Bot" } };
+    const thread = JSON.stringify([dead, marker]);
+    const afterClaim = JSON.stringify([dead, claimed]);
+    try {
+      const claim = runWithFakeGh(
+        scriptPath("claim-turn.ts"),
+        ["--number", "400", "--ask", "555", "--run-id", "900", "--agent", "reviewer", "--type", "issue", "--repo", "owner/repo"],
+        {
+          rules: [
+            // The DELETE first: a rule for the comment's own path answers a DELETE on it too.
+            { match: ["api", "--method", "DELETE"], stdout: "" },
+            {
+              match: ["api", "issues/comments/300"],
+              stdout: JSON.stringify({ body: "/reviewer", login: "mocha", type: "User" }),
+            },
+            { match: ["api", "issues/400/comments", "--paginate"], attempt: 1, stdout: thread },
+            { match: ["api", "issues/comments/555", "--method", "PATCH"], stdout: "" },
+            { match: ["api", "issues/400/comments", "--paginate"], attempt: 2, stdout: afterClaim },
+            { match: ["api", "issues/400/comments", "--paginate"], attempt: 3, stdout: afterClaim },
+            // The take-down's own fresh read, which a sweep that removed the command would
+            // make before it removed it. Unused by the code this test wants.
+            { match: ["api", "issues/400/comments", "--paginate"], attempt: 4, stdout: afterClaim },
+            { match: ["issue", "comment"], stdout: "" },
+          ],
+          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
+        },
+      );
+      expect(claim.status).toBe(0);
+      expect(readFileSync(outputFile, "utf8")).toContain("claimed=true");
+      expect(claim.ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
+      expect(claim.ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("a machinery ask nobody is coming for is settled with its wrapped-up record", () => {

@@ -88,6 +88,45 @@ function graphqlResult({ code, stdout, stderr }) {
 function ghGraphqlRead(query, variables = {}) {
   return graphqlResult(ghRead(...graphqlArgs(query, variables)));
 }
+function mustSucceed(result, what) {
+  if (result.code !== 0)
+    throw new Error(`could not ${what}: ${result.stderr || result.stdout}`);
+}
+function splitConcatenatedJson(text) {
+  const results = [];
+  let depth = 0;
+  let start = -1;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0;i < text.length; i++) {
+    const c = text[i];
+    if (inString) {
+      if (escaped)
+        escaped = false;
+      else if (c === "\\")
+        escaped = true;
+      else if (c === '"')
+        inString = false;
+      continue;
+    }
+    if (c === '"') {
+      inString = true;
+      continue;
+    }
+    if (c === "{" || c === "[") {
+      if (depth === 0)
+        start = i;
+      depth++;
+    } else if (c === "}" || c === "]") {
+      depth--;
+      if (depth === 0 && start !== -1) {
+        results.push(JSON.parse(text.slice(start, i + 1)));
+        start = -1;
+      }
+    }
+  }
+  return results;
+}
 function dispatchWorkflow(context, workflow, args = [], log = (m) => console.error(m)) {
   return dispatchWorkflowAttempt(context, workflow, args, log).ok;
 }
@@ -109,97 +148,11 @@ function actorFrom(declaresMachinery) {
 }
 
 // src/adapters/github/actor.ts
+function actorOfUserType(type) {
+  return actorFrom((type ?? "").trim().toLowerCase() === "bot");
+}
 function actorOfIsBot(isBot) {
   return actorFrom(isBot);
-}
-
-// src/adapters/github/pull-request.ts
-function viewArgs(repo, number, fields) {
-  const json = typeof fields === "string" ? fields : fields.join(",");
-  return ["pr", "view", String(number), "--repo", repo, "--json", json];
-}
-function whyNot(what, result) {
-  return `${what}: ${result.stderr || result.stdout || `gh exited ${result.code}`}`;
-}
-function readPullRequest(repo, number, fields) {
-  const what = `gh pr view ${number} --repo ${repo}`;
-  const result = ghRead(...viewArgs(repo, number, fields));
-  if (result.code !== 0)
-    return { known: false, why: whyNot(what, result) };
-  if (!result.stdout.trim())
-    return { known: false, why: `${what}: gh printed nothing` };
-  try {
-    return { known: true, value: JSON.parse(result.stdout) };
-  } catch {
-    return { known: false, why: `${what}: the answer was not JSON` };
-  }
-}
-var NO_PATCH = "[diff not shown: GitHub sent no patch for this file, which it does for a binary " + "and for a diff too large to render]";
-var UNREADABLE_ENTRY = "[diff not shown: an entry of the file list could not be read, so at least one " + "file is missing from this diff]";
-
-// src/adapters/github/branch-rules.ts
-var FEATURE_UNAVAILABLE = /upgrade to github|make this repository public/i;
-function readBranchRules(repo, baseRef) {
-  if (!baseRef)
-    return { known: false, why: "no base branch was given" };
-  const { code, stdout, stderr } = gh("api", `repos/${repo}/rules/branches/${baseRef}`);
-  if (code) {
-    if (FEATURE_UNAVAILABLE.test(`${stderr} ${stdout}`)) {
-      return {
-        known: true,
-        enforceable: false,
-        contexts: [],
-        pullRequestRequired: false,
-        why: "branch rules are not available on this repository (they are a paid feature on a " + "private one), so GitHub cannot require a status check or refuse a merge here"
-      };
-    }
-    return { known: false, why: `the branch rules for ${baseRef} could not be read` };
-  }
-  try {
-    const rules = JSON.parse(stdout || "[]");
-    return {
-      known: true,
-      enforceable: true,
-      contexts: rules.filter((rule) => rule.type === "required_status_checks").flatMap((rule) => rule.parameters?.required_status_checks ?? []).map((check) => check.context),
-      pullRequestRequired: rules.some((rule) => rule.type === "pull_request")
-    };
-  } catch {
-    return { known: false, why: `the branch rules for ${baseRef} were not valid JSON` };
-  }
-}
-
-// src/adapters/github/branch-names.ts
-var BRANCH_PREFIX = "atomaton/issue-";
-function branchNameFor(issue, ordinal) {
-  const base = `${BRANCH_PREFIX}${issue}`;
-  return ordinal <= 1 ? base : `${base}-${ordinal}`;
-}
-function branchOfIssue(issue) {
-  return branchNameFor(issue, 1);
-}
-function isIssueBranch(name) {
-  return name.startsWith(BRANCH_PREFIX);
-}
-
-// src/adapters/github/parent-issue.ts
-function log(message) {
-  console.error(`[atomaton-parent] ${message}`);
-}
-function parentIssueOf(repo, issue) {
-  const [owner, name] = repo.split("/", 2);
-  if (!owner || !name) {
-    const why = `'${repo}' is not an owner/name repository, so #${issue}'s parent could not be asked for`;
-    log(`WARN ${why}`);
-    return { known: false, why };
-  }
-  try {
-    const data = ghGraphqlRead("query($owner:String!,$repo:String!,$num:Int!){repository(owner:$owner,name:$repo){issue(number:$num){parent{number}}}}", { owner, repo: name, num: issue });
-    return { known: true, parent: data.repository.issue.parent?.number ?? 0 };
-  } catch (error) {
-    const why = `could not read the parent of #${issue}: ${error.message}`;
-    log(`WARN ${why}`);
-    return { known: false, why };
-  }
 }
 
 // src/domain/work/agent-name.ts
@@ -409,6 +362,8 @@ var AGGREGATED_TAG = numericTag("aggregated");
 var SUB_RESULT_TAG = numericTag("sub-result");
 var HOLD_TAG = stringTag("hold", "validation");
 var WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
+var SESSION_UNSAVED_TAG = stringTag("session", "unsaved");
+var PATROL_TAG = stringTag("patrol", "redispatched|escalated");
 var QUOTES_TAG = numericTag("quotes");
 function isQuotation(body) {
   return QUOTES_TAG.has(body);
@@ -416,6 +371,204 @@ function isQuotation(body) {
 function proseOnly(text) {
   return fenceSegments(text).map((segment) => segment.code ? `
 ` : segment.text).join("");
+}
+
+// src/domain/work/addressee.ts
+var resolvedAgainstRoster = Symbol("atomaton.addressee");
+
+// src/domain/work/control-commands.ts
+var CONTROL_COMMAND_NAMES = ["stop", "resume", "upgrade"];
+function isControlCommand(name) {
+  return CONTROL_COMMAND_NAMES.includes(name);
+}
+function controlLabel(name) {
+  return name ? `!${name}` : "";
+}
+
+// src/domain/work/comment-command.ts
+var COMMAND_RE = new RegExp(`^\\/(${AGENT_NAME_PATTERN})(?:\\s+(.*))?$`);
+var CONTROL_RE = /^!([a-z][a-z0-9-]*)(?:\s+(.*))?$/;
+var DISPATCH_RE = new RegExp(`^<!--\\s*atomaton:dispatch\\s*=\\s*(${AGENT_NAME_PATTERN})\\s*-->`);
+var NOTHING = { agent: "", control: "", sessionMode: "continue", error: "" };
+function parseCommentCommand(body) {
+  if (!body)
+    return NOTHING;
+  for (const rawLine of body.split(`
+`)) {
+    const parsed = parseCommandLine(rawLine);
+    if (parsed !== undefined)
+      return parsed;
+  }
+  return NOTHING;
+}
+function parseCommandLine(rawLine) {
+  const line = rawLine.trim();
+  const bangMatch = CONTROL_RE.exec(line);
+  if (bangMatch && isControlCommand(bangMatch[1])) {
+    return readControl(bangMatch[1], bangMatch[2]);
+  }
+  const commandMatch = COMMAND_RE.exec(line);
+  if (commandMatch) {
+    const name = commandMatch[1];
+    const modifier = commandMatch[2]?.trim() ?? "";
+    if (!modifier)
+      return { ...NOTHING, agent: name };
+    if (modifier === "recover")
+      return { ...NOTHING, agent: name, sessionMode: "recover" };
+    return {
+      ...NOTHING,
+      error: `Unknown command syntax: '/${name} ${modifier}'. Put instructions on the lines after '/${name}', or use '/${name} recover'.`
+    };
+  }
+  const dispatchMatch = DISPATCH_RE.exec(line);
+  if (dispatchMatch)
+    return { ...NOTHING, agent: dispatchMatch[1] };
+  return;
+}
+function readControl(name, modifier) {
+  if (!modifier)
+    return { ...NOTHING, control: name };
+  return {
+    ...NOTHING,
+    error: `'${controlLabel(name)}' takes nothing after it. To resume with an instruction, use '/<agent>' and put the instruction on the following lines.`
+  };
+}
+
+// src/adapters/github/thread.ts
+function claimOf(body) {
+  if (ENDED_TAG.readProse(body) !== undefined)
+    return;
+  return TOOK_TAG.readProse(body);
+}
+var readers = {
+  ending: (body) => {
+    const ended = ENDED_TAG.readProse(body)?.verb;
+    if (ended === "handoff")
+      return "handed-off";
+    if (ended === "waiting")
+      return "waiting";
+    if (ended === "stopped" || ended === "limit" || ended === "done" || ended === "refused")
+      return "returned";
+    return "";
+  },
+  requestedAgent: (body) => parseCommentCommand(proseOnly(body)).agent,
+  isDispatchMarker: (body) => DISPATCH_TAG.hasProse(body),
+  claim: claimOf,
+  answeredAsk: (body) => {
+    const answers = ENDED_TAG.readProse(body)?.answers;
+    return answers !== undefined && answers > 0 ? answers : undefined;
+  },
+  supersededAsk: (body) => SUPERSEDE_TAG.readProse(body)?.supersede,
+  endingAgent: (body) => AGENT_TAG.readProse(body) ?? "",
+  wrappedUp: (body) => HANDOVER_TAG.readProse(body) !== undefined,
+  isMachineryHold: (body) => HOLD_TAG.hasProse(body)
+};
+var endingWalkReaders = {
+  ending: readers.ending,
+  quoted: isQuotation,
+  claim: claimOf,
+  ended: (body) => ENDED_TAG.readProse(body),
+  handover: (body) => HANDOVER_TAG.readProse(body)
+};
+function listComments(repo, number) {
+  const listed = ghRead("api", `repos/${repo}/issues/${number}/comments`, "--paginate");
+  mustSucceed(listed, `read comments on #${number}`);
+  const pages = splitConcatenatedJson(listed.stdout);
+  const flat = [];
+  for (const page of pages) {
+    if (Array.isArray(page))
+      flat.push(...page);
+  }
+  return flat;
+}
+
+// src/adapters/github/pull-request.ts
+function viewArgs(repo, number, fields) {
+  const json = typeof fields === "string" ? fields : fields.join(",");
+  return ["pr", "view", String(number), "--repo", repo, "--json", json];
+}
+function whyNot(what, result) {
+  return `${what}: ${result.stderr || result.stdout || `gh exited ${result.code}`}`;
+}
+function readPullRequest(repo, number, fields) {
+  const what = `gh pr view ${number} --repo ${repo}`;
+  const result = ghRead(...viewArgs(repo, number, fields));
+  if (result.code !== 0)
+    return { known: false, why: whyNot(what, result) };
+  if (!result.stdout.trim())
+    return { known: false, why: `${what}: gh printed nothing` };
+  try {
+    return { known: true, value: JSON.parse(result.stdout) };
+  } catch {
+    return { known: false, why: `${what}: the answer was not JSON` };
+  }
+}
+var NO_PATCH = "[diff not shown: GitHub sent no patch for this file, which it does for a binary " + "and for a diff too large to render]";
+var UNREADABLE_ENTRY = "[diff not shown: an entry of the file list could not be read, so at least one " + "file is missing from this diff]";
+
+// src/adapters/github/branch-rules.ts
+var FEATURE_UNAVAILABLE = /upgrade to github|make this repository public/i;
+function readBranchRules(repo, baseRef) {
+  if (!baseRef)
+    return { known: false, why: "no base branch was given" };
+  const { code, stdout, stderr } = gh("api", `repos/${repo}/rules/branches/${baseRef}`);
+  if (code) {
+    if (FEATURE_UNAVAILABLE.test(`${stderr} ${stdout}`)) {
+      return {
+        known: true,
+        enforceable: false,
+        contexts: [],
+        pullRequestRequired: false,
+        why: "branch rules are not available on this repository (they are a paid feature on a " + "private one), so GitHub cannot require a status check or refuse a merge here"
+      };
+    }
+    return { known: false, why: `the branch rules for ${baseRef} could not be read` };
+  }
+  try {
+    const rules = JSON.parse(stdout || "[]");
+    return {
+      known: true,
+      enforceable: true,
+      contexts: rules.filter((rule) => rule.type === "required_status_checks").flatMap((rule) => rule.parameters?.required_status_checks ?? []).map((check) => check.context),
+      pullRequestRequired: rules.some((rule) => rule.type === "pull_request")
+    };
+  } catch {
+    return { known: false, why: `the branch rules for ${baseRef} were not valid JSON` };
+  }
+}
+
+// src/adapters/github/branch-names.ts
+var BRANCH_PREFIX = "atomaton/issue-";
+function branchNameFor(issue, ordinal) {
+  const base = `${BRANCH_PREFIX}${issue}`;
+  return ordinal <= 1 ? base : `${base}-${ordinal}`;
+}
+function branchOfIssue(issue) {
+  return branchNameFor(issue, 1);
+}
+function isIssueBranch(name) {
+  return name.startsWith(BRANCH_PREFIX);
+}
+
+// src/adapters/github/parent-issue.ts
+function log(message) {
+  console.error(`[atomaton-parent] ${message}`);
+}
+function parentIssueOf(repo, issue) {
+  const [owner, name] = repo.split("/", 2);
+  if (!owner || !name) {
+    const why = `'${repo}' is not an owner/name repository, so #${issue}'s parent could not be asked for`;
+    log(`WARN ${why}`);
+    return { known: false, why };
+  }
+  try {
+    const data = ghGraphqlRead("query($owner:String!,$repo:String!,$num:Int!){repository(owner:$owner,name:$repo){issue(number:$num){parent{number}}}}", { owner, repo: name, num: issue });
+    return { known: true, parent: data.repository.issue.parent?.number ?? 0 };
+  } catch (error) {
+    const why = `could not read the parent of #${issue}: ${error.message}`;
+    log(`WARN ${why}`);
+    return { known: false, why };
+  }
 }
 
 // src/adapters/runner/config.ts
@@ -476,9 +629,6 @@ function pathPatternProblem(pattern) {
   }
   return "";
 }
-
-// src/domain/work/addressee.ts
-var resolvedAgainstRoster = Symbol("atomaton.addressee");
 
 // src/domain/work/pr-validation.ts
 var PASSING = new Set(["success", "skipped", "neutral"]);
@@ -693,7 +843,7 @@ function decideMergeReadiness(signals, actor) {
     }
   }
   const needsCiDispatch = blockers.some((b) => b.kind === "checks-missing") && !blockers.some((b) => CI_WOULD_BE_WASTED.has(b.kind));
-  const needsValidationDispatch = blockers.some((b) => b.kind === "checks-stale") && !blockers.some((b) => HEAD_WILL_CHANGE.has(b.kind));
+  const needsValidationDispatch = !needsCiDispatch && !signals.validationInFlight && (blockers.some((b) => b.kind === "checks-stale") || !signals.headStarted) && !blockers.some((b) => HEAD_WILL_CHANGE.has(b.kind));
   return { ready: blockers.length === 0, blockers, needsCiDispatch, needsValidationDispatch };
 }
 function formatBlockers(blockers) {
@@ -716,6 +866,7 @@ var TOOL_HOOKS_DIR = `${TOOLS_DIR}/hooks`;
 var TOOL_PACKAGES_FILE = `${TOOLS_DIR}/packages.json`;
 var RULESETS_DIR = `${USER_ROOT}/rulesets`;
 var SCRIPTS_DIR = `${RUNTIME_ROOT}/scripts`;
+var CONFIG_DECLARATION = `${RUNTIME_ROOT}/config-declaration.json`;
 var MACHINERY_ROOT_VAR = "ATOMATON_MACHINERY_ROOT";
 
 // src/domain/delivery/declared-secrets.ts
@@ -728,6 +879,7 @@ var RUN_CREDENTIALS = [
   "ORCAROUTER_API_KEY",
   "ANTHROPIC_API_KEY",
   "ATOMA_COPILOT_TOKEN",
+  "CLAUDE_CODE_OAUTH_TOKEN",
   "GH_TOKEN"
 ];
 var AGENT_ENV_NAMES = [
@@ -842,7 +994,7 @@ function resolveRunsOn(configured) {
 
 // src/domain/delivery/declared-jobs.ts
 var NAME_PATTERN2 = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-var SHARED_KEYS = ["name", "runs_on", "commands", "secrets"];
+var DECLARED_JOB_KEYS = ["name", "runs_on", "commands", "secrets"];
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -854,7 +1006,7 @@ function resolveDeclaredJobs(raw, rules) {
   const problems = [];
   const jobs = [];
   const seen = new Set;
-  const allowed = new Set([...SHARED_KEYS, ...rules.extra?.keys ?? []]);
+  const allowed = new Set(rules.keys ?? [...DECLARED_JOB_KEYS, ...rules.extra?.keys ?? []]);
   raw.forEach((entry, index) => {
     const where = `\`${rules.where}[${index}]\``;
     if (!isRecord(entry)) {
@@ -912,111 +1064,14 @@ function readSecrets(raw, reserved, path, where, problems) {
 
 // src/domain/delivery/check-jobs.ts
 var CHECKS = { where: "checks.jobs", secrets: CHECK_JOB_RESERVED };
-function resolveChecks(section) {
+function resolveChecks(section, keys) {
   const container = typeof section === "object" && section !== null ? section : {};
-  return resolveDeclaredJobs(container.jobs, CHECKS);
+  return resolveDeclaredJobs(container.jobs, { ...CHECKS, keys });
 }
 var NO_CHECKS = "This check verified nothing: `checks.jobs` in .github/atomaton/config.yaml is empty, " + "so a pull request satisfying it has not been tested. Add the commands that check this project, " + "or point `checks.your_workflow` at a workflow of your own.";
 
 // src/domain/work/filed-issue.ts
 var AGENT_ISSUE_OFF = "off";
-
-// src/domain/delivery/deploy-jobs.ts
-function refMatches(pattern, ref) {
-  return pattern.endsWith("*") ? ref.startsWith(pattern.slice(0, -1)) : ref === pattern;
-}
-function refPatternProblem(pattern) {
-  const body = pattern.endsWith("*") ? pattern.slice(0, -1) : pattern;
-  if (body.includes("*")) {
-    return `"${pattern}" uses a '*' somewhere other than the end, which this matcher cannot honour, ` + 'so it would match nothing. Write a literal ref, or a prefix followed by "*" \u2014 e.g. "v*".';
-  }
-  if (/[?[\]{}]/.test(body)) {
-    return `"${pattern}" uses a glob character this matcher cannot honour, so it would match nothing. ` + 'Write a literal ref, or a prefix followed by "*".';
-  }
-  return "";
-}
-function readPatterns(raw, key, required, where, problems) {
-  const list = raw ?? [];
-  if (!Array.isArray(list) || list.some((p) => typeof p !== "string" || p.trim() === "")) {
-    problems.push(`${where}: \`${key}\` must be an array of non-empty patterns.`);
-    return null;
-  }
-  const patterns = list.map((p) => p.trim());
-  const bad = patterns.map(refPatternProblem).find((problem) => problem !== "");
-  if (bad) {
-    problems.push(`${where}: ${bad}`);
-    return null;
-  }
-  if (required && patterns.length === 0) {
-    problems.push(`${where}: \`${key}\` needs at least one pattern \u2014 e.g. ["v*"].`);
-    return null;
-  }
-  return patterns;
-}
-function refsFrom(keys) {
-  const owned = [...keys.tags ? ["tags"] : [], ...keys.branches ? ["branches"] : []];
-  return {
-    keys: owned,
-    read: (entry, where, problems) => {
-      const tags = keys.tags ? readPatterns(entry.tags, "tags", true, where, problems) : [];
-      const branches = keys.branches ? readPatterns(entry.branches, "branches", false, where, problems) : [];
-      return tags === null || branches === null ? null : { tags, branches };
-    }
-  };
-}
-var DEPLOY_ARMS = {
-  merge: {
-    key: "on_merge",
-    rules: {
-      where: "deploy.on_merge",
-      secrets: DEPLOY_JOB_RESERVED,
-      extra: refsFrom({ branches: true })
-    }
-  },
-  tag: {
-    key: "on_tag",
-    rules: {
-      where: "deploy.on_tag",
-      secrets: DEPLOY_JOB_RESERVED,
-      extra: refsFrom({ branches: true, tags: true })
-    }
-  },
-  demand: {
-    key: "on_demand",
-    rules: {
-      where: "deploy.on_demand",
-      secrets: DEPLOY_JOB_RESERVED,
-      extra: { keys: [], read: () => ({ branches: [], tags: [] }) }
-    }
-  }
-};
-var TRIGGERS = Object.keys(DEPLOY_ARMS);
-function isRecord2(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function resolveDeployJobs(deploy) {
-  const section = isRecord2(deploy) ? deploy : {};
-  const problems = [];
-  const jobs = [];
-  const seen = new Set;
-  for (const trigger of TRIGGERS) {
-    const arm = DEPLOY_ARMS[trigger];
-    const resolved = resolveDeclaredJobs(section[arm.key], arm.rules);
-    problems.push(...resolved.problems);
-    for (const job of resolved.jobs) {
-      if (seen.has(job.name)) {
-        problems.push(`\`${arm.key}\`: '${job.name}' is already declared in another \`deploy\` list.`);
-        continue;
-      }
-      seen.add(job.name);
-      jobs.push({ ...job, trigger });
-    }
-  }
-  return problems.length > 0 ? { jobs: [], problems } : { jobs, problems };
-}
-function mergeMightDeploy(jobs, branch) {
-  return jobs.some((job) => job.trigger === "merge" && (job.branches.length === 0 || !branch || job.branches.some((pattern) => refMatches(pattern, branch))));
-}
 
 // src/domain/delivery/merge-gates.ts
 var CONDITION_KEYS = [
@@ -1028,10 +1083,14 @@ var CONDITION_KEYS = [
   "title_matches"
 ];
 var GATE_KEYS = ["reason", "when"];
-function isRecord3(value) {
+function quotedList(keys) {
+  const quoted = keys.map((key) => `\`${key}\``);
+  return quoted.length === 2 ? quoted.join(" and ") : quoted.join(", ");
+}
+function isRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-function readPatterns2(raw, where, problems) {
+function readPatterns(raw, where, problems) {
   if (raw === undefined)
     return [];
   if (!Array.isArray(raw)) {
@@ -1093,7 +1152,9 @@ function readTitleMatches(raw, where, problems) {
 function constrainsAnything(when) {
   return when.filesAdded.length > 0 || when.filesRemoved.length > 0 || when.filesModified.length > 0 || when.filesChanged.length > 0 || when.labels.length > 0 || when.titleMatches !== "";
 }
-function resolveMergeGates(raw) {
+function resolveMergeGates(raw, keys) {
+  const gateKeys = keys?.gate ?? GATE_KEYS;
+  const conditionKeys = keys?.when ?? CONDITION_KEYS;
   if (raw === undefined || raw === null)
     return { gates: [], problems: [] };
   if (!Array.isArray(raw)) {
@@ -1103,34 +1164,34 @@ function resolveMergeGates(raw) {
   const gates = [];
   raw.forEach((entry, index) => {
     const where = `\`merge.gates[${index}]\``;
-    if (!isRecord3(entry)) {
-      problems.push(`${where} must be an object with \`reason\` and \`when\`.`);
+    if (!isRecord2(entry)) {
+      problems.push(`${where} must be an object with ${quotedList(gateKeys)}.`);
       return;
     }
     for (const key of Object.keys(entry)) {
-      if (!GATE_KEYS.includes(key)) {
-        problems.push(`${where}: unknown key \`${key}\`; a gate has \`reason\` and \`when\`.`);
+      if (!gateKeys.includes(key)) {
+        problems.push(`${where}: unknown key \`${key}\`; a gate has ${quotedList(gateKeys)}.`);
       }
     }
     const reason = typeof entry.reason === "string" ? entry.reason.trim() : "";
     if (reason === "") {
       problems.push(`${where}: \`reason\` must say why a person should merge this, in their words.`);
     }
-    if (!isRecord3(entry.when)) {
-      problems.push(`${where}: \`when\` must be an object naming at least one condition ` + `(${CONDITION_KEYS.join(", ")}).`);
+    if (!isRecord2(entry.when)) {
+      problems.push(`${where}: \`when\` must be an object naming at least one condition ` + `(${conditionKeys.join(", ")}).`);
       return;
     }
     const declared = entry.when;
     for (const key of Object.keys(declared)) {
-      if (!CONDITION_KEYS.includes(key)) {
-        problems.push(`${where}: unknown condition \`${key}\`. A misspelled condition matches nothing, which ` + `looks exactly like a gate nobody needed -- so it is an error rather than a no-op. ` + `Known conditions: ${CONDITION_KEYS.join(", ")}.`);
+      if (!conditionKeys.includes(key)) {
+        problems.push(`${where}: unknown condition \`${key}\`. A misspelled condition matches nothing, which ` + `looks exactly like a gate nobody needed -- so it is an error rather than a no-op. ` + `Known conditions: ${conditionKeys.join(", ")}.`);
       }
     }
     const when = {
-      filesAdded: readPatterns2(declared.files_added, `${where}.when.files_added`, problems),
-      filesRemoved: readPatterns2(declared.files_removed, `${where}.when.files_removed`, problems),
-      filesModified: readPatterns2(declared.files_modified, `${where}.when.files_modified`, problems),
-      filesChanged: readPatterns2(declared.files_changed, `${where}.when.files_changed`, problems),
+      filesAdded: readPatterns(declared.files_added, `${where}.when.files_added`, problems),
+      filesRemoved: readPatterns(declared.files_removed, `${where}.when.files_removed`, problems),
+      filesModified: readPatterns(declared.files_modified, `${where}.when.files_modified`, problems),
+      filesChanged: readPatterns(declared.files_changed, `${where}.when.files_changed`, problems),
       labels: readLabels(declared.labels, `${where}.when.labels`, problems),
       titleMatches: readTitleMatches(declared.title_matches, `${where}.when.title_matches`, problems)
     };
@@ -1188,19 +1249,111 @@ function matchMergeGates(gates, facts) {
   return matches;
 }
 
+// src/domain/delivery/deploy-jobs.ts
+function refMatches(pattern, ref) {
+  return pattern.endsWith("*") ? ref.startsWith(pattern.slice(0, -1)) : ref === pattern;
+}
+function refPatternProblem(pattern) {
+  const body = pattern.endsWith("*") ? pattern.slice(0, -1) : pattern;
+  if (body.includes("*")) {
+    return `"${pattern}" uses a '*' somewhere other than the end, which this matcher cannot honour, ` + 'so it would match nothing. Write a literal ref, or a prefix followed by "*" \u2014 e.g. "v*".';
+  }
+  if (/[?[\]{}]/.test(body)) {
+    return `"${pattern}" uses a glob character this matcher cannot honour, so it would match nothing. ` + 'Write a literal ref, or a prefix followed by "*".';
+  }
+  return "";
+}
+function readPatterns2(raw, key, required, where, problems) {
+  const list = raw ?? [];
+  if (!Array.isArray(list) || list.some((p) => typeof p !== "string" || p.trim() === "")) {
+    problems.push(`${where}: \`${key}\` must be an array of non-empty patterns.`);
+    return null;
+  }
+  const patterns = list.map((p) => p.trim());
+  const bad = patterns.map(refPatternProblem).find((problem) => problem !== "");
+  if (bad) {
+    problems.push(`${where}: ${bad}`);
+    return null;
+  }
+  if (required && patterns.length === 0) {
+    problems.push(`${where}: \`${key}\` needs at least one pattern \u2014 e.g. ["v*"].`);
+    return null;
+  }
+  return patterns;
+}
+function refsFrom(keys) {
+  const owned = [...keys.tags ? ["tags"] : [], ...keys.branches ? ["branches"] : []];
+  return {
+    keys: owned,
+    read: (entry, where, problems) => {
+      const tags = keys.tags ? readPatterns2(entry.tags, "tags", true, where, problems) : [];
+      const branches = keys.branches ? readPatterns2(entry.branches, "branches", false, where, problems) : [];
+      return tags === null || branches === null ? null : { tags, branches };
+    }
+  };
+}
+var DEPLOY_ARMS = {
+  merge: {
+    key: "on_merge",
+    rules: {
+      where: "deploy.on_merge",
+      secrets: DEPLOY_JOB_RESERVED,
+      extra: refsFrom({ branches: true })
+    }
+  },
+  tag: {
+    key: "on_tag",
+    rules: {
+      where: "deploy.on_tag",
+      secrets: DEPLOY_JOB_RESERVED,
+      extra: refsFrom({ branches: true, tags: true })
+    }
+  },
+  demand: {
+    key: "on_demand",
+    rules: {
+      where: "deploy.on_demand",
+      secrets: DEPLOY_JOB_RESERVED,
+      extra: { keys: [], read: () => ({ branches: [], tags: [] }) }
+    }
+  }
+};
+var TRIGGERS = Object.keys(DEPLOY_ARMS);
+function isRecord3(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function resolveDeployJobs(deploy, keys) {
+  const section = isRecord3(deploy) ? deploy : {};
+  const problems = [];
+  const jobs = [];
+  const seen = new Set;
+  for (const trigger of TRIGGERS) {
+    const arm = DEPLOY_ARMS[trigger];
+    const resolved = resolveDeclaredJobs(section[arm.key], { ...arm.rules, keys: keys?.[arm.key] });
+    problems.push(...resolved.problems);
+    for (const job of resolved.jobs) {
+      if (seen.has(job.name)) {
+        problems.push(`\`${arm.key}\`: '${job.name}' is already declared in another \`deploy\` list.`);
+        continue;
+      }
+      seen.add(job.name);
+      jobs.push({ ...job, trigger });
+    }
+  }
+  return problems.length > 0 ? { jobs: [], problems } : { jobs, problems };
+}
+function mergeMightDeploy(jobs, branch) {
+  return jobs.some((job) => job.trigger === "merge" && (job.branches.length === 0 || !branch || job.branches.some((pattern) => refMatches(pattern, branch))));
+}
+
 // src/domain/delivery/declared-config.ts
 var NEW_RELEASE_MODES = ["issue", "pr", "pr-agent"];
-function isNewReleaseMode(value) {
-  return typeof value === "string" && NEW_RELEASE_MODES.includes(value);
-}
 var NEW_RELEASE_SCOPES = ["all", "marked"];
-function isNewReleaseScope(value) {
-  return typeof value === "string" && NEW_RELEASE_SCOPES.includes(value);
-}
 var MERGE_POLICIES = ["auto", "manual"];
 function isMergePolicy(value) {
   return typeof value === "string" && MERGE_POLICIES.includes(value);
 }
+var PATROL_MODES = ["on", "off"];
 var CHAIN_LABELS = ["in_progress", "waiting_for_person", "sub_issue", "launched"];
 
 // src/domain/delivery/shipped-workflows.ts
@@ -1244,11 +1397,11 @@ var CONFIG_SCHEMA = {
     update: { children: { on_new_release: null, detection_scope: null } },
     chain: {
       children: {
-        after_handoffs: null,
         after_runs_without_change: null,
         labels: { children: Object.fromEntries(CHAIN_LABELS.map((name) => [name, null])), anyName: null }
       }
     },
+    patrol: { children: { mode: null } },
     agents: { children: { on_config_finding: null, on_update_conflict: null, on_agent_issue: null } },
     tools: {
       children: {
@@ -1262,6 +1415,19 @@ var CONFIG_SCHEMA = {
 };
 function isRecord4(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function valueList(values) {
+  const quoted = values.map((name) => `\`${name}\``);
+  return quoted.length === 2 ? quoted.join(" or ") : quoted.join(", ");
+}
+function valueAt(config, path) {
+  let node = config;
+  for (const name of path.split(".")) {
+    if (!isRecord4(node))
+      return;
+    node = node[name];
+  }
+  return node;
 }
 function unknownKeys(value, section, prefix) {
   if (!isRecord4(value))
@@ -1284,39 +1450,71 @@ function unknownKeys(value, section, prefix) {
   }
   return unknown;
 }
+function jobKeys(rules) {
+  return [...DECLARED_JOB_KEYS, ...rules.extra?.keys ?? []];
+}
+function alternativeSections(schema) {
+  const sections = [];
+  for (const [section, level] of Object.entries(schema.children ?? {})) {
+    const children = Object.keys(level?.children ?? {});
+    if (!children.includes("your_workflow"))
+      continue;
+    sections.push({ section, lists: children.filter((key) => key !== "your_workflow") });
+  }
+  return sections;
+}
+function configDeclaration(version) {
+  const values = [
+    { path: "update.on_new_release", values: NEW_RELEASE_MODES, noun: "mode" },
+    { path: "update.detection_scope", values: NEW_RELEASE_SCOPES, noun: "scope" },
+    { path: "merge.policy", values: MERGE_POLICIES, noun: "policy" },
+    { path: "patrol.mode", values: PATROL_MODES, noun: "mode" }
+  ];
+  return {
+    ...version === undefined ? {} : { version },
+    schema: CONFIG_SCHEMA,
+    values,
+    requiredAgents: REQUIRED_AGENT_KEYS,
+    alternatives: alternativeSections(CONFIG_SCHEMA),
+    entryKeys: {
+      checks: jobKeys(CHECKS),
+      deploy: Object.fromEntries(Object.values(DEPLOY_ARMS).map((arm) => [arm.key, jobKeys(arm.rules)])),
+      gates: { gate: GATE_KEYS, when: CONDITION_KEYS }
+    }
+  };
+}
+var DEPLOYED_CONFIG_DECLARATION = configDeclaration();
 function configProblems(facts) {
   const problems = [];
+  const declaration = facts.declaration ?? DEPLOYED_CONFIG_DECLARATION;
   const { config, agentNames, workflowFiles } = facts;
   if (!isRecord4(config)) {
     return ["`config.yaml` must be a YAML mapping."];
   }
-  for (const key of unknownKeys(config, CONFIG_SCHEMA, "").sort()) {
+  for (const key of unknownKeys(config, declaration.schema, "").sort()) {
     problems.push(`\`${key}\` in config.yaml is not a setting Atomaton reads. Check the spelling.`);
   }
-  for (const [section, atomatonLists] of [
-    ["checks", ["jobs"]],
-    ["deploy", Object.values(DEPLOY_ARMS).map((arm) => arm.key)]
-  ]) {
+  for (const { section, lists } of declaration.alternatives) {
     const value = config[section];
     if (!isRecord4(value) || value.your_workflow === undefined)
       continue;
-    const declared = atomatonLists.filter((list) => value[list] !== undefined);
+    const declared = lists.filter((list) => value[list] !== undefined);
     if (declared.length === 0)
       continue;
     const named = declared.map((list) => `\`${list}\``).join(" and ");
     problems.push(`\`${section}\` sets ${named} and \`your_workflow\`. They are alternatives: \`your_workflow\` ` + `dispatches a workflow of your own and nothing reads ${named}. Remove whichever you did not mean.`);
   }
   const merge = isRecord4(config.merge) ? config.merge : {};
-  problems.push(...resolveMergeGates(merge.gates).problems);
-  problems.push(...resolveDeployJobs(config.deploy).problems);
-  problems.push(...resolveChecks(config.checks).problems);
+  problems.push(...resolveMergeGates(merge.gates, declaration.entryKeys.gates).problems);
+  problems.push(...resolveDeployJobs(config.deploy, declaration.entryKeys.deploy).problems);
+  problems.push(...resolveChecks(config.checks, declaration.entryKeys.checks).problems);
   const tools = isRecord4(config.tools) ? config.tools : {};
   problems.push(...resolveDeclaredSecrets(tools.secrets, TOOL_SECRETS).problems);
   if (agentNames.length === 0) {
     problems.push("No agent definitions were found. `.github/atomaton/agent-definitions/*.md` is empty or missing.");
   }
   const agents = isRecord4(config.agents) ? config.agents : {};
-  for (const { key, also } of REQUIRED_AGENT_KEYS) {
+  for (const { key, also } of declaration.requiredAgents) {
     const value = agents[key];
     if (typeof value !== "string" || value.trim() === "") {
       problems.push(`\`agents.${key}\` is required in config.yaml. It names the agent a workflow starts when no ` + `issue or pull request can name one, so there is nothing to fall back to.` + (also === undefined ? "" : ` Set it to \`${also}\` to start nobody.`));
@@ -1329,19 +1527,15 @@ function configProblems(facts) {
       problems.push(`\`agents.${key}\` names '${name}', which has no agent-definitions/${name}.md.` + (also === undefined ? "" : ` Write \`${also}\` to start nobody.`));
     }
   }
-  const update = isRecord4(config.update) ? config.update : {};
-  const mode = update.on_new_release;
-  if (mode !== undefined && !isNewReleaseMode(mode)) {
-    problems.push(`\`update.on_new_release\` is '${String(mode)}', which is not a mode. ` + `Set ${NEW_RELEASE_MODES.map((name) => `\`${name}\``).join(", ")} (the first is the default).`);
+  for (const rule of declaration.values) {
+    const value = valueAt(config, rule.path);
+    if (value === undefined)
+      continue;
+    if (rule.values.includes(value))
+      continue;
+    problems.push(`\`${rule.path}\` is '${String(value)}', which is not a ${rule.noun}. ` + `Set ${valueList(rule.values)} (the first is the default).`);
   }
-  const scope = update.detection_scope;
-  if (scope !== undefined && !isNewReleaseScope(scope)) {
-    problems.push(`\`update.detection_scope\` is '${String(scope)}', which is not a scope. ` + `Set ${NEW_RELEASE_SCOPES.map((name) => `\`${name}\``).join(" or ")} (the first is the default).`);
-  }
-  const policy = merge.policy;
-  if (policy !== undefined && !isMergePolicy(policy)) {
-    problems.push(`\`merge.policy\` is '${String(policy)}', which is not a policy. ` + `Set ${MERGE_POLICIES.map((name) => `\`${name}\``).join(" or ")} (the first is the default).`);
-  }
+  const mode = valueAt(config, "update.on_new_release");
   const conflictAgent = typeof agents.on_update_conflict === "string" ? agents.on_update_conflict.trim() : "";
   if (mode === "pr-agent" && conflictAgent === "") {
     problems.push("`update.on_new_release` is `pr-agent`, so `agents.on_update_conflict` must name the agent " + "to start on an update pull request that stops on a conflict.");
@@ -1560,24 +1754,28 @@ function readActiveRuns(repo, sha) {
     evidence: { status: run.status ?? "unknown" }
   }));
 }
-function readCheckRunsNamingHead(repo, sha) {
+function readCiRunsNamingHead(repo, sha) {
   const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
   const { code, stdout, stderr } = ghRead("api", `repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`);
   if (code) {
     log2(`WARN could not list the runs of ${workflow} that name ${sha}: ${stderr || stdout}`);
-    return [];
+    return { active: [], namesHead: false };
   }
   let answer;
   try {
     answer = stdout ? JSON.parse(stdout) : {};
   } catch {
     log2(`WARN could not parse the runs of ${workflow}`);
-    return [];
+    return { active: [], namesHead: false };
   }
-  return (answer?.workflow_runs ?? []).filter((run) => (run.display_title ?? "").includes(sha)).filter((run) => (run.status ?? "completed") !== "completed").map((run) => ({
-    name: run.name ?? "(unnamed workflow)",
-    evidence: { status: run.status ?? "unknown" }
-  }));
+  const naming = (answer?.workflow_runs ?? []).filter((run) => (run.display_title ?? "").includes(sha));
+  return {
+    active: naming.filter((run) => (run.status ?? "completed") !== "completed").map((run) => ({
+      name: run.name ?? "(unnamed workflow)",
+      evidence: { status: run.status ?? "unknown" }
+    })),
+    namesHead: naming.length > 0
+  };
 }
 function stackedMergeOf(repo, body, baseRefName) {
   const deliveryIssue = PARENT_ISSUE_TAG.readProse(body);
@@ -1589,6 +1787,29 @@ function stackedMergeOf(repo, body, baseRefName) {
   if (branchOfIssue(parent.parent) !== baseRefName)
     return null;
   return { deliveryIssue, parentIssue: parent.parent, baseRefName };
+}
+var VALIDATION_IN_FLIGHT_MS = 20 * 60000;
+function readValidationInFlight(repo, number) {
+  let comments;
+  try {
+    comments = listComments(repo, number);
+  } catch (e) {
+    log2(`WARN could not read the thread on #${number} to see whether a validation is in flight: ${e}`);
+    return false;
+  }
+  let newest;
+  for (const comment of comments) {
+    if (actorOfUserType(comment.user?.type) === "person")
+      continue;
+    if (!HOLD_TAG.hasProse(comment.body ?? ""))
+      continue;
+    const written = Date.parse(comment.created_at ?? "");
+    if (!Number.isFinite(written))
+      continue;
+    if (newest === undefined || written > newest)
+      newest = written;
+  }
+  return newest !== undefined && Date.now() - newest < VALIDATION_IN_FLIGHT_MS;
 }
 function gatherMergeSignals(repo, num, throwOnFailure) {
   const json = (...args) => {
@@ -1618,7 +1839,9 @@ function gatherMergeSignals(repo, num, throwOnFailure) {
   const sha = view.headRefOid ?? "";
   const runs = sha ? json("api", `repos/${repo}/commits/${sha}/check-runs?filter=all&per_page=100`) : null;
   const checks = standingVerdicts(runs?.check_runs ?? []);
-  const activeRuns = sha ? [...readActiveRuns(repo, sha), ...readCheckRunsNamingHead(repo, sha)] : [];
+  const ciRuns = sha ? readCiRunsNamingHead(repo, sha) : { active: [], namesHead: false };
+  const activeRuns = sha ? [...readActiveRuns(repo, sha), ...ciRuns.active] : [];
+  const headStarted = checks.length > 0 || activeRuns.length > 0 || ciRuns.namesHead;
   const baseRefName = view.baseRefName ?? "";
   const state = view.state ?? "UNKNOWN";
   const required = readBranchRules(repo, baseRefName);
@@ -1646,6 +1869,8 @@ function gatherMergeSignals(repo, num, throwOnFailure) {
       requiredChecksEnforceable: required.known ? required.enforceable : true,
       checks,
       activeRuns,
+      headStarted,
+      validationInFlight: headStarted ? false : readValidationInFlight(repo, num),
       requiredChecks: required.known ? required.contexts : [],
       stackedMerge: stackedMergeOf(repo, view.body ?? "", baseRefName),
       mergePolicy: getMergePolicy(),
@@ -1665,101 +1890,6 @@ function gatherMergeSignals(repo, num, throwOnFailure) {
 
 // src/adapters/runner/ops-log.ts
 var OPS_LOG_PATH = process.env.ATOMATON_OPS_LOG ?? "/tmp/atomaton_ops.log";
-
-// src/domain/work/control-commands.ts
-var CONTROL_COMMAND_NAMES = ["stop", "resume", "upgrade"];
-function isControlCommand(name) {
-  return CONTROL_COMMAND_NAMES.includes(name);
-}
-function controlLabel(name) {
-  return name ? `!${name}` : "";
-}
-
-// src/domain/work/comment-command.ts
-var COMMAND_RE = new RegExp(`^\\/(${AGENT_NAME_PATTERN})(?:\\s+(.*))?$`);
-var CONTROL_RE = /^!([a-z][a-z0-9-]*)(?:\s+(.*))?$/;
-var DISPATCH_RE = new RegExp(`^<!--\\s*atomaton:dispatch\\s*=\\s*(${AGENT_NAME_PATTERN})\\s*-->`);
-var NOTHING = { agent: "", control: "", sessionMode: "continue", error: "" };
-function parseCommentCommand(body) {
-  if (!body)
-    return NOTHING;
-  for (const rawLine of body.split(`
-`)) {
-    const parsed = parseCommandLine(rawLine);
-    if (parsed !== undefined)
-      return parsed;
-  }
-  return NOTHING;
-}
-function parseCommandLine(rawLine) {
-  const line = rawLine.trim();
-  const bangMatch = CONTROL_RE.exec(line);
-  if (bangMatch && isControlCommand(bangMatch[1])) {
-    return readControl(bangMatch[1], bangMatch[2]);
-  }
-  const commandMatch = COMMAND_RE.exec(line);
-  if (commandMatch) {
-    const name = commandMatch[1];
-    const modifier = commandMatch[2]?.trim() ?? "";
-    if (!modifier)
-      return { ...NOTHING, agent: name };
-    if (modifier === "recover")
-      return { ...NOTHING, agent: name, sessionMode: "recover" };
-    return {
-      ...NOTHING,
-      error: `Unknown command syntax: '/${name} ${modifier}'. Put instructions on the lines after '/${name}', or use '/${name} recover'.`
-    };
-  }
-  const dispatchMatch = DISPATCH_RE.exec(line);
-  if (dispatchMatch)
-    return { ...NOTHING, agent: dispatchMatch[1] };
-  return;
-}
-function readControl(name, modifier) {
-  if (!modifier)
-    return { ...NOTHING, control: name };
-  return {
-    ...NOTHING,
-    error: `'${controlLabel(name)}' takes nothing after it. To resume with an instruction, use '/<agent>' and put the instruction on the following lines.`
-  };
-}
-
-// src/adapters/github/thread.ts
-function claimOf(body) {
-  if (ENDED_TAG.readProse(body) !== undefined)
-    return;
-  return TOOK_TAG.readProse(body);
-}
-var readers = {
-  ending: (body) => {
-    const ended = ENDED_TAG.readProse(body)?.verb;
-    if (ended === "handoff")
-      return "handed-off";
-    if (ended === "waiting")
-      return "waiting";
-    if (ended === "stopped" || ended === "limit" || ended === "done" || ended === "refused")
-      return "returned";
-    return "";
-  },
-  requestedAgent: (body) => parseCommentCommand(proseOnly(body)).agent,
-  isDispatchMarker: (body) => DISPATCH_TAG.hasProse(body),
-  claim: claimOf,
-  answeredAsk: (body) => {
-    const answers = ENDED_TAG.readProse(body)?.answers;
-    return answers !== undefined && answers > 0 ? answers : undefined;
-  },
-  supersededAsk: (body) => SUPERSEDE_TAG.readProse(body)?.supersede,
-  endingAgent: (body) => AGENT_TAG.readProse(body) ?? "",
-  wrappedUp: (body) => HANDOVER_TAG.readProse(body) !== undefined,
-  isMachineryHold: (body) => HOLD_TAG.hasProse(body)
-};
-var endingWalkReaders = {
-  ending: readers.ending,
-  quoted: isQuotation,
-  claim: claimOf,
-  ended: (body) => ENDED_TAG.readProse(body),
-  handover: (body) => HANDOVER_TAG.readProse(body)
-};
 
 // src/domain/work/run-report.ts
 var DIED = new Set(["failure", "cancelled", "timed_out", "startup_failure", "stale"]);

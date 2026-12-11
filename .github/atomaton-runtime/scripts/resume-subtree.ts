@@ -47,6 +47,9 @@ function nodesToResume(candidates, stoppedLast) {
 function descendants(nodes, root) {
   return nodes.filter((node) => node.number !== root);
 }
+function listNodes(nodes) {
+  return nodes.map((node) => `#${node.number}`).join(", ");
+}
 
 // src/adapters/github/gh.ts
 function run(cmd, env) {
@@ -470,9 +473,19 @@ var AGGREGATED_TAG = numericTag("aggregated");
 var SUB_RESULT_TAG = numericTag("sub-result");
 var HOLD_TAG = stringTag("hold", "validation");
 var WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
+var SESSION_UNSAVED_TAG = stringTag("session", "unsaved");
+var PATROL_TAG = stringTag("patrol", "redispatched|escalated");
 var QUOTES_TAG = numericTag("quotes");
 function isQuotation(body) {
   return QUOTES_TAG.has(body);
+}
+function isResultComment(body) {
+  if (isQuotation(body))
+    return false;
+  if (!AGENT_TAG.hasProse(body))
+    return false;
+  const verb = ENDED_TAG.readProse(body)?.verb;
+  return verb !== "waiting" || CHANGED_TAG.hasProse(body);
 }
 function withLLMContext(value, body) {
   return `${LLM_CONTEXT_TAG.write(value)}
@@ -496,6 +509,29 @@ var FINISHED_STATUS = "completed";
 function runFinished(status) {
   return status === FINISHED_STATUS;
 }
+function readRunState(repo, runId) {
+  const read = ghRead("api", `repos/${repo}/actions/runs/${runId}`);
+  if (read.code !== 0) {
+    const why = (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split(`
+`)[0] ?? "";
+    return { read: false, status: "", conclusion: "", why };
+  }
+  let body;
+  try {
+    body = JSON.parse(read.stdout || "{}");
+  } catch {
+    return { read: false, status: "", conclusion: "", why: "the run read did not answer JSON" };
+  }
+  const status = typeof body.status === "string" ? body.status.trim() : "";
+  if (status === "")
+    return { read: false, status: "", conclusion: "", why: "the run read returned no status" };
+  const conclusion = typeof body.conclusion === "string" ? body.conclusion.trim() : "";
+  return { read: true, status, conclusion, why: "" };
+}
+function readRunStatus(repo, runId) {
+  const state = readRunState(repo, runId);
+  return state.read ? { read: true, finished: runFinished(state.status) } : { read: false, why: state.why };
+}
 
 // src/domain/work/issue-links.ts
 function dedupeByNumber(...lists) {
@@ -508,6 +544,13 @@ function dedupeByNumber(...lists) {
 }
 
 // src/adapters/github/issue-links.ts
+function openUnderOf(repo, number) {
+  const links = issueLinks(repo, Number(number));
+  if (links.unavailable !== undefined)
+    return;
+  const open = (nodes) => nodes.filter((node) => node.state === "open").length;
+  return open(links.children) + open(links.pullRequests);
+}
 var LINK_LIMIT = 50;
 var LABEL_LIMIT = 20;
 var QUERY = `
@@ -730,6 +773,14 @@ function actorFrom(declaresMachinery) {
 // src/adapters/github/actor.ts
 function actorOfUserType(type) {
   return actorFrom((type ?? "").trim().toLowerCase() === "bot");
+}
+
+// src/domain/work/author-membership.ts
+var MEMBER_ASSOCIATIONS = ["OWNER", "MEMBER", "COLLABORATOR"];
+function isMemberAssociation(value) {
+  if (typeof value !== "string")
+    return false;
+  return MEMBER_ASSOCIATIONS.includes(value.trim().toUpperCase());
 }
 
 // src/domain/work/handover.ts
@@ -958,6 +1009,32 @@ function shapedThread(comments, readers) {
     ...openClaim !== undefined ? { openClaim: { ask: openClaim, run: openClaimRun ?? 0 } } : {}
   };
 }
+function latestRequest(body, comments, readers) {
+  const { comments: kept } = shapedThread(comments, readers);
+  for (let index = kept.length - 1;index >= 0; index -= 1) {
+    const entry = kept[index];
+    if (entry.quoted)
+      continue;
+    const agent = readers.requestedAgent(entry.body);
+    if (agent !== "")
+      return { agent, claim: { kind: "comment", id: entry.id } };
+  }
+  const agent = readers.requestedAgent(body);
+  return agent === "" ? undefined : { agent, claim: { kind: "body", agent } };
+}
+function threadHold(events, openClaim) {
+  const newest = events[events.length - 1];
+  if (openClaim !== undefined) {
+    return newest === "waiting" ? { kind: "parked" } : { kind: "in-flight" };
+  }
+  if (newest === undefined || newest === "asked")
+    return { kind: "free" };
+  if (newest === "waiting")
+    return { kind: "parked" };
+  if (newest === "handed-off")
+    return { kind: "chain" };
+  return { kind: "with-person" };
+}
 
 // src/adapters/github/thread.ts
 function claimOf(body) {
@@ -1005,6 +1082,7 @@ function entryOf(comment) {
     body: isHuman ? withoutTags(body) : body,
     isHuman,
     quoted: !isHuman && QUOTES_TAG.has(body),
+    authorIsMember: isMemberAssociation(comment.author_association),
     at: comment.created_at
   };
 }
@@ -1037,8 +1115,46 @@ function commentBodies(repo, number) {
 }
 function readComments(repo, number, excludeCommentId) {
   const excluded = String(excludeCommentId ?? "").trim();
-  const comments = listComments(repo, number).filter((comment) => String(comment.id) !== excluded).map(entryOf);
+  const comments = listComments(repo, number).filter((comment) => String(comment.id) !== excluded).map((comment) => ({ id: comment.id, ...entryOf(comment) }));
   return shapedThread(comments, readers);
+}
+function readThread(repo, number, excludeCommentId) {
+  const issue = ghRead("api", `repos/${repo}/issues/${number}`, "--jq", ".body");
+  mustSucceed(issue, `read #${number}`);
+  return { body: issue.stdout ?? "", shaped: readComments(repo, number, excludeCommentId) };
+}
+function lockOf(entries, shaped) {
+  const park = shaped.events[shaped.events.length - 1] === "waiting" ? newestWaiting(entries) : undefined;
+  const open = shaped.openClaim;
+  const lock = park === undefined ? {} : { park };
+  if (open === undefined)
+    return lock;
+  const at = newestWith(entries, (body) => {
+    const claim = readers.claim(body);
+    return claim !== undefined && claim.ask === open.ask && claim.run === open.run;
+  });
+  return { ...lock, claim: { ...open, at } };
+}
+function newestWith(entries, which) {
+  for (let index = entries.length - 1;index >= 0; index -= 1) {
+    const entry = entries[index];
+    if (entry.quoted)
+      continue;
+    if (which(entry.body))
+      return entry.at ?? "";
+  }
+  return "";
+}
+function newestWaiting(entries) {
+  for (let index = entries.length - 1;index >= 0; index -= 1) {
+    const entry = entries[index];
+    if (entry.quoted)
+      continue;
+    const ended = ENDED_TAG.readProse(entry.body);
+    if (ended?.verb === "waiting")
+      return { at: entry.at ?? "", answers: ended.answers, awaitingChecks: isResultComment(entry.body) };
+  }
+  return;
 }
 function runInFlight(repo, number, options = {}) {
   const shaped = readComments(repo, number);
@@ -1072,6 +1188,29 @@ function isAskSuperseded(repo, number, args) {
     superseded: askSuperseded(read.comments, readers, args.askId, args.agent, args.verdictPassed),
     probeVisible: read.probeVisible
   };
+}
+function readThreadRequest(repo, number) {
+  return requestRead(repo, number, readers);
+}
+function requestRead(repo, number, forAgent) {
+  const { body, shaped } = readThread(repo, number);
+  return { newest: latestRequest(body, shaped.comments, forAgent), hold: holdHealed(repo, number, shaped) };
+}
+function holdHealed(repo, number, shaped) {
+  const hold = threadHold(shaped.events, shaped.openClaim);
+  if (hold.kind !== "in-flight" && hold.kind !== "parked")
+    return hold;
+  const lock = lockOf(shaped.comments, shaped);
+  const verdict = lockVerdict({
+    claim: lock.claim,
+    parked: lock.park !== undefined,
+    parkedSince: lock.park?.at ?? "",
+    awaitingChecks: lock.park?.awaitingChecks === true,
+    openUnder: lock.park !== undefined ? openUnderOf(repo, number) : 0,
+    run: lock.claim !== undefined && lock.claim.run > 0 ? readRunStatus(repo, lock.claim.run) : { read: false, why: "the claim names no run" },
+    nowMs: Date.now()
+  });
+  return verdict === "release" ? { kind: "free" } : hold;
 }
 
 // src/domain/work/run-report.ts
@@ -1208,7 +1347,7 @@ function recoveryAdvice(state, number, command) {
   if (state.known && !canBeReopened(state)) {
     return `#${number} is merged, and GitHub cannot reopen a merged pull request. ` + `Open an issue for the follow-up instead.`;
   }
-  return `Reopen #${number} and comment \`${command}\` to run it.`;
+  return `Reopen #${number}, then comment \`${command}\` on it.`;
 }
 function mentionList(logins) {
   return logins.length > 0 ? `${logins.map((l) => `@${l}`).join(" ")} ` : "";
@@ -1224,6 +1363,19 @@ function dispatchRefusedNotice(refused) {
     "Nothing will retry this.",
     "",
     !state.known ? `Start it by hand once #${number} can be read: comment \`/${agent}\` on it.` : recoveryAdvice(state, number, `/${agent}`)
+  ].join(`
+`);
+}
+function dispatchUnidentifiedNotice(unidentified) {
+  const { agent, number, context, notify, why } = unidentified;
+  return [
+    `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because the request it was dispatched for could not be identified.`,
+    "",
+    `What was about to happen: ${context}.`,
+    "",
+    why + ".",
+    "",
+    `Nothing will retry this. Comment \`/${agent}\` on #${number} to start it.`
   ].join(`
 `);
 }
@@ -1496,9 +1648,14 @@ function refuseClosedTarget(d, state) {
   takeDownAsk(d, "Nothing is started on a closed issue or pull request, so this command was never going to run.");
   return "refused-closed";
 }
+function askIdOf(d) {
+  const raw = d.claim === undefined ? d.ask : d.claim.kind === "comment" ? d.claim.id : undefined;
+  const askId = Number(raw);
+  return Number.isInteger(askId) && askId > 0 ? askId : undefined;
+}
 function takeDownAsk(d, reason) {
-  const askId = Number(d.ask);
-  if (!Number.isInteger(askId) || askId <= 0)
+  const askId = askIdOf(d);
+  if (askId === undefined)
     return;
   takeDownPersonCommand({
     ...d.repo === undefined ? {} : { repo: d.repo },
@@ -1648,14 +1805,12 @@ function refuseUnconfirmed(d, why) {
   }
   return "unconfirmed";
 }
-function refuseSupersededAsk(d) {
+function verifyClaim(d, claim) {
+  return claim.kind === "comment" ? verifyCommentClaim(d, claim.id) : verifyBodyClaim(d, claim);
+}
+function verifyCommentClaim(d, askId) {
   const log = d.log ?? ((message) => console.error(message));
   const repoPath = d.repo ?? "{owner}/{repo}";
-  const askId = Number(d.ask);
-  if (!Number.isInteger(askId) || askId <= 0) {
-    log(`${d.context}: the dispatch answers a request on #${d.number} but names no ask comment, ` + `so ${d.agent} was not started`);
-    return "superseded";
-  }
   const delays = [1000, 2000, 4000];
   let read;
   for (let attempt = 0;attempt <= delays.length; attempt++) {
@@ -1689,6 +1844,51 @@ function refuseSupersededAsk(d) {
   if (why === "newer-open-ask")
     takeDownAsk(d);
   return "superseded";
+}
+function verifyBodyClaim(d, claim) {
+  const log = d.log ?? ((message) => console.error(message));
+  const repo = d.repo ?? resolveRepoSlug() ?? "{owner}/{repo}";
+  let read;
+  try {
+    read = readThreadRequest(repo, d.number);
+  } catch (e) {
+    return refuseUnidentified(d, `the thread on #${d.number} could not be read, so whether its body still asks for \`${claim.agent}\` could not be established (${e.message})`);
+  }
+  const newest = read.newest;
+  if (newest !== undefined && newest.claim.kind === "comment") {
+    log(`${d.context}: a newer request stands on #${d.number} (comment #${newest.claim.id} names \`${newest.agent}\`), ` + `so ${d.agent} was not started`);
+    return "superseded";
+  }
+  if (newest === undefined || newest.agent !== claim.agent) {
+    return refuseUnidentified(d, newest === undefined ? `#${d.number} no longer asks for any agent, so the \`/${claim.agent}\` line this dispatch was answering is not on it` : `#${d.number}'s body asks for \`${newest.agent}\` now, not the \`${claim.agent}\` this dispatch was answering`);
+  }
+  if (read.hold.kind === "free" || read.hold.kind === "parked")
+    return;
+  if (read.hold.kind === "unreadable") {
+    return refuseUnidentified(d, `where the turn on #${d.number} sits could not be read, so ${d.agent} was not started`);
+  }
+  log(`${d.context}: the turn on #${d.number} is no longer waiting (${read.hold.kind}), ` + `so ${d.agent} was not started`);
+  return "superseded";
+}
+function refuseUnidentified(d, why) {
+  const log = d.log ?? ((message) => console.error(message));
+  log(`${d.context}: ${why}; ${d.agent} was not started`);
+  const body = [
+    ...refusalEndingLines(d),
+    dispatchUnidentifiedNotice({
+      agent: d.agent,
+      number: Number(d.number),
+      context: d.context,
+      notify: d.notify ?? "",
+      why
+    })
+  ].join(`
+`);
+  const { code, stderr, stdout } = gh("issue", "comment", String(d.number), ...d.repo ? ["--repo", d.repo] : [], "--body", body);
+  if (code !== 0) {
+    log(`${d.context}: could not post the unidentified-request notice on #${d.number}: ${stderr || stdout}`);
+  }
+  return "unidentified";
 }
 var DISPATCH_RETRY_DELAY_MS = [1000, 2000];
 function startRun(d, args) {
@@ -1785,11 +1985,11 @@ function dispatchRunner(d) {
     return refuseClosedTarget(d, state);
   let ask;
   let markerId;
-  if (d.answersRequest) {
-    const refusal = refuseSupersededAsk(d);
+  if (d.claim !== undefined) {
+    const refusal = verifyClaim(d, d.claim);
     if (refusal !== undefined)
       return refusal;
-    ask = d.ask;
+    ask = d.claim.kind === "comment" ? d.claim.id : undefined;
   } else {
     const provided = d.markerCommentId === undefined ? "" : String(d.markerCommentId).trim();
     markerId = provided === "" ? postDispatchMarker(d) : provided;
@@ -1961,8 +2161,8 @@ function lastEnding(repo, number) {
   let bodies;
   try {
     bodies = commentBodies(repo, number);
-  } catch {
-    return;
+  } catch (e) {
+    return { readable: false, problem: `could not read the thread on #${number}: ${e.message}` };
   }
   for (let i = bodies.length - 1;i >= 0; i -= 1) {
     const body = bodies[i] ?? "";
@@ -1970,9 +2170,9 @@ function lastEnding(repo, number) {
       continue;
     const ended = ENDED_TAG.readProse(body);
     if (ended)
-      return ended.verb;
+      return { readable: true, ending: ended.verb };
   }
-  return;
+  return { readable: true, ending: undefined };
 }
 
 // src/adapters/github/agent-on-issue.ts
@@ -2017,6 +2217,7 @@ var TOOL_HOOKS_DIR = `${TOOLS_DIR}/hooks`;
 var TOOL_PACKAGES_FILE = `${TOOLS_DIR}/packages.json`;
 var RULESETS_DIR = `${USER_ROOT}/rulesets`;
 var SCRIPTS_DIR = `${RUNTIME_ROOT}/scripts`;
+var CONFIG_DECLARATION = `${RUNTIME_ROOT}/config-declaration.json`;
 
 // src/entrypoints/machinery/lib/script-ref.ts
 function defineScript(importMetaUrl) {
@@ -2049,10 +2250,20 @@ function main() {
     return;
   }
   const candidates = resumeCandidates(descendants(subtree(nodes, root), root));
-  const stoppedLast = new Set(candidates.filter((node) => lastEnding(repo, node.number) === "stopped").map((node) => node.number));
+  const stoppedLast = new Set;
+  const unread = [];
+  for (const node of candidates) {
+    const ending = lastEnding(repo, node.number);
+    if (!ending.readable) {
+      console.error(`::warning::${ending.problem}; whether a stop held #${node.number} is unknown, so it was not resumed.`);
+      unread.push(node);
+    } else if (ending.ending === "stopped") {
+      stoppedLast.add(node.number);
+    }
+  }
   const resumable = nodesToResume(candidates, stoppedLast);
   if (resumable.length === 0) {
-    console.error(`Nothing under #${root} was waiting to be resumed.`);
+    console.error(unread.length === 0 ? `Nothing under #${root} was waiting to be resumed.` : `Nothing under #${root} was seen waiting to be resumed; how the last run on ${listNodes(unread)} ended could not be read.`);
     return;
   }
   const started = [];
@@ -2076,6 +2287,9 @@ function main() {
       console.error(`::warning::could not resume ${agent} on #${node.number} (${outcome}).`);
   }
   console.error(started.length > 0 ? `Resumed under #${root}: ${started.map((n) => `#${n}`).join(", ")}` : `Nothing under #${root} could be resumed.`);
+  if (unread.length > 0) {
+    console.error(`How the last run on ${listNodes(unread)} ended could not be read; what a stop held there is unknown.`);
+  }
 }
 if (import.meta.main)
   main();

@@ -52,8 +52,8 @@ rebuilds is
 An agent asks in the same words. A handoff is a standalone `/agent-name` line in
 the agent's own output with the request on the lines after it, and the first such
 line is the one adopted. The name must have a definition in `agent-definitions/`,
-or it is ignored and nothing is dispatched. How many handoffs may happen before a
-person is asked instead is
+or it is ignored and nothing is dispatched. What stops a chain of runs that is going
+nowhere is
 [what bounds a chain of runs](../boundaries.md#what-bounds-a-chain-of-runs).
 
 ## The workflows behind it
@@ -87,7 +87,10 @@ does with the answer is [move to a newer release](../../runtime/tasks/move-to-a-
 
 `atomaton-patrol.yml` reads the open nodes' threads every half hour and looks for a turn
 nobody is taking up — an agent was asked for and started nothing — then dispatches it
-again, a few times, and tells a person if it still does not take.
+again, a few times, and tells a person if it still does not take. A parent that is waiting
+on a child — a sub-issue it launched, or the pull request it opened — is not one of those:
+its turn is held by that child, and the pass collects the child's own request on the child
+rather than starting the parent a second time.
 [`patrol.mode`](../reference.md#patrolmode) is what turns it off.
 
 Why so much of this is dispatched rather than listened for is

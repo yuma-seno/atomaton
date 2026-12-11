@@ -59,7 +59,10 @@ const THREAD_WITHOUT_A_RUN = {
 const STATE = { match: ["issues/42"], stdout: JSON.stringify({ state: "open", labels: [] }) };
 
 /** The claim's own run: reported as `in_progress`, which is not finished. */
-const RUN_IN_PROGRESS = { match: ["actions/runs/7"], stdout: "in_progress" };
+const RUN_IN_PROGRESS = {
+  match: ["actions/runs/7"],
+  stdout: JSON.stringify({ status: "in_progress", conclusion: null }),
+};
 
 /** No run for the node in any of the three turn workflows. */
 const NO_RUN_FOR_THE_NODE = { match: ["run list"], stdout: "[]" };
@@ -136,7 +139,7 @@ describe("threadStandingOn", () => {
       node: { read: true, live: false },
     });
     // The claim's run, not a guess: #1001's claim names run 7, and that is what was asked.
-    expect(calls.filter((call) => call.includes("actions/runs/"))).toEqual(["api repos/o/r/actions/runs/7 --jq .status"]);
+    expect(calls.filter((call) => call.includes("actions/runs/"))).toEqual(["api repos/o/r/actions/runs/7"]);
     // And the node's runs through every turn workflow, which is what makes "nothing is
     // coming" an answer rather than a silence.
     expect(calls.filter((call) => call.includes("run list"))).toHaveLength(3);

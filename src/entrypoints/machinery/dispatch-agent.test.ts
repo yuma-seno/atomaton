@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { endingWalkReaders } from "../../adapters/github/thread.ts";
 import { handoverOf } from "../../domain/work/handover.ts";
 import { makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
+import { addedLabels, isLabelAdd, removedLabels } from "./testing/label-writes.ts";
 
 /** The target's state, which `dispatchRunner` reads before starting anything. */
 // `labels` is answered because the label move reads the node back after its edit and
@@ -134,7 +135,7 @@ describe("dispatch-agent.ts", () => {
   test("a refused hand-off writes the refused ending and releases the node", () => {
     const r = run(
       [...HANDOFF, "--ask", "900", "--run-id", "42"],
-      [closed, { match: ["issue", "comment"] }, { match: ["issue", "edit"] }, { match: ["label"] }, { match: ["workflow", "run"] }],
+      [closed, { match: ["issue", "comment"] }, { match: ["api", "labels"] }, { match: ["label"] }, { match: ["workflow", "run"] }],
     );
 
     expect(r.status).toBe(0);
@@ -146,9 +147,8 @@ describe("dispatch-agent.ts", () => {
     // take the #352 branch: the in-progress the closed node still wore comes off,
     // and the waiting-for-person label does NOT go on. A closed node is not
     // waiting for anybody; stamping it was the defect #352 is about.
-    const labelEdits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit");
-    expect(labelEdits.some((c) => c.join(" ").includes("--remove-label") && c.join(" ").includes("atomaton/in-progress"))).toBe(true);
-    expect(labelEdits.some((c) => c.join(" ").includes("--add-label") && c.join(" ").includes("atomaton/waiting-for-person"))).toBe(false);
+    expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
+    expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
   });
 
   /** Nothing is running and nothing will retry, which is what a failing step is for. */
@@ -202,7 +202,9 @@ describe("dispatch-agent.ts", () => {
     // no turn was taken.
     expect(notice.join(" ")).not.toContain("tried");
     expect(notice.join(" ")).not.toContain("atomaton:ended=");
-    expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "edit")).toBe(true);
+    // The turn still moves back to a person: the labels are the one write the refused
+    // dispatch does not take back.
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
   });
 
   /**
@@ -291,6 +293,96 @@ describe("dispatch-agent.ts", () => {
         expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
       });
     }
+  });
+});
+
+/**
+ * #1230: a verdict that named the next agent, and started nobody.
+ *
+ * The validation's dispatch used to reach `dispatchRunner` with an empty `ask` whenever
+ * the request lived on the pull request's own body — which is every pull request
+ * `create_pr` opens with a `/<agent>` line and no comment to name it. The answer was
+ * `superseded`: one line in the workflow log, exit 0, and the machinery's hold left
+ * standing on the pull request, so the guard went on removing every comment a person
+ * wrote there for a run that was not coming. Both halves are asserted here — the red
+ * step, and the hold coming down.
+ */
+describe("a verdict that started nobody (#1230)", () => {
+  const HOLD = {
+    id: 90,
+    body: "<!-- atomaton:hold=validation -->\nAtomaton: CI is running on this pull request; the result routes what happens next.",
+    user: { type: "Bot" },
+  };
+  const body = (text: string): FakeGhRule => ({ match: ["api", "repos/owner/repo/issues/12", "--jq"], stdout: text });
+  const comments = (list: unknown[]): FakeGhRule => ({
+    match: ["api", "repos/owner/repo/issues/12/comments"],
+    stdout: JSON.stringify(list),
+  });
+  const removed = (calls: string[][]): boolean =>
+    calls.some((call) => call.includes("DELETE") && call.join(" ").includes("issues/comments/90"));
+  const VERDICT = [
+    "--agent", "reviewer",
+    "--number", "12",
+    "--type", "pr",
+    "--repo", "owner/repo",
+    "--context", "validation of #12 finished: CI passed",
+    "--verdict-passed", "true",
+  ];
+
+  test("a request the thread has moved past fails the step, and the hold comes down", () => {
+    const r = run([...VERDICT, "--claim-kind", "body"], [
+      // Before `open`: its `["api", "issues"]` is a substring of every path here.
+      { match: ["api", "--method", "DELETE"], stdout: "" },
+      body("/reviewer"),
+      comments([{ id: 9, body: "/engineer", user: { type: "User" } }, HOLD]),
+      open,
+      { match: ["workflow", "run"] },
+    ]);
+
+    expect(r.status).toBe(1);
+    expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    expect(removed(r.ghCalls)).toBe(true);
+    expect(r.stderr).toContain("no run was started (superseded)");
+  });
+
+  test("a body that no longer asks for the agent posts the notice, fails the step, and drops the hold", () => {
+    const r = run([...VERDICT, "--claim-kind", "body"], [
+      { match: ["api", "--method", "DELETE"], stdout: "" },
+      body("/engineer"),
+      comments([HOLD]),
+      open,
+      { match: ["issue", "comment"], stdout: "" },
+      { match: ["workflow", "run"] },
+    ]);
+
+    expect(r.status).toBe(1);
+    expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    expect(removed(r.ghCalls)).toBe(true);
+    const notice = r.ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+    expect(notice.join(" ")).toContain("could not be identified");
+  });
+
+  test("the same dispatch goes out when the body still asks for that agent", () => {
+    const r = run([...VERDICT, "--claim-kind", "body"], [
+      body("/reviewer"),
+      comments([HOLD]),
+      open,
+      { match: ["workflow", "run"] },
+    ]);
+
+    expect(r.status).toBe(0);
+    const dispatch = r.ghCalls.find((call) => call[0] === "workflow") ?? [];
+    expect(dispatch.join(" ")).toContain("agent=reviewer");
+    // No id to claim: the run mints its own marker at claim time (#636).
+    expect(dispatch.join(" ")).toContain("--field ask= ");
+    expect(removed(r.ghCalls)).toBe(false);
+  });
+
+  test("a claim that names no request is refused as unusable arguments", () => {
+    const r = run([...VERDICT, "--claim-kind", "comment", "--claim-id", "0"], [open, { match: ["workflow", "run"] }]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("--claim-id must be the comment's id");
+    expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
   });
 });
 
@@ -423,10 +515,9 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
     // listing, the newer word in the test below would never be seen.
     const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
     expect(threadReads).toHaveLength(8);
-    expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "edit")).toBe(true);
-    const labelEdits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit");
-    expect(labelEdits.some((c) => c.join(" ").includes("--remove-label") && c.join(" ").includes("atomaton/in-progress"))).toBe(true);
-    expect(labelEdits.some((c) => c.join(" ").includes("--add-label") && c.join(" ").includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(threadReadPrecedes(r.ghCalls, isLabelAdd)).toBe(true);
+    expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
     },
     20_000,
   );

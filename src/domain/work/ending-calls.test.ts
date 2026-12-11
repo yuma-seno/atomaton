@@ -11,6 +11,9 @@ const CALLABLE = {
 /** The agents a message called, by name: the count is about names, not identities. */
 const agentNames = (output: string, callable = CALLABLE) => endingCalls(output, callable).agents.map(addresseeName);
 
+/** The call-shaped lines no reader would start, as they were written. */
+const unreadable = (output: string, callable = CALLABLE) => endingCalls(output, callable).unreadable;
+
 describe("what a closing message calls", () => {
   test("a bare directive line calls that agent", () => {
     expect(agentNames("/engineer\n\nPlease build it.")).toEqual(["engineer"]);
@@ -58,39 +61,110 @@ describe("what a closing message calls", () => {
   });
 });
 
+/**
+ * The other half of the ending: a line that has the shape of a call and that no reader
+ * starts anything from. It is a defect, not a quiet line — see the header of
+ * `ending-calls.ts` for why the false positive is cheaper than the dropped turn.
+ */
+describe("a call-shaped line no reader would start", () => {
+  test("the request on the call's own line is a defect, quoted as it was written", () => {
+    const line = "/engineer issue #63 を実装してください: 受け入れ基準は…";
+    const output = `Done.\n\n${line}`;
+    expect(agentNames(output), "nothing is dispatched from it").toEqual([]);
+    expect(unreadable(output)).toEqual([line]);
+    const problem = endingCallProblem(endingCalls(output, CALLABLE));
+    expect(problem).toContain(line);
+    expect(problem, "and the one sentence that fixes it").toContain("the name alone on its line");
+  });
+
+  /** The spelling a model's markdown leaves: a bullet, and the name fenced on its own. */
+  test("a bullet and a fenced name do not hide it", () => {
+    const line = "- `/engineer` issue #63 を実装してください: 受け入れ基準は…";
+    expect(unreadable(line)).toEqual([line]);
+  });
+
+  test("a name alone in backticks is still a call", () => {
+    expect(agentNames("`/engineer`")).toEqual(["engineer"]);
+    expect(endingCallProblem(endingCalls("Done.\n\n`/engineer`", CALLABLE))).toBeUndefined();
+  });
+
+  /** `/name recover` is the resume form, and `extract-directive.ts` starts nothing from it. */
+  test("the resume form starts nothing, so it is a defect", () => {
+    expect(unreadable("/engineer recover")).toEqual(["/engineer recover"]);
+  });
+
+  /**
+   * palm #63's first ending: a bare `/atomaton` that WAS read, and the hand-off the run
+   * meant, which was not. One valid call is not enough — the second line is the one it
+   * lost the turn on.
+   */
+  test("a valid call beside an unreadable line is still a defect", () => {
+    const output = "/atomaton\n\n/engineer issue #63 を実装してください: 受け入れ基準は…";
+    const calls = endingCalls(output, CALLABLE);
+    expect(calls.agents.map(addresseeName)).toEqual(["atomaton"]);
+    const problem = endingCallProblem(calls);
+    expect(problem).toContain("/engineer issue #63");
+    expect(problem).toContain("no reader would start");
+  });
+
+  test("a name the roster does not hold is a defect, because it starts nobody", () => {
+    const calls = endingCalls("Done.\n\n/enginer", CALLABLE);
+    expect(calls.agents).toEqual([]);
+    expect(calls.unreadable).toEqual(["/enginer"]);
+    expect(endingCallProblem(calls)).toContain("/enginer");
+  });
+
+  test("a line that is not about a call is not a defect", () => {
+    expect(endingCallProblem(endingCalls("Use /engineer for implementation work.", CALLABLE))).toBeUndefined();
+    expect(endingCallProblem(endingCalls("Done; nothing left to run.", CALLABLE))).toBeUndefined();
+  });
+});
+
 describe("the one-call rule", () => {
   test("nobody is allowed, and is how a run asks the machinery to notify", () => {
-    expect(endingCallProblem({ agents: [], humans: [] })).toBeUndefined();
+    expect(endingCallProblem({ agents: [], humans: [], unreadable: [] })).toBeUndefined();
   });
 
   test("one agent is allowed", () => {
-    expect(endingCallProblem({ agents: [addressed("engineer")], humans: [] })).toBeUndefined();
+    expect(endingCallProblem({ agents: [addressed("engineer")], humans: [], unreadable: [] })).toBeUndefined();
   });
 
   test("one person is allowed", () => {
-    expect(endingCallProblem({ agents: [], humans: ["yuma-seno"] })).toBeUndefined();
+    expect(endingCallProblem({ agents: [], humans: ["yuma-seno"], unreadable: [] })).toBeUndefined();
   });
 
   test("an agent and a person is two calls, and the problem names both", () => {
-    expect(endingCallProblem({ agents: [addressed("engineer")], humans: ["yuma-seno"] })).toBe(
-      "it calls 2 things: `/engineer`, `@yuma-seno`",
+    expect(endingCallProblem({ agents: [addressed("engineer")], humans: ["yuma-seno"], unreadable: [] })).toBe(
+      "calls 2 things: `/engineer`, `@yuma-seno`",
     );
   });
 
   test("two of either is two calls", () => {
-    expect(endingCallProblem({ agents: [addressed("engineer"), addressed("reviewer")], humans: [] })).toBe(
-      "it calls 2 things: `/engineer`, `/reviewer`",
-    );
-    expect(endingCallProblem({ agents: [], humans: ["a", "b"] })).toBe("it calls 2 things: `@a`, `@b`");
+    expect(
+      endingCallProblem({ agents: [addressed("engineer"), addressed("reviewer")], humans: [], unreadable: [] }),
+    ).toBe("calls 2 things: `/engineer`, `/reviewer`");
+    expect(endingCallProblem({ agents: [], humans: ["a", "b"], unreadable: [] })).toBe("calls 2 things: `@a`, `@b`");
+  });
+
+  test("an unreadable line is named beside the calls that were made", () => {
+    const problem = endingCallProblem({
+      agents: [addressed("engineer"), addressed("reviewer")],
+      humans: [],
+      unreadable: ["/atomaton fix it"],
+    });
+    expect(problem).toContain("calls 2 things: `/engineer`, `/reviewer`");
+    expect(problem).toContain('It also has a call-shaped line no reader would start: "/atomaton fix it"');
   });
 });
 
 describe("the message handed back to the run", () => {
   test("states what was wrong and what the rule is", () => {
-    const message = rejectionMessage("it calls 2 things: `/engineer`, `@yuma-seno`");
+    const message = rejectionMessage("calls 2 things: `/engineer`, `@yuma-seno`");
     expect(message).toContain("Your closing message was not posted");
-    expect(message).toContain("it calls 2 things: `/engineer`, `@yuma-seno`");
+    expect(message).toContain("calls 2 things: `/engineer`, `@yuma-seno`");
     expect(message).toContain("calls at most one thing");
+    // The fix for an unreadable call, where the run reads the rule again.
+    expect(message).toContain("with the request on the lines after it");
     // The fallback is stated, because it is what happens next and not a threat.
     expect(message).toContain("with its calls left as text");
   });

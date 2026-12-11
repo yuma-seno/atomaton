@@ -74,22 +74,53 @@ const PR_HEAD_DIR = "pr-head";
 const DELIVERABLE_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-problems.txt";
 
 /**
- * Check the deliverable, and let a red verdict through to the next step.
+ * The file saying why the deliverable check could not be performed at all, when it could
+ * not (#1185).
+ *
+ * A second file rather than a marker line in the first one, because the two are different
+ * answers and the verdict script renders them differently: the report is a problem list
+ * about the pull request's `.github/atomaton/`, and this is the sentence that nothing about
+ * that tree was checked. Written empty whenever the check ran, so — like the report —
+ * absence is "the step did not run".
+ */
+const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.txt";
+
+/**
+ * Check the deliverable, and let both of its answers through to the next step.
  *
  * The distinction the exit code carries is the point. 1 means the deliverable is
  * inconsistent, which is a verdict about the pull request and belongs on the check
  * run `validate-pull-request.ts` writes — failing the job here would leave the
  * required context pending forever and dispatch nobody, so an ordinary mistake
- * would need a human every time. Anything above 1 means the check did not happen,
- * and that must not be able to look like a clean one.
+ * would need a human every time. Above 1 means the check did not happen, and that
+ * must not be able to look like a clean one.
+ *
+ * It does not fail the job any more (#1185). A job that dies here never reaches the
+ * verdict script, so nothing is written on the pull request: no failing check, no
+ * comment saying why, and — the residue the reporter found on an old tree — a person's
+ * `/<agent>` command still on the thread with nothing behind it. The reason travels on
+ * `--cannot-check` instead and the verdict script makes of it what it makes of every
+ * other answer: failing checks, a comment, and the take-down of a command no run is
+ * coming for. What still fails the job is 2 with no reason written, because that is the
+ * script saying the check did not happen and not saying why — an answer nobody can act on.
  */
 const deliverableStep = new TypedOutputsStep({
   name: "Validate the deliverable this pull request would merge",
   shell: "bash",
+  // The one credential this step needs, and the only thing it is for: a tree from
+  // another release is judged by that release's own config declaration, which the
+  // script downloads from the release asset of the version the tree names. Nothing
+  // here is read from the tree but which version that is, and nothing under it is
+  // executed -- see `scripts/validate-deliverable.ts`.
+  env: { GH_TOKEN: "${{ github.token }}" },
   run: `STATUS=0
-${scriptCommandWithArgs(WORKTREE_MACHINERY, validateDeliverableRef, { root: PR_HEAD_DIR, report: DELIVERABLE_REPORT })} || STATUS=\$?
-if [ "\$STATUS" -gt 1 ]; then
-  echo "::error::the deliverable could not be validated; see the log above"
+${scriptCommandWithArgs(WORKTREE_MACHINERY, validateDeliverableRef, {
+    root: PR_HEAD_DIR,
+    report: DELIVERABLE_REPORT,
+    "cannot-check": CANNOT_CHECK_REPORT,
+  })} || STATUS=\$?
+if [ "\$STATUS" -gt 1 ] && [ ! -s "${CANNOT_CHECK_REPORT}" ]; then
+  echo "::error::the deliverable could not be validated and gave no reason; see the log above"
   exit 1
 fi
 `,
@@ -111,19 +142,44 @@ const validateStep = new TypedOutputsStep(
       // agent in its own tree has not renamed it here yet.
       "def-dir": machineryPath(WORKTREE_MACHINERY, AGENT_DEFINITIONS_DIR),
       "asked-by-person": "${{ inputs.asked_by_person }}",
-      // The ask this validation was started for (#822). The dispatch step below has
-      // carried it since #285; the validation itself did not receive it, so a verdict
-      // that dispatched nobody had no way to take the person's command down — and the
-      // command stayed on the thread as a request nobody would answer.
+      // The ask this validation was started for (#822): the person's command, the push
+      // comment, the `waiting` ending that opened the pull request. Two things are judged
+      // against it — a verdict that dispatches nobody takes that command down, and the
+      // label anchor reads it — and it is also the identity of the run the verdict starts
+      // while it exists (#285). It is NOT what decides anything when it is empty: the
+      // request a body-only pull request carries is read off the thread (#1230).
       ask: "${{ inputs.ask }}",
       "deliverable-report": DELIVERABLE_REPORT,
+      // Why the check could not be performed, when it could not: a verdict of its own,
+      // and the one that stops a person's command being left with nothing behind it.
+      "cannot-check": CANNOT_CHECK_REPORT,
       // The pull request's own tree, read here for conflict markers. A tree carrying
       // them is waiting for somebody to resolve it rather than failing at the work, and
       // this is where the pull request is told which of the two it is (#674).
       "head-tree": PR_HEAD_DIR,
     })}\n`,
   },
-  ["next_agent", "conclusion", "verdict_passed", "hand_to_person", "summary"] as const,
+  // `ci_run` is the run this wait was on, and one reader below needs it: the expiry that
+  // follows a no-conclusion verdict reads that run again at its own moment, because this
+  // step's read is already seconds old by then (#1158).
+  //
+  // `cannot_check` is the other absence (#1185): `conclusion` is empty for a verdict that
+  // could not judge the tree as well as one whose run never finished, and the expiry step
+  // reads this to stay away from the half it has nothing to say about.
+  [
+    "next_agent",
+    // How the thread carries the request that names the next agent (#1230): a comment
+    // by id, or the pull request's own body. The dispatch verifies THAT request before
+    // it starts anything, and an empty ask is no longer a state it can be in.
+    "next_claim_kind",
+    "next_claim_id",
+    "conclusion",
+    "verdict_passed",
+    "hand_to_person",
+    "summary",
+    "ci_run",
+    "cannot_check",
+  ] as const,
 );
 
 export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
@@ -142,7 +198,8 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
         // argument would be a second answer that goes stale the moment the pull
         // request is validated again. See `validate-pull-request.ts`.
         ask: {
-          description: "Ask comment id the dispatched run claims (atomaton:took, #285); the answers-request check verifies the wait against it",
+          description:
+            "Ask comment id this validation was started for — the person's command, the push comment, the parked ending (#822). Empty when a merge or a body-named request started it; the request the dispatched run answers is read from the pull request itself (#1230)",
           required: false,
           type: "string",
           default: "",
@@ -227,7 +284,14 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
           SUMMARY: validateStep.outputs.summary,
           VERDICT_PASSED: validateStep.outputs.verdict_passed,
           REPO: "${{ github.repository }}",
-          ASK: "${{ inputs.ask }}",
+          // The request the run this step starts answers (#1230), as the verdict read it
+          // off the thread: a comment's id, or the pull request's own body. It replaces
+          // `inputs.ask` here — that input names what THIS validation was started for
+          // (the person's command, the push comment, the `awaiting-checks` result), which
+          // is a different question from what the pull request asks for now, and reading
+          // it as the dispatch's ask is what left a body-named reviewer unstarted.
+          CLAIM_KIND: validateStep.outputs.next_claim_kind,
+          CLAIM_ID: validateStep.outputs.next_claim_id,
         },
         run: `mkdir -p "${RUN_DIR_EXPR}"
 ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
@@ -235,26 +299,25 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           number: "\${NUMBER}",
           type: "pr",
           repo: "\${REPO}",
-          // This dispatch fulfils the request the pull request carries -- the command
-          // a person typed, or the reviewer line `create_pr` wrote. The thread's last
-          // turn-changing event is that request, so without this the
-          // outstanding-request check would read it as somebody else's and refuse the
-          // one dispatch that should happen. The claim is verified in
-          // `dispatchRunner` itself (#283): a thread whose ball moved while CI ran --
-          // a reviewer already dispatched and finished -- refuses quietly.
-          // The ask this run claims (#285) — carried here from the dispatch that
-          // started validation, and what the check verifies the wait against.
-          ask: "\${ASK}",
+          // This dispatch fulfils the request the pull request carries — the command a
+          // person typed, the push comment, or the reviewer line its body was opened
+          // with (#1230). Naming it is what replaces the outstanding-request check
+          // (the request's own claim is verified instead, #283) and what stops an
+          // ask-less dispatch being refused in silence: the claim is a value, not an
+          // id that may be empty, so "answers a request but names none" cannot be
+          // written. A thread whose ball moved while CI ran — a reviewer already
+          // dispatched and finished — refuses quietly.
+          "claim-kind": "\${CLAIM_KIND}",
+          "claim-id": "\${CLAIM_ID}",
           // This workflow run's id (#194): a refusal here — the pull request closed
           // while CI ran — ends the wait it was fulfilling, and the refused ending
           // written on the notice is what tells the thread so. Without it the ask
           // would stay an open promise nothing answers.
           "run-id": "${{ github.run_id }}",
-          "answers-request": "true",
-          // What this run's verdict said about the work, so the check can tell a
-          // verdict it would re-deliver (#282) from the fix push it exists to hand
-          // back to the reviewer: green confirms the thread's newest `returned`
-          // verdict, red refutes it and the retry goes.
+          // What this run's verdict said about the work, so the claim's verification
+          // can tell a verdict it would re-deliver (#282) from the fix push it exists
+          // to hand back to the reviewer: green confirms the thread's newest
+          // `returned` verdict, red refutes it and the retry goes.
           "verdict-passed": "\${VERDICT_PASSED}",
           context: "validation of #\${NUMBER} finished: \${SUMMARY}",
         })}
@@ -333,6 +396,7 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
         if:
           `${validateStep.rawOutputs.next_agent} == '' && ` +
           `${validateStep.rawOutputs.conclusion} == '' && ` +
+          `${validateStep.rawOutputs.cannot_check} != 'true' && ` +
           `\${{ inputs.asked_by_person }} != 'true'`,
         shell: "bash",
         env: {
@@ -340,12 +404,19 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           REPO: "${{ github.repository }}",
           NUMBER: "${{ inputs.number }}",
           ASK: "${{ inputs.ask }}",
+          // The run the validation waited on. The expiry reads it again at the moment it
+          // writes, so the notice says what that run is doing then — the validation's own
+          // read is seconds old by the time this step runs, and a notice that described
+          // what waits usually do was wrong about a run still sitting in the queue
+          // (#1158).
+          CI_RUN: validateStep.outputs.ci_run,
         },
         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, expireChecksWaitRef, {
           repo: "\${REPO}",
           number: "\${NUMBER}",
           why: "no-conclusion",
           ask: "\${ASK}",
+          "ci-run": "\${CI_RUN}",
         })}\n`,
       }),
     ],

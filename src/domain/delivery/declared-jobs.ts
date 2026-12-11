@@ -79,6 +79,15 @@ export interface DeclaredJobsRules<Extra extends object = Record<never, never>> 
   readonly secrets: ReadonlySet<string>;
   /** Present only for a list with keys of its own. */
   readonly extra?: ExtraKeys<Extra>;
+  /**
+   * The keys this list accepts, when the caller knows them from somewhere else.
+   *
+   * Absent means this code's own — [`DECLARED_JOB_KEYS`] plus whatever `extra` owns.
+   * A validator judging a tree from a NEWER release passes that release's declared
+   * set instead: a key the newer release added is then a key, and not a typo reported
+   * to the pull request that took the release.
+   */
+  readonly keys?: readonly string[];
 }
 
 export interface DeclaredJobsResolution<Extra extends object = Record<never, never>> {
@@ -89,8 +98,14 @@ export interface DeclaredJobsResolution<Extra extends object = Record<never, nev
 /** Lowercase, hyphenated: it becomes a job name, and GitHub shows it as written. */
 const NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** The keys every list understands. Anything else is a typo unless its owner allows it. */
-const SHARED_KEYS = ["name", "runs_on", "commands", "secrets"] as const;
+/**
+ * The keys every list understands. Anything else is a typo unless its owner allows it.
+ *
+ * Exported because the config declaration carries it: a validator of another release
+ * judges an entry's keys by that release's set, and this list is what a version's own
+ * declaration starts from.
+ */
+export const DECLARED_JOB_KEYS = ["name", "runs_on", "commands", "secrets"] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -112,7 +127,7 @@ export function resolveDeclaredJobs<Extra extends object = Record<never, never>>
   const problems: string[] = [];
   const jobs: (DeclaredJob & Extra)[] = [];
   const seen = new Set<string>();
-  const allowed = new Set<string>([...SHARED_KEYS, ...(rules.extra?.keys ?? [])]);
+  const allowed = new Set<string>(rules.keys ?? [...DECLARED_JOB_KEYS, ...(rules.extra?.keys ?? [])]);
 
   raw.forEach((entry, index) => {
     const where = `\`${rules.where}[${index}]\``;

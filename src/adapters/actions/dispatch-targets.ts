@@ -110,7 +110,11 @@ export function dispatchPrValidation(
   repo: string,
   prNumber: number,
   branch: string,
-  options: { askedByPerson?: boolean; /** The ask comment id the dispatched run claims (#285) — see `RunnerDispatch.ask`. */ ask?: string | number } = {},
+  options: {
+    askedByPerson?: boolean;
+    /** What started this validation — the person's command, the push comment, the parked ending. Not the dispatched run's claim (#1230). */
+    ask?: string | number;
+  } = {},
 ): boolean {
   // Before the dispatch, and inside a function whose verdict it cannot move: a pull
   // request that edits a workflow is checked against the base branch's definitions, and
@@ -126,10 +130,13 @@ export function dispatchPrValidation(
       "-f", `number=${prNumber}`,
       "-f", `branch=${branch}`,
       "-f", `asked_by_person=${options.askedByPerson === true ? "true" : "false"}`,
-      // The ask the run the validation dispatches should claim (#285): the
-      // person's command comment, or the `waiting` ending that opened the pull
-      // request. Empty is refused downstream — an answers-request dispatch with
-      // no ask has nothing to verify its wait against.
+      // What THIS validation was started for: the person's command, the push comment
+      // a re-validation was armed with, the run's own `awaiting-checks` result. It is
+      // not the dispatch's ask any more (#1230) — that one is the request the pull
+      // request carries, which `validate-pull-request.ts` reads off the thread — but it
+      // is still the take-down's (#822) and the label anchor's identity, and empty is a
+      // real answer there: a validation armed by `commit_and_push` or by a merge has no
+      // person's command to settle, and its request is the body's.
       "-f", `ask=${options.ask ?? ""}`,
     ],
     log,
@@ -714,6 +721,7 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
     case "unconfirmed":
       return `The start could not be confirmed, so nothing may be running: a person can start it by commenting \`/${agent}\` on the issue.`;
     case "superseded":
+    case "unidentified":
     case "failed":
       return `GitHub did not accept the start: a person can start it by commenting \`/${agent}\` on the issue.`;
   }

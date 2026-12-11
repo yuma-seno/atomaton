@@ -9,7 +9,7 @@ import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
 import type { Session } from "../../domain/work/session.ts";
 import { logExcerpt } from "./lib/failure-notice.ts";
-import { postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
+import { parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
 
 /**
  * The body over the thread these tests mean, with the read defaulted to "says nothing".
@@ -1111,6 +1111,48 @@ describe("post-result-comment.ts main", () => {
   });
 
   /**
+   * The appended comment is the run's ending, so it is what `comment_id` names.
+   * #1242: with the output left empty, the label release anchored on the ask while
+   * the thread's newest turn event was the tool's `ended=done` ending itself -- the
+   * handback judgment read that as the thread having moved and stood the move down,
+   * and a run that asked a person to close it kept `atomaton/in-progress`.
+   */
+  test("publishes the recorded ending comment as comment_id", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
+    const output = join(dir, "step-output");
+    writeFileSync(output, "");
+    try {
+      writeFileSync(join(dir, "atomaton_output.txt"), "");
+      writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [] }));
+      writeFileSync(join(dir, "ending-comment.json"), JSON.stringify({ commentId: "42", node: "5" }));
+      const r = runWithFakeGh(
+        scriptPath("post-result-comment.ts"),
+        [
+          "--number", "5", "--type", "issue", "--agent", "atomaton", "--run-url", "http://example.com/run/1",
+          "--session", join(dir, "session.json"),
+          "--output", join(dir, "atomaton_output.txt"),
+          "--ending-comment", join(dir, "ending-comment.json"),
+        ],
+        {
+          cwd: dir,
+          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: output },
+          rules: [{ match: ["issues/comments/42"], stdout: "<!-- atomaton:ended=done answers=7 run=9 -->\nDone. Please close this issue." }],
+        },
+      );
+      expect(r.status, r.stderr).toBe(0);
+      // No second comment was posted beside the ending; the anchor is the ending.
+      expect(r.ghCalls.some((c) => c.includes("PATCH"))).toBe(true);
+      expect(r.ghCalls.some((c) => c.includes("POST"))).toBe(false);
+      expect(parseGithubOutput(readFileSync(output, "utf8")).comment_id).toBe("42");
+      // `notified` is deliberately absent here: the machinery adds no mention on
+      // this path, and the limit notice's fallback reads its absence as such.
+      expect(parseGithubOutput(readFileSync(output, "utf8")).notified).toBeUndefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /**
    * An assistant turn whose `tool_calls` is an empty array proves nothing: a
    * call that is not a call is not a session-ending tool call, and the empty
    * output is then the run's own silence.
@@ -1796,7 +1838,7 @@ describe("a closing message that was not a call", () => {
    * and it says why nothing in it was made -- without that sentence a reader would
    * take the text for a hand-off that happened.
    */
-  test("says the message called more than one thing, and makes the machinery's own call", () => {
+  test("says the message made no one clear call, and makes the machinery's own call", () => {
     const body = buildCommentBody({
       agent: "engineer",
       notify: "octocat",
@@ -1807,13 +1849,38 @@ describe("a closing message that was not a call", () => {
       escapedMentions: ["alice"],
       escapedMentionsReason: "not-a-call",
     });
-    expect(body).toContain("called more than one thing");
+    expect(body, "the warning names the flag it stands for").toContain("no reader would start");
     expect(body).toContain("none of its calls");
     // The mention is the machinery's, because the agent's calls were refused.
     expect(body).toContain("@octocat");
     // And the notice says the notification was refused rather than unknown.
     expect(body).toContain("this run's text was not a call");
     expect(body).not.toContain("could not confirm");
+  });
+
+  /**
+   * palm #63's ending, whole: the only call-shaped line is the request written on the
+   * call's own line, so `extract-directive.ts` finds no directive and starts nothing.
+   * The machinery's mention is then the one call left, and the tag says `done` rather
+   * than `handoff` because nothing was handed anywhere.
+   */
+  test("an unreadable call alone still reaches a person, and is not a hand-off", () => {
+    const body = buildCommentBody({
+      agent: "atomaton",
+      notify: "octocat",
+      endedBecause: "completed",
+      reported: true,
+      runUrl: "http://example.com/run/1",
+      output: "Done.\n\n/engineer issue #63 を実装してください: 受け入れ基準は…",
+      endingInvalid: true,
+    });
+    expect(body).toContain("no reader would start");
+    expect(body, "the text is kept, so the reader sees what was written").toContain("/engineer issue #63");
+    // No directive was extracted, so this is the ordinary-ending path: the mention is
+    // the machinery's, and the tag does not claim a hand-off that did not happen.
+    expect(body, "the machinery's own call is made").toContain("@octocat");
+    expect(body, "and the person is told nothing runs next").toContain("No agent runs next");
+    expect(body).toContain("ended=done");
   });
 
   /**
@@ -1913,7 +1980,7 @@ describe("post-result-comment.ts on a closing message", () => {
       writeFileSync(join(dir, "atomaton_output.txt"), "Done.\n\n/engineer\n\n@stranger, your call.\n");
       const body = post(dir, ["--notify", "owner", "--ending-invalid", "true"]);
       expect(body).toContain("`@stranger`");
-      expect(body).toContain("called more than one thing");
+      expect(body, "the warning names the flag it stands for").toContain("no reader would start");
       expect(body).toContain("@owner");
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -1932,7 +1999,7 @@ describe("post-result-comment.ts on a closing message", () => {
       writeFileSync(join(dir, "atomaton_output.txt"), "Done.\n\n/engineer\n\n@owner, your call.\n");
       const body = post(dir, ["--notify", "owner", "--reported", "true", "--ending-invalid", "true"]);
       expect(body).toContain("`@owner`");
-      expect(body).toContain("called more than one thing");
+      expect(body, "the warning names the flag it stands for").toContain("no reader would start");
       // The machinery's own sentence still reaches them: the turn comes back to a
       // person, it is only the refused text's own call that is not made.
       expect(body).toContain("No agent runs next");
@@ -2061,6 +2128,37 @@ describe("the log excerpt a failure notice carries", () => {
 
   test("a log with nothing interesting yields nothing", () => {
     expect(logExcerpt("all fine\nstill fine")).toBe("");
+  });
+
+  /**
+   * #1179: a coloured log line is plain text once it is quoted into a comment.
+   *
+   * A fence does not render a colour. The comment the run posted showed the parameter
+   * bytes in front of every word, and the result comment is also read back and compared
+   * with what was written — a body holding ESC is one a read path can hand back spelled
+   * `^[`, which is how that post was reported as a write that did not land on a comment
+   * that was already on the thread.
+   */
+  test("a coloured log line loses its terminal formatting", () => {
+    const log =
+      "\u001b[2m2026-12-10T10:53:57Z\u001b[0m \u001b[31mERROR\u001b[0m " +
+      "\u001b[2matoma::runner\u001b[0m\u001b[2m:\u001b[0m Run failed: timed out";
+    const excerpt = logExcerpt(log);
+    expect(excerpt).toBe("2026-12-10T10:53:57Z ERROR atoma::runner: Run failed: timed out");
+    expect(excerpt).not.toContain("\u001b");
+  });
+
+  /**
+   * The forms a terminal writes that are not a colour: an OSC hyperlink, a bare ESC, and
+   * the carriage return a progress bar leaves. None of them is text, and any of them in
+   * the body is a byte a read path may spell differently.
+   */
+  test("other terminal controls do not survive either", () => {
+    const excerpt = logExcerpt("WARN \u001b]8;;https://example.com\u0007link\u001b]8;;\u0007 and\rERROR: failed");
+    expect(excerpt).toContain("WARN link and");
+    expect(excerpt).not.toContain("\u001b");
+    expect(excerpt).not.toContain("\u0007");
+    expect(excerpt).not.toContain("\r");
   });
 });
 
@@ -2342,6 +2440,37 @@ describe("post-result-comment.ts on a hard crash", () => {
       });
       expect(r.status).not.toBe(0);
       expect(r.stderr).toContain("Failed to post result comment");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * #1179: a log that came out of a terminal still posts.
+   *
+   * The run this was filed from died on a failed stream read, and the two lines its
+   * notice quoted were atoma's coloured WARN and ERROR lines. The comment reached the
+   * thread, and the read-back this writer does before it trusts its own post disagreed
+   * with what it had written — so a posted ending was reported as a lost write. What is
+   * checked here is the body that goes out: nothing in it for a read path to spell
+   * differently, and the log's own words still readable.
+   */
+  test("a coloured failure log posts, with an excerpt that carries no escapes", () => {
+    const dir = crashDir(
+      "starting up\n" +
+        "\u001b[2m2026-12-10T10:53:57Z\u001b[0m \u001b[31mERROR\u001b[0m " +
+        "\u001b[2matoma::runner\u001b[0m: Run failed: timed out\n",
+    );
+    try {
+      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+        cwd: dir,
+        env: { GITHUB_REPOSITORY: "owner/repo" },
+        rules: crashRules(),
+      });
+      expect(r.status, r.stderr).toBe(0);
+      const body = postedBody(r.ghCalls.find((call) => call.includes("--method") && call.includes("POST")));
+      expect(body).toContain("2026-12-10T10:53:57Z ERROR atoma::runner: Run failed: timed out");
+      expect(body).not.toContain("\u001b");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

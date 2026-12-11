@@ -60,19 +60,53 @@ export function runFinished(status: string): boolean {
   return status === FINISHED_STATUS;
 }
 
-/** GitHub's own answer for one run — `--jq .status` — as whether the run is over. */
-export function readRunStatus(repo: string, runId: number): RunStatusRead {
-  const read = ghRead("api", `repos/${repo}/actions/runs/${runId}`, "--jq", ".status");
+/** One run's own state, as GitHub reported it at the moment of the read. */
+export interface RunStateRead {
+  /** False when the read did not answer; `why` then says what came back instead. */
+  read: boolean;
+  /**
+   * GitHub's own status word — `queued`, `in_progress`, `completed` — or "" when the
+   * read did not answer.
+   *
+   * The WORD rather than a verdict about it, because two readers ask different
+   * questions of it: `readRunStatus` wants "is it over", and the expiry notice
+   * (`expire-checks-wait.ts`) has to write what a run is doing without calling a
+   * queued run "in progress" (#1158).
+   */
+  status: string;
+  /** The conclusion word once the run is over, "" while it is not — and when unread. */
+  conclusion: string;
+  /** Why the read did not answer; "" when it did. */
+  why: string;
+}
+
+/** GitHub's own answer for one run, as its state and — once over — its conclusion. */
+export function readRunState(repo: string, runId: number): RunStateRead {
+  const read = ghRead("api", `repos/${repo}/actions/runs/${runId}`);
   if (read.code !== 0) {
-    return { read: false, why: (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split("\n")[0] ?? "" };
+    const why = (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split("\n")[0] ?? "";
+    return { read: false, status: "", conclusion: "", why };
   }
-  const status = (read.stdout ?? "").trim();
-  // An empty answer is not a status. GitHub's "resource not accessible" is a 403 and lands
-  // above; this is the other shape of "nobody told me" — a projection that matched nothing.
+  let body: { status?: unknown; conclusion?: unknown };
+  try {
+    body = JSON.parse(read.stdout || "{}") as typeof body;
+  } catch {
+    return { read: false, status: "", conclusion: "", why: "the run read did not answer JSON" };
+  }
+  const status = typeof body.status === "string" ? body.status.trim() : "";
+  // An empty status is not an answer. GitHub's "resource not accessible" is a 403 and lands
+  // above; this is the other shape of "nobody told me" — a response with no status in it.
   // Reading it as a live run would hold a dead lock forever, and reading it as finished
   // would release a live one, so it is neither.
-  if (status === "") return { read: false, why: "the run read returned no status" };
-  return { read: true, finished: runFinished(status) };
+  if (status === "") return { read: false, status: "", conclusion: "", why: "the run read returned no status" };
+  const conclusion = typeof body.conclusion === "string" ? body.conclusion.trim() : "";
+  return { read: true, status, conclusion, why: "" };
+}
+
+/** GitHub's own answer for one run, as whether the run is over. */
+export function readRunStatus(repo: string, runId: number): RunStatusRead {
+  const state = readRunState(repo, runId);
+  return state.read ? { read: true, finished: runFinished(state.status) } : { read: false, why: state.why };
 }
 
 /**

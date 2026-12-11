@@ -10,10 +10,9 @@ import { STOP_TAG } from "./tags.ts";
  * `lastEnding`, as the subtree resume asks it of the real adapter with a fake `gh`
  * answering. The fold over the tag is one line; what this pins is the READ: the
  * comments arrive as whole objects from the shared `listComments` (so a body's end is
- * known), the walk is newest first, and the guard's notice quoting a removed comment
- * is stepped over -- the removed text is verbatim, so an `atomaton:ended` tag inside
- * it is the DELETED author's words, and a subtree resume reading it would treat the
- * quoted ending as the node's own.
+ * known), the walk is newest first, the guard's notice quoting a removed comment is
+ * stepped over -- the removed text is verbatim, so an `atomaton:ended` tag inside it is
+ * the DELETED author's words -- and a read that failed is not a thread that said nothing.
  */
 const SRC = join(import.meta.dir, "work-tree.ts");
 
@@ -22,17 +21,27 @@ function asComments(bodies: string[]): { id: number; body: string }[] {
   return bodies.map((body, i) => ({ id: i + 1, body }));
 }
 
+/**
+ * What the read answered, as JSON carries it: `{readable: true, ending?}` or
+ * `{readable: false, problem}`. `ending` is absent past JSON rather than `undefined`,
+ * which is why these assertions say `{readable: true}` and not `ending: undefined`.
+ */
+interface ReadAnswer {
+  readable: boolean;
+  ending?: string;
+  problem?: string;
+}
+
 /** How the last run on #9 ended, through the real adapter with the fake `gh` answering. */
-function lastEnding(bodies: string[]): string | undefined {
+function lastEnding(bodies: string[]): ReadAnswer {
   return lastEndingStdout(JSON.stringify(asComments(bodies)));
 }
 
-/** The same, from raw stdout — the shape `gh` itself writes past one page. */
-function lastEndingStdout(stdout: string): string | undefined {
+/** The same, from raw stdout and an exit code -- the shapes `gh` itself writes. */
+function lastEndingStdout(stdout: string, code = 0): ReadAnswer {
   const script = `
     const { lastEnding } = await import(${JSON.stringify(SRC)});
-    const ended = lastEnding("o/r", 9);
-    process.stdout.write(JSON.stringify(ended ?? null));
+    process.stdout.write(JSON.stringify(lastEnding("o/r", 9)));
   `;
   const proc = Bun.spawnSync({
     cmd: [process.execPath, "-e", script],
@@ -42,7 +51,7 @@ function lastEndingStdout(stdout: string): string | undefined {
       ...process.env,
       ATOMATON_FAKE_GH: FAKE_GH_IMPL,
       FAKE_GH_RESPONSES: JSON.stringify([
-        { match: ["repos/o/r/issues/9/comments"], stdout },
+        { match: ["repos/o/r/issues/9/comments"], stdout, code },
       ]),
       // Nothing here may reach the real CLI; see `fake-gh-env.ts`.
       GH_TOKEN: "fake-gh-must-be-used",
@@ -51,20 +60,28 @@ function lastEndingStdout(stdout: string): string | undefined {
   });
   const out = proc.stdout.toString();
   if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);
-  const parsed = JSON.parse(out);
-  return parsed === null ? undefined : parsed;
+  return JSON.parse(out) as ReadAnswer;
 }
 
 describe("lastEnding", () => {
   test("returns the most recent ending", () => {
     expect(
       lastEnding(["<!-- atomaton:ended=stopped answers=0 run=0 -->", "<!-- atomaton:ended=waiting answers=0 run=0 -->"]),
-    ).toBe("waiting");
+    ).toEqual({ readable: true, ending: "waiting" });
   });
 
   test("finds nothing when no comment ends a run", () => {
-    expect(lastEnding([])).toBeUndefined();
-    expect(lastEnding(["just a remark"])).toBeUndefined();
+    expect(lastEnding([])).toEqual({ readable: true });
+    expect(lastEnding(["just a remark"])).toEqual({ readable: true });
+  });
+
+  // The two answers that used to be one `undefined` (#1047). A read that failed used to
+  // be "nothing interrupted here", so a node a stop held was left stopped with the log
+  // saying nothing held it. The caller now warns; this is where the distinction exists.
+  test("a thread that could not be read is not a thread with no ending", () => {
+    const answer = lastEndingStdout('{"message":"Not Found"}', 1);
+    expect(answer.readable).toBe(false);
+    expect(answer.problem).toContain("could not read the thread on #9");
   });
 
   // A person quoting the ending format in a fenced sample is writing ABOUT endings,
@@ -77,8 +94,11 @@ describe("lastEnding", () => {
       "<!-- atomaton:ended=waiting answers=0 run=0 -->",
       "```",
     ].join("\n");
-    expect(lastEnding([quoted])).toBeUndefined();
-    expect(lastEnding([quoted, "<!-- atomaton:ended=stopped answers=0 run=0 -->"])).toBe("stopped");
+    expect(lastEnding([quoted])).toEqual({ readable: true });
+    expect(lastEnding([quoted, "<!-- atomaton:ended=stopped answers=0 run=0 -->"])).toEqual({
+      readable: true,
+      ending: "stopped",
+    });
   });
 
   // The notice's own line says the comment it replaced will not be acted on; the
@@ -97,7 +117,10 @@ describe("lastEnding", () => {
       "",
       "</details>",
     ].join("\n");
-    expect(lastEnding(["<!-- atomaton:ended=stopped answers=0 run=0 -->", notice])).toBe("stopped");
+    expect(lastEnding(["<!-- atomaton:ended=stopped answers=0 run=0 -->", notice])).toEqual({
+      readable: true,
+      ending: "stopped",
+    });
   });
 
   // With `--paginate`, `gh` writes one response body per page back to back: past one
@@ -109,15 +132,16 @@ describe("lastEnding", () => {
   test("a thread past one page still names its ending", () => {
     const firstPage = JSON.stringify(asComments(["just a remark", "<!-- atomaton:ended=stopped answers=0 run=0 -->"]));
     const secondPage = JSON.stringify(asComments(["<!-- atomaton:ended=waiting answers=0 run=0 -->"]));
-    expect(lastEndingStdout(firstPage + secondPage)).toBe("waiting");
+    expect(lastEndingStdout(firstPage + secondPage)).toEqual({ readable: true, ending: "waiting" });
   });
 
-  test("a response with no JSON in it finds no ending", () => {
-    // Not an error, and not the tag: the old line-split read answered the same
-    // way for a body that carried no tag. Garbage is not a state a caller should
-    // guess at, and `undefined` -- "nothing says" -- is the answer that starts no
-    // work it was not asked for.
-    expect(lastEndingStdout("not json at all")).toBeUndefined();
+  test("a response with no JSON in it is a thread with no comments", () => {
+    // Exit 0 with something that is not JSON: `listComments` finds no page in it and
+    // answers "no comments", so this function was handed an empty thread and has nothing
+    // to say. That fold is the READER's -- the reader cannot tell an empty listing from
+    // one it could not parse -- and it is the one place this distinction does not reach.
+    // A read that FAILS is the case above.
+    expect(lastEndingStdout("not json at all")).toEqual({ readable: true });
   });
 });
 
@@ -184,6 +208,7 @@ describe("requestStopAcross", () => {
     actor: string,
     rules: { match: string[]; stdout?: string; code?: number }[],
     receiptExpr = JSON.stringify(RECEIPT),
+    holding: string = '"run"',
   ): StopRun {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-stoptree-"));
     try {
@@ -191,7 +216,7 @@ describe("requestStopAcross", () => {
       writeFileSync(
         script,
         `const { requestStopAcross } = await import(${JSON.stringify(importable(SRC))});
-const result = requestStopAcross("o/r", 9, { receipt: (p) => ${receiptExpr}, actor: ${JSON.stringify(actor)} });
+const result = requestStopAcross("o/r", 9, { receipt: (p) => ${receiptExpr}, actor: ${JSON.stringify(actor)}, runHoldingRoot: () => ${holding} });
 process.stdout.write(JSON.stringify(result));
 `,
       );
@@ -246,12 +271,17 @@ process.stdout.write(JSON.stringify(result));
   // The issue's premise is "the run's report says it again". With nothing running there
   // is no such report, and the receipt is the only word the requester gets.
   test("with nothing running, the receipt is kept even for the person who acted", () => {
-    const { result, posts } = stop("octocat", [
-      { match: ["api", "issues/9/comments"], stdout: IDLE },
-      { match: ["api", "issues/9"], stdout: node("octocat") },
-      NO_PRS,
-      subIssues(),
-    ]);
+    const { result, posts } = stop(
+      "octocat",
+      [
+        { match: ["api", "issues/9/comments"], stdout: IDLE },
+        { match: ["api", "issues/9"], stdout: node("octocat") },
+        NO_PRS,
+        subIssues(),
+      ],
+      undefined,
+      '"idle"',
+    );
     expect(result.root).toBe("posted");
     expect(result.suppressed).toEqual([]);
     expect(posts).toEqual([RECEIPT]);
@@ -273,7 +303,7 @@ process.stdout.write(JSON.stringify(result));
       { match: ["api", "issues/11"], stdout: node("hubot") },
       NO_PRS,
       subIssues(10, 11),
-    ]);
+    ], JSON.stringify(RECEIPT), '"idle"');
     expect(result.root).toBe("suppressed");
     // The descendants are written first, so the root's suppression is decided — and
     // recorded — after theirs. The order is the fix: a list composed before the writes is
@@ -338,6 +368,7 @@ const result = requestStopAcross("o/r", 9, {
   receipt: () => ${JSON.stringify(RECEIPT)},
   actor: "octocat",
   rootReceiptOnlyRepeats: false,
+  runHoldingRoot: () => "run",
 });
 process.stdout.write(JSON.stringify(result));
 `,
@@ -361,5 +392,37 @@ process.stdout.write(JSON.stringify(result));
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }
+  });
+
+  // #1051's shape: the holding is read by this call, at the write, and the receipt speaks
+  // for what that read found — not for the tree the walk saw seconds earlier.
+  test("a node whose holding read says idle is suppressed, and the walk's running is not asked again", () => {
+    // The thread fixture says a run is in flight, but the holding read — the one the
+    // receipt is written from — says the turn came back. The receipt follows the read,
+    // so the root is not counted as stopped and nothing is posted there.
+    const { result, posts } = stop("octocat", [
+      { match: ["api", "issues/9/comments"], stdout: RUNNING },
+      { match: ["api", "issues/9"], stdout: node("octocat") },
+      NO_PRS,
+      subIssues(),
+    ], JSON.stringify(RECEIPT), '"idle"');
+    expect(result.root).toBe("suppressed");
+    expect(result.stopped).toEqual([]);
+    expect(posts).toHaveLength(0); // an idle root carries no tag, so nothing is posted there
+  });
+
+  test("a holding the read could not answer is named on the receipt, and is never left off", () => {
+    const receiptExpr = "`unknown holding: ` + p.holding";
+    const { result, posts } = stop("hubot", [
+      { match: ["api", "issues/9/comments"], stdout: RUNNING },
+      { match: ["api", "issues/9"], stdout: node("hubot") },
+      NO_PRS,
+      subIssues(),
+    ], receiptExpr, '"unknown"');
+    // The receipt is the one place the unreadable read is said, and no run will say it,
+    // so the suppression that spares the person a repeated fact does not apply.
+    expect(result.root).toBe("posted");
+    expect(result.suppressed).toEqual([]);
+    expect(posts.some((p) => p.includes("unknown holding: unknown"))).toBe(true);
   });
 });

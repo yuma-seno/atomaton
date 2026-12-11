@@ -113,6 +113,8 @@ export function standingAskOn(
   const bodies = comments.map((comment) => comment.body);
   return {
     ask: ask.id,
+    agent: readers.requestedAgent(ask.body),
+    human: ask.isHuman,
     at: ask.createdAt,
     claimed: status === "claimed",
     answered: status === "answered",

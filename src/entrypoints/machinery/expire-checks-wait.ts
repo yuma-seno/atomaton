@@ -13,9 +13,9 @@
  *   - `not-armed` — the dispatch itself failed (`dispatch-pr-validation.ts` exits 1),
  *     so no run is coming and nothing will ever conclude the wait.
  *   - `no-conclusion` — the validation ran and CI produced no conclusion for the head
- *     (a run still counting down when the wait's own ceiling arrived, a run that never
- *     reported). `decideValidationOutcome` dispatches nobody for it, by design: there
- *     is no defect for an agent to fix.
+ *     (a run queued when the wait's own ceiling arrived, one still running, or none found
+ *     at all — the notice says which, see below). `decideValidationOutcome` dispatches
+ *     nobody for it, by design: there is no defect for an agent to fix.
  *
  * Either way the state left behind is the same one the ending exists to prevent: a node
  * held by `atomaton/in-progress`, written `waiting` on the thread, with nothing running
@@ -69,6 +69,22 @@
  *     again after the wait's ending, or took it over, is a turn in flight, not one
  *     nothing is running for.
  *
+ * ## What the notice says about CI (#1158)
+ *
+ * A `no-conclusion` notice is written seconds after the verdict that gave up waiting, and
+ * those are not the same moment: in the gap the run can start, finish, or stay stuck in
+ * the queue. So the notice reads that run itself, once, as it writes — `--ci-run` is the
+ * id the validation reported — and says what that read answered: still queued and never
+ * started, still going, finished since with a conclusion, or unreadable. A read that did
+ * not answer is called that, not an absent run.
+ *
+ * The sentence this replaces asserted two states at once ("a run that was still going when
+ * the wait ran out, or one that never reported"), so it was wrong about whichever had
+ * happened, and on a queued run it said "still going" and then "nothing is queued to
+ * start". The notice also says what closed the check, because the machinery's verdict —
+ * not CI — is what wrote the failure standing on the head. Only the notice's facts change:
+ * the hand-back decision below is untouched.
+ *
  * ## Why the hand-off check is skipped
  *
  * `applyTurnLabels("with-person")` runs `ensureMergeableAtHandoff` (#632), which
@@ -108,6 +124,8 @@ import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { handbackStands, type HandoverAnchor } from "../../domain/work/handback.ts";
 import { standingComments, type ThreadStanding } from "../../domain/work/thread-standing.ts";
 import { EXPIRY_HEAD_TAG, ENDED_TAG } from "../../adapters/github/tags.ts";
+import { readRunState, runFinished, type RunStateRead } from "../../adapters/github/run-status.ts";
+import { runNeverStarted } from "../../domain/work/pr-validation.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -126,6 +144,14 @@ export interface ExpireChecksWaitArgs {
    * what the staleness rule (#961) is judged against.
    */
   ask?: string;
+  /**
+   * The run the validation was waiting on, as `validate-pull-request.ts` reported it.
+   *
+   * Read by this script at the moment it writes, not carried from the verdict: what the
+   * notice may say about CI depends on what that run is doing NOW, and the verdict's own
+   * read is already seconds old. Absent when the validation named no run.
+   */
+  "ci-run"?: string;
 }
 
 export const ref = defineScript<ExpireChecksWaitArgs>(import.meta.url);
@@ -133,9 +159,28 @@ export const ref = defineScript<ExpireChecksWaitArgs>(import.meta.url);
 const WHY: Record<ExpiryReason, string> = {
   "not-armed":
     "the validation that would have waited on them could not be started. The run's own log says why it failed",
-  "no-conclusion":
-    "the validation that waited on them came back without a conclusion from CI — a run that was still going when the wait ran out, or one that never reported",
+  // Deliberately no "a run that was still going, or one that never reported": the two are
+  // different events, and the notice below says which one happened from a read of that run
+  // taken as the notice is written. See `noConclusionLines`.
+  "no-conclusion": "the validation that waited on them came back without a conclusion from CI",
 };
+
+/**
+ * What the run the validation was waiting on was doing when this notice was written.
+ *
+ * The expiry is posted seconds after the verdict that armed it, and that verdict's read
+ * is already old by then: in the gap the run can start, finish, or sit in the queue. So
+ * the expiry reads the run once, itself, and says what it read — a notice describing what
+ * waits usually do was wrong about the hisho PR #116 shape, where it called a queued run
+ * "still going" and denied that anything was queued in the same breath (#1158).
+ *
+ * `read` false is not "no run": GitHub's answer did not arrive, and `why` says what came
+ * back instead. `id` empty is the arm where the validation named no run at all.
+ */
+export interface CiRunState extends RunStateRead {
+  /** The run's id, as the validation that armed the wait named it. */
+  id: string;
+}
 
 /**
  * The notice a person reads — the first expiry for a head. Pure, so the wording is
@@ -145,7 +190,18 @@ const WHY: Record<ExpiryReason, string> = {
  * mention when it is not: a body with no `@` still says the turn is theirs, and inventing
  * a login to address would notify somebody who never asked.
  */
-export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, number: string | number, head = "", takenDown?: UnaddressedTakeDown): string {
+export function checksWaitExpiredNotice(input: {
+  notify: string;
+  why: ExpiryReason;
+  number: string | number;
+  /** The repository, for the one URL a `no-conclusion` notice carries. */
+  repo: string;
+  head?: string;
+  takenDown?: UnaddressedTakeDown;
+  /** The run the validation waited on, as read at the moment of this notice. */
+  ciRun?: CiRunState;
+}): string {
+  const { notify, why, number, repo, head = "", takenDown, ciRun } = input;
   const who = notify === "" ? "" : `@${notify} — `;
   const lines = [
     // The one identity the notice carries (#961): the head it was posted for, so a
@@ -155,12 +211,89 @@ export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, numbe
     ...turnHeader({ ended: "done", audience: "person" }),
     `${who}a turn on #${number} ended waiting for a required check before it could decide the merge, and that wait did not finish: ${WHY[why]}.`,
     "",
-    "Nothing is running now and nothing is queued to start, so the turn is yours.",
-    "The head commit's required checks are what to look at; `/<agent>` asks for the next",
-    "run once you have decided what it should be.",
+    ...(why === "no-conclusion" ? noConclusionLines(repo, ciRun) : []),
+    why === "no-conclusion"
+      ? // Scoped to the runs a person is waiting on: a CI run can still be sitting in
+        // Actions' queue while this is written, and "nothing is queued to start" over one
+        // is the contradiction #1158 is about. What is true on every arm is that no agent
+        // run is going or queued, which is what the expiry's own judgment read.
+        "Nothing here is waiting on CI any more, and no agent run is going or queued to start, so the turn is yours."
+      : "Nothing is running now and nothing is queued to start, so the turn is yours.",
+    ...nextStepLines(why),
     ...(takenDown === undefined ? [] : ["", takenDownDuringParkLine(notify, takenDown)]),
   ];
   return lines.join("\n");
+}
+
+/**
+ * What a person does next, in the terms of the wait that just failed.
+ *
+ * A `no-conclusion` wait leaves a check on the head that will not lift itself: the run
+ * that never concluded is read by nobody now, and the way to have the check written again
+ * is a new validation. Saying that is the point of the arm — "the turn is yours" alone
+ * told a person the ball was theirs while the one action that clears the failure went
+ * unnamed.
+ */
+function nextStepLines(why: ExpiryReason): string[] {
+  return why === "no-conclusion"
+    ? [
+        "The head commit's required checks are what to look at, and `/<agent>` is how to have",
+        "them written again: a new validation runs CI and records its result. Nothing here",
+        "reads a run's late conclusion on its own.",
+      ]
+    : [
+        "The head commit's required checks are what to look at; `/<agent>` asks for the next",
+        "run once you have decided what it should be.",
+      ];
+}
+
+/**
+ * What a `no-conclusion` notice says happened, and what it read about the run.
+ *
+ * Three facts, in the order a person needs them: the machinery closed the check (not CI,
+ * which never spoke), the run's state as of this write, and — in the closing sentence of
+ * the notice — what to do about it. The check sentence is the one the old text left out
+ * entirely, so a reader was told "no conclusion" with a failure already standing on the
+ * head and nothing saying who wrote it.
+ */
+function noConclusionLines(repo: string, ciRun: CiRunState | undefined): string[] {
+  const closing =
+    "The wait's own verdict wrote a failing check on the head commit, and nothing lifts that but a verdict that passes.";
+  return [closing, "", runStateLine(repo, ciRun), ""];
+}
+
+/**
+ * The run's state, in the words of the read taken as the notice was written.
+ *
+ * Every arm names what was READ, and none of them generalises past it: a queued run is
+ * called queued, a read that failed is called a failed read rather than an absent run,
+ * and a run that finished in the gap is reported with its conclusion.
+ */
+function runStateLine(repo: string, ciRun: CiRunState | undefined): string {
+  if (ciRun === undefined || ciRun.id === "") {
+    return "The validation named no CI run for this commit, so what became of the check cannot be said from here.";
+  }
+  const url = `https://github.com/${repo}/actions/runs/${ciRun.id}`;
+  if (!ciRun.read) {
+    return `The CI run the validation waited on could not be read when this notice was written, so its state is not known here — the read said: ${ciRun.why}. It is at ${url}`;
+  }
+  const status = ciRun.status;
+  if (runFinished(status)) {
+    // What the read says, not when the run got there: "it finished since the wait ended" is
+    // unbacked for a run that had already finished when the validation gave up — a run that
+    // ended with no conclusion is exactly that case, and it is the one this arm is for now
+    // that the verdict carries the run's own `completed` (#1158). What IS backed is that the
+    // wait ended without this answer.
+    const answer =
+      ciRun.conclusion === ""
+        ? "GitHub now reports that run as finished, with no conclusion recorded"
+        : `GitHub now reports that run as finished, with \`${ciRun.conclusion}\``;
+    return `${answer}, and the wait ended without it — so nothing read that answer. Read it at ${url}`;
+  }
+  if (runNeverStarted(status)) {
+    return `GitHub still had the run as \`${status}\` when this notice was written: it never started, which is a stall in the queue rather than anything about the commit. Read it at ${url}`;
+  }
+  return `The run the validation waited on was still ${status === "in_progress" ? "going" : `\`${status}\``} when this notice was written. Read it at ${url}`;
 }
 
 /**
@@ -335,6 +468,7 @@ function main(): void {
       number: { type: "string" },
       why: { type: "string" },
       ask: { type: "string" },
+      "ci-run": { type: "string" },
     },
   });
 
@@ -342,7 +476,10 @@ function main(): void {
   const number = values.number ?? "";
   const why = values.why as ExpiryReason | undefined;
   if (!repo || !number || !why || !(why in WHY)) {
-    console.error(`usage: expire-checks-wait.ts --repo OWNER/REPO --number N --why ${Object.keys(WHY).join("|")} [--ask COMMENT_ID]`);
+    console.error(
+      `usage: expire-checks-wait.ts --repo OWNER/REPO --number N --why ${Object.keys(WHY).join("|")} ` +
+        "[--ask COMMENT_ID] [--ci-run RUN_ID]",
+    );
     process.exit(2);
   }
   const num = Number(number);
@@ -416,7 +553,19 @@ function main(): void {
   } catch (error) {
     console.error(`::warning::could not resolve who to notify: ${(error as Error).message}`);
   }
-  const posted = commentOnDetailed(repo, num, checksWaitExpiredNotice(notify, why, number, head, takenDown));
+  // The run the validation was waiting on, read HERE rather than carried from the
+  // verdict: the verdict's read is seconds old by now, and this notice is the one that
+  // says what the run is doing as a person reads it (#1158). One read, at the write.
+  const namedRun = Number((values["ci-run"] ?? "").trim());
+  const ciRun: CiRunState | undefined =
+    Number.isInteger(namedRun) && namedRun > 0
+      ? { id: String(namedRun), ...readRunState(repo, namedRun) }
+      : undefined;
+  const posted = commentOnDetailed(
+    repo,
+    num,
+    checksWaitExpiredNotice({ notify, why, number, repo, head, takenDown, ciRun }),
+  );
   if (!posted.ok) console.error(`::warning::could not post the expiry notice: ${posted.stderr || posted.stdout}`);
 
   applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, number, { handoffCheck: false });

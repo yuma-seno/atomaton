@@ -68,7 +68,7 @@ import {
   scriptPath,
 } from "../../src/entrypoints/machinery/testing/harness.ts";
 
-type Step = { name?: string; run?: string; if?: string; env?: Record<string, string> };
+type Step = { id?: string; name?: string; run?: string; if?: string; env?: Record<string, string> };
 type WorkflowDocument = { jobs?: Record<string, { steps?: Step[] }> };
 
 const runners = Object.values(
@@ -80,6 +80,12 @@ const validator = Object.values(
 
 const REVIEWER = addressed("reviewer");
 const ENGINEER = addressed("engineer");
+/**
+ * The request the reviewer is called back for (#1230): the run's own `awaiting-checks`
+ * result comment, which is the ask this validation was armed with and the one the
+ * reviewer's next run claims. The contract is about who runs, so the carrier is fixed.
+ */
+const REVIEW_REQUEST = { agent: REVIEWER, claim: { kind: "comment" as const, id: 1 } };
 
 /**
  * The ending this contract is about, built the way the runner builds it: from the
@@ -209,7 +215,7 @@ describe("the recovery, from the thread the ending left (#937)", () => {
   test("a green verdict dispatches the reviewer again, and the standing-verdict refusal stays shut", () => {
     const outcome = decideValidationOutcome({
       conclusion: "success",
-      reviewerAgent: REVIEWER,
+      reviewerRequest: REVIEW_REQUEST,
       engineerAgent: ENGINEER,
       hold,
     });
@@ -250,7 +256,7 @@ describe("the recovery, from the thread the ending left (#937)", () => {
   test("red still hands the fix to the agent the thread names, and a missing conclusion still stops", () => {
     const red = decideValidationOutcome({
       conclusion: "failure",
-      reviewerAgent: REVIEWER,
+      reviewerRequest: REVIEW_REQUEST,
       engineerAgent: ENGINEER,
       hold,
     });
@@ -259,7 +265,7 @@ describe("the recovery, from the thread the ending left (#937)", () => {
 
     const silent = decideValidationOutcome({
       conclusion: "",
-      reviewerAgent: REVIEWER,
+      reviewerRequest: REVIEW_REQUEST,
       engineerAgent: ENGINEER,
       hold,
     });
@@ -314,11 +320,12 @@ describe("the wiring in the generated workflows (#937)", () => {
    * The arm is not stood down by a dispatch that already happened (#937 review).
    *
    * `check_merge_readiness` starts a validation itself for a required check that has
-   * never run, and that dispatch names no ask — so on a green verdict the run it would
-   * start is refused for naming no ask comment, and the hold that tool posted stands on
-   * the pull request with nothing running. There is therefore no "already watched"
-   * suppression anywhere: the arm step's only gate is the ending's own output, and it
-   * always carries an ask.
+   * never run, and that dispatch names no ask — so the verdict's own dispatch takes its
+   * request from the pull request's thread instead (#1230), and the hold that tool posted
+   * is taken down either way: by the verdict when it dispatches nobody, and by the
+   * dispatch when the agent it named was not started. There is therefore no "already
+   * watched" suppression anywhere: the arm step's only gate is the ending's own output,
+   * and it always carries an ask.
    */
   test("the arm is not suppressed by the tool's own mid-turn dispatch, and always carries an ask", () => {
     const decide = runners.find((step) => step.name === "Decide how this turn ended");
@@ -439,6 +446,16 @@ describe("the wiring in the generated workflows (#937)", () => {
     // guessing whose turn it is.
     expect(validationExpiry?.run).toContain("--ask");
     expect(validationExpiry?.env?.ASK).toBe("${{ inputs.ask }}");
+    // The run the validation was waiting on, so the expiry can read it at the moment it
+    // writes: the notification is the one a person reads seconds later, and what it may
+    // say about CI depends on that run's state then, not on the verdict's own read (#1158).
+    expect(validationExpiry?.run).toContain("--ci-run");
+    expect(validationExpiry?.env?.CI_RUN).toBe("${{ steps.validate.outputs.ci_run }}");
+    // And the reference above resolves only against the step that writes it: the id has to
+    // be `validate`, or GitHub answers the whole reference with the empty string and the
+    // expiry goes back to describing no run at all.
+    const validateStep = validator.find((step) => (step.run ?? "").includes("validate-pull-request.ts"));
+    expect(validateStep?.id).toBe("validate");
 
     // The `next_agent` clause is not decoration — the other two verdicts that reached no
     // CI answer carry a next agent, and the dispatch step above them starts it.
@@ -446,7 +463,7 @@ describe("the wiring in the generated workflows (#937)", () => {
     for (const verdict of ["deliverable-invalid", "dispatch-refused"] as const) {
       const outcome = decideValidationOutcome({
         conclusion: "",
-        reviewerAgent: REVIEWER,
+        reviewerRequest: REVIEW_REQUEST,
         engineerAgent: ENGINEER,
         hold,
         deliverableProblems: verdict === "deliverable-invalid" ? ["a problem"] : [],
@@ -455,7 +472,7 @@ describe("the wiring in the generated workflows (#937)", () => {
       expect(outcome.verdict, verdict).toBe(verdict);
       expect(outcome.next, verdict).toBeDefined();
     }
-    const noConclusion = decideValidationOutcome({ conclusion: "", reviewerAgent: REVIEWER, engineerAgent: ENGINEER, hold });
+    const noConclusion = decideValidationOutcome({ conclusion: "", reviewerRequest: REVIEW_REQUEST, engineerAgent: ENGINEER, hold });
     expect(noConclusion.verdict).toBe("no-conclusion");
     expect(noConclusion.next).toBeUndefined();
   });

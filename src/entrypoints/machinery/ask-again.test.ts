@@ -27,7 +27,7 @@ const REPORT = "Nothing needs changing, for these grounds.\n\n- the call the sen
 const PEOPLE = JSON.stringify({ humans: ["alice", "bob"], notify: "alice" });
 const SESSION = JSON.stringify({ messages: [{ role: "assistant", content: BREAKING }] });
 
-type Mode = "ok" | "fail" | "stop" | "breaking";
+type Mode = "ok" | "fail" | "stop" | "stop-silent" | "breaking" | "unreadable";
 
 function makeSudo(dir: string): string {
   const bin = join(dir, "bin");
@@ -39,13 +39,13 @@ function makeSudo(dir: string): string {
       "#!/usr/bin/env bash",
       "# Fakes `sudo -n -u USER env ... atoma run ...` — the exec and its exit code.",
       'mode="${FAKE_SUDO_MODE:-ok}"',
-      'if [ "$mode" = "stop" ]; then',
+      'if [ "$mode" = "stop" ] || [ "$mode" = "stop-silent" ]; then',
       '  prev=""',
       '  for a in "$@"; do',
       '    if [ "$prev" = "--stop-file" ]; then touch "$a"; fi',
       '    prev="$a"',
       "  done",
-      '  echo "stopped mid-sentence"',
+      '  if [ "$mode" = "stop" ]; then echo "stopped mid-sentence"; fi',
       "  # atoma saw the stop and answered with its own soft stop.",
       "  exit 2",
       "fi",
@@ -56,6 +56,12 @@ function makeSudo(dir: string): string {
       'if [ "$mode" = "breaking" ]; then',
       "  # A second closing message that breaks the one-call rule, like the first.",
       '  printf "Done.\\n\\n/engineer\\n\\n@alice, your call.\\n"',
+      "  exit 0",
+      "fi",
+      'if [ "$mode" = "unreadable" ]; then',
+      "  # A second closing message whose only call-shaped line is one no reader starts:",
+      "  # the request on the call's own line (palm #63).",
+      '  printf "Done.\\n\\n/engineer issue #63 please implement this.\\n"',
       "  exit 0",
       "fi",
       'echo "Done; nothing left to run."',
@@ -169,11 +175,39 @@ describe("ask-again.ts", () => {
     expect(r.stdout, "and its calls are posted as text, not started").toContain("ending_invalid=true");
   });
 
-  test("the person stopping during the second turn makes the run a soft stop", () => {
-    const r = run({ mode: "stop" });
+  /**
+   * The bound is one turn, so a second attempt that still writes a call-shaped line no
+   * reader would start is not asked again: its calls are refused and the machinery is
+   * what reaches a person. This is the positive outcome of the defect — the ending
+   * lands somewhere instead of falling between "called nobody" and "called two things".
+   */
+  test("a second closing message no reader could start has its calls refused", () => {
+    const r = run({ mode: "unreadable" });
+    expect(r.status, r.stdout).toBe(0);
+    expect(r.output, "the second attempt's report is still the run's").toContain("/engineer issue #63");
+    expect(r.stdout, "and nothing it named is started").toContain("ending_invalid=true");
+  });
+
+  test("a person's stop during the second turn keeps the report and adds what the turn wrote", () => {
+    // What the person stopped was the second turn, not the report the run already
+    // delivered: the second attempt's message is often a fragment ("stopped
+    // mid-sentence" here), and publishing it in place of the report left the thread
+    // holding the fragment with nothing above it.
+    const r = run({ mode: "stop", firstOutput: REPORT });
     expect(r.status, r.stdout).toBe(0);
     expect(r.stdout, "the stop outranks the retry").toContain("exit_code=2");
-    expect(r.output, "whatever the second attempt wrote stands").toContain("stopped mid-sentence");
+    expect(r.output, "the first turn's report stands").toContain(REPORT);
+    expect(r.output, "and whatever the second attempt wrote is there too").toContain("stopped mid-sentence");
+    expect(r.output.indexOf(REPORT), "the report first, the fragment after it").toBeLessThan(
+      r.output.indexOf("stopped mid-sentence"),
+    );
+  });
+
+  test("a person's stop during a second turn that wrote nothing leaves the report as it was", () => {
+    const r = run({ mode: "stop-silent", firstOutput: REPORT });
+    expect(r.status, r.stdout).toBe(0);
+    expect(r.stdout, "the run still ends on the stop").toContain("exit_code=2");
+    expect(r.output, "an empty second turn takes nothing away from the report").toBe(REPORT);
   });
 
   test("a second attempt that failed leaves the first ending standing, and restores the session", () => {

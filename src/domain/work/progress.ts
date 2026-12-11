@@ -4,10 +4,9 @@
  *
  * # Why a count of runs is the wrong thing to count
  *
- * A limit on consecutive handoffs is worth having, but a count of
- * runs is a proxy and a poor one in both directions. One chain spent 2,299k tokens and
- * **finished the work**; a pointless loop can spend 30k and finish nothing. Cutting
- * on volume stops the large legitimate job and lets the small useless one run.
+ * A count of runs is a proxy and a poor one in both directions. One chain spent 2,299k
+ * tokens and **finished the work**; a pointless loop can spend 30k and finish nothing.
+ * Cutting on volume stops the large legitimate job and lets the small useless one run.
  *
  * The direct signal is simpler: **did the run change anything?** An engineer that
  * ran and pushed nothing changed nothing. Two of those in a row is repetition, and
@@ -16,15 +15,17 @@
  *
  * # Counted from the comments, not stored
  *
- * The same discipline as `dispatch-chain.ts`, and for the reason its own comment
- * gives: the counter that used to live in `session.json` could not reach 1, because
- * it reset on any new event and every run posts a comment. So each result comment
- * carries what the run did (`CHANGED_TAG`), and this walks backwards over them.
+ * The counter that used to live in `session.json` could not reach 1: it reset
+ * whenever the run saw a new GitHub event, and every run posts a comment, so the run
+ * after it reset the count and started over. So each result comment carries what the
+ * run did (`CHANGED_TAG`), and this walks backwards over them -- there is no counter
+ * to reset, no session field to migrate, and no input a test can pass that the
+ * workflow could not.
  *
  * # What ends the walk
  *
- * Anything that is not an agent result comment saying it changed nothing. A
- * person's comment, a comment from the machinery -- "PR #N created" -- or a result
+ * Anything that is not an agent result comment saying it changed nothing. A person's
+ * comment, a comment from the machinery -- "PR #N created" -- or a result
  * comment that did change something, all stop it.
  *
  * That is deliberately generous. A run that ends by creating a pull request posts
@@ -33,9 +34,24 @@
  * Stopping at anything unrecognised means this under-fires rather than over-fires,
  * and under-firing is the right direction: the cost of missing one loop is some
  * wasted runs, and the cost of interrupting real work is real work interrupted.
+ *
+ * An issue and a pull request count separately, on purpose: a chain that moves from
+ * one to the other starts again from zero, because the comments are on a different
+ * object. Opening a pull request IS progress.
  */
-import type { ChainComment } from "./dispatch-chain.ts";
 import { resolveLimit } from "./limits.ts";
+
+/**
+ * The subset of a GitHub comment this decision reads.
+ *
+ * The body, because the tags on it say what the run did. Who wrote it is not read:
+ * a body that is not a result comment reporting no change ends the walk whether a
+ * person or the machinery wrote it.
+ */
+export interface ChainComment {
+  /** The comment body, which carries the tag saying what its run changed. */
+  body?: string;
+}
 
 /**
  * How many consecutive runs may change nothing before a person is asked.
@@ -72,9 +88,9 @@ export function runsWithoutChange(
 /**
  * Whether enough runs have changed nothing to stop and ask.
  *
- * `>=`, like `handoffLimitReached`: a limit of 2 allows two and refuses the
- * dispatch that would start a third. The run that hits it still finishes and still
- * reports; only the handoff is withheld.
+ * `>=` rather than `>`: a limit of 2 allows two and refuses the dispatch that would
+ * start a third. The run that hits it still finishes and still reports; only the
+ * handoff is withheld.
  */
 export function noProgressLimitReached(runs: number, limit: number): boolean {
   return runs >= limit;
@@ -92,40 +108,30 @@ export function resolveNoProgressLimit(configured: unknown): number {
 
 export interface StopDecision {
   stop: boolean;
-  /** The sentence a person reads, naming which limit stopped it. */
+  /** The sentence a person reads, naming the limit that stopped it. */
   reason?: string;
 }
 
 /**
- * Which limit stopped the chain, if either did, and what to tell the person.
+ * `1 agent run`, `2 agent runs`.
  *
- * One function rather than two conditions in the workflow, because the message and
- * the decision have to agree. They did not before: the escalation comment was built
- * from the handoff count whatever the reason, so a second limit added beside it
- * would have told a person their chain was too long when it was not.
- *
- * The no-progress limit is checked first when both are reached. It is the more
- * specific statement -- "the last two runs changed nothing" says what to look at,
- * where "five handoffs" only says how many there were.
- */
-/**
- * `1 agent handoff`, `2 agent handoffs`.
- *
- * Both sentences below quote a count a person sees exactly once, and both read wrong
- * at one. Observed in production while verifying that the handoff limit fires at all
- *: with the limit set to 1, the one message anyone received said "1 agent
- * handoffs since anyone else commented". A count that can be one has to be written
- * for one.
+ * The sentence below quotes a count a person sees exactly once, and it reads wrong at
+ * one: "The last 1 agent runs changed nothing". A count that can be one has to be
+ * written for one.
  */
 function counted(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
-export function stopReason(counts: {
-  handoffs: number;
-  handoffLimit: number;
-  runsWithoutChange: number;
-  noProgressLimit: number;
-}): StopDecision {
+
+/**
+ * Whether the chain has to stop, and what to tell the person.
+ *
+ * One function rather than a condition in the workflow, because the message and the
+ * decision have to agree. The escalation comment carries this sentence as `stop_reason`
+ * instead of building one, so the explanation is the same fact as the decision rather
+ * than a second reading of it.
+ */
+export function stopReason(counts: { runsWithoutChange: number; noProgressLimit: number }): StopDecision {
   if (noProgressLimitReached(counts.runsWithoutChange, counts.noProgressLimit)) {
     return {
       stop: true,
@@ -133,15 +139,6 @@ export function stopReason(counts: {
         `The last ${counted(counts.runsWithoutChange, "agent run")} changed nothing — no commit was pushed by any of them ` +
         `(limit ${counts.noProgressLimit}). Repeating a run that changes nothing is unlikely to start changing something, ` +
         `so the next automatic handoff has been withheld.`,
-    };
-  }
-  if (counts.handoffs >= counts.handoffLimit) {
-    return {
-      stop: true,
-      reason:
-        `Auto-dispatch loop limit reached: ${counted(counts.handoffs, "agent handoff")} since anyone else commented ` +
-        `(limit ${counts.handoffLimit}). To prevent unintended infinite agent loops and excessive API costs, ` +
-        `the next automatic handoff has been withheld.`,
     };
   }
   return { stop: false };

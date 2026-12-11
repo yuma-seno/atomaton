@@ -5,7 +5,7 @@ import { actorOfIsBot, actorOfUserType } from "./actor.ts";
  * The one reading of "who did this", in both of the encodings GitHub answers with.
  *
  * The reading used to exist nine times, and two copies had drifted: `thread.ts` read
- * `user.type !== "Bot"` while `dispatch-chain.ts` read `user.type === "User"`, so an
+ * `user.type !== "Bot"` while the old handoff tally read `user.type === "User"`, so an
  * `Organization`'s comment was a person to one reader and not to the other. These
  * cases are the whole of the reading, so a tenth caller has one place to be right and
  * one place to add a case.

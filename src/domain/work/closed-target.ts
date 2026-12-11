@@ -17,7 +17,7 @@
  * Pure: callers read the state from GitHub, these decide and write the words.
  */
 import type { NodeType } from "./node-type.ts";
-import type { NodeState } from "./work-tree.ts";
+import type { NodeState, RunHolding } from "./work-tree.ts";
 
 /**
  * A dispatch target's state as far as this is concerned.
@@ -118,6 +118,11 @@ export function stopOnPullRequestCloseNotice(number: number, merged: boolean): s
  * A merged pull request is the case worth spelling out: GitHub offers no way to reopen
  * one, so "reopen it" is advice that cannot be followed, and a notice that gave it
  * would read as the machinery not knowing what it was looking at.
+ *
+ * The advice names the step, not the outcome (#1054). "Reopen #N and comment `/x` to run
+ * it" promised a run this path does not start: the command is read by the parse step once
+ * the node is open, and can be refused there for reasons of its own — a second command in
+ * the same comment, a person whose commands are never read at all.
  */
 export function recoveryAdvice(state: TargetState, number: number, command: string): string {
   if (state.known && !canBeReopened(state)) {
@@ -126,7 +131,7 @@ export function recoveryAdvice(state: TargetState, number: number, command: stri
       `Open an issue for the follow-up instead.`
     );
   }
-  return `Reopen #${number} and comment \`${command}\` to run it.`;
+  return `Reopen #${number}, then comment \`${command}\` on it.`;
 }
 
 /**
@@ -159,17 +164,31 @@ function mentionList(logins: readonly string[]): string {
  * closed the issue has taken theirs, and what they have to do now is wait. The turn
  * comes back to them when the run reports, and that comment mentions them.
  *
- * ## Whether the root itself was working (#449)
+ * ## Whether the root itself was working (#449, #1051)
  *
  * The first sentence used to be unconditional, and that made it a claim about the root
  * that was often false: a parent issue is closed all the time with nothing running on
  * it and work going on under it — and, with the merged-pull-request defect, with nothing
  * running anywhere. A person was told a run was being stopped on the very issue they
- * closed, and then saw no such run report. So `running` decides which receipt this is,
- * and it is read from the same tree the stop itself is aimed by.
+ * closed, and then saw no such run report.
+ *
+ * `holding` is that fact, and it is read at the moment this is written rather than from
+ * the walk that decided what to stop — the walk read the thread seconds earlier, and the
+ * sentence is about now (#1051). Three answers, and the third is not folded into the
+ * others: a thread nobody could read does not make a run absent, so it says so and the
+ * stop goes out anyway.
  */
-export function stopOnCloseNotice(number: number, running: boolean): string {
-  if (!running) {
+export function stopOnCloseNotice(number: number, holding: RunHolding): string {
+  if (holding === "unknown") {
+    return [
+      "Atomaton: this issue was closed. Whether a run was working on it could not be read, so this receipt cannot say whether anything here had to stop.",
+      "",
+      "A stop request went out anyway, in case a run is there.",
+      "",
+      `#${number} stays closed.`,
+    ].join("\n");
+  }
+  if (holding === "idle") {
     return [
       "Atomaton: this issue was closed. Nothing was running on it, so no run here had to be stopped.",
       "",
@@ -235,12 +254,31 @@ export function closedTheTreeNotice(args: {
 }
 
 /**
+ * Which ending the target's own read found, in the words that read supports (#1054).
+ *
+ * The notice used to say "#N is closed" of anything that was not open, which is one word
+ * for three different endings: an issue closed finished or abandoned, a pull request
+ * closed without merging, and a pull request that MERGED. The last one is the mistake that
+ * matters — the read says `merged_at` and the reply said only "closed", beside advice that
+ * then called it merged. Every sentence here is about what was read.
+ */
+function closedEnding(state: Extract<TargetState, { known: true }>, number: number): string {
+  if (isMerged(state)) return `#${number} was merged`;
+  if (state.kind === "pr") return `#${number} was closed without being merged`;
+  return `#${number} is closed`;
+}
+
+/**
  * The reply to a slash command on a closed issue or pull request.
  *
  * The comment itself is left alone, unlike the in-progress guard, which deletes. That
  * guard deletes because the comment it caught would otherwise race a running agent and
  * end up in its context. Nothing is running here and nothing is racing, so removing
  * somebody's words would cost something and buy nothing.
+ *
+ * Only what the caller's read found is said, and nothing is promised about a later act
+ * (#1054): an unreadable state is named as unreadable rather than folded into "closed",
+ * and the advice that follows names the step rather than the run it would start.
  */
 export function commandOnClosedNotice(
   commenter: string,
@@ -250,12 +288,12 @@ export function commandOnClosedNotice(
 ): string {
   const what = !state.known
     ? `Atomaton: \`${command}\` was not run, because the state of #${number} could not be read (${state.why}), and a command is not started on a target that might be closed.`
-    : `Atomaton: \`${command}\` was not run, because #${number} is closed.`;
+    : `Atomaton: \`${command}\` was not run, because ${closedEnding(state, number)}.`;
   return [
     `${mentionList(commenter ? [commenter] : [])}${what}`,
     "",
     !state.known
-      ? "Comment again once it can be read."
+      ? "Nothing was started, and this cannot say whether it is open. Comment again if it is."
       : recoveryAdvice(state, number, command),
   ].join("\n");
 }
@@ -298,6 +336,39 @@ export function dispatchRefusedNotice(refused: RefusedDispatch): string {
     !state.known
       ? `Start it by hand once #${number} can be read: comment \`/${agent}\` on it.`
       : recoveryAdvice(state, number, `/${agent}`),
+  ].join("\n");
+}
+
+/**
+ * The notice for a dispatch whose request could not be identified (#1230).
+ *
+ * A verdict named the agent to start and the thread did not carry the request that
+ * named it — the read failed, the pull request's body was rewritten while CI ran, or the
+ * turn's hold could not be read. Nobody was started, and until this existed nobody was
+ * told either: the refusal was one line in a workflow log, and the pull request went
+ * green with the reviewer its body asked for never having run.
+ *
+ * `why` is the caller's sentence, quoting what the read could not establish. The advice
+ * is the one that always works — a comment naming the agent — because the machinery's
+ * own dispatch was refused and nothing retries it.
+ */
+export function dispatchUnidentifiedNotice(unidentified: {
+  agent: string;
+  number: number;
+  context: string;
+  notify: string;
+  /** What could not be established, as the dispatch's own read reported it. */
+  why: string;
+}): string {
+  const { agent, number, context, notify, why } = unidentified;
+  return [
+    `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because the request it was dispatched for could not be identified.`,
+    "",
+    `What was about to happen: ${context}.`,
+    "",
+    why + ".",
+    "",
+    `Nothing will retry this. Comment \`/${agent}\` on #${number} to start it.`,
   ].join("\n");
 }
 

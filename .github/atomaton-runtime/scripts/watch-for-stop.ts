@@ -39,6 +39,55 @@ function runGh(args, env) {
   refuseDispatch(args);
   return run([...ghCommand(), ...args], env);
 }
+function splitConcatenatedJson(text) {
+  const results = [];
+  let depth = 0;
+  let start = -1;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0;i < text.length; i++) {
+    const c = text[i];
+    if (inString) {
+      if (escaped)
+        escaped = false;
+      else if (c === "\\")
+        escaped = true;
+      else if (c === '"')
+        inString = false;
+      continue;
+    }
+    if (c === '"') {
+      inString = true;
+      continue;
+    }
+    if (c === "{" || c === "[") {
+      if (depth === 0)
+        start = i;
+      depth++;
+    } else if (c === "}" || c === "]") {
+      depth--;
+      if (depth === 0 && start !== -1) {
+        results.push(JSON.parse(text.slice(start, i + 1)));
+        start = -1;
+      }
+    }
+  }
+  return results;
+}
+function ghPaginated(...args) {
+  const { code, stdout, stderr } = gh(...args, "--paginate");
+  if (code !== 0) {
+    throw new Error(`gh ${args.join(" ")} --paginate: ${stderr || stdout}`);
+  }
+  if (!stdout.trim())
+    return [];
+  const flat = [];
+  for (const page of splitConcatenatedJson(stdout)) {
+    if (Array.isArray(page))
+      flat.push(...page);
+  }
+  return flat;
+}
 
 // src/domain/work/agent-name.ts
 var AGENT_NAME_PATTERN = "[a-z][a-z0-9-]*";
@@ -247,6 +296,8 @@ var AGGREGATED_TAG = numericTag("aggregated");
 var SUB_RESULT_TAG = numericTag("sub-result");
 var HOLD_TAG = stringTag("hold", "validation");
 var WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
+var SESSION_UNSAVED_TAG = stringTag("session", "unsaved");
+var PATROL_TAG = stringTag("patrol", "redispatched|escalated");
 var QUOTES_TAG = numericTag("quotes");
 function proseOnly(text) {
   return fenceSegments(text).map((segment) => segment.code ? `
@@ -272,6 +323,7 @@ var TOOL_HOOKS_DIR = `${TOOLS_DIR}/hooks`;
 var TOOL_PACKAGES_FILE = `${TOOLS_DIR}/packages.json`;
 var RULESETS_DIR = `${USER_ROOT}/rulesets`;
 var SCRIPTS_DIR = `${RUNTIME_ROOT}/scripts`;
+var CONFIG_DECLARATION = `${RUNTIME_ROOT}/config-declaration.json`;
 
 // src/entrypoints/machinery/lib/script-ref.ts
 function defineScript(importMetaUrl) {
@@ -289,12 +341,10 @@ function stopRequested(comments, since) {
     return Number.isNaN(at) || at > since.getTime();
   });
 }
-function poll(repo, number, since) {
-  const { code, stdout } = gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "GET", "-f", `since=${since.toISOString()}`, "--jq", "[.[] | {body, created_at}]");
-  if (code !== 0)
-    return false;
+function stopRequestedSince(repo, number, since) {
   try {
-    return stopRequested(JSON.parse(stdout || "[]"), since);
+    const comments = ghPaginated("api", `repos/${repo}/issues/${number}/comments?per_page=100&since=${encodeURIComponent(since.toISOString())}`);
+    return stopRequested(comments, since);
   } catch {
     return false;
   }
@@ -319,7 +369,7 @@ async function main() {
   console.error(`Watching #${values.number} for a stop request since ${since.toISOString()}`);
   for (;; ) {
     await Bun.sleep(intervalMs);
-    if (!poll(repo, String(values.number), since))
+    if (!stopRequestedSince(repo, String(values.number), since))
       continue;
     writeFileSync(values["stop-file"], `stop requested on #${values.number}
 `);
@@ -331,5 +381,6 @@ if (import.meta.main)
   await main();
 export {
   ref,
-  stopRequested
+  stopRequested,
+  stopRequestedSince
 };

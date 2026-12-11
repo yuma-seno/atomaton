@@ -41,9 +41,12 @@ function latestRequest(body: string, comments: unknown[]): unknown {
     const { latestRequestOn } = await import(${JSON.stringify(SRC)});
     const { addresseeName, resolver } = await import(${JSON.stringify(ADDRESSEE)});
     const answered = latestRequestOn("o/r", 7, resolver(() => ["engineer", "reviewer"]));
-    const agent = answered.newestRequestedAgent;
+    const newest = answered.newestRequest;
     process.stdout.write(
-      JSON.stringify({ ...answered, newestRequestedAgent: agent === undefined ? "" : addresseeName(agent) }),
+      JSON.stringify({
+        ...answered,
+        newestRequest: newest === undefined ? undefined : { agent: addresseeName(newest.agent), claim: newest.claim },
+      }),
     );
   `;
   const proc = Bun.spawnSync({
@@ -225,9 +228,9 @@ describe("latestRequestOn", () => {
         comment(2, "2026-10-19T17:41:46Z", "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting."),
         comment(3, "2026-10-19T18:05:00Z", "<!-- atomaton:agent=engineer -->\nFixed it."),
       ],
-    ) as { newestRequestedAgent: string; hold?: unknown };
+    ) as { newestRequest?: { agent: string; claim?: unknown }; hold?: unknown };
 
-    expect(request.newestRequestedAgent).toBe("engineer");
+    expect(request.newestRequest?.agent).toBe("engineer");
     // ...and one unclaimed ask is the state a verdict may act in: the call is waiting
     // for exactly this delivery.
     expect(request.hold).toEqual({ kind: "free" });
@@ -239,9 +242,9 @@ describe("latestRequestOn", () => {
   test("a person's bulleted command is not the standing request", () => {
     const request = latestRequest("/reviewer", [
       comment(1, "2026-10-19T18:00:00Z", "- /engineer", "User"),
-    ]) as { newestRequestedAgent: string; hold?: unknown };
+    ]) as { newestRequest?: { agent: string; claim?: unknown }; hold?: unknown };
 
-    expect(request.newestRequestedAgent).toBe("reviewer");
+    expect(request.newestRequest?.agent).toBe("reviewer");
     // And a person's comment IS an event: nobody has taken it up, so the ball is
     // where a green verdict may hand the standing request to its agent.
     expect(request.hold).toEqual({ kind: "free" });
@@ -252,11 +255,11 @@ describe("latestRequestOn", () => {
   // it -- that is the standing request's whole purpose now.
   test("the body's own line is the standing request", () => {
     const request = latestRequest("/reviewer\n\nPart of #219", []) as {
-      newestRequestedAgent: string;
+      newestRequest?: { agent: string; claim?: unknown };
       hold?: unknown;
     };
 
-    expect(request.newestRequestedAgent).toBe("reviewer");
+    expect(request.newestRequest).toEqual({ agent: "reviewer", claim: { kind: "body", agent: "reviewer" } });
     expect(request.hold).toEqual({ kind: "free" });
   });
 
@@ -296,9 +299,9 @@ describe("latestRequestOn", () => {
   test("a dispatch marker quoted in a fenced sample is not the standing request", () => {
     const request = latestRequest("/reviewer", [
       comment(1, "2026-10-19T18:00:00Z", ["The dispatch markers, for the record:", "```html", "<!-- atomaton:dispatch=engineer -->", "```"].join("\n")),
-    ]) as { newestRequestedAgent: string };
+    ]) as { newestRequest?: { agent: string; claim?: unknown } };
 
-    expect(request.newestRequestedAgent).toBe("reviewer");
+    expect(request.newestRequest?.agent).toBe("reviewer");
   });
 
   // The guard's notice preserving a removed comment carries `atomaton:quotes` and the
@@ -323,9 +326,9 @@ describe("latestRequestOn", () => {
           "</details>",
         ].join("\n"),
       ),
-    ]) as { newestRequestedAgent: string };
+    ]) as { newestRequest?: { agent: string; claim?: unknown } };
 
-    expect(request.newestRequestedAgent).toBe("reviewer");
+    expect(request.newestRequest?.agent).toBe("reviewer");
   });
 
   // The tag is read only on a machinery comment. A person writing `atomaton:quotes` in
@@ -334,9 +337,9 @@ describe("latestRequestOn", () => {
   test("a person's own comment carrying the quotes tag is not a quotation", () => {
     const request = latestRequest("/reviewer", [
       comment(1, "2026-10-19T18:00:00Z", "<!-- atomaton:quotes=3 -->\nPlease run this instead:\n\n/engineer", "User"),
-    ]) as { newestRequestedAgent: string };
+    ]) as { newestRequest?: { agent: string; claim?: unknown } };
 
-    expect(request.newestRequestedAgent).toBe("engineer");
+    expect(request.newestRequest?.agent).toBe("engineer");
   });
 });
 
@@ -504,5 +507,112 @@ describe("parkedOn", () => {
     expect(
       parkedBody([park, comment(23, "2026-10-24T09:10:00Z", "<!-- atomaton:ended=done answers=41 run=9 -->")]),
     ).toBe(false);
+  });
+});
+
+/**
+ * The park a thread leaves, read by POSITION (#1210).
+ *
+ * Two shapes, and they are the pair a single reading has to keep apart:
+ *
+ *   - a park a resumed run took back up, with the take-down the machinery posted because
+ *     that run's own turn removed a person's command. The claim is not a turn event and
+ *     neither is the notice, so the park's `waiting` ending is still the newest EVENT while
+ *     the notice is the newest COMMENT — the pair that used to read the node as parked with
+ *     nobody on it, and had `/stop` write "nothing is running" over a run that was;
+ *   - a validation's hold on its checks, which is the same `waiting` ending from
+ *     `post-result-comment`. A child's death notice may not call that a park on a subtree,
+ *     and a person's `/stop` returns the turn from it all the same — the two callers read
+ *     the same comparison and differ on this one fact, so both are pinned here.
+ */
+describe("the park a thread leaves, read by position (#1210)", () => {
+  const ASK = 500;
+  const scene = [
+    comment(30, "2026-10-24T09:00:00Z", "<!-- atomaton:dispatch=engineer -->"),
+    comment(31, "2026-10-24T09:01:00Z", "<!-- atomaton:took=500 run=4000 -->"),
+    comment(
+      32,
+      "2026-10-24T09:30:00Z",
+      [
+        "<!-- atomaton:agent=engineer -->",
+        "<!-- atomaton:ended=waiting answers=500 run=4000 -->",
+        "Waiting on the children.",
+      ].join("\n"),
+    ),
+    // The re-invoked parent, claiming the parked ask under a run of its own.
+    comment(33, "2026-10-24T10:00:00Z", "<!-- atomaton:took=500 run=4001 -->"),
+    // And the machinery's own notice, newest on the thread: a quotation, so no reader
+    // folds it into the turn — which is exactly why it must not decide the park either.
+    comment(
+      34,
+      "2026-10-24T10:00:05Z",
+      [
+        "<!-- atomaton:llm-context=exclude -->",
+        "<!-- atomaton:quotes=9100 -->",
+        "@someone Your `!resume` command will never be run, so the comment carrying it was removed.",
+        "A newer command on this issue/PR is the one the machinery took up, so this one was never going to be acted on.",
+      ].join("\n"),
+    ),
+  ];
+
+  /** Both answers a park's readers give, read through the adapter with the fake `gh`. */
+  function read(comments: unknown[]): { parkedOn: boolean; openClaim: unknown } {
+    const script = `
+      const { openClaimOn, parkedOn } = await import(${JSON.stringify(SRC)});
+      process.stdout.write(
+        JSON.stringify({ parkedOn: parkedOn("o/r", 7), openClaim: openClaimOn("o/r", 7) }),
+      );
+    `;
+    const proc = Bun.spawnSync({
+      cmd: [process.execPath, "-e", script],
+      stdout: "pipe",
+      stderr: "pipe",
+      env: {
+        ...process.env,
+        ATOMATON_FAKE_GH: FAKE_GH_IMPL,
+        FAKE_GH_RESPONSES: JSON.stringify([{ match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) }]),
+        GH_TOKEN: "fake-gh-must-be-used",
+        GITHUB_TOKEN: "fake-gh-must-be-used",
+      },
+    });
+    const out = proc.stdout.toString();
+    if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);
+    return JSON.parse(out);
+  }
+
+  test("the resumed run's claim is the ball, wherever the notice landed", () => {
+    const answers = read(scene);
+    expect(answers.openClaim).toEqual({ ask: ASK, run: 4001, parked: false, claimed: true });
+    expect(answers.parkedOn).toBe(false);
+  });
+
+  test("the same park without the resumed claim is still a park", () => {
+    const answers = read(scene.filter((entry) => (entry as { id: number }).id !== 33));
+    expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });
+    expect(answers.parkedOn).toBe(true);
+  });
+
+  /**
+   * The distinction the two callers keep, so neither can quietly take the other's shape:
+   * a validation's hold is a wait a person's `/stop` ends, and not a park on a subtree.
+   */
+  test("a validation's hold is a wait to stop, and not a park on children", () => {
+    const held = [
+      comment(40, "2026-10-24T09:00:00Z", "<!-- atomaton:dispatch=engineer -->"),
+      comment(41, "2026-10-24T09:01:00Z", "<!-- atomaton:took=500 run=4000 -->"),
+      comment(
+        42,
+        "2026-10-24T10:00:00Z",
+        [
+          "<!-- atomaton:agent=engineer -->",
+          "<!-- atomaton:changed=yes -->",
+          "<!-- atomaton:ended=waiting answers=500 run=4000 -->",
+          "Waiting for the required checks.",
+        ].join("\n"),
+      ),
+    ];
+    const answers = read(held);
+    expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });
+    expect(answers.parkedOn).toBe(false);
   });
 });

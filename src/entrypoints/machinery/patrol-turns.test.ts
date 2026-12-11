@@ -9,6 +9,7 @@ import {
   redispatchRecordBody,
 } from "./patrol-turns.ts";
 import { makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { addedLabels } from "./testing/label-writes.ts";
 
 const REPO = "acme/repo";
 
@@ -130,6 +131,89 @@ function ending(id: number, verb: string, answers: number, hours: number) {
 }
 
 /**
+ * The link read's answer: what is open UNDER a node (#1176).
+ *
+ * `openUnderOf` folds two lists out of one GraphQL call — the sub-issues the node
+ * launched and the pull requests it opened — so open work is spelled here as open
+ * entries in each. A pull request's own links are the issues it closes and no children:
+ * it is a leaf of the tree.
+ */
+function linksAnswer(
+  open: { subIssues?: number[]; pullRequests?: number[]; pullRequest?: boolean } = {},
+): string {
+  const asPr = (number: number) => ({ number, title: `#${number}`, state: "OPEN", merged: false, body: "" });
+  const issue = {
+    __typename: "Issue",
+    parent: null,
+    subIssues: {
+      nodes: (open.subIssues ?? []).map((number) => ({
+        number,
+        title: `#${number}`,
+        state: "OPEN",
+        labels: { nodes: [] },
+      })),
+    },
+    closedByPullRequestsReferences: { nodes: (open.pullRequests ?? []).map(asPr) },
+    timelineItems: { nodes: [] },
+  };
+  const pullRequest = { __typename: "PullRequest", closingIssuesReferences: { nodes: [] } };
+  return JSON.stringify({
+    data: { repository: { issueOrPullRequest: open.pullRequest === true ? pullRequest : issue } },
+  });
+}
+
+/** One open node, as the multi-node fake below needs it. */
+interface NodeFixture {
+  number: number;
+  pullRequest?: boolean;
+  comments: unknown[];
+  /** The work open under it. Omitted is nothing open. */
+  open?: { subIssues?: number[]; pullRequests?: number[] };
+  /** The link read failed, which is not the same answer as "nothing is open". */
+  unreadable?: boolean;
+}
+
+/**
+ * The fake `gh` for a pass over several open nodes at once.
+ *
+ * Same rule order as `rules()` — the more specific path first, because the fake matches
+ * on substrings and `issues/5` is a prefix of `issues/5/comments` — with one set of
+ * answers per node, and each node's link read keyed on its own number.
+ */
+function rulesForNodes(nodes: NodeFixture[]): FakeGhRule[] {
+  const listing = nodes.map((node) =>
+    node.pullRequest === true ? { number: node.number, pull_request: {} } : { number: node.number },
+  );
+  return [
+    { match: ["api", "issues?state=open"], stdout: JSON.stringify(listing) },
+    ...nodes.flatMap((node): FakeGhRule[] => [
+      node.unreadable === true
+        ? { match: ["api", "graphql", `number=${node.number}`], code: 1, stderr: "gh: could not reach GitHub" }
+        : {
+            match: ["api", "graphql", `number=${node.number}`],
+            stdout: linksAnswer({ ...node.open, pullRequest: node.pullRequest }),
+          },
+      { match: ["api", `issues/${node.number}/comments`, "POST"], stdout: "1001" },
+      {
+        match: ["api", `issues/${node.number}/comments`],
+        stdout: JSON.stringify([markerVisible(), ...node.comments]),
+      },
+    ]),
+    { match: ["issue", "comment"], stdout: "" },
+    { match: ["label", "create"], stdout: "" },
+    { match: ["api", "labels"], stdout: "" },
+    ...nodes.map(
+      (node): FakeGhRule => ({
+        match: ["api", `issues/${node.number}`],
+        stdout: JSON.stringify({ state: "open", login: "alice", type: "User", labels: [] }),
+      }),
+    ),
+    { match: ["run", "list"], stdout: "[]" },
+    { match: ["workflow", "run"] },
+  ];
+}
+
+/**
  * The fake `gh` for one pass over an issue whose thread is `comments`.
  *
  * The order is the rule the fake applies: the first match wins, so the comments read has
@@ -139,15 +223,23 @@ function ending(id: number, verb: string, answers: number, hours: number) {
  */
 function rules(comments: unknown[], extra: FakeGhRule[] = []): FakeGhRule[] {
   return [
+    // A test's own answers, FIRST: this is where one refuses a specific write — the marker
+    // the dispatch posts, the record it leaves after it — and a rule placed after the
+    // catch-alls below could never do that. `run list` overrides land here too.
+    ...extra,
     { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5 }]) },
     { match: ["api", "issues/5/comments", "POST"], stdout: "1001" },
     { match: ["api", "issues/5/comments"], stdout: JSON.stringify(comments) },
+    // The work under the node (#1176). Nothing open here, so every test that was written
+    // before that rule keeps the answer it was written against: a node with no children
+    // is re-dispatched exactly as it was.
+    { match: ["api", "graphql"], stdout: linksAnswer() },
     // The writes that are not reads of the thread: `comments.ts` posts with
-    // `gh issue comment`, and the label writes are `gh label create` / `gh issue edit`.
+    // `gh issue comment`, and the label writes are `gh label create` and the REST
+    // labels endpoints (`lib/turn-labels.ts`, #1154).
     { match: ["issue", "comment"], stdout: "" },
     { match: ["label", "create"], stdout: "" },
-    { match: ["issue", "edit"], stdout: "" },
-    ...extra,
+    { match: ["api", "labels"], stdout: "" },
     { match: ["run", "list"], stdout: "[]" },
     // One answer for both readings of the node: `readTargetState` wants `state`, and
     // `resolveNotify` wants the requester, and neither is disturbed by the other's field.
@@ -176,6 +268,11 @@ function dispatched(calls: readonly (readonly string[])[]): string | undefined {
   return call === undefined ? undefined : call.join(" ");
 }
 
+/** Every dispatch the pass made, in order — a pass that starts one turn must show one. */
+function dispatches(calls: readonly (readonly string[])[]): string[] {
+  return calls.filter((call) => call[0] === "workflow").map((call) => call.join(" "));
+}
+
 /** The comments the pass posted, as bodies — `--body` is the one spelling `comments.ts` writes. */
 function posted(calls: readonly (readonly string[])[]): string[] {
   return calls.flatMap((call) => {
@@ -200,6 +297,12 @@ describe("the patrol's record is not a turn event", () => {
   const bodies = [
     ["redispatched", redispatchRecordBody("reviewer", 1)],
     ["escalated", escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice" })],
+    // The escalation a pass writes when it could not record its attempt (#1185): a second
+    // sentence, and the same rule about what a record may contain.
+    [
+      "escalated after an unrecorded attempt",
+      escalationBody({ agent: "reviewer", type: "issue", attempts: 1, notify: "alice", recordFailed: true }),
+    ],
   ] as const;
 
   for (const [name, body] of bodies) {
@@ -293,6 +396,83 @@ describe("patrol-turns.ts", () => {
   });
 
   /**
+   * The shape #1176 is about. A parent that opened a pull request is WAITING on it, so the
+   * request left on the parent is not a turn nobody is taking up — the park holds it. What
+   * the pass must collect is the pull request's own stranded request, on the pull request:
+   * one turn, on the node that can finish the work.
+   *
+   * Before this rule the parent was re-dispatched from its older request, and the parent's
+   * runs could only hand off on the parent — while the same work's request on the pull
+   * request was collected separately. Two runs, and only one of them able to merge.
+   */
+  test("a parent waiting on its open pull request is left alone, and the pull request's request is started", () => {
+    const r = run(
+      PASS,
+      rulesForNodes([
+        { number: 5, comments: [marker(900, "engineer", 6)], open: { pullRequests: [9] } },
+        { number: 9, pullRequest: true, comments: [marker(901, "reviewer", 5)] },
+      ]),
+    );
+    expect(r.status).toBe(0);
+
+    const started = dispatches(r.ghCalls);
+    expect(started.length, "one turn in the pass, and it is the child's").toBe(1);
+    expect(started[0]).toContain("agent=reviewer");
+    expect(started[0]).toContain("number=9");
+    expect(started[0]).toContain("type=pr");
+    expect(r.stdout).toContain("#5: 1 open item(s) under this node");
+    expect(r.stdout).toContain("1 waiting on their children");
+  });
+
+  /**
+   * A launched sub-issue parks the parent exactly as a pull request does, so the same rule
+   * holds: nothing is re-dispatched on the parent while a child is open under it.
+   */
+  test("a parent waiting on an open sub-issue is left alone too", () => {
+    const r = run(
+      PASS,
+      rulesForNodes([{ number: 5, comments: [marker(900, "engineer", 6)], open: { subIssues: [7] } }]),
+    );
+    expect(r.status).toBe(0);
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect(r.stdout).toContain("1 open item(s) under this node");
+  });
+
+  /**
+   * A person's own command is theirs to spend: they asked for a run on this node, and this
+   * node is where it starts. The rule above is about what the machinery restarts, not about
+   * what they asked for.
+   */
+  test("a person's own command on a parent with work under it still starts a run", () => {
+    const r = run(
+      PASS,
+      rulesForNodes([
+        { number: 5, comments: [comment(900, "/engineer", 6, "MEMBER")], open: { pullRequests: [9] } },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    const started = dispatches(r.ghCalls);
+    expect(started.length, "the request the person made, on the node they made it on").toBe(1);
+    expect(started[0]).toContain("number=5");
+    expect(started[0]).toContain("type=issue");
+  });
+
+  /**
+   * A link read that did not answer is not "nothing is open under this node". Restarting on
+   * an unanswered read is the direction that creates the duplicate turn, so the pass holds
+   * instead — the same way it holds a node whose thread it could not read.
+   */
+  test("a node whose work under it could not be read is not restarted", () => {
+    const r = run(
+      PASS,
+      rulesForNodes([{ number: 5, comments: [marker(900, "engineer", 6)], unreadable: true }]),
+    );
+    expect(r.status).toBe(0);
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect(r.stdout).toContain("#5: the work under this node could not be read");
+  });
+
+  /**
    * The grace is the dispatch hold's own (`ASK_RUN_GRACE_MINUTES`), measured from the
    * ask's `created_at`. A pass that acted sooner would dispatch and be refused by its own
    * dispatch, and a pull request's command legitimately shows no run for the whole of a
@@ -351,8 +531,105 @@ describe("patrol-turns.ts", () => {
     const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
     expect(notice, "the notice stands, anchored on the newest word the thread has").toBeDefined();
     expect(notice).toContain("@alice");
-    const labels = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit").map((call) => call.join(" "));
-    expect(labels.some((call) => call.includes("--add-label atomaton/waiting-for-person"))).toBe(true);
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+  });
+
+  /**
+   * The count is the comments, so an attempt that cannot be recorded is an attempt nothing
+   * can count: the next pass would read zero and dispatch again, for as long as the posting
+   * keeps failing, and the limit above would never be reached (#1185).
+   *
+   * Measured on two pull requests whose marker the patrol was refused permission to post:
+   * the dispatch failed, the record failed, and every pass after it tried the same thing
+   * again. So an attempt that started nothing and could not be recorded is the last one this
+   * chain gets, and the person is told in that same pass — in words that say the count is
+   * what could not be kept, rather than claiming three tries this pass never saw.
+   */
+  test("a record that cannot be posted reaches a person in the same pass", () => {
+    const r = run(
+      PASS,
+      rules([markerVisible(), marker(900, "reviewer", 3)], [
+        // The 403 the reporter measured, on the dispatch's marker: without it in the thread
+        // the dispatch stands down (`unconfirmed`), so nothing is started. This is the state
+        // the whole test is about — an attempt that began no run and left no record.
+        {
+          match: ["api", "issues/5/comments", "POST"],
+          code: 1,
+          stderr: "gh: Resource not accessible by integration (HTTP 403)",
+        },
+        // The same refusal for the record alone: the tag is in the body, so this matches
+        // the post that carries it and not the escalation's.
+        {
+          match: ["issue", "comment", "patrol=redispatched"],
+          code: 1,
+          stderr: "gh: Resource not accessible by integration (HTTP 403)",
+        },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+    expect(notice, "one unrecorded attempt and a person is told, not a fourth attempt").toBeDefined();
+    expect(notice).toContain("@alice");
+    expect(notice).toContain("could not record the attempt");
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+    // The notice is the chain's record now, which is what stops the next pass: the body it
+    // carries reads, through the same fold every pass uses, as "a person has been told".
+    const asRecord: IdentifiedComment = { id: 950, body: notice ?? "", isHuman: false };
+    expect(patrolRecords([asRecord]).escalated).toBe(true);
+  });
+
+  /**
+   * A run that DID start is not a person's turn, whatever happened to the record (#998).
+   *
+   * The marker the dispatch posted is the thread's next clock and the run that claims it is
+   * what the node waits on, so handing it to a person with "nothing is running here" would be
+   * the false hand-over the shared judgment exists to catch. What is lost is the attempt's
+   * place in the count, and the pass says that in its log.
+   */
+  test("a record that cannot be posted after a run started is logged, and nobody is told", () => {
+    const r = run(
+      PASS,
+      rules([markerVisible(), marker(900, "reviewer", 3)], [
+        {
+          match: ["issue", "comment", "patrol=redispatched"],
+          code: 1,
+          stderr: "gh: Resource not accessible by integration (HTTP 403)",
+        },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls), "the run is on its way").toBeDefined();
+    expect(posted(r.ghCalls).some((body) => body.includes("atomaton:patrol=escalated"))).toBe(false);
+    expect(r.stdout).toContain("this attempt is missing from the count");
+  });
+
+  /**
+   * The boundary, stated rather than hidden: when the thread refuses every comment, no
+   * comment can tell anybody anything. What the pass can still do is say so, in the one
+   * place left — its own log — instead of looking like a pass that had nothing to report.
+   */
+  test("when no comment can be written at all, the pass says so", () => {
+    const r = run(
+      PASS,
+      rules([markerVisible(), marker(900, "reviewer", 3)], [
+        {
+          match: ["api", "issues/5/comments", "POST"],
+          code: 1,
+          stderr: "gh: Resource not accessible by integration (HTTP 403)",
+        },
+        // Every post the ship makes, and not the thread READ: that one is `gh api` and
+        // matches "issue" and "comment" by substring, so `--repo` is what tells the two
+        // apart.
+        {
+          match: ["issue", "comment", "--repo"],
+          code: 1,
+          stderr: "gh: Resource not accessible by integration (HTTP 403)",
+        },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    expect(r.stderr).toContain("could not record on #5");
+    expect(r.stdout).toContain("nothing on this thread will stop the next pass");
   });
 
   test("a run that is queued or running is a run that may still come", () => {
@@ -451,8 +728,53 @@ describe("patrol-turns.ts", () => {
     expect(notice).toContain("@alice");
     expect(notice).toContain(`${PATROL_ATTEMPT_LIMIT} times`);
     expect(r.stderr).not.toContain("could not record");
-    const labels = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit").map((call) => call.join(" "));
-    expect(labels.some((call) => call.includes("--add-label atomaton/waiting-for-person"))).toBe(true);
+    expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+  });
+
+  /**
+   * The listing the pass walked is one read, and a node can close after it (#1208): another
+   * run closes the issue, or a pull request merges, while this pass is still on an earlier
+   * node. The pass's own read of the node is at the top and passes `nodeClosed: false` on
+   * purpose (#352: `applyTurnLabels` strips both labels off a closed target), so the only
+   * read left that says whether this node is still anybody's turn is the handover's own —
+   * and it has to make it. Without it, a person is told to start work on a node nobody can
+   * work, and the label move that follows strips both labels, leaving a thread whose words
+   * say "a person has this" on a node wearing neither.
+   */
+  test("a node that closes after the listing gets no notice and no label move", () => {
+    const r = run(
+      PASS,
+      rules(
+        [
+          marker(900, "reviewer", 3),
+          record(910, "redispatched", 2.5),
+          record(911, "redispatched", 2),
+          record(912, "redispatched", 1.5),
+        ],
+        [
+          // The node as the handover's own read finds it. The listing at the top of the pass
+          // answered `open`; this is the same node, one read later and closed. `notMatch`
+          // keeps the answer off the comments read and off `applyTurnLabels`' own reads,
+          // which share the path as a prefix.
+          {
+            match: ["api", "issues/5"],
+            notMatch: ["comments", "labels"],
+            stdout: JSON.stringify({
+              state: "closed",
+              state_reason: "completed",
+              login: "alice",
+              type: "User",
+              labels: [],
+            }),
+          },
+        ],
+      ),
+    );
+    expect(r.status).toBe(0);
+    expect(posted(r.ghCalls), "nothing is written on a node that closed under the pass").toEqual([]);
+    expect(addedLabels(r.ghCalls)).toEqual([]);
+    expect(r.stdout).toContain("the escalation stands down");
+    expect(r.stdout).toContain("the node is closed");
   });
 
   test("a node a person has already been told about is not told again", () => {

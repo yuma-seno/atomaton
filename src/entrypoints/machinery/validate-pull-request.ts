@@ -96,6 +96,15 @@
  * checks and hands it back WITHOUT dispatching CI — there is nothing to learn from
  * running a pipeline against a deliverable that cannot be loaded.
  *
+ * `--cannot-check` is the other answer that same check gives: it could not be performed,
+ * because the rules the tree would be judged by cannot be established (a tree from a
+ * release whose asset carries no config declaration). Nobody's defect, and still nobody's
+ * pass: the checks are written failing and the thread is told why, in the same comment and
+ * by the same take-down as any other verdict that dispatches nobody (#1185). Failing the
+ * job there instead left a person's `/<agent>` on the thread with no reply and no run
+ * behind it — the residue the take-down exists for, in the one case where nothing else
+ * would ever look at it.
+ *
  * ## A dispatch form that cannot be used is a third answer, and it is said out loud
  *
  * The check workflow is dispatched by `adapters/actions/dispatch-targets.ts`, whose
@@ -125,7 +134,7 @@
  *
  * Usage:
  *   validate-pull-request.ts --repo owner/name --number N --branch atomaton/issue-N
- *     --def-dir DIR --deliverable-report FILE --head-tree DIR
+ *     --def-dir DIR --deliverable-report FILE --cannot-check FILE --head-tree DIR
  *     [--asked-by-person true] [--ask ID] [--timeout-seconds 2400]
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -143,7 +152,7 @@ import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
 import { readBranchRules } from "../../adapters/github/branch-rules.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, withLLMContext } from "../../adapters/github/tags.ts";
-import type { ThreadHold } from "../../domain/work/thread.ts";
+import type { RequestClaim, ResolvedRequest, ThreadHold } from "../../domain/work/thread.ts";
 import type { Comment, ThreadRequest } from "../../adapters/github/thread.ts";
 import { latestRequestOn, listComments } from "../../adapters/github/thread.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
@@ -188,6 +197,17 @@ export interface ValidatePullRequestArgs {
    * reported as one that passed. Same reasoning as `required.known` below.
    */
   "deliverable-report": string;
+  /**
+   * File `validate-deliverable.ts` wrote, saying why the deliverable could not be checked
+   * at all — and empty whenever the check ran, whatever it concluded (#1185).
+   *
+   * Absent stops the run, for the reason `deliverable-report` does: the step writes it
+   * unconditionally, so an absent file means the step did not run. Non-empty is a verdict
+   * of its own — `deliverable-unchecked` — rather than a failure of this job, because a
+   * job that dies here leaves the person's `/<agent>` command on the thread with nothing
+   * behind it and nothing said about it.
+   */
+  "cannot-check": string;
   /**
    * The pull request's own checkout, which the workflow brings in as data.
    *
@@ -501,8 +521,8 @@ function reportFailure(
   runUrl: string,
   summary: string,
   details: readonly string[] = [],
-  /** The line the run URL carries. "Failing run", or the still-running wording a
-   *  no-conclusion verdict comes back with. */
+  /** The line the run URL carries: "Failing run", or the state a no-conclusion verdict's
+   *  wait left the run in. See `runStatusLabel`. */
   runLabel = "Failing run",
 ): void {
   // `summary` is also a step output, which is one line by construction, so the list
@@ -817,6 +837,47 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
 }
 
 /**
+ * What the wait for CI came back with.
+ *
+ * `runId` and `runStatus` are what a verdict about an EMPTY conclusion needs and what the
+ * conclusion itself cannot carry: which run the wait was on, and what GitHub said about
+ * it. `runStatus` is the run's own word — `queued`, `in_progress`, and `completed` when a
+ * run ended without a conclusion — and "" only when no run of the workflow could be found
+ * for the commit at all, which is the one case where nothing may be said about a run.
+ */
+interface CiWait {
+  conclusion: string;
+  /** The run this wait was on, or 0 when none was found. */
+  runId: number;
+  /** GitHub's status word for that run; "" only when no run was found at all. */
+  runStatus: string;
+  /** Where to watch it; "" when there is no run to name. */
+  runUrl: string;
+  /** Why the check workflow could not be started; "" when it was. */
+  refused: string;
+}
+
+/**
+ * The line a run URL carries, in the words of the status read when the wait ended.
+ *
+ * `queued` is a run that never started, and this comment is posted seconds after the
+ * expiry that gave up on it — so it is the one place a person is told whether CI stalled
+ * or was simply slow. It used to say "Run still in progress" for both (#1158), which is a
+ * claim about a run that had not begun.
+ *
+ * The line is only ever read under a failing verdict, so a run that DID conclude is the
+ * failed run, whatever word GitHub used for it. The interesting arm is `completed` with no
+ * conclusion: the run is over and no answer came out of it, which is neither "still" nor
+ * red as a CI result.
+ */
+function runStatusLabel(conclusion: string, runStatus: string): string {
+  const status = runStatus.trim().toLowerCase();
+  if (conclusion !== "" || status === "") return "Failing run";
+  if (status === "completed") return "Run finished without a conclusion";
+  return `Run still ${status.replace(/_/g, " ")}`;
+}
+
+/**
  * Dispatch CI and wait for it, or reuse a run that already passed, returning what
  * it concluded.
  *
@@ -868,8 +929,19 @@ function runCiAndWait(
   headSha: string,
   timeoutSeconds: number,
   askedByPerson: boolean,
-): { conclusion: string; runUrl: string; refused: string; runStillInFlight?: boolean } {
+): CiWait {
   const runUrlFor = (id: number): string => `https://github.com/${repo}/actions/runs/${id}`;
+  // The run's OWN status word, `completed` included. It is the only field that can tell a
+  // run GitHub finished without recording a conclusion apart from a search that found no
+  // run at all: both reach the verdict with an empty conclusion, and reporting "" for the
+  // finished one made the brief deny a run it printed the URL of (#1158).
+  const found = (run: { id: number; status: string }, conclusion: string | null): CiWait => ({
+    conclusion: conclusion ?? "",
+    runId: run.id,
+    runStatus: run.status,
+    runUrl: runUrlFor(run.id),
+    refused: "",
+  });
 
   // ONE read, scoped server-side to this workflow, because both callers below want only
   // runs of it: an unfiltered list is a bounded page, and on a busy repository the
@@ -901,7 +973,7 @@ function runCiAndWait(
   const existing = findReusableCiRun(listRuns(), workflow, headSha);
   if (existing?.status === "completed") {
     log(`reusing CI run ${existing.id} for ${headSha.slice(0, 7)}: ${existing.conclusion}`);
-    return { conclusion: existing.conclusion ?? "", runUrl: runUrlFor(existing.id), refused: "" };
+    return found(existing, existing.conclusion);
   }
 
   // A run already going for this commit is waited for rather than duplicated. It is
@@ -936,7 +1008,7 @@ function runCiAndWait(
         // the half that keeps a failed read from looking like a red verdict.
         process.exit(2);
       }
-      return { conclusion: "", runUrl: "", refused: dispatch.reason };
+      return { conclusion: "", runId: 0, runStatus: "", runUrl: "", refused: dispatch.reason };
     }
     // Fatal here, unlike everywhere else that dispatch is best-effort: this function's
     // whole purpose is the verdict CI gives, and there is none without a run.
@@ -964,9 +1036,9 @@ function runCiAndWait(
       notified = true;
     }
     if (run.status !== "completed") continue;
-    const conclusion = run.conclusion ?? "";
-    log(`CI run ${run.id} concluded ${conclusion}`);
-    return { conclusion, runUrl: runUrlFor(run.id), refused: "" };
+    const concluded = run.conclusion ?? "";
+    log(`CI run ${run.id} concluded ${concluded}`);
+    return found(run, concluded);
   }
 
   // The read the last poll can miss: the loop above may end 10s short of a completion
@@ -986,13 +1058,19 @@ function runCiAndWait(
   if (finishedLate) {
     if (finishedLate.status === "completed") {
       log(`CI run ${finishedLate.id} concluded ${finishedLate.conclusion}, found after the wait had ended`);
-      return { conclusion: finishedLate.conclusion ?? "", runUrl: runUrlFor(finishedLate.id), refused: "" };
+      return found(finishedLate, finishedLate.conclusion);
     }
     log(`no conclusion within ${timeoutSeconds}s; run ${finishedLate.id} is still ${finishedLate.status}`);
-    return { conclusion: "", runUrl: runUrlFor(finishedLate.id), runStillInFlight: true, refused: "" };
+    return {
+      conclusion: "",
+      runId: finishedLate.id,
+      runStatus: finishedLate.status,
+      runUrl: runUrlFor(finishedLate.id),
+      refused: "",
+    };
   }
   log(`no conclusion within ${timeoutSeconds}s, and the run this dispatch started was not found`);
-  return { conclusion: "", runUrl: "", refused: "" };
+  return { conclusion: "", runId: 0, runStatus: "", runUrl: "", refused: "" };
 }
 
 function main(): void {
@@ -1004,6 +1082,7 @@ function main(): void {
       branch: { type: "string" },
       "def-dir": { type: "string" },
       "deliverable-report": { type: "string" },
+      "cannot-check": { type: "string" },
       "head-tree": { type: "string" },
       "asked-by-person": { type: "string" },
       ask: { type: "string" },
@@ -1017,7 +1096,7 @@ function main(): void {
   if (!repo || !branch || !defDir) {
     console.error(
       "usage: validate-pull-request.ts --repo owner/name --number N --branch B " +
-        "--def-dir DIR --deliverable-report FILE --head-tree DIR",
+        "--def-dir DIR --deliverable-report FILE --cannot-check FILE --head-tree DIR",
     );
     process.exit(1);
   }
@@ -1053,6 +1132,24 @@ function main(): void {
     .filter(Boolean);
   if (deliverableProblems.length > 0) {
     log(`the deliverable is inconsistent (${deliverableProblems.length} problem(s)); CI will not be dispatched`);
+  }
+
+  // The other answer the same check gives (#1185): it could not be performed. Read with
+  // the report's own rule and for its reason — the step writes this file unconditionally
+  // too, so absent means the step did not run — while a file that is there and empty is
+  // the ordinary case, where the report above is the whole answer.
+  const cannotCheckPath = values["cannot-check"] ?? "";
+  if (!cannotCheckPath) {
+    console.error("usage: validate-pull-request.ts ... --cannot-check FILE");
+    process.exit(1);
+  }
+  if (!existsSync(cannotCheckPath)) {
+    log(`cannot validate: no deliverable check report at ${cannotCheckPath}`);
+    process.exit(1);
+  }
+  const cannotCheck = readFileSync(cannotCheckPath, "utf8").trim();
+  if (cannotCheck !== "") {
+    log(`the deliverable could not be checked (${cannotCheck}); CI will not be dispatched`);
   }
 
   // Measured before anything reads CI, and an absent tree stops the run for the same
@@ -1122,9 +1219,9 @@ function main(): void {
   // either fail for an unrelated-looking reason or pass and say nothing, and the
   // verdict is decided either way: `decideValidationOutcome` reads the problems
   // first and never looks at a conclusion.
-  const ci =
-    deliverableProblems.length > 0
-      ? { conclusion: "", runUrl: "", refused: "", runStillInFlight: false }
+  const ci: CiWait =
+    deliverableProblems.length > 0 || cannotCheck !== ""
+      ? { conclusion: "", runId: 0, runStatus: "", runUrl: "", refused: "" }
       : runCiAndWait(
           repo,
           values.number ?? "",
@@ -1134,12 +1231,14 @@ function main(): void {
           Number(values["timeout-seconds"] ?? "2400"),
           isTrue(values["asked-by-person"]),
         );
-  const { conclusion, runUrl, runStillInFlight } = ci;
+  const { conclusion, runId, runStatus, runUrl } = ci;
 
-  // A no-conclusion with a URL to name is the wait that ran out against a run still
-  // counting down, which is a different sentence addressed at a different reader than
-  // the failed run's brief is.
-  const runLabel = runStillInFlight ? "Run still in progress" : "Failing run";
+  // A no-conclusion with a URL to name is the wait that ran out against a run that never
+  // reached one, which is a different sentence addressed at a different reader than the
+  // failed run's brief is — and the words have to be the run's own: a run GitHub still had
+  // queued had not started, and the line calling it "in progress" was the lie #1158
+  // reports. See `runStatusLabel`.
+  const runLabel = runStatusLabel(conclusion, runStatus);
 
   // Read after the wait, so the thread's answer is for the moment the verdict is
   // decided, not the moment the push landed. One read answers both questions the
@@ -1160,6 +1259,24 @@ function main(): void {
     log(`could not read the thread for the routing gate: ${(e as Error).message}`);
     hold = { kind: "unreadable" };
   }
+  // The ask this validation was started for (#822): the person's command, the push
+  // comment, the run's own `awaiting-checks` result. Two things below are judged against
+  // it — the failure brief's sentence, and the take-down of a command no run is coming
+  // for — and it is also the identity of the run this verdict starts (#285), which is why
+  // it is read here rather than after the verdict.
+  const askId = Number((values.ask ?? "").trim());
+  // WHICH request the dispatched run answers (#1230). The starting ask wins where there is
+  // one: it is the identity the wait was armed against, and re-deriving it from the thread
+  // would answer about a different ask. Where this validation was armed by nothing — a
+  // `commit_and_push` push, a merge — the thread's newest request is the answer, and its
+  // claim is what makes the body's `/<agent>` line nameable at all. That is the case which
+  // used to arrive at the dispatcher as an empty ask and start nobody in silence.
+  const requestClaim: RequestClaim | undefined =
+    Number.isInteger(askId) && askId > 0 ? { kind: "comment", id: askId } : threadRequest?.newestRequest?.claim;
+  const reviewerRequest: ResolvedRequest | undefined =
+    threadRequest?.newestRequest === undefined || requestClaim === undefined
+      ? undefined
+      : { agent: threadRequest.newestRequest.agent, claim: requestClaim };
   // Degraded rather than fatal, unlike the reads above: by this point CI has run and the
   // verdict is mostly decided, and an empty body only means the origin agent is unknown.
   const bodyRead = readPullRequest<{ body?: string }>(repo, Number(values.number), "body");
@@ -1175,11 +1292,16 @@ function main(): void {
   // `CiDispatchForm` for which is which.
   const outcome = decideValidationOutcome({
     conclusion,
-    reviewerAgent: threadRequest?.newestRequestedAgent,
+    reviewerRequest,
     engineerAgent,
     hold,
     deliverableProblems,
+    cannotCheck,
     dispatchRefused: ci.refused,
+    // Only the no-conclusion verdict reads this, and it reads it for the one thing the
+    // empty conclusion cannot say: whether CI never started, was still going, or was not
+    // there at all.
+    ciRunStatus: runStatus,
   });
 
   // One check run per required context, all carrying the same conclusion. The list
@@ -1213,11 +1335,6 @@ function main(): void {
   if (outcome.next === undefined) {
     takeDownUnclaimedHoldMarkers({ repo, number: values.number ?? "", log });
   }
-
-  // The ask this validation was started for (#822), parsed here because two things
-  // below are judged against it: the failure brief's sentence, and the take-down of a
-  // person's command no run is coming for.
-  const askId = Number((values.ask ?? "").trim());
 
   // The failure brief's sentence, judged on the thread as it reads NOW (#1041).
   //
@@ -1288,8 +1405,10 @@ function main(): void {
   //
   // After the brief, not before: what CI concluded is the record whoever reads the
   // pull request next needs, and a take-down notice above it would bury it. Red,
-  // no-conclusion and deliverable-invalid all reach here; a green verdict that
-  // dispatches nobody is the same residue with a nicer verdict.
+  // no-conclusion, deliverable-invalid and deliverable-unchecked all reach here; a green
+  // verdict that dispatches nobody is the same residue with a nicer verdict. The unchecked
+  // one is #1185's: the run that could not judge the tree used to die before any of this,
+  // leaving the command above exactly as it found it.
   //
   // Only a person's ask, and only the narrow reading that can delete: the take-down
   // checks the author and the body itself, and keeps anything claimed or answered in
@@ -1301,7 +1420,18 @@ function main(): void {
 
   writeStepOutput({
     next_agent: outcome.next === undefined ? "" : addresseeName(outcome.next.agent),
+    // How the thread carries the request this verdict hands the turn to (#1230). The
+    // dispatch step passes both on, and `dispatchRunner` verifies THAT request at the
+    // moment it starts the run: a comment by id (#283/#285 — unchanged), or the pull
+    // request's own body, whose `/<agent>` line has no comment to name it and used to
+    // reach the dispatcher as an empty ask and be skipped in silence.
+    next_claim_kind: outcome.next?.claim.kind ?? "",
+    next_claim_id: outcome.next?.claim.kind === "comment" ? String(outcome.next.claim.id) : "",
     conclusion,
+    // The run this wait was on, so the expiry that follows a no-conclusion verdict can
+    // read that run AT ITS OWN MOMENT and say what it is doing — the one fact this
+    // comment's read is too old to carry (#1158). Empty when no run was found.
+    ci_run: runId > 0 ? String(runId) : "",
     // Whether the verdict this run judged the work `passed`, passed to the dispatch as
     // `--verdict-passed`. The answers-request check reads it when the thread's last
     // event is the dispatched agent's own `returned` verdict: green confirms it (#282 —
@@ -1319,6 +1449,11 @@ function main(): void {
     // validation just changed.
     hand_to_person: handsToPerson(outcome, hold),
     summary: outcome.summary,
+    // Whether the deliverable check could be performed at all (#1185). The workflow reads
+    // it to keep the no-conclusion hand-back away: `conclusion` is empty for this verdict
+    // too, and that step's sentence — the checks this wait was for never concluded — is
+    // about a run that never finished rather than a check that was never asked for.
+    cannot_check: cannotCheck !== "",
   });
 }
 

@@ -26,7 +26,9 @@
  *      dispatch past a standing request, so the patrol cannot come to a different answer
  *      than the dispatch it is about to make. That is also why the grace is not the
  *      patrol's own number: a shorter one would make every attempt in that window a
- *      dispatch that posts a marker and takes it back.
+ *      dispatch that posts a marker and takes it back. A node whose own turn is parked on
+ *      work under it stops here rather than dispatching — see "A node waiting on work
+ *      under it" below.
  *   3. Re-dispatch the agent the ask names, through `dispatchRunner` — the guard that
  *      refuses a closed target, posts the marker before starting, verifies the ordering
  *      and writes the ops-log entry. The patrol is dispatch site number seven; writing
@@ -39,6 +41,18 @@
  *
  * - **A person's node.** The holder is `person` and the pass stops. Nothing here may
  *   take a turn somebody is holding.
+ * - **A node waiting on work under it.** A parent that launched a sub-issue, or opened
+ *   the pull request that delivers it, holds its own turn until the last child closes —
+ *   the park (`turn.ts`'s `waiting`). A request left on that parent is therefore not a
+ *   turn nobody took up; it is a turn that is already held. Re-dispatching it starts the
+ *   parent again, whose runs can only hand off on the parent, while the child's own
+ *   request goes on being collected on the child: one piece of work runs twice and only
+ *   the child-side copy can finish it (#1176). So the collection belongs to the child,
+ *   and this pass reaches every open node — a stranded request under this one is judged
+ *   on that node's own thread, and nothing here moves a turn between nodes. A person's
+ *   own command is not this rule's: what they asked for is what they get. A link read
+ *   that did not answer is not restarted either (`openUnderOf`'s `undefined`), because
+ *   "no work is open here" is not something an unanswered read said.
  * - **A validation's hold.** The thread's newest event is `atomaton:hold=validation`,
  *   which means the verdict flow owns the node and is about to act on it. Inherited from
  *   `standingAskOn` rather than re-stated here, so the patrol and the dispatch hold
@@ -63,7 +77,28 @@
  * The label move passes `handbackStands` first, the judgment every person-ward handover
  * passes (`dispatch-agent.ts`'s refusal path is the shape): the read the decision was
  * made on is seconds old by the time the notice writes, and a thread that moved under it
- * is not one to hand to a person over.
+ * is not one to hand to a person over. That read includes the node's own state, because a
+ * node can close while the pass walks the listing it took at the top: a closed node is
+ * nobody's turn, so it gets no notice and no label move — rather than a thread saying "a
+ * person has this" on a node `applyTurnLabels` has just stripped both labels off.
+ *
+ * ## When the record cannot be written
+ *
+ * The limit is only reachable if the attempts can be counted, and the count is the comments —
+ * so a pass whose `redispatched` record did not land has counted nothing, and the next pass
+ * would re-dispatch the same request from zero, every half hour, forever (#1185). An attempt
+ * that began no run and could not be recorded is therefore the last one the chain gets: the
+ * pass escalates at once, and `escalated` — the escalation's own record — is what stops the
+ * pass after it. It gives up sooner than the limit says, which is the only bounded answer
+ * available to a node whose budget cannot be written down.
+ *
+ * An attempt that DID start a run is not that failure. Its marker is the thread's next clock
+ * and the run that claims it is what the node waits on, so handing the node to a person there
+ * would be the false hand-over the section above exists to catch. The log says the count is
+ * missing an attempt; nothing else changes.
+ *
+ * The escalation body says which of the two brought it, so a person is not told the patrol
+ * tried three times when it could not count at all.
  *
  * ## The count is the records
  *
@@ -95,6 +130,7 @@
  */
 import { parseArgs } from "node:util";
 import { ghPaginated } from "../../adapters/github/gh.ts";
+import { openUnderOf } from "../../adapters/github/issue-links.ts";
 import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
@@ -224,15 +260,30 @@ export function escalationBody(args: {
   type: "issue" | "pr";
   attempts: number;
   notify: string;
+  /**
+   * The attempt's record could not be posted, so `attempts` is what this pass could see
+   * rather than a count the thread holds (#1185).
+   *
+   * It changes the sentence and not the hand-over: what a person has to know either way is
+   * that nothing is coming, and this one also has to know the patrol stopped early because
+   * it could not keep the count — otherwise "1 time" reads as a patrol that gave up
+   * immediately.
+   */
+  recordFailed?: boolean;
 }): string {
   const what = args.type === "pr" ? "pull request" : "issue";
+  const tried =
+    args.recordFailed === true
+      ? `Atomaton: the patrol tried to start \`${args.agent}\` on this ${what} and could not record the ` +
+        "attempt, so it stopped there rather than start a run it could not keep count of."
+      : `Atomaton: the patrol re-dispatched \`${args.agent}\` on this ${what} ${args.attempts} ` +
+        `time${args.attempts === 1 ? "" : "s"} and nothing started.`;
   return withLLMContext(
     "exclude",
     [
       PATROL_TAG.write(PATROL_ESCALATED),
       "",
-      `Atomaton: the patrol re-dispatched \`${args.agent}\` on this ${what} ${args.attempts} times and ` +
-        "nothing started.",
+      tried,
       "",
       `@${args.notify} — nothing is running here, and the patrol has stopped trying. Start it by hand, ` +
         `or close this ${what} if the work is no longer wanted.`,
@@ -273,9 +324,16 @@ function escalate(args: {
   agent: string;
   attempts: number;
   ask: number;
+  /** This escalation is the pass's last resort after an attempt it could not record. */
+  recordFailed?: boolean;
 }): boolean {
   const { repo, number, type, agent, attempts, ask } = args;
-  const standing = threadStandingOn({ repo, number, nodeClosed: false });
+  // The node's closure is read here, at the handover, and not at the top of the pass: a node
+  // can close while the pass walks the listing (#1208), and `handbackStands`' rule 2 stands a
+  // closed node's handover down. Reading `nodeClosed: false` here instead would leave the
+  // notice's words on a node nobody can work, with both labels stripped off it (#352), which
+  // is the one state a reader cannot tell from a person holding the turn.
+  const standing = threadStandingOn({ repo, number });
   // The word this handover rides behind: the thread's newest turn event, which after a
   // re-dispatch is the machinery's own settle of the ask before this one, not the ask.
   // The ask is named too, so a claim on it — or a sweep record superseding it — stands
@@ -286,14 +344,33 @@ function escalate(args: {
     log(`#${number}: the escalation stands down — ${verdict.why}`);
     return false;
   }
-  const posted = postBody(repo, number, escalationBody({ agent, type, attempts, notify: resolveNotify(repo, number) }));
+  const posted = postBody(
+    repo,
+    number,
+    escalationBody({
+      agent,
+      type,
+      attempts,
+      notify: resolveNotify(repo, number),
+      recordFailed: args.recordFailed === true,
+    }),
+  );
+  // Nothing is written as a fallback when the notice does not land, and the label is not moved
+  // either: `atomaton:patrol=escalated` IS the record telling the next pass that a person has
+  // been told, so anything the fold does not read would be a claim nobody received.
+  //
+  // In the ordinary case that costs nothing — the count is on the thread, so the next pass
+  // escalates again rather than dispatching. Where the escalation came from an attempt nothing
+  // could record, the retry is all there is, and the log is where that is stated: a node nothing
+  // may write a comment to cannot be told anything, which is a permission to fix rather than a
+  // state to work around here.
   if (!posted) return false;
   applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, String(number));
   return true;
 }
 
 /** What the pass did about one node, for the log line at the end. */
-type Verdict = "skipped" | "redispatched" | "escalated" | "refused";
+type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" | "refused";
 
 function patrolNode(repo: string, node: OpenNode): Verdict {
   const number = node.number;
@@ -345,6 +422,27 @@ function patrolNode(repo: string, node: OpenNode): Verdict {
   // budget or hand an agent instructions. See `domain/work/author-membership.ts`.
   if (entry.isHuman && entry.authorIsMember !== true) return "skipped";
 
+  // A node whose own turn is parked on the work under it is WAITING, not stranded
+  // (#1176). Its request is already somebody's: the park it holds until the last child
+  // closes, and the child's turn is what the collection belongs to. Restarting the
+  // parent puts a second turn on it, whose runs can only hand off on the parent, while
+  // the child's own request is collected on the child — the same work twice, and only
+  // the child-side copy can finish it.
+  //
+  // A person's own command is not judged here: it is theirs to spend, and what they
+  // asked for is what they get.
+  if (!entry.isHuman) {
+    const openUnder = openUnderOf(repo, number);
+    if (openUnder === undefined) {
+      log(`#${number}: the work under this node could not be read, so its turn is not one to restart`);
+      return "skipped";
+    }
+    if (openUnder > 0) {
+      log(`#${number}: ${openUnder} open item(s) under this node, so its turn waits on them — not restarted here`);
+      return "waiting-on-children";
+    }
+  }
+
   const records = patrolRecords(standing.comments);
   if (records.escalated) return "skipped";
   if (records.attempts >= PATROL_ATTEMPT_LIMIT) {
@@ -374,7 +472,40 @@ function patrolNode(repo: string, node: OpenNode): Verdict {
     log(`#${number}: ${agent} was not started — ${outcome}`);
     return "refused";
   }
-  postBody(repo, number, redispatchRecordBody(agent, records.attempts + 1));
+  // The count IS those records, so an attempt that could not be recorded is an attempt the
+  // next pass cannot see — and what that costs depends on whether anything started (#1185).
+  //
+  // When nothing did (`failed`, `unconfirmed`: the two the comment above counts as attempts)
+  // the lost count is the whole failure. The next pass would read zero and try the same thing
+  // again, every half hour, and the limit above would never be reached: that is the residue
+  // the reporter measured on two pull requests whose marker the patrol could not post. So
+  // this attempt is the last one the chain gets, and the escalation's own record —
+  // `escalated` — is what stops the next pass.
+  //
+  // When the run did start, a person is NOT told: the marker the dispatch posted is the
+  // thread's next clock and the run that claims it is what the node waits on, so "nothing is
+  // running here" would be the false hand-over `handbackStands` exists to catch (#998). What
+  // is lost there is the count, which the log says.
+  const attempt = records.attempts + 1;
+  if (!postBody(repo, number, redispatchRecordBody(agent, attempt))) {
+    if (outcome === "dispatched") {
+      log(
+        `#${number}: ${agent} was re-dispatched and the attempt could not be recorded — the marker it posted is ` +
+          "what the next pass reads, and this attempt is missing from the count",
+      );
+      return "redispatched";
+    }
+    const told = escalate({ repo, number, type, agent, attempts: attempt, ask, recordFailed: true });
+    if (told) {
+      log(`#${number}: ${agent} was attempted and the attempt could not be recorded, so a person was told instead`);
+      return "escalated";
+    }
+    log(
+      `#${number}: ${agent} was attempted and neither its record nor the escalation could be written — ` +
+        "nothing on this thread will stop the next pass",
+    );
+    return "redispatched";
+  }
   log(`#${number}: ${agent} ${outcome === "dispatched" ? "re-dispatched" : `attempted and ${outcome}`}`);
   return "redispatched";
 }
@@ -396,7 +527,13 @@ function main(): void {
   }
 
   const nodes = openNodes(repo);
-  const tally: Record<Verdict, number> = { skipped: 0, redispatched: 0, escalated: 0, refused: 0 };
+  const tally: Record<Verdict, number> = {
+    skipped: 0,
+    redispatched: 0,
+    escalated: 0,
+    "waiting-on-children": 0,
+    refused: 0,
+  };
   for (const node of nodes) {
     try {
       tally[patrolNode(repo, node)] += 1;
@@ -409,6 +546,7 @@ function main(): void {
   }
   log(
     `${nodes.length} open node(s): ${tally.skipped} left alone, ` +
+      `${tally["waiting-on-children"]} waiting on their children, ` +
       `${tally.redispatched} re-dispatched, ${tally.escalated} escalated, ${tally.refused} refused.`,
   );
 }

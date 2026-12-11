@@ -33,6 +33,13 @@ const RUN = "4242";
 
 /** The breaking ending: two calls, so `endingCallProblem` refuses it. */
 const BREAKING = "Done.\n\n/engineer\n\n@alice, your call.";
+
+/**
+ * palm #63's ending, in the shape it was lost on: the request written on the call's own
+ * line. One line, no second call, and nothing any reader starts — the defect that used
+ * to fall between "called nobody" and "called two things".
+ */
+const UNREADABLE = "Done.\n\n/engineer issue #63 を実装してください: 受け入れ基準は…";
 const PEOPLE = JSON.stringify({ humans: ["alice", "bob"], notify: "alice" });
 const SESSION = JSON.stringify({ messages: [{ role: "assistant", content: BREAKING }] });
 
@@ -104,6 +111,8 @@ function nodeState(state: "open" | "closed"): FakeGhRule {
 
 interface RunResult {
   status: number;
+  /** What the script printed: `writeStepOutput` echoes the answer for a run by hand. */
+  stdout: string;
   /** What the step was handed: the four outputs the asking step reads. */
   outputs: Record<string, string>;
   /** What the script logged: the decision, with the two facts only a person reads. */
@@ -170,6 +179,7 @@ function run(opts: {
     const messages = session.messages ?? [];
     return {
       status: decided.status ?? -1,
+      stdout: decided.stdout ?? "",
       outputs: parseGithubOutput(existsSync(outputsPath) ? readFileSync(outputsPath, "utf8") : ""),
       log: decided.stderr ?? "",
       messages: messages.map((m) => m.role),
@@ -190,6 +200,31 @@ describe("decide-reask.ts", () => {
     expect(r.outputs.ending_invalid).toBe("false");
     expect(r.messages, "the session stands as atoma wrote it").toEqual(["assistant"]);
     expect(r.keptSession, "and nothing is kept to restore from").toBe(false);
+  });
+
+  /**
+   * The defect this run's fix is about: a closing message with no readable call as its
+   * ending. It is a reason to ask again exactly like two calls are, and the note names
+   * the line as it was written so the run can find it in its own text.
+   */
+  test("a closing message no reader could start is asked to be written again", () => {
+    const r = run({ exitCode: "0", output: UNREADABLE });
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask).toBe("ending");
+    expect(r.log).toContain("injected=true");
+    expect(r.outputs.ending_invalid).toBe("false");
+    expect(r.notes[0], "the note quotes the line, and says how to write it").toContain("/engineer issue #63");
+    expect(r.notes[0]).toContain("the name alone on its line");
+    expect(r.keptSession).toBe(true);
+  });
+
+  test("and with no time left its calls are refused without a second turn", () => {
+    const r = run({ exitCode: "0", output: UNREADABLE, deadlineOffsetSecs: -10 });
+    expect(r.status, r.log).toBe(0);
+    expect(r.outputs.reask).toBe("");
+    expect(r.outputs.ending_invalid, "nothing will be started, and the comment has to say so").toBe("true");
+    expect(r.log, "and the reason is said where a person reads it").toContain("no time left to ask again");
+    expect(r.messages).toEqual(["assistant"]);
   });
 
   test("and nor is a run the person stopped", () => {

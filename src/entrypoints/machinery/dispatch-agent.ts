@@ -20,12 +20,18 @@
  *
  * ## What each exit code means
  *
- * - `0` — the run was dispatched, or it was refused: the target is not open, already
- *   has an agent asked for on it, or the wait the dispatch was answering had already
- *   resolved (`superseded` — refused quietly, because the thread already holds the
- *   judgement a notice would restate). A refusal is not a fault: nothing is running,
- *   and a person who needs telling has been told on the target itself. Failing the
- *   step here would report the refusal as a broken workflow.
+ * - `0` — the run was dispatched, or a dispatch that answers no request was refused:
+ *   the target is not open, or it already has an agent asked for on it. A refusal is
+ *   not a fault: nothing is running, and a person who needs telling has been told on
+ *   the target itself. Failing the step here would report the refusal as a broken
+ *   workflow.
+ *
+ *   A dispatch that DOES answer a request never exits 0 without a run (#1230). Its
+ *   caller was a verdict that named the next agent, so "nothing was started" is a
+ *   promise broken, whatever the reason: `superseded` stays quiet on the thread (the
+ *   thread already holds the judgement, #283) and `unidentified` posts a notice, and
+ *   both fail the step. The workflow's hold is taken down on the way out, or the guard
+ *   keeps removing people's comments for a run that is not coming.
  * - `1` — GitHub rejected the dispatch, or the arguments were not usable. Nothing is
  *   running and nothing will retry, which is worth failing the job over. A refusal that
  *   a retry can clear — a rate limit, a 5xx — is tried again inside `dispatchRunner`'s
@@ -47,6 +53,8 @@ import { handbackStands, type HandoverAnchor } from "../../domain/work/handback.
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { isTrue } from "./lib/flags.ts";
+import { takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
+import type { RequestClaim } from "../../domain/work/thread.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 
@@ -62,19 +70,24 @@ export interface DispatchAgentArgs {
   /** `owner/name`, when the step's checkout is not the target repository. */
   repo?: string;
   /**
-   * Whether this dispatch takes up a request already in the thread.
+   * How the thread carries the request this dispatch answers (#1230).
    *
-   * Validation sets it: the run it starts fulfils the request the pull request
-   * carries, so the thread's last turn-changing event is that request — this
-   * dispatch's own. Without it the outstanding-request check would read the request
-   * as somebody else's and refuse the one dispatch that should happen. The claim is
-   * verified in `dispatchRunner` (#283): the dispatch goes out only while the thread
-   * still waits for it.
+   * Validation sets both: the run it starts fulfils the request the pull request
+   * carries, and which request that is depends on where it lives — a comment with an
+   * id (a person's command, the push comment a re-validation was armed with, the run's
+   * own `awaiting-checks` result), or the pull request's own body, whose `/<agent>` line
+   * is not a comment and has no id. The claim is verified in `dispatchRunner` (#283):
+   * the dispatch goes out only while the request still waits.
    *
-   * A hand-off does not set it: the agent that named the next one is not answering a
-   * request, it is making one.
+   * `comment` with `--claim-id`, or `body` with the agent the body names. Omitted by a
+   * hand-off, which is not answering a request but making one. This replaced
+   * `--answers-request true` beside an optional `--ask`: that pair let a dispatch claim
+   * to answer a request while naming none, and the dispatcher's answer to it was one
+   * log line and no run (#1230).
    */
-  "answers-request"?: string;
+  "claim-kind"?: string;
+  /** The request comment's id, when `--claim-kind comment`. */
+  "claim-id"?: string;
   /**
    * This run's own id, when the dispatch continues its chain (#194).
    *
@@ -89,19 +102,20 @@ export interface DispatchAgentArgs {
    */
   "run-id"?: string;
   /**
-   * The ask comment id this dispatch's run should claim (#285), and what the
-   * answers-request check verifies the wait against.
+   * The ask comment this dispatch's run should claim, when the dispatch is NOT
+   * answering a request (#285).
    *
-   * Required with `answers-request`: the person's command comment for validation,
-   * the hand-off comment the reload just wrote, the `waiting` ending that opened the
-   * pull request. A marker dispatch omits it and the marker it posts becomes the ask.
+   * The runner's hand-off names its own result comment — the comment carrying the
+   * directive, which is also the ask the successor answers back. A marker dispatch
+   * omits it and the marker it posts becomes the ask. Ignored when `--claim-kind` is
+   * given: the claim lives on its own comment, and that comment is the ask.
    */
   ask?: string;
   /**
    * Whether the verdict this dispatch rides on judged the work `passed` — for
    * validation, of the verdict its check runs were written from.
    *
-   * Read only by the answers-request check, and only when the thread's last event is
+   * Read only by the claim's verification, and only when the thread's last event is
    * a `returned` verdict of the agent being dispatched: a passed verdict confirms
    * that verdict (so the dispatch would re-deliver a judgement the thread already
    * holds, and is refused), a failed one refutes it (the engineer's "done" was wrong
@@ -199,7 +213,8 @@ function main(): void {
       repo: { type: "string" },
       ask: { type: "string" },
       "run-id": { type: "string" },
-      "answers-request": { type: "string" },
+      "claim-kind": { type: "string" },
+      "claim-id": { type: "string" },
       "verdict-passed": { type: "string" },
       context: { type: "string" },
     },
@@ -231,18 +246,45 @@ function main(): void {
     process.exit(1);
   }
 
+  // The request this dispatch answers (#1230), as the two arguments that cannot be
+  // written apart: a comment's id, the body that names the agent, or nothing at all for
+  // a hand-off that is making a request rather than taking one up. An unusable pair is
+  // refused here rather than dispatched as "answers nothing", which is the state #1230
+  // exists to remove.
+  const claimKind = (values["claim-kind"] ?? "").trim();
+  const claimId = Number((values["claim-id"] ?? "").trim());
+  const claim: RequestClaim | undefined =
+    claimKind === "comment" && Number.isInteger(claimId) && claimId > 0
+      ? { kind: "comment", id: claimId }
+      : claimKind === "body" && agent !== ""
+        ? { kind: "body", agent }
+        : undefined;
+  if (claimKind !== "" && claim === undefined) {
+    console.error(
+      `::error::dispatch-agent: --claim-kind ${claimKind} needs the request it names ` +
+        (claimKind === "comment"
+          ? `(--claim-id must be the comment's id, not '${values["claim-id"] ?? ""}'), `
+          : `(an agent to name in the body), `) +
+        "so nothing was dispatched.",
+    );
+    process.exit(1);
+  }
+
   // The chain identity this dispatch carries (#194): `--ask` names the ask the
   // successor was to claim, and `--run-id` names the run that made the promise —
   // the runner's hand-off names its result comment, validation names the request
   // the pull request carries. Both must be known for a refusal to record an honest
   // settlement; a caller that names neither — the aggregation, whose re-invocation
   // of a parent holds no promise open — gets the plain refusal notice, the right
-  // shape for a thread this dispatch does not hold open.
+  // shape for a thread this dispatch does not hold open. A body claim has no id to
+  // answer, so its refusal is the plain notice: nothing on the thread can be closed
+  // for a request that lives in the body.
   const runId = Number(values["run-id"]);
-  const askId = Number(values.ask);
+  const chainAsk = Number(values.ask);
+  const answeredAsk = claim?.kind === "comment" ? claim.id : chainAsk;
   const refusalEnding =
-    Number.isInteger(runId) && runId > 0 && Number.isInteger(askId) && askId > 0
-      ? { answers: askId, run: runId }
+    Number.isInteger(runId) && runId > 0 && Number.isInteger(answeredAsk) && answeredAsk > 0
+      ? { answers: answeredAsk, run: runId }
       : undefined;
 
   const outcome = dispatchRunner({
@@ -252,11 +294,12 @@ function main(): void {
     number,
     notify: values.notify ?? "",
     repo: (values.repo ?? "").trim() || undefined,
-    // The ask this dispatch's run should claim (#285). An answers-request dispatch
-    // requires one — `dispatchRunner` refuses without it — and a marker dispatch is
-    // content to let the marker it just posted be the ask.
-    ask: (values.ask ?? "").trim() || undefined,
-    answersRequest: isTrue(values["answers-request"]),
+    // One or the other, never both: a claim names its own ask (a comment's id, or
+    // nothing for a body, whose run mints a marker at claim time), and a marker dispatch
+    // is content to let the marker it just posted be the ask (#285, #636).
+    ...(claim === undefined
+      ? { ask: (values.ask ?? "").trim() || undefined }
+      : { claim }),
     verdictPassed: values["verdict-passed"] === undefined ? undefined : isTrue(values["verdict-passed"]),
     // The chain identity a hand-off carries (#194): the refusal that ends the chain
     // records it against the ask the successor was to claim, with this run's id on it —
@@ -315,6 +358,20 @@ function main(): void {
     }
   }
 
+  // A verdict that named an agent and started nobody leaves the machine's own hold on
+  // the turn standing (#1230). The hold markers say a validation is running and its
+  // verdict decides what happens next; the verdict is in, so the wait has to come down —
+  // otherwise the next event on the thread is that `asked` for good, and the guard keeps
+  // removing every comment a person writes there (`!stop`, `/reviewer`) for a run that
+  // was refused. Claimed markers are kept by the take-down itself: they are the record of
+  // a run that did start.
+  if (claim !== undefined && outcome !== "dispatched") {
+    takeDownUnclaimedHoldMarkers({
+      repo: values.repo ?? "{owner}/{repo}",
+      number,
+      log: (message) => console.error(message),
+    });
+  }
   if (outcome === "failed") {
     console.error(`::error::Could not dispatch ${agent} on ${type} #${number}.`);
     process.exit(1);
@@ -323,6 +380,23 @@ function main(): void {
     console.error(
       `::error::Could not confirm the dispatch of ${agent} on ${type} #${number}, so it was not started: ` +
         "the comment that records a dispatch could not be posted or was not visible in the thread. Retry shortly.",
+    );
+    process.exit(1);
+  }
+  // The verdict promised a run and delivered none. This used to exit 0 — the job green,
+  // the log line the only account — for a pull request whose own body named the reviewer
+  // that never started (#1230). A quiet `superseded` is still quiet on the THREAD: the
+  // notice is what #283 says must not be posted, and the red job is a different channel.
+  if (claim !== undefined && outcome !== "dispatched") {
+    const why =
+      outcome === "unidentified"
+        ? "the request it answers could not be identified, and a notice says so on the thread"
+        : outcome === "refused-closed"
+          ? "the target is no longer open"
+          : "the thread it answers has already resolved, so the turn did not need this run";
+    console.error(
+      `::error::${agent} was named by the verdict on ${type} #${number} but no run was started (${outcome}): ${why}. ` +
+        "Nothing else will start it.",
     );
     process.exit(1);
   }

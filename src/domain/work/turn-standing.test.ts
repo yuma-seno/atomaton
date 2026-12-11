@@ -122,6 +122,8 @@ const merge = (
     authoredByAgent: true,
     checks: [{ name: "test", standing: "passing" }],
     activeRuns: [],
+    headStarted: true,
+    validationInFlight: false,
     requiredChecks: ["test"],
     requiredChecksEnforceable: true,
     labels: [],

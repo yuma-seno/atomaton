@@ -265,9 +265,12 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
 
   // Validation, not the check workflow directly: the required context is written by the
   // mirror validation writes, and a check run of a dispatch counts for nothing on its
-  // own. See `dispatchPrValidation`. Two reasons ask for one run: a required context
-  // nothing has written yet (`needsCiDispatch`), and a mirror holding an older verdict
-  // than CI's own run of that name (`needsValidationDispatch`, #807).
+  // own. See `dispatchPrValidation`. Three states ask for one run, and one dispatch
+  // answers whichever holds: a required context nothing has written yet
+  // (`needsCiDispatch`), and the two `needsValidationDispatch` covers — a mirror holding
+  // an older verdict than CI's own run of that name (#807), and a head commit nothing was
+  // ever started for. The second is the stacked pull request #1229 was left with: no
+  // check, no run naming it, and therefore no agent ever scheduled to look at the change.
   const dispatched =
     (readiness.needsCiDispatch || readiness.needsValidationDispatch) && headRefName
       ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false })
@@ -362,11 +365,19 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
     // Which recovery this was, if any: the two are one dispatch but not one reason.
     ci_dispatched: dispatched && readiness.needsCiDispatch,
     validation_dispatched: dispatched && readiness.needsValidationDispatch,
+    // A dispatch is never silent, including on a pull request that is otherwise
+    // mergeable: a stacked merge into a branch that requires no check reports `ready`
+    // while nothing has validated its head, and "Ready to merge." alone would read as
+    // "nothing is running here".
     summary: readiness.ready
-      ? "Ready to merge."
-      : `Not mergeable:\n${formatBlockers(readiness.blockers)}` +
-        (dispatched ? "\n\nValidation has been started for the head commit; re-check shortly." : ""),
+      ? `Ready to merge.${dispatchedNote(dispatched)}`
+      : `Not mergeable:\n${formatBlockers(readiness.blockers)}${dispatchedNote(dispatched)}`,
   });
+}
+
+/** The sentence a dispatch adds to a readiness answer, one spelling for both branches. */
+function dispatchedNote(dispatched: boolean): string {
+  return dispatched ? "\n\nValidation has been started for the head commit; re-check shortly." : "";
 }
 
 /**

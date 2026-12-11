@@ -17650,6 +17650,8 @@ var AGGREGATED_TAG = numericTag("aggregated");
 var SUB_RESULT_TAG = numericTag("sub-result");
 var HOLD_TAG = stringTag("hold", "validation");
 var WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
+var SESSION_UNSAVED_TAG = stringTag("session", "unsaved");
+var PATROL_TAG = stringTag("patrol", "redispatched|escalated");
 var QUOTES_TAG = numericTag("quotes");
 function proseOnly(text) {
   return fenceSegments(text).map((segment) => segment.code ? `
@@ -17838,6 +17840,11 @@ var ENTITIES = {
   hellip: "\u2026"
 };
 var DROPPED = "script|style|noscript|svg|head|select|form|nav|footer|template|iframe|button";
+function codePointChar(value, reference) {
+  if (!Number.isInteger(value) || value < 0 || value > 1114111)
+    return reference;
+  return String.fromCodePoint(value);
+}
 function htmlToMarkdown(html) {
   let s = html;
   s = s.replace(/<!--[\s\S]*?-->/g, "");
@@ -17879,9 +17886,9 @@ ${code.replace(/<[^>]+>/g, "")}
     if (ENTITIES[key])
       return ENTITIES[key];
     if (key.startsWith("#x"))
-      return String.fromCodePoint(parseInt(key.slice(2), 16));
+      return codePointChar(parseInt(key.slice(2), 16), match);
     if (key.startsWith("#"))
-      return String.fromCodePoint(Number(key.slice(1)));
+      return codePointChar(Number(key.slice(1)), match);
     return match;
   });
   return s.split(`

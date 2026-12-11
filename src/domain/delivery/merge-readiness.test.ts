@@ -68,6 +68,13 @@ function signals(overrides: Partial<Signals> = {}): Signals {
     // Nothing is running on the head commit unless a test says so: the ordinary case is
     // a commit whose runs have all finished.
     activeRuns: [],
+    // The ordinary head has been covered by CI: the passing check above is one sign of
+    // it, and `headStarted` is the adapter's reading of that plus the CI runs naming the
+    // commit. A commit nothing was ever started for is its own test.
+    headStarted: true,
+    // Nothing is on its way either, unless a test says so: the ordinary answer is that
+    // whatever ran has concluded.
+    validationInFlight: false,
     requiredChecks: ["check"],
     // The ordinary repository: GitHub can and does refuse a merge itself. The case
     // where it cannot is a paid feature a free private repository lacks, and it has
@@ -88,7 +95,7 @@ function signals(overrides: Partial<Signals> = {}): Signals {
 
 /** The reading half, as the canonical read hands it over. */
 function standingOf(s: Signals, over: Partial<ReadableStanding> = {}): ReadableStanding {
-  const { verdict, isOpen, isDraft, authoredByAgent, checks, activeRuns, requiredChecks, requiredChecksEnforceable, labels } = s;
+  const { verdict, isOpen, isDraft, authoredByAgent, checks, activeRuns, headStarted, validationInFlight, requiredChecks, requiredChecksEnforceable, labels } = s;
   return {
     readable: true,
     nodeClosed: false,
@@ -102,7 +109,7 @@ function standingOf(s: Signals, over: Partial<ReadableStanding> = {}): ReadableS
     mergeSignals: {
       source: "merge-signals",
       read: true,
-      signals: { verdict, isOpen, isDraft, authoredByAgent, checks, activeRuns, requiredChecks, requiredChecksEnforceable, labels },
+      signals: { verdict, isOpen, isDraft, authoredByAgent, checks, activeRuns, headStarted, validationInFlight, requiredChecks, requiredChecksEnforceable, labels },
     },
     runLiveness: undefined,
     sessions: undefined,
@@ -435,6 +442,70 @@ describe("decideMergeReadiness", () => {
       }),
     );
     expect(result.ready).toBe(true);
+    expect(result.needsValidationDispatch).toBe(false);
+  });
+
+  // #1229, the state this exists for: a stacked pull request — a base branch that
+  // requires no check — whose `create_pr` lost the validation dispatch. No check run was
+  // ever written and no CI run names the commit, so `checks-missing` never fires (nothing
+  // is required) and nothing routed the reviewer. The answer is still `ready` — GitHub
+  // would merge it — but the validation has to be started, because it is the only thing
+  // that was going to look at the change.
+  test("a head nothing was ever started for asks for a validation, not CI", () => {
+    const result = decide(
+      signals({
+        verdict: "clear",
+        requiredChecks: [],
+        checks: [],
+        headStarted: false,
+        stackedMerge: { deliveryIssue: 301, parentIssue: 300, baseRefName: "atomaton/issue-300" },
+      }),
+    );
+    expect(result.ready).toBe(true);
+    expect(result.needsValidationDispatch).toBe(true);
+    // Not CI: nothing is required, and a bare check run satisfies no rule.
+    expect(result.needsCiDispatch).toBe(false);
+  });
+
+  // The same head once its validation exists — the repeat call, which is the criterion
+  // that keeps the recovery from starting a second run every time it is asked. A finished
+  // CI run counts as much as a check run does: the dispatch it stands for happened.
+  test("a head a validation has covered is not dispatched again", () => {
+    const result = decide(
+      signals({
+        verdict: "clear",
+        requiredChecks: [],
+        checks: [],
+        activeRuns: [{ name: "Atomaton Check", evidence: { status: "in_progress" } }],
+        headStarted: true,
+      }),
+    );
+    expect(result.needsValidationDispatch).toBe(false);
+  });
+
+  // The repeat call (#1229's review): a validation dispatched a minute ago has not written
+  // anything yet, and the workflow CANCELS a running validation rather than joining it, so
+  // starting a second one destroys the first instead of being redundant.
+  test("a validation already on its way is not dispatched a second one", () => {
+    const result = decide(
+      signals({ verdict: "clear", requiredChecks: [], checks: [], headStarted: false, validationInFlight: true }),
+    );
+    expect(result.ready).toBe(true);
+    expect(result.needsValidationDispatch).toBe(false);
+  });
+
+  // The two recoveries are one dispatch, so only one of them may claim it: a head with a
+  // required check missing is CI's answer, and reporting `validation_dispatched` beside
+  // `ci_dispatched` for the same call would make one run read as two.
+  test("a missing required check keeps the recovery on CI", () => {
+    const result = decide(signals({ verdict: "blocked", checks: [], headStarted: false }));
+    expect(result.blockers.map((b) => b.kind)).toContain("checks-missing");
+    expect(result.needsCiDispatch).toBe(true);
+    expect(result.needsValidationDispatch).toBe(false);
+  });
+
+  test("an unstarted head that is going to change is dispatched nothing", () => {
+    const result = decide(signals({ verdict: "blocked", checks: [], headStarted: false, isDraft: true }));
     expect(result.needsValidationDispatch).toBe(false);
   });
 

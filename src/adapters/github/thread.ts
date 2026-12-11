@@ -23,7 +23,7 @@
  *
  * The body is the node's OPENING statement, not a comment: it cannot race a run, so it
  * is never removed by the shaping, and it is the fallback when no comment asks for an
- * agent. See `latestRequestedAgent`.
+ * agent. See `latestRequest`.
  *
  * ## Why it lives here rather than in `entrypoints/`
  *
@@ -44,7 +44,7 @@ import { actorOfUserType } from "./actor.ts";
 import { isMemberAssociation } from "../../domain/work/author-membership.ts";
 import {
   askSuperseded,
-  latestRequestedAgent,
+  latestRequest,
   newestEventEntry,
   requestOutstanding,
   shapedThread,
@@ -52,6 +52,8 @@ import {
   wasLaunched,
   whoseTurn,
   type IdentifiedComment,
+  type LatestRequest,
+  type ResolvedRequest,
   type ShapedThread,
   type ThreadEntry,
   type ThreadHold,
@@ -201,6 +203,8 @@ export interface Comment {
 
 /** A thread entry that also carries when it happened, for asks ordered against events outside the thread. */
 interface DatedEntry extends ThreadEntry {
+  /** The comment's GitHub id — the identity a request's claim names (#1230). */
+  id: number;
   /** When the comment was written, or absent when the read did not have it. */
   at?: string;
 }
@@ -336,7 +340,7 @@ export function threadOrUnreadable(
  * only the bodies asks `commentBodies`.
  *
  * Throws when the read fails. The failure POLICY is the caller's and stays there —
- * `aggregation.ts` answers `undetermined`, `lastEnding` answers "nothing interrupted",
+ * `aggregation.ts` answers `undetermined`, `lastEnding` answers `readable: false`,
  * validation lets it crash — but a shared reader cannot choose between them.
  */
 export function listComments(repo: string, number: string | number): Comment[] {
@@ -382,7 +386,7 @@ function readComments(repo: string, number: string | number, excludeCommentId?: 
   const excluded = String(excludeCommentId ?? "").trim();
   const comments: DatedEntry[] = listComments(repo, number)
     .filter((comment) => String(comment.id) !== excluded)
-    .map(entryOf);
+    .map((comment) => ({ id: comment.id, ...entryOf(comment) }));
 
   return shapedThread(comments, readers);
 }
@@ -598,20 +602,76 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
 }
 
 /**
+ * The park a node's thread leaves standing, and the claim that took it back up — read by
+ * POSITION, not by what happens to be newest.
+ *
+ * A park is the `waiting` ending a child-starting tool writes when it ends its run
+ * (`turn.ts`), and it is collected by the aggregation that runs when the last child
+ * closes. The SAME verb written by `post-result-comment` is a validation's hold on its
+ * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting for
+ * a child — the two are told apart by the writer, exactly as `commentWouldBeRemoved`
+ * tells them apart.
+ *
+ * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask
+ * without writing a turn event, so the `waiting` ending stays the newest EVENT while its
+ * run works under it. And a claim is not an event, so the machinery's notices that
+ * follow the claim are not events either: the take-down of a command the parent wrote
+ * while parked (#1210) lands as the newest COMMENT, and "the newest comment is a claim"
+ * reads that as no run at all. So the answer is a comparison of positions — is there a
+ * claim written after the park's ending — which no later notice can move.
+ *
+ * Both halves come out of one comparison, so the two callers that ask it cannot answer
+ * differently — and the one fact they DO read differently is carried here rather than
+ * decided:
+ *
+ *   - `parked` — the newest event is a `waiting` ending and no claim was written after it.
+ *   - `claimed` — a claim written after that ending: the claim that took the park up.
+ *   - `awaitingChecks` — that ending is `post-result-comment`'s hold on its checks, not a
+ *     park on children (#937, #965). `parkedOn` speaks about a subtree and excludes it; a
+ *     person's `/stop` returns the turn from either wait, so `openClaimOn` counts it.
+ */
+interface ParkReading {
+  parked: boolean;
+  claimed: boolean;
+  awaitingChecks: boolean;
+}
+
+function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading {
+  const neither: ParkReading = { parked: false, claimed: false, awaitingChecks: false };
+  if (shaped.events[shaped.events.length - 1] !== "waiting") return neither;
+  // The ending the newest event came from: `eventOf` folds the same verb, so the entry
+  // that produced it is the newest one carrying it.
+  const comments = shaped.comments;
+  let ending = comments.length - 1;
+  for (; ending >= 0; ending -= 1) {
+    const entry = comments[ending]!;
+    if (entry.quoted) continue;
+    if (ENDED_TAG.readProse(entry.body)?.verb === "waiting") break;
+  }
+  const park = comments[ending];
+  if (park === undefined) return neither;
+  const awaitingChecks = isResultComment(park.body);
+  for (let index = ending + 1; index < comments.length; index += 1) {
+    const entry = comments[index]!;
+    if (entry.quoted) continue;
+    if (readers.claim(entry.body) !== undefined) return { parked: false, claimed: true, awaitingChecks };
+  }
+  return { parked: true, claimed: false, awaitingChecks };
+}
+
+/**
  * Whether this node's newest turn event is a park on the agents working under it, with
  * no run of its own on top of it.
  *
- * The park is the `waiting` ending a child-starting tool writes when it ends its run
- * (`turn.ts`), and it is collected by the aggregation that runs when the last child
- * closes. The SAME verb written by `post-result-comment` is a validation's hold on its
- * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting
- * for a child — the two are told apart by the writer, exactly as
- * `commentWouldBeRemoved` tells them apart.
+ * The question a child's death notice asks of its parent (`adapters/github/parked-
+ * parent.ts`), and it is about a SUBTREE: a validation's hold on its checks is the same
+ * `waiting` verb and a different wait, so `awaitingChecks` is excluded here.
  *
- * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask
- * without writing a turn event, so the `waiting` ending stays newest while its run
- * works under it. That is the `claimed` half of `openClaimOn`, and it is read here for
- * the same reason — a node with a run on it is working, not waiting for its children.
+ * What it must not say "yes" to either is the ordinary shape where the park's turn has
+ * been RE-TAKEN: a re-invoked parent claims the parked ask without writing a turn event,
+ * so the `waiting` ending stays newest while its run works. `parkReading` answers that by
+ * position, so a notice the resumed run's own turn drew afterwards — a take-down, for one
+ * — does not read the node as parked again.
  *
  * Throws when the thread cannot be read, like every other reader here. Its one caller
  * (`parked-parent.ts`) answers that by leaving its sentence out, which is the notice's
@@ -621,13 +681,8 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
  * guessing.
  */
 export function parkedOn(repo: string, number: string | number): boolean {
-  const shaped = readComments(repo, number);
-  if (shaped.events[shaped.events.length - 1] !== "waiting") return false;
-  if (newestWaiting(shaped.comments)?.awaitingChecks === true) return false;
-  // The park's own claim. `readers.claim` answers a comment that claims a turn without
-  // ending one, which is the re-invoked parent's shape.
-  const last = shaped.comments[shaped.comments.length - 1];
-  return last === undefined || readers.claim(last.body) === undefined;
+  const reading = parkReading(readComments(repo, number));
+  return reading.parked && !reading.awaitingChecks;
 }
 
 /**
@@ -636,13 +691,14 @@ export function parkedOn(repo: string, number: string | number): boolean {
  *
  * The stop receipt reads this to end a park: a `waiting` ending holds the claim
  * open with no run left to answer it, and the person's `/stop` is what returns the
- * turn. Two flags decide whether a stop MAY end it:
+ * turn. Whether a stop MAY end it is `parkReading`'s answer — `parked` is the `waiting`
+ * ending still standing, `claimed` the claim that took it back up — and both are read by
+ * position, so neither depends on which comment happens to be newest (#1210).
  *
- *   - `parked` — the newest event is a `waiting` ending. A live run's thread has an
- *     `asked` or nothing as its newest event, so this is false while a run works.
- *   - `claimed` — the newest comment is itself a claim. A re-invoked parent claims
- *     the parked ask without writing a turn event, so `parked` stays true while its
- *     run works; `claimed` is what says a live run holds the ball.
+ * Both waits are ended here. A validation's hold on its checks and a park on a subtree
+ * write the same ending and leave the same claim open with no run behind it, and the
+ * person who stops a node means the turn, not one of the two words for why it is waiting
+ * — which is why `awaitingChecks` is `parkedOn`'s distinction and not this one's.
  *
  * Throws when the thread cannot be read, like every other reader here: a caller
  * deciding whether to end a park must not read a failed read as "nothing to end".
@@ -653,12 +709,8 @@ export function openClaimOn(
 ): { ask: number; run: number; parked: boolean; claimed: boolean } | undefined {
   const shaped = readComments(repo, number);
   if (shaped.openClaim === undefined) return undefined;
-  const last = shaped.comments[shaped.comments.length - 1];
-  return {
-    ...shaped.openClaim,
-    parked: shaped.events[shaped.events.length - 1] === "waiting",
-    claimed: last !== undefined && readers.claim(last.body) !== undefined,
-  };
+  const { parked, claimed } = parkReading(shaped);
+  return { ...shaped.openClaim, parked, claimed };
 }
 
 /**
@@ -682,10 +734,11 @@ export function openClaimOn(
  * ## Why a stop older than the claim does not count
  *
  * The watcher honours only a stop written after the run began watching
- * (`watch-for-stop.ts` polls one page since its own start), so a stop left by an earlier
- * run on this node is invisible to this one. Counting it would suppress the request and
- * leave a run nobody can stop. The comparison is positional — the listing arrives oldest
- * first — so it needs no timestamps and cannot disagree with the order the readers fold.
+ * (`watch-for-stop.ts` asks for every comment written since its own start, and the cutoff
+ * is `created_at`), so a stop left by an earlier run on this node is invisible to this
+ * one. Counting it would suppress the request and leave a run nobody can stop. The
+ * comparison is positional — the listing arrives oldest first — so it needs no timestamps
+ * and cannot disagree with the order the readers fold.
  *
  * A quotation is skipped: it carries the removed author's words, so a stop tag inside one
  * is not the machinery asking.
@@ -929,17 +982,17 @@ export function isAskSuperseded(
  * The body is read for both, because a pull request's body IS a request — the
  * `/<agent>` line `create_pr` writes. It is the oldest entry, so a person's later
  * comment wins over it, which is the point: the body is what the node was opened
- * asking for, and a comment is what somebody is asking for now. It is the fallback
- * for `newestRequestedAgent`.
+ * asking for, and a comment is what somebody is asking for now.
  */
 export interface ThreadRequest {
   /**
-   * The agent the thread's newest request names — a dispatch marker included — with
-   * the body's own `/<agent>` line as the fallback. This is the routing default: who
-   * works next when nothing has answered the request yet. Absent when the thread names
+   * The thread's newest request — the agent it names, a dispatch marker included, with
+   * the body's own `/<agent>` line as the fallback — and what carries it (#1230). This
+   * is the routing default: who works next when nothing has answered the request yet,
+   * and which ask the run that starts for it claims. Absent when the thread names
    * nobody the roster can resolve, which is the same answer as naming nobody.
    */
-  newestRequestedAgent: Addressee | undefined;
+  newestRequest?: ResolvedRequest;
   /**
    * Where the ball sits when the verdict lands — `threadHold`, from the same walk.
    * This is what decides whether the verdict's dispatch may start at all: a call
@@ -948,6 +1001,34 @@ export interface ThreadRequest {
    * a person starts nothing.
    */
   hold: ThreadHold;
+}
+
+/** What one read of a node's thread says about the request it carries and the turn's hold. */
+export interface ThreadRequestRead {
+  /** The newest request, unresolved: a name as the thread carries it, and the ask behind it. */
+  newest?: LatestRequest;
+  /** The turn's hold, from the same walk — see `ThreadRequest.hold`. */
+  hold: ThreadHold;
+}
+
+/**
+ * Read a node's thread once and answer what request it carries and where the ball sits.
+ *
+ * The unresolved half of `latestRequestOn`, for a caller that has no roster to route
+ * by: the dispatch that verifies the request it is about to fulfil compares the name
+ * the thread still carries with the one it was told to start, and a name it cannot
+ * find in the roster is exactly the fact it needs to see rather than skip.
+ *
+ * Throws when the read fails, like every other reader here.
+ */
+export function readThreadRequest(repo: string, number: string | number): ThreadRequestRead {
+  return requestRead(repo, number, readers);
+}
+
+/** One read, one walk: the two answers `latestRequestOn` and `readThreadRequest` return. */
+function requestRead(repo: string, number: string | number, forAgent: TurnReaders): ThreadRequestRead {
+  const { body, shaped } = readThread(repo, number);
+  return { newest: latestRequest(body, shaped.comments, forAgent), hold: holdHealed(repo, number, shaped) };
 }
 
 /**
@@ -960,14 +1041,15 @@ export interface ThreadRequest {
  * `resolve` is the roster, and it filters the name each answer routes by: a name with
  * no definition is skipped rather than returned, so a typo falls back to the next
  * request instead of dispatching nobody. What comes back is the destination itself, so
- * the caller's routing has no name left to check.
+ * the caller's routing has no name left to check. The claim of the request that WON
+ * that filtering comes back with it: the ask a run started for this request must
+ * claim is the comment that actually named the agent being started (#1230).
  */
 export function latestRequestOn(
   repo: string,
   number: string | number,
   resolve: AddresseeResolver,
 ): ThreadRequest {
-  const { body, shaped } = readThread(repo, number);
   // A name with no definition cannot be dispatched, so each answer routes by the
   // nearest name that can.
   const known = (name: string): string => {
@@ -976,14 +1058,15 @@ export function latestRequestOn(
   };
   // The standing request keeps the strict read: it is what a dispatch will act on, and
   // one name for it means the dispatch acts on what was actually asked.
-  const newest = latestRequestedAgent(body, shaped.comments, {
+  const read = requestRead(repo, number, {
     ...readers,
     requestedAgent: (text) => known(readers.requestedAgent(text)),
   });
-  return {
-    newestRequestedAgent: addresseeOf(resolve(newest)),
-    hold: holdHealed(repo, number, shaped),
-  };
+  const newest = read.newest;
+  const agent = newest === undefined ? undefined : addresseeOf(resolve(newest.agent));
+  const request: ResolvedRequest | undefined =
+    agent === undefined || newest === undefined ? undefined : { agent, claim: newest.claim };
+  return { ...(request === undefined ? {} : { newestRequest: request }), hold: read.hold };
 }
 
 /**

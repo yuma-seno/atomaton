@@ -30,7 +30,7 @@
 import { addresseeName, type Addressee } from "./addressee.ts";
 import { handbackStands, type HandoverAnchor } from "./handback.ts";
 import type { ThreadStanding } from "./thread-standing.ts";
-import type { ThreadHold } from "./thread.ts";
+import type { RequestClaim, ResolvedRequest, ThreadHold } from "./thread.ts";
 import type { NextTurn } from "./turn.ts";
 
 /** Conclusions GitHub reports for a completed run that should count as passing. */
@@ -67,8 +67,18 @@ export function conclusionPassed(conclusion: string | null): boolean {
  *                        started and there is no run to judge. Failing checks and a brief
  *                        like the one above, and the reason names what is wrong -- it is
  *                        not the pull request's `.github/atomaton/`.
+ * `deliverable-unchecked` the rules the tree would be judged by could not be established,
+ *                        so the deliverable check could not be performed and CI was never
+ *                        dispatched. Nobody's defect, and nobody's pass either: a check
+ *                        that did not happen must not read as one that found nothing.
  */
-export type ValidationVerdict = "passed" | "failed" | "no-conclusion" | "deliverable-invalid" | "dispatch-refused";
+export type ValidationVerdict =
+  | "passed"
+  | "failed"
+  | "no-conclusion"
+  | "deliverable-invalid"
+  | "dispatch-refused"
+  | "deliverable-unchecked";
 
 /**
  * The sentence a verdict that starts nobody hands the turn with, kept apart from
@@ -113,15 +123,22 @@ export interface ValidationOutcome {
    */
   verdict: ValidationVerdict;
   /**
-   * Who runs next, when anybody does. Absent hands back to a person.
+   * Who runs next, when anybody does, and the request that asks for it. Absent hands
+   * back to a person.
    *
    * It was `nextAgent: string`, where `""` meant nobody — the spelling of absence
    * this domain kept reaching for and the one that reads as a name until you
    * check. `NextTurn` is the same edge `domain/work/turn.ts` names when a run
    * hands off, which is what this is: the validation is a turn on the pull
    * request, and this is who it gives it to.
+   *
+   * The claim rides with the destination (#1230) because a dispatch that fulfils a
+   * request has to be able to name it: the comment the request lives on, or — for a
+   * pull request opened with its `/<agent>` line and nothing else — the body. It was a
+   * separate `ask` input on the dispatch, and an empty one there was read as "no
+   * request at all", which is how a named reviewer came to be silently skipped.
    */
-  next?: NextTurn;
+  next?: ValidationNext;
   /** One line saying what the verdict concluded and who it went to. */
   summary: string;
   /**
@@ -135,20 +152,20 @@ export interface ValidationOutcome {
 /**
  * The run being judged, and what the thread says about who holds the ball.
  *
- * An object rather than positional parameters because `reviewerAgent` and
- * `engineerAgent` are adjacent, same-typed, and mean opposite things: swapping
- * them type-checks, passes nothing, and inverts every routing decision this
- * function makes.
+ * An object rather than positional parameters because `reviewerRequest` and
+ * `engineerAgent` are adjacent, mean opposite things, and one of them carries the
+ * request's own identity as well: swapping them type-checks, passes nothing, and
+ * inverts every routing decision this function makes.
  *
  * ## Where the two names come from
  *
- * Neither is a setting and neither is a literal. `reviewerAgent` is what the pull
+ * Neither is a setting and neither is a literal. `reviewerRequest` is what the pull
  * request asks for -- the `/<agent>` line in its own body, or the newer call a
  * comment made. `engineerAgent` is who opened it, from the `atomaton:origin-agent`
  * tag. Both are read from the pull request and its thread, so a project that
  * renames an agent gets the new name everywhere without touching this file.
  *
- * Neither dispatches on its own: `reviewerAgent` runs only where the hold says a
+ * Neither dispatches on its own: `reviewerRequest` runs only where the hold says a
  * call is waiting (`free` or `parked`), and `engineerAgent` is never dispatched at
  * all -- it is the name the failure comment offers, the agent a person can ask for.
  *
@@ -165,8 +182,12 @@ export interface ValidationOutcome {
 export interface ValidationInput {
   /** GitHub's own conclusion for the dispatched run. Empty means it never reached one. */
   conclusion: string;
-  /** The agent the thread's newest call names: the body's `/<agent>` line, or a comment's. */
-  reviewerAgent?: Addressee;
+  /**
+   * The thread's newest call — the agent, and the request that carries it — from the
+   * body's `/<agent>` line or a comment's. This is who works next, and the ask the run
+   * that starts for it claims (#1230).
+   */
+  reviewerRequest?: ResolvedRequest;
   /** The agent that opened the pull request, from `atomaton:origin-agent` -- the name the failure comment offers. */
   engineerAgent?: Addressee;
   /**
@@ -203,6 +224,28 @@ export interface ValidationInput {
    * pull request's own tree is broken sends its reader to the wrong tree.
    */
   dispatchRefused?: string;
+  /**
+   * Why the deliverable check could not be performed at all, from
+   * `validate-deliverable.ts`. Absent is the normal case.
+   *
+   * The third answer beside the two above, and separate for their reason: a broken
+   * deliverable is the pull request's own defect, a refused dispatch is the default
+   * branch's workflow, and this one is neither — a tree from a release whose rules cannot
+   * be established (an asset published before the rules were version data at all), so
+   * nothing about the tree was checked. It is nobody's defect and still nobody's pass, so
+   * the verdict blocks the merge like the others and says why instead of reading as clean.
+   */
+  cannotCheck?: string;
+  /**
+   * GitHub's status word for the run the wait was on — `queued`, `in_progress`, or
+   * `completed` for a run that ended without a conclusion. "" means no run of the check
+   * workflow could be found for this commit at all.
+   *
+   * Only the `no-conclusion` verdict reads it, and it reads it for the one thing the
+   * conclusion cannot say: whether the run never started, was still going, ended without
+   * an answer, or was not there at all. See `noConclusionLead`.
+   */
+  ciRunStatus?: string;
 }
 
 /**
@@ -227,15 +270,26 @@ export function contextsPassed(verdict: ValidationVerdict): boolean {
 }
 
 /**
+ * Who this verdict hands the turn to, and the request that asks for it (#1230).
+ *
+ * `NextTurn` plus the claim, because the dispatch that fulfils the request has to name
+ * it: a comment's id, or the node's body when that is what asked. The two travel
+ * together so the second cannot be forgotten by a caller that kept only the first.
+ */
+export interface ValidationNext extends NextTurn {
+  readonly claim: RequestClaim;
+}
+
+/**
  * The hand-off, or nothing when the caller has nobody configured for the role.
  *
- * An unset `reviewerAgent` or `engineerAgent` is a project that has not named one,
+ * An unset `reviewerRequest` or `engineerAgent` is a project that has not named one,
  * and a hand-off to the empty string is the bug that shape invites: it reads as a
  * dispatch right up to the moment something tries to run an agent called "". The
  * absent case is now absent all the way down — there is no name to spell "".
  */
-function handTo(agent: Addressee | undefined): { next?: NextTurn } {
-  return agent === undefined ? {} : { next: { agent } };
+function handTo(request: ResolvedRequest | undefined): { next?: ValidationNext } {
+  return request === undefined ? {} : { next: { agent: request.agent, claim: request.claim } };
 }
 
 /**
@@ -247,6 +301,63 @@ function handTo(agent: Addressee | undefined): { next?: NextTurn } {
  */
 function askFor(engineerAgent: Addressee | undefined): string {
   return engineerAgent === undefined ? "" : ` Comment /${addresseeName(engineerAgent)} on this pull request to ask for it.`;
+}
+
+/**
+ * Whether GitHub's status word means a run that was asked for and never began.
+ *
+ * `queued` is the ordinary one, and `requested`, `pending` and `waiting` are the same
+ * fact in GitHub's other spellings (an approval, an environment, a concurrency group).
+ * Both readers of an empty conclusion need it — the verdict's brief, and the expiry
+ * notice that follows it seconds later — and every one of the words means the work had
+ * not begun, which is the sentence #1158 is about: a run in that state is not "in
+ * progress".
+ */
+export function runNeverStarted(status: string): boolean {
+  return ["queued", "requested", "pending", "waiting"].includes(status.trim().toLowerCase());
+}
+
+/**
+ * What a `no-conclusion` verdict says happened, in the words of what the wait saw.
+ *
+ * The wait knows MORE than "no conclusion": `runCiAndWait` holds the run's own status
+ * from its last read, and a run GitHub still had queued is a different event from one
+ * that was still going when the ceiling arrived, or from a search that found no run at
+ * all. The old sentence asserted the first two at once ("a run that was still going when
+ * the wait ran out, or one that never reported") and was therefore wrong about whichever
+ * was true; this says the one that was.
+ *
+ * The second sentence is the machinery's own write and is not CI's answer: a verdict that
+ * is not `passed` records one failing check run per required context, so the commit is
+ * blocked from merging the moment this verdict lands, and nothing lifts that but a verdict
+ * that passes. A person reading "no conclusion" has to know the machinery closed the check
+ * rather than that the check is merely unanswered.
+ *
+ * `runStatus` is `ValidationInput.ciRunStatus`: GitHub's status word as the wait read it —
+ * or "" when no run of the workflow could be found for the commit, which is the only arm
+ * that may say anything about a run being absent.
+ *
+ * ## Why `completed` is its own sentence
+ *
+ * A run that finished without a conclusion and a search that found no run both arrive here
+ * with an empty conclusion, and the comment carries a URL for the first of them. Calling
+ * THAT one "could not be found" printed a denial and the run's own link in one comment —
+ * the same class of contradiction #1158 is about, one arm further in. `completed` is
+ * GitHub's one finished status, the same word `adapters/github/run-status.ts` compares.
+ */
+export function noConclusionLead(runStatus: string): string {
+  const status = runStatus.trim().toLowerCase();
+  const seen =
+    status === ""
+      ? "CI never reported a conclusion, and the run the wait was for could not be found."
+      : status === "completed"
+        ? "CI's run finished without recording a conclusion, so the check it was meant to decide was never answered."
+        : runNeverStarted(status)
+          ? `CI never started: the run was still \`${status}\` in GitHub's Actions queue when the wait for it ran out — a stall in the queue, not a verdict on the commit.`
+          : status === "in_progress"
+            ? "CI never reported a conclusion: the run was still going when the wait for it ran out."
+            : `CI never reported a conclusion: the run was still \`${status}\` when the wait for it ran out.`;
+  return `${seen} This validation recorded a failing check on this commit, so the pull request will not merge until a verdict that passes is written.`;
 }
 
 /**
@@ -273,18 +384,32 @@ function askFor(engineerAgent: Addressee | undefined): string {
  * the pull request and decides.
  */
 export function decideValidationOutcome(input: ValidationInput): ValidationOutcome {
-  const { conclusion, reviewerAgent, engineerAgent } = input;
+  const { conclusion, reviewerRequest, engineerAgent } = input;
 
   // The one gate every verdict below reads. Absent is a caller that could not
   // answer, and it reads as `with-person` -- the direction that starts nothing,
   // which is the side that cannot start a run nobody asked for.
   const hold = input.hold ?? ({ kind: "with-person" } as const);
   const callWaiting = hold.kind === "free" || hold.kind === "parked";
-  const next = callWaiting ? handTo(reviewerAgent) : {};
+  const next = callWaiting ? handTo(reviewerRequest) : {};
   // Whether the work was actually handed on. Not the same question as `callWaiting`:
   // a call that names nobody starts nothing either, and then the failure comment is
   // the only thing that can carry a name.
   const handedOn = next.next !== undefined;
+
+  // First of all, because it is the one answer that was never about the work: the rules the
+  // tree would be judged by could not be established, so there is no problem list and no
+  // run, and a sentence saying either would send its reader to the wrong thing. Nothing is
+  // dispatched on it -- there is no defect for an agent to fix, and the request the thread
+  // carries cannot be answered by starting one of them -- so `next` is not spread and the
+  // person-ward clause is always the summary's own.
+  const cannotCheck = (input.cannotCheck ?? "").trim();
+  if (cannotCheck) {
+    return {
+      verdict: "deliverable-unchecked",
+      summary: `The deliverable could not be checked: ${cannotCheck}. CI was not run, and nothing was dispatched.${askFor(engineerAgent)}`,
+    };
+  }
 
   // No form was valid, so there is no run and no conclusion -- and the reason is the whole
   // of what this verdict knows. Judged like the broken deliverable below (failing checks,
@@ -342,8 +467,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   }
 
   if (!normalised) {
-    const lead = "CI never reported a conclusion.";
-    const clause = "Nothing was dispatched; a human should look.";
+    const lead = noConclusionLead(input.ciRunStatus ?? "");
+    const clause = "No agent was started. Comment `/<agent>` here to have this commit checked again.";
     return {
       verdict: "no-conclusion",
       handOver: { lead, clause },

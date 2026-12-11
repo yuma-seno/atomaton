@@ -309,6 +309,8 @@ describe("the machinery's standing ask (#985)", () => {
 
   const standing = (over: Partial<StandingAsk> = {}): StandingAsk => ({
     ask: 60,
+    agent: "engineer",
+    human: false,
     at: ago(ASK_RUN_GRACE_MINUTES + 1),
     claimed: false,
     answered: false,

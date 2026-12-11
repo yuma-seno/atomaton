@@ -52,8 +52,14 @@ export const INDEX_PATH = "issue-index.json";
  * added the source tag on every chunk and fixed the comment loss described on
  * `fetchIssues`, so a version 1 index has comments missing from it and no way
  * to say which comment a passage came from.
+ *
+ * Version 3 is the same repair for a second loss: an index built while a
+ * comment read failed holds those issues with an empty `comments`, and nothing
+ * would ever fetch them again — the stored `updated_at` matches GitHub's, so
+ * neither the `?since=` cursor nor the sweep sees them as stale. Bumping the
+ * version is what rebuilds them.
  */
-export const INDEX_VERSION = 2;
+export const INDEX_VERSION = 3;
 
 export interface IssueIndex {
   version: number;
@@ -162,14 +168,29 @@ export function fetchIssues(repo: string, since?: string): IndexedIssue[] {
     ? new Map(issues.map((issue) => [issue.number, commentsOf(repo, issue.number)]))
     : allComments(repo);
 
-  return issues.map((issue) => ({
-    number: issue.number,
-    title: issue.title,
-    body: (issue.body ?? "").slice(0, MAX_BODY),
-    state: issue.state,
-    updatedAt: issue.updated_at,
-    comments: byIssue.get(issue.number) ?? [],
-  }));
+  const fresh: IndexedIssue[] = [];
+  for (const issue of issues) {
+    const comments = byIssue.get(issue.number);
+    // A conversation that could not be read is not an empty one. Answering `[]` here
+    // replaced the comments the index already had for this issue with nothing, and the
+    // issue then came up empty in a comment search until it was updated again. Left out
+    // of the result instead, so the stored entry survives and the next refresh asks for
+    // the issue again — it was returned by this read because its `updated_at` is newer
+    // than the cursor, and the cursor does not move past it unless a LATER issue arrived
+    // in the same read. The daily sweep is the backstop for that case: it re-fetches by
+    // `updated_at` rather than by the cursor (`sweepIssues`), so a stored entry that is
+    // still the old one asks for itself again.
+    if (comments === null) continue;
+    fresh.push({
+      number: issue.number,
+      title: issue.title,
+      body: (issue.body ?? "").slice(0, MAX_BODY),
+      state: issue.state,
+      updatedAt: issue.updated_at,
+      comments: comments ?? [],
+    });
+  }
+  return fresh;
 }
 
 /** Every comment in the repository, grouped by issue. One sweep, for a full build. */
@@ -186,11 +207,21 @@ function allComments(repo: string): Map<number, string[]> {
   return byIssue;
 }
 
-/** One issue's whole conversation, in GitHub's order, for a refresh. */
-function commentsOf(repo: string, issue: number): string[] {
+/**
+ * One issue's whole conversation, in GitHub's order, for a refresh — or `null` when it
+ * could not be read.
+ *
+ * `null` rather than `[]` because the two are different answers: an empty list says the
+ * conversation is empty (a deleted comment, or never a comment), and storing it over an
+ * issue that HAS comments deletes them from the index until that issue is updated again.
+ * A reader that cannot tell the two apart cannot keep the difference.
+ *
+ * The failure policy is still this module's (log it and carry on, not stop the run), and
+ * both callers handle the `null` by leaving the stored entry alone.
+ */
+function commentsOf(repo: string, issue: number): string[] | null {
   // A tenth independent read of the same question, found while the nine were being
-  // unified: the shared reader, with this module's own failure policy (log it and
-  // index nothing, rather than stopping the run) kept at the call.
+  // unified: the shared reader, with this module's own failure policy kept at the call.
   try {
     return commentBodies(repo, issue)
       .filter((body) => body)
@@ -198,7 +229,7 @@ function commentsOf(repo: string, issue: number): string[] {
       .map((body) => body.slice(0, MAX_COMMENT));
   } catch (error) {
     log(`WARN could not read #${issue}'s comments: ${(error as Error).message}`);
-    return [];
+    return null;
   }
 }
 
@@ -267,7 +298,12 @@ export function sweepIssues(repo: string, stored: readonly IndexedIssue[]): Inde
   for (const issue of listed) {
     const existing = byNumber.get(issue.number);
     if (existing !== undefined && existing.updatedAt === issue.updatedAt) continue;
-    byNumber.set(issue.number, { ...issue, comments: commentsOf(repo, issue.number) });
+    const comments = commentsOf(repo, issue.number);
+    // Unreadable: keep the stored entry rather than replacing its comments with nothing.
+    // The entry stays visibly stale (`updatedAt` is the old one), so the next sweep asks
+    // for it again -- which is what makes "could not read it" a delay rather than a loss.
+    if (comments === null) continue;
+    byNumber.set(issue.number, { ...issue, comments });
   }
   return [...byNumber.values()].sort((a, b) => b.number - a.number);
 }
@@ -283,6 +319,8 @@ export function sweepIssues(repo: string, stored: readonly IndexedIssue[]): Inde
  * issue it returns. An empty list means the conversation is empty — a comment
  * was deleted, or there never was one — and keeping the stored comments to
  * avoid "losing" them would preserve exactly the entries GitHub says are gone.
+ * An issue whose conversation could not be read is not among `fresh` at all, so
+ * a failed read cannot arrive here as an empty list.
  */
 export function mergeIssues(stored: IndexedIssue[], fresh: IndexedIssue[]): IndexedIssue[] {
   const byNumber = new Map(stored.map((issue) => [issue.number, issue]));

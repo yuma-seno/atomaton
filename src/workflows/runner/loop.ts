@@ -74,18 +74,18 @@ export const loopControlStep = new TypedOutputsStep(
     if: `${finishStep.rawOutcome} == 'success'`,
     shell: "bash",
     env: { GH_TOKEN: "${{ github.token }}" },
-    // The target number and nothing else. The tally is counted from that object's
+    // The target number and nothing else. The count is read from that object's
     // comments rather than carried in the session, so `new_event_count` and the
-    // directive are no longer inputs -- see `domain/work/dispatch-chain.ts` for why the
-    // stored counter could never reach 1.
+    // directive are not inputs -- see `domain/work/progress.ts` for why a stored
+    // counter could never reach 1.
     //
-    // This must stay AFTER `postResultCommentStep`: the tally includes this run's
+    // This must stay AFTER `postResultCommentStep`: the count includes this run's
     // own result comment, so counting before it is posted is counting one short.
     run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageDispatchLoopRef, {
       number: "${{ inputs.number }}",
     })}\n`,
   },
-  ["auto_dispatch_count", "loop_limit_reached", "handoff_limit", "runs_without_change", "stop_reason"] as const,
+  ["loop_limit_reached", "runs_without_change", "stop_reason"] as const,
 );
 
 // How this turn ended is a domain decision -- see `domain/work/turn.ts` for the
@@ -267,9 +267,9 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
  * arming is a property of the shape rather than of a flag. It is deliberately NOT
  * suppressed by a dispatch that already happened. `check_merge_readiness` starts a
  * validation itself for a required check that has never run (`needsCiDispatch`), and
- * that dispatch names no ask — so when its verdict is green the run it would start is
- * refused for naming no ask comment, and the pull request keeps the hold with nothing
- * running. Two runs in `atomaton-validate-<number>` cancel each other on that group, so
+ * that dispatch names no ask of its own — the verdict's dispatch takes its request from
+ * the pull request's thread instead (#1230), which is the reviewer again while the turn
+ * is free. Two runs in `atomaton-validate-<number>` cancel each other on that group, so
  * arming over the earlier one costs a cancelled start and is the only way the wait ends
  * with a dispatch that can actually deliver.
  *
@@ -366,11 +366,9 @@ export const loopLimitCommentStep = new TypedOutputsStep({
     NOTIFY: notifyStep.outputs.notify,
     RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
     // The whole sentence, from the step that decided, rather than assembled here.
-    //
-    // It used to be built from the handoff count whatever the reason, with the
-    // limit spliced in -- and there are two limits now. A chain stopped because its
-    // last two runs changed nothing would have been told it had made too many
-    // handoffs, which is a different thing to go and look at.
+    // This step knows the refusal and who would have run; why the chain stopped is
+    // the count's answer, and a second telling of it here is how the message once
+    // came to name a number that was not the limit in force.
     REASON: loopControlStep.outputs.stop_reason,
     // The refusal's identity (#194): the hand-off the limit refused is the ask the
     // successor would have claimed -- this run's own result comment -- and this run

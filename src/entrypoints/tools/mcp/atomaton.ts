@@ -85,6 +85,15 @@ const REQUEST_CLOSE_ISSUE_SCHEMA = z.object({
         "complete. The parent's aggregation reads this too, so it is the one place the conclusion " +
         "is written.",
     ),
+  force: z
+    .boolean()
+    .optional()
+    .describe(
+      "Set it only when the branch still holds work you know is unwanted or has landed another way. " +
+        "The tool checks the issue's branch and refuses the close while a merged pull request has " +
+        "not landed its tip; force does not close either — it warns a person on the issue and asks " +
+        "them to decide.",
+    ),
 });
 
 function mcpFail(message: string): never {
@@ -307,11 +316,20 @@ async function handleRequestCloseIssue(args: z.infer<typeof REQUEST_CLOSE_ISSUE_
   // hid it.
   let result: ConcludeIssueResult;
   try {
-    result = await concludeIssue(issueNumber, summary);
+    result = await concludeIssue(issueNumber, summary, args.force === true);
   } catch (e) {
     const message = (e as Error).message ?? String(e);
     log(`concludeIssue failed for #${issueNumber}: ${message}`);
     mcpFail(`Failed to conclude issue #${issueNumber}: ${message}`);
+  }
+
+  // The branch gate's refusal, returned to the agent rather than thrown. It is a
+  // refusal to act on — deliver the branch, then ask again — not a failure to
+  // conclude, so it carries none of the "Failed to conclude" wrapping a thrown
+  // error gets. The session stays open: the agent is the one caller that can
+  // open the delivery pull request.
+  if (result.outcome === "blocked") {
+    mcpFail(result.message ?? "the close was blocked, and no reason was written down");
   }
 
   // One sentence for both outcomes, because the difference between them is not
@@ -454,10 +472,10 @@ function handleReloadEnvironment(args: z.infer<typeof RELOAD_ENVIRONMENT_SCHEMA>
   // session ends here.
   //
   // `handoff`, not `waiting`: the new run is on THIS node and continues this turn — the
-  // dispatch passes `answersRequest`, which is the same claim in the thread's terms. A
-  // comment with no ending would leave the node's last event as the `asked` this run is
-  // fulfilling, which is indistinguishable from a request nobody took up. See
-  // `turn-comment.ts` for why the ending is a required argument.
+  // dispatch carries the comment as its claim, which is the same fact in the thread's
+  // terms. A comment with no ending would leave the node's last event as the `asked`
+  // this run is fulfilling, which is indistinguishable from a request nobody took up.
+  // See `turn-comment.ts` for why the ending is a required argument.
   // Posted through the one helper, and recorded only once the dispatch has
   // actually succeeded: whether this call ends the session is known after
   // `dispatchRunner` answers, not before — a comment recorded as this run's
@@ -474,6 +492,18 @@ function handleReloadEnvironment(args: z.infer<typeof RELOAD_ENVIRONMENT_SCHEMA>
       ...endingIdentity(),
     }),
   });
+  // The reload ANSWERS a request — the hand-off comment above, which this run put there
+  // moments ago — so the dispatch carries it as a claim rather than as a loose ask
+  // (#1230). The comment is the turn's identity twice: the next run claims it, and the
+  // ending this run records is its footer. No id means the post failed, and there is
+  // nothing to answer or to claim.
+  const handOffId = Number(endingCommentId);
+  if (!Number.isInteger(handOffId) || handOffId <= 0) {
+    mcpFail(
+      "Could not dispatch the new run: the hand-off comment this restart is recorded on was not posted, " +
+        "so nothing was rebuilt. Report what you found rather than retrying.",
+    );
+  }
   const outcome = dispatchRunner({
     context: `${agent} was to be restarted on #${number} after an environment rebuild`,
     agent,
@@ -482,14 +512,12 @@ function handleReloadEnvironment(args: z.infer<typeof RELOAD_ENVIRONMENT_SCHEMA>
     notify: (process.env.NOTIFY ?? "").trim(),
     reloadCount: next,
     // The same turn, continued: the handoff comment above is both the ask the next
-    // run claims (`ask` — the thread's newest open ask, and the identity the ending
-    // closes) and the freshness probe (`freshnessProbeId`), which is how the
-    // answers-request check sees it before judging. Without the probe, read-after-write
-    // lag would show the command that started this run and refuse the restart it is
-    // itself.
-    ask: endingCommentId,
-    answersRequest: true,
-    freshnessProbeId: endingCommentId,
+    // run claims (the claim's own comment, and the identity the ending closes) and the
+    // freshness probe (`freshnessProbeId`), which is how the claim is verified against a
+    // read that has caught up with it. Without the probe, read-after-write lag would
+    // show the command that started this run and refuse the restart it is itself.
+    claim: { kind: "comment", id: handOffId },
+    freshnessProbeId: handOffId,
     log,
   });
   if (outcome === "refused-closed") {
@@ -558,11 +586,12 @@ const { tools: TOOLS, dispatch } = buildMcpTools([
       "Conclude work on YOUR CURRENT issue and end your session. Use it for an issue whose " +
       "work has been delivered -- a merged pull request, a published document, a child's " +
       "report on its way back to its parent. Not for a question a person asked or an " +
-      "investigation they are waiting on: those end by posting the report as your closing " +
-      "message, without this call, leaving the issue open for them. Your summary is posted " +
-      "as the comment this call ends on, and a sub-issue's close fires its parent's " +
-      "phase-gating. Whether it closes now or asks the author to is this tool's decision, " +
-      "not yours; your session ends when it returns. Refused on a pull request run, whose " +
+      "investigation they are waiting on: end those by posting the report as your closing " +
+      "message, leaving the issue open for them. Your summary is posted " +
+      "as the comment this call ends on; a sub-issue's close fires its parent's " +
+      "phase-gating. The branch is checked first: a close is refused while work is " +
+      "undelivered, and a refusal keeps the turn. A conclusion -- closed or author asked -- " +
+      "ends the session when the call returns. Refused on a pull request run, whose " +
       "outcome is merge_pr and the post-merge dispatch.",
     schema: REQUEST_CLOSE_ISSUE_SCHEMA,
     handler: handleRequestCloseIssue,

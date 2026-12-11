@@ -39,90 +39,30 @@
  * So this module owns exactly one format: config.yaml, which is delivery's own and
  * which the core has never heard of.
  */
-import { resolveChecks } from "./check-jobs.ts";
+import { CHECKS, resolveChecks } from "./check-jobs.ts";
 import { AGENT_ISSUE_OFF } from "../../domain/work/filed-issue.ts";
 import { resolveDeclaredSecrets, TOOL_SECRETS } from "./declared-secrets.ts";
+import { DECLARED_JOB_KEYS } from "./declared-jobs.ts";
+import type { DeclaredJobsRules } from "./declared-jobs.ts";
+import { CONDITION_KEYS, GATE_KEYS, resolveMergeGates } from "./merge-gates.ts";
 import { DEPLOY_ARMS, resolveDeployJobs } from "./deploy-jobs.ts";
-import { resolveMergeGates } from "./merge-gates.ts";
-import type { AtomatonConfig } from "./declared-config.ts";
+import type {
+  AtomatonConfig,
+  AlternativeSection,
+  ConfigDeclaration,
+  ConfigSchema,
+  ConfigSection,
+  ConfigValueRule,
+  RequiredAgentKey,
+} from "./declared-config.ts";
 import {
   CHAIN_LABELS,
   MERGE_POLICIES,
   NEW_RELEASE_MODES,
   NEW_RELEASE_SCOPES,
   PATROL_MODES,
-  isMergePolicy,
-  isNewReleaseMode,
-  isNewReleaseScope,
-  isPatrolMode,
 } from "./declared-config.ts";
 import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW } from "./shipped-workflows.ts";
-
-/**
- * One section of config.yaml, or `null` for a value whose interior config.yaml
- * does not describe.
- *
- * `null` is not "anything goes" — it is "the key is recognised and something else
- * decides what may be in it". `merge.gates` and `deploy.on_merge` are both `null`
- * here and both validated below by their own resolver.
- */
-interface Section {
-  /** Keys recognised by name. */
-  readonly children?: Readonly<Record<string, Section | null>>;
-  /**
-   * Present when any name is legal at this level, and the shape each one takes.
-   *
-   * `chain.labels` is the case that needs it: four names with meanings, and an
-   * index signature for a project's own.
-   */
-  readonly anyName?: Section | null;
-}
-
-/**
- * A level whose names the compiler cannot enumerate.
- *
- * Two things make one: `Record<string, …>`, whose keys are `string` rather than a
- * list a mapped type can walk, and `chain.labels`, whose index signature puts a
- * project's own names beside the four that mean something. What may be inside them
- * is written by hand rather than derived, so each carries a comment saying what it
- * holds.
- */
-interface ArbitraryNames extends Section {
-  readonly anyName: Section | null;
-}
-
-/**
- * One value of [`AtomatonConfig`], as the runtime schema describes it.
- *
- * A scalar, a list, and a value this file only passes through (`checks.jobs` is
- * `unknown`) are all `null`: the key is recognised, and something else decides what
- * may be in it. An object becomes a level of named children, each child derived the
- * same way from its own type. An index signature becomes [`ArbitraryNames`].
- *
- * `unknown` is asked about first, because `NonNullable<unknown>` is `{}` and the
- * object test below would otherwise read it as a level with no keys.
- */
-type SectionFor<T> = unknown extends T
-  ? null
-  : NonNullable<T> extends readonly unknown[]
-    ? null
-    : NonNullable<T> extends object
-      ? string extends keyof NonNullable<T>
-        ? ArbitraryNames
-        : { readonly children: { readonly [K in keyof NonNullable<T>]-?: SectionFor<NonNullable<T>[K]> } }
-      : null;
-
-/**
- * config.yaml's recognised keys, derived from [`AtomatonConfig`]'s.
- *
- * This is what makes `CONFIG_SCHEMA` a mirror the compiler holds rather than one
- * somebody has to keep in step: the schema is annotated with this, so a key renamed
- * in the interface and not in the schema fails `bun run typecheck` instead of
- * becoming a typo reported to an adopter for a setting the code reads.
- */
-type ConfigSchema = {
-  readonly children: { readonly [K in keyof AtomatonConfig]-?: SectionFor<AtomatonConfig[K]> };
-};
 
 /**
  * The `agents` keys every config.yaml must set, and the one value each may take
@@ -138,7 +78,7 @@ type ConfigSchema = {
  * starting nobody is a setting a project can mean. The rest name a run that always
  * happens, so a value that is not a name is a name with no definition behind it.
  */
-const REQUIRED_AGENT_KEYS: readonly { readonly key: string; readonly also?: string }[] = [
+const REQUIRED_AGENT_KEYS: readonly RequiredAgentKey[] = [
   { key: "on_config_finding" },
   { key: "on_agent_issue", also: AGENT_ISSUE_OFF },
 ];
@@ -187,7 +127,6 @@ const CONFIG_SCHEMA: ConfigSchema = {
     update: { children: { on_new_release: null, detection_scope: null } },
     chain: {
       children: {
-        after_handoffs: null,
         after_runs_without_change: null,
         // The four names come from `CHAIN_LABELS`, which is also what
         // `AtomatonConfig.chain.labels` names: `labels`'s index signature lets a
@@ -231,7 +170,7 @@ const CONFIG_SCHEMA: ConfigSchema = {
  */
 export function knownConfigKeys(): string[] {
   const paths: string[] = [];
-  const walk = (section: Section, prefix: string): void => {
+  const walk = (section: ConfigSection, prefix: string): void => {
     for (const [name, child] of Object.entries(section.children ?? {})) {
       const path = `${prefix}${name}`;
       paths.push(path);
@@ -258,8 +197,27 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/**
+ * A closed set's values as a sentence names them: `` `all` or `marked` ``, or three of
+ * them with commas.
+ */
+function valueList(values: readonly string[]): string {
+  const quoted = values.map((name) => `\`${name}\``);
+  return quoted.length === 2 ? quoted.join(" or ") : quoted.join(", ");
+}
+
+/** The value at a dotted path, or undefined when anything along it is not a mapping. */
+function valueAt(config: Record<string, unknown>, path: string): unknown {
+  let node: unknown = config;
+  for (const name of path.split(".")) {
+    if (!isRecord(node)) return undefined;
+    node = node[name];
+  }
+  return node;
+}
+
 /** Keys present in `value` that the schema does not recognise, as dotted paths. */
-function unknownKeys(value: unknown, section: Section, prefix: string): string[] {
+function unknownKeys(value: unknown, section: ConfigSection, prefix: string): string[] {
   if (!isRecord(value)) return [];
   const unknown: string[] = [];
   for (const [name, child] of Object.entries(value)) {
@@ -278,6 +236,72 @@ function unknownKeys(value: unknown, section: Section, prefix: string): string[]
   return unknown;
 }
 
+/** The keys one list of jobs accepts: the shared ones plus whatever its own arm owns. */
+function jobKeys(rules: DeclaredJobsRules): readonly string[] {
+  return [...DECLARED_JOB_KEYS, ...(rules.extra?.keys ?? [])];
+}
+
+/**
+ * The sections that are a list of Atomaton's or a workflow of the project's.
+ *
+ * Read off the key tree rather than written again: a section holding `your_workflow`
+ * is one of these, and its other children are the lists that exclude it. `checks` and
+ * `deploy` are the two today, and a third would be declared here by existing.
+ */
+function alternativeSections(schema: ConfigSection): AlternativeSection[] {
+  const sections: AlternativeSection[] = [];
+  for (const [section, level] of Object.entries(schema.children ?? {})) {
+    const children = Object.keys(level?.children ?? {});
+    if (!children.includes("your_workflow")) continue;
+    sections.push({ section, lists: children.filter((key) => key !== "your_workflow") });
+  }
+  return sections;
+}
+
+/**
+ * Every rule of this version that can differ between releases, as data.
+ *
+ * Each part is taken from the definition that already holds it — the key tree the
+ * compiler checks against `AtomatonConfig`, the closed sets the readers and the check
+ * share, the required agents, the lists, and the key sets the resolvers accept — so
+ * declaring a version adds no second copy of anything. What this function does is put
+ * them in one value that can be serialized into a release and read back by another
+ * version's validator.
+ *
+ * See `ConfigDeclaration` for what it carries and what it deliberately does not.
+ */
+export function configDeclaration(version?: string): ConfigDeclaration {
+  const values: ConfigValueRule[] = [
+    { path: "update.on_new_release", values: NEW_RELEASE_MODES, noun: "mode" },
+    { path: "update.detection_scope", values: NEW_RELEASE_SCOPES, noun: "scope" },
+    { path: "merge.policy", values: MERGE_POLICIES, noun: "policy" },
+    { path: "patrol.mode", values: PATROL_MODES, noun: "mode" },
+  ];
+  return {
+    ...(version === undefined ? {} : { version }),
+    schema: CONFIG_SCHEMA,
+    values,
+    requiredAgents: REQUIRED_AGENT_KEYS,
+    alternatives: alternativeSections(CONFIG_SCHEMA),
+    entryKeys: {
+      checks: jobKeys(CHECKS),
+      deploy: Object.fromEntries(Object.values(DEPLOY_ARMS).map((arm) => [arm.key, jobKeys(arm.rules)])),
+      gates: { gate: GATE_KEYS, when: CONDITION_KEYS },
+    },
+  };
+}
+
+/**
+ * The rules this code was built with — the ones an ordinary pull request is judged by.
+ *
+ * Built here rather than read from disk: a validator that had to download the rules for
+ * its own release could not say "cannot check" and also could not judge the tree it was
+ * built for, which is every pull request that changes nothing about the release. It is
+ * also why this carries no version: the rules are this source tree's, and the source
+ * tree is not a release.
+ */
+export const DEPLOYED_CONFIG_DECLARATION: ConfigDeclaration = configDeclaration();
+
 /**
  * What the deliverable's own files say about itself, gathered by the caller.
  *
@@ -291,6 +315,16 @@ export interface DeliverableFacts {
   readonly agentNames: readonly string[];
   /** File names present in `.github/workflows/`, e.g. `atomaton-check.yml`. */
   readonly workflowFiles: readonly string[];
+  /**
+   * The rules to judge by: the declaration of the release this tree came from.
+   *
+   * A parameter rather than something read here, because which release's rules apply
+   * is a decision with a provenance question behind it (see
+   * `entrypoints/machinery/validate-deliverable.ts`), and this module stays a pure
+   * function of its input. Absent means this code's own rules, which is what an
+   * ordinary pull request is judged by.
+   */
+  readonly declaration?: ConfigDeclaration;
 }
 
 /** Kept for the agent-name check below; see its call site. */
@@ -308,19 +342,24 @@ function triggerAgent(agent: string): string {
  */
 export function configProblems(facts: DeliverableFacts): string[] {
   const problems: string[] = [];
+  const declaration = facts.declaration ?? DEPLOYED_CONFIG_DECLARATION;
   const { config, agentNames, workflowFiles } = facts;
 
   if (!isRecord(config)) {
     return ["`config.yaml` must be a YAML mapping."];
   }
 
-  // ── keys nothing reads ────────────────────────────────────────────────────
+  // ── keys nothing reads ───────────────────────────────────────────────────────
   //
   // The failure this catches is total silence. A misspelled `merge.governed_path`
   // is not an error anywhere: the reader asks for `merge.governed_paths`, gets
   // undefined, takes the default, and the setting the author wrote has no effect
   // at all.
-  for (const key of unknownKeys(config, CONFIG_SCHEMA, "").sort()) {
+  //
+  // The key tree is the DECLARATION's, not this file's, because which keys exist is
+  // what a release adds: judging an update pull request's tree by an older release's
+  // tree is the defect this whole mechanism exists for.
+  for (const key of unknownKeys(config, declaration.schema, "").sort()) {
     problems.push(`\`${key}\` in config.yaml is not a setting Atomaton reads. Check the spelling.`);
   }
 
@@ -334,13 +373,10 @@ export function configProblems(facts: DeliverableFacts): string[] {
   // A section's Atomaton side is one list for `checks` and three for `deploy`,
   // since a deployment is selected by the event that starts it. Any of them beside
   // `your_workflow` is the same mistake.
-  for (const [section, atomatonLists] of [
-    ["checks", ["jobs"]],
-    ["deploy", Object.values(DEPLOY_ARMS).map((arm) => arm.key)],
-  ] as const) {
+  for (const { section, lists } of declaration.alternatives) {
     const value = config[section];
     if (!isRecord(value) || value.your_workflow === undefined) continue;
-    const declared = atomatonLists.filter((list) => value[list] !== undefined);
+    const declared = lists.filter((list) => value[list] !== undefined);
     if (declared.length === 0) continue;
     const named = declared.map((list) => `\`${list}\``).join(" and ");
     problems.push(
@@ -351,7 +387,7 @@ export function configProblems(facts: DeliverableFacts): string[] {
 
   // ── the resolvers, run early ──────────────────────────────────────────────
   const merge = isRecord(config.merge) ? config.merge : {};
-  problems.push(...resolveMergeGates(merge.gates).problems);
+  problems.push(...resolveMergeGates(merge.gates, declaration.entryKeys.gates).problems);
 
   // `deploy` and `checks` are read for their SHAPE only, which is not the same as
   // taking direction from them. Letting an adopter's pipeline configure this
@@ -366,14 +402,14 @@ export function configProblems(facts: DeliverableFacts): string[] {
   // that run may reach. A project naming its own workflow hands that workflow its own
   // secrets. `tools` is the one list belonging to a whole workflow, because the
   // servers are always Atomaton's.
-  problems.push(...resolveDeployJobs(config.deploy).problems);
+  problems.push(...resolveDeployJobs(config.deploy, declaration.entryKeys.deploy).problems);
 
   // Every check, read here so a malformed one fails the pull request that wrote it
   // rather than the planning job that later cannot use it. The import for this
   // existed and nothing called it, so a `secrets:` typo or an empty `commands:`
   // reached the default branch and failed there, where the message belongs to a job
   // nobody was reading.
-  problems.push(...resolveChecks(config.checks).problems);
+  problems.push(...resolveChecks(config.checks, declaration.entryKeys.checks).problems);
 
   const tools = isRecord(config.tools) ? config.tools : {};
   problems.push(...resolveDeclaredSecrets(tools.secrets, TOOL_SECRETS).problems);
@@ -398,7 +434,7 @@ export function configProblems(facts: DeliverableFacts): string[] {
   // Checked against `agentNames` as well as for presence, because a name that
   // resolves to no definition is the same failure one step later.
   const agents = isRecord(config.agents) ? config.agents : {};
-  for (const { key, also } of REQUIRED_AGENT_KEYS) {
+  for (const { key, also } of declaration.requiredAgents) {
     const value = agents[key];
     if (typeof value !== "string" || value.trim() === "") {
       problems.push(
@@ -420,53 +456,30 @@ export function configProblems(facts: DeliverableFacts): string[] {
     }
   }
 
-  // ── what the machinery does with a newer release ──────────────────────────
+  // ── closed sets of values ─────────────────────────────────────────────────
   //
-  // `update.on_new_release` decides whether a notice is all that happens. The reader
-  // treats a value it does not recognise as the default, which by itself is silent:
-  // a project that wrote `on_new_release: pr_agent` would get the notice-only
-  // behaviour it did not ask for and no sentence anywhere saying why.
-  const update = isRecord(config.update) ? config.update : {};
-  const mode = update.on_new_release;
-  if (mode !== undefined && !isNewReleaseMode(mode)) {
+  // Each of these is the same silence in its own place. The reader answers a value it
+  // does not recognise with a default — the notice-only mode, `all`, `manual`, `on` —
+  // so a project that wrote `on_new_release: pr_agent`, or `patrol.mode: disabled`
+  // meaning to stop the patrol, gets behaviour it did not ask for and no sentence
+  // anywhere saying why.
+  //
+  // The sets come from the declaration for the same reason the key tree does: a release
+  // may add a value, and the value list is as much a part of what it declares as the
+  // key is.
+  for (const rule of declaration.values) {
+    const value = valueAt(config, rule.path);
+    if (value === undefined) continue;
+    if (rule.values.includes(value as string)) continue;
     problems.push(
-      `\`update.on_new_release\` is '${String(mode)}', which is not a mode. ` +
-        `Set ${NEW_RELEASE_MODES.map((name) => `\`${name}\``).join(", ")} (the first is the default).`,
+      `\`${rule.path}\` is '${String(value)}', which is not a ${rule.noun}. ` +
+        `Set ${valueList(rule.values)} (the first is the default).`,
     );
   }
-  // The scope is the same silence in its own place: the reader takes a value it does
-  // not recognise as `all`, so a project that meant `marked` would be told about every
-  // release and never learn that its own setting was not read.
-  const scope = update.detection_scope;
-  if (scope !== undefined && !isNewReleaseScope(scope)) {
-    problems.push(
-      `\`update.detection_scope\` is '${String(scope)}', which is not a scope. ` +
-        `Set ${NEW_RELEASE_SCOPES.map((name) => `\`${name}\``).join(" or ")} (the first is the default).`,
-    );
-  }
-  // And here the same silence lands on the side that asks a person: the reader answers
-  // a value it does not recognise with `manual`, so a project that meant `auto` and
-  // wrote something else would have every delivery merge stop for a person and no
-  // sentence anywhere saying why.
-  const policy = merge.policy;
-  if (policy !== undefined && !isMergePolicy(policy)) {
-    problems.push(
-      `\`merge.policy\` is '${String(policy)}', which is not a policy. ` +
-        `Set ${MERGE_POLICIES.map((name) => `\`${name}\``).join(" or ")} (the first is the default).`,
-    );
-  }
-  // And the same silence, on the switch that decides whether anything starts runs on its
-  // own: the reader answers a value it does not recognise with `on`, so a project that
-  // wrote `patrol.mode: disabled` meaning to stop the patrol would keep it running and
-  // never learn that its own setting was not read.
-  const patrol = isRecord(config.patrol) ? config.patrol : {};
-  const patrolMode = patrol.mode;
-  if (patrolMode !== undefined && !isPatrolMode(patrolMode)) {
-    problems.push(
-      `\`patrol.mode\` is '${String(patrolMode)}', which is not a mode. ` +
-        `Set ${PATROL_MODES.map((name) => `\`${name}\``).join(" or ")} (the first is the default).`,
-    );
-  }
+  // `pr-agent` is a rule about a PAIR of keys rather than about one value, so it stays
+  // in this file: the mode asks for an agent to take a collision, and there is nothing
+  // to fall back to -- the run that would start it is the one place nobody is watching.
+  const mode = valueAt(config, "update.on_new_release");
   // The one conditional requirement in this file, and the reason both names are in
   // the sentence: either key is the edit that fixes it. `pr-agent` is the repository
   // asking for an agent to take a collision, and there is nothing to fall back to --

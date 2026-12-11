@@ -31,6 +31,7 @@ import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "n
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.ts";
+import { NOT_ONE_CALL } from "../../domain/work/ending-calls.ts";
 import { machineryRoot } from "../../adapters/runner/machinery.ts";
 import { buildAgentEnv } from "./lib/agent-env.ts";
 import { launchAtoma } from "./lib/atoma-launch.ts";
@@ -49,6 +50,17 @@ export interface AskAgainArgs {
 }
 
 export const ref = defineScript<AskAgainArgs>(import.meta.url);
+
+/**
+ * The first turn's report with `again` after it, one blank line between them, or
+ * `again` alone when there is no report to stand beside. Trailing blank lines of the
+ * report go, so the seam is one blank line rather than however many the first turn's
+ * file ended with.
+ */
+function beside(firstFile: string, again: string): string {
+  const first = (existsSync(firstFile) ? readFileSync(firstFile, "utf8") : "").replace(/\s+$/, "");
+  return first.length > 0 ? `${first}\n\n${again}` : again;
+}
 
 /** Runs one of the sibling scripts the way the runner always has, inheriting output. */
 function sibling(script: string, args: string[]): void {
@@ -138,11 +150,8 @@ async function main(): Promise<void> {
     // first was the announcement. Only keeping both loses neither. The other two
     // reasons do replace: there the first message is a broken ending or a fragment of
     // one, and publishing it again would publish the fault rather than the answer.
-    // Trailing blank lines go, so the seam between the two messages is one blank
-    // line rather than however many the first turn's file ended with.
-    const first = (existsSync(output) ? readFileSync(output, "utf8") : "").replace(/\s+$/, "");
-    if (reask === "stalled" && first.length > 0) {
-      writeFileSync(output, `${first}\n\n${again}`);
+    if (reask === "stalled") {
+      writeFileSync(output, beside(output, again));
     } else {
       writeFileSync(output, again);
     }
@@ -157,20 +166,18 @@ async function main(): Promise<void> {
     // the bound.
     sibling("check-ending.ts", checkArgs);
     if (readFileSync(problemFile, "utf8").length > 0) {
-      console.error("::warning::the closing message still calls more than one thing; nothing it calls will be started");
+      console.error(`::warning::the closing message still ${NOT_ONE_CALL}; nothing it calls will be started`);
       endingInvalid = true;
     }
   } else if (existsSync(stopFile)) {
-    // The person stopped while the machinery was asking again. That outranks
-    // the retry: keep the second attempt's ending (a stop) and whatever it
-    // managed to write, which is often nothing.
+    // The person stopped while the machinery was asking again. That outranks the
+    // retry: the run ends on a stop, and what the second attempt wrote -- often a
+    // fragment, sometimes nothing -- is published beside the first turn's report
+    // rather than over it. A stop ends the turn; it does not unsay the report the
+    // run already delivered, and replacing it left the thread with the fragment.
     exitCode = "2";
-    if (existsSync(outputAgain) && readFileSync(outputAgain, "utf8").length > 0) {
-      rmSync(output, { force: true });
-      copyFileSync(outputAgain, output);
-    } else {
-      writeFileSync(output, "");
-    }
+    const stopped = existsSync(outputAgain) ? readFileSync(outputAgain, "utf8") : "";
+    if (stopped.length > 0) writeFileSync(output, beside(output, stopped));
     rmSync(outputAgain, { force: true });
   } else {
     // The second attempt failed or was cut off without the person asking. The

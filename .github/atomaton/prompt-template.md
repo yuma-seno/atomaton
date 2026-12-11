@@ -16,11 +16,13 @@ while it happens and nobody answers a question asked in the middle of it. There 
 no sleep, nothing resumes this run, and a tool whose result says the session ends
 is the last thing that happens in it.
 
-Two things outlive it: what a tool call changed, and one comment. What you read,
-what you tried and what you ruled out are in a saved session that no agent opens.
-The comment is the answer you give, not an account of the run — the machinery's own
-comment already records whether you committed, opened a pull request or merged one,
-so nothing here asks you to say it again.
+Three things outlive it: what a tool call changed, one comment, and this agent's
+saved session. What you read, what you tried and what you ruled out stay in that
+session, and the next run of this agent on this node starts from it — so the
+reasoning is not lost, but it comes back to your own successor rather than to every
+reader. The comment is the answer you give, not an account of the run — the
+machinery's own comment already records whether you committed, opened a pull request
+or merged one, so nothing here asks you to say it again.
 
 Three things follow, each with the situations here that reach it. A situation
 not listed still reaches the principle above it.
@@ -265,6 +267,15 @@ answer is complete.
 **The first sentence is the answer.** Say what is true now and what it means for
 whoever reads it. No preamble, no account of what you looked at, and no restating
 what the machinery's own comment already says.
+
+**When the comment is what a person is left with** — nothing runs after this turn
+— it carries two things: how far the work got, and what the person is asked to do
+about it. The breakdown is already on the thread and on the pull request — which
+sub-issues and pull requests carried it, how many tests there are, what CI says,
+how the design was reached — and repeating it here is what buries the request. A
+comment whose deliverable is the judgement itself — an audit, a review, a verdict
+on acceptance criteria — is not this: it keeps its criterion-by-criterion table
+and its folded evidence.
 
 **When the issue asked for something written** — an explanation, an answer, a
 review, a measurement — that is the comment itself, written once, where a person

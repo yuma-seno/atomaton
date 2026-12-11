@@ -58,7 +58,7 @@ import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
-import { endingCallProblem } from "../../domain/work/ending-calls.ts";
+import { NOT_ONE_CALL, endingCallProblem } from "../../domain/work/ending-calls.ts";
 import { decideReask } from "../../domain/work/reask-decision.ts";
 import { readRunRecord } from "../../domain/work/run-record.ts";
 import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.ts";
@@ -141,13 +141,14 @@ function main(): void {
   if (reask !== "") {
     const { budget, floored } = agentBudget(Number(values["deadline-at"]), Date.now() / 1000, Number(values["min-budget-secs"]));
     if (floored) {
-      // No time for a second turn. An ending that calls two things is posted with
-      // its calls left as text, and the result comment says so -- see
-      // post-result-comment.ts's --ending-invalid. A stalled run simply keeps the
-      // message it ended on, and a loop abort keeps the ending and the verdict the
-      // session already holds, which is what names the repeated call in its comment.
+      // No time for a second turn. An ending that made no one clear call -- two
+      // calls, or a call-shaped line no reader would start -- is posted with its calls
+      // left as text, and the result comment says so -- see post-result-comment.ts's
+      // --ending-invalid. A stalled run simply keeps the message it ended on, and a
+      // loop abort keeps the ending and the verdict the session already holds, which
+      // is what names the repeated call in its comment.
       if (reask === "ending") {
-        console.error("::warning::the closing message calls more than one thing and there is no time left to ask again; nothing it calls will be started");
+        console.error(`::warning::the closing message ${NOT_ONE_CALL}, and there is no time left to ask again; nothing it calls will be started`);
         endingInvalid = true;
       } else if (reask === "loop") {
         // The loop guard's verdict stays in the session, which is where
@@ -164,7 +165,7 @@ function main(): void {
       // second turn may die, and the ending this run actually had is the one above.
       copyFileSync(session, sessionBefore);
       if (reask === "ending") {
-        console.error("::warning::the closing message calls more than one thing; asking for it again");
+        console.error(`::warning::the closing message ${NOT_ONE_CALL}; asking for it again`);
         // The rejection names the calls, and the rule that decided the ending above is
         // the rule that writes them: `inject-ending-rejection.ts` reads this file and
         // puts its words in the session.

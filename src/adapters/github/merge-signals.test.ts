@@ -22,6 +22,8 @@ import { hermeticEnv, makeConfigDir, removeTemp } from "../../entrypoints/machin
  * `ATOMATON_*` variables would otherwise leak into it.
  */
 const SRC = join(import.meta.dir, "merge-signals.ts");
+/** The marker the machinery writes when it has asked for a run on a pull request (#965). */
+import { HOLD_TAG } from "./tags.ts";
 
 /** The fields `gatherMergeSignals` asks for, as GitHub answers them. */
 const PR_VIEW = {
@@ -38,6 +40,9 @@ const PR_VIEW = {
   body: "<!-- atomaton:parent-issue=7 -->\nPart of #7\n",
 };
 
+/** The check runs on the head commit: none by default. */
+const CHECK_RUNS_ON_HEAD = { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) };
+
 /** Every read `gatherMergeSignals` makes after the pull request view, answered. */
 const RUNS_ON_HEAD = { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) };
 
@@ -53,11 +58,21 @@ const CHECK_WORKFLOW_RUNS = {
   stdout: JSON.stringify({ workflow_runs: [] }),
 };
 
+/**
+ * The pull request's thread, answered empty by default.
+ *
+ * Read only when nothing else says the head was started (`readValidationInFlight`), which
+ * is the state several of these fixtures are in — so it is answered here rather than left
+ * to the fake's no-matching-rule failure, which would decide the test by accident.
+ */
+const THREAD_ON_THE_PULL_REQUEST = { match: ["api", "issues/7/comments"], stdout: "[]" };
+
 const REST_OF_THE_READS = [
   { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
-  { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+  CHECK_RUNS_ON_HEAD,
   RUNS_ON_HEAD,
   CHECK_WORKFLOW_RUNS,
+  THREAD_ON_THE_PULL_REQUEST,
   { match: ["rules/branches/main"], stdout: "[]" },
   { match: ["pulls/7/files"], stdout: "" },
   // #7 is a root issue, so its pull request delivers straight to the base branch. The
@@ -86,7 +101,9 @@ interface Answer {
   governanceUnknown?: string;
   stackedMerge?: { deliveryIssue: number; parentIssue: number; baseRefName: string } | null;
   activeRuns?: { name: string; evidence: { status: string } }[];
+  headStarted?: boolean;
   gateProblems?: string[];
+  validationInFlight?: boolean;
 }
 
 function gather(rules: unknown[], env: Record<string, string>): Answer {
@@ -412,6 +429,134 @@ describe("how gatherMergeSignals reads one pull request", () => {
       cleanUp();
     }
   }, 30_000);
+
+  // "Has anything ever been started for this head" is a different question from "is
+  // anything running": the recovery dispatch for an unvalidated head must stop once the
+  // first run has concluded, and by then `activeRuns` is empty again.
+  test("a head nothing has ever been started for is answered as such", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS,
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.ok).toBe(true);
+      expect(answer.checks).toEqual([]);
+      expect(answer.activeRuns).toEqual([]);
+      expect(answer.headStarted).toBe(false);
+      // Nothing is on its way either: the thread carries no hold.
+      expect(answer.validationInFlight).toBe(false);
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
+  // The durable half: a CI run dispatched at the default branch has finished, so nothing
+  // is running on the commit and no check of that run landed on it either — and the run's
+  // title still names the head, which is the only surviving evidence that it was
+  // validated.
+  test("a finished CI run that names the head still counts as having started", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS.filter((rule) => rule !== CHECK_WORKFLOW_RUNS),
+          {
+            match: ["actions/workflows/atomaton-check.yml/runs"],
+            stdout: JSON.stringify({
+              workflow_runs: [
+                { name: "Atomaton Check", display_title: "Atomaton Check on abc123", status: "completed" },
+              ],
+            }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.ok).toBe(true);
+      expect(answer.activeRuns).toEqual([]);
+      expect(answer.headStarted).toBe(true);
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
+  test("a check run on the head counts as having started", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS.filter((rule) => rule !== CHECK_RUNS_ON_HEAD),
+          {
+            match: ["commits/abc123/check-runs"],
+            stdout: JSON.stringify({
+              check_runs: [
+                { name: "atomaton-check", status: "completed", conclusion: "success", external_id: "atomaton-mirror" },
+              ],
+            }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.ok).toBe(true);
+      expect(answer.headStarted).toBe(true);
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
+  // The window nothing else can see (#1229): between the dispatch and the CI run it
+  // starts, a validation of this head has left no trace on the commit at all, and if a
+  // second read of the same state cannot see it, the second dispatch CANCELS the first.
+  // The hold on the pull request is the one record that a dispatch went out.
+  const holdsOnThePullRequest = (ageMs: number, authorType = "Bot") => ({
+    match: ["api", "issues/7/comments"],
+    stdout: JSON.stringify([
+      {
+        id: 9001,
+        body: `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
+        created_at: new Date(Date.now() - ageMs).toISOString(),
+        user: { type: authorType },
+      },
+    ]),
+  });
+  const gathered = (thread: { match: string[]; stdout: string }) => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      return gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS.filter((rule) => rule !== THREAD_ON_THE_PULL_REQUEST),
+          thread,
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+    } finally {
+      cleanUp();
+    }
+  };
+
+  test("a hold on the pull request is a validation in flight, even though nothing is on the head", () => {
+    const answer = gathered(holdsOnThePullRequest(60_000));
+    expect(answer.ok).toBe(true);
+    expect(answer.headStarted).toBe(false);
+    expect(answer.validationInFlight).toBe(true);
+  });
+
+  // The other side of the bound: a hold that has stood long enough with nothing at all on
+  // the head stands for a dispatch that went nowhere, and there a re-dispatch is the
+  // recovery rather than a duplicate.
+  test("a hold older than the window does not keep the head in flight", () => {
+    expect(gathered(holdsOnThePullRequest(45 * 60_000)).validationInFlight).toBe(false);
+  });
+
+  test("a person quoting the marker has not dispatched anything", () => {
+    expect(gathered(holdsOnThePullRequest(60_000, "User")).validationInFlight).toBe(false);
+  });
 
   // A read that only refines a blocker must not take the merge path down with it. The
   // degraded answer is the one this module gave before the read existed — no run known

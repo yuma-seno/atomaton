@@ -1,11 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import { addresseeName } from "./addressee.ts";
-import { contextsPassed, decideValidationOutcome, handsToPerson } from "./pr-validation.ts";
+import { contextsPassed, decideValidationOutcome, handsToPerson, noConclusionLead } from "./pr-validation.ts";
 import { addressed } from "./testing/addressee.ts";
 import type { ThreadHold } from "./thread.ts";
 
-/** The two agents, named once: every case here routes between the same pair. */
-const agents = { reviewerAgent: addressed("reviewer"), engineerAgent: addressed("engineer") };
+/**
+ * The request the routing hands the turn to, and the agent that opened the pull
+ * request, named once: every case here routes between the same pair.
+ *
+ * The claim rides with the destination (#1230) — a comment's id here, the body in the
+ * pull request that has no comment to name. These cases are about WHO runs, so the
+ * carrier is one fixed comment.
+ */
+const requested = (agent: string) => ({ agent: addressed(agent), claim: { kind: "comment" as const, id: 1 } });
+const agents = { reviewerRequest: requested("reviewer"), engineerAgent: addressed("engineer") };
 
 /**
  * The hold every case shares unless it says otherwise. A thread whose newest word
@@ -57,7 +65,7 @@ describe("decideValidationOutcome", () => {
   test("a red verdict starts the agent the thread named, not the opener", () => {
     const outcome = decideValidationOutcome({
       conclusion: "failure",
-      reviewerAgent: addressed("engineer"),
+      reviewerRequest: requested("engineer"),
       engineerAgent: addressed("atomaton"),
       hold: { kind: "free" },
     });
@@ -93,7 +101,39 @@ describe("decideValidationOutcome", () => {
       expect(contextsPassed(outcome.verdict), hold.kind).toBe(false);
       expect(outcome.next, hold.kind).toBeUndefined();
     }
-    expect(decide("").summary).toContain("human");
+    // What the brief owes a person (#1158): what happened, that the machinery is what
+    // closed the check, that no agent was started, and what to do about it.
+    const { summary } = decide("");
+    expect(summary).toContain("could not be found");
+    expect(summary).toContain("recorded a failing check on this commit");
+    expect(summary).toContain("No agent was started");
+    expect(summary).toContain("Comment `/<agent>`");
+  });
+
+  /**
+   * The wait's own status, in the wait's own words (#1158).
+   *
+   * A run GitHub still had queued had never started, and one that was still going had;
+   * an empty conclusion cannot tell them apart, and the sentence that named both at once
+   * ("a run that was still going, or one that never reported") was wrong about whichever
+   * was true. This is the input that makes the brief say the one that happened.
+   */
+  test("the brief says what the wait saw, in the run's own status word", () => {
+    expect(noConclusionLead("queued")).toContain("never started");
+    expect(noConclusionLead("queued")).toContain("`queued`");
+    expect(noConclusionLead("queued")).not.toContain("still going");
+    expect(noConclusionLead("in_progress")).toContain("still going");
+    expect(noConclusionLead("in_progress")).not.toContain("never started");
+    // The words GitHub may use for "asked for, not begun" all land on the same sentence.
+    for (const status of ["requested", "pending", "waiting"]) {
+      expect(noConclusionLead(status), status).toContain("never started");
+    }
+    // No run found is a third event, not any of those — and the one case where nothing may
+    // be said about a run's state at all.
+    expect(noConclusionLead("")).toContain("could not be found");
+    expect(noConclusionLead("completed")).toContain("finished without recording a conclusion");
+    expect(noConclusionLead("completed")).not.toContain("could not be found");
+    expect(noConclusionLead("completed")).not.toContain("still");
   });
 
   /**
@@ -204,7 +244,7 @@ describe("a red verdict meets the same gate as a green one", () => {
   test("a call that names nobody starts nobody", () => {
     const outcome = decideValidationOutcome({
       conclusion: "failure",
-      reviewerAgent: undefined,
+      reviewerRequest: undefined,
       engineerAgent: addressed("engineer"),
       hold: free,
     });
@@ -344,12 +384,59 @@ describe("a dispatch no form could make", () => {
 });
 
 /**
+ * A deliverable check that could not be performed at all (#1185).
+ *
+ * The tree is a release whose rules cannot be established — an asset that carries no
+ * config declaration — so nothing about it was checked. That is nobody's defect and it is
+ * still nobody's pass: the merge is blocked, and the thread is told why by the brief and by
+ * the take-down, which is the part that was missing when the job simply died.
+ */
+describe("a deliverable check that could not be performed", () => {
+  const reason = "v0.37.0's release asset carries no .github/atomaton-runtime/config-declaration.json";
+
+  test("blocks the merge, and dispatches nobody: there is no defect for an agent to fix", () => {
+    const outcome = decideValidationOutcome({ conclusion: "", ...agents, hold: free, cannotCheck: reason });
+    expect(outcome.verdict).toBe("deliverable-unchecked");
+    expect(contextsPassed(outcome.verdict)).toBe(false);
+    expect(outcome.next).toBeUndefined();
+  });
+
+  // The reason IS the brief: whoever reads the pull request next needs the sentence the
+  // check could not answer with, and the agent a person can ask for.
+  test("the summary carries the reason, and names who a person can ask", () => {
+    const outcome = decideValidationOutcome({ conclusion: "", ...agents, hold: free, cannotCheck: reason });
+    expect(outcome.summary).toContain(reason);
+    expect(outcome.summary).toContain("/engineer");
+    expect(outcome.summary).not.toContain("internally consistent");
+  });
+
+  test("whitespace is not a reason", () => {
+    expect(decideValidationOutcome({ conclusion: "", ...agents, hold: free, cannotCheck: "  " }).verdict).toBe(
+      "no-conclusion",
+    );
+  });
+
+  // A tree that cannot be judged is not a tree with problems: the check never produced a
+  // list, so a verdict claiming one would send its reader to a problem that does not exist.
+  test("it is not read as a tree with problems", () => {
+    const outcome = decideValidationOutcome({
+      conclusion: "",
+      ...agents,
+      hold: free,
+      cannotCheck: reason,
+      deliverableProblems: ["engineer.md: mcp_servers 'shell': not found in tools file"],
+    });
+    expect(outcome.verdict).toBe("deliverable-unchecked");
+  });
+});
+
+/**
  * A role nobody is configured for.
  *
  * `nextAgent: string` could hold `""` and did at every hand-back, so a role left
  * unnamed produced the same value as a deliberate stop — and the only thing
  * separating them was a `!= ''` in the workflow. `next` being absent says it once,
- * in the type, and so does the input: `reviewerAgent` is a resolved destination or it
+ * in the type, and so does the input: `reviewerRequest` is a resolved destination or it
  * is not there at all. The `""` and the whitespace-only name it used to be tested with
  * are now `nobody` at the resolution (`domain/work/addressee.test.ts`), so they cannot
  * reach this function to be spelled as a name.
@@ -358,7 +445,7 @@ describe("a role with nobody in it", () => {
   test("hands off to nobody rather than to an agent called \"\"", () => {
     const outcome = decideValidationOutcome({
       conclusion: "success",
-      reviewerAgent: undefined,
+      reviewerRequest: undefined,
       engineerAgent: addressed("engineer"),
       hold: free,
     });
@@ -369,7 +456,7 @@ describe("a role with nobody in it", () => {
   test("a name nothing could resolve is not one either", () => {
     const outcome = decideValidationOutcome({
       conclusion: "failure",
-      reviewerAgent: addressed("reviewer"),
+      reviewerRequest: requested("reviewer"),
       engineerAgent: undefined,
       hold: { kind: "with-person" },
     });
@@ -396,7 +483,7 @@ describe("a role with nobody in it", () => {
  */
 describe("a verdict that hands the pull request to a person", () => {
   const nobodyToStart = (conclusion: string, hold: ThreadHold = free) =>
-    decideValidationOutcome({ conclusion, reviewerAgent: undefined, engineerAgent: addressed("engineer"), hold });
+    decideValidationOutcome({ conclusion, reviewerRequest: undefined, engineerAgent: addressed("engineer"), hold });
 
   test("green with nobody named, on a free thread", () => {
     expect(handsToPerson(nobodyToStart("success"), free)).toBe(true);
@@ -421,7 +508,7 @@ describe("a verdict that hands the pull request to a person", () => {
   test("a deliverable that cannot start a run is not this state", () => {
     const outcome = decideValidationOutcome({
       conclusion: "success",
-      reviewerAgent: undefined,
+      reviewerRequest: undefined,
       engineerAgent: addressed("engineer"),
       hold: free,
       deliverableProblems: ["engineer.md: mcp_servers 'shell': not found in tools file"],

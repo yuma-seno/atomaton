@@ -128,7 +128,7 @@ describe("the new-release notice", () => {
    * PAT buys is no longer the dispatch -- the workflow's own `actions: write` starts
    * the run, so a PAT without `Actions` in its scope is enough -- but the update the
    * dispatch starts, which pushes, opens its pull request and merges only as that
-   * identity, and the pull-request read this notice makes along `openPrForHead`,
+   * identity, and the pull-request read this notice makes along `prOnHead`,
    * which its permission block does not grant. So the secret travels inside the
    * step's env, where the script reads it and can say "nothing was started" instead
    * of failing.

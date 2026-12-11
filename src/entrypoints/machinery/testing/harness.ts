@@ -21,7 +21,25 @@ import { fakeGhEnv } from "./fake-gh-env.ts";
 export interface FakeGhRule {
   /** Every one of these substrings must appear in at least one argv element for this rule to match. */
   match: string[];
+  /**
+   * None of these substrings may appear anywhere in the argv.
+   *
+   * `match` is a substring test, so a rule naming a path also matches every call whose
+   * path extends it: `repos/o/r/issues/42` is a prefix of `repos/o/r/issues/42/labels/...`
+   * (#1154), and a fixture for the state read would answer the label writes too — as a
+   * JSON body with exit 0, sometimes taking the `attempt` an `attempt` rule was counting.
+   * This is how a state-read fixture says what it means.
+   */
+  notMatch?: string[];
   stdout?: string;
+  /**
+   * What the fake writes to stderr before exiting — the far end's complaint.
+   *
+   * `code` alone says a call failed, which is all a test of the failure path needs.
+   * A caller that reads the failure to decide what it means (`gh api`'s `HTTP 404` is
+   * the state reached, not a failure, in `lib/turn-labels.ts`) needs the words too.
+   */
+  stderr?: string;
   code?: number;
   /**
    * Match only the Nth invocation of this rule, counting from 1.
@@ -56,7 +74,8 @@ export interface FakeGhRule {
    * earlier in the run would otherwise be applied to.
    *
    * A `repos/<owner>/<repo>/issues/<n>` body carrying a `labels` array is adjusted by
-   * the `issue edit --add-label` / `--remove-label` calls logged before it, so a test
+   * the label writes logged before it — `testing/label-writes.ts` reads both shapes, so
+   * an `issue edit --add-label` and a REST labels call both count — so a test
    * of a writer that reads its own write back sees the write. `static` is for the
    * tests that need the other thing: a read that has not caught up with the write, or
    * one that disagrees with it.

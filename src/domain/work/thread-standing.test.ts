@@ -190,6 +190,8 @@ describe("readThreadStanding", () => {
             authoredByAgent: true,
             checks: [{ name: "atomaton-check", standing: "passing" }],
             activeRuns: [],
+            headStarted: true,
+            validationInFlight: false,
             requiredChecks: ["atomaton-check"],
             requiredChecksEnforceable: true,
             labels: ["atomaton/sub-issue"],

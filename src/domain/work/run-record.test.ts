@@ -88,7 +88,7 @@ describe("readRunRecord", () => {
     expect(record.endedBecause).toBeUndefined();
     expect(record.lastTurnCalledTools).toBe(false);
     expect(record.loopAbort).toBeUndefined();
-    expect(record.calls).toEqual({ agents: [], humans: [] });
+    expect(record.calls).toEqual({ agents: [], humans: [], unreadable: [] });
   });
 
   test("a session that is not JSON is a session that says nothing, not a failure", () => {

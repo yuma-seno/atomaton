@@ -198,6 +198,23 @@ export interface MergeStanding {
   readonly checks: readonly CheckStanding[];
   /** Workflow runs on the head commit that have not finished, of any workflow. */
   readonly activeRuns: readonly ActiveRunStanding[];
+  /**
+   * Whether anything was ever started for this head commit (#1229).
+   *
+   * `activeRuns` above cannot answer it: what has concluded drops out of that list, and
+   * a concluded run is exactly the evidence that a dispatch would not be a duplicate.
+   */
+  readonly headStarted: boolean;
+  /**
+   * Whether a validation of this pull request was dispatched and has not concluded.
+   *
+   * No read of the head answers it: a validation runs at the default branch, so between
+   * the dispatch and the CI run it starts there is a window in which nothing on the
+   * commit says it was asked for. The pull request's hold marker is that window's only
+   * record — and a second dispatch inside it CANCELS the first, because the validation
+   * workflow runs one per pull request with `cancel-in-progress`.
+   */
+  readonly validationInFlight: boolean;
   /** The contexts the base branch's ruleset requires. */
   readonly requiredChecks: readonly string[];
   /** Whether GitHub will refuse a merge on this repository's behalf at all. */

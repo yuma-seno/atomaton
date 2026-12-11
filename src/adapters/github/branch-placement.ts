@@ -15,7 +15,7 @@ import { parentIssueOf, type ParentIssue } from "./parent-issue.ts";
 import { isIssueRun, nodeNumber } from "../runner/run-node.ts";
 import { nextOrdinal } from "../../domain/work/issue-branch.ts";
 import { collectIssueBranches } from "./issue-branches.ts";
-import { checkedOutBranch, isLocalBranch, readOriginBranch } from "./branch-reads.ts";
+import { baseBranch, checkedOutBranch, isLocalBranch, readOriginBranch } from "./branch-reads.ts";
 
 // Re-exported because this module's own callers ask for it by this name. The
 // definition is `parent-issue.ts`'s: it used to live here, and the same
@@ -118,11 +118,12 @@ export function stackedBaseFor(repo: string, issue: number): string {
   const parentBranch = branchOfIssue(found.parent);
   const existing = readOriginBranch(parentBranch);
   if (!existing.known) {
-    // NOT "the parent has no branch yet". The creation below cuts the parent's
-    // branch at whatever this run has checked out; doing that on a failed read
-    // stacks every sibling on a base nobody chose, and the parent's own pull
-    // request then carries work it was never cut from. Cutting from the base is
-    // the pre-stacking behaviour and the cheaper wrong answer.
+    // NOT "the parent has no branch yet". The creation below asks the same `origin` for
+    // the base's tip, so a failed read here would fall through to cutting the parent's
+    // branch at whatever this run has checked out; doing that on a failed read stacks
+    // every sibling on a base nobody chose, and the parent's own pull request then
+    // carries work it was never cut from. Cutting from the base is the pre-stacking
+    // behaviour and the cheaper wrong answer.
     log(`WARN ${existing.why}; cutting from the base branch instead`);
     return "";
   }
@@ -135,14 +136,32 @@ export function stackedBaseFor(repo: string, issue: number): string {
     return parentBranch;
   }
 
-  // The parent has no branch yet. Create it where this run started, which is the
-  // base branch — the run resumed nothing, or `branchForCommit` would not be
-  // naming a branch at all.
-  const head = gitRun("rev-parse", "HEAD");
-  if (head.code) return "";
+  // The parent has no branch yet, so this creates it — at the base branch's tip on
+  // `origin`, not at this checkout's HEAD.
+  //
+  // HEAD is the commit the dispatching run was checked out at, so it is the base as it
+  // stood when that run planned. Anything that landed on the base in between (another
+  // pull request merging, a regenerated workflow) is missing from it, and a parent
+  // branch cut there hands every child the same older base — whose push then carries
+  // the missed change as a rewind of it (#1247). The tip is read with `ls-remote`, so
+  // no objects have to be fetched: `gh api` accepts a sha it has never seen locally.
+  let sha = "";
+  const tip = baseTipOnOrigin();
+  if (tip.known) {
+    sha = tip.sha;
+  } else {
+    // Best-effort, as everything here is. HEAD is the pre-#1247 answer — sometimes
+    // stale — but not creating the parent branch also costs every child its stacking.
+    // Reaching this needs origin to answer the absent-branch read above and fail this
+    // one, so it is the transient case rather than a state a run stays in.
+    log(`WARN ${tip.why}; creating ${parentBranch} at this checkout's HEAD instead`);
+    const head = gitRun("rev-parse", "HEAD");
+    if (head.code) return "";
+    sha = head.stdout.trim();
+  }
   const { code, stderr, stdout } = gh(
     "api", `repos/${repo}/git/refs`, "-X", "POST",
-    "-f", `ref=refs/heads/${parentBranch}`, "-f", `sha=${head.stdout.trim()}`,
+    "-f", `ref=refs/heads/${parentBranch}`, "-f", `sha=${sha}`,
   );
   if (code) {
     log(`WARN could not create ${parentBranch}: ${stderr || stdout}; cutting from the base branch instead`);
@@ -152,6 +171,32 @@ export function stackedBaseFor(repo: string, issue: number): string {
   if (fetched.code) return "";
   log(`commitAndPush: created parent branch ${parentBranch} for #${found.parent}`);
   return parentBranch;
+}
+
+type BaseTipRead =
+  | { readonly known: true; readonly sha: string }
+  | { readonly known: false; readonly why: string };
+
+/**
+ * Where a parent branch that does not exist yet should be cut: the tip of the base
+ * branch on `origin`, or the reason it could not be read.
+ *
+ * Asked of the remote rather than of this checkout, because `HEAD` is where the
+ * dispatching run was checked out — the base as it stood when that run planned, which
+ * a merge or a regenerated workflow can have moved since.
+ *
+ * `ls-remote` is enough for the creation that follows: `gh api`'s POST takes a sha, so
+ * nothing has to be fetched into this clone first.
+ */
+function baseTipOnOrigin(): BaseTipRead {
+  const base = baseBranch();
+  if (!base.known) return base;
+  const tip = readOriginBranch(base.branch);
+  if (!tip.known) return tip;
+  // A base branch `origin` does not have is no cut point, and its tip is as unknown as
+  // a read that failed — answered the same way, so the caller falls back in one place.
+  if (!tip.present) return { known: false, why: `origin has no '${base.branch}' branch` };
+  return { known: true, sha: tip.sha };
 }
 
 /**

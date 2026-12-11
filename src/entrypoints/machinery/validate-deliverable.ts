@@ -39,9 +39,34 @@
  * never code: nothing under `--root` is executed, and the atoma binary is
  * downloaded by the workflow rather than taken from the tree being checked.
  *
+ * ## Whose rules judge it
+ *
+ * The rules that can differ between releases — which keys exist, which values each
+ * closed set accepts, which keys are required, which keys an entry may carry — are
+ * version data, not code: they are `ConfigDeclaration` in
+ * `domain/delivery/declared-config.ts`, and each release publishes its own.
+ *
+ * A tree of the SAME release as this script — every ordinary pull request, which
+ * changes nothing about the release it is against — is judged by the rules compiled
+ * into this script. Both versions are read from a release manifest: the tree's from
+ * `--root`, and this script's from the tree it is running in, which is the default
+ * branch checkout the workflow ran it from.
+ *
+ * A tree of another release — an update pull request, whose tree is newer than the
+ * default branch — is judged by THAT release's declaration, fetched from the asset of
+ * the tag the tree claims. The tree's claim is only which version it is: the rules come
+ * from a release this repository published, bound to the tag it was downloaded by, and
+ * the tree's own `config.yaml` is never consulted for them.
+ *
+ * Where that cannot be established — no manifest, no such release, no declaration in
+ * its asset, a declaration whose version is not the tag's — the answer is exit 2. Not
+ * knowing which rules apply is not the same as the tree being consistent, and a tree
+ * that says nothing is never judged by this script's own rules on the grounds that
+ * nothing said otherwise.
+ *
  * ## Usage
  *
- *   validate-deliverable.ts [--root .] [--atoma atoma] [--report FILE]
+ *   validate-deliverable.ts [--root .] [--atoma atoma] [--report FILE] [--cannot-check FILE]
  *
  * Exit codes are three-valued because the caller has to tell two failures apart:
  *
@@ -49,18 +74,28 @@
  *   1  problems found — they are printed, and written to `--report` if given
  *   2  the check could not be performed (no such root, atoma would not run)
  *
- * `atomaton-validate-pr.yml` treats 1 as a red check handed back to the engineer and
- * 2 as a broken job, because a validation that did not happen must not read as one
- * that passed. Run by hand — `bun run .github/scripts/validate-deliverable.ts` —
- * it is the same check the pull request is judged by.
+ * Both files are written on every path, exit 2 included: `--report` empty means "no problem
+ * list was produced" and `--cannot-check` empty means "the check ran" (#1185). Only an ABSENT
+ * file means the step never ran at all.
+ *
+ * `atomaton-validate-pr.yml` treats 1 as a red check handed back to the engineer. Exit 2
+ * — the check did not happen — is not a broken job any more: `--cannot-check` carries the
+ * sentence the check could not answer with, and `validate-pull-request.ts` turns it into a
+ * failing check and a comment on the thread (#1185). A job that died here instead left the
+ * person's `/<agent>` command with nothing behind it and nothing said about it, which is
+ * the one state the machinery is built to avoid. Run by hand — `bun run
+ * .github/scripts/validate-deliverable.ts` — it is the same check the pull request is
+ * judged by.
  */
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { readConfigFile } from "../../adapters/runner/config.ts";
 import { agentNamesIn, workflowFilesIn } from "../../adapters/runner/deliverable-facts.ts";
-import { configProblems } from "../../domain/delivery/deliverable-integrity.ts";
+import { DEPLOYED_CONFIG_DECLARATION, configProblems } from "../../domain/delivery/deliverable-integrity.ts";
+import { readConfigDeclaration, type ConfigDeclaration } from "../../domain/delivery/declared-config.ts";
+import { releaseFiles } from "./lib/release-files.ts";
 import { withEditableSource } from "../../domain/machinery/generated-file-hint.ts";
 import { reservedServerNames, toolsFileFrom, type ToolsSection } from "../../domain/machinery/tools-file.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -72,6 +107,12 @@ export interface ValidateDeliverableArgs {
   atoma?: string;
   /** File to write the problems into, one per line. Written empty when there are none. */
   report?: string;
+  /**
+   * File to write the reason the check could not be performed into. Written empty whenever
+   * it was performed, whatever the answer — so "empty" and "absent" mean what they mean for
+   * `report`: this check ran and found nothing to say, versus this check never ran.
+   */
+  "cannot-check"?: string;
 }
 
 export const ref = defineScript<ValidateDeliverableArgs>(import.meta.url);
@@ -164,8 +205,141 @@ function writeToolsFileFor(root: string): string {
   return out;
 }
 
+/** The release manifest a tree keeps, repository-relative. */
+const MANIFEST = [".github", "atomaton-release.json"] as const;
+
+/**
+ * The same manifest in the tree this script is running from.
+ *
+ * Relative, and deliberately not under `--root`: this is the release the RULES come
+ * from — the default branch's, whose `.github/atomaton-runtime/scripts/` this file is
+ * part of — while `--root` is the tree being judged. The workflow runs this step in
+ * that checkout, and an adoption runs it from the tree it is adopting into. A process
+ * started somewhere without one gets "cannot check" naming this path, rather than a
+ * verdict from whatever release it happened to find.
+ *
+ * Spelled here rather than taken from `domain/machinery/machinery-layout.ts` for the
+ * reason every path in this file is: these describe a tree, and a helper that resolves
+ * against whichever tree the process was pointed at is a tree a pull request might have
+ * chosen.
+ */
+const DEPLOYED_MANIFEST = MANIFEST.join("/");
+
+/** Where a release carries its config declaration, repository-relative inside the asset. */
+export const DECLARATION_IN_RELEASE = ".github/atomaton-runtime/config-declaration.json";
+
+/** The release a tree says it is, or why that cannot be read. */
+function versionOf(path: string, what: string): { version: string } | { why: string } {
+  if (!existsSync(path)) return { why: `${path} is missing, so ${what} which release it is` };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    return { why: `${path} could not be parsed: ${(error as Error).message}` };
+  }
+  const version = typeof parsed === "object" && parsed !== null ? (parsed as { version?: unknown }).version : undefined;
+  if (typeof version !== "string" || version.trim() === "") return { why: `${path} carries no release version` };
+  return { version: version.trim() };
+}
+
+/** The release the tree under review says it is. */
+export function treeVersion(root: string): { version: string } | { why: string } {
+  return versionOf(join(root, ...MANIFEST), "the tree cannot say");
+}
+
+/** The release whose rules this script is running. */
+export function deployedVersion(): { version: string } | { why: string } {
+  return versionOf(DEPLOYED_MANIFEST, "this script cannot say");
+}
+
+/**
+ * The declaration a release asset carries, or why it cannot be trusted.
+ *
+ * Three things are checked before the rules are used, and each is a way for this to read
+ * something other than "the declaration of the release this tree claims to be": the
+ * asset's manifest must name the tag it was downloaded by, the declaration must be in
+ * the asset at all, and the declaration must name that same tag. An asset that fails any
+ * of them is not a weaker answer — it is no answer, and the caller stops.
+ *
+ * The asset comes through `lib/release-files.ts`, which is the one reader of a release
+ * zip: it downloads from `UPSTREAM_REPOSITORY` by tag, and never from the tree being
+ * judged.
+ */
+export function declarationFromRelease(
+  tag: string,
+  release:
+    | { readonly manifest: { readonly version: string }; readonly files: ReadonlyMap<string, string> }
+    | { readonly why: string },
+): { declaration: ConfigDeclaration } | { why: string } {
+  if ("why" in release) return { why: release.why };
+  if (release.manifest.version !== tag) {
+    return { why: `${tag}'s release asset says it is ${release.manifest.version}, so its rules are not ${tag}'s` };
+  }
+  const text = release.files.get(DECLARATION_IN_RELEASE);
+  if (text === undefined) {
+    return { why: `${tag}'s release asset carries no ${DECLARATION_IN_RELEASE}, so its config rules are unknown` };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    return { why: `${DECLARATION_IN_RELEASE} in ${tag}'s release asset could not be parsed: ${(error as Error).message}` };
+  }
+  const declaration = readConfigDeclaration(parsed);
+  if (declaration === null) {
+    return { why: `${DECLARATION_IN_RELEASE} in ${tag}'s release asset is not a config declaration` };
+  }
+  if (declaration.version !== tag) {
+    return { why: `${DECLARATION_IN_RELEASE} in ${tag}'s release asset declares ${String(declaration.version)}, not ${tag}` };
+  }
+  return { declaration };
+}
+
+/** `declarationFromRelease` for a tag whose asset has to be downloaded first. */
+function releaseDeclaration(tag: string): { declaration: ConfigDeclaration } | { why: string } {
+  const release = releaseFiles(tag);
+  if ("why" in release) return { why: release.why };
+  return declarationFromRelease(tag, release.files);
+}
+
+/**
+ * The rules this tree is judged by, or why no rules can be chosen.
+ *
+ * A tree of the same release as this script — every ordinary pull request, which changes
+ * nothing about the release — is judged by the rules compiled into this script, which
+ * costs no network call and is exactly what it was judged by before any of this existed.
+ * A tree of another release is judged by that release's own declaration, downloaded from
+ * the asset of the tag the tree claims.
+ *
+ * The tag is the tree's only say in it, and it can only send the check to a release this
+ * repository published: the asset is bound to its tag by the manifest inside it and by
+ * the declaration's own version. A tree claiming a release that does not exist, or one
+ * that carries no declaration, is "cannot check" — never "consistent by default".
+ *
+ * `fetch` is a parameter so the choice is testable without a network, and so that
+ * nothing outside this file decides where the rules come from.
+ */
+export function declarationFor(
+  root: string,
+  deployed: string,
+  fetch: (tag: string) => { declaration: ConfigDeclaration } | { why: string } = releaseDeclaration,
+): { declaration: ConfigDeclaration } | { why: string } {
+  const claimed = treeVersion(root);
+  if ("why" in claimed) return claimed;
+  if (claimed.version === deployed) return { declaration: DEPLOYED_CONFIG_DECLARATION };
+  return fetch(claimed.version);
+}
+
 function collect(root: string, atoma: string): string[] {
   if (!existsSync(root)) throw new CannotCheck(`--root ${root} does not exist`);
+
+  // Which release the tree is, and therefore whose rules judge it — first, because
+  // every problem below is an answer those rules give, and rules that cannot be
+  // established are the "could not check" exit rather than a verdict.
+  const deployed = deployedVersion();
+  if ("why" in deployed) throw new CannotCheck(deployed.why);
+  const judged = declarationFor(root, deployed.version);
+  if ("why" in judged) throw new CannotCheck(judged.why);
 
   const atomaDir = join(root, ".github", "atomaton");
   const agentDir = join(atomaDir, "agent-definitions");
@@ -206,6 +380,7 @@ function collect(root: string, atoma: string): string[] {
           config: config.config,
           agentNames: names,
           workflowFiles,
+          declaration: judged.declaration,
         }),
       );
     }
@@ -238,6 +413,26 @@ function collect(root: string, atoma: string): string[] {
   return problems;
 }
 
+/**
+ * Write the two files the caller reads, in one place.
+ *
+ * Both are written on every path that reaches this function, INCLUDING the one where the
+ * check could not be performed (#1185). The two are different answers carried by two files:
+ * `--report` is the problem list and `--cannot-check` is the reason there is no list. An
+ * absent file still means "this step did not run" for both, which is why the cannot-check
+ * path writes an empty report rather than skipping it.
+ */
+function writeReports(opts: {
+  report: string | undefined;
+  cannotCheck: string | undefined;
+  problems: readonly string[];
+  /** Why the check could not be performed. Absent means it was, and found `problems`. */
+  reason?: string;
+}): void {
+  if (opts.report) writeFileSync(opts.report, opts.problems.map((problem) => `${problem}\n`).join(""));
+  if (opts.cannotCheck) writeFileSync(opts.cannotCheck, opts.reason === undefined ? "" : `${opts.reason}\n`);
+}
+
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -245,6 +440,7 @@ function main(): void {
       root: { type: "string" },
       atoma: { type: "string" },
       report: { type: "string" },
+      "cannot-check": { type: "string" },
     },
   });
 
@@ -256,13 +452,18 @@ function main(): void {
     problems = collect(root, atoma);
   } catch (error) {
     if (!(error instanceof CannotCheck)) throw error;
+    // BOTH files before the exit, and the report empty. The caller refuses to run without the
+    // report — an absent file there means the step never ran — so writing only the reason
+    // would move this failure one step later instead of ending it: the job would die at "no
+    // deliverable report", with nothing on the thread, which is exactly what #1185 is about.
+    // Empty is the true problem list (the check produced none), and the reason is the file
+    // that says why there is no list.
+    writeReports({ report: values.report, cannotCheck: values["cannot-check"], problems: [], reason: error.message });
     console.error(`[atomaton-validate-deliverable] cannot check: ${error.message}`);
     process.exit(2);
   }
 
-  // Written even when empty. An absent report file means the step did not run,
-  // which the caller must not be able to confuse with a clean one.
-  if (values.report) writeFileSync(values.report, problems.map((problem) => `${problem}\n`).join(""));
+  writeReports({ report: values.report, cannotCheck: values["cannot-check"], problems });
 
   if (problems.length === 0) {
     console.log(`The deliverable in ${root} is internally consistent.`);

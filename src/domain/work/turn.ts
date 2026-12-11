@@ -33,7 +33,7 @@
  * `control-commands.ts` argued the hard part already — a stop is not a state of its
  * own, because "a stopped run has ended and handed back to a person, which is the
  * same terminal state as an agent that finished its turn, ran out of time, or hit
- * the handoff limit". Same terminal state, different sentences; they are told apart
+ * the chain's limit". Same terminal state, different sentences; they are told apart
  * here and treated alike by the guard, which is what that argument asks for.
  */
 
@@ -481,12 +481,12 @@ export function workOpenUnder(signals: Pick<TurnSignals, "openUnder" | "openUnde
  *
  * It is deliberately NOT suppressed by an earlier dispatch. `check_merge_readiness`
  * starts a validation itself for a required check that has never run
- * (`needsCiDispatch`), and that dispatch carries no ask — so when its verdict is green
- * the run it would start is refused for naming no ask comment (`adapters/actions/
- * dispatch.ts`'s `refuseSupersededAsk`), and the pull request keeps the hold with
- * nothing running. Two runs in `atomaton-validate-<number>` cancel each other on that
- * group, so arming over it costs a cancelled start and is the only way the wait ends
- * with a dispatch that can actually deliver (#937 review).
+ * (`needsCiDispatch`), and that dispatch carries no ask of its own — so the verdict's
+ * dispatch answers whatever the pull request's thread asks for (#1230), which on a
+ * reviewed pull request is the reviewer again: a fresh judgement of a head no verdict
+ * has been written for. Two runs in `atomaton-validate-<number>` cancel each other on
+ * that group, so arming over the earlier one costs a cancelled start and is the only
+ * way the wait ends with a dispatch that can actually deliver (#937 review).
  */
 export function armsChecksWait(ending: TurnEnding): boolean {
   return ending.ended === "awaiting-checks";

@@ -405,7 +405,14 @@ export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
   on: {
     pull_request_target: { types: ["closed"] },
   },
-  permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, "pull-requests": "read" },
+  // The shared set, `pull-requests: write` included. This workflow used to drop that one
+  // key to `read`, on the belief that stripping the turn labels from a closed pull request
+  // was `issues: write` from the shared set. It is not: with `issues: write` and
+  // `pull-requests: read` the label write was refused `Resource not accessible by
+  // integration` (403) on a real close, on both roads -- GraphQL's labelable mutations and
+  // the REST issues endpoints (#1154). The strip is the only thing here that writes to a
+  // pull request; everything else in these jobs writes comments and reads.
+  permissions: ATOMATON_WORKFLOW_PERMISSIONS,
 }).addJobs([
   parseJob,
   resolveParentJob,
