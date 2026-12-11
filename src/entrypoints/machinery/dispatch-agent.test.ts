@@ -297,6 +297,96 @@ describe("dispatch-agent.ts", () => {
 });
 
 /**
+ * #1230: a verdict that named the next agent, and started nobody.
+ *
+ * The validation's dispatch used to reach `dispatchRunner` with an empty `ask` whenever
+ * the request lived on the pull request's own body — which is every pull request
+ * `create_pr` opens with a `/<agent>` line and no comment to name it. The answer was
+ * `superseded`: one line in the workflow log, exit 0, and the machinery's hold left
+ * standing on the pull request, so the guard went on removing every comment a person
+ * wrote there for a run that was not coming. Both halves are asserted here — the red
+ * step, and the hold coming down.
+ */
+describe("a verdict that started nobody (#1230)", () => {
+  const HOLD = {
+    id: 90,
+    body: "<!-- atomaton:hold=validation -->\nAtomaton: CI is running on this pull request; the result routes what happens next.",
+    user: { type: "Bot" },
+  };
+  const body = (text: string): FakeGhRule => ({ match: ["api", "repos/owner/repo/issues/12", "--jq"], stdout: text });
+  const comments = (list: unknown[]): FakeGhRule => ({
+    match: ["api", "repos/owner/repo/issues/12/comments"],
+    stdout: JSON.stringify(list),
+  });
+  const removed = (calls: string[][]): boolean =>
+    calls.some((call) => call.includes("DELETE") && call.join(" ").includes("issues/comments/90"));
+  const VERDICT = [
+    "--agent", "reviewer",
+    "--number", "12",
+    "--type", "pr",
+    "--repo", "owner/repo",
+    "--context", "validation of #12 finished: CI passed",
+    "--verdict-passed", "true",
+  ];
+
+  test("a request the thread has moved past fails the step, and the hold comes down", () => {
+    const r = run([...VERDICT, "--claim-kind", "body"], [
+      // Before `open`: its `["api", "issues"]` is a substring of every path here.
+      { match: ["api", "--method", "DELETE"], stdout: "" },
+      body("/reviewer"),
+      comments([{ id: 9, body: "/engineer", user: { type: "User" } }, HOLD]),
+      open,
+      { match: ["workflow", "run"] },
+    ]);
+
+    expect(r.status).toBe(1);
+    expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    expect(removed(r.ghCalls)).toBe(true);
+    expect(r.stderr).toContain("no run was started (superseded)");
+  });
+
+  test("a body that no longer asks for the agent posts the notice, fails the step, and drops the hold", () => {
+    const r = run([...VERDICT, "--claim-kind", "body"], [
+      { match: ["api", "--method", "DELETE"], stdout: "" },
+      body("/engineer"),
+      comments([HOLD]),
+      open,
+      { match: ["issue", "comment"], stdout: "" },
+      { match: ["workflow", "run"] },
+    ]);
+
+    expect(r.status).toBe(1);
+    expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    expect(removed(r.ghCalls)).toBe(true);
+    const notice = r.ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+    expect(notice.join(" ")).toContain("could not be identified");
+  });
+
+  test("the same dispatch goes out when the body still asks for that agent", () => {
+    const r = run([...VERDICT, "--claim-kind", "body"], [
+      body("/reviewer"),
+      comments([HOLD]),
+      open,
+      { match: ["workflow", "run"] },
+    ]);
+
+    expect(r.status).toBe(0);
+    const dispatch = r.ghCalls.find((call) => call[0] === "workflow") ?? [];
+    expect(dispatch.join(" ")).toContain("agent=reviewer");
+    // No id to claim: the run mints its own marker at claim time (#636).
+    expect(dispatch.join(" ")).toContain("--field ask= ");
+    expect(removed(r.ghCalls)).toBe(false);
+  });
+
+  test("a claim that names no request is refused as unusable arguments", () => {
+    const r = run([...VERDICT, "--claim-kind", "comment", "--claim-id", "0"], [open, { match: ["workflow", "run"] }]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("--claim-id must be the comment's id");
+    expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+  });
+});
+
+/**
  * #998: the refusal's LABEL move is a handover of its own — `unconfirmed` and
  * `failed` both say "nobody is coming" on a thread whose newest word may say
  * otherwise. Both pass `handbackStands` first, anchored on the refusal's own record

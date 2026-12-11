@@ -81,7 +81,8 @@ import type { PlanEntry } from "../../domain/machinery/update-plan.ts";
 import { planUpdate, verdictSentence } from "../../domain/machinery/update-plan.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
-import { openPrForHead } from "./lib/open-pull-request.ts";
+import { prOnHead } from "./lib/open-pull-request.ts";
+import { reportDeclinedUpdate } from "./lib/declined-update.ts";
 import { updateBranchFor } from "./lib/update-branch.ts";
 import { dispatchUpdate } from "../../adapters/actions/dispatch-targets.ts";
 import { getNewReleaseMode, getNewReleaseScope } from "../../adapters/runner/config.ts";
@@ -692,12 +693,26 @@ function main(): void {
       // way every other dispatch here does, and the `actions: write` that makes it work is
       // in the workflow's permission block where a reader can see it. The secret is what
       // the update then pushes, opens its pull request and merges with.
-      const open = openPrForHead(repo, updateBranchFor(latest.tag), updateToken);
-      if (open > 0) {
+      const branch = updateBranchFor(latest.tag);
+      const onHead = prOnHead(repo, branch, updateToken);
+      if (onHead.kind === "open") {
         // The update is already under way, and its pull request is the thread its
         // report belongs on. Nothing to start, and a notice here would be a second
         // thread about the same release.
-        log(`an update pull request for ${latest.tag} (#${open}) is already open; nothing was started`);
+        log(`an update pull request for ${latest.tag} (#${onHead.number}) is already open; nothing was started`);
+        return;
+      }
+      if (onHead.kind === "closed") {
+        // A person closed this release's update pull request without merging it, which
+        // is how a repository declines a version: nothing is started for it again, not
+        // this hour and not the next one, and no second pull request is opened. The
+        // next release gets a branch and a pull request of its own. Reopening that pull
+        // request puts an open one back on the branch, which the check above resumes on.
+        log(
+          `pull request #${onHead.number} for ${latest.tag} was closed without being merged; ` +
+            "this version is declined and nothing was started",
+        );
+        reportDeclinedUpdate(repo, { tag: latest.tag, branch, pr: onHead.number, source: 0 });
         return;
       }
       if (dispatchUpdate(repo, 0)) {

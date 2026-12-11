@@ -472,10 +472,10 @@ function handleReloadEnvironment(args: z.infer<typeof RELOAD_ENVIRONMENT_SCHEMA>
   // session ends here.
   //
   // `handoff`, not `waiting`: the new run is on THIS node and continues this turn — the
-  // dispatch passes `answersRequest`, which is the same claim in the thread's terms. A
-  // comment with no ending would leave the node's last event as the `asked` this run is
-  // fulfilling, which is indistinguishable from a request nobody took up. See
-  // `turn-comment.ts` for why the ending is a required argument.
+  // dispatch carries the comment as its claim, which is the same fact in the thread's
+  // terms. A comment with no ending would leave the node's last event as the `asked`
+  // this run is fulfilling, which is indistinguishable from a request nobody took up.
+  // See `turn-comment.ts` for why the ending is a required argument.
   // Posted through the one helper, and recorded only once the dispatch has
   // actually succeeded: whether this call ends the session is known after
   // `dispatchRunner` answers, not before — a comment recorded as this run's
@@ -492,6 +492,18 @@ function handleReloadEnvironment(args: z.infer<typeof RELOAD_ENVIRONMENT_SCHEMA>
       ...endingIdentity(),
     }),
   });
+  // The reload ANSWERS a request — the hand-off comment above, which this run put there
+  // moments ago — so the dispatch carries it as a claim rather than as a loose ask
+  // (#1230). The comment is the turn's identity twice: the next run claims it, and the
+  // ending this run records is its footer. No id means the post failed, and there is
+  // nothing to answer or to claim.
+  const handOffId = Number(endingCommentId);
+  if (!Number.isInteger(handOffId) || handOffId <= 0) {
+    mcpFail(
+      "Could not dispatch the new run: the hand-off comment this restart is recorded on was not posted, " +
+        "so nothing was rebuilt. Report what you found rather than retrying.",
+    );
+  }
   const outcome = dispatchRunner({
     context: `${agent} was to be restarted on #${number} after an environment rebuild`,
     agent,
@@ -500,14 +512,12 @@ function handleReloadEnvironment(args: z.infer<typeof RELOAD_ENVIRONMENT_SCHEMA>
     notify: (process.env.NOTIFY ?? "").trim(),
     reloadCount: next,
     // The same turn, continued: the handoff comment above is both the ask the next
-    // run claims (`ask` — the thread's newest open ask, and the identity the ending
-    // closes) and the freshness probe (`freshnessProbeId`), which is how the
-    // answers-request check sees it before judging. Without the probe, read-after-write
-    // lag would show the command that started this run and refuse the restart it is
-    // itself.
-    ask: endingCommentId,
-    answersRequest: true,
-    freshnessProbeId: endingCommentId,
+    // run claims (the claim's own comment, and the identity the ending closes) and the
+    // freshness probe (`freshnessProbeId`), which is how the claim is verified against a
+    // read that has caught up with it. Without the probe, read-after-write lag would
+    // show the command that started this run and refuse the restart it is itself.
+    claim: { kind: "comment", id: handOffId },
+    freshnessProbeId: handOffId,
     log,
   });
   if (outcome === "refused-closed") {

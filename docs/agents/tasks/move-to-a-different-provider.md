@@ -3,7 +3,7 @@
 Two edits, and they have to happen together.
 
 1. Change `provider` in every definition under
-   `.github/atomaton/agent-definitions/`. The eight values, and the credential
+   `.github/atomaton/agent-definitions/`. The nine values, and the credential
    each one reads, are in [the provider
    table](../reference.md#provider) — or set the `ATOMA_PROVIDER` repository
    variable, which overrides all of them at once.

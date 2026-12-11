@@ -36,6 +36,17 @@ Selects the client, not the vendor:
 | `orcarouter-responses` | Responses | `ORCAROUTER_API_KEY` | `https://api.orcarouter.ai/v1` |
 | `anthropic` | Anthropic Messages | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` |
 | `github-copilot` | Copilot, over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |
+| `claude-code` | The Claude Code CLI, run in place of an HTTP call | `CLAUDE_CODE_OAUTH_TOKEN` | — no endpoint; the CLI is installed by the runner |
+
+`claude-code` is **not usable yet**. The provider exists on atoma `main` only,
+and it reaches a run only when two things have happened: atoma ships a release
+carrying it, and the template's default `atoma_version` is raised past that
+release. Until then a definition naming `provider: claude-code` is refused
+before the run builds anything, with the missing provider named. Register the
+secret anyway if you are getting ahead of it — the credential is
+`CLAUDE_CODE_OAUTH_TOKEN`, the OAuth token from a Claude Code subscription, and
+`ANTHROPIC_API_KEY` is **not** it: that key authenticates the `anthropic`
+provider, and it does not work for `claude-code`.
 
 The two `orcarouter` rows are the shipped default — [get a key from
 OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1).
@@ -127,7 +138,7 @@ Two repository **variables** — not secrets — both for reaching a provider
 somewhere other than its default host:
 
 - `ATOMA_PROVIDER` overrides the `provider` in an agent definition. One of the
-  eight values in the table above, not two.
+  nine values in the table above, not two.
 - `OPENAI_BASE_URL` moves OpenAI's endpoint only. Each provider has its own
   (`OPENROUTER_BASE_URL`, `ANTHROPIC_BASE_URL`, and so on), for the same reason
   each has its own credential. Reaching a provider the table does not list is

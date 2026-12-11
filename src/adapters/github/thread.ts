@@ -23,7 +23,7 @@
  *
  * The body is the node's OPENING statement, not a comment: it cannot race a run, so it
  * is never removed by the shaping, and it is the fallback when no comment asks for an
- * agent. See `latestRequestedAgent`.
+ * agent. See `latestRequest`.
  *
  * ## Why it lives here rather than in `entrypoints/`
  *
@@ -44,7 +44,7 @@ import { actorOfUserType } from "./actor.ts";
 import { isMemberAssociation } from "../../domain/work/author-membership.ts";
 import {
   askSuperseded,
-  latestRequestedAgent,
+  latestRequest,
   newestEventEntry,
   requestOutstanding,
   shapedThread,
@@ -52,6 +52,8 @@ import {
   wasLaunched,
   whoseTurn,
   type IdentifiedComment,
+  type LatestRequest,
+  type ResolvedRequest,
   type ShapedThread,
   type ThreadEntry,
   type ThreadHold,
@@ -201,6 +203,8 @@ export interface Comment {
 
 /** A thread entry that also carries when it happened, for asks ordered against events outside the thread. */
 interface DatedEntry extends ThreadEntry {
+  /** The comment's GitHub id — the identity a request's claim names (#1230). */
+  id: number;
   /** When the comment was written, or absent when the read did not have it. */
   at?: string;
 }
@@ -372,7 +376,7 @@ function readComments(repo: string, number: string | number, excludeCommentId?: 
   const excluded = String(excludeCommentId ?? "").trim();
   const comments: DatedEntry[] = listComments(repo, number)
     .filter((comment) => String(comment.id) !== excluded)
-    .map(shapeComment);
+    .map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
 
   return shapedThread(comments, readers);
 }
@@ -672,10 +676,11 @@ export function openClaimOn(
  * ## Why a stop older than the claim does not count
  *
  * The watcher honours only a stop written after the run began watching
- * (`watch-for-stop.ts` polls one page since its own start), so a stop left by an earlier
- * run on this node is invisible to this one. Counting it would suppress the request and
- * leave a run nobody can stop. The comparison is positional — the listing arrives oldest
- * first — so it needs no timestamps and cannot disagree with the order the readers fold.
+ * (`watch-for-stop.ts` asks for every comment written since its own start, and the cutoff
+ * is `created_at`), so a stop left by an earlier run on this node is invisible to this
+ * one. Counting it would suppress the request and leave a run nobody can stop. The
+ * comparison is positional — the listing arrives oldest first — so it needs no timestamps
+ * and cannot disagree with the order the readers fold.
  *
  * A quotation is skipped: it carries the removed author's words, so a stop tag inside one
  * is not the machinery asking.
@@ -919,17 +924,17 @@ export function isAskSuperseded(
  * The body is read for both, because a pull request's body IS a request — the
  * `/<agent>` line `create_pr` writes. It is the oldest entry, so a person's later
  * comment wins over it, which is the point: the body is what the node was opened
- * asking for, and a comment is what somebody is asking for now. It is the fallback
- * for `newestRequestedAgent`.
+ * asking for, and a comment is what somebody is asking for now.
  */
 export interface ThreadRequest {
   /**
-   * The agent the thread's newest request names — a dispatch marker included — with
-   * the body's own `/<agent>` line as the fallback. This is the routing default: who
-   * works next when nothing has answered the request yet. Absent when the thread names
+   * The thread's newest request — the agent it names, a dispatch marker included, with
+   * the body's own `/<agent>` line as the fallback — and what carries it (#1230). This
+   * is the routing default: who works next when nothing has answered the request yet,
+   * and which ask the run that starts for it claims. Absent when the thread names
    * nobody the roster can resolve, which is the same answer as naming nobody.
    */
-  newestRequestedAgent: Addressee | undefined;
+  newestRequest?: ResolvedRequest;
   /**
    * Where the ball sits when the verdict lands — `threadHold`, from the same walk.
    * This is what decides whether the verdict's dispatch may start at all: a call
@@ -938,6 +943,34 @@ export interface ThreadRequest {
    * a person starts nothing.
    */
   hold: ThreadHold;
+}
+
+/** What one read of a node's thread says about the request it carries and the turn's hold. */
+export interface ThreadRequestRead {
+  /** The newest request, unresolved: a name as the thread carries it, and the ask behind it. */
+  newest?: LatestRequest;
+  /** The turn's hold, from the same walk — see `ThreadRequest.hold`. */
+  hold: ThreadHold;
+}
+
+/**
+ * Read a node's thread once and answer what request it carries and where the ball sits.
+ *
+ * The unresolved half of `latestRequestOn`, for a caller that has no roster to route
+ * by: the dispatch that verifies the request it is about to fulfil compares the name
+ * the thread still carries with the one it was told to start, and a name it cannot
+ * find in the roster is exactly the fact it needs to see rather than skip.
+ *
+ * Throws when the read fails, like every other reader here.
+ */
+export function readThreadRequest(repo: string, number: string | number): ThreadRequestRead {
+  return requestRead(repo, number, readers);
+}
+
+/** One read, one walk: the two answers `latestRequestOn` and `readThreadRequest` return. */
+function requestRead(repo: string, number: string | number, forAgent: TurnReaders): ThreadRequestRead {
+  const { body, shaped } = readThread(repo, number);
+  return { newest: latestRequest(body, shaped.comments, forAgent), hold: holdHealed(repo, number, shaped) };
 }
 
 /**
@@ -950,14 +983,15 @@ export interface ThreadRequest {
  * `resolve` is the roster, and it filters the name each answer routes by: a name with
  * no definition is skipped rather than returned, so a typo falls back to the next
  * request instead of dispatching nobody. What comes back is the destination itself, so
- * the caller's routing has no name left to check.
+ * the caller's routing has no name left to check. The claim of the request that WON
+ * that filtering comes back with it: the ask a run started for this request must
+ * claim is the comment that actually named the agent being started (#1230).
  */
 export function latestRequestOn(
   repo: string,
   number: string | number,
   resolve: AddresseeResolver,
 ): ThreadRequest {
-  const { body, shaped } = readThread(repo, number);
   // A name with no definition cannot be dispatched, so each answer routes by the
   // nearest name that can.
   const known = (name: string): string => {
@@ -966,14 +1000,15 @@ export function latestRequestOn(
   };
   // The standing request keeps the strict read: it is what a dispatch will act on, and
   // one name for it means the dispatch acts on what was actually asked.
-  const newest = latestRequestedAgent(body, shaped.comments, {
+  const read = requestRead(repo, number, {
     ...readers,
     requestedAgent: (text) => known(readers.requestedAgent(text)),
   });
-  return {
-    newestRequestedAgent: addresseeOf(resolve(newest)),
-    hold: holdHealed(repo, number, shaped),
-  };
+  const newest = read.newest;
+  const agent = newest === undefined ? undefined : addresseeOf(resolve(newest.agent));
+  const request: ResolvedRequest | undefined =
+    agent === undefined || newest === undefined ? undefined : { agent, claim: newest.claim };
+  return { ...(request === undefined ? {} : { newestRequest: request }), hold: read.hold };
 }
 
 /**

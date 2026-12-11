@@ -31,6 +31,11 @@ function fakeGhSeam(): Record<string, string> {
     ATOMATON_FAKE_GH: FAKE_GH_IMPL,
     GH_TOKEN: "fake-gh-must-be-used",
     GITHUB_TOKEN: "fake-gh-must-be-used",
+    // `create_pr` retries a refused validation dispatch (see `pr-write.ts`). The seam
+    // removes the wait so a fixture that refuses every attempt answers in milliseconds
+    // rather than holding the suite for the backoff; the number of attempts is unchanged,
+    // and `create_pr`'s own retry test counts them.
+    ATOMATON_PR_DISPATCH_RETRY_MS: "0",
   };
 }
 
@@ -897,9 +902,86 @@ describe("mcp/github.ts", () => {
         work,
       );
       expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
-      expect(JSON.parse(response.result.content[0].text).validation_dispatched).toBe(false);
+      const answer = JSON.parse(response.result.content[0].text) as { validation_dispatched: boolean; note?: string };
+      expect(answer.validation_dispatched).toBe(false);
+      // The recovery has to work from where the run is: this branch holds its final
+      // commit, so `commit_and_push` dispatches nothing (#1229). The note names the tool
+      // that does recover it, and says what that dispatch does restore — the check, and
+      // the hand-off to an agent the pull request's thread names, which the validation
+      // reads for itself now that its ask is not the run's claim (#1230).
+      expect(answer.note).toContain("check_merge_readiness(pull_number: 123)");
+      expect(answer.note).not.toContain("Retry with commit_and_push");
+      // Both halves of what it restores, because the second one was the wrong answer for
+      // a release: a validation dispatched with no ask answers the request the pull
+      // request's own thread carries (#1230).
+      expect(answer.note).toContain("hands the turn to the agent that thread names");
       const recorded = existsSync(join(dir, "ending-comment.json"));
       expect(recorded, "a run that continues leaves no record behind").toBe(false);
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * The dispatch that failed on #1229 was landing in a window where the calls around it
+   * were failing too — three consecutive `gh pr create` calls answered
+   * `GraphQL: Something went wrong`, and the fourth, about twenty seconds later, worked.
+   * A refusal of the dispatch is the one failure `create_pr` cannot leave to the caller's
+   * next call: the pull request exists, so the honest answer would be a success with no
+   * CI and no agent behind it. So it asks again, and here the second ask is the one that
+   * lands.
+   */
+  test("create_pr retries a refused validation dispatch before it gives up", async () => {
+    const { root, seed, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-pr-dispatch-retry-"));
+    const log = join(dir, "gh.log");
+    try {
+      git(seed, "branch", "atomaton/issue-12");
+      git(seed, "push", "origin", "atomaton/issue-12");
+      git(work, "fetch", "origin");
+
+      const response = await sendRequest(
+        "github.ts",
+        {
+          jsonrpc: "2.0", id: 25, method: "tools/call",
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+        },
+        {
+          BRANCH: "atomaton/issue-1",
+          TYPE: "issue",
+          NUMBER: "1",
+          AGENT: "engineer",
+          ATOMATON_RUN_DIR: dir,
+          ATOMATON_OPS_LOG: join(dir, "ops.log"),
+          ATOMATON_RUN_URL: "https://github.com/owner/repo/actions/runs/42",
+          ...fakeGhSeam(),
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            { match: ["pr", "list"], stdout: "[]" },
+            { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
+            // The first ask is refused, the way the GitHub window refused it; the second
+            // is accepted.
+            { match: ["workflow", "run"], attempt: 1, code: 1, stdout: "gh: Something went wrong (HTTP 502)" },
+            { match: ["workflow", "run"], stdout: "" },
+            ...confirmedComment(123),
+            { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1#issuecomment-777" },
+            { match: ["pr", "comment"], stdout: "" },
+          ]),
+        },
+        work,
+      );
+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(response.result.content[0].text).validation_dispatched).toBe(true);
+      const dispatched = readFileSync(log, "utf8")
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as string[])
+        .filter((argv) => argv[0] === "workflow" && argv[1] === "run");
+      expect(dispatched, "the refusal, then the attempt that landed").toHaveLength(2);
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -1200,6 +1282,12 @@ describe("mcp/github.ts", () => {
       expect(answer.validation_dispatched).toBe(false);
       expect(answer.note).toContain("could not be posted");
       expect(answer.note).toContain("HTTP 422");
+      // No dispatch was ATTEMPTED here, and the note says that rather than claiming the
+      // retries this branch never made (#1229's review). What it does claim is the
+      // recovery, which is the same call the retried branch names.
+      expect(answer.note).toContain("was NOT attempted");
+      expect(answer.note).not.toContain("after 3 attempts");
+      expect(answer.note).toContain("check_merge_readiness(pull_number: 123)");
       const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
       expect(
         calls.some((argv) => argv[0] === "workflow" && argv[1] === "run"),
@@ -2031,16 +2119,22 @@ describe("mcp/github.ts", () => {
         reports.some((line) => line.includes("gh pr list failed after the push") && line.includes("CI validation was NOT dispatched")),
         reports.join("\n"),
       ).toBe(true);
-      // The review correction (#917): the run CAN restart the required check itself —
+      // The review corrections (#917): the run CAN restart the required check itself —
       // `check_merge_readiness` dispatches the same validation for exactly this state —
       // so the message must name that recovery and must never claim no tool can start
-      // the dispatch. It may not name an ask: the comment that would have been one was
-      // never posted, and the message must not pretend the hand-off comes back with it.
+      // the dispatch. The #1240 correction brings the hand-off half in line with the
+      // refused-dispatch warning above: the recovery dispatches ask-less, the run it
+      // starts reads the request off the pull request's own thread (#1230), so the
+      // agent that thread names is handed the turn too. What the message must not
+      // pretend is an ask coming back — the comment that would have been one was never
+      // posted, and "names no ask" is how it says the dispatch does not need one.
       const failedList = reports.find((line) => line.includes("gh pr list failed after the push"));
       expect(failedList).toContain("check_merge_readiness");
       expect(failedList).toContain("list_prs");
       expect(failedList).not.toContain("No tool in this run");
       expect(failedList).toContain("no ask");
+      expect(failedList).toContain("the agent that thread names is handed the turn too");
+      expect(failedList).not.toContain("no agent hand-off is restored");
       // On the level the agent reads, not only the words: severity is the field, and a
       // message that only said the words would be unread as one.
       const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("gh pr list failed"));
@@ -2072,7 +2166,7 @@ describe("mcp/github.ts", () => {
           ...mergeBaseEnv(dir),
           FAKE_GH_RESPONSES: JSON.stringify([
             // The read that decides the push belongs to a pull request is fine...
-            { match: ["pr", "list"], stdout: JSON.stringify([{ number: 123 }]) },
+            { match: ["pr", "list"], stdout: JSON.stringify([{ number: 123, isCrossRepository: false }]) },
             // ...the push comment it posts is fine (the id the dispatch quotes #285)...
             { match: ["issues/123/comments"], stdout: "555" },
             // ...the hold that comment carries comes back off (the dispatch below is
@@ -2093,17 +2187,19 @@ describe("mcp/github.ts", () => {
       // because that one did not happen. The one that happened is the dispatch.
       expect(reports.join("\n")).not.toContain("could not post the push comment");
       expect(
-        reports.some((line) => line.includes("was NOT dispatched after this push") && line.includes("atomaton-validate-pr.yml")),
+        reports.some((line) => line.includes("was NOT dispatched after this push")),
         reports.join("\n"),
       ).toBe(true);
-      // The review corrections (#917): the message points the run at its own recovery
-      // for the required check (`check_merge_readiness`), and the person's fallback
-      // command carries the ask id — a manual run without one is refused before it
-      // dispatches any agent, so this is the difference between the check coming back
-      // and the hand-off coming back.
+      // The review corrections (#917, #1230): the message points the run at its own
+      // recovery — `check_merge_readiness` — and at what that recovery restores: the
+      // check, and the hand-off to whoever the pull request's thread names. The manual
+      // `gh workflow run … -f ask=` recipe is gone with the ask ceasing to be the run's
+      // claim, so the person's route for a pull request naming nobody is a comment rather
+      // than a command carrying an id.
       const refusedReport = reports.find((line) => line.includes("was NOT dispatched after this push"));
-      expect(refusedReport).toContain("check_merge_readiness");
-      expect(refusedReport).toContain("-f ask=555");
+      expect(refusedReport).toContain("check_merge_readiness(pull_number: 123)");
+      expect(refusedReport).toContain("the agent that thread names is handed the turn too");
+      expect(refusedReport).not.toContain("-f ask=555");
       expect(refusedReport).not.toContain("No tool in this run");
       const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("NOT dispatched after this push"));
       expect(notice.params.level).toBe("warning");
@@ -2126,6 +2222,142 @@ describe("mcp/github.ts", () => {
       expect(patched, "the refused dispatch takes its hold back").toBeTruthy();
       expect(patched?.[patched.indexOf("-f") + 1]).not.toContain("atomaton:hold=validation");
       expect(refusedReport).not.toContain("could not be edited");
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * #1216. `pushBranch` finds this branch's open pull request by NAME (`gh pr list
+   * --head <branch>`), and a name is not unique across a repository and its forks: a
+   * fork running Atomaton makes `atomaton/issue-<n>` for itself as ordinary as this
+   * repository does. The fork's pull request on the same-named branch is first in that
+   * answer, so before #1216 this run's push comment went to the stranger's thread and
+   * the validation dispatch started a run here against the stranger's pull request.
+   *
+   * The fix is the read `prOnHead` made in #1212: ask for `isCrossRepository`
+   * beside the number and accept only `false`. Asserted at the call level (the log),
+   * because the wrong PR's numbers never show up in this call's own answer — a push
+   * whose pull request is somebody else's still reports `pushed: true`.
+   */
+  test("a fork's same-named branch's pull request is not read as this push's pull request (#1216)", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-fork-pr-"));
+    const log = join(dir, "gh.log");
+    try {
+      git(work, "config", "user.name", "Atomaton Test");
+      git(work, "config", "user.email", "atomaton@example.com");
+      writeFileSync(join(work, "the-work.txt"), "the work\n");
+
+      const { frames } = await sendRequestKeepingFrames(
+        "commit_and_push",
+        { message: "the work" },
+        {
+          ...mergeBaseEnv(dir),
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // The only open pull request on this branch name is a fork's. Nothing of
+            // this repository's is open, so this is the ordinary first-push shape: no
+            // comment, no dispatch, no warning about either.
+            { match: ["pr", "list"], stdout: JSON.stringify([{ number: 12, isCrossRepository: true }]) },
+          ]),
+        },
+        work,
+      );
+      const result = frames.find((f) => f.id === 90);
+      expect(result.result.isError, result.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(result.result.content[0].text)).toMatchObject({ committed: true, pushed: true });
+
+      // The read asked for the ownership flag beside the number: without it in the
+      // projection, the filter below could only ever answer no.
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      const listed = calls.find((argv) => argv[0] === "pr" && argv[1] === "list");
+      expect(listed, "the pull request list was asked").toBeTruthy();
+      expect(listed?.[listed.indexOf("--json") + 1]).toBe("number,isCrossRepository");
+
+      // And the stranger's pull request was touched by neither half of the push path:
+      // no push comment on its thread, no validation dispatched for its number.
+      expect(calls.some((argv) => argv.some((a) => a.includes("issues/12/comments")))).toBe(false);
+      expect(calls.some((argv) => argv[0] === "workflow" && argv[1] === "run"), "nothing started").toBe(false);
+
+      // Silence is the ordinary no-pull-request-yet shape, not a loss: there is no
+      // check of ours to restart and no hand-off to restore, so no warning either.
+      const reports = reportsOf(frames);
+      expect(reports.join("\n")).not.toContain("NOT dispatched");
+      expect(reports.join("\n")).not.toContain("could not post the push comment");
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * #1220. The push comment failing used to warn without gh's own words, so a rate limit
+   * and a permission gap looked identical to the run that hit one. The sibling
+   * `gh pr list` failure below this test has carried gh's output since #917; this is the
+   * same rule for the comment that was never posted.
+   *
+   * #1240, the second change: the dispatch itself used to be skipped behind the comment,
+   * so a failed push comment meant no validation at all. Since #1230 an ask-less
+   * dispatch is legitimate — the validation reads the request off the pull request's own
+   * thread — so the dispatch still goes out, and the warning names which fact was lost:
+   * the comment, its head-moved record and the hold it carried, not the run.
+   */
+  test("a failed push comment carries gh's error in the warning, and the ask-less dispatch still goes out", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-push-comment-fails-"));
+    const log = join(dir, "gh.log");
+    try {
+      git(work, "config", "user.name", "Atomaton Test");
+      git(work, "config", "user.email", "atomaton@example.com");
+      writeFileSync(join(work, "the-work.txt"), "the work\n");
+
+      const { frames } = await sendRequestKeepingFrames(
+        "commit_and_push",
+        { message: "the work" },
+        {
+          ...mergeBaseEnv(dir),
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // The read that decides the push belongs to a pull request is fine. The
+            // ownership flag rides along since #1216 — without it the filter in
+            // `pushBranch` finds nothing and the warning under test is never reached.
+            { match: ["pr", "list"], stdout: JSON.stringify([{ number: 123, isCrossRepository: false }]) },
+            // ...and the push comment it would post is what fails, with the status and
+            // body gh would put on stderr.
+            { match: ["issues/123/comments"], code: 1, stderr: "gh: HTTP 422: Validation Failed (not held for review)" },
+            // ...and the ask-less dispatch it now sends anyway (#1240) is accepted.
+            { match: ["workflow", "run"], stdout: "" },
+          ]),
+        },
+        work,
+      );
+      const result = frames.find((f) => f.id === 90);
+      // The push itself is out either way; the comment is downstream of it.
+      expect(result.result.isError, result.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(result.result.content[0].text)).toMatchObject({ committed: true, pushed: true });
+
+      const reports = reportsOf(frames);
+      const commentReport = reports.find((line) => line.includes("could not post the push comment"));
+      expect(commentReport, reports.join("\n")).toBeTruthy();
+      // The point of the #1220 change: gh's own words reach the run, so the cause is readable.
+      expect(commentReport).toContain("HTTP 422: Validation Failed (not held for review)");
+      // The #1240 change: the warning says the dispatch was NOT the loss — it went out
+      // ask-less — and names the two facts that were: the record and the hold (#965).
+      expect(commentReport).not.toContain("NOT dispatched");
+      expect(commentReport).toContain("still goes out");
+      expect(commentReport).toContain("the record and the hold");
+      const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("could not post the push comment"));
+      expect(notice.params.level).toBe("warning");
+
+      // The ask-less dispatch really happened: one `workflow run`, with an empty ask —
+      // the empty value is what `validate-pull-request.ts` reads as "read the request
+      // off the pull request's own thread" (#1230), and the exact element is asserted
+      // bare rather than to a value, to prove no invented ask went out.
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      const dispatches = calls.filter((argv) => argv[0] === "workflow" && argv[1] === "run");
+      expect(dispatches.length).toBe(1);
+      expect(dispatches[0]!.find((a) => a.startsWith("ask="))).toBe("ask=");
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -3838,6 +4070,17 @@ describe("mcp/github.ts", () => {
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
             { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
             { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+            // The ordinary stacked head: a validation ran for it, so the CI run that names
+            // it is still there after it concluded. Nothing is dispatched -- the recovery
+            // for a head nothing was ever started for is its own test below.
+            {
+              match: ["actions/workflows/atomaton-check.yml/runs"],
+              stdout: JSON.stringify({
+                workflow_runs: [
+                  { name: "Atomaton Check", display_title: "Atomaton Check on abc123", status: "completed" },
+                ],
+              }),
+            },
             { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
             { match: ["pulls/802/files"], stdout: "" },
             {
@@ -3865,6 +4108,131 @@ describe("mcp/github.ts", () => {
         expect(answer.stacked_merge_note).toContain("#299");
         expect(answer.stacked_merge_note).toContain("atomaton/issue-299");
       } finally {
+        removeTemp(configDir);
+      }
+    });
+
+    /**
+     * #1229: the dispatch a lost `create_pr` left behind, reachable from a tool a run can
+     * call.
+     *
+     * On a stacked pull request — base is a work branch, so the ruleset requires no check
+     * — `create_pr` answered `validation_dispatched: false` and the recovery it named,
+     * `commit_and_push`, does nothing: a branch holding its final commit has nothing to
+     * push, and the dispatch lives behind the push. The head commit then carried no check
+     * run and no CI run naming it, so `checks-missing` had nothing to report either, and
+     * the reviewer was never started.
+     *
+     * Three calls, and each one is a different reason the answer is what it is. The first
+     * finds nothing and dispatches. The second is the same head a moment later: a
+     * validation is on its way and has written nothing yet, and dispatching again does not
+     * add a run — `atomaton-validate-pr.yml` goes out with a per-pull-request concurrency
+     * group and `cancel-in-progress: true`, so the second dispatch CANCELS the first
+     * before it writes the mirror. The only record of that window is the hold the first
+     * call posted, which is what the second call must read. The third is after the CI run
+     * that validation starts, which names the head and outlives the run itself.
+     */
+    test("a stacked head nothing was ever started for is dispatched a validation, once", async () => {
+      const configDir = makeConfigDir({});
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-unstarted-"));
+      const headView = {
+        isDraft: false,
+        author: { is_bot: true },
+        state: "OPEN",
+        headRefOid: "abc123",
+        headRefName: "atomaton/issue-300",
+        baseRefName: "atomaton/issue-299",
+        title: "Deliver #300",
+        labels: [],
+        body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
+      };
+      /** The hold `check_merge_readiness` posts after an accepted dispatch, as it reads back. */
+      const hold = {
+        id: 9001,
+        body: `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
+        created_at: new Date().toISOString(),
+        user: { type: "Bot" },
+      };
+      const rules = (state: { ciRuns?: unknown[]; thread?: unknown[] }) => [
+        { match: ["pr", "view", "802", "isDraft,author"], stdout: JSON.stringify(headView) },
+        { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+        { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+        { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+        {
+          match: ["actions/workflows/atomaton-check.yml/runs"],
+          stdout: JSON.stringify({ workflow_runs: state.ciRuns ?? [] }),
+        },
+        { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
+        { match: ["pulls/802/files"], stdout: "" },
+        {
+          match: ["graphql", "num=300"],
+          stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 299 } } } } }),
+        },
+        { match: ["workflow", "run"], stdout: "" },
+        ...confirmedComment(802),
+        // Last: the POST above matches the same path with `--method POST` in it, and a rule
+        // is answered in the order this array holds them.
+        { match: ["api", "issues/802/comments"], stdout: JSON.stringify(state.thread ?? []) },
+      ];
+      const calls = (log: string) =>
+        readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      const readiness = async (name: string, state: { ciRuns?: unknown[]; thread?: unknown[] }) => {
+        const log = join(dir, name);
+        const r = await call("check_merge_readiness", {}, rules(state), {
+          TYPE: "pr",
+          NUMBER: "802",
+          ATOMATON_MACHINERY_ROOT: configDir,
+          FAKE_GH_LOG: log,
+        });
+        return {
+          answer: JSON.parse(r.result.content[0].text) as {
+            ready: boolean;
+            summary: string;
+            ci_dispatched: boolean;
+            validation_dispatched: boolean;
+          },
+          dispatched: calls(log).filter((argv) => argv[0] === "workflow" && argv[1] === "run"),
+          log,
+        };
+      };
+      try {
+        const first = await readiness("first.log", {});
+        // Still mergeable: the ruleset requires nothing and GitHub would merge it. What is
+        // missing is the run that was going to look at the change, and that is not a gate.
+        expect(first.answer.ready).toBe(true);
+        expect(first.answer.validation_dispatched).toBe(true);
+        expect(first.answer.ci_dispatched).toBe(false);
+        expect(first.answer.summary).toContain("Validation has been started");
+        expect(first.dispatched, "one validation, for this pull request and this branch").toHaveLength(1);
+        expect(first.dispatched[0]).toContain("atomaton-validate-pr.yml");
+        expect(first.dispatched[0]).toContain("number=802");
+        expect(first.dispatched[0]).toContain("branch=atomaton/issue-300");
+        // The hold, read the way the guard reads it rather than by its prose (#971).
+        expect(
+          calls(first.log).find(
+            (argv) =>
+              argv[0] === "api" &&
+              argv.includes("POST") &&
+              (argv[argv.indexOf("-f") + 1] ?? "").includes("atomaton:hold=validation"),
+          ),
+          "the pull request is held for the run this dispatch started",
+        ).toBeDefined();
+
+        // A moment later the same head is unchanged and nothing on it says a validation
+        // exists — which is the window this guard is for.
+        const second = await readiness("second.log", { thread: [hold] });
+        expect(second.answer.validation_dispatched).toBe(false);
+        expect(second.dispatched, "a validation already on its way is not dispatched again").toHaveLength(0);
+
+        // And after the validation has started CI, the run naming the head is the durable
+        // record: it survives the run finishing, which is the case the hold cannot cover.
+        const third = await readiness("third.log", {
+          ciRuns: [{ name: "Atomaton Check", display_title: "Atomaton Check on abc123", status: "completed" }],
+        });
+        expect(third.answer.validation_dispatched).toBe(false);
+        expect(third.dispatched, "a head a run already names is not dispatched a second one").toHaveLength(0);
+      } finally {
+        removeTemp(dir);
         removeTemp(configDir);
       }
     });

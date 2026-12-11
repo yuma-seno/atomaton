@@ -702,12 +702,122 @@ describe("when the repository asked for the update to be taken", () => {
    * pull request already standing is the thread.
    */
   test("an update pull request already open is neither dispatched nor announced", () => {
-    const r = announce(behindWith(PR_MODE), [{ match: ["pr", "list"], stdout: JSON.stringify([{ number: 4 }]) }], {
+    const r = announce(behindWith(PR_MODE), [{ match: ["pr", "list"], stdout: JSON.stringify([{ number: 4, state: "OPEN", isCrossRepository: false }]) }], {
       ATOMATON_UPDATE_TOKEN: "tok",
     });
     expect(r.status).toBe(0);
     expect(started(r.ghCalls)).toEqual([]);
     expect(notices(r.ghCalls), "the pull request is already the thread").toEqual([]);
+  });
+
+  /**
+   * A person closed this release's update pull request without merging it. That is how a
+   * repository declines a version (#1227): the cron must not start the update again, or
+   * the same pull request comes back every hour until its checks are green and it merges
+   * itself. The pull request the person closed is the thread, so no notice is written
+   * either.
+   */
+  test("a closed update pull request is not dispatched again", () => {
+    const r = announce(
+      behindWith(PR_MODE),
+      [
+        { match: ["pr", "list"], stdout: JSON.stringify([{ number: 4, state: "CLOSED", isCrossRepository: false }]) },
+        { match: ["api", "repos/owner/repo/issues/4/comments"], stdout: "[]" },
+        { match: ["issue", "comment"], stdout: "" },
+      ],
+      { ATOMATON_UPDATE_TOKEN: "tok" },
+    );
+    expect(r.status).toBe(0);
+    expect(started(r.ghCalls), "a declined version is not started again").toEqual([]);
+    expect(notices(r.ghCalls), "the pull request that was closed is the thread").toEqual([]);
+    expect(r.stderr).toContain("declined");
+
+    // Nothing was asked and `pr` mode writes no notice while the pull request stands, so
+    // the closed pull request itself is where the reason has to land: it is the only
+    // thread this configuration has (#1227's criterion 2, met where the update runs).
+    const said = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("4");
+    const body = flagValue(said[0] ?? [], "--body");
+    expect(body).toContain("declined");
+    expect(body, "and what taking the version anyway looks like").toContain("reopen");
+  });
+
+  /**
+   * The same fallback, seen from the cron's side: the sentence is on the closed pull
+   * request once, and the next run finds its own marker there and stands down. `pr` mode
+   * writes no notice, so this is the ordinary shape of a declined version.
+   */
+  test("the decline is reported once on the closed pull request, however often the cron runs", () => {
+    const cron = (bodies: string[]) =>
+      announce(
+        behindWith(PR_MODE),
+        [
+          { match: ["pr", "list"], stdout: JSON.stringify([{ number: 4, state: "CLOSED", isCrossRepository: false }]) },
+          {
+            match: ["api", "repos/owner/repo/issues/4/comments"],
+            stdout: JSON.stringify(bodies.map((body, index) => ({ id: index + 1, body, user: { type: "Bot" } }))),
+          },
+          { match: ["issue", "comment"], stdout: "" },
+        ],
+        { ATOMATON_UPDATE_TOKEN: "tok" },
+      );
+    const said = (calls: string[][]) => calls.filter((call) => call[0] === "issue" && call[1] === "comment");
+
+    const first = cron([]);
+    expect(first.status).toBe(0);
+    const posted = said(first.ghCalls);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toContain("4");
+
+    const second = cron([flagValue(posted[0] ?? [], "--body")]);
+    expect(second.status).toBe(0);
+    expect(said(second.ghCalls), "the same state is not the same news twice").toEqual([]);
+  });
+
+  /**
+   * The reason and the next step, once, and not once an hour. The open notice is the one
+   * thread a repository with no `--source` has, so the sentence lands there -- and the
+   * marker it carries is what the next cron run finds before posting it again.
+   */
+  test("the decline is reported once on the open notice, however often the cron runs", () => {
+    const declinedPullRequest: FakeGhRule = {
+      match: ["pr", "list"],
+      stdout: JSON.stringify([{ number: 4, state: "CLOSED", isCrossRepository: false }]),
+    };
+    const thread = (bodies: string[]): FakeGhRule => ({
+      match: ["api", "repos/owner/repo/issues/5/comments"],
+      stdout: JSON.stringify(bodies.map((body, index) => ({ id: index + 1, body, user: { type: "Bot" } }))),
+    });
+    const cron = (bodies: string[]) =>
+      runWithFakeGh(scriptPath("notify-new-release.ts"), ["--repo", "owner/repo"], {
+        cwd: behindWith(PR_MODE),
+        env: { ATOMATON_UPDATE_TOKEN: "tok" },
+        rules: [
+          thread(bodies),
+          ...reads("v0.2.0"),
+          search(5),
+          declinedPullRequest,
+          { match: ["issue", "comment"], stdout: "" },
+          { match: ["workflow", "run", "atomaton-update.yml"], stdout: "" },
+        ],
+      });
+    const said = (calls: string[][]) => calls.filter((call) => call[0] === "issue" && call[1] === "comment");
+
+    const first = cron([]);
+    expect(first.status).toBe(0);
+    const posted = said(first.ghCalls);
+    expect(posted, "once, on the notice").toHaveLength(1);
+    expect(posted[0]).toContain("5");
+    const body = flagValue(posted[0] ?? [], "--body");
+    expect(body, "which pull request was closed").toContain("#4");
+    expect(body, "and how to take the version after all").toContain("reopen");
+    expect(started(first.ghCalls), "the update is not started").toEqual([]);
+    expect(notices(first.ghCalls), "and the notice is not rewritten: it is still the same release").toEqual([]);
+
+    const second = cron([body]);
+    expect(second.status).toBe(0);
+    expect(said(second.ghCalls), "the same state is not the same news twice").toEqual([]);
   });
 
   /** The read that decides it is the head branch, not a title or a search. */

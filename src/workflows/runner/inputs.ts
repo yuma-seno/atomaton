@@ -12,7 +12,7 @@ export const SESSION_MODE_INPUT_DESC = "Session mode: continue restores history;
  *
  * An input rather than something the run works out, because there is nothing to
  * work it out from: `reload_environment` leaves no comment, so unlike the
- * handoff tally in `domain/work/dispatch-chain.ts` there is no record on the issue to
+ * no-progress tally in `domain/work/progress.ts` there is no record on the issue to
  * count. The number has to be carried by whoever dispatches.
  *
  * It bounds a real hole: a reload starts a new run, and its time budget resets

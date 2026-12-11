@@ -13,5 +13,5 @@ Chat Completions cannot carry a picture in a tool result at all, so on that rout
 image is moved into a following message; the Responses API's `function_call_output`
 takes it directly. If your agents never receive pictures, the two behave alike.
 
-The eight values, the credential each reads and the endpoint each defaults to are the
-provider table in [the agent reference](../reference.md#provider).
+The nine values, the credential each reads and the endpoint each defaults to are the
+[provider table in the agent reference](../reference.md#provider).

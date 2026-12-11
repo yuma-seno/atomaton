@@ -50,7 +50,6 @@ describe("manage-dispatch-loop.ts reads shaped bodies", () => {
   test("the machinery's own no-change result is counted", () => {
     const answer = run([{ id: 1, body: NO_CHANGE, user: { type: "Bot" } }]);
     expect(answer.get("runs_without_change")).toBe("1");
-    expect(answer.get("auto_dispatch_count")).toBe("1");
   });
 
   // The same text in a person's comment is somebody explaining the format, not a run:
@@ -59,6 +58,5 @@ describe("manage-dispatch-loop.ts reads shaped bodies", () => {
   test("the same text in a person's comment is not", () => {
     const answer = run([{ id: 1, body: NO_CHANGE, user: { type: "User" }, author_association: "MEMBER" }]);
     expect(answer.get("runs_without_change")).toBe("0");
-    expect(answer.get("auto_dispatch_count")).toBe("0");
   });
 });

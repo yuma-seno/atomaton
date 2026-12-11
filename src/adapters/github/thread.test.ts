@@ -41,9 +41,12 @@ function latestRequest(body: string, comments: unknown[]): unknown {
     const { latestRequestOn } = await import(${JSON.stringify(SRC)});
     const { addresseeName, resolver } = await import(${JSON.stringify(ADDRESSEE)});
     const answered = latestRequestOn("o/r", 7, resolver(() => ["engineer", "reviewer"]));
-    const agent = answered.newestRequestedAgent;
+    const newest = answered.newestRequest;
     process.stdout.write(
-      JSON.stringify({ ...answered, newestRequestedAgent: agent === undefined ? "" : addresseeName(agent) }),
+      JSON.stringify({
+        ...answered,
+        newestRequest: newest === undefined ? undefined : { agent: addresseeName(newest.agent), claim: newest.claim },
+      }),
     );
   `;
   const proc = Bun.spawnSync({
@@ -225,9 +228,9 @@ describe("latestRequestOn", () => {
         comment(2, "2026-10-19T17:41:46Z", "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting."),
         comment(3, "2026-10-19T18:05:00Z", "<!-- atomaton:agent=engineer -->\nFixed it."),
       ],
-    ) as { newestRequestedAgent: string; hold?: unknown };
+    ) as { newestRequest?: { agent: string; claim?: unknown }; hold?: unknown };
 
-    expect(request.newestRequestedAgent).toBe("engineer");
+    expect(request.newestRequest?.agent).toBe("engineer");
     // ...and one unclaimed ask is the state a verdict may act in: the call is waiting
     // for exactly this delivery.
     expect(request.hold).toEqual({ kind: "free" });
@@ -239,9 +242,9 @@ describe("latestRequestOn", () => {
   test("a person's bulleted command is not the standing request", () => {
     const request = latestRequest("/reviewer", [
       comment(1, "2026-10-19T18:00:00Z", "- /engineer", "User"),
-    ]) as { newestRequestedAgent: string; hold?: unknown };
+    ]) as { newestRequest?: { agent: string; claim?: unknown }; hold?: unknown };
 
-    expect(request.newestRequestedAgent).toBe("reviewer");
+    expect(request.newestRequest?.agent).toBe("reviewer");
     // And a person's comment IS an event: nobody has taken it up, so the ball is
     // where a green verdict may hand the standing request to its agent.
     expect(request.hold).toEqual({ kind: "free" });
@@ -252,11 +255,11 @@ describe("latestRequestOn", () => {
   // it -- that is the standing request's whole purpose now.
   test("the body's own line is the standing request", () => {
     const request = latestRequest("/reviewer\n\nPart of #219", []) as {
-      newestRequestedAgent: string;
+      newestRequest?: { agent: string; claim?: unknown };
       hold?: unknown;
     };
 
-    expect(request.newestRequestedAgent).toBe("reviewer");
+    expect(request.newestRequest).toEqual({ agent: "reviewer", claim: { kind: "body", agent: "reviewer" } });
     expect(request.hold).toEqual({ kind: "free" });
   });
 
@@ -296,9 +299,9 @@ describe("latestRequestOn", () => {
   test("a dispatch marker quoted in a fenced sample is not the standing request", () => {
     const request = latestRequest("/reviewer", [
       comment(1, "2026-10-19T18:00:00Z", ["The dispatch markers, for the record:", "```html", "<!-- atomaton:dispatch=engineer -->", "```"].join("\n")),
-    ]) as { newestRequestedAgent: string };
+    ]) as { newestRequest?: { agent: string; claim?: unknown } };
 
-    expect(request.newestRequestedAgent).toBe("reviewer");
+    expect(request.newestRequest?.agent).toBe("reviewer");
   });
 
   // The guard's notice preserving a removed comment carries `atomaton:quotes` and the
@@ -323,9 +326,9 @@ describe("latestRequestOn", () => {
           "</details>",
         ].join("\n"),
       ),
-    ]) as { newestRequestedAgent: string };
+    ]) as { newestRequest?: { agent: string; claim?: unknown } };
 
-    expect(request.newestRequestedAgent).toBe("reviewer");
+    expect(request.newestRequest?.agent).toBe("reviewer");
   });
 
   // The tag is read only on a machinery comment. A person writing `atomaton:quotes` in
@@ -334,9 +337,9 @@ describe("latestRequestOn", () => {
   test("a person's own comment carrying the quotes tag is not a quotation", () => {
     const request = latestRequest("/reviewer", [
       comment(1, "2026-10-19T18:00:00Z", "<!-- atomaton:quotes=3 -->\nPlease run this instead:\n\n/engineer", "User"),
-    ]) as { newestRequestedAgent: string };
+    ]) as { newestRequest?: { agent: string; claim?: unknown } };
 
-    expect(request.newestRequestedAgent).toBe("engineer");
+    expect(request.newestRequest?.agent).toBe("engineer");
   });
 });
 

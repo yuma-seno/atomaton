@@ -12,6 +12,10 @@
  * a running job can subscribe to, so this is the only shape available, and its cost
  * is one API request per interval — around 110 for a full-length run.
  *
+ * One request per PAGE of the delta: `?since=` narrows the question to what is new,
+ * but a busy thread still spans pages, and a stop past the first one has to be found
+ * (`stopRequestedSince`).
+ *
  * ## Why it only looks at requests newer than the run
  *
  * A stop from last week is not a stop of this run. Without the cutoff, an issue that
@@ -31,7 +35,7 @@
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
-import { gh } from "../../adapters/github/gh.ts";
+import { ghPaginated } from "../../adapters/github/gh.ts";
 import { STOP_TAG } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -116,25 +120,27 @@ export function stopRequested(comments: StopComment[], since: Date): boolean {
 }
 
 /**
- * One page of comments written since `since`, and whether one of them asks to stop.
+ * Whether a stop request has been posted since `since` — reading every page of the delta.
  *
- * Not `listComments`, deliberately: that reader answers "every comment on this node",
- * and this asks "anything NEW since this run started", once every 30 seconds. Re-reading
- * a long thread on every poll would cost the whole thread to learn about one comment,
- * and `?since=` is the API's own answer to exactly this question. It is a delta, one
- * page, with its own failure answer (`false`: this poll learned nothing, and the next
- * one asks again).
+ * `?since=` is the API's own answer to "anything NEW since this run started", and it is
+ * still a LIST: GitHub returns it in pages, a hundred comments at a time. Reading one
+ * page left the run unstoppable exactly when the issue was busiest — a `/stop` written
+ * after the first page sat on a page nobody fetched, and the run continued to its
+ * time limit.
+ *
+ * `false` when the read fails, which is this watcher's whole failure policy: the next
+ * poll asks again, and a 502 while polling is not a failed run.
+ *
+ * Exported for its test: the paging and the failure answer are the two things here that
+ * are invisible from the loop that calls it.
  */
-function poll(repo: string, number: string, since: Date): boolean {
-  const { code, stdout } = gh(
-    "api", `repos/${repo}/issues/${number}/comments`,
-    "--method", "GET",
-    "-f", `since=${since.toISOString()}`,
-    "--jq", "[.[] | {body, created_at, user}]",
-  );
-  if (code !== 0) return false;
+export function stopRequestedSince(repo: string, number: string, since: Date): boolean {
   try {
-    return stopRequested(JSON.parse(stdout || "[]") as StopComment[], since);
+    const comments = ghPaginated<StopComment>(
+      "api",
+      `repos/${repo}/issues/${number}/comments?per_page=100&since=${encodeURIComponent(since.toISOString())}`,
+    );
+    return stopRequested(comments, since);
   } catch {
     return false;
   }
@@ -164,7 +170,7 @@ async function main(): Promise<void> {
 
   for (;;) {
     await Bun.sleep(intervalMs);
-    if (!poll(repo, String(values.number), since)) continue;
+    if (!stopRequestedSince(repo, String(values.number), since)) continue;
     // Content, not an empty file: a person reading the run's directory afterwards
     // should find out why the run stopped without having to know what the path means.
     writeFileSync(values["stop-file"], `stop requested on #${values.number}\n`);

@@ -35,6 +35,7 @@
  * over strings and nothing else.
  */
 import { holderOf, type HandoverState } from "./handover.ts";
+import type { Addressee } from "./addressee.ts";
 
 /** One thing that happened on a node, as far as this question is concerned. */
 export type TurnEvent =
@@ -477,7 +478,7 @@ export function requestOutstanding(events: readonly TurnEvent[]): boolean {
  * from a dispatch that already went out.
  *
  * The one spelling of the pair. Every question about "somebody asked here" asks it —
- * `latestRequestedAgent` by the command alone, `askSuperseded` and `askStanding` by both,
+ * `latestRequest` by the command alone, `askSuperseded` and `askStanding` by both,
  * and the standing-ask read (#985) to find the newest one — so a reader that needs it
  * reaches for this instead of writing the pair a fourth time. The two are read together
  * because they are the same event to every reader: a dispatch marker IS a request, which
@@ -492,6 +493,32 @@ export function isRequest(
 
 /** One comment as the ask check reads it: a body, whose it is, and its GitHub id. */
 export type IdentifiedComment = ThreadEntry & { readonly id: number };
+
+/**
+ * How a thread carries the request it names (#1230).
+ *
+ * Two carriers, and the difference is the whole reason this type exists: a comment has
+ * an id on the thread, and the node's body does not. A dispatch that answers either one
+ * has to say which, and the empty `ask` every caller used to be able to pass spelled
+ * "no request" and "a request the thread cannot name" the same way.
+ */
+export type RequestClaim =
+  /** A comment — a person's command, a hand-off, a dispatch marker, a hold. */
+  | { readonly kind: "comment"; readonly id: number }
+  /** The node's own body, whose `/<agent>` line is the oldest request in its thread. */
+  | { readonly kind: "body"; readonly agent: string };
+
+/** The newest request on a node: the agent it asks for, and what carries the ask. */
+export interface LatestRequest {
+  readonly agent: string;
+  readonly claim: RequestClaim;
+}
+
+/** A request whose name a roster has resolved, as a reader hands it on. */
+export interface ResolvedRequest {
+  readonly agent: Addressee;
+  readonly claim: RequestClaim;
+}
 
 /**
  * Whether the ask an answers-request dispatch quotes has already been answered or
@@ -598,7 +625,7 @@ export function askSuperseded(
  * dispatches nobody, or finds the thread already moved on by the time it dispatches.
  * Three paths, one outcome — nothing took that comment up and nothing ever will, and
  * it sits on the thread looking exactly like a request still waiting for its turn.
- * Every reader then reads it as one: `latestRequestedAgent` routes to it, and a
+ * Every reader then reads it as one: `latestRequest` routes to it, and a
  * later dispatch refuses itself because an "open" request is in front of it.
  *
  * So the comment comes down, and what decides is the thread's own record of what
@@ -728,7 +755,7 @@ export function askStanding(
  *
  * The body is not a comment and cannot race a run, so it is not an entry here. It is
  * the node's opening statement, and it is read as a request source by
- * `latestRequestedAgent` — but it does not move the turn, which is why a person's
+ * `latestRequest` — but it does not move the turn, which is why a person's
  * later comment wins over it.
  */
 export function shapedThread<T extends ThreadEntry>(comments: readonly T[], readers: TurnReaders): ShapedThread<T> {
@@ -791,7 +818,7 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read
 }
 
 /**
- * The agent the node asks for, from the newest request in its shaped thread.
+ * The agent the node asks for, and what carries that request.
  *
  * The newest request is the current one, so this reads newest-first. The node's BODY
  * is the oldest entry in its own thread — it is what the node was opened asking for —
@@ -806,17 +833,29 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read
  * name the next agent after all -- the power the guard removed it to take away,
  * handed back through the message that replaced it.
  *
- * Returns "" when nothing in the thread asks for an agent.
+ * The CLAIM rides with the name (#1230), and is why this returns a pair rather than a
+ * string. A request is carried by a comment -- a person's command, a hand-off, a
+ * dispatch marker -- or by the node's own body, which is not a comment and has no id.
+ * The dispatch that fulfils the request has to name the request it answers, and the
+ * body case had nothing to name: an empty `ask` that every reader then treated as "no
+ * request at all". Making the two answers one value is what removes that state.
+ *
+ * `undefined` when nothing in the thread asks for an agent.
  */
-export function latestRequestedAgent(body: string, comments: readonly ThreadEntry[], readers: TurnReaders): string {
+export function latestRequest(
+  body: string,
+  comments: readonly IdentifiedComment[],
+  readers: TurnReaders,
+): LatestRequest | undefined {
   const { comments: kept } = shapedThread(comments, readers);
   for (let index = kept.length - 1; index >= 0; index -= 1) {
     const entry = kept[index]!;
     if (entry.quoted) continue;
     const agent = readers.requestedAgent(entry.body);
-    if (agent !== "") return agent;
+    if (agent !== "") return { agent, claim: { kind: "comment", id: entry.id } };
   }
-  return readers.requestedAgent(body);
+  const agent = readers.requestedAgent(body);
+  return agent === "" ? undefined : { agent, claim: { kind: "body", agent } };
 }
 
 /**

@@ -453,9 +453,11 @@ export const postResultCommentStep = new TypedOutputsStep(
       // Where a session-ending tool recorded the comment this run ended on, when
       // one did. Read only when the output is empty, and it is the ONE evidence
       // that something already spoke for this run: where it exists the footer is
-      // appended onto that comment, and where it does not this script posts the
-      // ending itself. See `ending-comment.ts`, and #441 for what a guess about the
-      // session's shape cost instead.
+      // appended onto that comment, `comment_id` is that comment's id -- the anchor
+      // the label release rides behind, the same one the posted-comment path
+      // publishes -- and where it does not this script posts the ending itself.
+      // See `ending-comment.ts`, and #441 for what a guess about the session's
+      // shape cost instead.
       "ending-comment": `${RUN_DIR}/ending-comment.json`,
       // Written by the run above when the closing message called more than one thing
       // and was still not fixed the second time: its calls are left as text, and this

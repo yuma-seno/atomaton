@@ -5,12 +5,13 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { NOTICE_MARKER } from "./notify-new-release.ts";
-import { updateBranchFor, updateTitle, pushArgs } from "./update-atomaton.ts";
+import { updateBranchFor, updateTitle, pushArgs, branchDisagreementComment } from "./update-atomaton.ts";
 import { updateTokenFromEnv } from "../../adapters/github/update-token.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { ASSET_NAME } from "./notify-new-release.ts";
-import { removeTemp, runWithFakeGh, scriptPath, hermeticEnv, type FakeGhRule } from "./testing/harness.ts";
+import { removeTemp, runWithFakeGh, scriptPath, hermeticEnv, commentWrites, type FakeGhRule } from "./testing/harness.ts";
+import { declinedUpdateMarker } from "./lib/declined-update.ts";
 
 /**
  * The update, end to end against a real git repository and a fake `gh`.
@@ -153,7 +154,12 @@ function rules(
     target?: Tree;
     baseTag?: string;
     downloadFail?: "base" | "target" | "both";
+    /** The number of this repository's own pull request standing OPEN on the branch. */
     openPr?: number;
+    /** The number of one a person closed without merging — a declined version. */
+    closedPr?: number;
+    /** The number of one that was merged: applied, so not a decline. */
+    mergedPr?: number;
     notice?: number;
     defaultBranch?: string;
     /** True for the one release whose default branch does not hold the entry workflow. */
@@ -210,7 +216,18 @@ function rules(
     { match: ["/files"], stdout: "" },
     { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
     { match: [`repos/owner/repo`], stdout: options.defaultBranch ?? "main" },
-    { match: ["pr", "list"], stdout: JSON.stringify(options.openPr ? [{ number: options.openPr }] : []) },
+    {
+      match: ["pr", "list"],
+      stdout: JSON.stringify(
+        options.openPr
+          ? [{ number: options.openPr, state: "OPEN", isCrossRepository: false }]
+          : options.closedPr
+            ? [{ number: options.closedPr, state: "CLOSED", isCrossRepository: false }]
+            : options.mergedPr
+              ? [{ number: options.mergedPr, state: "MERGED", isCrossRepository: false }]
+              : [],
+      ),
+    },
     { match: ["pr", "create"], stdout: `https://example.test/owner/repo/pull/9` },
     { match: ["pr", "edit"], stdout: "" },
     // The rollup poll: the required check exists, so the wait ends on its first
@@ -280,7 +297,7 @@ const run = (
   dir: string,
   extraArgs: string[] = [],
   env: Record<string, string> = {},
-  options: { notice?: number; noPrEntry?: boolean } = {},
+  options: { notice?: number; noPrEntry?: boolean; openPr?: number; closedPr?: number; mergedPr?: number } = {},
   // Prepended, because the rules for a dispatch are MORE specific than the ones
   // above: a `gh api .../issues/9/comments` call would otherwise match the generic
   // `issue comment` rule, whose match is two substrings that argv carries inside one
@@ -381,6 +398,194 @@ describe("a clean update", () => {
     expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
   });
 
+  /**
+   * A fork holds branches of its own, and `atomaton/update-<tag>` in somebody's fork is
+   * the same name as this repository's. The read that looks for an existing pull request
+   * matches on that name, so before it asked whose branch it was, this run rewrote a
+   * stranger's title and body and merged it. Now the fork's pull request is not an
+   * answer, and the run opens its own.
+   */
+  test("a fork's pull request on the same branch is neither rewritten nor merged", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
+      { match: ["pr", "list"], stdout: JSON.stringify([{ number: 12, state: "OPEN", isCrossRepository: true }]) },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.stderr, "the pull request it passed over is named").toContain("#12");
+
+    const pr = r.ghCalls.filter((call) => call[0] === "pr");
+    expect(pr.filter((call) => call[1] === "edit"), "somebody else's pull request is not rewritten").toEqual([]);
+    const merges = pr.filter((call) => call[1] === "merge");
+    expect(merges, "and not merged").toHaveLength(1);
+    expect(merges[0]).not.toContain("12");
+
+    const created = pr.filter((call) => call[1] === "create");
+    expect(created, "its own is opened instead").toHaveLength(1);
+    expect(created[0]).toContain(updateBranchFor("v0.2.0"));
+  });
+
+  /**
+   * Two runs for one release is this script's ordinary case — the release applies it
+   * inline and the notice dispatches the same update — so the run that reads first can
+   * still be applying, committing and pushing when the other one's pull request appears
+   * on the branch. The edit-or-open decision is therefore taken from a read of its own at
+   * the point of use: reusing the answer from the top of the run opens a second pull
+   * request, which GitHub refuses.
+   */
+  test("a pull request the other run opened while this one pushed is edited, not duplicated", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
+      // The first read is the declined question, answered before the other run got there.
+      { match: ["pr", "list"], attempt: 1, stdout: "[]" },
+      // The second is the decision itself, answered after it did.
+      {
+        match: ["pr", "list"],
+        attempt: 2,
+        stdout: JSON.stringify([{ number: 9, state: "OPEN", isCrossRepository: false }]),
+      },
+    ]);
+    expect(r.status).toBe(0);
+    expect(
+      r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create"),
+      "the pull request the other run opened stands",
+    ).toEqual([]);
+    const edited = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "edit");
+    expect(edited).toHaveLength(1);
+    expect(edited[0]).toContain("9");
+  });
+
+  /** The other half of that read: this repository's own pull request is updated in place. */
+  test("the pull request this repository already has is edited, not opened again", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { openPr: 9 });
+    expect(r.status).toBe(0);
+
+    const edited = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "edit");
+    expect(edited).toHaveLength(1);
+    expect(edited[0]).toContain("9");
+    expect(edited[0]).toContain(updateTitle("v0.2.0"));
+    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create")).toEqual([]);
+  });
+});
+
+/**
+ * A version a person declined by closing its pull request (#1227).
+ *
+ * The close is the only trace that decision leaves on GitHub, so a run that reads only
+ * the OPEN pull requests sees a branch nobody has touched and takes the release again.
+ * Both halves of the update lane read `prOnHead` now, which answers the close
+ * separately; what these pin is that this half acts on it -- nothing is applied,
+ * pushed, opened or started, and the person is told why where they will look.
+ */
+describe("a version whose pull request a person closed", () => {
+  /** The read of the source thread that decides whether the news was already said. */
+  const thread = (bodies: string[]): FakeGhRule => ({
+    match: ["api", "repos/owner/repo/issues/42/comments"],
+    stdout: JSON.stringify(bodies.map((body, index) => ({ id: index + 1, body, user: { type: "Bot" } }))),
+  });
+
+  /** The comment this run posted, or undefined when it posted none. */
+  const comments = (calls: string[][]): string[][] => calls.filter((call) => call[0] === "issue" && call[1] === "comment");
+
+  test("nothing is applied, pushed, opened or started", () => {
+    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, ["--source", "42"], { ATOMATON_UPDATE_TOKEN: "tok" }, { closedPr: 12 }, [thread([])]);
+    expect(r.status).toBe(0);
+
+    expect(readFileSync(join(dir, CHECK), "utf8"), "the tree the person closed the pull request on is left alone").toBe(
+      "check: one\n",
+    );
+    expect(pushedTip(bare, updateBranchFor("v0.2.0")), "and no commit is pushed onto its branch").toBeNull();
+    expect(
+      r.ghCalls.filter((call) => call[0] === "pr" && call[1] !== "list"),
+      "no pull request is opened, rewritten or merged over a declined version",
+    ).toEqual([]);
+    expect(r.ghCalls.filter((call) => call[0] === "workflow"), "and no update is started").toEqual([]);
+    expect(r.stderr).toContain("#12");
+    expect(r.stderr).toContain("declined");
+  });
+
+  /**
+   * The reason and the next step, once. The hourly notice is what would post the same
+   * sentence every hour, and the marker is what the next run finds and stands down on.
+   */
+  test("the reason and the next step are said once on the thread that asked", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const first = run(dir, ["--source", "42"], { ATOMATON_UPDATE_TOKEN: "tok" }, { closedPr: 12 }, [thread([])]);
+    expect(first.status).toBe(0);
+
+    const said = comments(first.ghCalls);
+    expect(said, "one comment, on the thread that asked").toHaveLength(1);
+    expect(said[0]).toContain("42");
+    const body = said[0]?.[said[0].indexOf("--body") + 1] ?? "";
+    expect(body).toContain(declinedUpdateMarker("v0.2.0"));
+    expect(body, "which pull request was closed").toContain("#12");
+    expect(body, "and what taking it anyway looks like").toContain("reopen");
+
+    const again = run(dir, ["--source", "42"], { ATOMATON_UPDATE_TOKEN: "tok" }, { closedPr: 12 }, [thread([body])]);
+    expect(again.status).toBe(0);
+    expect(comments(again.ghCalls), "the same state is not the same news twice").toEqual([]);
+  });
+
+  /** With nobody asking, the open notice is the thread the machinery already keeps. */
+  test("with no thread asking, it is said on the open notice", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { closedPr: 12, notice: 7 }, [
+      { match: ["api", "repos/owner/repo/issues/7/comments"], stdout: "[]" },
+    ]);
+    expect(r.status).toBe(0);
+    const said = comments(r.ghCalls);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("7");
+    expect(said[0]?.[said[0].indexOf("--body") + 1] ?? "").toContain(declinedUpdateMarker("v0.2.0"));
+  });
+
+  /**
+   * The last venue, and the one this configuration always has: `update.on_new_release:
+   * pr-agent` writes no notice while a pull request stands, so an update started from
+   * the Actions button (no `--source`) has nowhere else to put the reason. The pull
+   * request the person closed is the thread they are looking at.
+   */
+  test("with neither a thread nor a notice, it is said on the pull request that was closed", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { closedPr: 12 }, [
+      { match: ["api", "repos/owner/repo/issues/12/comments"], stdout: "[]" },
+    ]);
+    expect(r.status).toBe(0);
+    const said = comments(r.ghCalls);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("12");
+    expect(said[0]?.[said[0].indexOf("--body") + 1] ?? "").toContain(declinedUpdateMarker("v0.2.0"));
+  });
+
+  /**
+   * A merge is the release APPLIED, not a decline, so it decides nothing about the
+   * version. The tree is still on the old release in this fixture, which is the state a
+   * merged pull request whose merge did not land would leave.
+   */
+  test("a merged pull request is not a decline", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { mergedPr: 12 });
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create")).toHaveLength(1);
+  });
+
+  /**
+   * The way back in, with no state of its own: a reopened pull request IS an open one,
+   * and the run resumes on it exactly as it does on one it never closed.
+   */
+  test("reopening the pull request resumes the update on it", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { openPr: 12 });
+    expect(r.status).toBe(0);
+    const edited = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "edit");
+    expect(edited).toHaveLength(1);
+    expect(edited[0]).toContain("12");
+    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create")).toEqual([]);
+  });
+});
+
+describe("a clean update continued", () => {
   // The release that cannot be started by an event, and the reason `apply-to-self`
   // does not get to report success over an unmergeable pull request. `pull_request_target`
   // runs the default branch's copy of its workflow, so the release that adds that
@@ -870,6 +1075,27 @@ describe("an update that is nothing but a name", () => {
 describe("the branch the push lands on", () => {
   const BRANCH = updateBranchFor("v0.2.0");
 
+  /**
+   * A checkout whose update branch already carries a commit this run cannot reproduce.
+   *
+   * A resolver's work on the branch — the one tree the plan will never produce again —
+   * so every run against this fixture stands down at the remote head.
+   */
+  function branchHoldingAResolversCommit(): { dir: string; bare: string; tip: string } {
+    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
+    gitIn(dir, ["switch", "-q", "-c", BRANCH]);
+    writeFileSync(join(dir, CHECK), "check: resolved by hand\n");
+    gitIn(dir, [
+      "-c", "user.name=resolver", "-c", "user.email=resolver@example.test",
+      "commit", "-q", "-am", "resolve the collision",
+    ]);
+    gitIn(dir, ["push", "--quiet", "origin", BRANCH]);
+    gitIn(dir, ["switch", "-q", "main"]);
+    const tip = pushedTip(bare, BRANCH);
+    if (tip === null) throw new Error("the fixture's resolver commit is not on the branch");
+    return { dir, bare, tip };
+  }
+
   test("a second run for the same release stands down instead of replacing the first commit", () => {
     // Two checkouts of the same tree, as the two entrances have: the trees are
     // identical and the commits that apply them are not.
@@ -904,19 +1130,7 @@ describe("the branch the push lands on", () => {
   });
 
   test("a branch carrying a commit this run did not make is left alone", () => {
-    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
-    // A resolver's work on the update branch, which this run's plan cannot reproduce:
-    // rewriting it would throw the resolution away.
-    gitIn(dir, ["switch", "-q", "-c", BRANCH]);
-    writeFileSync(join(dir, CHECK), "check: resolved by hand\n");
-    gitIn(dir, [
-      "-c", "user.name=resolver", "-c", "user.email=resolver@example.test",
-      "commit", "-q", "-am", "resolve the collision",
-    ]);
-    gitIn(dir, ["push", "--quiet", "origin", BRANCH]);
-    gitIn(dir, ["switch", "-q", "main"]);
-    const tip = pushedTip(bare, BRANCH);
-    expect(tip).not.toBeNull();
+    const { dir, bare, tip } = branchHoldingAResolversCommit();
 
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
     expect(r.status).toBe(0);
@@ -925,6 +1139,179 @@ describe("the branch the push lands on", () => {
     // Nothing describes a tree the branch does not hold: no pull request was opened
     // or rewritten from this run's plan.
     expect(r.ghCalls.filter((call) => call[0] === "pr" && (call[1] === "create" || call[1] === "edit"))).toEqual([]);
+  });
+
+  /**
+   * Where a stood-down run says why (#1202).
+   *
+   * It pushes nothing, opens nothing and merges nothing, so the log used to be the only
+   * record — and nobody watching the update reads an Actions log. The reason and the next
+   * step go to the thread that asked, else the notice, else nowhere.
+   */
+  test("the thread that asked is told the reason and the next step", () => {
+    const { dir } = branchHoldingAResolversCommit();
+
+    // A notice stands open as well, so a run that told it instead of the thread that asked
+    // is a run this test sees.
+    const r = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
+    expect(r.status).toBe(0);
+
+    const writes = commentWrites(r.ghCalls);
+    expect(writes.map((write) => write.number)).toEqual(["31"]);
+    expect(writes[0]?.body).toContain("holds a tree this run did not produce");
+    expect(writes[0]?.body, "and what a person does about it").toContain(`Deleting \`${BRANCH}\``);
+    // Nothing stands on this branch, so the delete really is the clean slate the old
+    // advice promised -- and the comment says which condition makes it one.
+    expect(writes[0]?.body).toContain("while nothing has been opened on the branch");
+  });
+
+  test("with nobody asking, the open notice is told instead", () => {
+    const { dir } = branchHoldingAResolversCommit();
+
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
+    expect(r.status).toBe(0);
+
+    const writes = commentWrites(r.ghCalls);
+    expect(writes.map((write) => write.number)).toEqual(["12"]);
+    expect(writes[0]?.body).toContain("holds a tree this run did not produce");
+    expect(writes[0]?.body).toContain(`Deleting \`${BRANCH}\``);
+    expect(writes[0]?.body).toContain("while nothing has been opened on the branch");
+  });
+
+  /**
+   * The advice and the decline rule, in the order a person follows them (#1227's review).
+   *
+   * A stand-down used to end with "delete the branch and run the update again". That is
+   * no longer a retry when a pull request stands on the branch: deleting it closes the
+   * pull request, and a close without a merge is how the update now reads "this version
+   * was declined". So the advice would end the version it was trying to re-apply, and the
+   * branch it sends the person to delete is one the update never creates again.
+   *
+   * This pins both halves: the stand-down names the way that works (finish it on the
+   * branch) and says what a delete costs, and the run after the delete reads the closed
+   * pull request and leaves the version alone rather than re-applying it.
+   */
+  test("a stood-down branch whose pull request stands is not reset by deleting it", () => {
+    const { dir, bare, tip } = branchHoldingAResolversCommit();
+    const standing = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { openPr: 4 });
+    expect(standing.status).toBe(0);
+    expect(pushedTip(bare, BRANCH), "a standing pull request does not make the branch this run's").toBe(tip);
+
+    const said = commentWrites(standing.ghCalls);
+    expect(said.map((write) => write.number)).toEqual(["31"]);
+    const body = said[0]?.body ?? "";
+    expect(body).toContain("holds a tree this run did not produce");
+    // The way that works, named: finish it on the branch and merge the pull request that
+    // is standing on it, by hand.
+    expect(body).toContain("merge #4");
+    expect(body, "and why the delete is not a retry here").toContain(`Deleting \`${BRANCH}\` is not a reset`);
+    expect(body).toContain("closes #4");
+    expect(body, "the advice that would end the version is not given").not.toContain("run the update again");
+
+    // A person does what that advice used to say. GitHub closes the pull request with the
+    // branch, and the closed pull request is the answer the next run gets.
+    gitIn(dir, ["push", "--quiet", "origin", "--delete", BRANCH]);
+    expect(pushedTip(bare, BRANCH)).toBeNull();
+
+    const next = fixtureRepo(BASE_FILES, "v0.1.0");
+    gitIn(next.dir, ["remote", "set-url", "origin", bare]);
+    const after = run(next.dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { closedPr: 4 }, [
+      { match: ["api", "repos/owner/repo/issues/31/comments"], stdout: "[]" },
+    ]);
+    expect(after.status).toBe(0);
+    expect(pushedTip(bare, BRANCH), "a declined version does not get its branch back").toBeNull();
+    expect(
+      after.ghCalls.filter((call) => call[0] === "pr" && call[1] !== "list"),
+      "and no pull request is opened over it",
+    ).toEqual([]);
+    expect(after.stderr).toContain("declined");
+
+    // The news a person gets afterwards is the decline, not another round of the same
+    // stand-down: this is what the delete turned out to mean.
+    const told = commentWrites(after.ghCalls);
+    expect(told).toHaveLength(1);
+    expect(told[0]?.body).toContain("was declined here: pull request #4 was closed without being merged");
+  });
+
+  test("with neither, nothing is posted and the log is the whole of it", () => {
+    const { dir } = branchHoldingAResolversCommit();
+
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
+    expect(r.status).toBe(0);
+
+    expect(commentWrites(r.ghCalls)).toEqual([]);
+    expect(r.stderr).toContain("holds a tree this run did not produce");
+  });
+
+  /**
+   * The notice re-dispatches this update hourly while the branch stands, and without a
+   * check the same report lands every hour on the thread a person is already reading
+   * (#1223). The thread is read before the write, and the identical words already on it
+   * are the report — the second run posts nothing.
+   */
+  test("the same stand-down is not posted a second time onto the thread that asked", () => {
+    const { dir } = branchHoldingAResolversCommit();
+    // No pull request stands in this fixture, so the words are the no-pull-request ones.
+    const said = branchDisagreementComment("v0.2.0", BRANCH, 0);
+
+    const r = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, [
+      {
+        match: ["api", "repos/owner/repo/issues/31/comments"],
+        notMatch: ["POST"],
+        stdout: JSON.stringify([{ id: 1, body: said }]),
+      },
+    ]);
+    expect(r.status).toBe(0);
+    expect(commentWrites(r.ghCalls), "the report is already on #31").toEqual([]);
+  });
+
+  test("the same stand-down is not posted a second time onto the notice either", () => {
+    const { dir } = branchHoldingAResolversCommit();
+    // No pull request stands in this fixture, so the words are the no-pull-request ones.
+    const said = branchDisagreementComment("v0.2.0", BRANCH, 0);
+
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, [
+      {
+        match: ["api", "repos/owner/repo/issues/12/comments"],
+        notMatch: ["POST"],
+        stdout: JSON.stringify([{ id: 1, body: said }]),
+      },
+    ]);
+    expect(r.status).toBe(0);
+    expect(commentWrites(r.ghCalls), "the report is already on #12").toEqual([]);
+  });
+
+  /** The check reads the words, not the thread: different words are a different report. */
+  test("a stand-down whose words are not on the thread yet is still posted", () => {
+    const { dir } = branchHoldingAResolversCommit();
+
+    const r = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, [
+      {
+        match: ["api", "repos/owner/repo/issues/31/comments"],
+        notMatch: ["POST"],
+        stdout: JSON.stringify([{ id: 1, body: "a different comment entirely" }]),
+      },
+    ]);
+    expect(r.status).toBe(0);
+    const writes = commentWrites(r.ghCalls);
+    expect(writes.map((write) => write.number)).toEqual(["31"]);
+    expect(writes[0]?.body).toContain("holds a tree this run did not produce");
+  });
+
+  /**
+   * A thread that cannot be read is answered anyway: the report reaching a person is
+   * worth more than the dedupe is, and the next hour's run still dedupes what this one
+   * posts.
+   */
+  test("a thread that cannot be read is answered, rather than the report being dropped", () => {
+    const { dir } = branchHoldingAResolversCommit();
+
+    const r = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, [
+      { match: ["api", "repos/owner/repo/issues/31/comments"], code: 1, stderr: "gh: Not Found (HTTP 403)" },
+    ]);
+    expect(r.status).toBe(0);
+    expect(commentWrites(r.ghCalls).map((write) => write.number)).toEqual(["31"]);
+    expect(r.stderr).toContain("could not read #31");
   });
 
   test("a branch the origin does not hold yet is pushed, as it always was", () => {
@@ -943,7 +1330,9 @@ describe("the branch the push lands on", () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toContain(`could not read ${BRANCH} from origin`);
     expect(pushedTip(bare, BRANCH)).toBeNull();
-    expect(r.ghCalls.filter((call) => call[0] === "pr")).toEqual([]);
+    // The `pr list` read is the run's first question now (a declined version is not
+    // applied at all), so what this pins is that no pull request was WRITTEN.
+    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] !== "list")).toEqual([]);
   });
 });
 
