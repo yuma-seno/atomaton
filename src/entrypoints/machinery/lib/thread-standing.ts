@@ -15,7 +15,9 @@
  *   - the node's closure — `readTargetState`, left out where a closed node is the
  *     caller's own label bend (#352);
  *   - the head's required checks — `checksOnHead`, left out where nothing machinery-side
- *     stands behind them, and `undefined` when the pull request could not be read.
+ *     stands behind them, and `undefined` when the pull request could not be read;
+ *   - the stop — `STOP_TAG`'s receipt for a person's `!stop` (#1232), read here because a
+ *     stop is not a turn event and the shaping has no reader for it.
  *
  * And the facts beside the thread (#1144), each left out unless the path asks:
  *
@@ -35,6 +37,7 @@ import { runLivenessOn } from "../../../adapters/github/node-lock.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
 import { findSubIssueReport } from "../../../adapters/github/sub-issue-report.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
+import { STOP_TAG } from "../../../adapters/github/tags.ts";
 import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
 import { sessionDir } from "../../../domain/machinery/data-layout.ts";
 import type { NodeType } from "../../../domain/work/node-type.ts";
@@ -99,6 +102,7 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
   return readThreadStanding({
     readers,
     thread: () => threadOrUnreadable(source.repo, number),
+    stopRequested: (body) => STOP_TAG.hasProse(body),
     ...(source.nodeClosed === false ? {} : { nodeClosed: () => nodeIsClosed(source.repo, number) }),
     ...(source.checks === true ? { checks: () => checksHaveConclusion(source.repo, number) } : {}),
     ...(source.runLiveness === true

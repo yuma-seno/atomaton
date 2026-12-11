@@ -249,4 +249,63 @@ describe("threadStandingOn", () => {
     expect(merge?.read).toBe(false);
     expect(merge?.read === false && merge.why).toContain("Resource not accessible");
   });
+
+  test("a stop a person left after the claim is the thread's standing stop (#1232)", () => {
+    const rules: Rule[] = [
+      {
+        match: ["comments"],
+        stdout: JSON.stringify([
+          { id: 1001, body: "/engineer go ahead", user: { type: "User" }, created_at: "2026-12-01T00:00:00Z" },
+          { id: 1002, body: "<!-- atomaton:took=1001 run=7 -->", user: { type: "Bot" }, created_at: "2026-12-01T00:01:00Z" },
+          {
+            id: 1003,
+            body: ["<!-- atomaton:llm-context=exclude -->", "<!-- atomaton:stop=requested -->", "Atomaton: the stop was received."].join("\n"),
+            user: { type: "Bot" },
+            created_at: "2026-12-01T00:02:00Z",
+          },
+        ]),
+      },
+      STATE,
+    ];
+    const { result } = withFakeGh(rules, () => threadStandingOn({ repo: "o/r", number: 42 }));
+    // The stop takes no turn, so the thread still says a run holds it — and the stop is
+    // exactly how a reader tells that the person's word is the newer one.
+    expect(result.readable && result.holder).toBe("agent");
+    expect(result.readable && result.standingStop).toEqual({ id: 1003 });
+  });
+
+  test("the receipt that preserves a removed command is a quotation, and the stop on it is still read (#297)", () => {
+    const receipt = [
+      "<!-- atomaton:llm-context=exclude -->",
+      "<!-- atomaton:stop=requested -->",
+      "<!-- atomaton:quotes=77 -->",
+      "Atomaton: the stop was received; the command after it was not acted on.",
+      "",
+      "<details><summary>Your comment, as you wrote it</summary>",
+      "",
+      "```",
+      "/stop",
+      "/reviewer",
+      "```",
+      "",
+      "</details>",
+    ].join("\n");
+    const rules: Rule[] = [
+      {
+        match: ["comments"],
+        stdout: JSON.stringify([
+          { id: 1001, body: "/engineer go ahead", user: { type: "User" }, created_at: "2026-12-01T00:00:00Z" },
+          { id: 1002, body: "<!-- atomaton:took=1001 run=7 -->", user: { type: "Bot" }, created_at: "2026-12-01T00:01:00Z" },
+          { id: 1003, body: receipt, user: { type: "Bot" }, created_at: "2026-12-01T00:02:00Z" },
+        ]),
+      },
+      STATE,
+    ];
+    const { result } = withFakeGh(rules, () => threadStandingOn({ repo: "o/r", number: 42 }));
+    // The shaping reads this body as somebody else's words, because it preserves a removed
+    // comment — and the tag the machinery wrote above the fence is still the machinery's,
+    // which is the same rule `watch-for-stop.ts` reads this body by.
+    expect(result.readable && result.comments.find((comment) => comment.id === 1003)?.quoted).toBe(true);
+    expect(result.readable && result.standingStop).toEqual({ id: 1003 });
+  });
 });
