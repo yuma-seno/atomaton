@@ -19,6 +19,14 @@
  * the shared handover judgment (`domain/work/handback.ts`) stands it down before the
  * post, `comment_id` stays empty, and the flow that took the turn speaks for the run.
  *
+ * A CLOSED node is the one hand-back that costs the run no ending (#1195). The judgment
+ * stands a handover down there too — a closed node is nobody's turn — but what is false
+ * on a closed node is the sentence to a person, not the run's report. So the mention is
+ * not written (`makesCompletionMention` answers false off the same standing), the
+ * judgment is not asked, and the comment posts with its report, its `atomaton:ended` tag
+ * and its footer. Before that, a reviewer that merged the pull request it was reviewing
+ * discarded everything it had written.
+ *
  * ## This is the only writer of a run's ending
  *
  * It used to speak only for a run whose "Run agent" step SUCCEEDED. The step can also
@@ -529,6 +537,15 @@ async function main(): Promise<void> {
   // that reached here without a claim.
   const askId = Number(values.ask ?? 0) || 0;
   const runId = Number(values["run-id"] ?? 0) || 0;
+  // A closed node whose thread was read never reaches the judgment below (#1195): the ONE
+  // thing a stand-down would withhold there is the mention — the report is the run's own
+  // and belongs on the thread either way — and `makesCompletionMention` answers false for
+  // it off this same standing. A closed node is never a park either (`endingFromStanding`
+  // folds closure into `merged`), so `personWard` is false, this branch is not asked, and
+  // the comment posts with its report, its ending tag and its footer. The judgment keeps
+  // rule 2 for every other caller (a limit notice, an expiry, a label move), and for an
+  // unreadable thread, where nobody can tell whether the run's own ending is still the
+  // thread's last word.
   const personWard = makesCompletionMention(standing, mentionSignals) || ending.ended === "awaiting-checks";
   if (personWard && askId > 0) {
     // The standing above IS the read this judgment is passed on (#1066, #1122): the

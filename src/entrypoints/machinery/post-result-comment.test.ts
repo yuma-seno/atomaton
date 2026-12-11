@@ -71,8 +71,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
 
   /**
    * The other side of both conditions: a reviewer that delivered a judgement — a
-   * merge, or a directive naming who runs next — keeps the ending and the mention a
-   * finished run has.
+   * merge, or a directive naming who runs next — keeps the ending a finished run has.
    */
   test("a reviewer that merged, or handed off, is not waiting for checks", () => {
     const merged = buildCommentBody({
@@ -83,7 +82,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
       output: "Merged.",
     });
     expect(merged).toContain("<!-- atomaton:ended=done");
-    expect(merged).toContain("@octocat");
+    expect(merged).not.toContain("@octocat");
 
     const handedOff = buildCommentBody({
       agent: "reviewer",
@@ -95,6 +94,30 @@ describe("post-result-comment.ts buildCommentBody", () => {
     });
     expect(handedOff).toContain("<!-- atomaton:ended=handoff");
     expect(handedOff).not.toContain("@octocat");
+  });
+
+  /**
+   * #1195: a closed node keeps the run's report, and loses only the sentence to a person.
+   *
+   * The comment is the run's own account and the tag under it is what every later reader
+   * asks the thread; the mention would say "nothing runs next, the turn is yours" about a
+   * node that is nobody's turn at all. Withholding the whole comment for the mention's
+   * sake is what made a reviewer that merged its own pull request leave nothing behind.
+   */
+  test("a closed node keeps the report, the ending and the footer, and mentions nobody", () => {
+    const args = {
+      agent: "engineer",
+      notify: "octocat",
+      standing: standingOf({ nodeClosed: true }),
+      runUrl: "http://example.com/run/1",
+      output: "The pull request merged and the issue is done.",
+    };
+    const body = buildCommentBody(args);
+    expect(body).toContain("The pull request merged and the issue is done.");
+    expect(body).toContain("<!-- atomaton:ended=done");
+    expect(body).toContain("_run by [engineer](http://example.com/run/1)_");
+    expect(body).not.toContain("@octocat");
+    expect(makesCompletionMention(args)).toBe(false);
   });
 
   /**
@@ -2586,13 +2609,15 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "Done.");
+      const output = join(dir, "github-output");
+      writeFileSync(output, "");
       const r = runWithFakeGh(
         scriptPath("post-result-comment.ts"),
         ["--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt"), ...args],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: output }, rules },
       );
       const post = r.ghCalls.filter((call) => call.includes("--method") && call.includes("POST"));
-      return { ...r, post, body: post[0]?.join(" ") ?? "" };
+      return { ...r, post, body: post[0]?.join(" ") ?? "", outputs: parseGithubOutput(readFileSync(output, "utf8")) };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -2613,6 +2638,8 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
   /** The ask, as the thread holds it: a person's command the run claimed. */
   const askCommand = { id: 800, body: "/engineer", created_at: minutesAt(0), user: { type: "User" } };
   const openNode = { match: ["api", "repos/owner/repo/issues/700"], stdout: '{"state":"open"}' };
+  /** The same read, answering what a merged pull request or a finished issue answers. */
+  const closedNode = { match: ["api", "repos/owner/repo/issues/700"], stdout: '{"state":"closed"}' };
   const post = { match: ["comments", "POST"], stdout: "42" };
   /**
    * The node's state reads, in the order they were made: `nodeFacts`'s (the mention
@@ -2677,6 +2704,30 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     expect(r.status).toBe(0);
     expect(r.post, "the newer flow owns the turn").toHaveLength(0);
     expect(r.stderr).toContain("stands down");
+  });
+
+  /**
+   * #1195: every stand-down above costs the whole comment, and on a closed node that was
+   * the wrong trade — the run's report, its `atomaton:ended` tag and its footer are the
+   * thread's record of what it did, and the only false part is the sentence handing the
+   * turn to a person on a node nobody can be handed. A reviewer that merged the pull
+   * request it was reviewing is the ordinary case: it delivered and vanished.
+   *
+   * `comment_id` is written as on any other ending, because the threads that read it —
+   * the label release's anchor (#1242) and the limit notice's — must see this comment as
+   * the run's ending rather than an empty output. `notified` is false, which is the same
+   * answer the body came to: nobody was named.
+   */
+  test("a closed node posts the report and its ending, and mentions nobody", () => {
+    const r = run(PERSON_ARGS, [listing([askCommand]), post, closedNode]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.post, "the report is the run's own, and the thread is where it belongs").toHaveLength(1);
+    expect(r.body).toContain("Done.");
+    expect(r.body).toContain("<!-- atomaton:ended=done answers=800 run=42 -->");
+    expect(r.body).toContain("_run by [engineer](http://example.com/run/1)");
+    expect(r.body).not.toContain("@octocat");
+    expect(r.outputs.comment_id).toBe("42");
+    expect(r.outputs.notified).toBe("false");
   });
 
   /**

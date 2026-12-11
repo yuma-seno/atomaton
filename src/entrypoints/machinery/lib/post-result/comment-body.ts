@@ -200,6 +200,16 @@ export function endingHere(
  * anything left to say. The limit notice used to repeat this sentence and the same
  * `@login` immediately after the comment that already contained it — two
  * notifications for one event.
+ *
+ * A CLOSED node mentions nobody (#1195). The sentence says "nothing runs next, the turn
+ * is yours", and a closed node is nobody's turn — the fact `domain/work/handback.ts`
+ * stands a handover down for. It is asked off this standing rather than being left to
+ * that judgment, because a stand-down there means the whole comment is not written: the
+ * report, its `atomaton:ended` tag and its footer all went missing on every closed node,
+ * which is how a reviewer that merged its own pull request left none of its report
+ * behind. Only the person-ward sentence is false on a closed node, so only
+ * it is withheld here, and the two readers of this answer — the body and `notified` —
+ * stay one answer.
  */
 export function makesCompletionMention(
   standing: ThreadStanding,
@@ -214,6 +224,7 @@ export function makesCompletionMention(
     issueClosed?: boolean;
   },
 ): boolean {
+  if (standing.nodeClosed) return false;
   const derived = endingFromStanding(standing, {
     succeeded: true,
     endedBecause: word.endedBecause ?? "",
