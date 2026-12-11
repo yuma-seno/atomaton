@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1270: 結果コメントが見送られて ending が書かれず、expiry が実態と違う文面で本人の番に渡す\n\nkonban PR #119（https://github.com/yuma-seno/konban/pull/119、配布版 v0.40.0）で起きました。engineer run 48842232973 は修正を push して作業自体は成功しましたが、結果コメントの投稿が「the result comment on #119 stands down: the thread's newest turn event is newer than this handover's own word」で見送られ、ending が書かれませんでした。スレッド上、engineer の claim（took=7629744292）の後に新しいコメントは無く、見送りの根拠が見当たりません。\n\nその後、チェック待ちを張るステップが「the result comment was not posted, so the wait has no ask to carry」で失敗し、expiry 通知（コメント 7629894040）が「the validation that would have waited on them could not be started / the turn is yours」と本人の番に渡しました。実際には検証は dispatch 済みで、チェックも走って成功しています。文面も状態も実態と違います。\n\npatrol run 48842900115 は engineer run の終了処理中に走り、機械保持中として触らなかったもので、これは正しい挙動です。直す対象ではありません。問題は見送り判定と、その後の expiry の2点です。\n\nなお expiry が parked claim に答える修正 #1267 は v0.40.1 に入っています。今回の expiry は ask 空の not-armed 腕なので、#1267 で解消済みかどうかを最初に確認してください。見送り判定の方は v0.40.1 でも変わっていないはずです。\n\n調査して、あるべき形で直してください。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1270",
+        "author": "yuma-seno",
+        "created_at": "2026-12-11T18:08:41Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "同族の実例をもう1件。hisho PR #197（https://github.com/yuma-seno/hisho/pull/197）で、validate run 48843551588 が CI failure の判定後に atomaton の run を dispatch し（18:07:10 UTC）、その直後に同じ検証の expiry ステップが「no agent run is going or queued to start, so the turn is yours」と本人の番の通知を投稿しました（コメント 7630047938、18:07:14 UTC）。実際には dispatch 済みで、18:07:55 UTC に claim（took=7629995042 run=48843760145）が付いています。次手番を起動した検証自身が expiry を立てるのは矛盾で、expiry の判定・文面が standing と食い違う点で本件と同族です。調査範囲に含めてください。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7630167761,
+        "author": "yuma-seno",
+        "created_at": "2026-12-11T18:11:03Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7630170001,
+        "author": "yuma-seno",
+        "created_at": "2026-12-11T18:11:07Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "618d091a72c827497d490fe2c2b9f65dcae1b37d96fc31f68b17aee4d2108559",
+      "event_count": 3,
+      "agent": "atomaton"
+    }
+  }
+}
