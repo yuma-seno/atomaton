@@ -2764,7 +2764,7 @@
       "content": "```diff\ndiff --git a/src/entrypoints/machinery/expire-checks-wait.test.ts b/src/entrypoints/machinery/expire-checks-wait.test.ts\nindex 0c06ad27..70fecddc 100644\n--- a/src/entrypoints/machinery/expire-checks-wait.test.ts\n+++ b/src/entrypoints/machinery/expire-checks-wait.test.ts\n@@ -872,6 +872,14 @@ describe(\"the hand-back the run infrastructure contradicts (#1270)\", () => {\n     stdout: JSON.stringify([{ databaseId: 48843760145, displayTitle: \"atomaton on #197\", status: \"queued\" }]),\n   };\n \n+  /** The node's own state, for the label move a notice makes. */\n+  const NODE: FakeGhRule = {\n+    match: [\"api\", \"repos/yuma-seno/hisho/issues/197\"],\n+    stdout: '{\"state\":\"open\",\"labels\":[{\"name\":\"atomaton/in-progress\"}]}',\n+  };\n+  /** The label writes, answered so the move after a notice does not throw. */\n+  const LABEL_WRITES: FakeGhRule[] = [{ match: [\"label\"] }, { match: [\"api\", \"labels\"] }];\n+\n   /** Every rule a hand-back that stands needs, and nothing that answers `run list`. */\n   const rules = (ciRun: FakeGhRule, ...extra: FakeGhRule[]): FakeGhRule[] => [\n     ciRun,\n@@ -923,6 +931,32 @@ describe(\"the hand-back the run infrastructure contradicts (#1270)\", () => {\n     expect(r.ghCalls.some((call) => call[0] === \"run\" && call[1] === \"list\")).toBe(true);\n   });\n \n+  /**\n+   * The person's own ask, left open by the notice — pinned because the notice hands the\n+   * turn over beside a command it does not answer (#1270's report: `answers=0` and an open\n+   * ask on the same thread).\n+   *\n+   * `answers=<ask>` is the thread's record that an ENDING answered that ask, and a later run\n+   * claiming it reads that record (`claim-turn.ts`'s `answeredOn`) to learn the work is\n+   * already done. This notice's news is the opposite — the wait ended and nothing happened —\n+   * so writing the ask there would tell the next run to skip work nobody did. The expiry\n+   * answers only the claim its own wait left (`claimAftermath`), and the person's command is\n+   * not one: the fix is the answering run that follows, which is what hisho PR #197 got.\n+   */\n+  test(\"a notice over the person's own ask does not record it as answered\", () => {\n+    const r = runWithFakeGh(\n+      scriptPath(\"expire-checks-wait.ts\"),\n+      [...RUN, \"--why\", \"no-conclusion\", \"--ask\", \"7629995042\", \"--ci-run\", WAIT_RUN],\n+      { rules: rules(waitRun(\"in_progress\", null), NODE, ...LABEL_WRITES) },\n+    );\n+    expect(r.status, r.stderr).toBe(0);\n+    const call = postedComments(r)[0] ?? [];\n+    const body = call[call.indexOf(\"--body\") + 1] ?? \"\";\n+    expect(body).toContain(\"<!-- atomaton:ended=done answers=0 run=0 -->\");\n+    // The reader a re-claiming run uses: no ending answers that ask.\n+    expect(endingWalkReaders.ended(body)?.answers).toBe(0);\n+  });\n+\n   /**\n    * A listing that could not be read is the question unanswered, not \"no run is coming\".\n    * Handing back on it would say \"nothing is queued to start\" with nobody having looked —\ndiff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts\nindex c242cd24..e8bcd600 100644\n--- a/src/entrypoints/machinery/validate-pull-request.test.ts\n+++ b/src/entrypoints/machinery/validate-pull-request.test.ts\n@@ -332,6 +332,12 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n      * A test about the two halves composing runs the producer instead.\n      */\n     produced?: { report: string; cannotCheck: string };\n+    /**\n+     * The CI wait's own ceiling, in seconds. The default is 1 — \"there is no wait\" — so\n+     * every test here reaches the read past the wait; a test about the wait's loop itself\n+     * gives it room for the poll it is about.\n+     */\n+    timeoutSeconds?: string;\n   } = {}): Validation {\n     const { existing, poll = ciActionRun(\"in_progress\", null), asked = true } = options;\n     const thread = options.thread ?? [];\n@@ -422,7 +428,7 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n           \"--head-tree\", headTreeDir,\n           \"--asked-by-person\", asked ? \"true\" : \"false\",\n           ...(options.ask === undefined ? [] : [\"--ask\", String(options.ask)]),\n-          \"--timeout-seconds\", \"1\",\n+          \"--timeout-seconds\", options.timeoutSeconds ?? \"1\",\n         ],\n         { rules, env: { GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir } },\n       );\n@@ -485,6 +491,12 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n   // Each test below that reaches the poll loop waits out one 10s interval inside the\n   // script -- the sleep is hardcoded, so the bound here is 3x it plus startup.\n   const WAIT = 30_000;\n+  /**\n+   * The same wait for a test that has to outlive the re-reads: a completed run with no\n+   * conclusion is read again twice at the loop's 10s cadence (`LATE_CONCLUSION_READS`) before\n+   * the wait accepts it, so the loop needs longer than \"one poll and out\".\n+   */\n+  const WAIT_LATE_CONCLUSION = 60_000;\n \n   test(\"a red verdict reports no hand-over, so the label write cannot loop\", () => {\n     const v = runValidation({ ...redVerdict });\n@@ -724,6 +736,37 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n     expect(v.comments[0]).not.toContain(\"Failing run:\");\n   }, WAIT);\n \n+  /**\n+   * #1270's substance, at the wait that has to answer it: the run flips to `completed`\n+   * before GitHub records what it concluded, and the wait's read lands in the gap. hisho\n+   * PR #197 is that read — the verdict gave up on an empty conclusion, the expiry 13s later\n+   * read `failure`, and a person was handed a question CI had already answered.\n+   *\n+   * Read again rather than concluded on, and the RED path runs on the real answer: the\n+   * failure is the verdict, the brief is the failing-run brief, and the expiry that follows\n+   * a no-conclusion verdict never happens. A `success` on the second look is the same read\n+   * and the GREEN path; the wait has one answer either way.\n+   *\n+   * The wait is given room for its second poll (45s, ten-second cadence): with the default\n+   * \"no wait\" the read past the deadline would find the conclusion instead, which is the\n+   * other arm and not this one.\n+   */\n+  test(\"a conclusion that lands a moment after the status decides the verdict\", () => {\n+    const late = JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun(\"completed\", null)] });\n+    const red = JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun(\"completed\", \"failure\")] });\n+    const v = runValidation({\n+      asked: false,\n+      timeoutSeconds: \"45\",\n+      extraRules: [\n+        { match: [`actions/workflows/${CI}/runs`], stdout: late, attempt: 2 },\n+        { match: [`actions/workflows/${CI}/runs`], stdout: red, attempt: 3 },\n+      ],\n+    });\n+    expect(v.out.conclusion).toBe(\"failure\");\n+    expect(v.comments[0] ?? \"\").toContain(\"Failing run:\");\n+    expect(v.comments[0] ?? \"\").not.toContain(\"finished without recording a conclusion\");\n+  }, WAIT_LATE_CONCLUSION);\n+\n   /**\n    * A run GitHub calls `completed` with no conclusion in it: the run exists, the wait is\n    * over, and no answer came out. It reaches the verdict with an empty conclusion like a\n@@ -732,10 +775,19 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n    * about, one arm further in.\n    */\n   test(\"a run that completed without a conclusion is named, not denied\", () => {\n+    // Every read from the first poll on: completed, and no conclusion ever recorded. The\n+    // wait re-reads it twice and then accepts it, which is the arm this test is about — so\n+    // the loop needs room for all three polls, and every one of them answers the same thing.\n     const finished = JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun(\"completed\", null)] });\n+    const same = { match: [`actions/workflows/${CI}/runs`], stdout: finished };\n     const v = runValidation({\n       asked: false,\n-      extraRules: [{ match: [`actions/workflows/${CI}/runs`], stdout: finished, attempt: 2 }],\n+      timeoutSeconds: \"45\",\n+      extraRules: [\n+        { ...same, attempt: 2 },\n+        { ...same, attempt: 3 },\n+        { ...same, attempt: 4 },\n+      ],\n     });\n     const brief = v.comments[0] ?? \"\";\n     expect(brief).toContain(\"finished without recording a conclusion\");\n@@ -743,7 +795,13 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n     expect(brief).toContain(\"Run finished without a conclusion\");\n     expect(brief).toContain(`https://github.com/o/r/actions/runs/${RUN_ID}`);\n     expect(v.out.ci_run).toBe(String(RUN_ID));\n-  }, WAIT);\n+    // The read that keeps the state from being the answer: one reuse read, then the loop\n+    // reads it a second and a third time before accepting it. Two reads is what the loop\n+    // does WITHOUT the re-read (reuse, then the first poll's verdict) — so the count is the\n+    // half of this test that holds the behaviour, and the wording is the other half.\n+    const reads = v.ghCalls.filter((call) => call.join(\" \").includes(`actions/workflows/${CI}/runs`)).length;\n+    expect(reads).toBe(4);\n+  }, WAIT_LATE_CONCLUSION);\n \n   /**\n    * The hisho PR #116 shape (#1158), which is what the line above used to get wrong: the\ndiff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts\nindex f5213bba..3b1cad2b 100644\n--- a/src/entrypoints/machinery/validate-pull-request.ts\n+++ b/src/entrypoints/machinery/validate-pull-request.ts\n@@ -547,6 +547,17 @@ function reportFailure(\n /** How many marker paths the comment names before it summarises the rest. */\n const LISTED_MARKERS = 20;\n \n+/**\n+ * How many times the CI wait reads a run that GitHub calls `completed` with no conclusion in\n+ * it before accepting that as what it has.\n+ *\n+ * Two, at the loop's own ten-second cadence: the conclusion is written just after the\n+ * status, and the gap measured on hisho PR #197 (#1270) was 13s. A bound rather than a\n+ * wait-until-it-appears, because a run that truly ends without a conclusion is a state\n+ * `#1158` already has wording for, and the wait must still reach it.\n+ */\n+const LATE_CONCLUSION_READS = 2;\n+\n /**\n  * Whether the commit whose tree this run scanned is still the pull request's head\n  * (#1042).\n@@ -1018,6 +1029,19 @@ function runCiAndWait(\n   }\n \n   const deadline = Date.now() + timeoutSeconds * 1000;\n+  // A run GitHub calls `completed` with no conclusion in it yet is not an answer: the\n+  // conclusion is recorded a moment after the status flips, and the wait's read can land\n+  // between the two. hisho PR #197 (#1270) is that gap — the verdict read the run as\n+  // completed with nothing in it, gave up, and the expiry that followed read `failure` 13s\n+  // later and handed the node to a person over a question CI had answered. Reading it again\n+  // is what lets the RED or GREEN path run on the real conclusion instead of a verdict that\n+  // says the question was never answered.\n+  //\n+  // A COUNT of re-reads at the loop's own 10s cadence, so the bound is \"about twenty\n+  // seconds\" and not a guess at GitHub's latency: the one measurement available (that same\n+  // 13s gap) fits in it, and a run that genuinely never records a conclusion costs this\n+  // much and no more before the wait accepts what it read.\n+  let lateConclusionReads = 0;\n   while (Date.now() < deadline) {\n     Bun.sleepSync(10_000);\n     // A run that was already going is matched by id, not by `since`: it started\n@@ -1037,6 +1061,13 @@ function runCiAndWait(\n     }\n     if (run.status !== \"completed\") continue;\n     const concluded = run.conclusion ?? \"\";\n+    // The status flipped before the conclusion was written: read it again rather than\n+    // closing the check on a run GitHub has not finished describing (#1270).\n+    if (concluded === \"\" && lateConclusionReads < LATE_CONCLUSION_READS) {\n+      lateConclusionReads += 1;\n+      log(`CI run ${run.id} is completed with no conclusion yet; reading it again (${lateConclusionReads}/${LATE_CONCLUSION_READS})`);\n+      continue;\n+    }\n     log(`CI run ${run.id} concluded ${concluded}`);\n     return found(run, concluded);\n   }\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-11T21:18:20Z",
+        "created_at": "2026-12-11T21:25:45Z",
         "event_type": "pr_diff",
         "id": "pr-1272-diff",
         "layer": "github-context",
@@ -3277,6 +3277,10 @@
     {
       "role": "assistant",
       "content": "3 点とも、このレビューが読んだより前のコミットで直してあります。いまの PR ヘッドは `3606b88`（`test: hold the re-read with the read count it actually takes`）で、指摘の行番号は現行ファイルの内容と一致しません。\n\n現行ヘッドでの該当箇所は次のとおりです。`validate-pull-request.test.ts:785` で `timeoutSeconds: \"45\"` を渡し、`:803` が `expect(reads).toBe(4)`。`:771` の #1158 の JSDoc は `:777` の本来のテスト直上に戻り、私の #1270 のテストは `:740` / `:754` でその上に分かれています。`expire-checks-wait.test.ts:956` のコメント行は 1 行だけです。\n\n「named, not denied」は現行ヘッドで 30.1 秒・読み取り 4 回で通り、修正を外すと 10.1 秒・読み取り 2 回で `Expected: 4 / Received: 2` により落ちることを、昨日の push 前に両方実行して確認しました。今日このヘッドでも実行し直し、30.14 秒で通っています。\n\nヘッドの必須チェック `atomaton-check` は success、`check_merge_readiness` は `ready: true` でブロッカーなしと答えました。\n\n<details><summary>読んだ人に渡す根拠</summary>\n\n- `git rev-parse HEAD` = `3606b888f8416d48a798e80d8a9a616dc91ad298`、`origin/atomaton/issue-1270` と一致、worktree はクリーン。\n- 現行 `validate-pull-request.test.ts` の 782 行目は `const finished = ...` で、`runValidation` の呼び出しではありません。739 行目は前のテストの末尾で、#1158 の JSDoc は 771 行目にあります。956 行目は重複していない 1 行のコメントです。\n- `get_check_runs(3606b888…)` → `atomaton-check` completed / success。\n- `check_merge_readiness(1272)` → `{ready: true, blockers: [], required_checks: [\"atomaton-check\"], ci_dispatched: false}`。\n\n</details>\n\n/reviewer\n現行ヘッド `3606b88` を対象に、`git diff 3606b88^..3606b88` の 2 ファイルをレビューしてください。指摘 3 点はすでにこのコミットに入っており、レビューが読んだ版には入っていません。とくに `src/entrypoints/machinery/validate-pull-request.test.ts:777`（`timeoutSeconds: \"45\"`、`expect(reads).toBe(4)`）が、修正あり 4 回 / 修正なし 2 回を区別できているかを確認してください。製品コードは `src/entrypoints/machinery/validate-pull-request.ts:1066` の読み直しで、あなたが前回「妥当」と判断した箇所から変わっていません。",
+      "atoma_metadata": {
+        "agent": "engineer",
+        "github_comment_id": 7635483326
+      },
       "provider_items": [
         {
           "content": [
@@ -3291,19 +3295,76 @@
           "type": "reasoning"
         }
       ],
-      "finish_reason": "stop",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
       "atoma_metadata": {
-        "github_comment_id": 7635328356,
-        "agent": "engineer"
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T21:25:26Z",
+        "event_type": "issue_comment",
+        "id": 7635434930,
+        "layer": "github-context",
+        "source": "github"
       }
+    },
+    {
+      "role": "user",
+      "content": "現行ヘッド `3606b88` のレビューは「欠陥なし」で、マージしました。指摘3点はこのコミットで直っており、私が最初に読んだ差分より前に入っていました。\n\n`validate-pull-request.test.ts:777` は `timeoutSeconds: \"45\"`、`:803` は `expect(reads).toBe(4)` です。reuse の1回に続いてループが 10s / 20s / 30s で3回読み、3回目で `LATE_CONCLUSION_READS` を使い切って受理するので4回、修正を外すと2回目で verdict になって2回です。`attempt: 4` の fixture もこの4回目で初めて使われ、修正の有無を回数で区別できています。`:771` の #1158 の JSDoc は `:777` の本来のテスト直上に戻り、`:739` の #1270 の JSDoc はその上に分かれています。`expire-checks-wait.test.ts:956` の重複したコメント行も1行です。\n\n`a conclusion that lands a moment after the status decides the verdict` も45秒になり、10秒の1回目が `completed` / 結論なし、20秒の2回目が `failure` を返して red path に入る並びです。前回指摘した、20秒ぶんの sleep に25秒しかなかった余裕も広がっています。\n\n製品コードは前回妥当と判断した箇所から変わっていません。読み直しは期限判定の内側にあり、期限が読み直し中に来ても既存の期限後読み（`src/entrypoints/machinery/validate-pull-request.ts:1086`）が結論を拾います。上限は2回で、結論が記録されない実行は約20秒を使って #1158 の文言に落ちます。\n\n<details><summary>測ったこと・測っていないこと</summary>\n\nテストは実行していません（この run にシェルがないため）。4回 / 2回という数字は、fixture の `attempt` 規則と `runCiAndWait` のループの並びを突き合わせて数えたものです。実行の裏づけはエンジニアの測定（修正あり 30.1秒・4回、修正なし 10.1秒・2回、`Expected: 4 / Received: 2`）で、こちらは再現していません。\n\n確認できていないこと: 「completed で結論なし」が GitHub でどれだけ続くかの分布。20秒という上限は hisho #197 の13秒1例だけが根拠で、それより長い遅れは今までどおり no-conclusion になります（そのときは #1271 の expiry が降り、人には投げません）。verdict を書き直す仕組みは無いままで、そこは変わっていません。\n\n</details>\n\n\n---\n_Tokens: 1227988 total (1217589 prompt + 10399 completion, 1020317 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48878515002) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T21:25:45Z",
+        "event_type": "pr_comment",
+        "id": 7635442373,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-95555e23717ff758",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#1270 の受け入れ基準はすべて満たしました。障害B（hisho #197）は再現テストと修正が #1271 と #1272 でマージされ、障害A（konban #119）は回帰テストと stand-down 理由の診断性で着地しています。\\n\\n| スコープ | 状態 |\\n| --- | --- |\\n| 1. 障害Bの再現テスト（hisho #197 のスレッド、現行コードの欠陥を固定） | 満たしました。#1271 で 3 本、#1272 で 2 本。どれも修正を外すと落ちることを実行して確認しています |\\n| 2. 障害Bの修正（結論が出た実行・まだ走っている実行の上で expiry しない） | 満たしました。#1271 の `waitAnswered`。結論済み／未終了／実行一覧が読めない、の 3 状態で通知もラベル移動もしません |\\n| 2. 結論を待ちの答えとして red / green の経路に渡す | 満たしました。#1272 の `runCiAndWait` の読み直し。`completed` で結論が空の実行を 2 回読み直し、赤なら red path、緑なら green path が本物の結論で走ります |\\n| 3. 障害Aの回帰テストと stand-down 理由の診断性 | 満たしました。#1271 で post-result-comment のアンカーが `stands: true`、run id を持たない waiver アンカーが `stands: false` を固定し、両スクリプトの stand-down を `::warning::` にしました |\\n| （追加指示）`answers=0` が本人の ask を開いたままにする点 | テストで固定しました。#1272。`answers=<ask>` にすると次に claim する run が「もう終わっている」と読むため、答えるのではなく固定する方を選んでいます |\\n\\nスコープ 2 のワークフロー側（`atomaton-validate-pr.wac.ts`）は変更していません。`--ci-run` はすでに expiry に渡っており、ファイルは v0.40.0 / v0.40.1 と同一で、`if` の条件は欠陥ではありませんでした。\\n\\n残る穴は 2 つあり、どちらもスコープ外として記録したものです。結論が検証プロセスの終了後に着地した場合、その結論を in-process で読む者がいません（verdict の書き直しは無いまま）。konban #119 の stand-down の `why` は、run ログが 403 で取得できず、再現しないまま回帰テストで固定しています。\\n\\n<details><summary>検証（実行したこと・返ってきたこと）</summary>\\n\\n- `bun run typecheck` → exit 0、`bun run synth` → exit 0\\n- `bun run test` → 4016 pass / 0 fail、261 files\\n- 追加テストの反証: `waitAnswered` を外すと #1270 の expiry テスト 3 本が fail。`runCiAndWait` の読み直しを外すと「conclusion lands」が `Expected: \\\"failure\\\" / Received: \\\"\\\"` で fail、「named, not denied」が `Expected: 4 / Received: 2` で fail\\n- hisho #197 のスレッドは API から取得した実 id・実本文をそのままフィクスチャにしています（`7629853825` / `7629995042` / `7630021978`、ヘッド `5b683991c46cb30bb4e0c3225927d8b98eb9b233`）。konban #119 も同様（`7629655933` / `7629744292` / `7629764188` / `7629795543`）\\n\\n</details>\\n\\n測っていないこと: GitHub が「completed で結論なし」を返す時間の分布。読み直しの上限 20 秒は hisho #197 の実測 13 秒 1 例から取った値です。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "PR #1272 merged. Now judge whether what merged (both #1271 and #1272) satisfies issue #1270's acceptance criteria.\n\nScope:\n1. 障害B再現テスト (hisho #197 thread under fake gh, pinning the failure) → #1271: 3 tests, verified to fail without the fix. Plus test 2 in #1272 (\"conclusion lands\" test). MET.\n2. 修正: no-conclusion expiry detects a concluded run at write time → doesn't expire, treats the conclusion as the wait's answer (failure → red path, success → green path); still-running/never-started/unreadable keeps current behaviour; touch expire-checks-wait.ts and atomaton-validate-pr.wac.ts (CI_RUN already passed).\n   - expiry stand-down: #1271 (concluded / live run / unreadable) MET.\n   - conclusion → red/green: #1272's re-read in runCiAndWait MET for the in-process window; the residual (conclusion landing after the process exits) not covered, and named.\n   - workflow file: not changed; measured that it's identical between v0.40.0/v0.40.1 and that the gate wasn't the defect, and `--ci-run` was already passed. Reported. MET (investigation, no change needed).\n3. 障害A回帰テスト + stand-down 理由の診断性 → #1271 (two anchors pinned; `::warning::` in both scripts). MET.\n4. Additional directive item: `answers=0` over a readable ask — answer it or at least pin it in a test → #1272 pinned it with the reason answering would be wrong. MET (the \"at least pin\" bar).\n\nVerification: typecheck, synth, full suite 4016 pass/0 fail; each new test shown to fail without its fix.\n\nResidual (named, not part of the acceptance criteria as written): a conclusion landing after the validation process exits is still nobody's in-process answer; no verdict rewrite. And 障害A's root cause remains unreproduced (run log 403) — the issue asked for a regression pin + diagnosability, which is what shipped.\n\nSo: all criteria met → conclude the issue with `request_close_issue`.\n\nBut wait: the branch. `request_close_issue` checks the branch first and refuses while the branch's work has not been delivered upward. My run's branch is `atomaton/issue-1270`; its PRs merged into... #1271 merged into main? The PR base was \"main\" per get_pr (baseRefName: main). Hmm, issue #1270 is a sub-issue? The task said base `main`. Both PRs merged into main. So the branch's work is delivered. Should be fine.\n\nThe summary must be the conclusion: criteria and why complete. Keep it reasonably brief, in Japanese, with the fold for evidence per the skill.\n\nAlso: should I end with a call? `request_close_issue` posts the summary as the comment and ends the session — that's the outcome. No mention needed. The tool call is the last thing.\n\nLet me write the summary.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1f5b9fbc-2d56-44f5-bf22-a96e70067030",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1270 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-95555e23717ff758"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 12,
+      "event_count": 14,
       "session_number": "1270",
-      "snapshot_hash": "f2475e7b2da7bebac314c62c4f574fa6df32c62799556175ad1855d50f89eaf4",
+      "snapshot_hash": "6b56925f12585a3ba5c7cf6770faf77720df4c11d1a401055b61bdaf504c134b",
       "type": "issue",
       "version": 1
     }
@@ -3397,6 +3458,21 @@
         }
       },
       "started": "2026-12-11T21:19:51Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-11T21:27:27Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 244,
+      "seconds": 11,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        }
+      },
+      "started": "2026-12-11T21:27:16Z"
     }
   ]
 }
