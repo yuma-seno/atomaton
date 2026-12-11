@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 import { isQuotation } from "../../adapters/github/tags.ts";
+import { checksWaitExpiredNotice } from "./expire-checks-wait.ts";
 
 /**
  * The thread the guard reads, as the fake `gh` returns it.
@@ -735,6 +736,74 @@ describe("guard-comment-during-run.ts", () => {
       );
       expect(r.status).toBe(0);
       expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/102"))).toBe(true);
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * #1265, palm PR #110. The expiry that ends an `awaiting-checks` wait used to write
+   * `ended=done answers=0`, which answers no claim: the park's claim stayed open, so the
+   * guard took down the comment the notice had just invited. The notice answers the parked
+   * claim now — built here by the writer, because the shape of that ending is the point —
+   * and the comment posted after it arrives on a person's turn.
+   */
+  test("keeps the comment the expiry invited once its ending has answered the parked claim (#1265)", () => {
+    const configDir = makeConfigDir({});
+    try {
+      const notice = checksWaitExpiredNotice({
+        notify: "octocat",
+        why: "not-armed",
+        number: 9,
+        repo: "owner/repo",
+        claim: { state: "answered", ask: 55 },
+      });
+      const r = runWithFakeGh(
+        scriptPath("guard-comment-during-run.ts"),
+        ["--number", "9", "--comment-id", "103", "--commenter", "octocat"],
+        {
+          cwd: configDir,
+          env: { GITHUB_REPOSITORY: "owner/repo" },
+          rules: [
+            ...threadAs([[OPEN_CLAIM, false], [AWAITING_CHECKS, false], [notice, false], ["/atomaton", true]]),
+            readBack(103, "/atomaton"),
+          ],
+        },
+      );
+      expect(r.status).toBe(0);
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+      expect(noticeOf(r.ghCalls)).toBe("");
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * The same thread and the same comment, with the ending the expiry wrote until #1265: it
+   * answers nothing, the claim stays open, and the comment is taken down. The bug was the
+   * ending's identity, not the guard's reading.
+   */
+  test("takes down the same comment under an expiry ending that answered nothing (#1265)", () => {
+    const configDir = makeConfigDir({});
+    try {
+      const unanswered =
+        "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours";
+      const r = runWithFakeGh(
+        scriptPath("guard-comment-during-run.ts"),
+        ["--number", "9", "--comment-id", "103", "--commenter", "octocat"],
+        {
+          cwd: configDir,
+          env: { GITHUB_REPOSITORY: "owner/repo" },
+          rules: [
+            ...threadAs([[OPEN_CLAIM, false], [AWAITING_CHECKS, false], [unanswered, false], ["/atomaton", true]]),
+            readBack(103, "/atomaton"),
+            { match: ["api", "DELETE"] },
+            { match: ["issue", "comment"] },
+          ],
+        },
+      );
+      expect(r.status).toBe(0);
+      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/103"))).toBe(true);
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }

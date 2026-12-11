@@ -18,11 +18,19 @@
  * instead of telling a person the turn is theirs.
  */
 import { describe, expect, test } from "bun:test";
-import { checksWaitExpiredNotice, checksWaitReturnRecord, checksWaitWrite } from "./expire-checks-wait.ts";
+import { checksWaitExpiredNotice, checksWaitReturnRecord, checksWaitWrite, type WaitClaim } from "./expire-checks-wait.ts";
 import { runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
-import { readers } from "../../adapters/github/thread.ts";
+import { endingWalkReaders, readers } from "../../adapters/github/thread.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+import { endingLeftBy, turnClaimedBy } from "../../domain/work/run-report.ts";
+
+/**
+ * The claim state of a notice written where no thread was read (#1265). The writer
+ * requires it, so a test that has no thread says so rather than letting a default stand
+ * in for a fact nobody measured — and the sentence a notice may write depends on it.
+ */
+const NO_CLAIM: WaitClaim = { state: "none" };
 
 /**
  * A pull request that is open and wearing the running label, so the label phase takes
@@ -87,6 +95,28 @@ const WAIT_ENDING = {
   body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=waiting answers=800 run=42 -->\nthe turn is parked on the required checks",
 };
 
+/**
+ * The claim the parked run wrote at start — the ask it took and its own run id, as
+ * `claim-turn.ts` posts it (#1265). The park's `waiting` ending does not close it (#208),
+ * so it is still the claim the thread holds when the wait expires.
+ */
+const PARKED_CLAIM = {
+  id: 800,
+  body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:took=800 run=42 -->\nAtomaton: claimed this turn.",
+};
+
+/**
+ * The thread as every reader folds it (#1265): the guard's read, the run watch's, and
+ * the handovers'. Bodies are the only thing these tests vary; every comment in them was
+ * written by the machinery, which is who writes a claim and an ending.
+ */
+function standingOf(comments: { id: number; body: string }[]) {
+  return readThreadStanding({
+    thread: () => comments.map((comment) => ({ ...comment, isHuman: false })),
+    readers,
+  });
+}
+
 /** A newer turn dispatched: the marker the dispatch posts before a run claims. */
 const NEWER_DISPATCH = {
   id: 901,
@@ -115,14 +145,14 @@ function standingRules(threadRule: FakeGhRule): FakeGhRule[] {
 
 describe("checksWaitExpiredNotice", () => {
   test("names the person, says why the wait ended, and that nothing is coming", () => {
-    const notArmed = checksWaitExpiredNotice({ notify: "octocat", why: "not-armed", number: 7, repo: "o/r" });
+    const notArmed = checksWaitExpiredNotice({ notify: "octocat", why: "not-armed", number: 7, repo: "o/r", claim: NO_CLAIM });
     // The tags come first: the mention is the first thing a reader sees in the prose.
     expect(notArmed).toContain("<!-- atomaton:ended=done");
     expect(notArmed).toContain("\n@octocat — a turn on #7");
     expect(notArmed).toContain("could not be started");
     expect(notArmed).toContain("Nothing is running now and nothing is queued to start");
 
-    const noConclusion = checksWaitExpiredNotice({ notify: "octocat", why: "no-conclusion", number: 7, repo: "o/r" });
+    const noConclusion = checksWaitExpiredNotice({ notify: "octocat", why: "no-conclusion", number: 7, repo: "o/r", claim: NO_CLAIM });
     expect(noConclusion).toContain("came back without a conclusion from CI");
     expect(noConclusion).toContain("#7");
   });
@@ -134,7 +164,7 @@ describe("checksWaitExpiredNotice", () => {
    * result comment, because no agent reported.
    */
   test("closes the turn as returned, and is not an agent's result", () => {
-    const body = checksWaitExpiredNotice({ notify: "", why: "no-conclusion", number: 7, repo: "o/r" });
+    const body = checksWaitExpiredNotice({ notify: "", why: "no-conclusion", number: 7, repo: "o/r", claim: NO_CLAIM });
     expect(body).toContain("<!-- atomaton:ended=done");
     expect(body).not.toContain("atomaton:agent");
     // A person's notice, kept out of a later run's context.
@@ -156,7 +186,7 @@ describe("checksWaitExpiredNotice", () => {
  */
 describe("the run's own state in a no-conclusion notice (#1158)", () => {
   const notice = (ciRun?: Parameters<typeof checksWaitExpiredNotice>[0]["ciRun"]) =>
-    checksWaitExpiredNotice({ notify: "octocat", why: "no-conclusion", number: 7, repo: "o/r", ciRun });
+    checksWaitExpiredNotice({ notify: "octocat", why: "no-conclusion", number: 7, repo: "o/r", ciRun, claim: NO_CLAIM });
 
   const QUEUED = { id: "4242", read: true, status: "queued", conclusion: "", why: "" };
 
@@ -228,7 +258,7 @@ describe("the run's own state in a no-conclusion notice (#1158)", () => {
   // `not-armed` is the other arm and it is unchanged: there is no run to describe, and
   // the claim it makes is true there.
   test("a not-armed notice keeps its own words and describes no run", () => {
-    const body = checksWaitExpiredNotice({ notify: "octocat", why: "not-armed", number: 7, repo: "o/r" });
+    const body = checksWaitExpiredNotice({ notify: "octocat", why: "not-armed", number: 7, repo: "o/r", claim: NO_CLAIM });
     expect(body).toContain("Nothing is running now and nothing is queued to start");
     expect(body).not.toContain("wrote a failing check");
     expect(body).not.toContain("actions/runs/");
@@ -255,7 +285,7 @@ describe("checksWaitReturnRecord", () => {
    * the park — and none of the notice's prose repeated.
    */
   test("carries the head and the returned ending, and repeats no prose", () => {
-    const body = checksWaitReturnRecord("abc1234");
+    const body = checksWaitReturnRecord("abc1234", NO_CLAIM);
     expect(body).toContain("<!-- atomaton:expiry-head=abc1234 -->");
     expect(body).toContain("<!-- atomaton:ended=done");
     expect(body).toContain("<!-- atomaton:llm-context=exclude -->");
@@ -267,6 +297,11 @@ describe("checksWaitReturnRecord", () => {
 describe("expire-checks-wait.ts", () => {
   const RUN = ["--repo", "o/r", "--number", "7"] as const;
   const postedComments = (r: { ghCalls: string[][] }) => r.ghCalls.filter((call) => call.includes("comment"));
+  /** The body of the one comment the run posted, or "" when it posted none. */
+  const postedBody = (r: { ghCalls: string[][] }): string => {
+    const call = postedComments(r)[0] ?? [];
+    return call[call.indexOf("--body") + 1] ?? "";
+  };
   /** The labels the run put on and took off, read out of its `gh` calls. */
   const added = (r: { ghCalls: string[][] }) => addedLabels(r.ghCalls);
   const removed = (r: { ghCalls: string[][] }) => removedLabels(r.ghCalls);
@@ -292,6 +327,78 @@ describe("expire-checks-wait.ts", () => {
     // The one identity the notice carries (#961): the head it was posted for, which
     // is what a later expiry of a different wait on the same head reads.
     expect(text).toContain("<!-- atomaton:expiry-head=abc1234 -->");
+  });
+
+  /**
+   * #1265, the incident this is for (palm PR #110): a park keeps its claim open (#208),
+   * so an expiry that answered nothing left the thread saying an agent held the node —
+   * the notice told a person the turn was theirs, and the guard then took down the comment
+   * that sentence invited. The notice's ending now answers the ask the wait's own ending
+   * names, so the fold every reader makes puts the ball back with a person.
+   */
+  test("answers the parked claim, so the thread reads the turn as a person's", () => {
+    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
+      rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),
+    });
+    expect(r.status, r.stderr).toBe(0);
+    const text = postedBody(r);
+    // The ask, and the honest zero for the run: no run wrote this notice (#1265).
+    expect(text).toContain("<!-- atomaton:ended=done answers=800 run=0 -->");
+    expect(text).toContain("the turn is yours");
+    const after = standingOf([PARKED_CLAIM, WAIT_ENDING, { id: 950, body: text }]);
+    expect(after.readable ? after.holder : "unreadable").toBe("person");
+    expect(after.readable ? after.openClaim : undefined).toBeUndefined();
+  });
+
+  /**
+   * The run watch's side (#1265). `reconcile-run-ending.ts` asks three questions in order:
+   * did a run claim an ask, did that run leave an ending, and does the ask still have no
+   * answer. The run that parked answered the first two itself — its `waiting` ending names
+   * it — so the watch is already silent about that run, and the expiry answers only a claim
+   * whose parked ending named that run (`claimAftermath` requires both halves of the pair).
+   * So this change cannot double-report a run's ending; what must hold is the other
+   * direction, that the expiry's own ending reads as no run's report at all.
+   */
+  test("answers only a wait whose run already reported, and names no run itself", () => {
+    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
+      rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),
+    });
+    expect(r.status, r.stderr).toBe(0);
+    const comments = [PARKED_CLAIM, WAIT_ENDING, { id: 950, body: postedBody(r) }];
+    // The gate that silences the watch for the parked run is the park's own ending, not
+    // this one — `endingLeftBy` is what stands the watch down before it ever asks whether
+    // the ask has an answer.
+    expect(turnClaimedBy(comments, 42, endingWalkReaders)).toBe(800);
+    expect(endingLeftBy(comments, 42, endingWalkReaders)).toBe(true);
+    // The expiry's ending: the ask it closes, and the zero that keeps any run's read
+    // (`endingLeftBy`, `claim-turn.ts`'s `answeredOn`) from taking it for that run's own
+    // report — a later run claiming this ask is not told the work is already done.
+    expect(endingWalkReaders.ended(comments[2]!.body)?.answers).toBe(800);
+    expect(endingWalkReaders.ended(comments[2]!.body)?.run).toBe(0);
+  });
+
+  /**
+   * The arm that cannot name the claim: a `not-armed` wait with no ask has no id of its
+   * own (its result comment was never posted), so nothing on the thread says which ask the
+   * wait was answering. No claim is fabricated for it — the notice keeps `answers=0`, says
+   * what the thread holds instead of handing the turn over, and the labels are not moved to
+   * a hand-back the thread does not show (#1122: a label named from nothing).
+   */
+  test("an ask-less not-armed expiry answers no claim it cannot name, and says so", () => {
+    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed"], {
+      rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),
+    });
+    expect(r.status, r.stderr).toBe(0);
+    const text = postedBody(r);
+    expect(text).toContain("<!-- atomaton:ended=done answers=0 run=0 -->");
+    expect(text).not.toContain("the turn is yours");
+    expect(text).toContain("a claim on this node is still open");
+    // The instruction is conditioned on the claim, not offered as the next thing to type.
+    expect(text).toContain("once the claim above is answered");
+    // No claim is fabricated: the folded thread still holds the one it had.
+    const after = standingOf([PARKED_CLAIM, WAIT_ENDING, { id: 950, body: text }]);
+    expect(after.readable ? after.openClaim : undefined).toEqual({ ask: 800, run: 42 });
+    expect([...added(r), ...removed(r)]).toEqual([]);
   });
 
   /**
@@ -538,6 +645,30 @@ describe("expire-checks-wait.ts", () => {
   });
 
   /**
+   * The repeat is a hand-back too (#1265): the newer wait parked its own claim open, and a
+   * record that answered nothing would leave the guard with the same contradiction the
+   * first notice had — a person told the turn is theirs and a comment taken down for it.
+   */
+  test("the return record answers the newer wait's claim as well", () => {
+    const firstNotice = {
+      id: 950,
+      body:
+        "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
+    };
+    const claim = { id: 955, body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:took=961 run=44 -->\nAtomaton: claimed this turn." };
+    const secondWait = { id: 960, body: "<!-- atomaton:ended=waiting answers=961 run=44 -->\nthe newer turn parked on its own wait" };
+    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
+      rules: standingRules(thread([WAIT_ENDING, firstNotice, claim, secondWait])),
+    });
+    expect(r.status, r.stderr).toBe(0);
+    const text = postedBody(r);
+    expect(text).toContain("<!-- atomaton:ended=done answers=961 run=0 -->");
+    expect(added(r)).toContain("atomaton/waiting-for-person");
+    const after = standingOf([WAIT_ENDING, firstNotice, claim, secondWait, { id: 970, body: text }]);
+    expect(after.readable ? after.openClaim : "unreadable").toBeUndefined();
+  });
+
+  /**
    * The record keeps the dedupe alive: it carries the head, so a THIRD expiry for the
    * same head finds a notice-or-record again and repeats none of the prose — the full
    * notice never comes back.
@@ -623,18 +754,19 @@ describe("the hand-back's acknowledgment of a take-down during the wait (#967)",
       number: 7,
       repo: "o/r",
       takenDown: { author: "octocat" },
+      claim: NO_CLAIM,
     });
     expect(body).toContain("Your comment written during the wait was taken down");
     expect(body).toContain("Comment again if you still want that run");
   });
 
   test("addresses the removed command's author when the hand-back went to somebody else", () => {
-    const body = checksWaitExpiredNotice({ notify: "octocat", why: "not-armed", number: 7, repo: "o/r", takenDown: { author: "mocha" } });
+    const body = checksWaitExpiredNotice({ notify: "octocat", why: "not-armed", number: 7, repo: "o/r", takenDown: { author: "mocha" }, claim: NO_CLAIM });
     expect(body).toContain("@mocha — the comment you wrote during the wait was taken down");
   });
 
   test("nothing taken down, nothing said", () => {
-    expect(checksWaitExpiredNotice({ notify: "octocat", why: "not-armed", number: 7, repo: "o/r" })).not.toContain("taken down");
+    expect(checksWaitExpiredNotice({ notify: "octocat", why: "not-armed", number: 7, repo: "o/r", claim: NO_CLAIM })).not.toContain("taken down");
   });
 
   /**
