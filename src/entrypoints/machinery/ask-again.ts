@@ -31,6 +31,7 @@ import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "n
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.ts";
+import { NOT_ONE_CALL } from "../../domain/work/ending-calls.ts";
 import { machineryRoot } from "../../adapters/runner/machinery.ts";
 import { buildAgentEnv } from "./lib/agent-env.ts";
 import { launchAtoma } from "./lib/atoma-launch.ts";
@@ -157,7 +158,7 @@ async function main(): Promise<void> {
     // the bound.
     sibling("check-ending.ts", checkArgs);
     if (readFileSync(problemFile, "utf8").length > 0) {
-      console.error("::warning::the closing message still calls more than one thing; nothing it calls will be started");
+      console.error(`::warning::the closing message still ${NOT_ONE_CALL}; nothing it calls will be started`);
       endingInvalid = true;
     }
   } else if (existsSync(stopFile)) {

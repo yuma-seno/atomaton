@@ -3,12 +3,12 @@
  * decide-reask.ts — whether the one second turn a run is allowed is wanted, and
  * why it is being asked for.
  *
- * An ending that calls two things, a run that stopped on a sentence having
- * changed nothing, and a run the loop guard stopped are different failures with
- * the same remedy: a user turn in the session, then the same atoma invocation
- * again. So a run gets at most ONE extra turn, and the ending is checked first — a
- * message that calls somebody has handed the work on and must not also be read
- * as stalled.
+ * An ending that made no one clear call — two calls, or a call-shaped line no
+ * reader would start — a run that stopped on a sentence having changed nothing, and
+ * a run the loop guard stopped are different failures with the same remedy: a user
+ * turn in the session, then the same atoma invocation again. So a run gets at most
+ * ONE extra turn, and the ending is checked first — a message that calls somebody has
+ * handed the work on and must not also be read as stalled.
  *
  * ## Why the turn itself is not here
  *
@@ -42,6 +42,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.ts";
 import { machineryRoot } from "../../adapters/runner/machinery.ts";
+import { NOT_ONE_CALL } from "../../domain/work/ending-calls.ts";
 import { loopAbortFromSession } from "../../domain/work/loop-continuation.ts";
 import { agentBudget, changedSoFar } from "./lib/agent-env.ts";
 import { requireFlags } from "./lib/flags.ts";
@@ -129,13 +130,14 @@ function main(): void {
   if (reask !== "") {
     const { budget, floored } = agentBudget(Number(values["deadline-at"]), Date.now() / 1000, Number(values["min-budget-secs"]));
     if (floored) {
-      // No time for a second turn. An ending that calls two things is posted with
-      // its calls left as text, and the result comment says so -- see
-      // post-result-comment.ts's --ending-invalid. A stalled run simply keeps the
-      // message it ended on, and a loop abort keeps the ending and the verdict the
-      // session already holds, which is what names the repeated call in its comment.
+      // No time for a second turn. An ending that made no one clear call -- two
+      // calls, or a call-shaped line no reader would start -- is posted with its calls
+      // left as text, and the result comment says so -- see post-result-comment.ts's
+      // --ending-invalid. A stalled run simply keeps the message it ended on, and a
+      // loop abort keeps the ending and the verdict the session already holds, which
+      // is what names the repeated call in its comment.
       if (reask === "ending") {
-        console.error("::warning::the closing message calls more than one thing and there is no time left to ask again; nothing it calls will be started");
+        console.error(`::warning::the closing message ${NOT_ONE_CALL}, and there is no time left to ask again; nothing it calls will be started`);
         endingInvalid = true;
       } else if (reask === "loop") {
         // The loop guard's verdict stays in the session, which is where
@@ -152,7 +154,7 @@ function main(): void {
       // second turn may die, and the ending this run actually had is the one above.
       copyFileSync(session, sessionBefore);
       if (reask === "ending") {
-        console.error("::warning::the closing message calls more than one thing; asking for it again");
+        console.error(`::warning::the closing message ${NOT_ONE_CALL}; asking for it again`);
         sibling("inject-ending-rejection.ts", ["--session", session, "--problem-file", problemFile]);
       } else if (reask === "loop") {
         console.error("::warning::the loop guard stopped this run; asking for one more turn");

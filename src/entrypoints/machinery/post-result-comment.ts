@@ -184,7 +184,8 @@ export interface PostResultCommentArgs {
    */
   "ending-comment"?: string;
   /**
-   * "true" when the run's closing message called more than one thing.
+   * "true" when the run's closing message made no one clear call: more than one thing,
+   * or a call-shaped line no reader would start.
    *
    * The runner asks such a run to write the message again, once. This is the answer
    * when the second attempt broke the rule too, or when there was no time left to

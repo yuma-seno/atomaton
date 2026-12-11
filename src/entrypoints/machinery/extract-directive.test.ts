@@ -17,6 +17,20 @@ describe("extract-directive.ts", () => {
     expect(extractDirective("Done.\n/reviewer please check this.", dir)).toBe("");
   });
 
+  /**
+   * The line palm #63 lost the turn on: the request written on the call's own line, in
+   * the shape the run wrote it. Nothing is dispatched from it — which is why the ending
+   * check has to see it, and why the machinery's own mention is what reaches somebody.
+   */
+  test("rejects a request written on the call's own line", () => {
+    expect(extractDirective("Done.\n/engineer issue #63 を実装してください: 受け入れ基準は…", dir)).toBe("");
+  });
+
+  /** The same line, fenced and bulleted by markdown: still not a directive. */
+  test("rejects a fenced, bulleted call with the request after it", () => {
+    expect(extractDirective("Done.\n- `/engineer` issue #63 を実装してください", dir)).toBe("");
+  });
+
   test("extracts a markdown-mangled backtick-wrapped directive", () => {
     expect(extractDirective("All set.\n/`engineer`", dir)).toBe("engineer");
   });

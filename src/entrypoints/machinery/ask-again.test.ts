@@ -27,7 +27,7 @@ const REPORT = "Nothing needs changing, for these grounds.\n\n- the call the sen
 const PEOPLE = JSON.stringify({ humans: ["alice", "bob"], notify: "alice" });
 const SESSION = JSON.stringify({ messages: [{ role: "assistant", content: BREAKING }] });
 
-type Mode = "ok" | "fail" | "stop" | "breaking";
+type Mode = "ok" | "fail" | "stop" | "breaking" | "unreadable";
 
 function makeSudo(dir: string): string {
   const bin = join(dir, "bin");
@@ -56,6 +56,12 @@ function makeSudo(dir: string): string {
       'if [ "$mode" = "breaking" ]; then',
       "  # A second closing message that breaks the one-call rule, like the first.",
       '  printf "Done.\\n\\n/engineer\\n\\n@alice, your call.\\n"',
+      "  exit 0",
+      "fi",
+      'if [ "$mode" = "unreadable" ]; then',
+      "  # A second closing message whose only call-shaped line is one no reader starts:",
+      "  # the request on the call's own line (palm #63).",
+      '  printf "Done.\\n\\n/engineer issue #63 please implement this.\\n"',
       "  exit 0",
       "fi",
       'echo "Done; nothing left to run."',
@@ -167,6 +173,19 @@ describe("ask-again.ts", () => {
     expect(r.status, r.stdout).toBe(0);
     expect(r.output, "the second attempt's report is still the run's").toContain(BREAKING);
     expect(r.stdout, "and its calls are posted as text, not started").toContain("ending_invalid=true");
+  });
+
+  /**
+   * The bound is one turn, so a second attempt that still writes a call-shaped line no
+   * reader would start is not asked again: its calls are refused and the machinery is
+   * what reaches a person. This is the positive outcome of the defect — the ending
+   * lands somewhere instead of falling between "called nobody" and "called two things".
+   */
+  test("a second closing message no reader could start has its calls refused", () => {
+    const r = run({ mode: "unreadable" });
+    expect(r.status, r.stdout).toBe(0);
+    expect(r.output, "the second attempt's report is still the run's").toContain("/engineer issue #63");
+    expect(r.stdout, "and nothing it named is started").toContain("ending_invalid=true");
   });
 
   test("the person stopping during the second turn makes the run a soft stop", () => {

@@ -4,13 +4,15 @@
  * A command is a line that asks for an agent (`/engineer`, `/engineer recover`, or the
  * `atomaton:dispatch` marker the machinery writes) or commands the machinery
  * (`!stop`, `!resume`, `!upgrade` — the bang is the only spelling a control command
- * has; see `control-commands.ts`). This is the one definition of that syntax, and
- * three readers share it:
+ * has; see `control-commands.ts`). This is the one definition of that syntax, and four
+ * readers share it:
  *
  *   - `parse-comment-command.ts` reads a person's comment to decide what to start
  *   - `domain/work/thread.ts`, through the thread reader, reads a thread to decide
  *     whose turn it is
  *   - `create_pr`, `create_sub_issue` and `create_root_issue` read an agent's body to refuse one
+ *   - `domain/work/ending-calls.ts` reads a run's closing message to decide whether it
+ *     made one clear call, through `callOnLine`
  *
  * They used to be two: the parser had its own patterns, and `extract-directive.ts` had
  * another idea of what a command line looks like. Three readers with two definitions is
@@ -219,6 +221,57 @@ export function lineForms(rawLine: string): string[] {
     variants.push("/" + line.slice(2, -1).trim());
   }
   return variants;
+}
+
+/**
+ * A name fenced on its own with the rest of the line after the closing backtick:
+ * `` `/engineer` do this `` — what markdown makes of a directive when the model fences
+ * the name rather than the whole line.
+ *
+ * `lineForms` reads a fence through only when it closes the line, because that is all
+ * a body reader needs. A closing message needs the rest read too: with the fence left
+ * on, the line is prose to every reader, and a hand-off written that way is silently
+ * lost. See `callOnLine`.
+ */
+const FENCED_NAME_RE = new RegExp("^`\\/(" + AGENT_NAME_PATTERN + ")`(.*)$");
+
+/** How a written line reads to a reader looking for a call. */
+export type CallLine =
+  /** The name alone on its line: what `extract-directive.ts` starts an agent from. */
+  | { readonly kind: "call"; readonly name: string }
+  /** Call-shaped, and no reader will start anything from it. */
+  | { readonly kind: "unreadable" };
+
+/**
+ * One written line, as a call.
+ *
+ * `undefined` is a line that is not about a call at all. `call` is the one shape a
+ * reader acts on: the agent's name and nothing else on the line. `unreadable` is every
+ * other line that looks like a call — instructions after the name (`/engineer fix it`),
+ * the resume form (`/engineer recover`), or a name fenced with prose after it — because
+ * a line that reads like a hand-off and starts nobody is a dropped ball, not a quiet
+ * line. Whether the roster holds the name is not decided here; the caller owns that.
+ *
+ * Here rather than in either reader because there is one definition of a command line
+ * and this must not become the fourth idea of one. `lineForms` supplies the spellings a
+ * model's markdown leaves, `parseCommandLine` the syntax, and this only says which of
+ * its answers a call reader can act on.
+ */
+export function callOnLine(rawLine: string): CallLine | undefined {
+  const forms = lineForms(rawLine);
+  if (forms.length === 0) return undefined;
+  const fenced = FENCED_NAME_RE.exec(forms[0]!);
+  if (fenced !== null) forms.push(`/${fenced[1]}${fenced[2]}`);
+  for (const form of forms) {
+    // A control command or a dispatch marker is not a hand-off: the slash is what makes
+    // a line a call, so a line without one is nothing to this reader.
+    if (!form.startsWith("/")) continue;
+    const command = parseCommandLine(form);
+    if (command === undefined) continue;
+    if (command.error !== "" || command.sessionMode !== "continue") return { kind: "unreadable" };
+    if (command.agent !== "") return { kind: "call", name: command.agent };
+  }
+  return undefined;
 }
 
 /**

@@ -1799,7 +1799,7 @@ describe("a closing message that was not a call", () => {
    * and it says why nothing in it was made -- without that sentence a reader would
    * take the text for a hand-off that happened.
    */
-  test("says the message called more than one thing, and makes the machinery's own call", () => {
+  test("says the message made no one clear call, and makes the machinery's own call", () => {
     const body = buildCommentBody({
       agent: "engineer",
       notify: "octocat",
@@ -1810,13 +1810,38 @@ describe("a closing message that was not a call", () => {
       escapedMentions: ["alice"],
       escapedMentionsReason: "not-a-call",
     });
-    expect(body).toContain("called more than one thing");
+    expect(body, "the warning names the flag it stands for").toContain("no reader would start");
     expect(body).toContain("none of its calls");
     // The mention is the machinery's, because the agent's calls were refused.
     expect(body).toContain("@octocat");
     // And the notice says the notification was refused rather than unknown.
     expect(body).toContain("this run's text was not a call");
     expect(body).not.toContain("could not confirm");
+  });
+
+  /**
+   * palm #63's ending, whole: the only call-shaped line is the request written on the
+   * call's own line, so `extract-directive.ts` finds no directive and starts nothing.
+   * The machinery's mention is then the one call left, and the tag says `done` rather
+   * than `handoff` because nothing was handed anywhere.
+   */
+  test("an unreadable call alone still reaches a person, and is not a hand-off", () => {
+    const body = buildCommentBody({
+      agent: "atomaton",
+      notify: "octocat",
+      endedBecause: "completed",
+      reported: true,
+      runUrl: "http://example.com/run/1",
+      output: "Done.\n\n/engineer issue #63 を実装してください: 受け入れ基準は…",
+      endingInvalid: true,
+    });
+    expect(body).toContain("no reader would start");
+    expect(body, "the text is kept, so the reader sees what was written").toContain("/engineer issue #63");
+    // No directive was extracted, so this is the ordinary-ending path: the mention is
+    // the machinery's, and the tag does not claim a hand-off that did not happen.
+    expect(body, "the machinery's own call is made").toContain("@octocat");
+    expect(body, "and the person is told nothing runs next").toContain("No agent runs next");
+    expect(body).toContain("ended=done");
   });
 
   /**
@@ -1916,7 +1941,7 @@ describe("post-result-comment.ts on a closing message", () => {
       writeFileSync(join(dir, "atomaton_output.txt"), "Done.\n\n/engineer\n\n@stranger, your call.\n");
       const body = post(dir, ["--notify", "owner", "--ending-invalid", "true"]);
       expect(body).toContain("`@stranger`");
-      expect(body).toContain("called more than one thing");
+      expect(body, "the warning names the flag it stands for").toContain("no reader would start");
       expect(body).toContain("@owner");
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -1935,7 +1960,7 @@ describe("post-result-comment.ts on a closing message", () => {
       writeFileSync(join(dir, "atomaton_output.txt"), "Done.\n\n/engineer\n\n@owner, your call.\n");
       const body = post(dir, ["--notify", "owner", "--reported", "true", "--ending-invalid", "true"]);
       expect(body).toContain("`@owner`");
-      expect(body).toContain("called more than one thing");
+      expect(body, "the warning names the flag it stands for").toContain("no reader would start");
       // The machinery's own sentence still reaches them: the turn comes back to a
       // person, it is only the refused text's own call that is not made.
       expect(body).toContain("No agent runs next");
