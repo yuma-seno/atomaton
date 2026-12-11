@@ -523,11 +523,11 @@
           }
         }
       ],
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7608232751,
-        "agent": "engineer"
-      }
+        "agent": "engineer",
+        "github_comment_id": 7608526399
+      },
+      "finish_reason": "stop"
     },
     {
       "role": "tool",
@@ -925,16 +925,168 @@
       "role": "tool",
       "content": "{\"number\":1251,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1251\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-886372d531c6746a"
+    },
+    {
+      "role": "user",
+      "content": "PR #1251: 子 Issue の親ブランチを、dispatch 時の HEAD ではなく origin 上の base tip から作る\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1247\n\n/reviewer\n\nPart of #1247\n## 変更\n\n子 Issue の最初のコミットが「親ブランチがまだ無い」場合に親ブランチを作る箇所 (`src/adapters/github/branch-placement.ts` の `stackedBaseFor`) で、切り出し点を `git rev-parse HEAD` から **origin 上の base ブランチの tip** に変えました。\n\n`HEAD` は dispatch した run がチェックアウトしたコミット = その run が plan した時点の base です。その間に base へ着地した変更（マージ、生成 workflow の更新）はそこに含まれないため、親ブランチは base より古いコミットから生まれ、そこに積まれた子のブランチは取りこぼした変更を「巻き戻し」として運び、push が非 fast-forward で拒否されていました（palm #60 / #65）。\n\ntip は `ls-remote` で読むのでオブジェクトの fetch は不要です（親ブランチ不在の判定に使っているのと同じ読みで、`gh api` の POST は sha をそのまま受け取れる）。base 名が読めない／tip が読めない場合は、このモジュールの best-effort 規約どおり WARN 付きで従来の `rev-parse HEAD` にフォールバックします。`stackedPrBase`（拒否系）と `existing.known` / `present` の分岐は変更していません。\n\n## 検証\n\n- `bun test src/adapters/github/branch-reads.test.ts` — 11 pass。追加したテストは、work クローンを古い main に残したまま seed から main を 1 コミット進め、`gh api .../git/refs` の POST が運んだ `sha=` が origin/main の現 tip であること（かつ HEAD ではないこと）を確認します。同じテストは変更前のコードでは `Expected: <新しい main> / Received: <古い HEAD>` で失敗することも実測済みです。\n- 既存の「origin が no such branch なら作成を試みる」「読めなければ作らない」の 2 テストは通ったままです。\n- `bun run src/entrypoints/machinery/scan-secrets.ts` / `bun run typecheck` / `bun run synth` / `bun run test`（3893 tests）を手元で実行し、すべて pass。`synth` 後に作業ツリーへ生成物の差分は出ていません。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48700780536)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T03:00:11Z",
+        "event_type": "pr_opened",
+        "id": "pr-1251",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T03:14:20Z",
+        "event_type": "issue_comment",
+        "id": 7608494856,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/github/branch-placement.ts b/src/adapters/github/branch-placement.ts\nindex 6cac67f7..1f7ec888 100644\n--- a/src/adapters/github/branch-placement.ts\n+++ b/src/adapters/github/branch-placement.ts\n@@ -15,7 +15,7 @@ import { parentIssueOf, type ParentIssue } from \"./parent-issue.ts\";\n import { isIssueRun, nodeNumber } from \"../runner/run-node.ts\";\n import { nextOrdinal } from \"../../domain/work/issue-branch.ts\";\n import { collectIssueBranches } from \"./issue-branches.ts\";\n-import { checkedOutBranch, isLocalBranch, readOriginBranch } from \"./branch-reads.ts\";\n+import { baseBranch, checkedOutBranch, isLocalBranch, readOriginBranch } from \"./branch-reads.ts\";\n \n // Re-exported because this module's own callers ask for it by this name. The\n // definition is `parent-issue.ts`'s: it used to live here, and the same\n@@ -118,11 +118,12 @@ export function stackedBaseFor(repo: string, issue: number): string {\n   const parentBranch = branchOfIssue(found.parent);\n   const existing = readOriginBranch(parentBranch);\n   if (!existing.known) {\n-    // NOT \"the parent has no branch yet\". The creation below cuts the parent's\n-    // branch at whatever this run has checked out; doing that on a failed read\n-    // stacks every sibling on a base nobody chose, and the parent's own pull\n-    // request then carries work it was never cut from. Cutting from the base is\n-    // the pre-stacking behaviour and the cheaper wrong answer.\n+    // NOT \"the parent has no branch yet\". The creation below asks the same `origin` for\n+    // the base's tip, so a failed read here would fall through to cutting the parent's\n+    // branch at whatever this run has checked out; doing that on a failed read stacks\n+    // every sibling on a base nobody chose, and the parent's own pull request then\n+    // carries work it was never cut from. Cutting from the base is the pre-stacking\n+    // behaviour and the cheaper wrong answer.\n     log(`WARN ${existing.why}; cutting from the base branch instead`);\n     return \"\";\n   }\n@@ -135,14 +136,32 @@ export function stackedBaseFor(repo: string, issue: number): string {\n     return parentBranch;\n   }\n \n-  // The parent has no branch yet. Create it where this run started, which is the\n-  // base branch — the run resumed nothing, or `branchForCommit` would not be\n-  // naming a branch at all.\n-  const head = gitRun(\"rev-parse\", \"HEAD\");\n-  if (head.code) return \"\";\n+  // The parent has no branch yet, so this creates it — at the base branch's tip on\n+  // `origin`, not at this checkout's HEAD.\n+  //\n+  // HEAD is the commit the dispatching run was checked out at, so it is the base as it\n+  // stood when that run planned. Anything that landed on the base in between (another\n+  // pull request merging, a regenerated workflow) is missing from it, and a parent\n+  // branch cut there hands every child the same older base — whose push then carries\n+  // the missed change as a rewind of it (#1247). The tip is read with `ls-remote`, so\n+  // no objects have to be fetched: `gh api` accepts a sha it has never seen locally.\n+  let sha = \"\";\n+  const tip = baseTipOnOrigin();\n+  if (tip.known) {\n+    sha = tip.sha;\n+  } else {\n+    // Best-effort, as everything here is. HEAD is the pre-#1247 answer — sometimes\n+    // stale — but not creating the parent branch also costs every child its stacking.\n+    // Reaching this needs origin to answer the absent-branch read above and fail this\n+    // one, so it is the transient case rather than a state a run stays in.\n+    log(`WARN ${tip.why}; creating ${parentBranch} at this checkout's HEAD instead`);\n+    const head = gitRun(\"rev-parse\", \"HEAD\");\n+    if (head.code) return \"\";\n+    sha = head.stdout.trim();\n+  }\n   const { code, stderr, stdout } = gh(\n     \"api\", `repos/${repo}/git/refs`, \"-X\", \"POST\",\n-    \"-f\", `ref=refs/heads/${parentBranch}`, \"-f\", `sha=${head.stdout.trim()}`,\n+    \"-f\", `ref=refs/heads/${parentBranch}`, \"-f\", `sha=${sha}`,\n   );\n   if (code) {\n     log(`WARN could not create ${parentBranch}: ${stderr || stdout}; cutting from the base branch instead`);\n@@ -154,6 +173,32 @@ export function stackedBaseFor(repo: string, issue: number): string {\n   return parentBranch;\n }\n \n+type BaseTipRead =\n+  | { readonly known: true; readonly sha: string }\n+  | { readonly known: false; readonly why: string };\n+\n+/**\n+ * Where a parent branch that does not exist yet should be cut: the tip of the base\n+ * branch on `origin`, or the reason it could not be read.\n+ *\n+ * Asked of the remote rather than of this checkout, because `HEAD` is where the\n+ * dispatching run was checked out — the base as it stood when that run planned, which\n+ * a merge or a regenerated workflow can have moved since.\n+ *\n+ * `ls-remote` is enough for the creation that follows: `gh api`'s POST takes a sha, so\n+ * nothing has to be fetched into this clone first.\n+ */\n+function baseTipOnOrigin(): BaseTipRead {\n+  const base = baseBranch();\n+  if (!base.known) return base;\n+  const tip = readOriginBranch(base.branch);\n+  if (!tip.known) return tip;\n+  // A base branch `origin` does not have is no cut point, and its tip is as unknown as\n+  // a read that failed — answered the same way, so the caller falls back in one place.\n+  if (!tip.present) return { known: false, why: `origin has no '${base.branch}' branch` };\n+  return { known: true, sha: tip.sha };\n+}\n+\n /**\n  * Cut `name` from the parent's branch `from`, carrying this run's uncommitted work\n  * onto it.\ndiff --git a/src/adapters/github/branch-reads.test.ts b/src/adapters/github/branch-reads.test.ts\nindex 93a44018..bcd31be9 100644\n--- a/src/adapters/github/branch-reads.test.ts\n+++ b/src/adapters/github/branch-reads.test.ts\n@@ -207,6 +207,15 @@ function createsBranch(ghCalls: string[][]): boolean {\n   return ghCalls.some((argv) => argv.some((arg) => arg.includes(\"git/refs\")) && argv.includes(\"POST\"));\n }\n \n+/**\n+ * The commit the branch creation asked GitHub for — the `sha=` field of the\n+ * `git/refs` POST — or `undefined` when no creation was attempted.\n+ */\n+function createdBranchSha(ghCalls: string[][]): string | undefined {\n+  const post = ghCalls.find((argv) => argv.some((arg) => arg.includes(\"git/refs\")) && argv.includes(\"POST\"));\n+  return post?.find((arg) => arg.startsWith(\"sha=\"))?.slice(\"sha=\".length);\n+}\n+\n describe(\"branch-placement.ts creation path\", () => {\n   /**\n    * The defect, reproduced. #12's branch is absent FROM ORIGIN'S ANSWER, so creating\n@@ -230,6 +239,41 @@ describe(\"branch-placement.ts creation path\", () => {\n     }\n   });\n \n+  /**\n+   * #1247. The parent branch was cut at `rev-parse HEAD`, which is the commit the\n+   * dispatching run was checked out at — the base as it stood when that run planned.\n+   * Anything landing on the base in between left every child stacked on the older\n+   * commit, and the child's push then carried the missed change as a rewind of it.\n+   *\n+   * The work clone is left behind while the seed pushes a second commit, so HEAD and\n+   * origin/main disagree: exactly the state a run is in when the base moves between the\n+   * parent's plan and this dispatch.\n+   */\n+  test(\"the parent branch is created at origin's base tip, not at this run's HEAD\", () => {\n+    const { root, seed, work } = makeRemote();\n+    try {\n+      writeFileSync(join(seed, \"value.txt\"), \"two\\n\");\n+      git(seed, \"commit\", \"-am\", \"a change that landed after this run was dispatched\");\n+      git(seed, \"push\", \"origin\", \"main\");\n+      const current = git(seed, \"rev-parse\", \"main\");\n+      const stale = git(work, \"rev-parse\", \"HEAD\");\n+      expect(current).not.toBe(stale);\n+\n+      const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor(\"o/r\", 1) }));`;\n+      const { ghCalls } = run<{ base: string }>(body, work, {\n+        rules: [SUB_ISSUE, { match: [\"api\", \"git/refs\"], stdout: \"\" }],\n+      });\n+      // The fake `gh` creates nothing on the remote, so the fetch after the creation\n+      // still falls back — as in the test above. What is asserted is the commit the\n+      // creation POSTED, which is the whole of this fix.\n+      const posted = createdBranchSha(ghCalls);\n+      expect(posted).toBe(current);\n+      expect(posted).not.toBe(stale);\n+    } finally {\n+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });\n+    }\n+  });\n+\n   test(\"an unreadable origin does not create the parent branch\", () => {\n     const { root, repo } = makeRepoWithUnreachableOrigin();\n     try {\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-11T03:14:35Z",
+        "event_type": "pr_diff",
+        "id": "pr-1251-diff",
+        "layer": "github-context",
+        "sha": "875d9035",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "マージしました。`atomaton-check`（verify ジョブ: scan-secrets / typecheck / synth / test）は head で success、マージブロッカーはありませんでした。\n\n修正は意図どおりに効いています。親ブランチ不在時の切り出し点が origin 上の base tip になり、`git rev-parse HEAD` は tip を読めないときのフォールバック (`src/adapters/github/branch-placement.ts:152-161`) だけに残りました。`existing.known` / `present` の分岐と `stackedPrBase` は変更されておらず、`stackedBaseFor` の本番呼び出しは `branchForCommit` の一箇所のみ (`src/adapters/github/branch-placement.ts:303`、grep で確認) なので、旧 HEAD 切り出しに依存する利用者はほかにありません。追加テストは work の HEAD と origin/main の tip を実際にずらしたうえで、`git/refs` の POST が運んだ sha が新しい tip であり HEAD でないことを assert しており、修正前のコードでは落ちる形です。\n\nテストの実行はこの run では行っていません（shell がありません）。判定は CI の結果とコードの読みに基づきます。\n\n<details>\n<summary>blocking としなかった点、およびマージ時の一時的な状態</summary>\n\n- base tip が読めないときの HEAD フォールバックには専用テストがありません。旧挙動そのもので、失敗時は WARN を出して従来どおり動くため blocking とはしません。\n- `base_branch` が設定されていて config.yaml が壊れている場合、`getBaseBranch()` は throw するので `stackedBaseFor` の best-effort 契約から外れます。ただし同じ run は dispatch 前に `src/entrypoints/machinery/resolve-issue-branch.ts:68` で `getBaseBranch()` を読むため、実際にはそこで先に失敗します。\n- 最初の `merge_pr` は `mergeability-unknown`（GitHub が `mergeStateStatus=UNKNOWN`）で拒否されました。`check_merge_readiness` を読み直すと `CLEAN` に戻っていたため、そのまま再実行してマージが成立しています。\n</details>\n\n\n---\n_Tokens: 650903 total (633643 prompt + 17260 completion, 593585 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48703861071) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T03:14:35Z",
+        "event_type": "pr_comment",
+        "id": 7608499496,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ae99869cf3b9013d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -5 && echo ---- && git status -sb | head -3 && echo ---- && sed -n '135,150p' src/adapters/github/branch-placement.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. I'm now re-invoked on issue #1247 to judge whether what merged satisfies the issue's acceptance criteria.\n\nThe issue #1247's acceptance criteria (from the dispatch to me, which came from atomaton's decomposition):\n- 子 Issue のブランチを作る時点で親ブランチが存在しない場合、`rev-parse HEAD` の代わりに「現在の base ブランチの tip」から親ブランチを作る。\n- Test added to `branch-reads.test.ts` creation path: parent branch sha is origin/main's current tip, not HEAD. Existing 2 tests not broken.\n- 新規ブランチ push が常に fast-forward になること (the root cause removed).\n\nWhat merged is exactly the diff I wrote. So criteria are met. I should call `request_close_issue`.\n\nBut let me verify the merged state on the branch — the branch here is the parent's branch (since this is a sub-issue, PR targets parent's branch). Let me check the current state: read the file at HEAD to confirm the merged content, and check `request_close_issue` behaviour.\n\nActually the diff shown in the event is what merged. I did the work, so I know. But my instructions say: \"Read the issue's acceptance criteria against what is now on the branch.\" Let me do a quick verification: git log/status locally — the working directory is presumably checked out at the issue's branch which now contains the merge. Let me check `git log --oneline -3` and confirm the file content at HEAD.\n\nWait — careful: this run is an issue run on #1247 (branch perhaps `atomaton/issue-...`?). The merged PR was in the parent's branch. Let me check `git log` and whether the file at HEAD has the change.\n\nLet me run a read-only git inspection.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_831f6a4e-b8cb-4545-a6a5-62e2c1a3fc12",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"8f3006c Merge pull request #1251 from yuma-seno/atomaton/issue-1247\\n----\\n## main...origin/main\\n----\\n    }\\n    return parentBranch;\\n  }\\n\\n  // The parent has no branch yet, so this creates it — at the base branch's tip on\\n  // `origin`, not at this checkout's HEAD.\\n  //\\n  // HEAD is the commit the dispatching run was checked out at, so it is the base as it\\n  // stood when that run planned. Anything that landed on the base in between (another\\n  // pull request merging, a regenerated workflow) is missing from it, and a parent\\n  // branch cut there hands every child the same older base — whose push then carries\\n  // the missed change as a rewind of it (#1247). The tip is read with `ls-remote`, so\\n  // no objects have to be fetched: `gh api` accepts a sha it has never seen locally.\\n  let sha = \\\"\\\";\\n  const tip = baseTipOnOrigin();\\n  if (tip.known) {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":325}",
+      "tool_call_id": "chatcmpl-tool-ae99869cf3b9013d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-878e3b6606b6480d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test src/adapters/github/branch-reads.test.ts 2>&1 | tail -6 && echo ---- && grep -n \\\"baseTipOnOrigin\\\\|rev-parse\\\\\\\", \\\\\\\"HEAD\\\" src/adapters/github/branch-placement.ts\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Interesting: this checkout is `main` and HEAD is the merge commit of PR #1251. So the work landed on main — meaning #1247 is a root issue? The PR base was \"\" (default). Yes, create_pr returned `base: \"\"` which means default branch. So this issue is a root issue, and the merge commit is on main. Good.\n\nNow the merge dropped the \"an unreadable origin does not create the parent branch\" test? The diff in the event shows that test still present (context lines). Fine.\n\nLet me verify the acceptance criteria against the current tree:\n1. Parent branch created at base tip on origin, not HEAD ✓\n2. Test asserting it ✓ (present in tree)\n3. Existing tests preserved ✓\n4. Fast-forward pushes — that's the consequence, not directly verifiable here.\n\nLet me run the focused test on the merged tree to confirm it passes as merged (measured, not assumed). That's quick (~1s).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_02621908-ec92-4054-8765-f898310af916",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) branch-placement.ts creation path > stackedPrBase refuses rather than guessing when origin cannot be read [50.84ms]\\n\\n 11 pass\\n 0 fail\\n 18 expect() calls\\nRan 11 tests across 1 file. [811.00ms]\\n----\\n149:  const tip = baseTipOnOrigin();\\n158:    const head = gitRun(\\\"rev-parse\\\", \\\"HEAD\\\");\\n191:function baseTipOnOrigin(): BaseTipRead {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1004}",
+      "tool_call_id": "chatcmpl-tool-878e3b6606b6480d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-836c0959a1d3fba0",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#1247 の受け入れ基準は 3 点とも満たされています。マージ後の main（`8f3006c`）を作業ツリーで読み直し、親ブランチ不在時の切り出し点が `baseTipOnOrigin()`（`src/adapters/github/branch-placement.ts:191`）— `baseBranch()` で base 名を解決し `readOriginBranch()` で origin 上の tip を読み、その sha を `gh api .../git/refs` に渡す — になっており、`git rev-parse HEAD` は tip を読めないときのフォールバック（`:158`）にだけ残っていることを確認しました。`existing.known` / `present` の分岐と `stackedPrBase` は変わらず、#346 で確立した「unknown と absent の区別」もそのままです。\\n\\n- 親ブランチ不在 → base tip から作成: 満たす。旧経路は dispatch 時の HEAD（plan した run が見ていた古い main）で切っていたため、その間に base へ着地した変更を取りこぼしていた。\\n- テスト追加と既存 2 テストの維持: 満たす。`branch-reads.test.ts` の creation path に、work の HEAD と origin/main の tip を実際にずらしたうえで POST された sha が新しい tip であり HEAD でないことを assert するテストが入り、マージ後のツリーで `bun test src/adapters/github/branch-reads.test.ts` が 11 pass / 0 fail。\\n- 新規ブランチの push が fast-forward になること: 原因は消えています。親ブランチは base の tip そのものから始まり、子は `origin/<parent>` から切ってその上に commit を積むので、子の push は親ブランチへの fast-forward になり、base の変更を巻き戻す差分が生じません。\\n\\n確認できていないこと: palm #60 / #65 の push 拒否そのものは、plan → dispatch の間に main が進む並びが必要で、この run からは再現していません。base tip を読めないときの HEAD フォールバックには専用テストがなく、挙動は従来どおり WARN 付きで切るだけです（reviewer も同じ点を非 blocking と判断しています）。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed on the merged tree: `baseTipOnOrigin` is the cut point, `rev-parse HEAD` only in the fallback, and the focused suite passes 11/11.\n\nOne thing to check for the acceptance criterion \"新規ブランチ push が常に fast-forward になること\": this is the root cause removed — parent branch is at base's current tip, so a child branched from it whose work is a fast-forward. Not directly measurable in this repo, but the shape holds: the parent branch is created at the base tip itself, i.e. an ancestor-equal point, so a branch created from `origin/<parent>` and committed on top pushes fast-forward to it.\n\nNow conclude with `request_close_issue`. The summary is the comment body.\n\nAcceptance criteria mapping:\n1. Parent branch absent → created at base tip instead of rev-parse HEAD: met (`branch-placement.ts:141-150`, `baseTipOnOrigin` at :191).\n2. Test added to the creation path asserting sha == origin/main current tip and != HEAD; existing two tests preserved: met, 11 pass.\n3. Push becomes fast-forward: the cause is removed — the parent's branch now starts exactly at the base's tip, so a child cut from it and committed on top is a fast-forward to the parent, and the parent's branch does not carry a rewind of base changes.\n\nI should note what I did not verify: end-to-end reproduction of palm #60/#65's push refusal (no run here can perform the dispatch-then-merge sequence). Also the fallback path has no dedicated test — I noted that in the review already. Should I mention? A short note about what couldn't be established is required.\n\nWrite the summary in Japanese (thread language is Japanese). Keep it concise, no headings needed for a short answer. Then the call ends the session.\n\nAlso: after a merged PR, my outcome is `request_close_issue`. No code changes.\n\nLet me write the summary.\n\nDraft:\n\n「#1247 の受け入れ基準は 3 点とも満たされています。親ブランチ不在時の切り出し点は origin 上の base tip になり、`git rev-parse HEAD` は tip を読めないときのフォールバック (`src/adapters/github/branch-placement.ts:158`) にだけ残っています — マージ後の main (`8f3006c`) を作業ツリーで読み直し、`baseTipOnOrigin()` (`:191`) が `baseBranch()` → `readOriginBranch(base)` で tip を取り、その sha を `gh api .../git/refs` に渡していることを確認しました。`existing.known` / `present` の分岐と `stackedPrBase` は変わらず、#346 の「unknown と absent の区別」も保たれています。\n\n受け入れ基準の対応:\n- 親ブランチ不在 → base tip から作成: 満たす\n- `branch-reads.test.ts` の creation path へのテスト追加（POST された sha が origin/main の現 tip で HEAD ではないこと）、既存 2 テストを壊さない: 満たす。マージ後のツリーで `bun test src/adapters/github/branch-reads.test.ts` を実行し 11 pass / 0 fail\n- 新規ブランチの push が常に fast-forward: 原因は消えています。親ブランチは base の tip そのものから始まるので、そこから切った子に commit を積んだ push は親ブランチへの fast-forward になり、base の変更を巻き戻す差分も生じません。\n\n確認できていないこと: palm #60/#65 の push 拒否そのものの再現は、plan → dispatch → その間に main が進む、という並びが必要で、この run からは実行していません。base tip が読めないときの HEAD フォールバックには専用テストがありません（reviewer のマージ時にも同じ点を非 blocking としています）。」\n\nHmm, careful: \"親ブランチは base の tip そのものから始まるので、そこから切った子に commit を積んだ push は親ブランチへの fast-forward\" — the actual concern was the child's push being rejected. Let me state accurately: the child branch is cut from `origin/<parent>` which is the base tip at creation, so the child's branch adds commits on top of it — its push is a fast-forward by construction, and it no longer carries a base change as a rewind.\n\nI should be honest that this is reasoning from the construction rather than a measured push. The `bun test` run measured the sha. Fine.\n\nThen end with `/atomaton`? The reviewer started this run (\"run by reviewer\"). Hmm — the instruction: \"Report to whoever started this run. When another agent started it, that agent is named to you at the start of this run, and the way to reach it is the same slash line.\" Who started this run? The post-merge dispatch came from the machinery after the reviewer merged. The prompt says \"The people you may call in your closing message: @yuma-seno\" — only a person listed; no agent named as starter. But my role contract says the post-merge outcome is `request_close_issue`, which itself posts the summary and ends the session. So I use `request_close_issue`; no slash line needed. A sub-issue's close fires its parent's phase gating. #1247 appears to be a root issue here (merged to main), so closing it is the right conclusion.\n\nWait — is closing right? The issue is labeled atomaton/in-progress. My role table: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". Yes.\n\nWrite the summary concisely.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1e4a530e-e980-4d9f-8b37-bbda2498f541",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1247 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-836c0959a1d3fba0"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "e17e303d2f1fca9767d278ebc212053cae19f99f81273b091910eaf4dc1baa8a",
-      "version": 1,
+      "event_count": 7,
+      "session_number": "1247",
+      "snapshot_hash": "b7034156664260e6423d8663ca9d6839f6f22f44078aa5eda10176fb9b6361f1",
       "type": "issue",
-      "session_number": "1247"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -962,6 +1114,24 @@
         }
       },
       "started": "2026-12-11T02:48:02Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-11T03:16:06Z",
+      "ended_because": "completed",
+      "iterations": 3,
+      "loop_recoveries": 0,
+      "messages": 79,
+      "seconds": 18,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "shell": {
+          "bash": 2
+        }
+      },
+      "started": "2026-12-11T03:15:48Z"
     }
   ]
 }
