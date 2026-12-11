@@ -16,7 +16,8 @@
  *     [--merged true] [--open-under N] [--open-under-unread true]
  *     [--outcome success|failure] [--atoma-failed true]
  *     --run-url URL [--ending-comment PATH]
- * Writes `comment_id=<id>` to $GITHUB_OUTPUT when a comment is posted.
+ * Writes `comment_id=<id>` to $GITHUB_OUTPUT when a comment is posted -- the
+ * comment that ended the run's turn, whichever of the two below wrote it.
  *
  * A person-ward ending whose turn something newer took is not posted at all (#998):
  * the shared handover judgment (`domain/work/handback.ts`) stands it down before the
@@ -380,6 +381,15 @@ async function main(): Promise<void> {
         tokenLine: tokenUsageLine(values["logs-file"] ?? ""),
         toolTrouble: toolTroubleLine(readSession(values.session), Number(values["messages-before"])),
       });
+      // That comment IS the run's ending, so it is the one `comment_id` names. The
+      // release step's label move anchors on it (#1242): with the output left empty
+      // the anchor fell back to the ask while the thread's newest turn event was
+      // this very ending, the handback judgment read that as the thread having
+      // moved, and a run that ended `ended=done` kept `atomaton/in-progress`
+      // forever. `notified` is deliberately left out: the machinery adds no mention
+      // on this path, so claiming it would silence the limit notice's fallback on a
+      // shape that never mentioned anybody.
+      writeStepOutput({ comment_id: ending.commentId });
       return;
     }
     if (failed) {
