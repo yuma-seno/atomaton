@@ -22164,6 +22164,55 @@
     ]
   },
   {
+    "path": "sessions/issue-1200/reviewer.json",
+    "agent": "reviewer",
+    "messages": 69,
+    "calls": 47,
+    "failed": 0,
+    "refused": 0,
+    "skills": [
+      "conventions",
+      "japanese"
+    ],
+    "reported": true,
+    "tools": {
+      "get_pr": 1,
+      "get_pr_reviews": 1,
+      "list_pr_review_comments": 1,
+      "read": 24,
+      "grep": 16,
+      "glob": 1,
+      "get_check_runs": 1,
+      "load_skill": 2
+    },
+    "acts": {},
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-11T08:09:02Z",
+        "ended_because": "completed",
+        "iterations": 15,
+        "loop_recoveries": 0,
+        "messages": 69,
+        "seconds": 133,
+        "server_calls": {
+          "files_readonly": {
+            "glob": 1,
+            "grep": 16,
+            "read": 24
+          },
+          "github": {
+            "get_check_runs": 1,
+            "get_pr": 1,
+            "get_pr_reviews": 1,
+            "list_pr_review_comments": 1
+          }
+        },
+        "started": "2026-12-11T08:06:49Z"
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-1201/engineer.json",
     "agent": "engineer",
     "messages": 105,
