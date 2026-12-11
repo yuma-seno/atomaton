@@ -21814,7 +21814,7 @@
   {
     "path": "sessions/issue-1210/reviewer.json",
     "agent": "reviewer",
-    "messages": 118,
+    "messages": 120,
     "calls": 68,
     "failed": 1,
     "refused": 0,
@@ -21871,6 +21871,17 @@
           }
         },
         "started": "2026-12-10T16:25:32Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-11T00:55:44Z",
+        "ended_because": "completed",
+        "iterations": 1,
+        "loop_recoveries": 0,
+        "messages": 120,
+        "seconds": 17,
+        "server_calls": {},
+        "started": "2026-12-11T00:55:27Z"
       }
     ]
   },
