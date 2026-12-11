@@ -1,0 +1,64 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1265: チェック待ち期限切れの通知が「あなたの番」と言いながら、claim が開いたままで本人のコメントがガードに削除される\n**Labels:** atomaton/waiting-for-person\n\npalm PR #110 で起きました。時系列は、reviewer の run が claim（took）を書いた後、チェック待ちが期限切れになり、expiry が ended=done answers=0 run=0 で「turn is yours」と通知して waiting-for-person にしました。CI 失敗の知らせも「Comment /atomaton」と促しました。しかし本人が /atomaton とコメントすると、開いた claim を読むガードに削除されました。\n\nexpiry の answers=0 は claim に答えていないため、スレッドの読みではボールはエージェント側のままです。通知文面とスレッドの standing が食い違っています。\n\nあるべき形を検討してください。expiry が claim に答えてターンを正しく終えるか、claim が開いている間は人渡しを宣言しないか。通知文面は standing から導く形にしてください。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1265",
+        "author": "yuma-seno",
+        "created_at": "2026-12-11T15:53:28Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7626254557,
+        "author": "yuma-seno",
+        "created_at": "2026-12-11T15:53:33Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "調査がまとまりました。結論をコメントとして残し、このIssueは open のままお預けします。\n\n**結論 — 通知とガードの食い違いの原因は、expiry の書く ending が `answers=0 run=0` で claim に答えないことにあります。直すべきは expiry 側で、期間中の立下り(b)ではなく claim を正しく閉じる方向(a)が正しい形だと考えます。**\n\n## 起きていることの構造\n\npalm PR #110 の時系列をこのリポジトリのコードに当てはめると、次の通りです。\n\n1. reviewer の run が ask を claim(`took=<ask> run=<run>`)し、チェック待ちで `ended=waiting answers=<ask> run=<run>` の ending を置いて turn を parked にした。\n2. 待ちが期限切れになり、`expire-checks-wait.ts` の `checksWaitExpiredNotice` が `turnHeader({ ended: \"done\", answers: 0, run: 0 })` の通知を書く(src/entrypoints/machinery/expire-checks-wait.ts:211)。**`answers=0` は「どの comment id にも一致しない」という正直な符号**で(src/adapters/github/tags.ts:213-215)、つまりこの ending は parked になっている claim に答えていない。\n3. スレッドの読み側では、`shapedThread` が「答えられていない ask と、それを掴んだ run」を `openClaim` として残し(src/domain/work/thread-standing.ts:287-290)、holder は `agent` のまま。\n4. 本人が `/atomaton` と書くと、ガードは `commentWouldBeRemoved` — 開いた claim がある限り人のコメントを削除する唯一の規則 — でこれを取り下げる(src/adapters/github/thread.ts:590)。\n\nつまり「the turn is yours」という**文面**と「claim が開いている」という**standing** が別々の読みから書かれているのが病です。実はこれはコード内で既知の未解決点で、`expire-checks-wait.ts:448-449` の take-down 文のコメントが「the expiry's hand-back does not close the parked claim(#208's own question)」と明記しており、#208 は 2026-10 に閉じられていますがこの部分は解決していません。\n\n## あるべき形(推奨: a — expiry が claim に答える)\n\n**expiry の通知の ending を、parked になっている `waiting` ending の ask/run の組で書く。** すなわち `ended=done answers=<ask> run=<run>`。材料はすべて expiry の手元にあります:\n\n- `checksWaitWrite` は canonical read の `standing` を渡しており、その `openClaim`(ask, run)がまさに閉じるべき claim です(thread-standing.ts:353)。\n- `waitAnchor`(expire-checks-wait.ts:426-441)は既に parked ending の `ENDED_TAG` から ask/run を読む経路を持っており、`identity.answers > 0` のとき anchor に載せています。同じ読みを通知の `turnHeader` に渡すだけです。\n- これで claim に ending が答え、`shapedThread` は holder を `person` に畳み、ガードは本人の `/atomaton` を残します。通知の「Nothing is running… so the turn is yours」の文が standing と一致します。\n\nカバーすべき臂みは二つです:\n\n- **`not-armed` で `--ask` もない臂み**:parked ending がスレッドに存在せず、閉じる claim を名指せない場合(expire-checks-wait.ts:399-424 の waiver 臂み)。ここは(b)側に寄せる — `standing.openClaim` が開いている間は「turn is yours」を宣言せず、文面を standing から導きます(後述)。#1265 の事故臂みは `ask` 付きの `no-conclusion` なので、主修正は ask/run 付き ending で尽くされます。\n- **重複通知(return-record)臂み**も同じ組で書く必要があります(`checksWaitReturnRecord` が現在は `answers=0` で書いている、expire-checks-wait.ts:317)。\n\n## 通知文面を standing から導く\n\n文面の側も直すべきです。現在の「so the turn is yours」は claim の状態を読まずに固定文として書かれています。`checksWaitExpiredNotice` に `openClaim` の有無を渡し:\n\n- claim がこの通知の ending で閉じられる臂み(通常) → 現行文の通り「the turn is yours」。\n- claim を閉じられない臂み(`not-armed` 無 ask で `openClaim` が開いたまま) → 「the turn is yours」を書かず、「a claim is still open on the thread; comment again once it is answered, or the guard will hold your comment」のように、実際の standing を言う。ガードに削られる可能性を事前に言うのは、take-down 後の re-post 誘導(`takenDownDuringParkLine`, 同ファイル:455-461)と同じ作法です。\n\n## 検証の形\n\n`expire-checks-wait.test.ts` に、parked `waiting` ending(answers>0)の上で expiry が書く通知が `ended=done answers=<ask> run=<run>` になり、`not.toContain(\"the turn is yours\")` ではなく**含む**ことを約束するケースを足します。ガード側は `guard-comment-during-run.test.ts` の `OPEN_CLAIM` フィクスチャを流用し、「expiry の done ending が claim に答えた後は人のコメントが残る」ことを shaped 経由で確認します。\n\n<details>\n<summary>確認できなかったこと</summary>\n\n- palm PR #110 の実際のコメント群は別リポジトリのため読めず、時系列は issue 文面とコードの整合から再構成しました。\n- `run-report.ts` 側の `ended(...)` テストヘルパ(dune answers=0 の臂み)が answers>0 の expiry ending をどう扱うかは読めていません。実装時に run watch と thread fold の両方で「expiry の done が自分の run の ending として数えられるか」を確認する必要があります。\n- 免責: この issue は「検討してください」の依頼なので、実装・dispatch は行っていません。\n\n</details>\n\n@yuma-seno — 方向(a)(expiry が claim を閉じる)でよければ、実装は `/engineer` に渡せます。意図が違えばこの上で修正してください。\n\n\n---\n_Tokens: 970889 total (963202 prompt + 7687 completion, 911296 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/48818721885) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 3 refused or errored tool calls._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7626425248,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T15:59:34Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\n方向(a)で実装してください。条件は次のとおりです。expiry 通知と return-record の両方で parked claim の ask/run を使い、anchor と standing.openClaim が一致する場合だけに限定して無関係な claim を閉じないこと。not-armed 無 ask の場合は claim を捏造せず文面を standing から導き、ラベル表示も矛盾しないか確認すること。expiry の done が run watch / reconcile 側で二重終了や誤判定を起こさないことと、expiry 後は本人のコメントがガードに削除されないことをテストすること。「expiry は parked claim を閉じない」という古いコメントも更新してください。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7626596782,
+        "author": "yuma-seno",
+        "created_at": "2026-12-11T16:05:51Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "4fc8066d5eaa19990bf8db31b6d76ea03ea6d5a3b48edfd0023c1d1e49f823e8",
+      "event_count": 4,
+      "agent": "engineer"
+    }
+  }
+}
