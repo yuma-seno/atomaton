@@ -478,10 +478,23 @@ describe("a clean update", () => {
  * pushed, opened or started, and the person is told why where they will look.
  */
 describe("a version whose pull request a person closed", () => {
-  /** The read of the source thread that decides whether the news was already said. */
-  const thread = (bodies: string[]): FakeGhRule => ({
+  /** A comment on the thread: the machinery's own unless it is written as somebody's. */
+  type ThreadComment = string | { body: string; by: "person" };
+
+  /**
+   * The read of the source thread that decides whether the news was already said.
+   *
+   * The author matters now (#1262): whether the marker is a record or a quotation is
+   * exactly who wrote it, so only a `by: "person"` body is a person's.
+   */
+  const thread = (threadComments: ThreadComment[]): FakeGhRule => ({
     match: ["api", "repos/owner/repo/issues/42/comments"],
-    stdout: JSON.stringify(bodies.map((body, index) => ({ id: index + 1, body, user: { type: "Bot" } }))),
+    stdout: JSON.stringify(
+      threadComments.map((comment, index) => {
+        const byPerson = typeof comment !== "string";
+        return { id: index + 1, body: byPerson ? comment.body : comment, user: { type: byPerson ? "User" : "Bot" } };
+      }),
+    ),
   });
 
   /** The comment this run posted, or undefined when it posted none. */
@@ -525,6 +538,40 @@ describe("a version whose pull request a person closed", () => {
     const again = run(dir, ["--source", "42"], { ATOMATON_UPDATE_TOKEN: "tok" }, { closedPr: 12 }, [thread([body])]);
     expect(again.status).toBe(0);
     expect(comments(again.ghCalls), "the same state is not the same news twice").toEqual([]);
+  });
+
+  /**
+   * The marker is a record only where the MACHINERY wrote it (#1262).
+   *
+   * This repository's threads quote the wire format constantly. Read off the raw body, a
+   * person's quotation of the marker counted as this run's own notice, so the dedupe
+   * fired and the person the decline was addressed to was never told. Both ways of
+   * quoting it are here: fenced, which the tag readers step over, and in prose, which
+   * the shaping strips.
+   */
+  test("a person quoting the marker does not stand in for the notice", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const said: ThreadComment[] = [
+      { body: ["The notice reads:", "", "```", declinedUpdateMarker("v0.2.0"), "```"].join("\n"), by: "person" },
+      { body: `Does ${declinedUpdateMarker("v0.2.0")} mean the release is not taken?`, by: "person" },
+    ];
+    const r = run(dir, ["--source", "42"], { ATOMATON_UPDATE_TOKEN: "tok" }, { closedPr: 12 }, [thread(said)]);
+    expect(r.status).toBe(0);
+    expect(comments(r.ghCalls), "the machinery had not said it, so this run says it").toHaveLength(1);
+  });
+
+  /**
+   * A thread carrying the form nothing could read — `update-declined` before it was a
+   * registered tag — is told once more, because that marker is not evidence the person
+   * ever got the sentence. From there the marker this run writes counts, which is where
+   * the cost of registering the tag stops.
+   */
+  test("a thread carrying only the old wire form is told once more", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const legacy = "<!-- atomaton:update-declined:v0.2.0 -->\nv0.2.0 was declined here.";
+    const r = run(dir, ["--source", "42"], { ATOMATON_UPDATE_TOKEN: "tok" }, { closedPr: 12 }, [thread([legacy])]);
+    expect(r.status).toBe(0);
+    expect(comments(r.ghCalls)).toHaveLength(1);
   });
 
   /** With nobody asking, the open notice is the thread the machinery already keeps. */

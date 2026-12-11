@@ -31,13 +31,24 @@
  * names the release, so a later release's decline is its own news on the same thread.
  */
 import { commentOnDetailed } from "../../../adapters/github/comments.ts";
-import { commentBodies } from "../../../adapters/github/thread.ts";
-import { withLLMContext } from "../../../adapters/github/tags.ts";
+import { listComments, shapeComment } from "../../../adapters/github/thread.ts";
+import { DECLINED_UPDATE_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
 import { findOpenNotice } from "./notice-issue.ts";
 
-/** The marker that keeps one declined version's news to one comment on a thread. */
+/**
+ * The marker that keeps one declined version's news to one comment on a thread.
+ *
+ * Written through the registered tag, so the wire form is
+ * `<!-- atomaton:update-declined=v0.2.0 -->` and a reader reaches it the way it reaches
+ * every other tag, rather than through a raw `includes` (#1262).
+ *
+ * The form this replaces, `<!-- atomaton:update-declined:v0.2.0 -->`, was a tag in
+ * spelling only — nothing in `tags.ts` knew it, so neither `proseOnly` nor `withoutTags`
+ * could see it. A thread still carrying one is told once more, because a notice no
+ * reader can find is a notice the person never got.
+ */
 export function declinedUpdateMarker(tag: string): string {
-  return `<!-- atomaton:update-declined:${tag} -->`;
+  return DECLINED_UPDATE_TAG.write(tag);
 }
 
 /**
@@ -90,8 +101,7 @@ export function reportDeclinedUpdate(repo: string, declined: DeclinedUpdate): vo
   // an ask already names the thread.
   const notice = declined.source > 0 ? 0 : (findOpenNotice(repo) ?? 0);
   const target = declined.source > 0 ? declined.source : notice > 0 ? notice : declined.pr;
-  const marker = declinedUpdateMarker(declined.tag);
-  if (alreadySaid(repo, target, marker)) {
+  if (alreadySaid(repo, target, declined.tag)) {
     log(`#${target} already carries the news that ${declined.tag} was declined; nothing was posted`);
     return;
   }
@@ -100,16 +110,26 @@ export function reportDeclinedUpdate(repo: string, declined: DeclinedUpdate): vo
 }
 
 /**
- * Whether that thread already carries this version's marker.
+ * Whether the MACHINERY already said on that thread that this version was declined.
+ *
+ * The shaped thread, not the raw bodies (#1262). A person quoting the marker — in their
+ * own prose, or fenced as a sample of the format — is writing about it, and read off the
+ * raw body that quotation stood in for the notice itself. `shapeComment` drops the tags
+ * a person's body carries and `readProse` steps over what a fence holds; the `quoted`
+ * check covers the machinery's own wrapper around a removed person's words, whose text
+ * inside is theirs and not the machinery's.
  *
  * A read that fails answers "yes", which is the direction that keeps a broken read from
  * posting the same comment every hour — the failure this dedupe exists to prevent. The
  * cost is that the thread stays silent while the read is broken, and the WARN is what
  * says so rather than leaving it invisible.
  */
-function alreadySaid(repo: string, number: number, marker: string): boolean {
+function alreadySaid(repo: string, number: number, tag: string): boolean {
   try {
-    return commentBodies(repo, number).some((body) => body.includes(marker));
+    return listComments(repo, number).some((comment) => {
+      const entry = shapeComment(comment);
+      return !entry.isHuman && !entry.quoted && DECLINED_UPDATE_TAG.readProse(entry.body) === tag;
+    });
   } catch (error) {
     log(
       `WARN could not read #${number}'s comments to check whether the decline was already reported ` +

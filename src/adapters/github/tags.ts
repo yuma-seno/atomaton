@@ -514,6 +514,28 @@ export const HOLD_TAG = stringTag("hold", "validation");
 export const WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
 
 /**
+ * The record that a declined release was reported on a thread (#1227).
+ *
+ * Written by `lib/declined-update.ts` on the notice it posts when a person closes an
+ * update pull request without merging, and read back by the next run of either half of
+ * the update lane to keep that news to one comment per release per thread — the state
+ * does not change between two runs, so without the record the thread collects the same
+ * sentence every hour. The value is the release, so a later release's decline is its
+ * own news on the same thread.
+ *
+ * Registered here rather than spelled where it is written, because a tag means nothing
+ * until `proseOnly` and `withoutTags` know it. Unregistered, it had to be read with
+ * `body.includes(...)` off the raw body, and then a person QUOTING the marker — in
+ * their prose or fenced as a sample of the format, which this issue tracker does
+ * constantly — stood in for the machinery's own notice and the decline was never
+ * reported (#1262).
+ *
+ * It says nothing to an agent, so the sentence it marks is posted under
+ * `llm-context=exclude`.
+ */
+export const DECLINED_UPDATE_TAG = stringTag("update-declined", "[A-Za-z0-9][A-Za-z0-9._+-]*");
+
+/**
  * The notice saying a run's session could not be saved — so the store still holds
  * whatever an earlier run left there, and the next run here continues from that.
  *

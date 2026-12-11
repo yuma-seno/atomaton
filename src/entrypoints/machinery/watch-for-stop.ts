@@ -71,16 +71,16 @@ export interface StopComment {
  * Whether GitHub says a person wrote this comment.
  *
  * An ABSENT `user` is not a person here, and that is the one place this disagrees with
- * `actor.ts`'s direction on purpose. The field is absent only when the projection this
- * file asks `gh` for dropped it, and losing a stop leaves a run nobody can interrupt —
- * the same direction the unparseable timestamp below takes. The tag itself is written
- * only by the machinery (`request-stop.ts`) in a comment `github-actions[bot]` posts, so
- * a comment that arrives without an author is one of those, not an outside contributor's
- * remark.
+ * `actor.ts`'s direction on purpose. The read asks for whole comment objects rather than
+ * a projection, so nothing in this file drops the field: when it is missing, or `null`
+ * (a deleted account), the API has told us nothing about the author and the only
+ * question left is which way to fall. Falling towards "not a person" keeps a stop
+ * working, and losing one leaves a run nobody can interrupt — the same direction the
+ * unparseable timestamp below takes. The tag itself is written only by the machinery
+ * (`request-stop.ts`) in a comment `github-actions[bot]` posts.
  */
 function writtenByPerson(comment: StopComment): boolean {
-  // `?.` as well as the absent case: GitHub answers `user: null` for a deleted account,
-  // and a poll that threw on one comment would leave the run unwatchable.
+  // `?.` as well: one authorless comment must not throw the poll and leave the run unwatchable.
   return comment.user?.type !== undefined && actorOfUserType(comment.user.type) === "person";
 }
 
