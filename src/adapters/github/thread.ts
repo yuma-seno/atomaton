@@ -57,11 +57,11 @@ import {
   type ShapedThread,
   type ThreadEntry,
   type ThreadHold,
-  type ThreadHolder,
   type TurnEvent,
   type TurnHolder,
   type TurnReaders,
 } from "../../domain/work/thread.ts";
+import type { ThreadHolder } from "../../domain/work/handover.ts";
 import type { DatedComment, EndingWalkReaders, WatchComment } from "../../domain/work/run-report.ts";
 import type { ClaimLock } from "../../domain/work/stale-lock.ts";
 

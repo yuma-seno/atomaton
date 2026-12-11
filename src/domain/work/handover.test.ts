@@ -43,7 +43,7 @@ const readBack = (r: { ask: number; run: number }) => handoverOf([record(r.ask, 
  * Three states, three holders, and no fourth answer.
  *
  * This is the invariant the issue is about, put where it cannot be forgotten: a
- * settlement always says whose the ball is, because `HandoverHolder` has no value
+ * settlement always says whose the ball is, because `ThreadHolder` has no value
  * meaning "nobody" and every state maps to one of the three.
  */
 describe("holderOf", () => {

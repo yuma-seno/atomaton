@@ -81,7 +81,7 @@ import { gh, ghRead } from "../../adapters/github/gh.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commentWouldBeRemoved, type ThreadLock } from "../../adapters/github/thread.ts";
-import type { ThreadHolder } from "../../domain/work/thread.ts";
+import type { ThreadHolder } from "../../domain/work/handover.ts";
 import { lockAbandoned, runLivenessOn } from "../../adapters/github/node-lock.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
