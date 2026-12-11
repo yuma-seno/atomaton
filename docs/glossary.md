@@ -45,14 +45,15 @@ the three layers are held against each other:
 There are ten endings, six `atomaton:ended` verbs and five `TurnEvent`s, and the
 layers are not the same length because each is asked a different question.
 
-The tag's six are the narrowest: `/resume` wants to know whether the node was
-interrupted and who holds it now, not which ceiling or which failure it was — that is
-the comment's sentence. So several endings share a verb. `handoff` says a named agent
-holds the node; `waiting` says the machinery does; `refused` says the successor the
-ending promised will not come; and `done`, `limit` and `stopped` all leave it with
-nobody working on it, told apart only by whether `/resume` offers it back — `stopped`
-and `limit` are interrupted turns, and `done` is not, whichever of its three endings
-it was.
+The tag's six are the narrowest: it records whether the node was interrupted and who
+holds it now, not which ceiling or which failure it was — that is the comment's
+sentence. So several endings share a verb. `handoff` says a named agent holds the
+node; `waiting` says the machinery does; `refused` says the successor the ending
+promised will not come; and `done`, `limit` and `stopped` all leave it with nobody
+working on it. Of those three only `stopped` is resumed automatically, because a stop
+is an interruption while a spent budget and an ordinary end are not. `limit` and `done`
+stay different words for the person reading the thread — what ran out, or that nothing
+did — even though no reader tells them apart.
 
 Two rows carry nothing in the ending column, and neither is an omission. Nothing has
 ended when a run is only asked for, so `asked` has no ending and no tag. And the

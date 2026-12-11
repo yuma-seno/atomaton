@@ -7,14 +7,17 @@
  *
  * The tag value is the middle of the three layers that say where a turn went and why it
  * moved — `Ending` in `domain/work/turn.ts`, this, and the thread's `TurnEvent`. It has
- * six words against the ten endings because the tag answers the narrower question
- * `/resume` asks: was the node interrupted, and who holds it now. Which of them is
- * which is one table in `docs/glossary.md`.
+ * six words against the ten endings because it answers a narrower question: was the node
+ * interrupted, and who holds it now. Both halves have a reader — the thread's shaping
+ * folds `handoff` and `waiting` into its events, and `/resume` resumes the `stopped` ones
+ * and nothing else — and the three layers are held against each other in one table in
+ * `docs/glossary.md`.
  */
 import type { TurnEnding } from "../../../../domain/work/turn.ts";
 
 /**
- * The ending as `atomaton:ended` spells it: what `/resume` asks the thread.
+ * The ending as `atomaton:ended` spells it: the verb the thread carries, which is the
+ * whole of what `/resume` can learn about how a turn ended.
  *
  * Six words answer for the ten endings, and each says the destination and nothing more
  * — `stopped`, `limit` and `done` leave the node with nobody working on it, `handoff`
