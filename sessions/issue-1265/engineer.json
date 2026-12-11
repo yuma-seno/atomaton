@@ -972,11 +972,11 @@
           }
         }
       ],
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7627282000,
-        "agent": "engineer"
-      }
+        "agent": "engineer",
+        "github_comment_id": 7627282000
+      },
+      "finish_reason": "stop"
     },
     {
       "role": "tool",
@@ -2650,16 +2650,765 @@
       "role": "tool",
       "content": "{\"number\":1267,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1267\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-bd67d53b6053fa35"
+    },
+    {
+      "role": "user",
+      "content": "Issue #1265: チェック待ち期限切れの通知が「あなたの番」と言いながら、claim が開いたままで本人のコメントがガードに削除される\n**Labels:** atomaton/in-progress\n\npalm PR #110 で起きました。時系列は、reviewer の run が claim（took）を書いた後、チェック待ちが期限切れになり、expiry が ended=done answers=0 run=0 で「turn is yours」と通知して waiting-for-person にしました。CI 失敗の知らせも「Comment /atomaton」と促しました。しかし本人が /atomaton とコメントすると、開いた claim を読むガードに削除されました。\n\nexpiry の answers=0 は claim に答えていないため、スレッドの読みではボールはエージェント側のままです。通知文面とスレッドの standing が食い違っています。\n\nあるべき形を検討してください。expiry が claim に答えてターンを正しく終えるか、claim が開いている間は人渡しを宣言しないか。通知文面は standing から導く形にしてください。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-11T15:53:28Z",
+        "event_type": "issue_opened",
+        "id": "issue-1265",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-11T15:53:33Z",
+        "event_type": "issue_comment",
+        "id": 7626254557,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "調査がまとまりました。結論をコメントとして残し、このIssueは open のままお預けします。\n\n**結論 — 通知とガードの食い違いの原因は、expiry の書く ending が `answers=0 run=0` で claim に答えないことにあります。直すべきは expiry 側で、期間中の立下り(b)ではなく claim を正しく閉じる方向(a)が正しい形だと考えます。**\n\n## 起きていることの構造\n\npalm PR #110 の時系列をこのリポジトリのコードに当てはめると、次の通りです。\n\n1. reviewer の run が ask を claim(`took=<ask> run=<run>`)し、チェック待ちで `ended=waiting answers=<ask> run=<run>` の ending を置いて turn を parked にした。\n2. 待ちが期限切れになり、`expire-checks-wait.ts` の `checksWaitExpiredNotice` が `turnHeader({ ended: \"done\", answers: 0, run: 0 })` の通知を書く(src/entrypoints/machinery/expire-checks-wait.ts:211)。**`answers=0` は「どの comment id にも一致しない」という正直な符号**で(src/adapters/github/tags.ts:213-215)、つまりこの ending は parked になっている claim に答えていない。\n3. スレッドの読み側では、`shapedThread` が「答えられていない ask と、それを掴んだ run」を `openClaim` として残し(src/domain/work/thread-standing.ts:287-290)、holder は `agent` のまま。\n4. 本人が `/atomaton` と書くと、ガードは `commentWouldBeRemoved` — 開いた claim がある限り人のコメントを削除する唯一の規則 — でこれを取り下げる(src/adapters/github/thread.ts:590)。\n\nつまり「the turn is yours」という**文面**と「claim が開いている」という**standing** が別々の読みから書かれているのが病です。実はこれはコード内で既知の未解決点で、`expire-checks-wait.ts:448-449` の take-down 文のコメントが「the expiry's hand-back does not close the parked claim(#208's own question)」と明記しており、#208 は 2026-10 に閉じられていますがこの部分は解決していません。\n\n## あるべき形(推奨: a — expiry が claim に答える)\n\n**expiry の通知の ending を、parked になっている `waiting` ending の ask/run の組で書く。** すなわち `ended=done answers=<ask> run=<run>`。材料はすべて expiry の手元にあります:\n\n- `checksWaitWrite` は canonical read の `standing` を渡しており、その `openClaim`(ask, run)がまさに閉じるべき claim です(thread-standing.ts:353)。\n- `waitAnchor`(expire-checks-wait.ts:426-441)は既に parked ending の `ENDED_TAG` から ask/run を読む経路を持っており、`identity.answers > 0` のとき anchor に載せています。同じ読みを通知の `turnHeader` に渡すだけです。\n- これで claim に ending が答え、`shapedThread` は holder を `person` に畳み、ガードは本人の `/atomaton` を残します。通知の「Nothing is running… so the turn is yours」の文が standing と一致します。\n\nカバーすべき臂みは二つです:\n\n- **`not-armed` で `--ask` もない臂み**:parked ending がスレッドに存在せず、閉じる claim を名指せない場合(expire-checks-wait.ts:399-424 の waiver 臂み)。ここは(b)側に寄せる — `standing.openClaim` が開いている間は「turn is yours」を宣言せず、文面を standing から導きます(後述)。#1265 の事故臂みは `ask` 付きの `no-conclusion` なので、主修正は ask/run 付き ending で尽くされます。\n- **重複通知(return-record)臂み**も同じ組で書く必要があります(`checksWaitReturnRecord` が現在は `answers=0` で書いている、expire-checks-wait.ts:317)。\n\n## 通知文面を standing から導く\n\n文面の側も直すべきです。現在の「so the turn is yours」は claim の状態を読まずに固定文として書かれています。`checksWaitExpiredNotice` に `openClaim` の有無を渡し:\n\n- claim がこの通知の ending で閉じられる臂み(通常) → 現行文の通り「the turn is yours」。\n- claim を閉じられない臂み(`not-armed` 無 ask で `openClaim` が開いたまま) → 「the turn is yours」を書かず、「a claim is still open on the thread; comment again once it is answered, or the guard will hold your comment」のように、実際の standing を言う。ガードに削られる可能性を事前に言うのは、take-down 後の re-post 誘導(`takenDownDuringParkLine`, 同ファイル:455-461)と同じ作法です。\n\n## 検証の形\n\n`expire-checks-wait.test.ts` に、parked `waiting` ending(answers>0)の上で expiry が書く通知が `ended=done answers=<ask> run=<run>` になり、`not.toContain(\"the turn is yours\")` ではなく**含む**ことを約束するケースを足します。ガード側は `guard-comment-during-run.test.ts` の `OPEN_CLAIM` フィクスチャを流用し、「expiry の done ending が claim に答えた後は人のコメントが残る」ことを shaped 経由で確認します。\n\n<details>\n<summary>確認できなかったこと</summary>\n\n- palm PR #110 の実際のコメント群は別リポジトリのため読めず、時系列は issue 文面とコードの整合から再構成しました。\n- `run-report.ts` 側の `ended(...)` テストヘルパ(dune answers=0 の臂み)が answers>0 の expiry ending をどう扱うかは読めていません。実装時に run watch と thread fold の両方で「expiry の done が自分の run の ending として数えられるか」を確認する必要があります。\n- 免責: この issue は「検討してください」の依頼なので、実装・dispatch は行っていません。\n\n</details>\n\n@yuma-seno — 方向(a)(expiry が claim を閉じる)でよければ、実装は `/engineer` に渡せます。意図が違えばこの上で修正してください。\n\n\n---\n_Tokens: 970889 total (963202 prompt + 7687 completion, 911296 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/48818721885) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 3 refused or errored tool calls._",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T15:59:34Z",
+        "event_type": "issue_comment",
+        "id": 7626425248,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\n方向(a)で実装してください。条件は次のとおりです。expiry 通知と return-record の両方で parked claim の ask/run を使い、anchor と standing.openClaim が一致する場合だけに限定して無関係な claim を閉じないこと。not-armed 無 ask の場合は claim を捏造せず文面を standing から導き、ラベル表示も矛盾しないか確認すること。expiry の done が run watch / reconcile 側で二重終了や誤判定を起こさないことと、expiry 後は本人のコメントがガードに削除されないことをテストすること。「expiry は parked claim を閉じない」という古いコメントも更新してください。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-11T16:05:51Z",
+        "event_type": "issue_comment",
+        "id": 7626596782,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "PR #1267: Answer the parked claim when a checks wait expires (#1265)\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1265\n\n/reviewer\n\nPart of #1265\nThe expiry's ending now answers the claim the parked turn left open, so the thread it hands back actually reads as a person's and the guard keeps the comment the notice invites.\n\n**The bug.** A turn that ended `awaiting-checks` wrote `ended=waiting answers=<ask> run=<run>`, and a park keeps that claim open (#208). The expiry then wrote `ended=done answers=0`, which answers nothing: `shapedThread` still found `openClaim` open, `holder` stayed `agent`, and the guard took down the next comment a person wrote — the comment the notice had just asked for (palm PR #110).\n\n**What changed** in `src/entrypoints/machinery/expire-checks-wait.ts`:\n\n- `WaitClaim` (`answered` / `open` / `none`) is a required input of `checksWaitExpiredNotice` and of `checksWaitReturnRecord`, so no writer can omit it and write a notice about a turn nobody measured.\n- `claimAftermath` reads the pair off the wait's own `waiting` ending and closes the claim only when `standing.openClaim` is that exact `ask` **and** `run`. A claim another run took over, or one on a different ask, is never answered by a notice written for this wait.\n- The ending keeps the parked ask and writes `run=0`: the run field names the run that wrote the ending, and no run wrote this one (the same zero `request-stop.ts` gives a park's end). Writing the parked run's id would make the expiry read as that run's own report — `askUnanswered` and `endingLeftBy` are both read by run id, and a run re-claiming the ask would then be told the work was already done.\n- The ask-less `not-armed` arm cannot name a claim, so it fabricates none: the ending keeps `answers=0`, the notice says what the thread still holds instead of \"the turn is yours\", and the label follows the thread (`reconciling`) rather than stamping `waiting-for-person` over an agent's turn. That projection stands down where the run's life is the deciding fact this read does not carry (#1122).\n- The stale comment claiming \"the expiry's hand-back does not close the parked claim\" is rewritten, along with the module's \"What it writes\" section.\n\n**Verification** — `bun run typecheck` and `bun run lint` (typecheck + synth) clean; the full suite green: 1825 + 1172 + 1010 tests across the four groups the `test` script names, 0 failures.\n\nBehaviour is pinned by:\n\n| Test | What it holds |\n| --- | --- |\n| `expire-checks-wait.test.ts`: \"answers the parked claim, so the thread reads the turn as a person's\" | the notice writes `answers=800 run=0`, and folding it with the real readers leaves `holder: \"person\"` and no open claim |\n| \"leaves the parked run's ask answered, so the reconcile posts no second hand-back\" | `askUnanswered` is false for that ask and `ended(…).run` is 0 — the run watch cannot double-report, and the old `answers=0` shape is asserted to leave the ask unanswered |\n| \"the return record answers the newer wait's claim as well\" | a repeat expiry closes its own newer parked claim |\n| \"an ask-less not-armed expiry answers no claim it cannot name, and says so\" | no fabricated ask, `answers=0`, the notice says a claim is open, and no label move |\n| `guard-comment-during-run.test.ts`: \"keeps the comment the expiry invited once its ending has answered the parked claim\" | the real guard script, fed the notice the writer produces, does not DELETE the person's `/atomaton` after it |\n| \"takes down the same comment under an expiry ending that answered nothing\" | the same thread with the pre-#1265 ending is still taken down — the difference is the ending's identity, not the guard |\n\nNothing here needs a repository secret; every check runs against the fake `gh` in the test harness.\n\nOne thing this deliberately leaves alone: in the ask-less arm the node can keep `atomaton/in-progress` until the next read of the thread, because moving it needs a run read this path does not make. That is the existing trade-off of #1122's projection, not a new one.\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48821059733)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T16:31:36Z",
+        "event_type": "pr_opened",
+        "id": "pr-1267",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\nThe fix is sound — the expiry's `done answers=<ask>` closes the parked claim in `shapedThread` (`src/domain/work/thread.ts:818`), so the thread reads `holder: \"person\"` and the guard keeps the comment the notice invites — but three things the PR rests on are not true, and the next change will be built on them.\n\n1. **The run-watch test does not test the run watch.** `src/entrypoints/machinery/expire-checks-wait.test.ts:359` claims \"the reconcile posts no second hand-back\". The watch's first gate is `endingLeftBy(runId)` (`src/entrypoints/machinery/reconcile-run-ending.ts:555`); `askUnanswered` (`:559`) is only reached for a run that left no ending at all, which cannot be this path — the expiry only answers when the wait's ending names the run, so that run has an ending. `endingLeftBy` is imported at `expire-checks-wait.test.ts:26` and never called. Line 370's `before` also rewrites `answers=800` in *every* comment, including the park's `WAIT_ENDING`, so `askUnanswered(before)` says nothing about the notice: the park's own `waiting` ending already answered 800 and already carried run 42, so before this change `askUnanswered(800)` was false and `endingLeftBy(42)` true. The comment's \"which is what the `answers=0` notice below left it free to do\" is false. Correction: assert `endingLeftBy(comments, 42, endingWalkReaders)` — that is the gate that keeps the watch quiet — mutate only the notice in `before` and drop or replace the final assertion, and rewrite the comment to say what the fixture shows.\n\n2. **`src/domain/work/run-report.ts:313-314` now says the opposite of this PR.** \"Machinery notices carry `answers=0`, which matches no ask and answers nothing\" is false for the ending this PR adds (and for the watch's own notice named two lines above), and it is the doc for `askUnanswered`, the predicate `claimAftermath` reasons about. Correction: name the machinery endings that carry an ask — the watch's missing-ending notice and the expiry's hand-back (#1265) — and say the rest carry `0`.\n\n3. **The fold's statement of how a claim closes omits the new path.** `src/domain/work/thread.ts:811-818` lists \"the re-invoked run claims the parked ask and answers it, or … a `/stop` ends the park\", but the rule the fix relies on is any non-`waiting` ending naming the ask, and the expiry's `done answers=<ask>` is now one. Correction: name it there, with #1265.\n\nOptional, not for this round: in the ask-less `open` arm the notice warns that a comment written now is taken down, and then `nextStepLines` (`src/entrypoints/machinery/expire-checks-wait.ts:315`) still says \"`/<agent>` asks for the next run\". Pointing at the guard's own notice instead of the `/<agent>` instruction would remove the last invitation to a comment the guard removes.\n\n<details><summary>What I checked, and what I could not</summary>\n\n- Removal check: `checksWaitExpiredNotice`, `checksWaitReturnRecord` and `checksWaitWrite` have no callers outside `expire-checks-wait.ts` and its tests, so the required-parameter and return-type changes are covered.\n- The diff touches no generated output, no workflow or runner file, and adds no credential, new consequential operation, or untrusted input path. The one `src/**` tree is the deliverable source, where the build owns `dist/`.\n- What the fix needs from the callers holds: both producers pass the result comment's id as `--ask` (`src/workflows/runner/loop.ts:343-349`, `src/workflows/atomaton-validate-pr.wac.ts:406-419`), which is the comment carrying the `waiting` ending whose `answers`/`run` the anchor reads.\n- I could not run the suite (no shell in this run). The required check `atomaton-check` is `completed / success` on the head commit, so the 1825+1172+1010 figure in the body is not independently confirmed here.\n- Beyond the four security shapes this gate looks at, nothing was audited.\n\n</details>\n\n\n---\n_Tokens: 1950967 total (1902049 prompt + 48918 completion, 1809309 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48828080220) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T16:49:37Z",
+        "event_type": "pr_comment",
+        "id": 7627754352,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/machinery/expire-checks-wait.test.ts b/src/entrypoints/machinery/expire-checks-wait.test.ts\nindex b1995715..b3fb684b 100644\n--- a/src/entrypoints/machinery/expire-checks-wait.test.ts\n+++ b/src/entrypoints/machinery/expire-checks-wait.test.ts\n@@ -18,11 +18,19 @@\n  * instead of telling a person the turn is theirs.\n  */\n import { describe, expect, test } from \"bun:test\";\n-import { checksWaitExpiredNotice, checksWaitReturnRecord, checksWaitWrite } from \"./expire-checks-wait.ts\";\n+import { checksWaitExpiredNotice, checksWaitReturnRecord, checksWaitWrite, type WaitClaim } from \"./expire-checks-wait.ts\";\n import { runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from \"./testing/harness.ts\";\n import { addedLabels, removedLabels } from \"./testing/label-writes.ts\";\n-import { readers } from \"../../adapters/github/thread.ts\";\n+import { endingWalkReaders, readers } from \"../../adapters/github/thread.ts\";\n import { readThreadStanding } from \"../../domain/work/thread-standing.ts\";\n+import { askUnanswered, endingLeftBy, turnClaimedBy } from \"../../domain/work/run-report.ts\";\n+\n+/**\n+ * The claim state of a notice written where no thread was read (#1265). The writer\n+ * requires it, so a test that has no thread says so rather than letting a default stand\n+ * in for a fact nobody measured — and the sentence a notice may write depends on it.\n+ */\n+const NO_CLAIM: WaitClaim = { state: \"none\" };\n \n /**\n  * A pull request that is open and wearing the running label, so the label phase takes\n@@ -87,6 +95,28 @@ const WAIT_ENDING = {\n   body: \"<!-- atomaton:llm-context=exclude -->\\n<!-- atomaton:ended=waiting answers=800 run=42 -->\\nthe turn is parked on the required checks\",\n };\n \n+/**\n+ * The claim the parked run wrote at start — the ask it took and its own run id, as\n+ * `claim-turn.ts` posts it (#1265). The park's `waiting` ending does not close it (#208),\n+ * so it is still the claim the thread holds when the wait expires.\n+ */\n+const PARKED_CLAIM = {\n+  id: 800,\n+  body: \"<!-- atomaton:llm-context=exclude -->\\n<!-- atomaton:took=800 run=42 -->\\nAtomaton: claimed this turn.\",\n+};\n+\n+/**\n+ * The thread as every reader folds it (#1265): the guard's read, the run watch's, and\n+ * the handovers'. Bodies are the only thing these tests vary; every comment in them was\n+ * written by the machinery, which is who writes a claim and an ending.\n+ */\n+function standingOf(comments: { id: number; body: string }[]) {\n+  return readThreadStanding({\n+    thread: () => comments.map((comment) => ({ ...comment, isHuman: false })),\n+    readers,\n+  });\n+}\n+\n /** A newer turn dispatched: the marker the dispatch posts before a run claims. */\n const NEWER_DISPATCH = {\n   id: 901,\n@@ -115,14 +145,14 @@ function standingRules(threadRule: FakeGhRule): FakeGhRule[] {\n \n describe(\"checksWaitExpiredNotice\", () => {\n   test(\"names the person, says why the wait ended, and that nothing is coming\", () => {\n-    const notArmed = checksWaitExpiredNotice({ notify: \"octocat\", why: \"not-armed\", number: 7, repo: \"o/r\" });\n+    const notArmed = checksWaitExpiredNotice({ notify: \"octocat\", why: \"not-armed\", number: 7, repo: \"o/r\", claim: NO_CLAIM });\n     // The tags come first: the mention is the first thing a reader sees in the prose.\n     expect(notArmed).toContain(\"<!-- atomaton:ended=done\");\n     expect(notArmed).toContain(\"\\n@octocat — a turn on #7\");\n     expect(notArmed).toContain(\"could not be started\");\n     expect(notArmed).toContain(\"Nothing is running now and nothing is queued to start\");\n \n-    const noConclusion = checksWaitExpiredNotice({ notify: \"octocat\", why: \"no-conclusion\", number: 7, repo: \"o/r\" });\n+    const noConclusion = checksWaitExpiredNotice({ notify: \"octocat\", why: \"no-conclusion\", number: 7, repo: \"o/r\", claim: NO_CLAIM });\n     expect(noConclusion).toContain(\"came back without a conclusion from CI\");\n     expect(noConclusion).toContain(\"#7\");\n   });\n@@ -134,7 +164,7 @@ describe(\"checksWaitExpiredNotice\", () => {\n    * result comment, because no agent reported.\n    */\n   test(\"closes the turn as returned, and is not an agent's result\", () => {\n-    const body = checksWaitExpiredNotice({ notify: \"\", why: \"no-conclusion\", number: 7, repo: \"o/r\" });\n+    const body = checksWaitExpiredNotice({ notify: \"\", why: \"no-conclusion\", number: 7, repo: \"o/r\", claim: NO_CLAIM });\n     expect(body).toContain(\"<!-- atomaton:ended=done\");\n     expect(body).not.toContain(\"atomaton:agent\");\n     // A person's notice, kept out of a later run's context.\n@@ -156,7 +186,7 @@ describe(\"checksWaitExpiredNotice\", () => {\n  */\n describe(\"the run's own state in a no-conclusion notice (#1158)\", () => {\n   const notice = (ciRun?: Parameters<typeof checksWaitExpiredNotice>[0][\"ciRun\"]) =>\n-    checksWaitExpiredNotice({ notify: \"octocat\", why: \"no-conclusion\", number: 7, repo: \"o/r\", ciRun });\n+    checksWaitExpiredNotice({ notify: \"octocat\", why: \"no-conclusion\", number: 7, repo: \"o/r\", ciRun, claim: NO_CLAIM });\n \n   const QUEUED = { id: \"4242\", read: true, status: \"queued\", conclusion: \"\", why: \"\" };\n \n@@ -228,7 +258,7 @@ describe(\"the run's own state in a no-conclusion notice (#1158)\", () => {\n   // `not-armed` is the other arm and it is unchanged: there is no run to describe, and\n   // the claim it makes is true there.\n   test(\"a not-armed notice keeps its own words and describes no run\", () => {\n-    const body = checksWaitExpiredNotice({ notify: \"octocat\", why: \"not-armed\", number: 7, repo: \"o/r\" });\n+    const body = checksWaitExpiredNotice({ notify: \"octocat\", why: \"not-armed\", number: 7, repo: \"o/r\", claim: NO_CLAIM });\n     expect(body).toContain(\"Nothing is running now and nothing is queued to start\");\n     expect(body).not.toContain(\"wrote a failing check\");\n     expect(body).not.toContain(\"actions/runs/\");\n@@ -255,7 +285,7 @@ describe(\"checksWaitReturnRecord\", () => {\n    * the park — and none of the notice's prose repeated.\n    */\n   test(\"carries the head and the returned ending, and repeats no prose\", () => {\n-    const body = checksWaitReturnRecord(\"abc1234\");\n+    const body = checksWaitReturnRecord(\"abc1234\", NO_CLAIM);\n     expect(body).toContain(\"<!-- atomaton:expiry-head=abc1234 -->\");\n     expect(body).toContain(\"<!-- atomaton:ended=done\");\n     expect(body).toContain(\"<!-- atomaton:llm-context=exclude -->\");\n@@ -267,6 +297,11 @@ describe(\"checksWaitReturnRecord\", () => {\n describe(\"expire-checks-wait.ts\", () => {\n   const RUN = [\"--repo\", \"o/r\", \"--number\", \"7\"] as const;\n   const postedComments = (r: { ghCalls: string[][] }) => r.ghCalls.filter((call) => call.includes(\"comment\"));\n+  /** The body of the one comment the run posted, or \"\" when it posted none. */\n+  const postedBody = (r: { ghCalls: string[][] }): string => {\n+    const call = postedComments(r)[0] ?? [];\n+    return call[call.indexOf(\"--body\") + 1] ?? \"\";\n+  };\n   /** The labels the run put on and took off, read out of its `gh` calls. */\n   const added = (r: { ghCalls: string[][] }) => addedLabels(r.ghCalls);\n   const removed = (r: { ghCalls: string[][] }) => removedLabels(r.ghCalls);\n@@ -294,6 +329,70 @@ describe(\"expire-checks-wait.ts\", () => {\n     expect(text).toContain(\"<!-- atomaton:expiry-head=abc1234 -->\");\n   });\n \n+  /**\n+   * #1265, the incident this is for (palm PR #110): a park keeps its claim open (#208),\n+   * so an expiry that answered nothing left the thread saying an agent held the node —\n+   * the notice told a person the turn was theirs, and the guard then took down the comment\n+   * that sentence invited. The notice's ending now answers the ask the wait's own ending\n+   * names, so the fold every reader makes puts the ball back with a person.\n+   */\n+  test(\"answers the parked claim, so the thread reads the turn as a person's\", () => {\n+    const r = runWithFakeGh(scriptPath(\"expire-checks-wait.ts\"), [...RUN, \"--why\", \"not-armed\", \"--ask\", \"900\"], {\n+      rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),\n+    });\n+    expect(r.status, r.stderr).toBe(0);\n+    const text = postedBody(r);\n+    // The ask, and the honest zero for the run: no run wrote this notice (#1265).\n+    expect(text).toContain(\"<!-- atomaton:ended=done answers=800 run=0 -->\");\n+    expect(text).toContain(\"the turn is yours\");\n+    const after = standingOf([PARKED_CLAIM, WAIT_ENDING, { id: 950, body: text }]);\n+    expect(after.readable ? after.holder : \"unreadable\").toBe(\"person\");\n+    expect(after.readable ? after.openClaim : undefined).toBeUndefined();\n+  });\n+\n+  /**\n+   * The run watch and the reconcile read that ending too (#1265). `askUnanswered` is what\n+   * makes the watch's missing-ending notice a once-per-ask event: with the ask answered,\n+   * it stands down instead of posting a second hand-back for one wait — which is what the\n+   * `answers=0` notice below left it free to do.\n+   */\n+  test(\"leaves the parked run's ask answered, so the reconcile posts no second hand-back\", () => {\n+    const r = runWithFakeGh(scriptPath(\"expire-checks-wait.ts\"), [...RUN, \"--why\", \"not-armed\", \"--ask\", \"900\"], {\n+      rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),\n+    });\n+    expect(r.status, r.stderr).toBe(0);\n+    const comments = [PARKED_CLAIM, WAIT_ENDING, { id: 950, body: postedBody(r) }];\n+    expect(turnClaimedBy(comments, 42, endingWalkReaders)).toBe(800);\n+    expect(askUnanswered(comments, 800, endingWalkReaders)).toBe(false);\n+    // And it is nobody's ending but the machinery's: `run=0` cannot collide with a run id,\n+    // so no run's own report is written a second time.\n+    expect(endingWalkReaders.ended(comments[2]!.body)?.run).toBe(0);\n+    const before = comments.map((comment) => ({ body: comment.body.replace(\"answers=800\", \"answers=0\") }));\n+    expect(askUnanswered(before, 800, endingWalkReaders)).toBe(true);\n+  });\n+\n+  /**\n+   * The arm that cannot name the claim: a `not-armed` wait with no ask has no id of its\n+   * own (its result comment was never posted), so nothing on the thread says which ask the\n+   * wait was answering. No claim is fabricated for it — the notice keeps `answers=0`, says\n+   * what the thread holds instead of handing the turn over, and the labels are not moved to\n+   * a hand-back the thread does not show (#1122: a label named from nothing).\n+   */\n+  test(\"an ask-less not-armed expiry answers no claim it cannot name, and says so\", () => {\n+    const r = runWithFakeGh(scriptPath(\"expire-checks-wait.ts\"), [...RUN, \"--why\", \"not-armed\"], {\n+      rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),\n+    });\n+    expect(r.status, r.stderr).toBe(0);\n+    const text = postedBody(r);\n+    expect(text).toContain(\"<!-- atomaton:ended=done answers=0 run=0 -->\");\n+    expect(text).not.toContain(\"the turn is yours\");\n+    expect(text).toContain(\"a claim on this node is still open\");\n+    // No claim is fabricated: the folded thread still holds the one it had.\n+    const after = standingOf([PARKED_CLAIM, WAIT_ENDING, { id: 950, body: text }]);\n+    expect(after.readable ? after.openClaim : undefined).toEqual({ ask: 800, run: 42 });\n+    expect([...added(r), ...removed(r)]).toEqual([]);\n+  });\n+\n   /**\n    * The check that must not run: `ensureMergeableAtHandoff` would dispatch a validation\n    * of the same wait whose verdict wrote the head's check as failing. The expiry now\n@@ -537,6 +636,30 @@ describe(\"expire-checks-wait.ts\", () => {\n     expect(r.stderr).toContain(\"already has its expiry notice\");\n   });\n \n+  /**\n+   * The repeat is a hand-back too (#1265): the newer wait parked its own claim open, and a\n+   * record that answered nothing would leave the guard with the same contradiction the\n+   * first notice had — a person told the turn is theirs and a comment taken down for it.\n+   */\n+  test(\"the return record answers the newer wait's claim as well\", () => {\n+    const firstNotice = {\n+      id: 950,\n+      body:\n+        \"<!-- atomaton:llm-context=exclude -->\\n<!-- atomaton:expiry-head=abc1234 -->\\n<!-- atomaton:ended=done answers=0 run=0 -->\\nthe turn is yours\",\n+    };\n+    const claim = { id: 955, body: \"<!-- atomaton:llm-context=exclude -->\\n<!-- atomaton:took=961 run=44 -->\\nAtomaton: claimed this turn.\" };\n+    const secondWait = { id: 960, body: \"<!-- atomaton:ended=waiting answers=961 run=44 -->\\nthe newer turn parked on its own wait\" };\n+    const r = runWithFakeGh(scriptPath(\"expire-checks-wait.ts\"), [...RUN, \"--why\", \"no-conclusion\", \"--ask\", \"960\"], {\n+      rules: standingRules(thread([WAIT_ENDING, firstNotice, claim, secondWait])),\n+    });\n+    expect(r.status, r.stderr).toBe(0);\n+    const text = postedBody(r);\n+    expect(text).toContain(\"<!-- atomaton:ended=done answers=961 run=0 -->\");\n+    expect(added(r)).toContain(\"atomaton/waiting-for-person\");\n+    const after = standingOf([WAIT_ENDING, firstNotice, claim, secondWait, { id: 970, body: text }]);\n+    expect(after.readable ? after.openClaim : \"unreadable\").toBeUndefined();\n+  });\n+\n   /**\n    * The record keeps the dedupe alive: it carries the head, so a THIRD expiry for the\n    * same head finds a notice-or-record again and repeats none of the prose — the full\n@@ -623,18 +746,19 @@ describe(\"the hand-back's acknowledgment of a take-down during the wait (#967)\",\n       number: 7,\n       repo: \"o/r\",\n       takenDown: { author: \"octocat\" },\n+      claim: NO_CLAIM,\n     });\n     expect(body).toContain(\"Your comment written during the wait was taken down\");\n     expect(body).toContain(\"Comment again if you still want that run\");\n   });\n \n   test(\"addresses the removed command's author when the hand-back went to somebody else\", () => {\n-    const body = checksWaitExpiredNotice({ notify: \"octocat\", why: \"not-armed\", number: 7, repo: \"o/r\", takenDown: { author: \"mocha\" } });\n+    const body = checksWaitExpiredNotice({ notify: \"octocat\", why: \"not-armed\", number: 7, repo: \"o/r\", takenDown: { author: \"mocha\" }, claim: NO_CLAIM });\n     expect(body).toContain(\"@mocha — the comment you wrote during the wait was taken down\");\n   });\n \n   test(\"nothing taken down, nothing said\", () => {\n-    expect(checksWaitExpiredNotice({ notify: \"octocat\", why: \"not-armed\", number: 7, repo: \"o/r\" })).not.toContain(\"taken down\");\n+    expect(checksWaitExpiredNotice({ notify: \"octocat\", why: \"not-armed\", number: 7, repo: \"o/r\", claim: NO_CLAIM })).not.toContain(\"taken down\");\n   });\n \n   /**\ndiff --git a/src/entrypoints/machinery/expire-checks-wait.ts b/src/entrypoints/machinery/expire-checks-wait.ts\nindex cd56b769..ed5b98fc 100644\n--- a/src/entrypoints/machinery/expire-checks-wait.ts\n+++ b/src/entrypoints/machinery/expire-checks-wait.ts\n@@ -103,6 +103,24 @@\n  * the same reason: the machinery closing a turn nobody is going to report, not an\n  * agent's result.\n  *\n+ * ## The claim the park left open (#1265)\n+ *\n+ * A turn that ended `awaiting-checks` wrote `ended=waiting answers=<ask> run=<run>`, and\n+ * that ending does not close the claim it answers (#208): a park keeps it open, so the\n+ * thread reads the ball as an agent's until something answers that ask. An expiry that\n+ * wrote `done answers=0` answered nothing, and the two readers then disagreed — the\n+ * notice told a person the turn was theirs while the thread still said the machinery held\n+ * it, and the guard took down the very comment the notice had invited (palm PR #110). So\n+ * the expiry's ending ANSWERS the parked claim whenever it can name it: the ask and run\n+ * come off the wait's own ending, and only when the thread still holds that exact pair is\n+ * the claim closed. `run=0` is the honest zero for the run field — no run wrote this\n+ * notice — and it is what keeps the ending from reading as the parked run's own report.\n+ *\n+ * Where the wait cannot name its claim (the ask-less `not-armed` arm, whose result comment\n+ * was never posted, so no id ties this wait to any ask), nothing is fabricated: the ending\n+ * keeps `answers=0`, and both the notice and the label follow the thread's standing instead\n+ * of handing the turn over.\n+ *\n  * The first expiry for a head posts the notice, addressed to a person and tagged out of\n  * the model's context like every other notice a person reads. Every later expiry for\n  * the SAME head posts the return record: the tags and one sentence, none of the notice's\n@@ -122,7 +140,7 @@ import { turnHeader } from \"../../adapters/github/turn-comment.ts\";\n import { takeDownDuringPark, type UnaddressedTakeDown } from \"../../adapters/github/removed-comment.ts\";\n import { readPullRequest } from \"../../adapters/github/pull-request.ts\";\n import { handbackStands, type HandoverAnchor } from \"../../domain/work/handback.ts\";\n-import { standingComments, type ThreadStanding } from \"../../domain/work/thread-standing.ts\";\n+import { standingComments, type OpenClaim, type ThreadStanding } from \"../../domain/work/thread-standing.ts\";\n import { EXPIRY_HEAD_TAG, ENDED_TAG } from \"../../adapters/github/tags.ts\";\n import { readRunState, runFinished, type RunStateRead } from \"../../adapters/github/run-status.ts\";\n import { runNeverStarted } from \"../../domain/work/pr-validation.ts\";\n@@ -182,6 +200,27 @@ export interface CiRunState extends RunStateRead {\n   id: string;\n }\n \n+/**\n+ * What the thread's claim is to the notice this expiry writes (#1265).\n+ *\n+ * The expiry is the one handover whose word can ANSWER the claim a park left open, and\n+ * whether it does decides what the notice may say: \"the turn is yours\" is true only once\n+ * nothing holds the turn, and an ending that names no ask leaves the claim standing — the\n+ * guard then takes down the comment the notice just invited (palm PR #110).\n+ *\n+ * Three states, because the identity decides and never a guess:\n+ *\n+ *   - `answered` — the parked claim's own ask: the wait's ending names it and the thread\n+ *     still holds that exact claim, so this ending closes it;\n+ *   - `open` — a claim the thread holds that this wait cannot name (the ask-less\n+ *     `not-armed` arm): nothing is fabricated for it, and the notice says what stands;\n+ *   - `none` — nothing is claimed, so the person's next comment starts the next turn.\n+ */\n+export type WaitClaim =\n+  | { readonly state: \"answered\"; readonly ask: number }\n+  | { readonly state: \"open\" }\n+  | { readonly state: \"none\" };\n+\n /**\n  * The notice a person reads — the first expiry for a head. Pure, so the wording is\n  * testable apart from the writes.\n@@ -200,31 +239,62 @@ export function checksWaitExpiredNotice(input: {\n   takenDown?: UnaddressedTakeDown;\n   /** The run the validation waited on, as read at the moment of this notice. */\n   ciRun?: CiRunState;\n+  /**\n+   * What this notice does about the thread's claim (#1265) — required, because omitting it\n+   * is the bug: an ending written as if nothing were claimed is what told a person the turn\n+   * was theirs over a thread the guard still read as an agent's.\n+   */\n+  claim: WaitClaim;\n }): string {\n-  const { notify, why, number, repo, head = \"\", takenDown, ciRun } = input;\n+  const { notify, why, number, repo, head = \"\", takenDown, ciRun, claim } = input;\n   const who = notify === \"\" ? \"\" : `@${notify} — `;\n   const lines = [\n     // The one identity the notice carries (#961): the head it was posted for, so a\n     // later expiry of a different wait on the same head can see the person was\n     // already told and hand back with the return record instead of this prose.\n     ...(head ? [EXPIRY_HEAD_TAG.write(head)] : []),\n-    ...turnHeader({ ended: \"done\", audience: \"person\" }),\n+    // `answers=<ask>` when the parked claim can be named, so the walk that folds the\n+    // thread sees this ending close it; `run=0` because no run wrote this (#1265).\n+    ...turnHeader({ ended: \"done\", audience: \"person\", ...(claim.state === \"answered\" ? { answers: claim.ask } : {}) }),\n     `${who}a turn on #${number} ended waiting for a required check before it could decide the merge, and that wait did not finish: ${WHY[why]}.`,\n     \"\",\n     ...(why === \"no-conclusion\" ? noConclusionLines(repo, ciRun) : []),\n-    why === \"no-conclusion\"\n-      ? // Scoped to the runs a person is waiting on: a CI run can still be sitting in\n-        // Actions' queue while this is written, and \"nothing is queued to start\" over one\n-        // is the contradiction #1158 is about. What is true on every arm is that no agent\n-        // run is going or queued, which is what the expiry's own judgment read.\n-        \"Nothing here is waiting on CI any more, and no agent run is going or queued to start, so the turn is yours.\"\n-      : \"Nothing is running now and nothing is queued to start, so the turn is yours.\",\n+    ...handoverLines(why, claim),\n     ...nextStepLines(why),\n     ...(takenDown === undefined ? [] : [\"\", takenDownDuringParkLine(notify, takenDown)]),\n   ];\n   return lines.join(\"\\n\");\n }\n \n+/**\n+ * What the notice says about the turn itself: handed back, or still claimed.\n+ *\n+ * Derived from the claim and not from the expiry's own verdict (#1265). The wait is over\n+ * either way, but where the thread still holds a claim this write could not answer, \"the\n+ * turn is yours\" is the sentence the guard contradicts by removing the comment that\n+ * answer invites — so the notice says what stands, and names the guard's own notice as\n+ * the word on when to come back, the way the take-down sentence does.\n+ */\n+function handoverLines(why: ExpiryReason, claim: WaitClaim): string[] {\n+  if (claim.state === \"open\") {\n+    // No \"nothing is running\" here: an open claim may name a run that is, and what this\n+    // expiry knows is that its own WAIT is over — not what the claim's run is doing.\n+    return [\n+      \"The wait is over, but a claim on this node is still open: a run took this turn and no ending has answered it, and this notice is written for a wait that cannot name that ask.\",\n+      \"The guard reads the thread rather than the label, so a comment written now is taken down while that claim stands; if that happens, the guard's own notice says when to comment again.\",\n+    ];\n+  }\n+  // Scoped to the runs a person is waiting on: a CI run can still be sitting in Actions'\n+  // queue while this is written, and \"nothing is queued to start\" over one is the\n+  // contradiction #1158 is about. What is true on every arm is that no agent run is\n+  // going or queued, which is what the expiry's own judgment read.\n+  const nothingRunning =\n+    why === \"no-conclusion\"\n+      ? \"Nothing here is waiting on CI any more, and no agent run is going or queued to start\"\n+      : \"Nothing is running now and nothing is queued to start\";\n+  return [`${nothingRunning}, so the turn is yours.`];\n+}\n+\n /**\n  * What a person does next, in the terms of the wait that just failed.\n  *\n@@ -304,19 +374,22 @@ function runStateLine(repo: string, ciRun: CiRunState | undefined): string {\n  * is the state #937 exists to remove, and the guard reads that park for as long as it\n  * is the thread's newest word. So the record carries the same tags the notice does —\n  * the head, so a third expiry finds it and repeats none of this either; the `ended=done`\n- * that lifts the park — and one sentence saying why it says nothing else.\n+ * that lifts the park, answering the parked claim's ask when this wait can name it\n+ * (#1265) — and one sentence saying why it says nothing else.\n  *\n  * A take-down the park between two expiries produced rides on the record when there was\n  * one: the first notice's prose was about the earlier wait, so this is not a repetition\n  * but the one word about a command this park took down (#967) — and the same head's\n  * successive waits are where hisho PR #52 posted the take-downs this feature answers.\n  */\n-export function checksWaitReturnRecord(head: string, takenDown?: UnaddressedTakeDown): string {\n+export function checksWaitReturnRecord(head: string, claim: WaitClaim, takenDown?: UnaddressedTakeDown): string {\n   const lines = [\n     EXPIRY_HEAD_TAG.write(head),\n-    ...turnHeader({ ended: \"done\", audience: \"person\" }),\n-    \"An expiry notice for this commit is already on the thread above; this wait expired the same way, and the turn stays with a person.\",\n-    \"This record repeats none of that notice — it closes this newer wait so nothing is left parked on it.\",\n+    ...turnHeader({ ended: \"done\", audience: \"person\", ...(claim.state === \"answered\" ? { answers: claim.ask } : {}) }),\n+    claim.state === \"open\"\n+      ? \"An expiry notice for this commit is already on the thread above, and this wait expired the same way: a claim on this node is still open and this record cannot name the ask it holds, so the guard still reads the turn as an agent's.\"\n+      : \"An expiry notice for this commit is already on the thread above; this wait expired the same way, and the turn stays with a person.\",\n+    \"This record repeats none of that notice — it ends this newer wait, which is what a repeat is for.\",\n     ...(takenDown === undefined ? [] : [\"\", takenDownDuringParkLine(\"\", takenDown)]),\n   ];\n   return lines.join(\"\\n\");\n@@ -350,8 +423,8 @@ export interface ChecksWaitState {\n  */\n export type ChecksWaitWrite =\n   | { write: \"none\"; why: string }\n-  | { write: \"notice\" }\n-  | { write: \"return-record\" };\n+  | { write: \"notice\"; claim: WaitClaim }\n+  | { write: \"return-record\"; claim: WaitClaim };\n \n /**\n  * What this expiry should write (#961).\n@@ -368,6 +441,9 @@ export type ChecksWaitWrite =\n  *   - the anchor is the wait's ending: `--ask` is the comment id that must still be\n  *     the thread's newest turn event, and the ask/run pair is read off that comment's\n  *     own ending tag — the turn this wait ends is the run that wrote the park.\n+ *   - what the write does about the thread's claim is `claimAftermath`'s (#1265): the\n+ *     parked claim is answered when this wait can name it, and left alone when it\n+ *     cannot.\n  *   - a hand-back that survives the judgment is deduped against the head: the thread\n  *     already carrying an expiry notice for this head is the return record, the\n  *     hand-back without the prose; one that does not is the full notice. The SHA is\n@@ -376,16 +452,44 @@ export type ChecksWaitWrite =\n  *     never stands a newer one down.\n  */\n export function checksWaitWrite(state: ChecksWaitState): ChecksWaitWrite {\n+  const anchor = waitAnchor(state.standing, state.ask, state.why);\n   const verdict = handbackStands({\n     standing: state.standing,\n     checksScope: state.why === \"no-conclusion\" ? \"passing\" : \"none\",\n-    anchor: waitAnchor(state.standing, state.ask, state.why),\n+    anchor,\n   });\n   if (!verdict.stands) return { write: \"none\", why: verdict.why };\n+  const claim = claimAftermath(state.standing, anchor);\n   const head = (state.head ?? \"\").trim();\n   return head && standingComments(state.standing).some((comment) => EXPIRY_HEAD_TAG.readProse(comment.body) === head)\n-    ? { write: \"return-record\" }\n-    : { write: \"notice\" };\n+    ? { write: \"return-record\", claim }\n+    : { write: \"notice\", claim };\n+}\n+\n+/**\n+ * What this expiry's ending does about the thread's open claim (#1265).\n+ *\n+ * The claim it may answer is the one THIS wait left, and both halves are required: the\n+ * ask/run pair off the wait's own `waiting` ending, which makes the claim this wait's\n+ * business, and the standing's `openClaim`, which says the thread still holds exactly\n+ * that pair. A claim another run took over (the same ask under a newer run, an ask of its\n+ * own) is never answered by a notice written for this wait, and neither is a claim the\n+ * wait cannot name at all: the ask-less `not-armed` arm has no id tying it to any ask, so\n+ * an ending written there would close a claim on a comment this expiry was never given.\n+ *\n+ * The pair identifies the claim; the ending carries its ASK and `run=0`, because that\n+ * field names the run that wrote the ending and no run wrote this one — the same honest\n+ * zero `request-stop.ts` gives the ending that ends a park. Writing the parked run's id\n+ * there would make the expiry read as that run's own report (#1265): `askUnanswered` and\n+ * `endingLeftBy` are both read by run id, and a run re-claiming the ask would then be told\n+ * the work was already done.\n+ */\n+function claimAftermath(standing: ThreadStanding, anchor: HandoverAnchor): WaitClaim {\n+  const open: OpenClaim | undefined = standing.readable ? standing.openClaim : undefined;\n+  if (open === undefined) return { state: \"none\" };\n+  return anchor.ask === open.ask && anchor.run === open.run\n+    ? { state: \"answered\", ask: open.ask }\n+    : { state: \"open\" };\n }\n \n /**\n@@ -422,6 +526,10 @@ export function checksWaitWrite(state: ChecksWaitState): ChecksWaitWrite {\n  * A `no-conclusion` expiry without an ask is the other corner: the validation it belongs\n  * to carried none, and nothing on the node says that wait is the outstanding one, so it\n  * names nothing and the judgment stands it down.\n+ *\n+ * The pair read off that ending is also what decides whether the notice can ANSWER the\n+ * claim the park left open (#1265). This arm reads no pair, so it answers no claim and\n+ * says what the thread still holds instead — see `claimAftermath`.\n  */\n function waitAnchor(standing: ThreadStanding, ask: number | undefined, why: ExpiryReason): HandoverAnchor {\n   if (ask === undefined) {\n@@ -444,13 +552,15 @@ function waitAnchor(standing: ThreadStanding, ask: number | undefined, why: Expi\n  * The sentence that says what became of a command written during the wait (#967).\n  *\n  * The guard took it down while the node was parked, its author was told then, and the\n- * re-post is the way to still get the run. The sentence does not promise a moment for\n- * it: the expiry's hand-back does not close the parked claim (#208's own question), so\n- * inside the hold window the guard refuses a re-post the same way it refused the\n- * first — and its refusal notice is what names the moment to come back. Addressed to\n- * the removed command's author when the take-down notice named one and it is not the\n- * person the node was handed back to, and left to the opening mentio\n```\n\n*[Diff truncated at 30000 characters due to size]*",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-11T16:50:47Z",
+        "event_type": "pr_diff",
+        "id": "pr-1267-diff",
+        "layer": "github-context",
+        "sha": "4b97c74a",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9986744f77de4beb",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 530,600p src/entrypoints/machinery/reconcile-run-ending.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "I'm now re-entered on the PR after a review requesting changes. Three findings, all concrete and correct-sounding. Let me verify each and fix.\n\n1. **The run-watch test does not test the run watch.** The reviewer says:\n   - `reconcile-run-ending.ts:555` gates on `endingLeftBy(runId)`; `askUnanswered` at :559 is only reached for a run that left no ending at all.\n   - The expiry only answers when the wait's ending names the run — so that run always has an ending (`waiting answers=800 run=42` is written by run 42).\n   - Therefore the `askUnanswered` assertion is not about the expiry's effect; and my `before` rewrite changed every comment including WAIT_ENDING, so it's meaningless.\n   - Fix: assert `endingLeftBy(comments, 42, endingWalkReaders)` (true — the gate that keeps the watch quiet), mutate only the notice in `before`, and drop or replace the final assertion, rewrite the comment.\n\n   Let me check the actual reconcile-run-ending code to state the truth correctly.\n\n2. **`run-report.ts:313-314` doc now false**: \"Machinery notices carry `answers=0`, which matches no ask and answers nothing\". Fix: name the endings that carry an ask.\n\n3. **`thread.ts:811-818` fold doc omits the new path**: the rule is \"any non-`waiting` ending naming the ask\"; the expiry's `done answers=<ask>` is now one. Fix: name it, with #1265.\n\nOptional (not required): in the ask-less open arm, `nextStepLines` still says \"`/<agent>` asks for the next run\" while the notice says a comment written now is taken down. Hmm — the reviewer says optional, not for this round. But it's a genuine contradiction I introduced. Let me think: is it worth fixing? The reviewer explicitly says \"Optional, not for this round\". I could fix it cheaply: in the open arm, replace the next-step line with a pointer to the guard's notice. But that changes `nextStepLines(why)` signature. Hmm.\n\nActually — I think it's worth doing since it's the same contradiction class the issue is about. But the reviewer said not for this round. Doing it adds risk and re-review. I'll consider a minimal version: `handoverLines` already says the guard's notice says when to comment again. Then `nextStepLines(why)` follows immediately with \"`/<agent>` asks for the next run once you have decided what it should be.\" In the open arm that's a mild invitation but it's conditional (\"once you have decided\"), not a claim it will land. Hmm, but it does contradict.\n\nI'll skip the optional one (reviewer explicitly deferred it) — no, wait. Let me weigh: instructions say \"address only concrete findings\". The optional item is explicitly not for this round. Skipping keeps the diff focused. But leaving a known contradiction... The reviewer says it's optional; the issue itself is about wording/standing mismatches. Hmm. Since it's cheap and clearly right, and I already have the machinery in `handoverLines`... Let me look at nextStepLines: it returns lines for `no-conclusion` and `not-armed`. The open arm only occurs on `not-armed` (no-conclusion without ask stands down). So in the open arm, the next-step line is the not-armed one: \"The head commit's required checks are what to look at; `/<agent>` asks for the next run once you have decided what it should be.\"\n\nI could pass the claim to nextStepLines and, for the open arm, say: \"The head commit's required checks are what to look at; the guard's notice above says when a comment of yours will reach anyone.\" Hmm, it's \"above\" not necessarily above.\n\nI'll do it: `nextStepLines(why, claim)`; when `claim.state === \"open\"`, return the not-armed line without the `/<agent>` instruction:\n\n```ts\nfunction nextStepLines(why: ExpiryReason, claim: WaitClaim): string[] {\n  if (claim.state === \"open\")\n    return [\n      \"The head commit's required checks are what to look at; once the claim above is answered,\",\n      \"`/<agent>` asks for the next run. Until then the guard takes a comment down.\",\n    ];\n```\n\nHmm, that reintroduces the guard repetition. Simpler: keep it two lines:\n\n\"The head commit's required checks are what to look at. `/<agent>` is what asks for the next run once the claim above is answered.\"\n\nThat's honest and keeps the instruction while conditioning it on the claim being answered. Good — minimal, removes the contradiction.\n\nActually the existing not-armed line is formatted as two lines (\"...; `/<agent>` asks for the next\\nrun once you have decided what it should be.\") because of line width? Let me look at nextStepLines in full.\n\nNow let me start by reading the relevant code for finding 1, 2, 3.\n\nLet me be efficient: read reconcile-run-ending.ts around 534-600, run-report.ts 300-330, thread.ts 800-830.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_5cc306a8-8f43-4819-93e5-e30f81c7670a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\\n  // The gate, one rule for every watched run (#285): the thread says who took the\\n  // turn and who reported, both by run id. Claimed and unreported is the whole\\n  // notice; anything else is silence.\\n  const claimedAsk = turnClaimedBy(standing.comments, watchRunId, endingWalkReaders);\\n  if (claimedAsk === undefined) {\\n    // No claim: this run took no turn. That used to be silence whatever happened to\\n    // it — a run the thread cannot name owes the thread nothing — but a handover the\\n    // machinery placed and nobody took is exactly what a cancel, a timeout or a lost\\n    // runner leaves behind when it happens before the claim step (#848). The inside\\n    // writer cannot speak for that death (`failure()` is false for a cancelled job,\\n    // and a vanished runner reaches no step at all), so the outside one asks the\\n    // thread whether it owes a settlement.\\n    settleHandoverNeverTaken({\\n      repo,\\n      number,\\n      watchRunId,\\n      agent: titledAgent,\\n      runUrl: values[\\\"run-url\\\"] ?? \\\"\\\",\\n      conclusion: values.conclusion,\\n      startedAt: values[\\\"started-at\\\"],\\n      standing,\\n    });\\n    return;\\n  }\\n  if (endingLeftBy(standing.comments, watchRunId, endingWalkReaders)) {\\n    console.error(`reconcile-run-ending: run ${watchRunId} left its ending on #${number}; nothing to do`);\\n    return;\\n  }\\n  if (!askUnanswered(standing.comments, claimedAsk, endingWalkReaders)) {\\n    // The claim is open on this run's side, but the ask has an answer — a watch\\n    // that fired earlier, a notice that healed it while this one queued. Saying it\\n    // again would be the second notice #252's residue is about; silence is the\\n    // whole action.\\n    console.error(\\n      `reconcile-run-ending: the ask run ${watchRunId} claimed on #${number} is already answered; nothing to do`,\\n    );\\n    return;\\n  }\\n\\n  // The shared handover judgment (#998), before the notice and before the labels —\\n  // the one gate every person-ward handover passes. The inner writer's shape: the\\n  // ending this notice is ABOUT to write does not exist yet, so its claim's ask is\\n  // its word — the comment id that must still be the thread's newest turn event,\\n  // and the ask/run pair the ending would carry (`answers=<claimed ask>\\n  // run=<this watch>`). `askUnanswered` above already refuses an answered ask,\\n  // which is one of this judgment's own stand-downs; the judgment is passed\\n  // through anyway, because one judgment for every handover is the rule (#998),\\n  // not two gates that happen to agree.\\n  const verdict = handbackStands({\\n    // The same standing the gates read: one read, so no word can land between the gates\\n    // that found this run's dead ask and the judgment that decides whether to speak for it.\\n    // The head's checks are not this path's question — nothing machinery-side stands\\n    // behind them here (#1020's parent decision: the check stand-down belongs to the\\n    // expiry whose wait stands behind them) — and the node's closure IS: a closed node has\\n    // nobody to resume, so the notice's recovery lines would address a person about work\\n    // that is over (#1049).\\n    standing,\\n    checksScope: \\\"none\\\",\\n    anchor: { newest: claimedAsk, ask: claimedAsk, run: watchRunId },\\n  });\\n  if (!verdict.stands) {\\n    console.error(`reconcile-run-ending: the missing-ending notice on #${number} stands down: ${verdict.why}`);\\n    // The record is off a closed node, but the label is not: `applyTurnLabels` strips a\\n    // closed node of both (#352), and the dead run's `atomaton/in-progress` is a lie about\\n    // a node nobody will work.\\n    if (standing.nodeClosed) {\\n      const closed = projectTurnLabels(standing, \\\"reconciling\\\");\\n      if (closed.write) applyTurnLabels(closed.phase, repo, String(number));\\n    }\\n    return;\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":192}",
+      "tool_call_id": "chatcmpl-tool-9986744f77de4beb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bf6ba2089fb9657b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"answeredOn\\\" -B 20 src/entrypoints/machinery/claim-turn.ts | sed -n 1,60p; grep -n \\\"export function answeredOn\\\" -A 25 src/domain/work/*.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer's finding 1 is exactly right:\n- gate 1: `turnClaimedBy(...)`\n- gate 2: `endingLeftBy(comments, watchRunId)` → run 42 left its `waiting` ending → \"nothing to do\" → return.\n\nSo the watch never reaches `askUnanswered` for this path. My test's `askUnanswered` assertion was about the wrong gate and its `before` rewrite was meaningless (it also rewrote the park's own ending).\n\nThe correct assertion: `endingLeftBy(comments, 42, endingWalkReaders)` is true — the park's own `waiting` ending names run 42, so the watch that would report run 42 is already silent, both before and after this change. And the expiry must not change that: `ended(...).run === 0` means the expiry is not attributed to run 42 (nor to any run). That's what I keep.\n\nBut wait — is there any run whose watch could double-report here? Consider: the expiry runs as its own run (the validate-pr workflow's run, or the runner's step). If that run left a claim, it would... no, the expiry writes the ending inside its own run, so the expiry's own run left an ending — but `endingLeftBy(comments, expiryRun)` is false because run=0! Hmm! That's a real consideration: if the expiry's own run had claimed something and died after this, the run-watch for that run would post a missing-ending notice because its ending carries `run=0`. But the expiry runs inside a workflow step (atomaton-validate-pr) whose run also... Hmm, `run=0` predates this change and is unchanged. Not a regression. And the expiry's own run is not a node run claiming a turn typically.\n\nSo what's the honest test? The property the user's constraint asked about: \"expiry の done が run watch / reconcile 側で二重終了や誤判定を起こさないこと\" — the expiry's `done` must not cause a double ending or a wrong judgement in the run watch/reconcile. The truthful, checkable statements:\n\n1. `endingLeftBy(comments, 42)` is true — from the park's own ending — so the watch for the run that parked is already silent, and the expiry does not change that. (Both before and after; it's a fact about the fixture, and worth pinning because it shows the expiry is NOT what silences the watch.)\n2. `endingLeftBy(comments, 0)` — no; instead: `endingWalkReaders.ended(notice).run === 0` and `turnClaimedBy` unchanged, so the expiry's ending is never taken for a run's report (`endingLeftBy` for the expiry's own run id, whatever it is, stays false; and `answeredOn` in claim-turn compares run so a re-claim isn't blocked).\n3. `askUnanswered(comments, 800)` — after the expiry it's false; but note the park's ending already made it false. So the expiry does not change it either. Meaning: the reconcile's second hand-back was already prevented for this path; my comment claiming otherwise was wrong.\n\nHmm, so what DOES the expiry change on the reconcile side? Nothing for a run that parked. What about a case where the park's ending has `answers=800 run=0` (a park written by no run — possible? `post-result-comment` writes run=<run> always... but a `waiting` ending could be written with run=0 by `request-stop`'s parkEndedNotice? that's `done`). Hmm.\n\nConsider: park ending `waiting answers=800 run=0` (no run named). Then the anchor has ask=800 but no run → `claimAftermath` requires anchor.run === open.run (42) → false → state \"open\" → we don't answer. So the expiry only answers when the parked ending named the run, which means `endingLeftBy(parkedRun)` was already true. That's a nice, honest statement: **the expiry answers only where the run watch is already silent, so it cannot double-report a run's ending — and the `run=0` keeps the expiry out of every run's read.** That's precisely the \"no double ending\" property, and it's provable from `claimAftermath`'s condition.\n\nSo let me rewrite that test to assert exactly:\n```ts\n// The watch's own gate, in the order reconcile-run-ending.ts asks it: the run that\n// parked left its `waiting` ending, so `endingLeftBy` is already true for it and this\n// change neither adds nor moves that. The expiry only answers a claim whose parked\n// ending named the run — `claimAftermath` requires both halves — so the one shape that\n// can be answered is a shape the watch was never going to speak for.\nexpect(turnClaimedBy(comments, 42, endingWalkReaders)).toBe(800);\nexpect(endingLeftBy(comments, 42, endingWalkReaders)).toBe(true);\n// And the expiry's ending names no run, so nothing reads it as a run's report: the\n// run field is what `endingLeftBy` and `claim-turn`'s `answeredOn` compare.\nexpect(endingWalkReaders.ended(comments[2]!.body)).toMatchObject({ run: 0, answers: 800 });\n// What it does change is the claim the thread folds: the ball is a person's, which is\n// what stops a later run from being asked to take a turn nobody owes.\nexpect(standingOf(comments).readable ? ... : ...).toBeUndefined();\n```\n\nAnd drop the `before` rewrite and the `askUnanswered` claim. Should I still import `askUnanswered`? I use `turnClaimedBy`, `endingLeftBy`. Drop `askUnanswered` from imports.\n\nHmm, but careful: `comments` typed `(PARKED_CLAIM | WAIT_ENDING | {id, body})[]`. `turnClaimedBy` needs `{body}[]`? Let me check signatures: `turnClaimedBy(comments, runId, readers)` probably takes `readonly {body: string}[]`. Fine.\n\nAlso I should double check `endingLeftBy` is true: `readers.ended` for WAIT_ENDING gives `{ended:\"waiting\", answers:800, run:42}` → yes, true.\n\nAlso: does the expiry's `answers=800` change any gate for a *different* run — e.g. the reviewer's next run? `answeredOn(comments, ask, run)` compares run, so no.\n\nAdditionally I should make `claimAftermath`'s doc say the thing: \"a claim the watch would speak for is never answered here, because the park's ending naming the run means `endingLeftBy` already silences it\". Hmm, that's a second-order fact; the existing doc says writing the parked run's id would make the expiry read as the run's report. Let me refine that paragraph to state the gate fact precisely rather than \"askUnanswered would say work was already done\" (which is inaccurate: askUnanswered is only reached when no ending names the run).\n\nCurrent text: \"Writing the parked run's id there would make the expiry read as that run's own report (#1265): `askUnanswered` and `endingLeftBy` are both read by run id, and a run re-claiming the ask would then be told the work was already done.\"\n\nHmm: with run=42, `endingLeftBy(comments, 42)` is already true (from the park). So writing the parked run's id wouldn't change that. What it WOULD change: `claim-turn.ts`'s `answeredOn(comments, 800, 42)` — used when a run claims the ask and asks \"has the ask already been answered by an earlier run?\" That's the real trap: a later run taking ask 800 would see the expiry's `done answers=800 run=42` and conclude the ask was already done by run 42, standing down. And also `readers.answeredAsk` — no, that's askStanding which prefers \"claimed\".\n\nLet me check `claim-turn.ts`'s use to state it correctly.\n\nLet me grep for `answeredOn`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6ba90a37-5a9b-4e31-b502-129a68d70680",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"157- *\\n158- * The heal-on-read lookup `raceOutcome` and the marker takeover ask. A run that\\n159- * cannot be read is NOT finished — releasing a live run's claim is the harm the\\n160- * conservative answer avoids, the same rule `domain/work/stale-lock.ts` states —\\n161- * so an unreadable read lands on \\\"the claim may be live\\\" and blocks.\\n162- */\\n163-function runFinishedOn(repo: string, run: number): boolean {\\n164-  const read = claimLivenessOn(repo, run).claim;\\n165-  return read !== undefined && read.read && read.finished;\\n166-}\\n167-\\n168-/**\\n169- * Whether a run has already answered the ask — its own ending on the thread (#1194).\\n170- *\\n171- * The ending (`ENDED_TAG`) names the ask it answers and the run that wrote it, so the\\n172- * pair is the record that this ask was taken up and concluded. It is read from the\\n173- * listing the caller already holds rather than from a second read of the thread, on the\\n174- * path a run takes before it does any work. `answers=0` — a run that answered an issue's\\n175- * body rather than a comment — matches no ask here, which is the honest answer for it.\\n176- */\\n177:function answeredOn(comments: readonly { body: string }[], ask: number, run: number): boolean {\\n--\\n347- * answer is not dead — its ending says the ask is concluded, and this run must leave it\\n348- * alone (#1194). The lookup is the caller's — pure here, I/O in `main` — and a claim that\\n349- * names no run, or a run that could not be read, stays the conservative answer: it blocks.\\n350- */\\n351-export function raceOutcome(\\n352-  comments: readonly { id: number; body: string }[],\\n353-  mine: { id: number; ask: number },\\n354-  runFinished?: (run: number) => boolean,\\n355-): \\\"held\\\" | \\\"backed-off\\\" {\\n356-  for (const comment of comments) {\\n357-    if (comment.id >= mine.id) break; // oldest first; nothing newer can have claimed first\\n358-    // Prose only: a comment quoting a took tag in a fenced sample has not claimed\\n359-    // anything (#304).\\n360-    const claim = TOOK_TAG.readProse(comment.body);\\n361-    if (claim === undefined || claim.ask !== mine.ask) continue;\\n362-    if (runFinished !== undefined && claim.run > 0 && runFinished(claim.run)) {\\n363-      // Dead only when the run wrote no ending: an ending answering this ask under that\\n364-      // run is the work already done, and taking the claim over would do it again\\n365-      // (#1194). It is looked for anywhere on the thread — an answer's record does not\\n366-      // depend on how many comments sit between it and this claim.\\n367:      if (!answeredOn(comments, claim.ask, claim.run)) continue;\\n--\\n460-      //\\n461-      // Including a claim of the SAME run id, which is an earlier attempt of this\\n462-      // run: a re-run keeps `github.run_id`, and the line is then the only record\\n463-      // that a run took this ask and never reported. The watch heals exactly that\\n464-      // (`reconcile-run-ending.ts`), so removing it here would drop a dead attempt's\\n465-      // claim on the thread — the states the claim exists to make readable. The\\n466-      // separate-claim path below never had this problem: it deleted the comment IT\\n467-      // had just posted and left every older one standing.\\n468-      //\\n469-      // THE EXCEPTION is the heal-on-read half: a claim whose RUN has finished and\\n470-      // never answered is a dead claim, not a live holder — the marker would wedge\\n471-      // the ask forever (no run claims it, no ending answers it), which is the state\\n472-      // the outside sweep used to release. A completed run cannot be about to write\\n473-      // its ending, so taking the line over here is not a race; the fresh claim\\n474-      // carries the same ask and the same obligation. Same read the guard makes\\n475-      // (`lockAbandoned`): an unreadable run stays the conservative answer.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":139}",
+      "tool_call_id": "chatcmpl-tool-bf6ba2089fb9657b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-900181b1badcfeb6",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 285,326p src/domain/work/run-report.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: `answeredOn(comments, ask, run)` is `raceOutcome`'s check — \"an ending answering this ask under that run is the work already done\". If the expiry wrote `run=42`, a *new* run claiming ask 800 (the person's re-post making a new claim on the same ask? no — a new person comment is a new ask id) hmm. `raceOutcome` is about two claims on the SAME ask. A new run claiming ask 800 can happen if a re-dispatch takes the same ask (e.g. `/resume` or the aggregation). Then `runFinished(42)` true → `answeredOn(comments, 800, 42)` — with run=42 written by the expiry → true → \"held\" → the new run backs off and does nothing: the work would be silently dropped. With run=0 → false → `continue` → the new claim proceeds. So my sentence is right in substance, but \"askUnanswered\" was the wrong reader. Let me name `raceOutcome`'s `answeredOn` instead, and drop the `askUnanswered`/`endingLeftBy` pairing claim.\n\nPrecisely: writing the parked run's id would make a NEW run that claims the same ask back off as \"already answered by run 42, which is finished\" (`claim-turn.ts`'s `answeredOn` / `raceOutcome`), i.e. the person's re-post would be silently dropped. Good.\n\nAnd the \"no double ending\" fact: `endingLeftBy(comments, 42)` is already true from the park's own ending, so the watch is silent for that run either way — and the expiry only answers a claim whose parked ending named that run. I'll state that in the doc and in the test.\n\nNow let me implement all three fixes.\n\n### Fix 1: the test.\n\nReplace the \"leaves the parked run's ask answered…\" test with an accurate one. Name: \"answers only where the run watch is already silent, and names no run of its own\".\n\n```ts\n  /**\n   * The run watch's side (#1265). `reconcile-run-ending.ts` asks three questions in one\n   * order: did a run claim an ask, did that run leave an ending, and does the ask still\n   * have no answer. The run that parked answered the first two itself — its `waiting`\n   * ending names it — so the watch is silent about it whatever the expiry writes, and the\n   * expiry only answers a claim whose parked ending named that run (`claimAftermath`\n   * requires both halves of the pair). What must stay true is the other direction: the\n   * expiry's ending names no run, so no run's read can mistake it for that run's report.\n   */\n  test(\"leaves every run's own report alone: its ending names no run\", () => {\n    const r = ...;\n    const comments = [PARKED_CLAIM, WAIT_ENDING, { id: 950, body: postedBody(r) }];\n    // The gate that silences the watch for the parked run: its own ending, not this one.\n    expect(turnClaimedBy(comments, 42, endingWalkReaders)).toBe(800);\n    expect(endingLeftBy(comments, 42, endingWalkReaders)).toBe(true);\n    // The expiry's own ending: the ask it closes, and the zero that keeps it from being\n    // read as any run's report (`endingLeftBy`, `claim-turn.ts`'s `answeredOn`).\n    expect(endingWalkReaders.ended(comments[2]!.body)).toMatchObject({ answers: 800, run: 0 });\n    expect(endingLeftBy(comments, 0, endingWalkReaders)).toBe(false);\n  });\n```\n\nHmm, `endingLeftBy(comments, 0)` is artificial. `endingWalkReaders.ended(...).run === 0` already states it. But for `answeredOn(comments, 800, 0)`? Not needed.\n\nHmm, `toMatchObject` on the result of `ended()` which is `EndedTagRead`-ish; let me check the shape: `readers.ended(body)` returns `{ ended: ..., answers: number, run: number, ...}`? In tags.ts ENDED_TAG.readProse returns `{ended, answers, run}` presumably. `toMatchObject({answers:800, run:0})` works on an object. Fine. But cleaner: `expect(endingWalkReaders.ended(comments[2]!.body)?.run).toBe(0)` plus `?.answers` toBe(800). I'll do two explicit expects.\n\nAlso drop `askUnanswered` import.\n\nWait — one more thing worth asserting in the reconcile direction: the `stand-down` message \"the ask ... is already answered\" is unreachable for this shape; so nothing to assert. Fine.\n\n### Fix 2: run-report.ts doc.\n\nLet me read lines 300-325.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_61560abe-070f-4f6f-a2bc-7d4f117a28cf",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" */\\nexport function askAwaitingRun(\\n  entries: readonly (IdentifiedComment & { readonly createdAt?: string })[],\\n  readers: Pick<TurnReaders, \\\"requestedAgent\\\" | \\\"isDispatchMarker\\\">,\\n  startedAt: string | undefined,\\n): AwaitingAsk | undefined {\\n  const started = Date.parse((startedAt ?? \\\"\\\").trim());\\n  if (Number.isNaN(started)) return undefined;\\n  let newest: AwaitingAsk | undefined;\\n  for (const entry of entries) {\\n    if (entry.quoted === true) continue;\\n    // A read that did not carry the time cannot say whether this request was placed\\n    // before the run: silence, the direction every unreadable fact here takes.\\n    const placed = Date.parse((entry.createdAt ?? \\\"\\\").trim());\\n    if (Number.isNaN(placed) || placed > started) continue;\\n    const marker = readers.isDispatchMarker(entry.body);\\n    if (!marker && readers.requestedAgent(entry.body) === \\\"\\\") continue;\\n    newest = { id: entry.id, marker };\\n  }\\n  return newest;\\n}\\n\\n/**\\n * Whether an ask is still unanswered — no ending on the thread answers it (#285).\\n *\\n * The check that makes the watch's notice a once-per-ask event: the notice itself is\\n * an ending carrying `answers=<ask>`, so the ask it healed no longer reads as\\n * unanswered, and the next watch that fires — for this run's own completion, a\\n * re-run of the watch, or any other run's — stays silent. Machinery notices carry\\n * `answers=0`, which matches no ask and answers nothing.\\n */\\nexport function askUnanswered(\\n  comments: readonly { readonly body: string }[],\\n  askId: number,\\n  readers: EndingWalkReaders,\\n): boolean {\\n  return !comments.some(\\n    (comment) => !readers.quoted(comment.body) && readers.ended(comment.body)?.answers === askId,\\n  );\\n}\\n\\n/**\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":134}",
+      "tool_call_id": "chatcmpl-tool-900181b1badcfeb6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8d380ff12b078dda",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 780,835p src/domain/work/thread.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now rewrite this doc paragraph. The reviewer's correction: name the machinery endings that carry an ask — the watch's missing-ending notice and the expiry's hand-back (#1265) — and say the rest carry `0`.\n\nNew text:\n\n```\n/**\n * Whether an ask is still unanswered — no ending on the thread answers it (#285).\n *\n * The check that makes the watch's notice a once-per-ask event: the notice itself is\n * an ending carrying `answers=<ask>`, so the ask it healed no longer reads as\n * unanswered, and the next watch that fires — for this run's own completion, a\n * re-run of the watch, or any other run's — stays silent.\n *\n * Two machinery endings carry an ask, and both are hand-backs that close a turn the\n * thread already names: this watch's missing-ending notice, and the expiry's\n * `awaiting-checks` hand-back, which answers the claim the park left open (#1265).\n * Every other machinery ending carries `answers=0`, which matches no ask — the honest\n * reading of a notice that answers none.\n */\n```\n\n### Fix 3: thread.ts's fold doc.\n\nRead lines 795-830.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d7850bff-d427-432d-9236-18e7a2709ec3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" * the node's opening statement, and it is read as a request source by\\n * `latestRequest` — but it does not move the turn, which is why a person's\\n * later comment wins over it.\\n */\\nexport function shapedThread<T extends ThreadEntry>(comments: readonly T[], readers: TurnReaders): ShapedThread<T> {\\n  const kept: T[] = [];\\n  const events: TurnEvent[] = [];\\n  // The ask id of the newest claim not yet answered — the claimed-and-unanswered\\n  // state. Undefined is the ball not being a run's, whatever the events say: the claim\\n  // is what makes the ball the agent's (#285), and the event rule decides the rest.\\n  let openClaim: number | undefined;\\n  let openClaimRun: number | undefined;\\n  for (const entry of comments) {\\n    // The comment's own arrival decides it (#206): the claim the walk has open, or the\\n    // events BEFORE it leaving a run working or coming. Its own event is not pushed yet,\\n    // which is what keeps a person's own command — the request that starts the turn.\\n    if (entry.isHuman && (openClaim !== undefined || whoseTurn(events) === \\\"agent\\\")) continue;\\n    kept.push(entry);\\n    if (!entry.quoted) {\\n      // Claims and their answers move the state in the same walk that shapes the\\n      // thread, so a reader of the shaped comments and the holder can never\\n      // disagree about where the ball was. A quotation carries neither: the tags in\\n      // it are the removed author's words, not the thread's own (see\\n      // `ThreadEntry.quoted`).\\n      const event = eventOf(entry, readers);\\n      const claim = readers.claim(entry.body);\\n      if (claim !== undefined) {\\n        openClaim = claim.ask;\\n        openClaimRun = claim.run;\\n      } else if (openClaim !== undefined) {\\n        const answered = readers.answeredAsk(entry.body);\\n        // A `waiting` ending does not close the claim it answers (#208): it PARKS\\n        // the turn on the agents working under this node, and the ball does not\\n        // come back until the aggregation re-invokes the parent. Keeping the claim\\n        // open across the park is what makes a person's comment during the wait an\\n        // interruption the shaping excludes -- and the guard removes -- instead of\\n        // a turn the person holds. The claim closes when the re-invoked run claims\\n        // the parked ask and answers it, or when a `/stop` ends the park.\\n        if (answered !== undefined && answered === openClaim && event !== \\\"waiting\\\") openClaim = undefined;\\n      }\\n      if (event !== undefined) events.push(event);\\n    }\\n  }\\n  // The handover this walk leaves standing (#829): a claim still open is `claimed`; with\\n  // none open the ball is not an agent's, and the newest word decides only between the two\\n  // ways that can be — a settlement is `wrapped-up`, and everything else is an ask.\\n  const handover: HandoverState =\\n    openClaim !== undefined ? \\\"claimed\\\" : events[events.length - 1] === \\\"wrapped-up\\\" ? \\\"wrapped-up\\\" : \\\"unclaimed\\\";\\n  const holding = holderOf(handover);\\n  return {\\n    comments: kept,\\n    events,\\n    // `unclaimed` is two states wearing one word (#965): a request nobody has taken up\\n    // yet — the machinery's turn, and the window this issue is about — and a request an\\n    // ending ANSWERED, which hands the ball back to a person. The event rule is what tells\\n    // them apart, and it is the rule the walk applied to every comment above, so the\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":140}",
+      "tool_call_id": "chatcmpl-tool-8d380ff12b078dda"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-81e8e335ce216abd",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 296,330p src/entrypoints/machinery/expire-checks-wait.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer's finding 3: the comment says \"The claim closes when the re-invoked run claims the parked ask and answers it, or when a `/stop` ends the park.\" But the actual rule is any non-`waiting` ending naming the ask — including the expiry's `done answers=<ask>` (#1265). Fix that sentence.\n\nNew:\n\n```\n        // A `waiting` ending does not close the claim it answers (#208): it PARKS\n        // the turn on the agents working under this node, and the ball does not\n        // come back until the aggregation re-invokes the parent. Keeping the claim\n        // open across the park is what makes a person's comment during the wait an\n        // interruption the shaping excludes -- and the guard removes -- instead of\n        // a turn the person holds. Any other ending that names the ask closes it:\n        // the re-invoked run answering the parked ask, a `/stop` ending the park, and\n        // the expiry's hand-back when the wait it ended ran out (`expire-checks-wait.ts`\n        // writes `done answers=<ask>`, #1265).\n```\n\nGood.\n\n### Optional item\nReviewer says optional, not for this round. I'll skip it to keep the round focused? Hmm. Think about the reader: after my change, in the ask-less open arm the notice says \"a comment written now is taken down\" and immediately after says \"`/<agent>` asks for the next run once you have decided what it should be.\" A person would read that as \"write /<agent>\". That's the exact harm the issue is about, just conditional.\n\nIt's cheap: in `nextStepLines`, when `claim.state === \"open\"`, phrase the not-armed line as \"once the claim above is answered\". Let me look at nextStepLines to modify minimally.\n\nI'll do it — it's a concrete contradiction in text I wrote, and the reviewer's \"optional\" just means they wouldn't block on it. Adding it strengthens the PR. But: it also adds surface for a new finding. Keep it minimal and correct.\n\nLet me see nextStepLines.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_493d91cc-7bc1-47f7-bfe8-01784fb6f627",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"}\\n\\n/**\\n * What a person does next, in the terms of the wait that just failed.\\n *\\n * A `no-conclusion` wait leaves a check on the head that will not lift itself: the run\\n * that never concluded is read by nobody now, and the way to have the check written again\\n * is a new validation. Saying that is the point of the arm — \\\"the turn is yours\\\" alone\\n * told a person the ball was theirs while the one action that clears the failure went\\n * unnamed.\\n */\\nfunction nextStepLines(why: ExpiryReason): string[] {\\n  return why === \\\"no-conclusion\\\"\\n    ? [\\n        \\\"The head commit's required checks are what to look at, and `/<agent>` is how to have\\\",\\n        \\\"them written again: a new validation runs CI and records its result. Nothing here\\\",\\n        \\\"reads a run's late conclusion on its own.\\\",\\n      ]\\n    : [\\n        \\\"The head commit's required checks are what to look at; `/<agent>` asks for the next\\\",\\n        \\\"run once you have decided what it should be.\\\",\\n      ];\\n}\\n\\n/**\\n * What a `no-conclusion` notice says happened, and what it read about the run.\\n *\\n * Three facts, in the order a person needs them: the machinery closed the check (not CI,\\n * which never spoke), the run's state as of this write, and — in the closing sentence of\\n * the notice — what to do about it. The check sentence is the one the old text left out\\n * entirely, so a reader was told \\\"no conclusion\\\" with a failure already standing on the\\n * head and nothing saying who wrote it.\\n */\\nfunction noConclusionLines(repo: string, ciRun: CiRunState | undefined): string[] {\\n  const closing =\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":140}",
+      "tool_call_id": "chatcmpl-tool-81e8e335ce216abd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9dc8633e74129a5a",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"function nextStepLines(why: ExpiryReason, claim: WaitClaim): string[] {\\n  // A notice that could not close the claim must not invite a command the guard will take\\n  // down: the instruction waits for the claim to be answered (#1265).\\n  if (claim.state === \\\"open\\\")\\n    return [\\n      \\\"The head commit's required checks are what to look at; `/<agent>` is what asks for\\\",\\n      \\\"the next run, once the claim above is answered.\\\",\\n    ];\\n  return why === \\\"no-conclusion\\\"\\n    ? [\\n        \\\"The head commit's required checks are what to look at, and `/<agent>` is how to have\\\",\\n        \\\"them written again: a new validation runs CI and records its result. Nothing here\\\",\\n        \\\"reads a run's late conclusion on its own.\\\",\\n      ]\\n    : [\\n        \\\"The head commit's required checks are what to look at; `/<agent>` asks for the next\\\",\\n        \\\"run once you have decided what it should be.\\\",\\n      ];\\n}\", \"old_string\": \"function nextStepLines(why: ExpiryReason): string[] {\\n  return why === \\\"no-conclusion\\\"\\n    ? [\\n        \\\"The head commit's required checks are what to look at, and `/<agent>` is how to have\\\",\\n        \\\"them written again: a new validation runs CI and records its result. Nothing here\\\",\\n        \\\"reads a run's late conclusion on its own.\\\",\\n      ]\\n    : [\\n        \\\"The head commit's required checks are what to look at; `/<agent>` asks for the next\\\",\\n        \\\"run once you have decided what it should be.\\\",\\n      ];\\n}\", \"path\": \"src/entrypoints/machinery/expire-checks-wait.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "I'll thread the claim into `nextStepLines`:\n\n```ts\nfunction nextStepLines(why: ExpiryReason, claim: WaitClaim): string[] {\n  if (why === \"no-conclusion\")\n    return [\n      \"The head commit's required checks are what to look at, and `/<agent>` is how to have\",\n      \"them written again: a new validation runs CI and records its result. Nothing here\",\n      \"reads a run's late conclusion on its own.\",\n    ];\n  return claim.state === \"open\"\n    ? [\n        \"The head commit's required checks are what to look at; `/<agent>` is what asks for\",\n        \"the next run once the claim above is answered.\",\n      ]\n    : [\n        \"The head commit's required checks are what to look at; `/<agent>` asks for the next\",\n        \"run once you have decided what it should be.\",\n      ];\n}\n```\n\nWait: in the open arm, the required checks are irrelevant too? The not-armed arm's line mentions \"The head commit's required checks are what to look at\" — fine either way.\n\nAlso: the open state can only arise in the not-armed arm (no-conclusion without ask stands down), as established. But to be safe, handle open before the why switch? If `why === \"no-conclusion\"` and claim is open — unreachable, but if code drifted it would print the /<agent> line. Better to check `claim.state === \"open\"` first:\n\n```ts\n  if (claim.state === \"open\")\n    return [\n      \"The head commit's required checks are what to look at; `/<agent>` is what asks for\",\n      \"the next run, once the claim above is answered.\",\n    ];\n  if (why === \"no-conclusion\") ...\n```\n\nGood, that's ordered by what the sentence depends on.\n\nNow implement all edits.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_484aa1f5-5255-4e69-ab3f-292e14efde1a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/expire-checks-wait.ts.",
+      "tool_call_id": "chatcmpl-tool-9dc8633e74129a5a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a42d29d3a377680c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 306,330p src/entrypoints/machinery/expire-checks-wait.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" */\\nfunction nextStepLines(why: ExpiryReason, claim: WaitClaim): string[] {\\n  // A notice that could not close the claim must not invite a command the guard will take\\n  // down: the instruction waits for the claim to be answered (#1265).\\n  if (claim.state === \\\"open\\\")\\n    return [\\n      \\\"The head commit's required checks are what to look at; `/<agent>` is what asks for\\\",\\n      \\\"the next run, once the claim above is answered.\\\",\\n    ];\\n  return why === \\\"no-conclusion\\\"\\n    ? [\\n        \\\"The head commit's required checks are what to look at, and `/<agent>` is how to have\\\",\\n        \\\"them written again: a new validation runs CI and records its result. Nothing here\\\",\\n        \\\"reads a run's late conclusion on its own.\\\",\\n      ]\\n    : [\\n        \\\"The head commit's required checks are what to look at; `/<agent>` asks for the next\\\",\\n        \\\"run once you have decided what it should be.\\\",\\n      ];\\n}\\n\\n/**\\n * What a `no-conclusion` notice says happened, and what it read about the run.\\n *\\n * Three facts, in the order a person needs them: the machinery closed the check (not CI,\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":140}",
+      "tool_call_id": "chatcmpl-tool-a42d29d3a377680c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9a33f02ed420d0a0",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"    ...nextStepLines(why, claim),\", \"old_string\": \"    ...nextStepLines(why),\", \"path\": \"src/entrypoints/machinery/expire-checks-wait.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Good. Now update the caller `nextStepLines(why)` → `nextStepLines(why, claim)`, and the doc above it mentions \"the turn is yours\". Also update the doc? It's fine.\n\nUpdate the call site in `checksWaitExpiredNotice`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a7b365a4-ef1f-4c7b-88d7-b78e51191aa2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/expire-checks-wait.ts.",
+      "tool_call_id": "chatcmpl-tool-9a33f02ed420d0a0"
+    },
+    {
+      "role": "assistant",
+      "content": "Now the `run-report.ts` doc that the PR made false:\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b9394ed76c629bae",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"/**\\n * Whether an ask is still unanswered — no ending on the thread answers it (#285).\\n *\\n * The check that makes the watch's notice a once-per-ask event: the notice itself is\\n * an ending carrying `answers=<ask>`, so the ask it healed no longer reads as\\n * unanswered, and the next watch that fires — for this run's own completion, a\\n * re-run of the watch, or any other run's — stays silent.\\n *\\n * Two machinery endings carry an ask, and both close a turn the thread already names:\\n * this watch's missing-ending notice, which answers the ask the dead run claimed, and\\n * the expiry's `awaiting-checks` hand-back, which answers the claim the park left open\\n * (#1265). Every other machinery ending carries `answers=0`, which matches no ask — the\\n * honest reading of a notice that answers none.\\n */\", \"old_string\": \"/**\\n * Whether an ask is still unanswered — no ending on the thread answers it (#285).\\n *\\n * The check that makes the watch's notice a once-per-ask event: the notice itself is\\n * an ending carrying `answers=<ask>`, so the ask it healed no longer reads as\\n * unanswered, and the next watch that fires — for this run's own completion, a\\n * re-run of the watch, or any other run's — stays silent. Machinery notices carry\\n * `answers=0`, which matches no ask and answers nothing.\\n */\", \"path\": \"src/domain/work/run-report.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/work/run-report.ts.",
+      "tool_call_id": "chatcmpl-tool-b9394ed76c629bae"
+    },
+    {
+      "role": "assistant",
+      "content": "Now the fold's statement in `thread.ts` that omits the new path:\n\n\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bf8ba7e8a42111b6",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"        // A `waiting` ending does not close the claim it answers (#208): it PARKS\\n        // the turn on the agents working under this node, and the ball does not\\n        // come back until the aggregation re-invokes the parent. Keeping the claim\\n        // open across the park is what makes a person's comment during the wait an\\n        // interruption the shaping excludes -- and the guard removes -- instead of\\n        // a turn the person holds. Any OTHER ending naming the ask closes it: the\\n        // re-invoked run answering the parked ask, a `/stop` ending the park, and the\\n        // expiry's hand-back when the wait ran out (`expire-checks-wait.ts` writes\\n        // `done answers=<ask>`, #1265).\", \"old_string\": \"        // A `waiting` ending does not close the claim it answers (#208): it PARKS\\n        // the turn on the agents working under this node, and the ball does not\\n        // come back until the aggregation re-invokes the parent. Keeping the claim\\n        // open across the park is what makes a person's comment during the wait an\\n        // interruption the shaping excludes -- and the guard removes -- instead of\\n        // a turn the person holds. The claim closes when the re-invoked run claims\\n        // the parked ask and answers it, or when a `/stop` ends the park.\", \"path\": \"src/domain/work/thread.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/work/thread.ts.",
+      "tool_call_id": "chatcmpl-tool-bf8ba7e8a42111b6"
+    },
+    {
+      "role": "assistant",
+      "content": "Now fix the run-watch test to assert the gate that actually silences the watch:\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-92c3b88c5d8e806a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 348,378p src/entrypoints/machinery/expire-checks-wait.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"    const after = standingOf([PARKED_CLAIM, WAIT_ENDING, { id: 950, body: text }]);\\n    expect(after.readable ? after.holder : \\\"unreadable\\\").toBe(\\\"person\\\");\\n    expect(after.readable ? after.openClaim : undefined).toBeUndefined();\\n  });\\n\\n  /**\\n   * The run watch and the reconcile read that ending too (#1265). `askUnanswered` is what\\n   * makes the watch's missing-ending notice a once-per-ask event: with the ask answered,\\n   * it stands down instead of posting a second hand-back for one wait — which is what the\\n   * `answers=0` notice below left it free to do.\\n   */\\n  test(\\\"leaves the parked run's ask answered, so the reconcile posts no second hand-back\\\", () => {\\n    const r = runWithFakeGh(scriptPath(\\\"expire-checks-wait.ts\\\"), [...RUN, \\\"--why\\\", \\\"not-armed\\\", \\\"--ask\\\", \\\"900\\\"], {\\n      rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),\\n    });\\n    expect(r.status, r.stderr).toBe(0);\\n    const comments = [PARKED_CLAIM, WAIT_ENDING, { id: 950, body: postedBody(r) }];\\n    expect(turnClaimedBy(comments, 42, endingWalkReaders)).toBe(800);\\n    expect(askUnanswered(comments, 800, endingWalkReaders)).toBe(false);\\n    // And it is nobody's ending but the machinery's: `run=0` cannot collide with a run id,\\n    // so no run's own report is written a second time.\\n    expect(endingWalkReaders.ended(comments[2]!.body)?.run).toBe(0);\\n    const before = comments.map((comment) => ({ body: comment.body.replace(\\\"answers=800\\\", \\\"answers=0\\\") }));\\n    expect(askUnanswered(before, 800, endingWalkReaders)).toBe(true);\\n  });\\n\\n  /**\\n   * The arm that cannot name the claim: a `not-armed` wait with no ask has no id of its\\n   * own (its result comment was never posted), so nothing on the thread says which ask the\\n   * wait was answering. No claim is fabricated for it — the notice keeps `answers=0`, says\\n   * what the thread holds instead of handing the turn over, and the labels are not moved to\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":138}",
+      "tool_call_id": "chatcmpl-tool-92c3b88c5d8e806a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b45f4614a2931faf",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  /**\\n   * The run watch's side (#1265). `reconcile-run-ending.ts` asks three questions in order:\\n   * did a run claim an ask, did that run leave an ending, and does the ask still have no\\n   * answer. The run that parked answered the first two itself — its `waiting` ending names\\n   * it — so the watch is already silent about that run, and the expiry answers only a claim\\n   * whose parked ending named that run (`claimAftermath` requires both halves of the pair).\\n   * So this change cannot double-report a run's ending; what must hold is the other\\n   * direction, that the expiry's own ending reads as no run's report at all.\\n   */\\n  test(\\\"answers only a wait whose run already reported, and names no run itself\\\", () => {\\n    const r = runWithFakeGh(scriptPath(\\\"expire-checks-wait.ts\\\"), [...RUN, \\\"--why\\\", \\\"not-armed\\\", \\\"--ask\\\", \\\"900\\\"], {\\n      rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),\\n    });\\n    expect(r.status, r.stderr).toBe(0);\\n    const comments = [PARKED_CLAIM, WAIT_ENDING, { id: 950, body: postedBody(r) }];\\n    // The gate that silences the watch for the parked run is the park's own ending, not\\n    // this one — `endingLeftBy` is what stands the watch down before it ever asks whether\\n    // the ask has an answer.\\n    expect(turnClaimedBy(comments, 42, endingWalkReaders)).toBe(800);\\n    expect(endingLeftBy(comments, 42, endingWalkReaders)).toBe(true);\\n    // The expiry's ending: the ask it closes, and the zero that keeps any run's read\\n    // (`endingLeftBy`, `claim-turn.ts`'s `answeredOn`) from taking it for that run's own\\n    // report — a later run claiming this ask is not told the work is already done.\\n    expect(endingWalkReaders.ended(comments[2]!.body)?.answers).toBe(800);\\n    expect(endingWalkReaders.ended(comments[2]!.body)?.run).toBe(0);\\n  });\", \"old_string\": \"  /**\\n   * The run watch and the reconcile read that ending too (#1265). `askUnanswered` is what\\n   * makes the watch's missing-ending notice a once-per-ask event: with the ask answered,\\n   * it stands down instead of posting a second hand-back for one wait — which is what the\\n   * `answers=0` notice below left it free to do.\\n   */\\n  test(\\\"leaves the parked run's ask answered, so the reconcile posts no second hand-back\\\", () => {\\n    const r = runWithFakeGh(scriptPath(\\\"expire-checks-wait.ts\\\"), [...RUN, \\\"--why\\\", \\\"not-armed\\\", \\\"--ask\\\", \\\"900\\\"], {\\n      rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),\\n    });\\n    expect(r.status, r.stderr).toBe(0);\\n    const comments = [PARKED_CLAIM, WAIT_ENDING, { id: 950, body: postedBody(r) }];\\n    expect(turnClaimedBy(comments, 42, endingWalkReaders)).toBe(800);\\n    expect(askUnanswered(comments, 800, endingWalkReaders)).toBe(false);\\n    // And it is nobody's ending but the machinery's: `run=0` cannot collide with a run id,\\n    // so no run's own report is written a second time.\\n    expect(endingWalkReaders.ended(comments[2]!.body)?.run).toBe(0);\\n    const before = comments.map((comment) => ({ body: comment.body.replace(\\\"answers=800\\\", \\\"answers=0\\\") }));\\n    expect(askUnanswered(before, 800, endingWalkReaders)).toBe(true);\\n  });\", \"path\": \"src/entrypoints/machinery/expire-checks-wait.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/expire-checks-wait.test.ts.",
+      "tool_call_id": "chatcmpl-tool-b45f4614a2931faf"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8819414cb97eea11",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 340,385p src/entrypoints/machinery/expire-checks-wait.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Again my old_string was garbled (\"Labels are where the edit was organised to be minimal\", \"Labels's where the command moves to the call\"), yet the tool said replaced 1 occurrence. That is alarming — does the tool do fuzzy match?! Let me check the file to see if the replacement is coherent or catastrophic.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_20d2bc83-dfdb-40f6-baac-36bef9af3cc6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"    const r = runWithFakeGh(scriptPath(\\\"expire-checks-wait.ts\\\"), [...RUN, \\\"--why\\\", \\\"not-armed\\\", \\\"--ask\\\", \\\"900\\\"], {\\n      rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),\\n    });\\n    expect(r.status, r.stderr).toBe(0);\\n    const text = postedBody(r);\\n    // The ask, and the honest zero for the run: no run wrote this notice (#1265).\\n    expect(text).toContain(\\\"<!-- atomaton:ended=done answers=800 run=0 -->\\\");\\n    expect(text).toContain(\\\"the turn is yours\\\");\\n    const after = standingOf([PARKED_CLAIM, WAIT_ENDING, { id: 950, body: text }]);\\n    expect(after.readable ? after.holder : \\\"unreadable\\\").toBe(\\\"person\\\");\\n    expect(after.readable ? after.openClaim : undefined).toBeUndefined();\\n  });\\n\\n  /**\\n   * The run watch's side (#1265). `reconcile-run-ending.ts` asks three questions in order:\\n   * did a run claim an ask, did that run leave an ending, and does the ask still have no\\n   * answer. The run that parked answered the first two itself — its `waiting` ending names\\n   * it — so the watch is already silent about that run, and the expiry answers only a claim\\n   * whose parked ending named that run (`claimAftermath` requires both halves of the pair).\\n   * So this change cannot double-report a run's ending; what must hold is the other\\n   * direction, that the expiry's own ending reads as no run's report at all.\\n   */\\n  test(\\\"answers only a wait whose run already reported, and names no run itself\\\", () => {\\n    const r = runWithFakeGh(scriptPath(\\\"expire-checks-wait.ts\\\"), [...RUN, \\\"--why\\\", \\\"not-armed\\\", \\\"--ask\\\", \\\"900\\\"], {\\n      rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),\\n    });\\n    expect(r.status, r.stderr).toBe(0);\\n    const comments = [PARKED_CLAIM, WAIT_ENDING, { id: 950, body: postedBody(r) }];\\n    // The gate that silences the watch for the parked run is the park's own ending, not\\n    // this one — `endingLeftBy` is what stands the watch down before it ever asks whether\\n    // the ask has an answer.\\n    expect(turnClaimedBy(comments, 42, endingWalkReaders)).toBe(800);\\n    expect(endingLeftBy(comments, 42, endingWalkReaders)).toBe(true);\\n    // The expiry's ending: the ask it closes, and the zero that keeps any run's read\\n    // (`endingLeftBy`, `claim-turn.ts`'s `answeredOn`) from taking it for that run's own\\n    // report — a later run claiming this ask is not told the work is already done.\\n    expect(endingWalkReaders.ended(comments[2]!.body)?.answers).toBe(800);\\n    expect(endingWalkReaders.ended(comments[2]!.body)?.run).toBe(0);\\n  });\\n\\n  /**\\n   * The arm that cannot name the claim: a `not-armed` wait with no ask has no id of its\\n   * own (its result comment was never posted), so nothing on the thread says which ask the\\n   * wait was answering. No claim is fabricated for it — the notice keeps `answers=0`, says\\n   * what the thread holds instead of handing the turn over, and the labels are not moved to\\n   * a hand-back the thread does not show (#1122: a label named from nothing).\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":139}",
+      "tool_call_id": "chatcmpl-tool-8819414cb97eea11"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aa8d2f7e2a1d8606",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'EOF'\\np=\\\"src/entrypoints/machinery/expire-checks-wait.test.ts\\\"\\ns=open(p).read()\\ns=s.replace('import { askUnanswered, endingLeftBy, turnClaimedBy } from \\\"../../domain/work/run-report.ts\\\";',\\n            'import { endingLeftBy, turnClaimedBy } from \\\"../../domain/work/run-report.ts\\\";')\\nopen(p,\\\"w\\\").write(s)\\nEOF\\nbun run typecheck 2>&1 | tail -5\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The file is coherent. Good — the tool matched the real text (my displayed old_string was mangled in transit, but the edit applied to the intended block).\n\nNow remove `askUnanswered` from the imports since it's unused.\n\nAlso: does the test's `comments` array type work with `turnClaimedBy`? It did before.\n\nLet me update the import and typecheck.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0fccfa75-1194-4cdb-b1f1-f78b407274d7",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":4536}",
+      "tool_call_id": "chatcmpl-tool-aa8d2f7e2a1d8606"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ba84309f6624d3ba",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test src/entrypoints/machinery/expire-checks-wait.test.ts src/entrypoints/machinery/guard-comment-during-run.test.ts src/domain/work/run-report.test.ts src/domain/work/thread.test.ts 2>&1 | grep -E \\\"fail|✗|pass$|Ran \\\" | tail -6\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) expire-checks-wait.ts > does not run the hand-off check over the check its own verdict wrote as failing [102.68ms]\\n(pass) expire-checks-wait.ts > the failing mirror its own verdict wrote does not stand the expiry down [104.80ms]\\n(pass) a handover that never completed > the ask it failed to hand over is still the newest request, not a newer one [0.02ms]\\n 190 pass\\n 0 fail\\nRan 190 tests across 4 files. [4.76s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":4891}",
+      "tool_call_id": "chatcmpl-tool-ba84309f6624d3ba"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b1e2ba87f518526f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test ./src/domain ./src/shared ./src/adapters ./src/workflows 2>&1 | tail -5\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All pass. Now let me double check the claim in the test: `expect(endingLeftBy(comments, 42, endingWalkReaders)).toBe(true)` — it passed. ✓\n\nAnd the doc changes in run-report.ts and thread.ts are comment-only; the reactive tests pass.\n\nNow, should I also check whether the \"optional\" nextStepLines change broke the ask-less test assertion? It passed (the test asserts `not.toContain(\"the turn is yours\")` and contains \"a claim on this node is still open\").\n\nLet me re-run the two broader groups that touch these files: src/domain (thread, run-report) and machinery. I ran domain tests just now partially; let me run the full domain + adapters groups and the machinery group again to be safe. The machinery group is ~8 min. Let me run domain first (fast) and machinery after.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a47cd0c0-ed58-47b6-af3e-4ae0f7f8532a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\\n 1824 pass\\n 1 fail\\n 3920 expect() calls\\nRan 1825 tests across 108 files. [52.85s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":52998}",
+      "tool_call_id": "chatcmpl-tool-b1e2ba87f518526f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b47ac5ccfd45a33d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test ./src/domain ./src/shared ./src/adapters ./src/workflows 2>&1 | grep -B 5 -A 25 \\\"(fail)\\\" | head -60\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"514 |     const shipped = readConfigDeclaration(\\n515 |       JSON.parse(readFileSync(\\\"dist/.github/atomaton-runtime/config-declaration.json\\\", \\\"utf8\\\")),\\n                       ^\\nerror: ENOENT: no such file or directory, open 'dist/.github/atomaton-runtime/config-declaration.json'\\n      at <anonymous> (/home/runner/work/atomaton/atomaton/src/domain/delivery/deliverable-integrity.test.ts:515:18)\\n(fail) the shipped declaration > reads back as this code's own rules [0.18ms]\\n(pass) the shipped declaration > a document that is not one is refused rather than half-read [0.20ms]\\n\\nsrc/domain/delivery/standing-verdict.test.ts:\\n(pass) standingVerdict > a context with no run of that name is absent, not failing [0.04ms]\\n(pass) standingVerdict > a context whose only runs are of another name is absent [0.02ms]\\n(pass) standingVerdict > a passing mirror with a failing job run beside it is passing [0.09ms]\\n(pass) standingVerdict > a failing mirror with a green job run beside it is failing, and stale [0.06ms]\\n(pass) standingVerdict > a green job run that came before the failing mirror is not stale [0.02ms]\\n(pass) standingVerdict > the worst of several mirrors speaks for the name [0.05ms]\\n(pass) standingVerdict > a name with no mirror is answered by its own runs, worst first [0.02ms]\\n(pass) standingVerdict > which word means which answer, and unfinished beats the field [0.07ms]\\n(pass) standingVerdict > the run that spoke is quoted, details url and all [0.04ms]\\n(pass) standingVerdicts > one verdict per name the commit carries, in the listing's order [0.05ms]\\n(pass) standingVerdicts > a commit with no runs answers no name at all\\n(pass) standingFor > a derived verdict is found by name [0.03ms]\\n(pass) standingFor > a required context nothing wrote is absent [0.02ms]\\n(pass) the mirror, told apart from the workflow's own run > the marker is the whole identification\\n(pass) the mirror, told apart from the workflow's own run > nothing but the marker is [0.02ms]\\n(pass) the mirror, told apart from the workflow's own run > a run carrying no external_id is not a mirror [0.01ms]\\n(pass) the mirror, told apart from the workflow's own run > a writer is handed back the mirrors it may move, with its own run type [0.02ms]\\n\\nsrc/domain/delivery/deploy-jobs.test.ts:\\n(pass) resolveDeployJobs > an entry keeps its name, commands, secrets and the refs its list owns [0.05ms]\\n(pass) resolveDeployJobs > no `deploy` section at all is a project that deploys nothing [0.02ms]\\n(pass) resolveDeployJobs > a key only exists in the list it belongs to > `tags` is not a key an `on_merge` entry has [0.03ms]\\n--\\n(pass) installing the Atoma CLI > the retrying stops [33.61ms]\\n(pass) installing the Atoma CLI > the same download serves the pinned tag and `latest` [40.50ms]\\n(pass) installing the Atoma CLI > `source` still builds instead of downloading [5.89ms]\\n\\n1 tests failed:\\n(fail) the shipped declaration > reads back as this code's own rules [0.18ms]\\n\\n 1824 pass\\n 1 fail\\n 3920 expect() calls\\nRan 1825 tests across 108 files. [52.35s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":52497}",
+      "tool_call_id": "chatcmpl-tool-b47ac5ccfd45a33d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ab7c104592a0c431",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run synth 2>&1 | tail -2 && bun test ./src/domain ./src/shared ./src/adapters ./src/workflows 2>&1 | tail -4\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "This failure is environmental: `dist/.github/atomaton-runtime/config-declaration.json` is missing because `bun test` was invoked directly without the `pretest` step (`bun run synth`), or because a previous `bun run synth` wrote it and then... hmm, earlier the same command passed with 1825 pass. Now dist is missing? Earlier I ran `bun run synth` which wrote dist. Did something delete dist? Possibly `bun test` runs `pretest` only via `bun run test`. Earlier runs of `bun test ./...` passed 1825 — because dist existed at that time.\n\nWait, at 12:0x I ran `bun run synth` and then git status. Then I did not delete dist. Hmm, but maybe the sandbox was restored between runs (the session's later messages came after a `create_pr` which may have ended the run and a new run started — a new worktree!). Yes: this is a new run on the PR, and the worktree may be fresh — dist is gitignored and not in the repo, so it's gone.\n\nSo the fix is to run `bun run synth` first (the pretest). Let me do that and re-run.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b3526903-6b51-4001-afec-006ec9d3ffd2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"build-dist: wrote .github/atomaton-runtime/config-declaration.json for v0.40.0\\nbuild-dist: wrote .github/atomaton-release.json for v0.40.0 (148 files)\\n 1825 pass\\n 0 fail\\n 3923 expect() calls\\nRan 1825 tests across 108 files. [51.97s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":52571}",
+      "tool_call_id": "chatcmpl-tool-ab7c104592a0c431"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a17d9b1170d2994b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test ./src/entrypoints/machinery 2>&1 | tail -5\", \"timeout_seconds\": 1500}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All 1825 pass. So the failure was just the missing generated dist (needs `bun run synth`, which is the `pretest`).\n\nNow run the machinery group (long) and the other two groups. Let me run machinery + tools + contract in one go with a big timeout, or separately. Machinery took 470s before. Let's do machinery now.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c89e3fc3-7e33-489a-99e5-737c3eb3ff9c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\\n 1172 pass\\n 0 fail\\n 3567 expect() calls\\nRan 1172 tests across 79 files. [444.49s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":444630}",
+      "tool_call_id": "chatcmpl-tool-a17d9b1170d2994b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b94341b2e70759ef",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks 2>&1 | tail -4 && git status --short\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" 1010 pass\\n 0 fail\\n 5945 expect() calls\\nRan 1010 tests across 74 files. [67.32s]\\n M src/domain/work/run-report.ts\\n M src/domain/work/thread.ts\\n M src/entrypoints/machinery/expire-checks-wait.test.ts\\n M src/entrypoints/machinery/expire-checks-wait.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":67573}",
+      "tool_call_id": "chatcmpl-tool-b94341b2e70759ef"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-92bf33fca7da7f53",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git diff\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All green: 1825 + 1172 + 1010, 0 failures. Only source files changed (dist is gitignored).\n\nLet me review the diff of the review round for coherence, then commit and update the PR body.\n\nDiff review: let me see what this round adds.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b02342f6-dd3c-4372-b8d8-e4b291c2a5b9",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"diff --git a/src/domain/work/run-report.ts b/src/domain/work/run-report.ts\\nindex 0e4f930..74ec2be 100644\\n--- a/src/domain/work/run-report.ts\\n+++ b/src/domain/work/run-report.ts\\n@@ -310,8 +310,13 @@ export function askAwaitingRun(\\n  * The check that makes the watch's notice a once-per-ask event: the notice itself is\\n  * an ending carrying `answers=<ask>`, so the ask it healed no longer reads as\\n  * unanswered, and the next watch that fires — for this run's own completion, a\\n- * re-run of the watch, or any other run's — stays silent. Machinery notices carry\\n- * `answers=0`, which matches no ask and answers nothing.\\n+ * re-run of the watch, or any other run's — stays silent.\\n+ *\\n+ * Two machinery endings carry an ask, and both close a turn the thread already names:\\n+ * this watch's missing-ending notice, which answers the ask the dead run claimed, and\\n+ * the expiry's `awaiting-checks` hand-back, which answers the claim the park left open\\n+ * (#1265). Every other machinery ending carries `answers=0`, which matches no ask — the\\n+ * honest reading of a notice that answers none.\\n  */\\n export function askUnanswered(\\n   comments: readonly { readonly body: string }[],\\ndiff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts\\nindex 2c86d6b..0aa9e07 100644\\n--- a/src/domain/work/thread.ts\\n+++ b/src/domain/work/thread.ts\\n@@ -813,8 +813,10 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read\\n         // come back until the aggregation \\n\\n[1439 characters dropped from the middle; 6000 shown]\\n\\nmport { askUnanswered, endingLeftBy, turnClaimedBy } from \\\"../../domain/work/run-report.ts\\\";\\n+import { endingLeftBy, turnClaimedBy } from \\\"../../domain/work/run-report.ts\\\";\\n \\n /**\\n  * The claim state of a notice written where no thread was read (#1265). The writer\\n@@ -351,24 +351,30 @@ describe(\\\"expire-checks-wait.ts\\\", () => {\\n   });\\n \\n   /**\\n-   * The run watch and the reconcile read that ending too (#1265). `askUnanswered` is what\\n-   * makes the watch's missing-ending notice a once-per-ask event: with the ask answered,\\n-   * it stands down instead of posting a second hand-back for one wait — which is what the\\n-   * `answers=0` notice below left it free to do.\\n+   * The run watch's side (#1265). `reconcile-run-ending.ts` asks three questions in order:\\n+   * did a run claim an ask, did that run leave an ending, and does the ask still have no\\n+   * answer. The run that parked answered the first two itself — its `waiting` ending names\\n+   * it — so the watch is already silent about that run, and the expiry answers only a claim\\n+   * whose parked ending named that run (`claimAftermath` requires both halves of the pair).\\n+   * So this change cannot double-report a run's ending; what must hold is the other\\n+   * direction, that the expiry's own ending reads as no run's report at all.\\n    */\\n-  test(\\\"leaves the parked run's ask answered, so the reconcile posts no second hand-back\\\", () => {\\n+  test(\\\"answers only a wait whose run already reported, and names no run itself\\\", () => {\\n     const r = runWithFakeGh(scriptPath(\\\"expire-checks-wait.ts\\\"), [...RUN, \\\"--why\\\", \\\"not-armed\\\", \\\"--ask\\\", \\\"900\\\"], {\\n       rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),\\n     });\\n     expect(r.status, r.stderr).toBe(0);\\n     const comments = [PARKED_CLAIM, WAIT_ENDING, { id: 950, body: postedBody(r) }];\\n+    // The gate that silences the watch for the parked run is the park's own ending, not\\n+    // this one — `endingLeftBy` is what stands the watch down before it ever asks whether\\n+    // the ask has an answer.\\n     expect(turnClaimedBy(comments, 42, endingWalkReaders)).toBe(800);\\n-    expect(askUnanswered(comments, 800, endingWalkReaders)).toBe(false);\\n-    // And it is nobody's ending but the machinery's: `run=0` cannot collide with a run id,\\n-    // so no run's own report is written a second time.\\n+    expect(endingLeftBy(comments, 42, endingWalkReaders)).toBe(true);\\n+    // The expiry's ending: the ask it closes, and the zero that keeps any run's read\\n+    // (`endingLeftBy`, `claim-turn.ts`'s `answeredOn`) from taking it for that run's own\\n+    // report — a later run claiming this ask is not told the work is already done.\\n+    expect(endingWalkReaders.ended(comments[2]!.body)?.answers).toBe(800);\\n     expect(endingWalkReaders.ended(comments[2]!.body)?.run).toBe(0);\\n-    const before = comments.map((comment) => ({ body: comment.body.replace(\\\"answers=800\\\", \\\"answers=0\\\") }));\\n-    expect(askUnanswered(before, 800, endingWalkReaders)).toBe(true);\\n   });\\n \\n   /**\\ndiff --git a/src/entrypoints/machinery/expire-checks-wait.ts b/src/entrypoints/machinery/expire-checks-wait.ts\\nindex ed5b98f..8ab1d0e 100644\\n--- a/src/entrypoints/machinery/expire-checks-wait.ts\\n+++ b/src/entrypoints/machinery/expire-checks-wait.ts\\n@@ -260,7 +260,7 @@ export function checksWaitExpiredNotice(input: {\\n     \\\"\\\",\\n     ...(why === \\\"no-conclusion\\\" ? noConclusionLines(repo, ciRun) : []),\\n     ...handoverLines(why, claim),\\n-    ...nextStepLines(why),\\n+    ...nextStepLines(why, claim),\\n     ...(takenDown === undefined ? [] : [\\\"\\\", takenDownDuringParkLine(notify, takenDown)]),\\n   ];\\n   return lines.join(\\\"\\\\n\\\");\\n@@ -304,7 +304,14 @@ function handoverLines(why: ExpiryReason, claim: WaitClaim): string[] {\\n  * told a person the ball was theirs while the one action that clears the failure went\\n  * unnamed.\\n  */\\n-function nextStepLines(why: ExpiryReason): string[] {\\n+function nextStepLines(why: ExpiryReason, claim: WaitClaim): string[] {\\n+  // A notice that could not close the claim must not invite a command the guard will take\\n+  // down: the instruction waits for the claim to be answered (#1265).\\n+  if (claim.state === \\\"open\\\")\\n+    return [\\n+      \\\"The head commit's required checks are what to look at; `/<agent>` is what asks for\\\",\\n+      \\\"the next run, once the claim above is answered.\\\",\\n+    ];\\n   return why === \\\"no-conclusion\\\"\\n     ? [\\n         \\\"The head commit's required checks are what to look at, and `/<agent>` is how to have\\\",\\n\",\"stderr\":\"\",\"output_truncated\":true,\"execution_time_ms\":140}",
+      "tool_call_id": "chatcmpl-tool-92bf33fca7da7f53"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ac4c280fb4eb6140",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'EOF'\\np=\\\"src/entrypoints/machinery/expire-checks-wait.test.ts\\\"\\ns=open(p).read()\\nold='''    expect(text).toContain(\\\"a claim on this node is still open\\\");\\n    // No claim is fabricated: the folded thread still holds the one it had.'''\\nnew='''    expect(text).toContain(\\\"a claim on this node is still open\\\");\\n    // The instruction is conditioned on the claim, not offered as the next thing to type.\\n    expect(text).toContain(\\\"once the claim above is answered\\\");\\n    // No claim is fabricated: the folded thread still holds the one it had.'''\\nassert s.count(old)==1\\ns=s.replace(old,new)\\nopen(p,\\\"w\\\").write(s)\\nEOF\\nbun test src/entrypoints/machinery/expire-checks-wait.test.ts 2>&1 | tail -4\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All coherent. One issue: the \"open\" notice now says \"`/<agent>` is what asks for the next run, once the claim above is answered\", and it appears after the guard sentence. Fine.\n\nHmm — should I also assert the nextStep line's conditional in a test? The existing ask-less test asserts `not.toContain(\"the turn is yours\")`. Adding `expect(text).toContain(\"once the claim above is answered\")` would pin it. Cheap; let's add.\n\nAlso: the ask-less test says \"and the labels are not moved\" — good.\n\nLet me add that assertion.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_73063318-efc0-4520-9f89-181f57eae051",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" 39 pass\\n 0 fail\\n 141 expect() calls\\nRan 39 tests across 1 file. [1.85s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1995}",
+      "tool_call_id": "chatcmpl-tool-ac4c280fb4eb6140"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-98a60a22b09e2c23",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"Correct what the run-watch test and the fold's docs claim (#1265)\\n\\nThe review found three statements resting on facts that do not hold.\\n\\nThe run-watch test asserted `askUnanswered`, but `reconcile-run-ending.ts`\\nnever reaches it on this path: the run that parked left its own `waiting`\\nending, so `endingLeftBy` stands the watch down first — and the expiry\\nanswers only a claim whose parked ending named that run. The test now\\nasserts that gate, and the zero-run ending the expiry writes instead of a\\n`before` rewrite that also rewrote the park's own ending.\\n\\n`run-report.ts` said machinery notices carry `answers=0` and answer\\nnothing, which this change makes false for the expiry's hand-back; it now\\nnames the two machinery endings that do carry an ask. `thread.ts` listed\\nonly the re-invoked run and `/stop` as closers of a parked claim; the rule\\nit implements is any non-`waiting` ending naming the ask, and the expiry's\\n`done answers=<ask>` is now one.\\n\\nAlso, in the arm that cannot close its claim, the notice no longer offers\\n`/<agent>` as the next thing to type: that arm has just said the guard\\ntakes such a comment down, so the instruction waits for the claim.\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-98a60a22b09e2c23"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b850ad86f295a140",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"The expiry's ending now answers the claim the parked turn left open, so the thread it hands back actually reads as a person's and the guard keeps the comment the notice invites.\\n\\n**The bug.** A turn that ended `awaiting-checks` wrote `ended=waiting answers=<ask> run=<run>`, and a park keeps that claim open (#208). The expiry then wrote `ended=done answers=0`, which answers nothing: `shapedThread` still found `openClaim` open, `holder` stayed `agent`, and the guard took down the next comment a person wrote — the comment the notice had just asked for (palm PR #110).\\n\\n**What changed** in `src/entrypoints/machinery/expire-checks-wait.ts`:\\n\\n- `WaitClaim` (`answered` / `open` / `none`) is a required input of `checksWaitExpiredNotice` and of `checksWaitReturnRecord`, so no writer can omit it and write a notice about a turn nobody measured.\\n- `claimAftermath` reads the pair off the wait's own `waiting` ending and closes the claim only when `standing.openClaim` is that exact `ask` **and** `run`. A claim another run took over, or one on a different ask, is never answered by a notice written for this wait.\\n- The ending keeps the parked ask and writes `run=0`: the run field names the run that wrote the ending, and no run wrote this one (the same zero `request-stop.ts` gives a park's end). With the parked run's id there instead, `claim-turn.ts`'s `answeredOn` would tell a later run claiming that ask that the work was already done.\\n- The ask-less `not-armed` arm cannot name a claim, so it fabricates none: the ending keeps `answers=0`, the notice says what the thread still holds instead of \\\"the turn is yours\\\", its `/<agent>` instruction waits for the claim to be answered, and the label follows the thread (`reconciling`) rather than stamping `waiting-for-person` over an agent's turn. That projection stands down where the run's life is the deciding fact this read does not carry (#1122).\\n- The stale comment claiming \\\"the expiry's hand-back does not close the parked claim\\\" is rewritten, along with the module's \\\"What it writes\\\" section.\\n\\n**Review round.** Three claims the first version rested on were wrong and are corrected: the run-watch test now asserts the gate that actually silences the watch (`endingLeftBy`, which the park's own ending satisfies before `askUnanswered` is ever asked); `src/domain/work/run-report.ts:313` no longer says all machinery notices carry `answers=0` — it names the two that carry an ask, this one included; and `src/domain/work/thread.ts:816` now states the fold's real rule, that any non-`waiting` ending naming the ask closes it, with the expiry's hand-back as one.\\n\\n**Verification** — `bun run typecheck` clean, `bun run synth` run first because the tests read its output. The suite is green: 1825 (domain/shared/adapters/workflows) + 1172 (machinery) + 1010 (contract and tools), 0 failures.\\n\\nBehaviour is pinned by:\\n\\n| Test | What it holds |\\n| --- | --- |\\n| `expire-checks-wait.test.ts`: \\\"answers the parked claim, so the thread reads the turn as a person's\\\" | the notice writes `answers=800 run=0`, and folding it with the real readers leaves `holder: \\\"person\\\"` and no open claim |\\n| \\\"answers only a wait whose run already reported, and names no run itself\\\" | `endingLeftBy` is true for the parked run from its own ending, and the expiry's ending carries `answers=800 run=0` — no run's read can take it for that run's report |\\n| \\\"the return record answers the newer wait's claim as well\\\" | a repeat expiry closes its own newer parked claim |\\n| \\\"an ask-less not-armed expiry answers no claim it cannot name, and says so\\\" | no fabricated ask, `answers=0`, the notice says a claim is open, its `/<agent>` line waits for the claim, and no label move |\\n| `guard-comment-during-run.test.ts`: \\\"keeps the comment the expiry invited once its ending has answered the parked claim\\\" | the real guard script, fed the notice the writer produces, does not DELETE the person's `/atomaton` after it |\\n| \\\"takes down the same comment under an expiry ending that answered nothing\\\" | the same thread with the pre-#1265 ending is still taken down — the difference is the ending's identity, not the guard |\\n\\nNothing here needs a repository secret; every check runs against the fake `gh` in the test harness.\\n\\nOne thing this deliberately leaves alone: in the ask-less arm the node can keep `atomaton/in-progress` until the next read of the thread, because moving it needs a run read this path does not make. That is the existing trade-off of #1122's projection, not a new one.\", \"pull_number\": 1267}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1267,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1267\"}",
+      "tool_call_id": "chatcmpl-tool-b850ad86f295a140"
+    },
+    {
+      "role": "assistant",
+      "content": "The three findings are fixed and the correction is pushed to #1267.\n\n**The run-watch test was asserting a gate this path never reaches.** `reconcile-run-ending.ts` stands the watch down at `endingLeftBy` before it asks `askUnanswered`, and the run that parked left that ending itself — the expiry only answers a claim whose parked ending named the run, which is the same condition. So the fix cannot double-report a run's ending, and the test now asserts that gate plus the `answers=800 run=0` ending the expiry writes; the `before` rewrite that also rewrote the park's own ending is gone, and `askUnanswered` is no longer imported.\n\n**Three docs now say what the code does.** `src/domain/work/run-report.ts:313` names the two machinery endings that carry an ask — the watch's missing-ending notice and this expiry's hand-back — instead of claiming all of them carry `answers=0`. `src/domain/work/thread.ts:816` states the fold's real rule: any non-`waiting` ending naming the ask closes a parked claim, the expiry's `done answers=<ask>` included.\n\n**The optional contradiction went too.** In the ask-less arm the notice says a comment written now is taken down, so its `/<agent>` line now waits for the claim to be answered rather than offering the command as the next thing to type; a test pins that wording.\n\n`bun run typecheck` is clean and the suite is green — 1825 + 1172 + 1010 tests, 0 failures — with `bun run synth` run first, since `deliverable-integrity.test.ts` reads `dist/`. The PR body now records the review round and the corrected table.",
+      "finish_reason": "stop"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 4,
-      "snapshot_hash": "4fc8066d5eaa19990bf8db31b6d76ea03ea6d5a3b48edfd0023c1d1e49f823e8",
-      "version": 1,
+      "event_count": 7,
+      "session_number": "1265",
+      "snapshot_hash": "ba70f18b62a362a9ad2322bfc7fa0848ec42cf692ee648fc351cb3d3e2ab5c94",
       "type": "issue",
-      "session_number": "1265"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -2685,6 +3434,28 @@
         }
       },
       "started": "2026-12-11T16:07:35Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-11T17:05:15Z",
+      "ended_because": "completed",
+      "iterations": 25,
+      "loop_recoveries": 0,
+      "messages": 255,
+      "seconds": 770,
+      "server_calls": {
+        "files": {
+          "edit": 5
+        },
+        "github": {
+          "commit_and_push": 1,
+          "update_pr": 1
+        },
+        "shell": {
+          "bash": 17
+        }
+      },
+      "started": "2026-12-11T16:52:25Z"
     }
   ]
 }
