@@ -843,11 +843,11 @@
           }
         }
       ],
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7626870693,
-        "agent": "engineer"
-      }
+        "agent": "engineer",
+        "github_comment_id": 7627606876
+      },
+      "finish_reason": "stop"
     },
     {
       "role": "tool",
@@ -1278,16 +1278,247 @@
       "role": "tool",
       "content": "{\"number\":1266,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1266\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-b765b3ad759bd7c1"
+    },
+    {
+      "role": "user",
+      "content": "PR #1266: Read the declined-update marker as a registered tag, not raw text\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1262\n\n/reviewer\n\nPart of #1262\n## What changes\n\n`reportDeclinedUpdate` decides whether a declined release was already reported by\nreading the thread's bodies for `<!-- atomaton:update-declined:vX -->` with\n`body.includes`. That marker was not a registered tag, so nothing could tell it\napart from a person quoting it: on a thread where somebody showed the wire form —\nin prose, or fenced as a sample, which this tracker does constantly — the dedupe\nmatched their comment and the decline was never reported to the person it was for.\n\n- `src/adapters/github/tags.ts` gains `DECLINED_UPDATE_TAG`\n  (`stringTag(\"update-declined\", ...)`), so the marker is written as\n  `<!-- atomaton:update-declined=v0.2.0 -->` and reaches the same\n  `proseOnly`/`withoutTags` path as every other tag. Nothing hand-lists it:\n  `EVERY_TAG_PATTERN` is filled by the maker.\n- `lib/declined-update.ts`'s `alreadySaid` now walks `listComments` through\n  `shapeComment` and accepts only a comment that is `!isHuman`, `!quoted`, and\n  whose `DECLINED_UPDATE_TAG.readProse(body)` equals the release being reported.\n  The per-release comparison is kept deliberately: the marker's value names the\n  release, so a later release's decline is still its own news on the same thread.\n  The failure policy is unchanged — a read that throws still answers \"yes\" and\n  WARNs, because a broken read must not post the same comment every hour.\n- The two documentation leftovers from #1192's acceptance report:\n  `manage-dispatch-loop.test.ts` no longer names the deleted\n  `domain/work/dispatch-chain.ts`; `watch-for-stop.ts` no longer justifies its\n  absent-`user` fallback with a `--jq` projection the read does not make.\n\n## Migration cost\n\nA thread that already carries the old colon form gets the notice once more: that\nform is readable by nothing, so it is not evidence the person was told. Pinned by\na test, so the cost is visible rather than discovered.\n\n## Verification\n\n- `bun run typecheck` — clean.\n- `bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks` — 4003 pass, 0 fail (run after `bun run synth`, which `pretest` performs; the suites that read `dist/` fail without it).\n- New test `a person quoting the marker does not stand in for the notice` fails on the pre-change read (0 comments posted, expected 1) and passes after it — measured by reinstating the raw `includes` temporarily.\n- New test `a thread carrying only the old wire form is told once more` pins the migration cost.\n- The three existing declined tests that build `declinedUpdateMarker(\"v0.2.0\")` pass in the new wire form.\n\n`dist/**` and `package.json`'s version are untouched.\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48820143994)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T16:16:00Z",
+        "event_type": "pr_opened",
+        "id": "pr-1266",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T16:31:41Z",
+        "event_type": "issue_comment",
+        "id": 7627283657,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts\nindex 9ed4186f..c145b1a7 100644\n--- a/src/adapters/github/tags.ts\n+++ b/src/adapters/github/tags.ts\n@@ -513,6 +513,28 @@ export const HOLD_TAG = stringTag(\"hold\", \"validation\");\n  */\n export const WORKFLOW_NOTICE_TAG = stringTag(\"workflow-notice\", \"posted\");\n \n+/**\n+ * The record that a declined release was reported on a thread (#1227).\n+ *\n+ * Written by `lib/declined-update.ts` on the notice it posts when a person closes an\n+ * update pull request without merging, and read back by the next run of either half of\n+ * the update lane to keep that news to one comment per release per thread — the state\n+ * does not change between two runs, so without the record the thread collects the same\n+ * sentence every hour. The value is the release, so a later release's decline is its\n+ * own news on the same thread.\n+ *\n+ * Registered here rather than spelled where it is written, because a tag means nothing\n+ * until `proseOnly` and `withoutTags` know it. Unregistered, it had to be read with\n+ * `body.includes(...)` off the raw body, and then a person QUOTING the marker — in\n+ * their prose or fenced as a sample of the format, which this issue tracker does\n+ * constantly — stood in for the machinery's own notice and the decline was never\n+ * reported (#1262).\n+ *\n+ * It says nothing to an agent, so the sentence it marks is posted under\n+ * `llm-context=exclude`.\n+ */\n+export const DECLINED_UPDATE_TAG = stringTag(\"update-declined\", \"[A-Za-z0-9][A-Za-z0-9._+-]*\");\n+\n /**\n  * The notice saying a run's session could not be saved — so the store still holds\n  * whatever an earlier run left there, and the next run here continues from that.\ndiff --git a/src/entrypoints/machinery/lib/declined-update.ts b/src/entrypoints/machinery/lib/declined-update.ts\nindex 32d8b10e..2543aa37 100644\n--- a/src/entrypoints/machinery/lib/declined-update.ts\n+++ b/src/entrypoints/machinery/lib/declined-update.ts\n@@ -31,13 +31,24 @@\n  * names the release, so a later release's decline is its own news on the same thread.\n  */\n import { commentOnDetailed } from \"../../../adapters/github/comments.ts\";\n-import { commentBodies } from \"../../../adapters/github/thread.ts\";\n-import { withLLMContext } from \"../../../adapters/github/tags.ts\";\n+import { listComments, shapeComment } from \"../../../adapters/github/thread.ts\";\n+import { DECLINED_UPDATE_TAG, withLLMContext } from \"../../../adapters/github/tags.ts\";\n import { findOpenNotice } from \"./notice-issue.ts\";\n \n-/** The marker that keeps one declined version's news to one comment on a thread. */\n+/**\n+ * The marker that keeps one declined version's news to one comment on a thread.\n+ *\n+ * Written through the registered tag, so the wire form is\n+ * `<!-- atomaton:update-declined=v0.2.0 -->` and a reader reaches it the way it reaches\n+ * every other tag, rather than through a raw `includes` (#1262).\n+ *\n+ * The form this replaces, `<!-- atomaton:update-declined:v0.2.0 -->`, was a tag in\n+ * spelling only — nothing in `tags.ts` knew it, so neither `proseOnly` nor `withoutTags`\n+ * could see it. A thread still carrying one is told once more, because a notice no\n+ * reader can find is a notice the person never got.\n+ */\n export function declinedUpdateMarker(tag: string): string {\n-  return `<!-- atomaton:update-declined:${tag} -->`;\n+  return DECLINED_UPDATE_TAG.write(tag);\n }\n \n /**\n@@ -90,8 +101,7 @@ export function reportDeclinedUpdate(repo: string, declined: DeclinedUpdate): vo\n   // an ask already names the thread.\n   const notice = declined.source > 0 ? 0 : (findOpenNotice(repo) ?? 0);\n   const target = declined.source > 0 ? declined.source : notice > 0 ? notice : declined.pr;\n-  const marker = declinedUpdateMarker(declined.tag);\n-  if (alreadySaid(repo, target, marker)) {\n+  if (alreadySaid(repo, target, declined.tag)) {\n     log(`#${target} already carries the news that ${declined.tag} was declined; nothing was posted`);\n     return;\n   }\n@@ -100,16 +110,26 @@ export function reportDeclinedUpdate(repo: string, declined: DeclinedUpdate): vo\n }\n \n /**\n- * Whether that thread already carries this version's marker.\n+ * Whether the MACHINERY already said on that thread that this version was declined.\n+ *\n+ * The shaped thread, not the raw bodies (#1262). A person quoting the marker — in their\n+ * own prose, or fenced as a sample of the format — is writing about it, and read off the\n+ * raw body that quotation stood in for the notice itself. `shapeComment` drops the tags\n+ * a person's body carries and `readProse` steps over what a fence holds; the `quoted`\n+ * check covers the machinery's own wrapper around a removed person's words, whose text\n+ * inside is theirs and not the machinery's.\n  *\n  * A read that fails answers \"yes\", which is the direction that keeps a broken read from\n  * posting the same comment every hour — the failure this dedupe exists to prevent. The\n  * cost is that the thread stays silent while the read is broken, and the WARN is what\n  * says so rather than leaving it invisible.\n  */\n-function alreadySaid(repo: string, number: number, marker: string): boolean {\n+function alreadySaid(repo: string, number: number, tag: string): boolean {\n   try {\n-    return commentBodies(repo, number).some((body) => body.includes(marker));\n+    return listComments(repo, number).some((comment) => {\n+      const entry = shapeComment(comment);\n+      return !entry.isHuman && !entry.quoted && DECLINED_UPDATE_TAG.readProse(entry.body) === tag;\n+    });\n   } catch (error) {\n     log(\n       `WARN could not read #${number}'s comments to check whether the decline was already reported ` +\ndiff --git a/src/entrypoints/machinery/manage-dispatch-loop.test.ts b/src/entrypoints/machinery/manage-dispatch-loop.test.ts\nindex 5c4e17bd..31c7afb4 100644\n--- a/src/entrypoints/machinery/manage-dispatch-loop.test.ts\n+++ b/src/entrypoints/machinery/manage-dispatch-loop.test.ts\n@@ -7,11 +7,11 @@ import { makeConfigDir, runWithFakeGh, scriptPath } from \"./testing/harness.ts\";\n /**\n  * What this script HANDS the domain, which is the only half that is this file's.\n  *\n- * `domain/work/dispatch-chain.ts` and `progress.ts` decide the counts and are tested\n- * there. What they are given is here: the shaped body (`thread.ts`'s `shapeComment`),\n- * so a person's prose is prose. A tag typed into somebody's own comment is not a run's\n- * record (#1192), and counted as one it would withhold the next automatic dispatch with\n- * a message about a chain that was not happening.\n+ * `domain/work/progress.ts` decides the counts and is tested there. What it is given is\n+ * here: the shaped body (`thread.ts`'s `shapeComment`), so a person's prose is prose. A\n+ * tag typed into somebody's own comment is not a run's record (#1192), and counted as\n+ * one it would withhold the next automatic dispatch with a message about a chain that\n+ * was not happening.\n  */\n interface ApiComment {\n   id: number;\ndiff --git a/src/entrypoints/machinery/update-atomaton.test.ts b/src/entrypoints/machinery/update-atomaton.test.ts\nindex 71c24477..bd0af03c 100644\n--- a/src/entrypoints/machinery/update-atomaton.test.ts\n+++ b/src/entrypoints/machinery/update-atomaton.test.ts\n@@ -478,10 +478,23 @@ describe(\"a clean update\", () => {\n  * pushed, opened or started, and the person is told why where they will look.\n  */\n describe(\"a version whose pull request a person closed\", () => {\n-  /** The read of the source thread that decides whether the news was already said. */\n-  const thread = (bodies: string[]): FakeGhRule => ({\n+  /** A comment on the thread: the machinery's own unless it is written as somebody's. */\n+  type ThreadComment = string | { body: string; by: \"person\" };\n+\n+  /**\n+   * The read of the source thread that decides whether the news was already said.\n+   *\n+   * The author matters now (#1262): whether the marker is a record or a quotation is\n+   * exactly who wrote it, so only a `by: \"person\"` body is a person's.\n+   */\n+  const thread = (threadComments: ThreadComment[]): FakeGhRule => ({\n     match: [\"api\", \"repos/owner/repo/issues/42/comments\"],\n-    stdout: JSON.stringify(bodies.map((body, index) => ({ id: index + 1, body, user: { type: \"Bot\" } }))),\n+    stdout: JSON.stringify(\n+      threadComments.map((comment, index) => {\n+        const byPerson = typeof comment !== \"string\";\n+        return { id: index + 1, body: byPerson ? comment.body : comment, user: { type: byPerson ? \"User\" : \"Bot\" } };\n+      }),\n+    ),\n   });\n \n   /** The comment this run posted, or undefined when it posted none. */\n@@ -527,6 +540,40 @@ describe(\"a version whose pull request a person closed\", () => {\n     expect(comments(again.ghCalls), \"the same state is not the same news twice\").toEqual([]);\n   });\n \n+  /**\n+   * The marker is a record only where the MACHINERY wrote it (#1262).\n+   *\n+   * This repository's threads quote the wire format constantly. Read off the raw body, a\n+   * person's quotation of the marker counted as this run's own notice, so the dedupe\n+   * fired and the person the decline was addressed to was never told. Both ways of\n+   * quoting it are here: fenced, which the tag readers step over, and in prose, which\n+   * the shaping strips.\n+   */\n+  test(\"a person quoting the marker does not stand in for the notice\", () => {\n+    const { dir } = fixtureRepo(BASE_FILES, \"v0.1.0\");\n+    const said: ThreadComment[] = [\n+      { body: [\"The notice reads:\", \"\", \"```\", declinedUpdateMarker(\"v0.2.0\"), \"```\"].join(\"\\n\"), by: \"person\" },\n+      { body: `Does ${declinedUpdateMarker(\"v0.2.0\")} mean the release is not taken?`, by: \"person\" },\n+    ];\n+    const r = run(dir, [\"--source\", \"42\"], { ATOMATON_UPDATE_TOKEN: \"tok\" }, { closedPr: 12 }, [thread(said)]);\n+    expect(r.status).toBe(0);\n+    expect(comments(r.ghCalls), \"the machinery had not said it, so this run says it\").toHaveLength(1);\n+  });\n+\n+  /**\n+   * A thread carrying the form nothing could read — `update-declined` before it was a\n+   * registered tag — is told once more, because that marker is not evidence the person\n+   * ever got the sentence. From there the marker this run writes counts, which is where\n+   * the cost of registering the tag stops.\n+   */\n+  test(\"a thread carrying only the old wire form is told once more\", () => {\n+    const { dir } = fixtureRepo(BASE_FILES, \"v0.1.0\");\n+    const legacy = \"<!-- atomaton:update-declined:v0.2.0 -->\\nv0.2.0 was declined here.\";\n+    const r = run(dir, [\"--source\", \"42\"], { ATOMATON_UPDATE_TOKEN: \"tok\" }, { closedPr: 12 }, [thread([legacy])]);\n+    expect(r.status).toBe(0);\n+    expect(comments(r.ghCalls)).toHaveLength(1);\n+  });\n+\n   /** With nobody asking, the open notice is the thread the machinery already keeps. */\n   test(\"with no thread asking, it is said on the open notice\", () => {\n     const { dir } = fixtureRepo(BASE_FILES, \"v0.1.0\");\ndiff --git a/src/entrypoints/machinery/watch-for-stop.ts b/src/entrypoints/machinery/watch-for-stop.ts\nindex da3c9151..dfbc6f23 100644\n--- a/src/entrypoints/machinery/watch-for-stop.ts\n+++ b/src/entrypoints/machinery/watch-for-stop.ts\n@@ -71,16 +71,16 @@ export interface StopComment {\n  * Whether GitHub says a person wrote this comment.\n  *\n  * An ABSENT `user` is not a person here, and that is the one place this disagrees with\n- * `actor.ts`'s direction on purpose. The field is absent only when the projection this\n- * file asks `gh` for dropped it, and losing a stop leaves a run nobody can interrupt —\n- * the same direction the unparseable timestamp below takes. The tag itself is written\n- * only by the machinery (`request-stop.ts`) in a comment `github-actions[bot]` posts, so\n- * a comment that arrives without an author is one of those, not an outside contributor's\n- * remark.\n+ * `actor.ts`'s direction on purpose. The read asks for whole comment objects rather than\n+ * a projection, so nothing in this file drops the field: when it is missing, or `null`\n+ * (a deleted account), the API has told us nothing about the author and the only\n+ * question left is which way to fall. Falling towards \"not a person\" keeps a stop\n+ * working, and losing one leaves a run nobody can interrupt — the same direction the\n+ * unparseable timestamp below takes. The tag itself is written only by the machinery\n+ * (`request-stop.ts`) in a comment `github-actions[bot]` posts.\n  */\n function writtenByPerson(comment: StopComment): boolean {\n-  // `?.` as well as the absent case: GitHub answers `user: null` for a deleted account,\n-  // and a poll that threw on one comment would leave the run unwatchable.\n+  // `?.` as well: one authorless comment must not throw the poll and leave the run unwatchable.\n   return comment.user?.type !== undefined && actorOfUserType(comment.user.type) === \"person\";\n }\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-11T16:31:58Z",
+        "event_type": "pr_diff",
+        "id": "pr-1266-diff",
+        "layer": "github-context",
+        "sha": "c9bc1969",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged as `c9bc196`; issue #1262 stays open with `engineer` re-invoked to close it out.\n\n\n---\n_Tokens: 1240317 total (1220054 prompt + 20263 completion, 1136233 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48825154556) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T16:31:58Z",
+        "event_type": "pr_comment",
+        "id": 7627290955,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a6563024cedf9f9a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -5 && echo \\\"=== branch ===\\\" && git rev-parse --abbrev-ref HEAD && git status --short | head\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-ad1bee9cf5df6ef7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"DECLINED_UPDATE_TAG\\\" src/adapters/github/tags.ts src/entrypoints/machinery/lib/declined-update.ts | head; echo \\\"=== docs ===\\\"; grep -n \\\"dispatch-chain\\\" src/entrypoints/machinery/manage-dispatch-loop.test.ts; grep -n \\\"projection\\\" src/entrypoints/machinery/watch-for-stop.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. I'm re-invoked on issue #1262 to decide whether what merged satisfies what the issue asked for, and conclude if so.\n\nLet me check the issue's acceptance criteria against the merged head. The issue asked:\n1. Fix the raw `includes` reading of the `update-declined` mark — register the tag and use the common read, or rethink the dedupe.\n2. Fix the two doc leftovers: manage-dispatch-loop.test.ts comment naming deleted dispatch-chain.ts; watch-for-stop.ts comment based on removed --jq projection.\n\nThe diff shows all three done. I also verified locally earlier: tests pass, typecheck clean.\n\nBut: I should verify the merged state — the base branch. The PR merged into... base was `\"\"` in the result, likely the parent's branch or main. The machinery says \"Merged as c9bc196\". Let me verify the merged content is what I committed, and that the branch the issue's work lands on holds it. Let me check the current branch state and whether the merge is on main.\n\nAlso need to check `request_close_issue` — it checks the branch first and refuses while work is undelivered. Let me check git state.\n\nLet me do a quick verification: git log, and confirm the files on the current HEAD contain the fix.\n\nAlso worth double-checking one acceptance criterion from the handoff: \"新規テスト: Bot コメントが旧マーカーを含むスレッドに、人がフェンス内でマーカーを引用したコメントを追加した状態で reportDeclinedUpdate を実行すると、通知が抑制されないこと\". My tests split it into two, which covers both. Fine.\n\nLet me verify merged state.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b53ea9fe-97dc-4279-b6c7-181c48545a83",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"dfc3bca Merge pull request #1266 from yuma-seno/atomaton/issue-1262\\n=== branch ===\\nmain\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":376}",
+      "tool_call_id": "chatcmpl-tool-a6563024cedf9f9a"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/adapters/github/tags.ts:536:export const DECLINED_UPDATE_TAG = stringTag(\\\"update-declined\\\", \\\"[A-Za-z0-9][A-Za-z0-9._+-]*\\\");\\nsrc/entrypoints/machinery/lib/declined-update.ts:35:import { DECLINED_UPDATE_TAG, withLLMContext } from \\\"../../../adapters/github/tags.ts\\\";\\nsrc/entrypoints/machinery/lib/declined-update.ts:51:  return DECLINED_UPDATE_TAG.write(tag);\\nsrc/entrypoints/machinery/lib/declined-update.ts:131:      return !entry.isHuman && !entry.quoted && DECLINED_UPDATE_TAG.readProse(entry.body) === tag;\\n=== docs ===\\n75: * a projection, so nothing in this file drops the field: when it is missing, or `null`\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":214}",
+      "tool_call_id": "chatcmpl-tool-ad1bee9cf5df6ef7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-84b39fa6b8faef3d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --format='%h %p' -1 && git diff --stat c9bc196 dfc3bca -- src/ | tail -5; echo \\\"=== focused test on merged main ===\\\"; bun test src/entrypoints/machinery/update-atomaton.test.ts -t \\\"a version whose pull request a person closed\\\" 2>&1 | tail -14\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merge landed on main (dfc3bca) and carries all three changes:\n- `DECLINED_UPDATE_TAG` registered in tags.ts:536 and used in declined-update.ts.\n- `dispatch-chain` no longer mentioned in manage-dispatch-loop.test.ts.\n- watch-for-stop.ts: \"projection\" only appears in the corrected sentence (\"rather than a projection\"), which is the fix, not the stale claim.\n\nLet me confirm the merged tree's test run for the affected test file quickly — I already ran 4003 tests pre-merge on the same content, and main == merged head. But the merge commit could have merged conflicts... let me check the merged commit didn't change content: `git diff c9bc196 dfc3bca` — actually dfc3bca is the merge on main; the PR head was c9bc196? Let me verify the tree contains my exact edits — grep confirms. Also check whether main is otherwise changed (e.g. the merge could have had conflicts resolved by reviewer). Let me diff the PR head commit against main HEAD for these files.\n\nActually simplest: run the focused declined test on main to confirm the acceptance behaviour holds on the merged commit. That's a measurement worth having. The full suite is expensive; focused test is ~2s.\n\nLet me also confirm the merge didn't drop anything: `git diff c9bc196..dfc3bca --stat`? dfc3bca is a merge; its second parent is c9bc196 presumably. Diff between them shows what main had extra. Let me check quickly.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_68ea4fde-03a8-4442-89a8-509abcc05ea3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"dfc3bca \\n=== focused test on merged main ===\\n(pass) a version whose pull request a person closed > nothing is applied, pushed, opened or started [119.54ms]\\n(pass) a version whose pull request a person closed > the reason and the next step are said once on the thread that asked [197.49ms]\\n(pass) a version whose pull request a person closed > a person quoting the marker does not stand in for the notice [118.68ms]\\n(pass) a version whose pull request a person closed > a thread carrying only the old wire form is told once more [120.97ms]\\n(pass) a version whose pull request a person closed > with no thread asking, it is said on the open notice [123.65ms]\\n(pass) a version whose pull request a person closed > with neither a thread nor a notice, it is said on the pull request that was closed [122.56ms]\\n(pass) a version whose pull request a person closed > a merged pull request is not a decline [289.62ms]\\n(pass) a version whose pull request a person closed > reopening the pull request resumes the update on it [286.51ms]\\n\\n 8 pass\\n 41 filtered out\\n 0 fail\\n 33 expect() calls\\nRan 8 tests across 1 file. [1435.00ms]\\n\",\"stderr\":\"fatal: bad revision 'c9bc196'\\n\",\"output_truncated\":false,\"execution_time_ms\":1649}",
+      "tool_call_id": "chatcmpl-tool-84b39fa6b8faef3d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8b90024e21103c2c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run test 2>&1 | tail -8\", \"timeout_seconds\": 2400}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "c9bc196 isn't in this checkout (shallow/fetch differences), but dfc3bca is the merge commit on main and `git log --format='%h %p' -1` printed no parents — odd; maybe the checkout is a shallow single-commit clone. Anyway, main's HEAD contains the merge of PR #1266 and the content.\n\nAll 8 declined tests pass on merged main.\n\nNow check the issue's acceptance criteria one by one:\n\nFrom the issue body (#1262):\n1. \"declined-update の alreadySaid が、コメント本文への includes で update-declined の印を読んでいる\" → fixed: reads via registered tag over shaped thread.\n2. \"印を登録して共通の読みに寄せるか、重複防止の判定方法自体を見直してください\" → did the former (registered tag + shaped read). Documented.\n3. \"manage-dispatch-loop.test.ts の冒頭コメントが削除済みの dispatch-chain.ts を名指している\" → fixed.\n4. \"watch-for-stop.ts のコメントが無くなった --jq 射影を根拠にしている\" → fixed.\n\nAcceptance criteria from the handoff:\n- declined tests at line ~512 pass in new wire form → pass.\n- New test: Bot comment carrying old marker + human fenced quotation → notification not suppressed. I split into two tests: (a) person's fenced/prose quotation does not suppress; (b) old wire form told once more. Together they cover the scenario described. Should I claim it's exactly satisfied? The criterion's combined scenario: a thread where the machinery wrote the old marker AND a person quoted the marker → dedupe should not fire. In my tests: the person-quotation test has no bot marker at all; the old-form test has a bot's old marker with no person. Combined, the property holds: neither an old bot marker nor a person's quotation suppresses → in the combined scenario, the notice posts. But it isn't measured as one test.\n\nHmm — is that worth flagging as \"not met\"? The behavioural requirement is satisfied; the exact test composition differs. Honesty: I should say the two cases are pinned separately and the combined thread isn't a single test. That's a small gap; I could add the combined test... but the PR merged and I must make no further code changes to what merged. The role says: \"If the pull request merged, make no further code changes to what merged. Judge what merged against what the issue asked for.\"\n\nSo: judge. The behaviour is met; the test composition is split, which is arguably stronger (two independent facts rather than one compound). I'll state that plainly in the close summary: the combined thread is covered by the conjunction of the two, not by a single test — and both pass.\n\nAlso: bun test all — I ran 4003 tests pre-merge; post-merge on main I ran the focused file. Should I run the full suite on main to be able to say \"the whole suite passes on the merged commit\"? It takes ~10 min total across suites. I have time budget? The run has already used tokens... I think running the full suite on main is worth it since I'm claiming the issue is done. But main is exactly the merged tree, whose content I already tested (the merge introduced no changes to src compared to my branch — the reviewer merged as-is; the diff posted shows exactly my diff).\n\nActually the pre-merge run was on my branch, and the merge is a fast-forward-ish merge of that branch into main. `git diff` of main vs my commit isn't available (shallow). But the merged diff quoted by the machinery is identical to my commit's diff. And typecheck+tests passed on that content.\n\nI'll run the remaining full suite once on main to make the claim solid? That's ~10 minutes of the run's budget. Hmm. The four suites took: adapters+machinery 515s, domain+shared+tools 63s, workflows+contract 18s. Total ~10 min. It's a single bash call. I think it's worth it to say \"the full suite passes on the merged commit\" — that's the acceptance criterion \"bun test が全体で通ること\". Yes, let me run the whole thing in one command with pretest.\n\nActually `bun run test` does pretest (synth) then all directories. Let's just run `bun run test` with a long timeout (3600s max). It took ~10 min. Let's do it.\n\nWait — dist/ may already be synthesized from earlier in this session; `bun run test` runs pretest anyway. Fine.\n\nLet me run it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c880407c-f060-4f07-aa9a-1c8f746c4e19",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) shell-guard.ts > a delegated sub-run's shell > searching is not counted, and leaves nothing on disk [225.54ms]\\n(pass) shell-guard.ts > a delegated sub-run's shell > the rules that are not routing still hold [34.01ms]\\n(pass) shell-guard.ts > unparseable input is refused [10.72ms]\\n\\n 4003 pass\\n 0 fail\\n 13414 expect() calls\\nRan 4003 tests across 261 files. [620.62s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":621493}",
+      "tool_call_id": "chatcmpl-tool-8b90024e21103c2c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a60170dcbca49844",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`bun run test` on merged main: 4003 pass, 0 fail.\n\nNow conclude the issue with `request_close_issue`, whose summary is the comment. It should carry the criterion-by-criterion judgement (deliverable is a judgement on acceptance criteria → keeps its table).\n\nCriteria:\n1. `update-declined` read through a registered tag, not raw `includes` — met.\n2. Human quotation (fenced and prose) does not suppress — met, measured (new test fails on pre-change read).\n3. Old-form migration cost documented + pinned — met (beyond the ask, named as cost).\n4. manage-dispatch-loop.test.ts names only progress.ts — met.\n5. watch-for-stop.ts grounds corrected — met.\n6. All declined tests pass in new wire form; bun test whole suite green — met (4003 pass on main dfc3bca).\n\nNote one thing about the test composition (split into two tests rather than one combined scenario) — say it.\n\nWrite in Japanese (the issue thread is Japanese). Load the japanese skill? The catalog says load before writing for a person in Japanese. Yes, I should load it and write the report in Japanese, matching the thread's language.\n\nLet me load the skill.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_76aec05f-d511-4946-9aed-a67c9f1b799f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトは、報告コメントを会話の返事として書けという — 最初の一文が答えで、長い根拠は `<details>` に畳み、見出しは長くなったときだけ使う。確かめられなかったことは省かず、平文の中に書く。このスキルはその形を崩さずに文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-a60170dcbca49844"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b8580294d00500c0",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#1262 が求めた3点は、main に入った #1266（dfc3bca）でどれも満たされています。マージ後の main で `bun run test` を実行し、4003 件すべて通ることを確認しました。\\n\\n| 基準 | 結果 |\\n| --- | --- |\\n| `alreadySaid` が印を生 `includes` で読まない | `DECLINED_UPDATE_TAG` として tags.ts:536 に登録し、declined-update.ts:131 が整形済みコメントの `isHuman`・`quoted` と `readProse` で判定する |\\n| 人が印を引用したスレッドで通知が抑制されない | フェンス内の引用と本文中の引用の両方を `update-atomaton.test.ts` の `a person quoting the marker does not stand in for the notice` で固定。変更前の生 `includes` に一時的に戻すとこのテストは投稿 0 件で落ちる（測定済み） |\\n| `manage-dispatch-loop.test.ts` が削除済みファイルを名指さない | `progress.ts` だけを指す文に修正 |\\n| `watch-for-stop.ts` が `--jq` 射影を根拠にしない | 実際の根拠（完全なオブジェクトを取得している・`user` が無い／`null` の場合の倒し方向）に修正 |\\n| 既存の declined 系テストが新ワイヤ形式で通る | 8 件 pass |\\n\\n判定は `hasProse`（印の有無）ではなく `readProse` の値とリリースの比較にしました。印の値がリリースを名指しており、「同じスレッドでも次のリリースの見送りは別の知らせ」という既存の性質を落とさないためです。\\n\\n旧形式 `<!-- atomaton:update-declined:v0.2.0 -->` を持つスレッドは1回だけ再通知されます。この形式はどの読み手からも見えなかったので、人に届いた証拠になりません。副作用としてテストで固定してあります。\\n\\n引き継ぎ時の受け入れ基準にあった「Bot の旧マーカーと人がフェンス内で引用したマーカーが同居するスレッド」は、1本のテストではなく2本（引用は抑制しない／旧形式は再通知する）に分けて固定しました。挙動としてはどちらも抑制しないため通知は出ますが、その併用形そのものを1本で測ってはいません。\\n\\n確かめられなかったこと: リポジトリの履歴が単一コミットのチェックアウトだったため、`--jq` 射影が実際に以前存在したかは追えていません。コメントの根拠が現在のコード（`ghPaginated` で完全なオブジェクトを取得）と合わないことだけを確認し、その事実に合わせて書き直しました。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the close summary in Japanese, as the judgement comment. Format: the deliverable is the judgement (acceptance criteria verdict) — keeps criterion-by-criterion table. First sentence is the answer: 満たしている。\n\nKeep it tight. Use a table or bullets? The contract says a judgement keeps its criterion-by-criterion table. A table is fine.\n\nLet me write:\n\n---\n#1262 が求めた3点は、main に入った dfc3bca（#1266）でどれも満たされています。`bun run test` を merged 後の main で実行し、4003 件すべて通ることを確認しました。\n\n| 基準 | 結果 |\n| --- | --- |\n| `alreadySaid` が印を生 `includes` で読まない | `DECLINED_UPDATE_TAG` として tags.ts:536 に登録し、declined-update.ts:131 が `shapeComment` の `isHuman`/`quoted` と `readProse` で判定する |\n| 人が印を引用したスレッドで通知が抑制されない | `a person quoting the marker does not stand in for the notice` が通る。変更前の生 `includes` に戻すとこのテストは 0 件投稿で落ちる（測定済み）|\n| 文書残件2点 | ... |\n| 既存 declined 系テストが新ワイヤ形式で通る | 8 件 pass |\n| `bun test` 全体 | 4003 pass / 0 fail |\n\nNotes / what I couldn't establish:\n- 旧形式（`update-declined:v0.2.0`）を持つスレッドは1回だけ再通知される。これは登録の副作用で、テストで固定。\n- 併用シナリオ（Bot の旧マーカー＋人のフェンス引用が同じスレッド）は1本のテストではなく2本に分けて固定した。挙動としては両方が抑制しないので通知は出る。\n\nThen request_close_issue with that summary.\n\nCareful with 文末: 満たされています etc.\n\nLength: keep moderate. Also mention 印の値でリリースごとに判定を維持している点（hasProse 案ではなく readProse の値比較にした理由）— that's a design decision worth one line since it deviates from the handoff's suggestion.\n\nNow call request_close_issue with the summary. It ends the session.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_967f420b-eab7-41df-ad90-6bdc3b120e8f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1262 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-b8580294d00500c0"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "4402fc08c50b53ff42f1d3432e231f0a8781a2e777cc46babaf33ea228ee38c0",
-      "version": 1,
+      "event_count": 7,
+      "session_number": "1262",
+      "snapshot_hash": "bb6f51fe1cd113a75e923dec4267888cd3790227a986153f66a9a189c948c0fb",
       "type": "issue",
-      "session_number": "1262"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -1313,6 +1544,24 @@
         }
       },
       "started": "2026-12-11T16:02:39Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-11T16:43:59Z",
+      "ended_because": "completed",
+      "iterations": 5,
+      "loop_recoveries": 0,
+      "messages": 110,
+      "seconds": 652,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "shell": {
+          "bash": 4
+        }
+      },
+      "started": "2026-12-11T16:33:07Z"
     }
   ]
 }
