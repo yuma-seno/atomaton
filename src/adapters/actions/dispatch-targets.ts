@@ -165,11 +165,19 @@ export function dispatchPrValidation(
  * Both halves move together or neither holds. `prompt-template.md`'s "After a
  * pull request you opened has merged" paragraph is the other half.
  */
-export function dispatchPostMergeAgent(repo: string, subIssueNum: number, agent: string): boolean {
+export function dispatchPostMergeAgent(
+  repo: string,
+  subIssueNum: number,
+  agent: string,
+  notify?: string,
+): boolean {
   return (
     dispatchDirective(repo, subIssueNum, agent, {
       context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
-      notify: resolveNotify(repo, subIssueNum),
+      // The tag the merged pull request carries, when it carried one: that is the person
+      // the merge's outcome is for (#1149). The issue's own answer is the fallback, which
+      // is what this always used and what a pull request opened without the tag still gets.
+      notify: notify ?? resolveNotify(repo, subIssueNum),
       directive:
         "Atomaton: the pull request for this issue merged. Decide whether what merged satisfies what " +
         "this issue asked for. Say which acceptance criteria are met and which are not; conclude the " +

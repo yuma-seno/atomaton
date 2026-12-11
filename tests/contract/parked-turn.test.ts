@@ -1,49 +1,52 @@
 /**
- * Pins the park's wiring in the generated runner (#208, #1118).
+ * Pins the park's wiring in the generated runner (#208, #1118, #1122).
  *
- * What holds a node is work still open UNDER it, and that is a fact about the
- * thread. One step reads it (`read-open-under`), and the two steps that decide what
- * it means both consume that same value: "Post result comment" writes the ending onto
- * the thread, and "Decide how this turn ended" takes the label from it. If either
- * half of that wiring disappears from the generated workflow, a parked run's label is
- * removed at job end and the node looks free while its subtree is still working — the
- * exact state 判断1-A exists to make visible.
+ * What holds a node is work still open UNDER it, and that is a fact about the thread. It
+ * used to be read by a step of its own (`read-open-under`), published as two step
+ * outputs, and consumed by the two steps that write the ending — a reading taken before
+ * the comment existed, and one the label could disagree with when the read failed.
  *
- * The other half of the same wiring is what this replaces: the park used to be read
- * from the run's own ops log (`--parked`, a `dispatch-elsewhere` entry), so a run
- * that dispatched elsewhere mid-work and then handed off was filed as parked and lost
- * its dispatch (#1105). No step may name that argument again.
+ * Now each writer reads it, in its own process, at the moment it acts: the issue tree is
+ * part of the canonical standing (`lib/thread-standing.ts`), so the tag the comment
+ * writes and the label the runner takes come off ONE answer. What this file holds is that
+ * no step-output path for it comes back — the 判断1-A state it exists for is a node whose
+ * label is removed at job end while its subtree is still working.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-type Step = { name?: string; run?: string; env?: Record<string, string> };
+type Step = { name?: string; run?: string; if?: string; env?: Record<string, string> };
 type WorkflowDocument = { jobs?: Record<string, { steps?: Step[] }> };
 
-describe("the park's wiring (#208, #1118)", () => {
+describe("the park's wiring (#208, #1118, #1122)", () => {
   const workflow = Bun.YAML.parse(
     readFileSync("dist/.github/workflows/atomaton-runner.yml", "utf8"),
   ) as WorkflowDocument;
   const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []);
-  const read = steps.find((s) => (s.run ?? "").includes("read-open-under.ts"));
 
-  test("the thread is read by one step of its own", () => {
-    expect(read, "the step that reads the links must exist").toBeDefined();
-    expect(read?.name).toBe("Read the work open under this node");
+  test("no step reads the tree for somebody else any more", () => {
+    for (const step of steps) {
+      expect(step.run ?? "", `${step.name} still runs a reader of its own`).not.toContain("read-open-under.ts");
+      expect(step.run ?? "", `${step.name} still runs a reader of its own`).not.toContain("read-chain-continues.ts");
+    }
   });
 
-  test("the ending decision consumes that read", () => {
-    const decide = steps.find((s) => s.name === "Decide how this turn ended");
-    expect(decide, "the ending decision must exist").toBeDefined();
-    expect(decide?.run ?? "").toContain("--open-under ");
-    expect(decide?.run ?? "").toContain("--open-under-unread ");
+  test("both writers of the ending read the node themselves", () => {
+    for (const name of ["Post result comment", "Decide how this turn ended"]) {
+      const step = steps.find((s) => s.name === name);
+      expect(step, `${name} must exist`).toBeDefined();
+      // The node's identity, and GitHub to ask about it: the tree is read inside the
+      // script now, so these are the only facts either step is given about the node.
+      expect(step?.run ?? "").toContain("--number");
+      expect(step?.run ?? "").toContain("--type");
+      expect(step?.env?.GH_TOKEN, `${name} needs GitHub to read the tree`).toBeDefined();
+    }
   });
 
-  test("the ending the comment writes consumes the same one", () => {
-    const comment = steps.find((s) => s.name === "Post result comment");
-    expect(comment, "the result comment must exist").toBeDefined();
-    expect(comment?.run ?? "").toContain("--open-under ");
-    expect(comment?.run ?? "").toContain("--open-under-unread ");
+  test("and neither is handed a park by the step before it", () => {
+    for (const step of steps) {
+      expect(step.run ?? "", `${step.name} still takes a park from a step output`).not.toContain("--open-under");
+    }
   });
 
   test("and nothing derives the park from the run's own ops log any more", () => {
@@ -66,16 +69,19 @@ describe("the park's wiring (#208, #1118)", () => {
   });
 
   /**
-   * And so does the comment: the ending the thread carries is the result comment's tag,
-   * and a node with work open under it must not read as "nothing is happening here".
-   * The comment already takes the same read the ending decision takes (above), so the
-   * tag it writes IS that ending — asserted by the open-under wiring it consumes, and
-   * by `post-result-comment.test.ts`, which runs the script.
+   * And the park the ending decision published is the truth the comment already wrote:
+   * the tag `waiting` and the label both come off the same read — asserted by
+   * `post-result-comment.test.ts` and `decide-turn-ending.test.ts`, which run both
+   * scripts against the same issue tree.
    */
-  test("the result comment takes the same read as the ending decision", () => {
-    const post = steps.find((s) => s.name === "Post result comment");
-    expect(post, "the step that writes the ending").toBeDefined();
-    expect(post?.run ?? "").toContain("--open-under ");
-    expect(post?.run ?? "").toContain("--open-under-unread ");
+  test("the label move is the thread's own read, not the park the decision published", () => {
+    const label = steps.find((s) => s.name === "Move the turn labels: the labels the thread now says");
+    expect(label, "the label move must exist").toBeDefined();
+    expect(label?.run ?? "").toContain('--act "reconciling"');
+    // Ungated: it reads the standing at the call and stands down itself (#1122 group 3),
+    // so neither this run's bookkeeping nor the decision's park can hold a node's labels
+    // on a turn that is not the run's to move.
+    expect(label?.if ?? "").not.toContain("turn-ending.outputs");
+    expect(label?.run ?? "").not.toContain("--open-under");
   });
 });

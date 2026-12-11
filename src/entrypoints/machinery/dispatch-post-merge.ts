@@ -30,11 +30,18 @@
  * the dispatch failed, and aggregating is the fallback either way — the same fallback
  * `mergePr` takes when its own `dispatchPostMergeAgent` returns false.
  *
- * Env: PR_BODY, PR_NUMBER, OWNER, REPO
+ * ## Where the tags come from (#1149)
+ *
+ * Not from the event payload's copy of the pull request body. `mergedNodeOn` reads the
+ * node that was merged — its thread, then the statement it was opened with — at this
+ * call, so the parent it names and the agent it names are what the node says now. The
+ * `PR_BODY` this step used to be handed is gone from the workflow with it.
+ *
+ * Env: PR_NUMBER, OWNER, REPO
  */
 
 import { dispatchPostMergeAgent } from "../../adapters/actions/dispatch-targets.ts";
-import { ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG } from "../../adapters/github/tags.ts";
+import { mergedNodeOn } from "../../adapters/github/merged-node.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { decidePostMergeHandoff } from "../../domain/work/handoff.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -45,24 +52,30 @@ import { writeStepOutput } from "./lib/step-output.ts";
 export const ref = defineScript(import.meta.url);
 
 function main(): void {
-  const body = process.env.PR_BODY ?? "";
   const prNumber = (process.env.PR_NUMBER ?? "").trim();
   const repo = `${process.env.OWNER ?? ""}/${process.env.REPO ?? ""}`;
 
   const say = (message: string): void => console.error(message);
 
-  // Both read out of the prose: a pull request body quoting either tag in a fenced
-  // sample is not carrying it (#304).
-  const parentIssue = PARENT_ISSUE_TAG.readProse(body);
+  // The node that was merged, read now: its thread, then the statement it was opened
+  // with. Both tags are read out of the prose as they always were -- a body quoting one
+  // in a fenced sample is not carrying it (#304) -- so what changed is the source, not
+  // the reading. A node nobody could read ends the step: closing an issue on a failed
+  // read is a decision nobody made.
+  const word = mergedNodeOn(repo, Number(prNumber), (why) => {
+    say(`could not read merged pull request #${prNumber}: ${why}`);
+    process.exit(1);
+  });
+  const parentIssue = word.parentIssue;
   // The tag is a NAME; the destination is what the roster answers for it. Resolved
-  // here, where the body is read, so the decision below can only ever re-invoke an
+  // here, where the tag is read, so the decision below can only ever re-invoke an
   // agent a run could actually start -- and a tag naming a deleted agent falls through
   // to the aggregation the same way an absent one does.
   //
   // `acceptedAddressee`, not `addresseeOf`: this route STARTS a run, so it takes #823's
   // writer answer -- when the roster cannot be read it re-invokes what the tag names,
   // as it did before there was any check at all.
-  const originAgent = acceptedAddressee(agentResolver()(ORIGIN_AGENT_TAG.readProse(body) ?? ""));
+  const originAgent = acceptedAddressee(agentResolver()(word.originAgent ?? ""));
   // Read, not assumed. A pull request body names its parent only when it was opened
   // from an issue run; a root pull request has none, and there is nobody to re-invoke.
   //
@@ -90,7 +103,7 @@ function main(): void {
       writeStepOutput({ reinvoked: false });
       return;
     case "reinvoke-origin-agent": {
-      const dispatched = dispatchPostMergeAgent(repo, handoff.parentIssue, addresseeName(handoff.agent));
+      const dispatched = dispatchPostMergeAgent(repo, handoff.parentIssue, addresseeName(handoff.agent), word.notify);
       if (dispatched) {
         say(`Re-invoked ${addresseeName(handoff.agent)} on #${handoff.parentIssue} to judge the merge.`);
         writeStepOutput({ reinvoked: true });

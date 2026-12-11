@@ -9,7 +9,7 @@
  * previously written out five separate times -- four TypeScript regexes and one
  * bash ERE -- with no link between them.
  *
- * They had already drifted. `extract-directive.ts` used `[a-z][a-z0-9-]+`
+ * They had already drifted. `entrypoints/machinery/lib/directive.ts` used `[a-z][a-z0-9-]+`
  * (two characters minimum) where everything else used `*`, so a one-character
  * agent was dispatchable by comment and by `launch_sub_agent` but silently
  * ignored as a handoff directive. Nothing documented the difference, because it
@@ -35,7 +35,7 @@ const AGENT_NAME_RE = new RegExp(`^${AGENT_NAME_PATTERN}$`);
 /**
  * True if `value` is a well-formed agent name. Says nothing about whether a
  * definition file for it exists -- callers that need that check it separately
- * (see `extract-directive.ts`, which requires a matching `<name>.md` before
+ * (see `entrypoints/machinery/lib/directive.ts`, which requires a matching `<name>.md` before
  * dispatching, so a syntactically valid but unknown name cannot start a run).
  */
 export function isAgentName(value: string): boolean {

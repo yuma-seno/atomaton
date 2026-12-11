@@ -89,3 +89,60 @@ export interface Session {
   metadata?: SessionMetadata;
   [key: string]: unknown;
 }
+
+/**
+ * The saved session as a document, or `undefined` when there is nothing readable.
+ *
+ * Anything unreadable is "no session" rather than a failure: every caller already has
+ * the answer it gives when the run wrote nothing, and a session runs to tens of
+ * megabytes on a long thread — retrying a parse of one that is not JSON helps nobody.
+ *
+ * Here rather than in the script that first needed it, because the shape is this
+ * module's: `read-run-ending.ts` and `run-record.ts` both read a session off a file,
+ * and a second spelling of "parse, or nothing" is a second answer to what a broken
+ * file means.
+ */
+export function parseSession(raw: string | undefined): Session | undefined {
+  if (raw === undefined) return undefined;
+  try {
+    return JSON.parse(raw) as Session;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The last assistant message, or `undefined` when the session has none.
+ *
+ * The walk readers of a session's closing turn make: it is the last turn that says how
+ * the run ended, and an earlier call belongs to the work.
+ */
+export function lastAssistantMessage(session: Session | undefined): SessionMessage | undefined {
+  const messages = session?.messages ?? [];
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    if (message?.role === "assistant") return message;
+  }
+  return undefined;
+}
+
+/**
+ * Whether the last assistant turn asked for a tool.
+ *
+ * A completed run normally ends on a text-only turn -- a tool call would have been
+ * carried out and the loop would have gone round again -- with one exception: a tool
+ * that ends the session itself leaves its call as the last assistant message while
+ * the core still records `completed`. Reading that message is how a caller tells a
+ * report from a session-ending call.
+ *
+ * Rendered here rather than in `domain/record/closing-report.ts`, where it was
+ * written for the report question: `run-record.ts` needs it too, and `work` may not
+ * import `record` — while `record` may import `work`, which is the direction the one
+ * definition now runs in.
+ */
+export function lastTurnCalledTools(session: Session | undefined): boolean {
+  const last = lastAssistantMessage(session);
+  if (last === undefined) return false;
+  const calls = last.tool_calls;
+  return Array.isArray(calls) && calls.length > 0;
+}

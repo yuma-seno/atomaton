@@ -103,7 +103,7 @@ import { gh } from "../../adapters/github/gh.ts";
 import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { openClaimOn } from "../../adapters/github/thread.ts";
-import { standingAskOn } from "../../adapters/github/node-lock.ts";
+import { runLivenessOn, standingAskOn } from "../../adapters/github/node-lock.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import { askFreshness, type StandingAsk } from "../../domain/work/stale-lock.ts";
@@ -113,6 +113,7 @@ import { requestStopAcross } from "../../adapters/github/work-tree.ts";
 import type { RunHolding } from "../../domain/work/work-tree.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { runHoldingOn } from "./lib/run-holding.ts";
+import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
@@ -405,20 +406,6 @@ export function stopCommentKeptNotice(commenter: string): string {
   ].join("\n");
 }
 
-/**
- * The run making this read — Actions' `GITHUB_RUN_ID` — so #985's device does not count
- * the stop's own workflow as the run that is coming.
- *
- * It matters here more than anywhere: a `/stop` on an issue is handled by a step of
- * `atomaton-manual-comment`, whose run is titled `#N` for the node it is about, so the
- * listing `liveRunForNode` reads contains the asker itself. Counting it would answer "a
- * run is coming" always, and the branch this exists for would never fire.
- */
-function ownRunId(): number | undefined {
-  const id = Number(process.env.GITHUB_RUN_ID ?? "");
-  return Number.isFinite(id) && id > 0 ? id : undefined;
-}
-
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -479,7 +466,7 @@ function main(): void {
   let stranded: WrappedUpHandover | undefined;
   if (park === undefined) {
     try {
-      stranded = strandedAskExit(standingAskOn(repo, number, ownRunId()), Date.now());
+      stranded = strandedAskExit(standingAskOn(repo, number, runLivenessOn(repo, Number(number)).node), Date.now());
     } catch (e) {
       console.error(
         `::warning::could not read the standing request on #${number}, so this stop could not end a wait no run was coming for: ${e}`,
@@ -588,7 +575,7 @@ function main(): void {
       );
       failed = true;
     } else {
-      applyTurnLabels("with-person", repo, String(number));
+      applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
       console.error(`#${number} was parked; the stop ended the park and returned the turn.`);
     }
   } else if (stranded !== undefined) {
@@ -627,7 +614,7 @@ function main(): void {
         );
         failed = true;
       } else {
-        applyTurnLabels("with-person", repo, String(number));
+        applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
         console.error(`#${number}'s last request never reached a run; the stop ended the wait and returned the turn.`);
       }
     } else {

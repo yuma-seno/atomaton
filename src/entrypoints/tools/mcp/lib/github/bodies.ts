@@ -73,7 +73,7 @@ export function refuseClosingKeywords(text: string, what: string): void {
  * Refuse a body an agent wrote that carries a command on a line of its own.
  *
  * A command is a request from someone entitled to make it, and a body an agent wrote
- * is not one — but the next reader takes it for one: `extract-directive.ts` reads a
+ * is not one — but the next reader takes it for one: `entrypoints/machinery/lib/directive.ts` reads a
  * pull request body for the agent to dispatch, and `resolve-entry-agent.ts` reads an
  * issue body the same way. So an agent that writes `/engineer` into a body is starting
  * a run by accident, and the route it meant to use is a tool argument.

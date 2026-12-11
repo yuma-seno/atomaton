@@ -129,7 +129,15 @@ describe("dispatch-if-siblings-done.ts", () => {
       const r = runWithFakeGh(
         scriptPath("dispatch-if-siblings-done.ts"),
         ["--repo", "owner/repo", "--parent", "5", "--closed-num", "9"],
-        { cwd: configDir, rules: [...subIssues(1)] },
+        {
+          cwd: configDir,
+          rules: [
+            ...subIssues(1),
+            // The parent's thread, which the count reads for #1's completion report
+            // (#1149). Nothing has reported there, so #1 is still the parent's to wait for.
+            { match: ["api", "issues/5/comments", "--paginate"], stdout: "[]" },
+          ],
+        },
       );
       expect(r.status).toBe(0);
       expect(r.ghCalls.some((c) => c.includes("comment"))).toBe(false);

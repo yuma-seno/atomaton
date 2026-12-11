@@ -127,6 +127,7 @@ import { EXPIRY_HEAD_TAG, ENDED_TAG } from "../../adapters/github/tags.ts";
 import { readRunState, runFinished, type RunStateRead } from "../../adapters/github/run-status.ts";
 import { runNeverStarted } from "../../domain/work/pr-validation.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 
@@ -521,7 +522,7 @@ function main(): void {
   if (decision.write === "none") {
     console.error(`the expiry on #${num} stands down: ${decision.why}`);
     if (standing.nodeClosed) {
-      applyTurnLabels("with-person", repo, number, { handoffCheck: false });
+      applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, number, { handoffCheck: false });
       console.error(`#${num} is closed; the labels came off and the expiry wrote no notice`);
     }
     return;
@@ -538,7 +539,7 @@ function main(): void {
     // the notice never carried (#967).
     const recorded = commentOnDetailed(repo, num, checksWaitReturnRecord(head, takenDown));
     if (!recorded.ok) console.error(`::warning::could not post the hand-back record: ${recorded.stderr || recorded.stdout}`);
-    applyTurnLabels("with-person", repo, number, { handoffCheck: false });
+    applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, number, { handoffCheck: false });
     console.error(`the head of #${num} already has its expiry notice; recorded the hand-back without repeating it`);
     return;
   }
@@ -567,7 +568,7 @@ function main(): void {
   );
   if (!posted.ok) console.error(`::warning::could not post the expiry notice: ${posted.stderr || posted.stdout}`);
 
-  applyTurnLabels("with-person", repo, number, { handoffCheck: false });
+  applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, number, { handoffCheck: false });
   console.error(`expired an awaiting-checks wait on #${num} (${why}); the turn is a person's`);
 }
 

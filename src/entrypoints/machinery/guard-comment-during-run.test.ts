@@ -923,6 +923,59 @@ describe("guard-comment-during-run.ts", () => {
   });
 
   /**
+   * One read of the thread, and the run question through the canonical fact (#1146).
+   *
+   * The decision — would this comment be removed — is the thread's, and the gate — may the
+   * machinery act on that answer — is the run infrastructure's. What makes them one
+   * judgement is that they are asked of the SAME read: the guard lists the comments once
+   * BEFORE the deletion, and the only run question it asks is the canonical fact's
+   * (`actions/runs/{id}` for the claim the thread names), so a thread that moved between
+   * two reads cannot produce a deletion about one node and a gate about another.
+   *
+   * The read after the DELETE is #1050's, and it is not this judgement's: it is the notice's
+   * present tense, taken because a run can finish inside that window. Its own tests below.
+   */
+  test("asks the thread once, and the run question through the canonical fact (#1146)", () => {
+    const configDir = makeConfigDir({});
+    try {
+      const r = runWithFakeGh(
+        scriptPath("guard-comment-during-run.ts"),
+        ["--number", "9", "--comment-id", "123", "--commenter", "octocat"],
+        {
+          cwd: configDir,
+          env: { GITHUB_REPOSITORY: "owner/repo" },
+          rules: [
+            ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
+            readBack(123, "my careful note"),
+            { match: ["actions/runs/7"], stdout: "in_progress" },
+            { match: ["api", "DELETE"] },
+            { match: ["issue", "comment"] },
+          ],
+        },
+      );
+      expect(r.status).toBe(0);
+      const line = (call: string[]): string => call.join(" ");
+      const deletes = r.ghCalls.findIndex((c) => c.includes("DELETE"));
+      expect(deletes, "the comment was not deleted, so this test proves nothing").toBeGreaterThanOrEqual(0);
+      const beforeDelete = r.ghCalls.slice(0, deletes).filter((c) => line(c).includes("/issues/9/comments"));
+      expect(beforeDelete.length, "the decision and its gate ride one read of the thread").toBe(1);
+      // The canonical fact has two halves, and the presence half is a listing by design:
+      // what this pins is that the claim's own run is asked about directly, which is the
+      // read the fact makes and no timer or second thread read stands in for it.
+      const runQuestions = r.ghCalls.filter((c) => line(c).includes("actions/runs"));
+      expect(runQuestions.length, "the gate asks the run the claim names").toBeGreaterThan(0);
+      expect(
+        runQuestions.every((c) => line(c).includes("actions/runs/7")),
+        "and the only run it asks about directly is the one the claim named",
+      ).toBe(true);
+      // That one answer is the whole gate: the run holds its claim, so the comment goes.
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(true);
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  /**
    * The same fixture with the run still going, so the difference between the two tests is
    * the one read and nothing else. Without this, the test above would pass on a guard that
    * had simply stopped deleting.

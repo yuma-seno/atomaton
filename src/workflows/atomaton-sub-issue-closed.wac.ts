@@ -113,7 +113,7 @@ const stripTurnLabelsStep = new TypedOutputsStep(
       GH_TOKEN: "${{ github.token }}",
       NUMBER: githubEvent<IssuesClosedEvent>((e) => e.issue.number),
     },
-    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { phase: "closed", number: "\${NUMBER}" })}
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { act: "closing", number: "\${NUMBER}" })}
 `,
   },
   [] as const,

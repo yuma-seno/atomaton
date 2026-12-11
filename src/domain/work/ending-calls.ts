@@ -20,7 +20,7 @@
  *
  * A directive line and an `@login` in prose are exactly the two ways a run can make
  * something happen to another participant, and both are already read by the
- * machinery for other purposes (`extract-directive.ts` dispatches on the first,
+ * machinery for other purposes (`entrypoints/machinery/lib/directive.ts` dispatches on the first,
  * `post-result-comment.ts` notifies on the second). Counting what those two readers
  * recognise keeps the check honest: a line that neither would act on is not a call,
  * and telling an agent it made a call that dispatched nothing would be a lie.
@@ -94,7 +94,7 @@ export interface CallableSet {
 /**
  * Everything the closing message calls, in prose order, agent lines first.
  *
- * Agent lines are read the way `extract-directive.ts` reads them — the same
+ * Agent lines are read the way `entrypoints/machinery/lib/directive.ts` reads them — the same
  * `lineForms` tolerance for a markdown-backticked `/name`, and the same roster — so a
  * count here and a dispatch there cannot disagree about what a line is. The roster is
  * injected as the resolver rather than as a yes/no question, so the agent this counts
@@ -154,7 +154,7 @@ export function calledHumans(text: string, humans: Iterable<string>): string[] {
 }
 
 /** How many things this message calls. */
-function callCount(calls: EndingCalls): number {
+export function callCount(calls: EndingCalls): number {
   return calls.agents.length + calls.humans.length;
 }
 

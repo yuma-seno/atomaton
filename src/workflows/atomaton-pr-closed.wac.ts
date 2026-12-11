@@ -69,8 +69,8 @@ import { LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
 //          rejection side reads its output too)
 //     \-> resolve-parent --> notify-parent (merged)
 //                        \-> aggregate-sub-issues (merged)
-//   reinvoke-origin-agent (merged; no `needs` -- it decides from the pull request's
-//          own body, and carries its merge gate itself for the reason recorded on it)
+//   reinvoke-origin-agent (merged; no `needs` -- it reads the merged node's thread and
+//          body itself, and carries its merge gate itself for the reason recorded on it)
 //   dispatch-rejected (NOT merged, and the pull request's head branch is this
 //          repository's -- the membership gate that keeps a fork's forged body
 //          from starting anything)
@@ -190,7 +190,8 @@ const reinvokeStep = new TypedOutputsStep(
     shell: "bash",
     env: {
       GH_TOKEN: "${{ github.token }}",
-      PR_BODY: githubEvent<PullRequestClosedEvent>((e) => e.pull_request.body),
+      // No `PR_BODY`: the script reads the merged node — its thread, then the statement
+      // it was opened with — rather than the event's copy of the pull request body (#1149).
       PR_NUMBER: githubEvent<PullRequestClosedEvent>((e) => e.pull_request.number),
       OWNER: "${{ github.repository_owner }}",
       REPO: githubEvent<PullRequestClosedEvent>((e) => e.repository.name),
@@ -382,7 +383,7 @@ const stripTurnLabelsStep = new TypedOutputsStep(
       GH_TOKEN: "${{ github.token }}",
       PR_NUMBER: githubEvent<PullRequestClosedEvent>((e) => e.pull_request.number),
     },
-    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { phase: "closed", number: "\${PR_NUMBER}" })}
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { act: "closing", number: "\${PR_NUMBER}" })}
 `,
   },
   [] as const,

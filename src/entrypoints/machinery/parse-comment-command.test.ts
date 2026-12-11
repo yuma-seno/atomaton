@@ -1,11 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseCommentCommand } from "../../domain/work/comment-command.ts";
 import { proseOnly } from "../../adapters/github/tags.ts";
-import { SCRIPTS_DIR, hermeticEnv, parseGithubOutput } from "./testing/harness.ts";
+import {
+  type FakeGhRule,
+  parseGithubOutput,
+  removeTemp,
+  runWithFakeGh,
+  scriptPath,
+} from "./testing/harness.ts";
 
 /**
  * What `parse-comment-command.ts` writes to `$GITHUB_OUTPUT`.
@@ -15,20 +20,42 @@ import { SCRIPTS_DIR, hermeticEnv, parseGithubOutput } from "./testing/harness.t
  * to the string `"true"`. A typo on either side would leave the rule silently off -- CI
  * green, nothing refused -- so the seam is read here rather than assumed from the
  * script's own code.
+ *
+ * The command comes from the comment read back by id, so every case here is a fake `gh`
+ * answering that read. The id is the payload's whole contribution (#1148).
  */
-function runOutputs(body: string): Record<string, string> {
+const COMMENT_ID = "77";
+
+const commentRule = (body: string): FakeGhRule => ({
+  match: ["api", `issues/comments/${COMMENT_ID}`, "--jq"],
+  stdout: body,
+});
+
+function run(
+  rules: FakeGhRule[],
+  env: Record<string, string> = {},
+): { status: number | null; outputs: Record<string, string>; stderr: string } {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-test-"));
   const outputFile = join(dir, "out");
   writeFileSync(outputFile, "");
   try {
-    spawnSync("bun", ["run", `${SCRIPTS_DIR}/parse-comment-command.ts`], {
-      encoding: "utf8",
-      env: { ...hermeticEnv(), ATOMATON_COMMENT_BODY: body, GITHUB_OUTPUT: outputFile },
+    const r = runWithFakeGh(scriptPath("parse-comment-command.ts"), [], {
+      rules,
+      env: { ATOMATON_COMMENT_ID: COMMENT_ID, GITHUB_OUTPUT: outputFile, ...env },
     });
-    return parseGithubOutput(readFileSync(outputFile, "utf8"));
+    return {
+      status: r.status,
+      outputs: parseGithubOutput(readFileSync(outputFile, "utf8")),
+      stderr: r.stderr,
+    };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeTemp(dir);
   }
+}
+
+/** The outputs for a comment the thread answers with `body`. */
+function runOutputs(body: string): Record<string, string> {
+  return run([commentRule(body)]).outputs;
 }
 
 describe("parse-comment-command.ts", () => {
@@ -75,5 +102,43 @@ describe("parse-comment-command.ts", () => {
     expect(out.agent).toBe("reviewer");
     // The thread's own reader, on the same body.
     expect(parseCommentCommand(proseOnly(body)).agent).toBe("reviewer");
+  });
+
+  /**
+   * The one read the entry makes is the comment the payload names, and the words are the
+   * thread's.
+   *
+   * The payload's copy used to be the input (`ATOMATON_COMMENT_BODY`), so a comment edited
+   * between the event and this step was parsed as the version nobody can see: a `/recover`
+   * deleted, an agent name corrected, the whole command crossed out. Here the snapshot is
+   * still sitting in the environment saying there is no command, and the thread says
+   * `/reviewer` -- the thread wins, because it is what every other reader reads (#1148).
+   */
+  test("reads the body the thread holds now, not the payload's snapshot of it", () => {
+    const r = run([commentRule("/reviewer")], { ATOMATON_COMMENT_BODY: "an older draft with no command in it" });
+    expect(r.outputs.agent).toBe("reviewer");
+  });
+
+  /**
+   * A comment that could not be read is not a comment with no command in it.
+   *
+   * "No command" starts nothing and says nothing, so a failed read answered that way would
+   * lose the ask in silence. The step stops instead -- the same judgment
+   * `restore-agent-session.ts` makes over a session it could not read -- and `parsed` stays
+   * empty, which is what a step that did not run looks like.
+   */
+  test("stops the step, writing nothing, when the comment cannot be read", () => {
+    const r = run([
+      { match: ["api", `issues/comments/${COMMENT_ID}`], stdout: "gh: Not Found (HTTP 404)", code: 1 },
+    ]);
+    expect(r.status).not.toBe(0);
+    expect(r.outputs).toEqual({});
+    expect(r.stderr).toContain("could not read comment");
+  });
+
+  test("stops the step when the payload named no comment at all", () => {
+    const r = run([], { ATOMATON_COMMENT_ID: "" });
+    expect(r.status).not.toBe(0);
+    expect(r.outputs).toEqual({});
   });
 });

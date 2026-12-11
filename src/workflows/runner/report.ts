@@ -10,10 +10,9 @@ import { ref as reportCancelledRunRef } from "../../entrypoints/machinery/report
 import { ref as reportPreClaimFailureRef } from "../../entrypoints/machinery/report-pre-claim-failure.ts";
 import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage-turn-labels.ts";
 import { ref as readRunEndingRef } from "../../entrypoints/machinery/read-run-ending.ts";
-import { ref as readOpenUnderRef } from "../../entrypoints/machinery/read-open-under.ts";
-import { ref as readChainContinuesRef } from "../../entrypoints/machinery/read-chain-continues.ts";
 import { ref as summarizeRunRef } from "../../entrypoints/machinery/summarize-run.ts";
 import { ref as askAgainRef } from "../../entrypoints/machinery/ask-again.ts";
+import { ref as decideReaskRef } from "../../entrypoints/machinery/decide-reask.ts";
 import { ref as postResultCommentRef } from "../../entrypoints/machinery/post-result-comment.ts";
 import { ref as recordRunMetadataRef } from "../../entrypoints/machinery/record-run-metadata.ts";
 import { ref as saveAgentSessionRef } from "../../entrypoints/machinery/save-agent-session.ts";
@@ -22,8 +21,52 @@ import { ref as writeCredentialsFileRef } from "../../entrypoints/machinery/writ
 import { buildContextStep } from "./context.ts";
 import { CREDENTIALS_FILE, RUN_DIR, STOP_FILE, TOOL_CACHE } from "./paths.ts";
 import { fetchEventsStep, notifyStep } from "./preflight.ts";
-import { claimTurnStep, hasTurn } from "./prepare.ts";
+import { MIN_AGENT_BUDGET_SECS, claimTurnStep, deadlineStep, hasTurn } from "./prepare.ts";
 import { atomatonRunEnv, runAgentStep } from "./run-agent.ts";
+
+/**
+ * The one second turn a run is allowed: whether it is wanted, and why.
+ *
+ * Its own step, between the turn and the asking, because the decision reads the node's
+ * thread: the run it belongs to is the one holding the open claim, and the claim is on
+ * GitHub. A thread read needs `GH_TOKEN`, and the step that runs atoma deliberately
+ * holds none — its bash lives for the whole turn, so anything in its `env:` is readable
+ * by every tool server the agent starts (see "Run agent"). This step is seconds long
+ * and exits before the second turn begins, which is the same trade `Claim the turn` and
+ * `Watch for a stop request` make.
+ *
+ * It also backs the session up and puts the note in — `decide-reask.ts`'s work, not the
+ * ask's — so the step below is only the turn: writing the credentials file atoma reads,
+ * launching it, and reading the ending it left.
+ */
+export const decideReaskStep = new TypedOutputsStep(
+  {
+    name: "Decide on the second turn",
+    id: "decide",
+    // Whenever the agent step ran: a first-turn failure is how the loop guard's abort
+    // arrives. Not on a cancellation — a run a person stopped is not asked for anything.
+    if: `always() && (${runAgentStep.rawOutcome} == 'success' || ${runAgentStep.rawOutcome} == 'failure') && ${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+    shell: "bash",
+    // A decision that could not run must not skip the ending: the step below then reads
+    // no reason and asks nothing, and "Write the turn's ending" still reports the turn
+    // that did happen — which is what the failure inside the agent step used to do.
+    "continue-on-error": true,
+    env: { ...atomatonRunEnv, GH_TOKEN: "${{ github.token }}" },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, decideReaskRef, {
+      "run-dir": `${RUN_DIR}`,
+      repo: "\${GITHUB_REPOSITORY}",
+      node: "\${NUMBER}",
+      run: "\${GITHUB_RUN_ID}",
+      "deadline-at": deadlineStep.outputs.at,
+      "min-budget-secs": `${MIN_AGENT_BUDGET_SECS}`,
+      "exit-code": "\${{ steps.atoma.outputs.exit_code }}",
+    })}\n`,
+  },
+  // The reason it is asked (empty when it is not), the budget decided for it, the
+  // ending this turn had, and whether that ending's calls were refused because there
+  // was no time to ask. The step below reads all four.
+  ["reask", "reask_budget", "exit_code", "ending_invalid"] as const,
+);
 
 /**
  * The one second turn a run is allowed, in the only step that can write it a
@@ -65,10 +108,10 @@ export const reaskStep = new TypedOutputsStep(
     },
     run: `
 export AGENT="\${{ inputs.agent }}"
-EXIT_CODE='\${{ steps.atoma.outputs.exit_code }}'
-ENDING_INVALID='\${{ steps.atoma.outputs.ending_invalid }}'
-REASK='\${{ steps.atoma.outputs.reask }}'
-REASK_BUDGET='\${{ steps.atoma.outputs.reask_budget }}'
+EXIT_CODE='\${{ steps.decide.outputs.exit_code }}'
+ENDING_INVALID='\${{ steps.decide.outputs.ending_invalid }}'
+REASK='\${{ steps.decide.outputs.reask }}'
+REASK_BUDGET='\${{ steps.decide.outputs.reask_budget }}'
 
 if [ "$REASK" != "" ]; then
   # atoma read the first file and deleted it, so the second turn gets its own.
@@ -187,7 +230,6 @@ fi
 ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
   "run-dir": `${RUN_DIR}`,
   "ending-invalid": "\${ENDING_INVALID}",
-  "exit-code": "\${EXIT_CODE}",
 })}
 
 if [ "$EXIT_CODE" != "0" ] && [ "$EXIT_CODE" != "2" ]; then
@@ -214,20 +256,12 @@ fi
   // above, and "Post result comment" which reads it.
   [
     "result",
-    "directive",
     "ended_because",
     "reported",
     // Whether that ending was one of the ceilings, from the same predicate the result
     // comment's prose uses. The limit notice's own `if:` reads it (see
     // `atomaton-runner.wac.ts`), so a fifth ceiling is one place and not two.
     "limit_reached",
-    "chain_continues",
-    // What the run's own merge-readiness answer said, whether the read itself failed,
-    // and whether it merged: the facts the ending needs and the thread does not carry
-    // (#937, #947). See `summarize-run.ts`'s `lastReadiness`.
-    "readiness_blockers",
-    "readiness_unread",
-    "merged",
     "changed",
     "atoma_failed",
     "ending_invalid",
@@ -262,98 +296,6 @@ CACHED=$(echo "$USAGE_LINE"     | grep -oP 'cached=\\K[0-9]+' || true)
 } >> "$GITHUB_STEP_SUMMARY"
 `,
 });
-
-/**
- * How much work is open under this node, read once for the two steps that need it.
- *
- * The park used to be decided from the run's own ops log — a `dispatch-elsewhere`
- * entry meant the run had started something under this node (#208) — and that is a
- * fact about the run's path, not about the node: a run that dispatched somewhere
- * mid-work and then handed off logged it too, and the log won, so the hand-off was
- * dropped (#1105). What makes a node wait is work still open under it, which the
- * thread's own links answer, and which `stale-lock.ts`'s `lockVerdict` already asks
- * of a thread that says it is waiting.
- *
- * One step, because the two readers cannot read it for each other: "Post result
- * comment" writes the ending onto the thread and this decision is taken after it, so
- * a value passed from one to the other would be missing exactly when the comment was
- * not posted. Both consume THIS, so the thread's tag and the runner's label always
- * name the same ending.
- *
- * `continue-on-error`, and an empty output is the answer "nothing known open": both
- * readers take the absent value that way, which is the direction that cannot leave a
- * node locked. A read that FAILED is not empty — `read-open-under.ts` publishes
- * `open_under_unread` beside the count — and that one parks, because releasing a node
- * whose subtree may be working is the error nothing collects.
- */
-export const openUnderStep = new TypedOutputsStep(
-  {
-    name: "Read the work open under this node",
-    id: "open-under",
-    if: "always()",
-    shell: "bash",
-    env: {
-      GH_TOKEN: "${{ github.token }}",
-      REPO: "${{ github.repository }}",
-      NUMBER: "${{ inputs.number }}",
-    },
-    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, readOpenUnderRef, {
-      repo: "\${REPO}",
-      number: "\${NUMBER}",
-    })}\n`,
-    "continue-on-error": true,
-  },
-  ["open_under", "open_under_unread"] as const,
-);
-
-/**
- * Whether a run this turn started is still on its way, read once for the two steps that
- * need it.
- *
- * The `chain_continues` signal used to come out of the run's own ops log — a
- * `"op":"dispatch"` grep in `summarize-run.ts` — and that is a fact about what the run
- * DID: a run that started something somewhere and then handed off logged it too, and
- * whether anything really arrives was never in the log at all (#1105). What answers it
- * is the thread: an ask standing with no run claiming it, on this node or on the issue
- * a merged pull request delivers to (`read-chain-continues.ts`).
- *
- * One step, for the reason "Read the work open under this node" is one: the result
- * comment writes the ending onto the thread before the ending decision reads it, so a
- * value passed from one to the other would be missing exactly when the comment was not
- * posted. Both consume THIS.
- *
- * `continue-on-error`, and an empty output is the answer "nothing is coming": both
- * readers take the absent value that way, which is the direction that hands the node
- * back. A read that FAILED is not empty — `chain_continues_unread` says so beside the
- * answer — and that one holds, because releasing a node a dispatch is about to take
- * removes what the run would have been handed.
- */
-export const chainContinuesStep = new TypedOutputsStep(
-  {
-    name: "Read the dispatch still on its way",
-    id: "chain-continues",
-    if: "always()",
-    shell: "bash",
-    env: {
-      GH_TOKEN: "${{ github.token }}",
-      REPO: "${{ github.repository }}",
-      NUMBER: "${{ inputs.number }}",
-      TYPE: "${{ inputs.type }}",
-      // The one thing a pull request run does that wakes a run somewhere else: it
-      // merges, and the issue the pull request delivers to is re-invoked. Empty when the
-      // step above published nothing, which reads as no merge.
-      MERGED: finishStep.outputs.merged,
-    },
-    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, readChainContinuesRef, {
-      repo: "\${REPO}",
-      number: "\${NUMBER}",
-      type: "\${TYPE}",
-      merged: "\${MERGED}",
-    })}\n`,
-    "continue-on-error": true,
-  },
-  ["chain_continues", "chain_continues_unread"] as const,
-);
 
 export const postResultCommentStep = new TypedOutputsStep(
   {
@@ -410,11 +352,9 @@ export const postResultCommentStep = new TypedOutputsStep(
       // about a pull request.
       type: "${{ inputs.type }}",
       notify: notifyStep.outputs.notify,
-      directive: finishStep.outputs.directive,
-      // A run on its way, read off the thread before this comment was written, so the
-      // tag this writes and the label the ending decision moves are one answer (#1105).
-      "chain-continues": chainContinuesStep.outputs.chain_continues,
-      "chain-continues-unread": chainContinuesStep.outputs.chain_continues_unread,
+      // How the run itself ended. Every fact about the NODE -- a run on its way, work
+      // open under it, the head's checks, who it handed to -- is read by the script
+      // itself off the thread at the decision (#1122), so no step output carries one.
       "ended-because": finishStep.outputs.ended_because,
       // Whether the agent's step came back at all, and whether the failure was atoma's
       // own. Together they are the whole of what a crash needs: the first says there IS
@@ -427,12 +367,6 @@ export const postResultCommentStep = new TypedOutputsStep(
       // said anything. Observed off the session, not inferred from the empty output
       // file -- both look the same there.
       reported: finishStep.outputs.reported,
-      // The ending this comment will write is `awaiting-checks` when these say so, and
-      // that word decides both the tag and the mention: a check that has not landed
-      // (#937), or a readiness answer nobody could read (#947).
-      "readiness-blockers": finishStep.outputs.readiness_blockers,
-      "readiness-unread": finishStep.outputs.readiness_unread,
-      merged: finishStep.outputs.merged,
       // Where this run's own messages begin, so a salvage cannot reach below it into
       // an earlier run's conclusion. See `lastAgentText`.
       "messages-before": buildContextStep.outputs.messages_before,
@@ -474,11 +408,6 @@ export const postResultCommentStep = new TypedOutputsStep(
       // agent environment reads.
       ask: `\${{ inputs.ask || ${claimTurnStep.rawOutputs.ask} }}`,
       "run-id": "${{ github.run_id }}",
-      // The park (#1118): how much work is open under this node, and whether that
-      // could be read. From the one step that read it, so the tag this comment writes
-      // and the label the runner decides below are the same ending.
-      "open-under": openUnderStep.outputs.open_under,
-      "open-under-unread": openUnderStep.outputs.open_under_unread,
     })}\n`,
   },
   // `notified` is the mention decision the comment just made: the limit notice
@@ -574,10 +503,11 @@ export const reportCancelledStep = new TypedOutputsStep({
  * cancelled run" closes the claim it took.
  *
  * The run that claimed and then died before the agent is not this pair's either: "Move
- * the turn labels: the work hands back to a person" releases its labels through
- * `should_release` already. That run does lose a comment, and this pair deliberately
- * does not cover it: it took a turn, so its silence is the watch's question rather than
- * a failed setup's.
+ * the turn labels: the labels the thread now says" reconciles the labels against the
+ * thread whatever ending the run left, so a node it claimed does not keep
+ * `atomaton/in-progress` for want of a comment. That run does lose a comment, and this
+ * pair deliberately does not cover it: it took a turn, so its silence is the watch's
+ * question rather than a failed setup's.
  */
 const diedBeforeClaim = `always() && (failure() || cancelled()) && ${claimTurnStep.rawOutcome} != 'success'`;
 
@@ -620,7 +550,7 @@ export const preClaimFailureLabelStep = new TypedOutputsStep({
   // The same single call every other release makes: the in-progress guard comes off
   // and the waiting-for-person label goes on, and a node that closed meanwhile gets
   // neither.
-  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}" })
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { act: "giving-back", number: "\${NUMBER}" })
 }`,
 });
 

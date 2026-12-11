@@ -10,7 +10,7 @@
  * the things `adapters/` holds, and there is no separate `app/` layer.
  *
  * Three call sites need this exact gate, previously reimplemented
- * independently with subtly different retry/exclude/idempotency behavior:
+ * independently with subtly different retry/idempotency behavior:
  *
  * - `dispatchOrchestratorIfSubIssueReady` below, reached from the MCP server
  *   whenever an agent closes a sub-issue (atomaton-side, post-close). The close
@@ -96,13 +96,6 @@ export interface DispatchGateOptions {
    * after OUR OWN close of `closedNum`.
    */
   retry?: boolean;
-  /**
-   * Exclude `closedNum` from the sibling count regardless of its live
-   * open/closed state -- needed when called from a PR-merge event, where
-   * `closedNum` may not be reflected as closed yet at all (native
-   * "Closes #N" auto-close is unreliable under the Actions GITHUB_TOKEN).
-   */
-  exclude?: boolean;
   /**
    * Post the "N sub-task(s) still in progress" line when siblings remain. Omit to
    * post nothing in that case, which is the manual-close fallback's behaviour: a
@@ -239,8 +232,10 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
   }
 }
 export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Promise<DispatchGateResult> {
-  const excludeNum = opts.exclude ? opts.closedNum : undefined;
-  const count = () => countOpenSiblings({ repo: opts.repo, parent: opts.parent, exclude: excludeNum });
+  // No exclusion (#1149). The count reads each sibling's own record — its completion
+  // report on this thread, or its merged pull request — so the child whose completion
+  // woke this gate is already counted as done, whichever event said so.
+  const count = () => countOpenSiblings({ repo: opts.repo, parent: opts.parent });
 
   // `countOpenSiblings` throws when the sub-issue links could not be read, while every other
   // failure in this module is a return value. That exception used to escape the

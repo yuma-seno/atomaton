@@ -12,8 +12,8 @@ import { capText, fitItems } from "../../../../../shared/tool-output.ts";
 import { readPullRequestDiff, readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
 import { savePrDiff } from "./pr-diff.ts";
 import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
-import { decideMergeReadiness, formatBlockers, type MergeSignals } from "../../../../../domain/delivery/merge-readiness.ts";
-import { gatherMergeSignals } from "../../../../../adapters/github/merge-signals.ts";
+import { decideMergeReadiness, formatBlockers, type MergeDeclaration } from "../../../../../domain/delivery/merge-readiness.ts";
+import { mergeInputOn, type MergeInput } from "../../../../../adapters/github/merge-standing.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
@@ -240,9 +240,11 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
   //
   // The reason is cut short because it is a `gh` message, which can be a whole stderr —
   // and this log is read back by `summarize-run.ts` on every run.
-  let gathered: ReturnType<typeof gatherMergeSignals>;
+  let gathered: MergeInput;
   try {
-    gathered = gatherMergeSignals(REPO, num, mcpFail);
+    // The thread and the pull request, read once at this call (#1149): the verdict below is
+    // over what the node says now, not over a snapshot taken when the tool was written.
+    gathered = mergeInputOn(REPO, num, mcpFail);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     logOp("merge-readiness", {
@@ -254,12 +256,12 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
     });
     throw error;
   }
-  const { signals, refs } = gathered;
+  const { standing, declared, refs } = gathered;
   const headRefName = refs.headRefName;
   // As an agent: this is the answer a run is given, and it is the stricter one — the
   // machinery's exemptions are for the merges the machinery makes itself, not for a
   // report about somebody else's pull request.
-  const readiness = decideMergeReadiness(signals, "agent");
+  const readiness = decideMergeReadiness(standing, declared, "agent");
 
   // Validation, not the check workflow directly: the required context is written by the
   // mirror validation writes, and a check run of a dispatch counts for nothing on its
@@ -330,24 +332,36 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
     );
   }
 
+  // The pull request as the standing carried it, when it carried any: a standing that
+  // could not read the pull request reports the blocker above and nothing here, rather
+  // than an empty list that would read as "nothing is required".
+  const read = standing.readable ? standing.mergeSignals : undefined;
+  const pulled = read?.read === true ? read.signals : undefined;
+
   return JSON.stringify({
     number: num,
     ready: readiness.ready,
     blockers: readiness.blockers,
-    ...stackedMergeFields(signals),
-    // The branch protection this verdict came from, so a refusal is auditable
-    // rather than an assertion: `merge_state_status` is GitHub's own evaluation
-    // and `required_checks` is what the ruleset currently demands. Both the field
-    // and the two under `checks` are the words GitHub reported, out of the evidence
-    // the decision carries but does not read — the tool result is unchanged by the
-    // domain having a verdict of its own.
-    merge_state_status: signals.evidence.mergeStateStatus,
-    required_checks: signals.requiredChecks,
-    checks: signals.checks.map((c) => ({
-      name: c.name,
-      status: c.evidence.status,
-      conclusion: c.evidence.conclusion,
-    })),
+    ...stackedMergeFields(declared),
+    // The branch protection this verdict came from, so a refusal is auditable rather
+    // than an assertion: `required_checks` is what the ruleset currently demands, and the
+    // entries under `checks` are the runs that answer for those names.
+    //
+    // `merge_state_status` used to be here — GitHub's raw word, out of an `evidence`
+    // object no rule read. It is gone with the object (#1149): the standing carries the
+    // verdict the word was translated into (`standing.mergeSignals`), not the word, and a
+    // field re-derived from the verdict to keep a name in this answer would be a copy
+    // pretending to be a read.
+    ...(pulled === undefined
+      ? {}
+      : {
+          required_checks: pulled.requiredChecks,
+          checks: pulled.checks.map((c) => ({
+            name: c.name,
+            status: c.evidence?.status ?? "",
+            conclusion: c.evidence?.conclusion ?? null,
+          })),
+        }),
     // Which recovery this was, if any: the two are one dispatch but not one reason.
     ci_dispatched: dispatched && readiness.needsCiDispatch,
     validation_dispatched: dispatched && readiness.needsValidationDispatch,
@@ -377,11 +391,11 @@ function dispatchedNote(dispatched: boolean): string {
  * a stacked pull request can merge without a person. A run that later asks "why did
  * nothing stop this?" has this field to read.
  */
-export function stackedMergeFields(signals: MergeSignals): {
+export function stackedMergeFields(declared: MergeDeclaration): {
   stacked_merge: boolean;
   stacked_merge_note?: string;
 } {
-  const stacked = signals.stackedMerge;
+  const stacked = declared.stackedMerge;
   if (!stacked) return { stacked_merge: false };
   // The tree, named: what this pull request delivers, whose child that is, and the
   // branch that parent owns. Those three are the whole basis of the exemption, so a

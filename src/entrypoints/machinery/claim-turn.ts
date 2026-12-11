@@ -122,7 +122,7 @@ import { gh, mustSucceed } from "../../adapters/github/gh.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
 import { listComments, readers } from "../../adapters/github/thread.ts";
-import { readRunStatus } from "../../adapters/github/run-status.ts";
+import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
 import { commandsIn } from "../../domain/work/comment-command.ts";
 import { takeDownPersonCommand } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -161,8 +161,8 @@ const READ_DELAYS_MS = [1_000, 2_000, 4_000];
  * so an unreadable read lands on "the claim may be live" and blocks.
  */
 function runFinishedOn(repo: string, run: number): boolean {
-  const read = readRunStatus(repo, run);
-  return read.read && read.finished;
+  const read = claimLivenessOn(repo, run).claim;
+  return read !== undefined && read.read && read.finished;
 }
 
 /**

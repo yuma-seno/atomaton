@@ -6,7 +6,7 @@
  * this domain as a bare `string`. Three boundaries then each answered "does this
  * name exist?" for themselves, and each answered it differently: the writers threw
  * a tool error (#820), the readers skipped the name in silence
- * (`extract-directive.ts`, `ending-calls.ts`, `latestRequestOn`), and the routing
+ * (`entrypoints/machinery/lib/directive.ts`, `ending-calls.ts`, `latestRequestOn`), and the routing
  * fallback dropped it without a word. One fact, three failure modes, because the
  * concept had no shape.
  *
@@ -136,7 +136,7 @@ export function addresseeName(addressee: Addressee): string {
  *
  * `unverified` is not one. A reader starts nothing it could not check — the behaviour
  * every reader already had when the definitions directory was unreadable — and saying
- * so here is what keeps `extract-directive.ts` and `ending-calls.ts` from having to
+ * so here is what keeps `entrypoints/machinery/lib/directive.ts` and `ending-calls.ts` from having to
  * spell the rule themselves.
  */
 export function addresseeOf(resolution: Resolution): Addressee | undefined {

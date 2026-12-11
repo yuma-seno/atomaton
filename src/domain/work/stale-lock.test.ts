@@ -7,6 +7,7 @@ import {
   claimFreshness,
   lockVerdict,
   parkOverdue,
+  type ClaimLiveness,
   type ClaimLock,
   type RunPresenceRead,
   type RunStatusRead,
@@ -36,6 +37,17 @@ const UNREAD: RunStatusRead = { read: false, why: "HTTP 502" };
 const LIVE: RunStatusRead = { read: true, finished: false };
 const OVER: RunStatusRead = { read: true, finished: true };
 
+/**
+ * The gate's run input, with the claim's answer as the case gives it (#1146).
+ *
+ * This is the claim's half of the canonical `runLiveness` fact — the half a lock that a
+ * claim or a park holds is judged by. The node's presence half is the ask judgement's and
+ * lives on `StandingAsk.run`, so a case that is not asking about presence has none here.
+ */
+function livenessOn(run: RunStatusRead): ClaimLiveness {
+  return { source: "run-infrastructure", claim: run };
+}
+
 function claim(run: number, at = ago(1)): ClaimLock {
   return { ask: 55, run, at };
 }
@@ -49,34 +61,64 @@ describe("claimFreshness", () => {
     // one somebody spells `COMPLETED` — cannot arrive here as "over"; which word means
     // over is `adapters/github/run-status.ts`'s to translate, and `run-status.test.ts`
     // pins it.
-    expect(claimFreshness(claim(7, ago(3 * 24 * 60)), LIVE, NOW)).toBe("fresh");
+    expect(claimFreshness(claim(7, ago(3 * 24 * 60)), livenessOn(LIVE), NOW)).toBe("fresh");
   });
 
   test("a finished run with its claim still standing is stale", () => {
-    expect(claimFreshness(claim(7), OVER, NOW)).toBe("stale");
+    expect(claimFreshness(claim(7), livenessOn(OVER), NOW)).toBe("stale");
     // Ten seconds ago is as dead as ten days ago: no grace, because the run's own
     // completion is the evidence, not the passage of time.
-    expect(claimFreshness(claim(7, ago(0.1)), OVER, NOW)).toBe("stale");
+    expect(claimFreshness(claim(7, ago(0.1)), livenessOn(OVER), NOW)).toBe("stale");
   });
 
   test("a run that could not be read is unknown, not fresh and not stale", () => {
-    expect(claimFreshness(claim(7), UNREAD, NOW)).toBe("unknown");
+    expect(claimFreshness(claim(7), livenessOn(UNREAD), NOW)).toBe("unknown");
   });
 
   test("a claim naming no run falls back to the timer, and only there", () => {
     const runless = (at: string): ClaimLock => ({ ask: 55, run: 0, at });
     // Under the fallback's bound: still trusted. The fallback exists for claims nothing can
     // be asked about, so it may only fire where a run could not still be alive.
-    expect(claimFreshness(runless(ago(CLAIM_WITHOUT_RUN_MINUTES - 1)), UNREAD, NOW)).toBe("fresh");
-    expect(claimFreshness(runless(ago(CLAIM_WITHOUT_RUN_MINUTES)), UNREAD, NOW)).toBe("stale");
+    expect(claimFreshness(runless(ago(CLAIM_WITHOUT_RUN_MINUTES - 1)), livenessOn(UNREAD), NOW)).toBe("fresh");
+    expect(claimFreshness(runless(ago(CLAIM_WITHOUT_RUN_MINUTES)), livenessOn(UNREAD), NOW)).toBe("stale");
     // And the run read is not consulted at all: it was never made.
-    expect(claimFreshness(runless(ago(CLAIM_WITHOUT_RUN_MINUTES + 600)), LIVE, NOW)).toBe("stale");
+    expect(claimFreshness(runless(ago(CLAIM_WITHOUT_RUN_MINUTES + 600)), livenessOn(LIVE), NOW)).toBe("stale");
   });
 
   test("a claim whose time cannot be read is unknown, never stale", () => {
     for (const at of ["", "yesterday", "2026-13-45T99:99:99Z"]) {
-      expect(claimFreshness({ ask: 55, run: 0, at }, UNREAD, NOW), at).toBe("unknown");
+      expect(claimFreshness({ ask: 55, run: 0, at }, livenessOn(UNREAD), NOW), at).toBe("unknown");
     }
+  });
+});
+
+/**
+ * The gate's inputs (#1146).
+ *
+ * The gate — may the machinery act on this node now — reads the canonical fact and
+ * nothing else about the run. The clock answers only where that fact cannot: a claim
+ * naming no run, a park, a request no run took up. A case here that let the age of a
+ * claim decide a lock a run had already answered would be the decision made on something
+ * other than the thread.
+ */
+describe("the gate reads the canonical fact, and the clock only where it cannot", () => {
+  test("a live run holds however old the claim is, and a finished one releases however new", () => {
+    expect(claimFreshness(claim(7, ago(60 * 24 * 30)), livenessOn(LIVE), NOW)).toBe("fresh");
+    expect(claimFreshness(claim(7, ago(0)), livenessOn(OVER), NOW)).toBe("stale");
+  });
+
+  test("a claim naming no run never reads the fact's claim half", () => {
+    // The half describes a run this lock never named, so the timer is the whole answer —
+    // in both directions, whichever way that unused half leans.
+    expect(claimFreshness(claim(0, ago(CLAIM_WITHOUT_RUN_MINUTES + 1)), livenessOn(LIVE), NOW)).toBe("stale");
+    expect(claimFreshness(claim(0, ago(1)), livenessOn(OVER), NOW)).toBe("fresh");
+  });
+
+  test("the fact's marker travels with it, so a status word read elsewhere cannot pass as one", () => {
+    // `source` is the type's whole guard: the value is the run infrastructure's, and this
+    // file's input is that shape rather than a bare status word — which is what makes the
+    // run that answers a lock a grep for `runLivenessOn` and not for every reader's I/O.
+    expect(livenessOn(OVER).source).toBe("run-infrastructure");
   });
 });
 
@@ -92,7 +134,7 @@ describe("parkOverdue", () => {
 
 describe("lockVerdict, an unparked node", () => {
   const verdictOf = (c: ClaimLock | undefined, run: RunStatusRead): string =>
-    lockVerdict({ claim: c, parked: false, parkedSince: "", openUnder: 0, run, nowMs: NOW });
+    lockVerdict({ claim: c, parked: false, parkedSince: "", openUnder: 0, liveness: livenessOn(run), nowMs: NOW });
 
   test("a finished run with its claim standing is released", () => {
     expect(verdictOf(claim(7), OVER)).toBe("release");
@@ -123,7 +165,7 @@ describe("lockVerdict, a parked node", () => {
       parked: true,
       parkedSince: args.parkedSince ?? ago(PARK_COLLECTION_MINUTES + 1),
       openUnder: args.openUnder,
-      run: args.run ?? OVER,
+      liveness: livenessOn(args.run ?? OVER),
       nowMs: NOW,
     });
 
@@ -181,7 +223,7 @@ describe("a validation's hold is given its own grace (#937, #965)", () => {
       parkedSince: ago(sinceMinutes),
       awaitingChecks: true,
       openUnder: 0,
-      run: OVER,
+      liveness: livenessOn(OVER),
       nowMs: NOW,
     });
 
@@ -207,7 +249,7 @@ describe("a validation's hold is given its own grace (#937, #965)", () => {
       parked: true,
       parkedSince: ago(PARK_COLLECTION_MINUTES + 10),
       openUnder: 0,
-      run: OVER,
+      liveness: livenessOn(OVER),
       nowMs: NOW,
     });
     expect(park).toBe("release");
@@ -222,14 +264,14 @@ describe("the verdict the guard reads, `lockVerdict === 'release'`", () => {
   // detailed park matrix lives in the describes above; these pin the shapes the guard
   // acts on.
   const unparked = (c: ClaimLock | undefined, run: RunStatusRead): string =>
-    lockVerdict({ claim: c, parked: false, parkedSince: "", openUnder: 0, run, nowMs: NOW });
+    lockVerdict({ claim: c, parked: false, parkedSince: "", openUnder: 0, liveness: livenessOn(run), nowMs: NOW });
   const parked = (args: { claim?: ClaimLock; openUnder: number; run?: RunStatusRead }): string =>
     lockVerdict({
       claim: args.claim,
       parked: true,
       parkedSince: ago(PARK_COLLECTION_MINUTES + 1),
       openUnder: args.openUnder,
-      run: args.run ?? OVER,
+      liveness: livenessOn(args.run ?? OVER),
       nowMs: NOW,
     });
 
@@ -278,7 +320,15 @@ describe("the machinery's standing ask (#985)", () => {
   });
 
   const verdictOf = (ask: StandingAsk | undefined): string =>
-    lockVerdict({ claim: undefined, parked: false, parkedSince: "", openUnder: 0, run: UNREAD, standing: ask, nowMs: NOW });
+    lockVerdict({
+      claim: undefined,
+      parked: false,
+      parkedSince: "",
+      openUnder: 0,
+      liveness: livenessOn(UNREAD),
+      standing: ask,
+      nowMs: NOW,
+    });
 
   test("an ask nothing took, nothing closed, and no run is coming for is released", () => {
     // The incident's shape: a hand-off's result comment, no claim on it, no ending
@@ -339,7 +389,7 @@ describe("the machinery's standing ask (#985)", () => {
       parkedSince: "",
       openUnder: 0,
       standing: standing(),
-      run: OVER,
+      liveness: livenessOn(OVER),
       nowMs: NOW,
     });
     expect(claimed).toBe("release");
@@ -349,7 +399,7 @@ describe("the machinery's standing ask (#985)", () => {
       parkedSince: ago(PARK_COLLECTION_MINUTES + 1),
       openUnder: 0,
       standing: standing(),
-      run: OVER,
+      liveness: livenessOn(OVER),
       nowMs: NOW,
     });
     expect(parked).toBe("release");

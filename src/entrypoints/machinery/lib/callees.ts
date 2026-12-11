@@ -12,11 +12,13 @@
  *
  *   - `inject-callees-notice.ts`, which names the people to the run so the run can
  *     write one of those logins in its closing message;
- *   - `check-ending.ts`, which decides whether that message made one clear call;
+ *   - `check-ending.ts`, which decides whether that message called more than one thing;
+ *   - `decide-reask.ts`, which asks the same question of the first turn's message, as
+ *     one fact of the record the second-turn decision reads (#1161);
  *   - `post-result-comment.ts`, which decides which mentions in it may notify.
  *
- * One file rather than three reads, because those answers have to be the same set by
- * construction. Three reads are three answers, and the first time they disagree a run
+ * One file rather than four reads, because those answers have to be the same set by
+ * construction. Four reads are four answers, and the first time they disagree a run
  * is refused for calling somebody it was told about — or, the other way round, a
  * mention is escaped while the machinery believes a call was made, and nobody is told
  * anything at all.

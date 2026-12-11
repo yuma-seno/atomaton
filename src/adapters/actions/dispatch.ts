@@ -42,7 +42,7 @@ import {
   type Comment,
   type MarkerCheck,
 } from "../../adapters/github/thread.ts";
-import { askingRunId, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
 import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, mayStartWorkOn, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
@@ -761,7 +761,7 @@ function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefine
   const judgedIn = d.repo ?? resolveRepoSlug() ?? repoPath;
   let read: { standing: StandingAsk | undefined; verdict: LockVerdict };
   try {
-    read = standingAskVerdict(judgedIn, d.number, askingRunId(), markerId);
+    read = standingAskVerdict(judgedIn, d.number, runLivenessOn(judgedIn, Number(d.number)), markerId);
   } catch (e) {
     removeMarker();
     log(`${d.context}: could not read the request standing on #${d.number}, so ${d.agent} was not started: ${e}`);
