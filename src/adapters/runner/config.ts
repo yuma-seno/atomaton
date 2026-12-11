@@ -578,24 +578,11 @@ export function getWorkflowName(kind: WorkflowKind, fallback?: DispatchableWorkf
 }
 
 /**
- * How many agent handoffs may happen with nobody else commenting.
- *
- * Returned raw for `resolveHandoffLimit` to interpret, rather than defaulted here.
- * The domain module owns what an absent, zero or nonsense value means, and it owns
- * the default that the escalation comment quotes back to a person -- two places
- * deciding that is how the old limit's message came to name a number that was not
- * the limit.
- */
-export function getHandoffLimit(): unknown {
-  return loadConfig().chain?.after_handoffs;
-}
-
-/**
  * How many consecutive runs may change nothing before a person is asked.
  *
- * Raw, like the handoff limit above and for the same reason: `domain/work/progress.ts`
- * owns what an absent or nonsense value means, and owns the default the escalation
- * comment quotes back.
+ * Returned raw rather than defaulted here: `domain/work/progress.ts` owns what an
+ * absent or nonsense value means, and owns the default the escalation comment quotes
+ * back.
  */
 export function getNoProgressLimit(): unknown {
   return loadConfig().chain?.after_runs_without_change;
@@ -606,8 +593,8 @@ export function getNoProgressLimit(): unknown {
  *
  * Raw, for `resolveReloadLimit` to interpret. The domain module owns what absent,
  * zero and nonsense mean, and it owns the default the refusal message quotes back
- * to the agent -- two places deciding that is how the old handoff limit came to
- * name a number that was not the limit.
+ * to the agent -- two places deciding that is how a limit's message comes to name a
+ * number that was not the limit.
  */
 export function getReloadLimit(): unknown {
   return loadConfig().environment?.max_reloads;

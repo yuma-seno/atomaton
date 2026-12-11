@@ -48,7 +48,7 @@ and links only: the reason behind a step is at the other end of that step's link
 | [stop a run and pick it up again](work/tasks/stop-a-run-and-pick-it-up-again.md) | nothing — `!stop`, then `!resume` |
 | [close an issue a run is working on](work/tasks/close-an-issue-a-run-is-working-on.md) | nothing — closing it is the command |
 | [start an agent again from a clean session](work/tasks/start-an-agent-again-from-a-clean-session.md) | nothing — one modifier on the command |
-| [stop an agent loop that is going nowhere](work/tasks/stop-an-agent-loop-that-is-going-nowhere.md) | `chain.after_handoffs`, `chain.after_runs_without_change` |
+| [stop an agent loop that is going nowhere](work/tasks/stop-an-agent-loop-that-is-going-nowhere.md) | `chain.after_runs_without_change` |
 | [use your own label names](work/tasks/use-your-own-label-names.md) | `chain.labels` |
 | [let a tool server reach something outside GitHub](tools/tasks/let-a-tool-server-reach-something-outside-github.md) | `tools.secrets`, then that server's own environment |
 | [let a tool run longer than a minute](tools/tasks/let-a-tool-run-longer-than-a-minute.md) | `request_timeout_secs`, on that server |
@@ -103,8 +103,7 @@ If you know the key and not the artifact,
 [How a run ends, and what a failure leaves behind](work/how-it-works/how-a-run-ends.md) ·
 [The labels Atomaton applies](work/how-it-works/the-labels-atomaton-applies.md) ·
 [Work is a tree of issues](work/how-it-works/work-is-a-tree-of-issues.md) ·
-[Two comments, and why they are not the same one twice](work/how-it-works/the-two-comments-a-stop-leaves.md) ·
-[Why there are two counters](work/how-it-works/why-there-are-two-counters.md)
+[Two comments, and why they are not the same one twice](work/how-it-works/the-two-comments-a-stop-leaves.md)
 
 **`records/`** — the session and the working files a run leaves behind.
 [What a run leaves behind](records/how-it-works.md) ·
@@ -143,7 +142,7 @@ The cause and what to do about it are on the page, once.
 | Manual command reports invalid syntax | [When a run does not start, or does not stop](work/when-it-breaks.md) |
 | Comment disappeared during run | [When a run does not start, or does not stop](work/when-it-breaks.md) |
 | `atomaton/in-progress` label remains | [When a run does not start, or does not stop](work/when-it-breaks.md) |
-| Repeated handoffs stop automatically | [When a run does not start, or does not stop](work/when-it-breaks.md) |
+| Runs keep repeating without changing anything, and the chain stopped | [When a run does not start, or does not stop](work/when-it-breaks.md) |
 | Agent repeatedly reproduces stale or invalid tool behaviour | [When a run does not start, or does not stop](work/when-it-breaks.md) |
 | Parent atomaton not re-invoked after sub-issue completion | [When a run does not start, or does not stop](work/when-it-breaks.md) |
 | A handoff names the next agent but no run starts | [When a run does not start, or does not stop](work/when-it-breaks.md) |

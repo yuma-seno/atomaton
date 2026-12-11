@@ -12,10 +12,10 @@
  *
  * ## Why it is one function
  *
- * It was written four times — `resolveHandoffLimit`, `resolveReloadLimit`,
- * `resolveNoProgressLimit`, and `reloadsSoFar` — each with its own copy of the same
+ * It was written three times — `resolveReloadLimit`, `resolveNoProgressLimit` and
+ * `reloadsSoFar` — each with its own copy of the same
  * `Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback` expression and
- * its own comment pointing at the others. The comments agreed; the code was four
+ * its own comment pointing at the others. The comments agreed; the code was three
  * chances to disagree.
  *
  * `reloadsSoFar` is the same rule with a fallback of `0` rather than a named default,

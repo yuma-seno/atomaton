@@ -17,10 +17,10 @@
  * `adapters/github/actor.ts`. What arrives here is already the answer.
  *
  * That split is not tidiness. The reading used to be nine copies, and two had drifted:
- * `thread.ts` read `user.type !== "Bot"` (so `Organization` was a person) while
- * `dispatch-chain.ts` read `user.type === "User"` (so it was not). Two readers of one
+ * `thread.ts` read `user.type !== "Bot"` (so `Organization` was a person) while the
+ * old handoff tally read `user.type === "User"` (so it was not). Two readers of one
  * thread, two answers — an `Organization`'s comment was deleted as a person's by the
- * guard and did not reset the handoff tally.
+ * guard and did not end the tally.
  *
  * The login-suffix form (`login.endsWith("[bot]")`) is deliberately NOT read anywhere:
  * the suffix is part of a name anyone can choose, and `user.type` is what the API

@@ -81,10 +81,9 @@ always happens.
 There is no depth limit on what this starts, and none is wanted: a run that files an
 issue starts a run, and if that run files another issue the machinery has made a loop
 rather than a chain to be capped — which is a bug to find, not a setting to add.
-[`chain.after_handoffs`](#chainafter_handoffs) and
-[`chain.after_runs_without_change`](#chainafter_runs_without_change) still bound how
-far any unattended chain drifts before a person is asked, and they are the only
-bounds.
+[`chain.after_runs_without_change`](#chainafter_runs_without_change) still bounds how
+far an unattended chain of runs that change nothing drifts before a person is asked,
+and it is the only bound.
 
 A second filing of a title an open issue already carries is not a second issue: the
 tool puts the new report on the existing issue as a comment and starts at most the one
@@ -141,21 +140,6 @@ Set it if you develop on an integration branch and release by merging that branc
 elsewhere — `develop` → `main`, say. Without it every agent pull request aims at
 `main`, so ordinary work lands straight in what you release from.
 
-## `chain.after_handoffs`
-
-```yaml
-chain:
-  after_handoffs: 5
-```
-
-How many agent-to-agent handoffs may happen with nobody else commenting. A person
-joining the thread resets it.
-
-Five is the default. `0` means the default rather than "no handoffs"; `1` is how
-you say that an agent finishes its own turn and hands off to nobody. Five is
-chosen against a repository where a person intervenes often, so
-[running autonomously you will want a larger number](how-it-works/why-there-are-two-counters.md).
-
 ## `chain.after_runs_without_change`
 
 ```yaml
@@ -167,11 +151,10 @@ How many consecutive runs may push no commit, open no pull request and merge
 none. Two is the default: one run that changes nothing is ordinary — an agent
 asked a question, or investigated and reported. `0` means the default.
 
-It fires sooner than `after_handoffs` on repetition, and never on a long piece of
-real work, because [length is not what it measures](how-it-works/why-there-are-two-counters.md).
+It never cuts a long piece of real work short, because what it measures is whether
+each run changed anything, not how many runs there were.
 
-How both counters are counted, what you see when either fires, and how to resume
-are in
+How the count is made, what you see when the limit fires, and how to resume are in
 [what bounds a chain of runs](boundaries.md#what-bounds-a-chain-of-runs).
 
 ## `chain.labels`

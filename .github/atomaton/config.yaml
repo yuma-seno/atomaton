@@ -195,7 +195,6 @@ update:
 
 # When a chain of runs stops and asks a person.
 chain:
-  after_handoffs: 5                 # handoffs with nobody else commenting
   after_runs_without_change: 2      # runs that pushed, opened and merged nothing
   # State one run leaves for the next. Change only on a name collision.
   labels:
@@ -203,7 +202,6 @@ chain:
     waiting_for_person: atomaton/waiting-for-person
     sub_issue: atomaton/sub-issue
     launched: atomaton/launched
-    waiting_for_person: atomaton/waiting-for-person
 
 
 # The pass that runs every half hour and looks for a turn nobody is taking up: an

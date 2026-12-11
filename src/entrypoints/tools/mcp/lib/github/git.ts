@@ -257,7 +257,7 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
       // `pull_request.synchronize` used to start a reviewer here, and only for a
       // person's push. It was removed: nothing starts unless someone asks. An
       // agent that pushed a fix and wants it reviewed hands off by naming the
-      // reviewer as its directive, which is the path the handoff limit covers.
+      // reviewer as its directive, which is the ordinary handoff path.
       //
       // The ask the re-validated run claims is a FRESH comment, posted here — the
       // shape `create_pr` uses for its `waiting` ending (#285). Quoting the pushing

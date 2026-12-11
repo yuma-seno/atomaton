@@ -22,9 +22,9 @@
  * No depth counter, no per-issue memory of how many runs it has started. The chain
  * this starts is one link long by construction: a run that files an issue starts a
  * run, and if that run files another issue the machine has made a loop — which is a
- * bug to find, not a depth to cap. `chain.after_handoffs` and
- * `chain.after_runs_without_change` still bound how far an unattended chain drifts
- * before a person is asked, and they are the only bounds.
+ * bug to find, not a depth to cap. `chain.after_runs_without_change` still bounds how
+ * far an unattended chain of runs that change nothing drifts before a person is asked,
+ * and it is the only bound.
  */
 import { isAgentName } from "./agent-name.ts";
 

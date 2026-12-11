@@ -33,7 +33,7 @@
  * `control-commands.ts` argued the hard part already — a stop is not a state of its
  * own, because "a stopped run has ended and handed back to a person, which is the
  * same terminal state as an agent that finished its turn, ran out of time, or hit
- * the handoff limit". Same terminal state, different sentences; they are told apart
+ * the chain's limit". Same terminal state, different sentences; they are told apart
  * here and treated alike by the guard, which is what that argument asks for.
  */
 
