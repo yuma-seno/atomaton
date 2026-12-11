@@ -3,8 +3,23 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addressed } from "../../domain/work/testing/addressee.ts";
+import { handbackStands } from "../../domain/work/handback.ts";
 import { buildCommentBody as buildBody, makesCompletionMention as makesMention } from "./lib/post-result/comment-body.ts";
-import { ASKING, CHECKS_LANDED, CHECKS_NOT_LANDED, CHECKS_UNREAD, NO_RUN, RUN_COMING, RUN_UNREAD, SIBLINGS_UNREAD, openChildren, openPullRequests, standingOf } from "./lib/post-result/testing/standing.ts";
+import {
+  ASKING,
+  CHECKS_FAILING,
+  CHECKS_LANDED,
+  CHECKS_NOT_LANDED,
+  CHECKS_UNREAD,
+  NO_RUN,
+  RUN_COMING,
+  RUN_UNREAD,
+  SIBLINGS_UNREAD,
+  comment,
+  openChildren,
+  openPullRequests,
+  standingOf,
+} from "./lib/post-result/testing/standing.ts";
 import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
 import type { Session } from "../../domain/work/session.ts";
@@ -2769,6 +2784,77 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     ]);
     expect(r.status, r.stderr).toBe(0);
     expect(r.post, "the run's own start is not the thread moving past it").toHaveLength(1);
+  });
+
+  /**
+   * #1270, konban PR #119: the stand-down that cost an engineer its whole result comment.
+   *
+   * The thread is the recorded one, oldest first, with its ids. The engineer's run claimed
+   * a reviewer's hand-off ending (`7629744292`), and the marker its dispatch wrote
+   * (`7629764188`) was still the newest turn event when the result comment was about to
+   * post. The script stood down on "the thread's newest turn event is newer than this
+   * handover's own word", wrote nothing, and the run's report never reached the thread; the
+   * expiry then handed the node to a person over it (`7629894040`).
+   *
+   * The judgment is pinned rather than the script run: the comment's own read needs the
+   * pull request's merge signals, which the fake `gh` cannot answer without a config
+   * directory — every pull request fixture in this file lands in the park arm for that
+   * reason. This is the same fold over the same readers, so the anchor is the question and
+   * the answer is the one the production thread would have got.
+   *
+   * It STANDS here, and on `v0.40.0` — the release konban ran — the same judgment over the
+   * same thread also stands, so the stand-down is not reproducible from the thread. What
+   * this test holds is the answer: the marker is the run's OWN beginning (`#1139`), tied to
+   * it by the claim that sits after it, and nothing newer follows.
+   */
+  describe("konban PR #119's thread (#1270)", () => {
+    const comments = [
+      // The reviewer's dispatch marker and its claim, in place on a person's ask.
+      comment(
+        7629655933,
+        "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=reviewer -->\n" +
+          "Atomaton: `reviewer` starting on this pull request.\n<!-- atomaton:took=7629655933 run=48841491624 -->",
+      ),
+      // The reviewer's hand-off ending: the ask the engineer's run claimed.
+      comment(
+        7629744292,
+        "<!-- atomaton:agent=reviewer -->\n<!-- atomaton:changed=no -->\n" +
+          "<!-- atomaton:ended=handoff answers=7629655933 run=48841491624 -->\n" +
+          "<!-- atomaton:next=engineer -->\n/engineer\n\nfix the doc",
+      ),
+      // The marker the hand-off's dispatch posted beside it: a turn event, and the
+      // beginning of the engineer's own run.
+      comment(
+        7629764188,
+        "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this pull request.",
+      ),
+      // The engineer's claim on the hand-off ending, written after the marker.
+      comment(
+        7629795543,
+        "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:took=7629744292 run=48842232973 -->\nAtomaton: claimed this turn.",
+      ),
+    ];
+    /** The anchor `post-result-comment.ts` builds: the claim's ask, and the run that made it. */
+    const anchor = { newest: 7629744292, ask: 7629744292, run: 48842232973 };
+    const standing = standingOf({ comments, mergeSignals: CHECKS_FAILING, runLiveness: NO_RUN, checks: [{ name: "check", standing: "failing" }] });
+
+    test("the run's own dispatch marker does not stand its ending down", () => {
+      expect(handbackStands({ standing, checksScope: "none", anchor })).toEqual({ stands: true });
+    });
+
+    /**
+     * The same thread under the anchor an ASK-less expiry builds — the newest turn event,
+     * with no ask and no run. It stands down on the claim that sits after that event, which
+     * is the half of #1270 the thread CAN answer: an anchor with no run id cannot recognise a
+     * claim as this turn's own, so anything it cannot identify stands the handover down.
+     * That arm's own thread, on #119, is where the not-armed expiry's notice came from.
+     */
+    test("an anchor with no run id stands down on the same thread, and says which claim", () => {
+      expect(handbackStands({ standing, checksScope: "none", anchor: { newest: 7629764188 } })).toEqual({
+        stands: false,
+        why: "a newer claim holds the turn",
+      });
+    });
   });
 
   test("a newer claim beside the ask stands the person's handover down", () => {

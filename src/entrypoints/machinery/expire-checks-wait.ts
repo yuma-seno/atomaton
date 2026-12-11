@@ -69,6 +69,30 @@
  *     again after the wait's ending, or took it over, is a turn in flight, not one
  *     nothing is running for.
  *
+ * ## The two facts the notice's own sentence is made of (#1270)
+ *
+ * The judgment reads the thread, and the thread carries no answer to "is a run queued or
+ * going, and did CI conclude after all" — `liveRunForNode` (#1144) and the run read below
+ * do. Both are asked before this expiry writes, because both make its closing claim false:
+ *
+ *   - a run for this node that has not finished. A dispatch posts no claim until the run
+ *     starts its first step, so a run started seconds before an expiry is invisible to
+ *     the thread — hisho PR #197's expiry told a person "no agent run is going or queued
+ *     to start" 4s after the validation that had just dispatched one, and its claim
+ *     landed 41s later. The thread could not see it; the run infrastructure could.
+ *   - the run the wait was on, concluded by the time this writes. The verdict gave up on
+ *     an empty conclusion and CI recorded one afterwards; that conclusion IS the wait's
+ *     answer, and a notice whose own paragraph says "the wait ended without it — so
+ *     nothing read that answer" is a hand-back over a decided question. hisho PR #197 is
+ *     the same write: the run concluded `failure` 13s before the notice reported it while
+ *     sending the person to ask for the checks again.
+ *
+ * Neither check is a rule of the shared judgment: the judgment decides whether this
+ * handover's WORD is still the thread's newest, and these decide whether the STATE it
+ * hands over is the one the sentence claims. An unreadable run infrastructure is not
+ * "no run coming" — it is an unanswered question, and the expiry stands down on it as it
+ * does on an unreadable thread.
+ *
  * ## What the notice says about CI (#1158)
  *
  * A `no-conclusion` notice is written seconds after the verdict that gave up waiting, and
@@ -287,7 +311,8 @@ function handoverLines(why: ExpiryReason, claim: WaitClaim): string[] {
   // Scoped to the runs a person is waiting on: a CI run can still be sitting in Actions'
   // queue while this is written, and "nothing is queued to start" over one is the
   // contradiction #1158 is about. What is true on every arm is that no agent run is
-  // going or queued, which is what the expiry's own judgment read.
+  // going or queued, which is now the run infrastructure's own answer (#1270): this
+  // notice is only written after `liveRunForNode` found no unfinished run for the node.
   const nothingRunning =
     why === "no-conclusion"
       ? "Nothing here is waiting on CI any more, and no agent run is going or queued to start"
@@ -315,8 +340,8 @@ function nextStepLines(why: ExpiryReason, claim: WaitClaim): string[] {
   return why === "no-conclusion"
     ? [
         "The head commit's required checks are what to look at, and `/<agent>` is how to have",
-        "them written again: a new validation runs CI and records its result. Nothing here",
-        "reads a run's late conclusion on its own.",
+        "them written again: a new validation runs CI and records its result. A conclusion that",
+        "lands after this notice is not one this hand-back can act on.",
       ]
     : [
         "The head commit's required checks are what to look at; `/<agent>` asks for the next",
@@ -407,7 +432,7 @@ export interface ChecksWaitState {
   /**
    * What the thread says now, read at the moment of this decision through the canonical
    * read (#1066) — the thread, the node's closure and, on the `no-conclusion` path, the
-   * head's required checks.
+   * head's required checks and the node's run liveness.
    */
   standing: ThreadStanding;
   /** The ask the wait was armed for, or nothing when the caller had none. */
@@ -418,6 +443,14 @@ export interface ChecksWaitState {
    */
   head: string | undefined;
   why: ExpiryReason;
+  /**
+   * The run the validation was waiting on, as this script read it at the write (#1270).
+   *
+   * Absent when the validation named no run, and when a caller asks this decision without
+   * reading one — a field left out skips its check rather than guessing, the same rule the
+   * anchor's fields follow.
+   */
+  ciRun?: CiRunState;
 }
 
 /**
@@ -466,11 +499,55 @@ export function checksWaitWrite(state: ChecksWaitState): ChecksWaitWrite {
     anchor,
   });
   if (!verdict.stands) return { write: "none", why: verdict.why };
+  const answered = waitAnswered(state);
+  if (answered !== undefined) return { write: "none", why: answered };
   const claim = claimAftermath(state.standing, anchor);
   const head = (state.head ?? "").trim();
   return head && standingComments(state.standing).some((comment) => EXPIRY_HEAD_TAG.readProse(comment.body) === head)
     ? { write: "return-record", claim }
     : { write: "notice", claim };
+}
+
+/**
+ * Whether the wait already has its answer, in the two facts the notice's closing words
+ * claim (#1270) — or why that could not be judged.
+ *
+ * The judgment above decides whether this handover's WORD is still the thread's newest.
+ * It cannot decide this: the thread carries no record of a run that was dispatched but has
+ * not claimed yet (the claim is written when the run starts its first step), and none of a
+ * conclusion GitHub recorded after the verdict gave up. Both are the run infrastructure's
+ * to answer, and both are read at this write — `standing.runLiveness` and `state.ciRun`.
+ *
+ * A conclusion wins over a live run as the reason: the conclusion is the answer the wait
+ * was for, so a person handed back over it would be told to ask a question that has one.
+ * A live run is the next reason: something is on its way, so nothing here is a person's to
+ * take. Either way no notice is posted and no label moves — "post nothing, move no labels"
+ * is what the stand-down means everywhere else.
+ *
+ * An unreadable run infrastructure is NOT "no run is coming". It is the question being
+ * unanswerable, and this write is exactly the kind that must not claim it answered — the
+ * same asymmetry `handbackStands` keeps for an unreadable thread.
+ */
+function waitAnswered(state: ChecksWaitState): string | undefined {
+  const run = state.ciRun;
+  if (
+    state.why === "no-conclusion" &&
+    run !== undefined &&
+    run.read &&
+    runFinished(run.status) &&
+    run.conclusion !== ""
+  ) {
+    return (
+      `the CI run this wait was on has concluded \`${run.conclusion}\`, which is the answer the wait was for — ` +
+      "a notice here would hand the node to a person over a conclusion that exists"
+    );
+  }
+  const node = state.standing.readable ? state.standing.runLiveness?.node : undefined;
+  if (node === undefined) return undefined;
+  if (!node.read) {
+    return `the run infrastructure could not be read, so whether a run is going or queued for this node could not be judged: ${node.why}`;
+  }
+  return node.live ? "a run for this node has not finished, so nothing here is a person's turn to take" : undefined;
 }
 
 /**
@@ -615,10 +692,22 @@ function main(): void {
 
   // The decision's reads, made now (#961, #1066): the thread, the node's closure — so a
   // node closed while the wait ran stands the hand-back down and the labels come off
-  // below (#352) — and, on the `no-conclusion` path only, the head's required checks
-  // (#961's rule 3: a `not-armed` expiry belongs to a wait no validation ever ran for,
-  // so nothing machinery-side stands behind whatever CI wrote).
-  const standing = threadStandingOn({ repo, number, checks: why === "no-conclusion" });
+  // below (#352) — the head's required checks, on the `no-conclusion` path only (#961's
+  // rule 3: a `not-armed` expiry belongs to a wait no validation ever ran for, so nothing
+  // machinery-side stands behind whatever CI wrote) — and the node's run liveness, which
+  // the thread cannot carry (#1270).
+  const standing = threadStandingOn({ repo, number, checks: why === "no-conclusion", runLiveness: true });
+
+  // The run the validation was waiting on, read HERE rather than carried from the verdict:
+  // the verdict's read is seconds old by now, and this write is the one that says what the
+  // run is doing as a person reads it (#1158). One read, before the decision — because what
+  // it answers now decides whether there is a notice at all (#1270), not only what the
+  // notice says.
+  const namedRun = Number((values["ci-run"] ?? "").trim());
+  const ciRun: CiRunState | undefined =
+    Number.isInteger(namedRun) && namedRun > 0
+      ? { id: String(namedRun), ...readRunState(repo, namedRun) }
+      : undefined;
 
   // #967: a person's command taken down while the node was parked is gone from the
   // thread, and a hand-back is the moment to say so — the person reading "the turn is
@@ -635,9 +724,10 @@ function main(): void {
     ask: askValue ? Number(askValue) : undefined,
     head,
     why,
+    ciRun,
   });
   if (decision.write === "none") {
-    console.error(`the expiry on #${num} stands down: ${decision.why}`);
+    console.error(`::warning::the expiry on #${num} stands down: ${decision.why}`);
     if (standing.nodeClosed) {
       applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, number, { handoffCheck: false });
       console.error(`#${num} is closed; the labels came off and the expiry wrote no notice`);
@@ -670,14 +760,8 @@ function main(): void {
   } catch (error) {
     console.error(`::warning::could not resolve who to notify: ${(error as Error).message}`);
   }
-  // The run the validation was waiting on, read HERE rather than carried from the
-  // verdict: the verdict's read is seconds old by now, and this notice is the one that
-  // says what the run is doing as a person reads it (#1158). One read, at the write.
-  const namedRun = Number((values["ci-run"] ?? "").trim());
-  const ciRun: CiRunState | undefined =
-    Number.isInteger(namedRun) && namedRun > 0
-      ? { id: String(namedRun), ...readRunState(repo, namedRun) }
-      : undefined;
+  // The run the validation was waiting on, read above at the write and used here for the
+  // notice's own words (#1158, #1270).
   const posted = commentOnDetailed(
     repo,
     num,
