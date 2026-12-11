@@ -65,11 +65,11 @@
           }
         }
       ],
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7613891407,
-        "agent": "engineer"
-      }
+        "agent": "engineer",
+        "github_comment_id": 7613891407
+      },
+      "finish_reason": "stop"
     },
     {
       "role": "tool",
@@ -2705,16 +2705,450 @@
       "role": "tool",
       "content": "{\"number\":1259,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1259\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-b40fc0a1a38c2475"
+    },
+    {
+      "role": "user",
+      "content": "PR #1259: 「渡す」の語と終わり方の語を、宛先と「なぜ」にそろえる (#1200)\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1200\n\n/reviewer\n\nPart of #1200\n#1200 の語彙を、宛先（人・エージェント・仕組み）と「なぜ」の2つで言い直した。振る舞いは変えていない。\n\n## 置いた対応表\n\n`docs/glossary.md` に表を1つ置き、3層の全語を宛先と理由の行に載せた。\n\n- 型 `Ending` の10語（`turn.ts`）\n- 札 `atomaton:ended` の6語（`ending.ts` の `endedTag`）と、ターンが終わらずにボールが動く `atomaton:handover=wrapped-up`\n- スレッドの出来事 `TurnEvent` の5語（`thread.ts`）\n\n層の長さが違う理由も表の下に書いた。札は `/resume` の問い（中断されたか、いま誰が持つか）に答えるだけなので、`spent` と `looped` は `limit` を、`failed`・`no-report`・`finished` は `done` を共有する。宛先と理由を軸にすると、新しい場面は行として増え、4つ目の「渡す」語を発明せずに済む。\n\n## 定義の冒頭\n\n4つの「渡す」語と終わりの語の定義を、宛先と理由から始まる形にした。\n\n- `handoff.ts`・`handover.ts`・`handback.ts` のモジュールヘッダ\n- `Ending` の型と10の variant、`TurnEvent` の型と5つの variant\n- `endedTag` とその switch\n\n`handoff.ts` のヘッダは、この語が2つの場面を指すことを名指しした。プルリクエストが届けた親ノードの結論を誰が引き受けるか（宛先はエージェント、または仕組み）であり、同じノードで次に走るエージェントを名指す `handed-off` とは別。\n\n数の食い違いを直した。`turn.ts` の「Why these eight endings」は ten に、`loop.ts` の「the eight endings」も ten にした。触れた注釈の他の数（`handover.ts` の three states、`thread.ts` の three `TurnEvent`s、`ending.ts` の three older values、`handoff.ts` の three signals）は、それぞれが数えている variant と突き合わせて一致を確認した。\n\n## 変えていないもの\n\n`atomaton:` の印は1つも変えていない。パーサ、制御フロー、タグ文字列も同じで、差分のうち `atomaton:` を含む行は docs と注釈の文だけ。\n\n識別子の改名はしていない。`handoff`・`handover`・`handback` は src・docs・tests の約900行に現れ、改名が要るのは `handoff.ts` の4シンボル46箇所とモジュールパスを書いている src の8ファイル（生成物を除く）。表が既に持つ対応のために差分を読みにくくするだけなので、名前は据え置き、各語の定義と用語集の4項目が宛先と理由を名乗る形にした。\n\n## 検証\n\n- `bun run typecheck` — 通過\n- テスト一式 — 4006 pass / 0 fail（261ファイル、`bun run synth` の後）\n- 追加した `tests/contract/glossary-vocabulary.test.ts` — 表の3列が各層の全語を持つこと、ページが名乗る数（ten / six / five）が実際の語数と一致すること、4語の定義が宛先を名乗ることを検査する。variant を足すとまず型検査が落ち、表に行を足すまでテストが落ちる。\n\n<details><summary>docs に src のパスを書かなかった理由</summary>\n\n`tests/contract/adopter-terms.test.ts` が、adopter の読む docs に `src/(domain|shared|adapters|...)` を禁じている。用語集では `turn.ts`・`thread.ts`・`ending.ts`・`handoff.ts` とモジュール名だけを書いた。最初はパスで書いてこのテストを落としたので、記録として残す。\n\n</details>\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48734907503)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T07:53:51Z",
+        "event_type": "pr_opened",
+        "id": "pr-1259",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\n`docs/glossary.md:52-55` の「`stopped` と `limit` が interrupted で、`/resume` がそれを返す」という記述が、`/resume` の実装と食い違っています。`/resume` が拾うのは `stopped` だけです。\n\n- `src/adapters/github/tags.ts:182-184` は「`limit` は消費した反復か時間の予算、`done` は通常の終わり。自動で再開されるのは `stopped` だけ」と書いています。\n- `src/entrypoints/machinery/resume-subtree.ts:89` は `ending === \"stopped\"` のノードだけを `stoppedLast` に入れ、再開対象にしています。\n- この PR が触った `src/entrypoints/machinery/lib/post-result/ending.ts:25-27` も「`stopped` が唯一読まれる値で、ほかは not interrupted に落ちる」と書いており、用語集のこの一文と矛盾したままです。\n\n用語集では `limit` を `/resume` が返す対象から外し、返すのは `stopped` だけと書いてください。`limit` のあとに人を呼び戻す \"Resume it, or say what to do instead.\" は `comment-body.ts` の mention が持つ文で `/resume` ではないので、そこを指すなら `/resume` とは書かないでください。\n\n表そのものは合っています。`Ending` の10語、`endedTag` の6値、`TurnEvent` の5語は表の各行と一致し、`atomaton:` の印も動いていません。\n\n\n---\n_Tokens: 1128303 total (1097363 prompt + 30940 completion, 1025972 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48741731705) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T08:09:07Z",
+        "event_type": "pr_comment",
+        "id": 7614206118,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/docs/glossary.md b/docs/glossary.md\nindex f55c9ab9..905b179f 100644\n--- a/docs/glossary.md\n+++ b/docs/glossary.md\n@@ -11,25 +11,80 @@ is where to check.\n - **run** — one execution of an agent on one node, started for one ask and identified by a run id. A re-run keeps the run id; a fresh dispatch gets a new one.\n - **ball**, or **holder** — whose turn it is: the machinery's, an agent's, or a person's. One of the three always holds it, and there is no fourth.\n \n+## Where a turn goes, and why\n+\n+Every word for a turn moving says two things: **where** the node's turn went — an\n+agent, the machinery (`machine` in `thread.ts`), or a person — and **why** it moved.\n+Said that way the words stop being synonyms for each other, and a situation nobody has\n+thought of yet arrives as a row rather than as a fourth name for hand-over.\n+\n+The same fact is spelled three times over, at three moments, so this is the one place\n+the three layers are held against each other:\n+\n+- `Ending` — the domain's word for how a turn ended, in `turn.ts`.\n+- `atomaton:ended` — the verb on the comment the thread carries, written by\n+  `ending.ts`.\n+- `TurnEvent` — what the walk over a thread's comments folds one comment into, in\n+  `thread.ts`.\n+\n+| Destination | Why the turn moved | `Ending` | `atomaton:ended` | `TurnEvent` |\n+| --- | --- | --- | --- | --- |\n+| an agent | a run was asked for, and nothing has ended yet | — | — | `asked` |\n+| an agent | it named the next agent, and that agent runs on this same node | `handed-off` | `handoff` | `handed-off` |\n+| the machinery | it ended by starting work under this node, and collecting that work calls the node again | `parked` | `waiting` | `waiting` |\n+| the machinery | the head's required checks had not landed, so the validation the ending armed calls the agent again | `awaiting-checks` | `waiting` | `waiting` |\n+| a person | the run did not complete, so nothing below it is known | `failed` | `done` | `returned` |\n+| a person | the repetition breaker cut it off, and the turn can be asked again | `looped` | `limit` | `returned` |\n+| a person | a person asked it to stop | `stopped` | `stopped` | `returned` |\n+| a person | it reached the limit set on this run | `spent` | `limit` | `returned` |\n+| a person | the chain reached its own limit, so the successor it named was refused rather than started | `chain-over` | `refused` | `returned` |\n+| a person | it ran to an ordinary end and said nothing | `no-report` | `done` | `returned` |\n+| a person | it is done, it said so, and nothing follows | `finished` | `done` | `returned` |\n+| a person | no run ever claimed the ask, so the request is back with whoever asked | — | `atomaton:handover=wrapped-up` | `wrapped-up` |\n+\n+There are ten endings, six `atomaton:ended` verbs and five `TurnEvent`s, and the\n+layers are not the same length because each is asked a different question.\n+\n+The tag's six are the narrowest: `/resume` wants to know whether the node was\n+interrupted and who holds it now, not which ceiling or which failure it was — that is\n+the comment's sentence. So several endings share a verb. `handoff` says a named agent\n+holds the node; `waiting` says the machinery does; `refused` says the successor the\n+ending promised will not come; and `done`, `limit` and `stopped` all leave it with\n+nobody working on it, told apart only by whether `/resume` offers it back — `stopped`\n+and `limit` are interrupted turns, and `done` is not, whichever of its three endings\n+it was.\n+\n+Two rows carry nothing in the ending column, and neither is an omission. Nothing has\n+ended when a run is only asked for, so `asked` has no ending and no tag. And the\n+`wrapped-up` record moves the turn without a turn ever ending, so it is written in its\n+own tag (`atomaton:handover=wrapped-up`) rather than in `atomaton:ended`. The\n+machinery's hold marker (`atomaton:hold=validation`) folds to `asked` for the same\n+reason: it is a request the machinery put down for a run, and a verdict takes it up.\n+\n+A turn that hands back hands back to a person even when a run it started elsewhere is\n+still coming — `finished` with `continues`, and the same on the endings above it. The\n+run is real and it is not on this node, which is why `continues` is a signal beside\n+the ending rather than a word of its own.\n+\n ## Getting the turn, and passing it\n \n - **ask** — the request a run is started for: a person's command, a marker the machinery posts before dispatching, or the body of a new issue.\n - **claim** — the line a run writes at start naming the ask it took, by ask id and run id. It is how the thread says that an agent holds the ball.\n-- **handover** — the machinery putting an ask down and a run claiming it. Three states: `unclaimed` (the machinery holds the ball), `claimed` (an agent does), and `wrapped-up` (a person does, because the run that was to take it never did).\n-- **handoff** — naming the next agent in the ending, so that the same node moves to a run of that agent.\n-- **handed-off** — the ending that records a handoff: work continues on this node, in the named agent's run.\n-- **handback** — moving the turn to a person: the labels go to waiting-for-person and a notice says what stopped. The judgment behind it re-reads the thread first, so a handback decided on a read that has gone stale writes nothing.\n+- **handover** — the machinery putting an ask down and a run taking it up: destination an agent, because this node's work needs one. Three states: `unclaimed` (the machinery holds the ball, and a run may still arrive), `claimed` (an agent does), and `wrapped-up` (a person does, because the run that was to take it never did).\n+- **handoff** — destination an agent, because the work continues on this node: the turn names the agent that runs next here, and the `handed-off` ending and event are the record of it. The word also names the other thing `handoff.ts` decides — who concludes a pull request's PARENT node once the pull request has delivered (its origin agent, or the machinery when nobody is named) — and that is a different node's conclusion, not this node's turn.\n+- **handed-off** — the ending and the thread event that a handoff leaves: destination an agent, because the work continues on this node.\n+- **handback** — destination a person, because nothing is running and nothing is queued: the labels go to waiting-for-person and a notice says what stopped. The judgment behind it re-reads the thread first, so a handback decided on a read that has gone stale writes nothing.\n \n ## How a turn ended\n \n-- **ending** — the word on the turn-ending comment, plus the agent it named to go next, if it named one. Every ending answers the ask the turn claimed, and [how a run ends](work/how-it-works/how-a-run-ends.md) is the whole of it.\n-- **failed** — the run itself did not complete, so nothing below it is known.\n-- **looped** — the repetition breaker cut the model off. Named apart from `failed` because it is the one a person can act on: the turn can be asked again.\n-- **stopped** — a person asked the run to stop, and it did.\n-- **spent** — it reached the limit set on this run.\n-- **chain-over** — the chain of runs reached its own limit, so the handoff the run named was refused rather than taken.\n-- **handed-off** — the next agent was named, and it runs on this node (see above).\n-- **parked** — work is still open under this node, a sub-issue or a pull request, so the node is held rather than handed back.\n-- **awaiting-checks** — the merge this turn was asked to make is held by required checks that have not landed, so the turn ended without a verdict and the verdict calls the agent again.\n-- **no-report** — it ran to an ordinary end and left no words: a last turn of tool calls and no closing message.\n-- **finished** — it is done, it said so, and nothing follows.\n+\"Ending\" is the row of the table above: the word on the turn-ending comment, plus the\n+agent it named to go next if it named one. Every ending answers the ask the turn\n+claimed, and [how a run ends](work/how-it-works/how-a-run-ends.md) is the whole of it.\n+\n+The words easiest to confuse are kept apart even where they share a tag, because a\n+person goes and looks at a different thing for each: `spent` is this run reaching the\n+limit set on it, `looped` is the repetition breaker, `chain-over` is a chain of runs\n+going on too long without getting anywhere — which is what refuses the successor the\n+run named — and `stopped` is a person deciding to stop. `no-report` is a different\n+sentence again: an ordinary end with nothing said, which is not the same as\n+`finished`.\ndiff --git a/src/domain/work/handback.ts b/src/domain/work/handback.ts\nindex 957cd66e..3f8bd07d 100644\n--- a/src/domain/work/handback.ts\n+++ b/src/domain/work/handback.ts\n@@ -1,6 +1,6 @@\n /**\n- * handback.ts — the one judgment every person-ward handover passes before it writes\n- * (#998).\n+ * handback.ts — destination a person, because nothing is running and nothing is queued:\n+ * the one judgment every turn moving to a person passes before it writes (#998).\n  *\n  * ## The rule\n  *\ndiff --git a/src/domain/work/handoff.ts b/src/domain/work/handoff.ts\nindex eef43505..e6f2053d 100644\n--- a/src/domain/work/handoff.ts\n+++ b/src/domain/work/handoff.ts\n@@ -1,7 +1,16 @@\n /**\n- * handoff.ts — decision logic for the serial \"Handoff\" edges that follow a\n- * pull request's outcome: who (if anyone) should be re-invoked to conclude the\n- * linked parent WorkItem, versus closing it directly ourselves right now.\n+ * handoff.ts — who concludes a pull request's PARENT node once the pull request's own\n+ * turn is over, and why.\n+ *\n+ * Four words in this domain read as \"hand over\" in ordinary language and name four\n+ * different situations; this module is the one that is not a turn moving. Nothing on\n+ * the pull request's node changes here: the pull request has delivered (or been\n+ * dropped), and the question is who owes the linked parent its conclusion — the origin\n+ * agent (destination: an agent), or the machinery, which closes it itself when nobody\n+ * is named. The `handed-off` ending and thread event are the other sense: one node's\n+ * turn naming the next agent, which runs on that same node (`domain/work/turn.ts`,\n+ * `domain/work/thread.ts`). `docs/glossary.md` holds the four against each other by\n+ * destination and reason.\n  *\n  * Two decisions live here, and deliberately not one function with a flag --\n  * they read the same three signals and answer the \"no origin agent\" case with\ndiff --git a/src/domain/work/handover.ts b/src/domain/work/handover.ts\nindex 05542723..0c90b9bc 100644\n--- a/src/domain/work/handover.ts\n+++ b/src/domain/work/handover.ts\n@@ -1,6 +1,6 @@\n /**\n- * handover.ts — the ask→claim handover: the machinery puts a request down, and only a\n- * claim completes it.\n+ * handover.ts — an ask the machinery puts down and a run takes up: destination an\n+ * agent, because this node's work needs one.\n  *\n  * ## What a handover is\n  *\ndiff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts\nindex a0f30c20..352eb31a 100644\n--- a/src/domain/work/thread.ts\n+++ b/src/domain/work/thread.ts\n@@ -37,14 +37,29 @@\n import { holderOf, type HandoverState } from \"./handover.ts\";\n import type { Addressee } from \"./addressee.ts\";\n \n-/** One thing that happened on a node, as far as this question is concerned. */\n+/**\n+ * One thing that happened on a node, as far as this question is concerned: where the\n+ * node's turn went, and why it moved.\n+ *\n+ * The coarsest of the three layers that say this — the others are `Ending` in\n+ * `turn.ts` and the `atomaton:ended` verb on the comment — because the walk below only\n+ * needs to know whose turn it is now. `docs/glossary.md` holds the three against each\n+ * other in one table.\n+ */\n export type TurnEvent =\n-  /** The node was handed to an agent: a `/agent` command, or a dispatch. */\n+  /**\n+   * Destination: an agent. Why: the node was handed to an agent — a `/agent` command,\n+   * or a dispatch — and the run it names has not ended.\n+   */\n   | \"asked\"\n-  /** An agent handed the node to another agent, which runs on THIS node. */\n+  /**\n+   * Destination: an agent. Why: an agent handed the node to another agent, which runs\n+   * on THIS node.\n+   */\n   | \"handed-off\"\n   /**\n-   * An agent finished by starting work UNDER this node, and waits for it.\n+   * Destination: the machinery. Why: an agent finished by starting work UNDER this\n+   * node, and the node is held until that work is collected.\n    *\n    * `launch_sub_agent` files children and `create_pr` opens a pull request; the run\n    * ends inside that call, so no result comment follows. This event is how that\n@@ -61,8 +76,9 @@ export type TurnEvent =\n    */\n   | \"waiting\"\n   /**\n-   * A handover that never completed: no run took the ask, and the machinery said so\n-   * (`domain/work/handover.ts`, `atomaton:handover=wrapped-up`).\n+   * Destination: a person. Why: a handover that never completed — no run took the ask,\n+   * and the machinery said so (`domain/work/handover.ts`,\n+   * `atomaton:handover=wrapped-up`).\n    *\n    * The ball is a PERSON's — no turn was taken, so nothing is in flight and nothing is\n    * coming — and that is the whole of what this event says to the readers below. It is\n@@ -72,7 +88,7 @@ export type TurnEvent =\n    * guess.\n    */\n   | \"wrapped-up\"\n-  /** An agent finished and gave the node back to a person. */\n+  /** Destination: a person. Why: an agent finished and gave the node back. */\n   | \"returned\";\n \n /** Who holds a node's turn, from the event rule `whoseTurn` answers. */\ndiff --git a/src/domain/work/turn.ts b/src/domain/work/turn.ts\nindex abaef338..e0633dda 100644\n--- a/src/domain/work/turn.ts\n+++ b/src/domain/work/turn.ts\n@@ -24,12 +24,19 @@\n  * So the signals are read once, into a name, and every question is asked of the\n  * name.\n  *\n- * ## Why these eight endings\n+ * ## Why these ten endings\n  *\n  * Each is a different sentence a person says about a run that has stopped, and that\n  * is the test applied: not \"which flags were set\" but \"what would you tell somebody\n  * who asked what happened\".\n  *\n+ * Each sentence names two things — where the node's turn went (an agent, the machinery,\n+ * or a person) and why it moved — and that pair is what the first line of every variant\n+ * below is. The `atomaton:ended` verb and the thread's `TurnEvent` say the same pair\n+ * more coarsely; `docs/glossary.md` holds the three layers against each other in one\n+ * table, so that a situation nobody has seen yet arrives as a row there rather than as\n+ * another word for hand-over.\n+ *\n  * `control-commands.ts` argued the hard part already — a stop is not a state of its\n  * own, because \"a stopped run has ended and handed back to a person, which is the\n  * same terminal state as an agent that finished its turn, ran out of time, or hit\n@@ -54,7 +61,7 @@ export interface NextTurn {\n }\n \n /**\n- * How a turn ended.\n+ * How a turn ended: where the node's turn went, and why it moved.\n  *\n  * `spent` and `chain-over` are two different ceilings and are named apart because a\n  * person goes and looks at different things: the first is this run reaching the\n@@ -68,11 +75,11 @@ export interface NextTurn {\n  * different runs.\n  */\n export type Ending =\n-  /** The run itself did not complete. Nothing below it is known. */\n+  /** Destination: a person. Why: the run itself did not complete, so nothing below it is known. */\n   | \"failed\"\n   /**\n-   * The repetition circuit breaker fired: the model got stuck repeating itself and\n-   * the completion was cut off.\n+   * Destination: a person. Why: the repetition circuit breaker fired — the model got\n+   * stuck repeating itself and the completion was cut off.\n    *\n    * Named apart from `failed` because it is the one failure a person can act on. A\n    * provider that hung up is nothing to look at; a run that looped is a run whose\n@@ -80,14 +87,18 @@ export type Ending =\n    * which of the two they have.\n    */\n   | \"looped\"\n-  /** A person asked it to stop, and it did. */\n+  /** Destination: a person. Why: a person asked it to stop, and it did. */\n   | \"stopped\"\n-  /** It reached the limit set on this run. */\n+  /** Destination: a person. Why: it reached the limit set on this run. */\n   | \"spent\"\n-  /** The chain of runs reached ITS limit, so a named hand-off is refused rather than taken. */\n+  /**\n+   * Destination: a person. Why: the chain of runs reached ITS limit, so the successor\n+   * the run named is refused rather than started.\n+   */\n   | \"chain-over\"\n   /**\n-   * Work continues ON THIS NODE: it named the next agent, and that agent runs here.\n+   * Destination: an agent. Why: work continues ON THIS NODE — it named the next agent,\n+   * and that agent runs here.\n    *\n    * Deliberately not \"a run started somewhere\". A tool call that dispatches onto\n    * ANOTHER node — a merged pull request re-invoking the issue it delivers — starts a\n@@ -97,8 +108,9 @@ export type Ending =\n    */\n   | \"handed-off\"\n   /**\n-   * Work is still open UNDER this node — a sub-issue, or a pull request — so the\n-   * node is held rather than handed back.\n+   * Destination: the machinery. Why: work is still open UNDER this node — a\n+   * sub-issue, or a pull request — so the node is held rather than handed back, and\n+   * the collection of that work is what calls the node again.\n    *\n    * Read off the thread's own links (`openUnderOf`), not off what the run did\n    * (#1118). It used to mean \"the run ended inside a child-starting call\", derived\n@@ -117,14 +129,14 @@ export type Ending =\n    */\n   | \"parked\"\n   /**\n-   * The merge this turn was asked to make is held by required checks that have not\n-   * landed — or by an answer nobody could read — and the turn ended without delivering\n-   * a verdict.\n+   * Destination: the machinery. Why: the merge this turn was asked to make is held by\n+   * required checks that have not landed — or by an answer nobody could read — and the\n+   * turn ended without delivering a verdict, so the validation the ending armed reads\n+   * the head again and its verdict calls the same agent.\n    *\n    * `parked`'s sibling (#937). A park waits on work UNDER the node; this waits on a\n    * check run on the node's own head, which the machinery is holding the ticket to\n-   * collect: one Validate PR dispatch was armed when the turn ended, and the verdict\n-   * that comes back calls the same agent again.\n+   * collect: one Validate PR dispatch was armed when the turn ended.\n    *\n    * The two conditions are both required, and both are read rather than guessed. The\n    * head carries a required check that has not landed (`checksNotLanded`), or that state\n@@ -140,8 +152,8 @@ export type Ending =\n    */\n   | \"awaiting-checks\"\n   /**\n-   * It ran to an ordinary end and left no report: a last turn of tool calls and no\n-   * words.\n+   * Destination: a person. Why: it ran to an ordinary end and left no report — a last\n+   * turn of tool calls and no words.\n    *\n    * Named so it cannot be read as a success, because it was being read as one.\n    * Measured over 396 stored sessions: 39 ended without a line of closing text, and\n@@ -151,7 +163,12 @@ export type Ending =\n    * really had finished.\n    */\n   | \"no-report\"\n-  /** It is done, it said so, and nothing follows. */\n+  /**\n+   * Destination: a person. Why: it is done, it said so, and nothing follows.\n+   *\n+   * A run this turn started elsewhere, still on its way (`continues`), does not\n+   * change the destination: the run is real and it is not on this node.\n+   */\n   | \"finished\";\n \n export interface TurnEnding {\ndiff --git a/src/entrypoints/machinery/lib/post-result/ending.ts b/src/entrypoints/machinery/lib/post-result/ending.ts\nindex 38bf593d..d56a8581 100644\n--- a/src/entrypoints/machinery/lib/post-result/ending.ts\n+++ b/src/entrypoints/machinery/lib/post-result/ending.ts\n@@ -4,12 +4,24 @@\n  * One word in (`--ended-because`, or `failed` when a failed step left none), and out\n  * comes the tag value the thread carries and the sentences a person reads. Pure: the\n  * callers read the word the same way because it is decided in one place.\n+ *\n+ * The tag value is the middle of the three layers that say where a turn went and why it\n+ * moved — `Ending` in `domain/work/turn.ts`, this, and the thread's `TurnEvent`. It has\n+ * six words against the ten endings because the tag answers the narrower question\n+ * `/resume` asks: was the node interrupted, and who holds it now. Which of them is\n+ * which is one table in `docs/glossary.md`.\n  */\n import type { TurnEnding } from \"../../../../domain/work/turn.ts\";\n \n /**\n  * The ending as `atomaton:ended` spells it: what `/resume` asks the thread.\n  *\n+ * Six words answer for the ten endings, and each says the destination and nothing more\n+ * — `stopped`, `limit` and `done` leave the node with nobody working on it, `handoff`\n+ * says a named agent holds it, `waiting` says the machinery does, and `refused` says\n+ * the successor the ending promised will not come. The endings under each are in\n+ * `docs/glossary.md`'s table.\n+ *\n  * `stopped` is the only value with a reader — `lastEnding` compares against it —\n  * so the rest collapse to \"not interrupted\". Kept as its own function so the\n  * projection is visible rather than inlined into a tag write.\n@@ -33,9 +45,9 @@ export function endedTag(ending: TurnEnding): string {\n     case \"spent\":\n     case \"looped\":\n       return \"limit\";\n-    // The one ending that leaves the node with an agent. `domain/work/thread.ts`\n-    // reads it to tell a comment arriving mid-turn from one arriving after the work\n-    // came back, which the three older values could not answer.\n+    // The one ending whose destination is an agent: the node keeps a run.\n+    // `domain/work/thread.ts` reads it to tell a comment arriving mid-turn from one\n+    // arriving after the work came back, which the three older values could not answer.\n     case \"handed-off\":\n       return \"handoff\";\n     // A parked run's own ending was written by the tool that parked it — this\ndiff --git a/src/workflows/runner/loop.ts b/src/workflows/runner/loop.ts\nindex d30f75ae..400f3274 100644\n--- a/src/workflows/runner/loop.ts\n+++ b/src/workflows/runner/loop.ts\n@@ -89,7 +89,7 @@ export const loopControlStep = new TypedOutputsStep(\n );\n \n // How this turn ended is a domain decision -- see `domain/work/turn.ts` for the\n-// eight endings and what each one means -- and not something to express as\n+// ten endings and what each one means -- and not something to express as\n // hand-built GitHub Actions `if:` expressions. This step reads the NODE once, through\n // the canonical standing (`domain/work/turn-standing.ts`), and publishes one output\n // per question the steps below ask.\ndiff --git a/tests/contract/glossary-vocabulary.test.ts b/tests/contract/glossary-vocabulary.test.ts\nnew file mode 100644\nindex 00000000..f955be46\n--- /dev/null\n+++ b/tests/contract/glossary-vocabulary.test.ts\n@@ -0,0 +1,126 @@\n+/**\n+ * glossary-vocabulary.test.ts — the three layers that say where a turn went and why\n+ * are held against each other in one table, and that table lists every word of each.\n+ *\n+ * ## The failure this exists for\n+ *\n+ * The same fact is spelled three times: `Ending` in the domain, the `atomaton:ended`\n+ * verb on the comment, and the `TurnEvent` a walk over the thread folds it into. Each\n+ * layer had its own list and nothing compared them, so they drifted — and the counts\n+ * written beside them drifted further, a comment reading \"eight endings\" over a union\n+ * of ten for as long as nobody counted. A word added to one layer and left out of the\n+ * table is the same defect arriving the next time.\n+ *\n+ * ## What it pins, and what it leaves free\n+ *\n+ * The table's ROWS and the count words, not the sentences around them: the\n+ * explanation of why `spent` and `looped` share a tag may be rewritten by whoever\n+ * measures something new, and the release that teaches it differently will not fail\n+ * here. Adding a variant of `Ending` or `TurnEvent` fails to compile until the list\n+ * below carries it, and then fails to run until `docs/glossary.md` has a row for it.\n+ */\n+import { describe, expect, test } from \"bun:test\";\n+import { readFileSync } from \"node:fs\";\n+import type { TurnEvent } from \"../../src/domain/work/thread.ts\";\n+import type { Ending } from \"../../src/domain/work/turn.ts\";\n+import { endedTag } from \"../../src/entrypoints/machinery/lib/post-result/ending.ts\";\n+\n+/** Every `Ending`, in the order the type declares them. */\n+const ENDINGS = [\n+  \"failed\",\n+  \"looped\",\n+  \"stopped\",\n+  \"spent\",\n+  \"chain-over\",\n+  \"handed-off\",\n+  \"parked\",\n+  \"awaiting-checks\",\n+  \"no-report\",\n+  \"finished\",\n+] as const satisfies readonly Ending[];\n+\n+/** Every `TurnEvent`, in the order the type declares them. */\n+const EVENTS = [\"asked\", \"handed-off\", \"waiting\", \"wrapped-up\", \"returned\"] as const satisfies readonly TurnEvent[];\n+\n+/**\n+ * The tag verbs, derived rather than listed: `endedTag` is the one projection from the\n+ * endings to the words the thread carries, so asking it is asking the layer itself.\n+ */\n+const TAGS = [...new Set(ENDINGS.map((ended) => endedTag({ ended })))];\n+\n+/**\n+ * The `satisfies` above catches a variant that was RENAMED. These catch one that was\n+ * ADDED, which is the direction that leaves a word without a row: an unlisted variant\n+ * makes `Exclude` non-empty, and `true` stops type-checking.\n+ */\n+const everyEndingListed: Exclude<Ending, (typeof ENDINGS)[number]> extends never\n+  ? true\n+  : [\"unlisted Ending — add it here and to the table\", Exclude<Ending, (typeof ENDINGS)[number]>] = true;\n+const everyEventListed: Exclude<TurnEvent, (typeof EVENTS)[number]> extends never\n+  ? true\n+  : [\"unlisted TurnEvent — add it here and to the table\", Exclude<TurnEvent, (typeof EVENTS)[number]>] = true;\n+\n+const GLOSSARY = readFileSync(\"docs/glossary.md\", \"utf8\");\n+\n+/** The table's own rows: the lines of `|` cells inside the correspondence section. */\n+const ROWS = (\n+  GLOSSARY.split(/^## /m).find((section) => section.startsWith(\"Where a turn goes, and why\")) ?? \"\"\n+)\n+  .split(\"\\n\")\n+  .filter((line) => line.startsWith(\"|\"));\n+\n+/**\n+ * One table column, as the rows wrote it.\n+ *\n+ * `| destination | why | Ending | atomaton:ended | TurnEvent |` splits with an empty\n+ * cell at each edge, so the five columns are 1 to 5.\n+ */\n+function column(index: number): string {\n+  return ROWS.map((line) => line.split(\"|\")[index] ?? \"\").join(\"\\n\");\n+}\n+\n+const COUNT_WORDS = [\n+  \"zero\", \"one\", \"two\", \"three\", \"four\", \"five\", \"six\", \"seven\", \"eight\", \"nine\", \"ten\", \"eleven\", \"twelve\",\n+];\n+\n+function countWord(count: number): string {\n+  return COUNT_WORDS[count] ?? String(count);\n+}\n+\n+describe(\"the correspondence table in docs/glossary.md\", () => {\n+  test(\"an Ending is on it\", () => {\n+    expect(ROWS.length).toBeGreaterThan(0);\n+    for (const ending of ENDINGS) expect(column(3)).toContain(`\\`${ending}\\``);\n+  });\n+\n+  test(\"an atomaton:ended verb is on it\", () => {\n+    for (const tag of TAGS) expect(column(4)).toContain(`\\`${tag}\\``);\n+  });\n+\n+  test(\"a TurnEvent is on it\", () => {\n+    for (const event of EVENTS) expect(column(5)).toContain(`\\`${event}\\``);\n+  });\n+\n+  test(\"the counts it states are the layers' own\", () => {\n+    const page = GLOSSARY.toLowerCase();\n+    expect(page).toContain(`${countWord(ENDINGS.length)} endings`);\n+    expect(page).toContain(`${countWord(TAGS.length)} \\`atomaton:ended\\` verbs`);\n+    expect(page).toContain(`${countWord(EVENTS.length)} \\`turnevent\\`s`);\n+  });\n+});\n+\n+describe(\"the four hand- words\", () => {\n+  /**\n+   * Each is defined by the destination it moves the turn to. That is what tells the\n+   * four apart: in ordinary language they are one word.\n+   */\n+  const DESTINATIONS = [\"agent\", \"machinery\", \"machine\", \"person\"];\n+\n+  for (const word of [\"handoff\", \"handed-off\", \"handover\", \"handback\"]) {\n+    test(`${word} is defined by a destination`, () => {\n+      const line = GLOSSARY.split(\"\\n\").find((each) => each.startsWith(`- **${word}**`));\n+      expect(line).toBeDefined();\n+      expect(DESTINATIONS.some((destination) => line?.includes(destination))).toBe(true);\n+    });\n+  }\n+});\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-11T08:10:01Z",
+        "event_type": "pr_diff",
+        "id": "pr-1259-diff",
+        "layer": "github-context",
+        "sha": "aab2db9b",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "The reviewer found a factual error in my glossary sentence about `/resume`. Let me check the code it points at before rewording.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-912e5a1240478a06",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 170,195p src/adapters/github/tags.ts && echo \\\"=== resume-subtree\\\" && sed -n 70,110p src/entrypoints/machinery/resume-subtree.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-aa285ecfdd362a8e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"lastEnding\\\" --include='*.ts' src | head -10 && echo \\\"=== resume skill/prompt\\\" && grep -rn \\\"stopped\\\" src/content/skills/**/resume*/*.md 2>/dev/null | head; ls src/content/skills | head\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer found one concrete defect: my glossary sentence claims `/resume` offers back both `stopped` and `limit`, but `/resume` only picks `stopped`. I need to verify the claim in code and fix the glossary.\n\nLet me verify:\n- `src/adapters/github/tags.ts:182-184` — claims only `stopped` auto-resumes.\n- `src/entrypoints/machinery/resume-subtree.ts:89` — `ending === \"stopped\"`.\n- `src/entrypoints/machinery/lib/post-result/ending.ts` — only `stopped` has a reader.\n\nLet me read those to confirm, then fix the glossary text, re-run tests (the glossary test asserts counts; my change shouldn't affect them), typecheck, update the PR body (since the body describes the change; the body doesn't mention this sentence specifically — but per instructions, when a later push changes what the PR does, call update_pr. A doc wording fix is minor; but the body says \"札は `/resume` の問い（中断されたか、いま誰が持つか）に答えるだけなので...\" — that's fine and unchanged. Hmm, does my body make a wrong claim? \"札は /resume の問い（中断されたか、いま誰が持つか）に答えるだけ\" — that's about the tag's purpose, which is right per ending.ts. So body stays accurate. Still, I should probably update the body to record that the review round fixed the /resume claim? The instruction: \"When a later push changes what it does -- findings fixed... -- call update_pr with a body that describes the change as it now stands\". A wording fix in a doc is part of what it delivers; the body describes the deliverable, which is unchanged in substance. I think updating the body to mention the corrected /resume statement is appropriate and cheap. I'll do a light update: adjust the sentence about the tag layer to be precise (only `stopped` is offered back), since the body is the summary a reader reads first.\n\nLet me first read the code to be sure of the correct statement.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1148d3db-9e0e-43f1-8865-f017cbaf74b6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\\n/**\\n * How a run ended, written on its own result comment — with what the run was\\n * answering and which run wrote it (#285).\\n *\\n * Asked by `/resume` over a work tree: \\\"which nodes under this one were stopped?\\\" is\\n * a question about the thread, and without this it could only be guessed from the\\n * presence of a session — which almost every node that ever ran has. The thread\\n * already carries `AGENT_TAG` for the same kind of question (`resolve-resume-agent.ts`\\n * reads it to name the agent), so the ending goes beside it rather than into a store\\n * that would have to be kept in sync.\\n *\\n * `stopped` is a person's stop or a closed issue's; `limit` is a spent iteration or\\n * time budget; `done` is every ordinary ending. Only the first is resumed\\n * automatically, because only it was interrupted rather than finished.\\n *\\n * `handoff` is the one ending that leaves the node with an agent rather than giving\\n * it back, and it is what `domain/work/thread.ts` reads to answer \\\"is a comment\\n * arriving mid-turn\\\". It is a fourth value rather than a second tag because it is the\\n * same fact -- how this turn ended -- and a reader that wants only the three older\\n * answers still gets them: `/resume` looks for `stopped` and nothing else.\\n *\\n * `waiting` is the same fact for the OTHER way a run leaves work behind: not the next\\n * agent on this node (`handoff`), but a child started under it (`launch_sub_agent`,\\n * `create_pr`). The run ends inside that call, so no result comment of the usual kind\\n * follows -- this is how that ending reaches the thread. `thread.ts` reads it to keep\\n=== resume-subtree\\n  for (const problem of problems) console.error(`::warning::${problem}`);\\n  if (nodes.length === 0) {\\n    console.error(`Could not read the work under #${root}; nothing beyond it was resumed.`);\\n    return;\\n  }\\n\\n  // The endings come one node at a time, and only for the ones that could still be\\n  // resumed on structure alone. Asking every node in a large tree how its last run\\n  // ended would be a request per node for an answer most of them cannot use.\\n  const candidates = resumeCandidates(descendants(subtree(nodes, root), root));\\n  const stoppedLast = new Set<number>();\\n  // A candidate whose thread could not be read is neither resumed nor ruled out: it is\\n  // named, here and in the closing line, rather than dropped quietly (#1047).\\n  const unread: WorkNode[] = [];\\n  for (const node of candidates) {\\n    const ending = lastEnding(repo, node.number);\\n    if (!ending.readable) {\\n      console.error(`::warning::${ending.problem}; whether a stop held #${node.number} is unknown, so it was not resumed.`);\\n      unread.push(node);\\n    } else if (ending.ending === \\\"stopped\\\") {\\n      stoppedLast.add(node.number);\\n    }\\n  }\\n  const resumable = nodesToResume(candidates, stoppedLast);\\n\\n  if (resumable.length === 0) {\\n    console.error(\\n      unread.length === 0\\n        ? `Nothing under #${root} was waiting to be resumed.`\\n        : `Nothing under #${root} was seen waiting to be resumed; how the last run on ${listNodes(unread)} ended could not be read.`,\\n    );\\n    return;\\n  }\\n\\n  const started: number[] = [];\\n  for (const node of resumable) {\\n    const agent = mostRecentAgentOn(repo, node.number);\\n    if (!agent) {\\n      console.error(`::warning::#${node.number} was stopped but nothing says which agent ran there; skipping.`);\\n      continue;\\n    }\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":227}",
+      "tool_call_id": "chatcmpl-tool-912e5a1240478a06"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/adapters/github/work-tree.test.ts:10: * `lastEnding`, as the subtree resume asks it of the real adapter with a fake `gh`\\nsrc/adapters/github/work-tree.test.ts:36:function lastEnding(bodies: string[]): ReadAnswer {\\nsrc/adapters/github/work-tree.test.ts:37:  return lastEndingStdout(JSON.stringify(asComments(bodies)));\\nsrc/adapters/github/work-tree.test.ts:41:function lastEndingStdout(stdout: string, code = 0): ReadAnswer {\\nsrc/adapters/github/work-tree.test.ts:43:    const { lastEnding } = await import(${JSON.stringify(SRC)});\\nsrc/adapters/github/work-tree.test.ts:44:    process.stdout.write(JSON.stringify(lastEnding(\\\"o/r\\\", 9)));\\nsrc/adapters/github/work-tree.test.ts:66:describe(\\\"lastEnding\\\", () => {\\nsrc/adapters/github/work-tree.test.ts:69:      lastEnding([\\\"<!-- atomaton:ended=stopped answers=0 run=0 -->\\\", \\\"<!-- atomaton:ended=waiting answers=0 run=0 -->\\\"]),\\nsrc/adapters/github/work-tree.test.ts:74:    expect(lastEnding([])).toEqual({ readable: true });\\nsrc/adapters/github/work-tree.test.ts:75:    expect(lastEnding([\\\"just a remark\\\"])).toEqual({ readable: true });\\n=== resume skill/prompt\\ndelivery\\ndesign\\ndocs\\nengineering\\nresearch\\nsecurity\\nwriting\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":235}",
+      "tool_call_id": "chatcmpl-tool-aa285ecfdd362a8e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a0f0b7a977799390",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn '=== \\\"limit\\\"\\\\|=== \\\"done\\\"\\\\|=== \\\"stopped\\\"\\\\|!== \\\"stopped\\\"\\\\|\\\"limit\\\"' --include='*.ts' src | grep -v test | head -20\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: only `stopped` is resumed automatically; `limit` is not. So the reviewer is right.\n\nNow, what is the accurate statement about `/resume` and the tag? From tags.ts:\n- \"Asked by `/resume` over a work tree: 'which nodes under this one were stopped?'\"\n- \"`stopped` is a person's stop or a closed issue's; `limit` is a spent iteration or time budget; `done` is every ordinary ending. Only the first is resumed automatically, because only it was interrupted rather than finished.\"\n- \"`/resume` looks for `stopped` and nothing else.\"\n\nAnd ending.ts: \"`stopped` is the only value with a reader — `lastEnding` compares against it — so the rest collapse to 'not interrupted'.\"\n\nHmm — so what does the tag layer's `done`/`limit`/`stopped` distinction mean then? The tag keeps three \"gave the node back\" values because... only `stopped` has a reader. `limit` and `done` are distinct words for a person reading the thread (and stale-lock's \"An ending answers it — whatever the verb\"), but `/resume` only asks about `stopped`.\n\nSo my paragraph needs rewriting:\n\nCurrent (wrong):\n```\nThe tag's six are the narrowest: `/resume` wants to know whether the node was\ninterrupted and who holds it now, not which ceiling or which failure it was — that is\nthe comment's sentence. So several endings share a verb. `handoff` says a named agent\nholds the node; `waiting` says the machinery does; `refused` says the successor the\nending promised will not come; and `done`, `limit` and `stopped` all leave it with\nnobody working on it, told apart only by whether `/resume` offers it back — `stopped`\nand `limit` are interrupted turns, and `done` is not, whichever of its three endings\nit was.\n```\n\nTwo errors:\n1. \"only whether `/resume` offers it back — `stopped` and `limit` are interrupted\" → wrong; `/resume` offers back only `stopped`.\n2. Is \"told apart only by whether `/resume` offers it back\" right? No — `stopped` vs `limit` vs `done` also differ for a person reading, and per tags.ts, `limit` and `done` are told apart by what the ceiling was vs an ordinary end. Also ending.ts says \"`stopped` is the only value with a reader… so the rest collapse to 'not interrupted'\". So the honest statement: the tag distinguishes the one word a reader acts on (`stopped`) from the rest; `limit` and `done` remain distinct words for a person reading the thread even though no code branches on them.\n\nLet me rewrite the paragraph:\n\n```\nThe tag's six are the narrowest: it records whether the node was interrupted and who\nholds it now, not which ceiling or which failure it was — that is the comment's\nsentence. So several endings share a verb. `handoff` says a named agent holds the\nnode; `waiting` says the machinery does; `refused` says the successor the ending\npromised will not come; `done`, `limit` and `stopped` all leave it with nobody\nworking on it, and of those three only `stopped` is resumed automatically: a stop is\nan interruption, while a spent budget and an ordinary end are not. `limit` and `done`\nare still different words for the person reading the thread — what ran out, or that\nnothing ran out — even though no reader branches on the difference.\n```\n\nHmm, \"only `stopped` is resumed automatically\" — precise per tags.ts. And \"no reader branches on the difference\" — is that true? `lastEnding` compares against \"stopped\" only. Other readers? Let me grep for comparisons against ended verbs \"limit\"/\"done\" elsewhere. Stale-lock says \"An ending answers it — `atomaton:ended=<verb>` answers=<ask>, whatever the verb. `refused` counts…\". work-tree `lastEnding` returns the verb and resume-subtree compares to \"stopped\". Any other consumer? `reconcile-run-ending.ts`? Let me grep `=== \"limit\"` and `\"done\"` in src.\n\nLet me check to avoid writing another unverified claim.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_45380c4d-5382-48f7-91e2-83f2f8e2e571",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/adapters/github/turn-comment.ts:52:export type TurnCommentEnding = \\\"done\\\" | \\\"stopped\\\" | \\\"limit\\\" | \\\"handoff\\\" | \\\"waiting\\\";\\nsrc/adapters/github/thread.ts:118:    if (ended === \\\"stopped\\\" || ended === \\\"limit\\\" || ended === \\\"done\\\" || ended === \\\"refused\\\") return \\\"returned\\\";\\nsrc/adapters/github/sibling-check.ts:104:  return links.pullRequests.some((pr) => pr.state === \\\"done\\\");\\nsrc/domain/work/closed-target.ts:71:  return target.known && target.kind === \\\"pr\\\" && target.state === \\\"done\\\";\\nsrc/domain/work/turn.ts:388:  if (signals.endedBecause === \\\"stopped\\\") return { ended: \\\"stopped\\\", ...held };\\nsrc/entrypoints/machinery/resume-subtree.ts:89:    } else if (ending.ending === \\\"stopped\\\") {\\nsrc/entrypoints/machinery/post-result-comment.ts:367:      output = endedBecause === \\\"stopped\\\"\\nsrc/entrypoints/machinery/lib/post-result/ending.ts:47:      return \\\"limit\\\";\\nsrc/entrypoints/machinery/lib/post-result/ending.ts:100:    endedBecause === \\\"stopped\\\" ||\\nsrc/entrypoints/machinery/lib/post-result/ending.ts:140:  if (endedBecause === \\\"stopped\\\") return \\\"was stopped\\\";\\nsrc/entrypoints/machinery/lib/post-result/footer.ts:65:  if (args.endedBecause === \\\"stopped\\\") {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":205}",
+      "tool_call_id": "chatcmpl-tool-a0f0b7a977799390"
+    },
+    {
+      "role": "assistant",
+      "content": "The reviewer is right: only `stopped` is resumed. Let me fix the glossary sentence and the matching claim I wrote in `ending.ts`.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-95975add1ac04e5c",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"The tag's six are the narrowest: it records whether the node was interrupted and who\\nholds it now, not which ceiling or which failure it was — that is the comment's\\nsentence. So several endings share a verb. `handoff` says a named agent holds the\\nnode; `waiting` says the machinery does; `refused` says the successor the ending\\npromised will not come; and `done`, `limit` and `stopped` all leave it with nobody\\nworking on it. Of those three only `stopped` is resumed automatically, because a stop\\nis an interruption while a spent budget and an ordinary end are not. `limit` and `done`\\nstay different words for the person reading the thread — what ran out, or that nothing\\ndid — even though no reader tells them apart.\", \"old_string\": \"The tag's six are the narrowest: `/resume` wants to know whether the node was\\ninterrupted and who holds it now, not which ceiling or which failure it was — that is\\nthe comment's sentence. So several endings share a verb. `handoff` says a named agent\\nholds the node; `waiting` says the machinery does; `refused` says the successor the\\nending promised will not come; and `done`, `limit` and `stopped` all leave it with\\nnobody working on it, told apart only by whether `/resume` offers it back — `stopped`\\nand `limit` are interrupted turns, and `done` is not, whichever of its three endings\\nit was.\", \"path\": \"docs/glossary.md\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed:\n- `resume-subtree.ts:89` — only `stopped`.\n- `thread.ts:118` — `stopped`/`limit`/`done`/`refused` all fold to `returned`.\n- `post-result-comment.ts:367` and `footer.ts:65` — those read `endedBecause` (the core's word), not the tag verb.\n\nSo no reader branches between `limit` and `done` on the tag. My rewritten claim is accurate: \"of those three only `stopped` is resumed automatically\" and \"`limit` and `done` are still different words for the person reading the thread even though no reader branches on the difference.\"\n\nHmm, is the second clause a claim I can support? I grepped for `=== \"limit\"` / `=== \"done\"` in src: the only hits are `turn-comment.ts:52`'s type union (a type, not a branch), `thread.ts:118` (folds both the same), `ending.ts:47` (writes it). So yes: no reader branches on `done` vs `limit`. I can state it, but maybe soften to avoid over-claiming: \"`limit` and `done` are still different words for the person reading the thread — what ran out, or that nothing ran out — and no reader tells them apart.\"\n\nAlso, my ending.ts comment has the same problem? Let me check what I wrote there:\n\n\"Six words answer for the ten endings, and each says the destination and nothing more — `stopped`, `limit` and `done` leave the node with nobody working on it, `handoff` says a named agent holds it, `waiting` says the machinery does, and `refused` says the successor the ending promised will not come. The endings under each are in `docs/glossary.md`'s table.\"\n\nThat's accurate (no /resume claim). ✓ And the existing line \"`stopped` is the only value with a reader\" is accurate ✓.\n\nBut wait — my ending.ts *header* says: \"It has six words against the ten endings because the tag answers the narrower question `/resume` asks: was the node interrupted, and who holds it now.\" That attributes the tag's purpose to `/resume` only. Partly accurate (tags.ts says the ending is \"Asked by `/resume` over a work tree\"), but the \"who holds it now\" part is used by `domain/work/thread.ts`'s reader (handoff/waiting), not `/resume`. So saying \"the narrower question /resume asks\" is loose. Better: \"because the tag answers a narrower question than the ending does — whether the node was interrupted, and who holds it now — and `/resume` is only one of its readers.\"\n\nHmm, is `/resume` \"one of its readers\"? thread.ts's `ending` reader folds `handoff`→`handed-off` etc. and is used by the guard and many readers, including `/resume`'s tree. So better phrasing: \"because the tag answers a narrower question than `Ending` does: was the node interrupted, and who holds it now. `handoff` and `waiting` are what the thread's shaping reads; `stopped` is the one `/resume` resumes.\"\n\nLet me rewrite ending.ts header paragraph precisely:\n\n```\n * The tag value is the middle of the three layers that say where a turn went and why it\n * moved — `Ending` in `domain/work/turn.ts`, this, and the thread's `TurnEvent`. It has\n * six words against the ten endings because it answers a narrower question: was the node\n * interrupted, and who holds it now. Both halves have readers — the thread's shaping\n * folds `handoff` and `waiting` into the events, and `/resume` resumes the `stopped`\n * ones and nothing else — and the three layers are held against each other in one table\n * in `docs/glossary.md`.\n```\n\nGood, and every clause is verified: thread shaping reads handoff/waiting (thread.ts:116-118 ✓); resume-subtree resumes only stopped ✓.\n\nNow also check the glossary's earlier sentence: \"The tag's six are the narrowest: `/resume` wants to know whether the node was interrupted and who holds it now\" → fix to not attribute \"who holds it\" to /resume.\n\nLet me apply both edits, then run the glossary test + typecheck + adopter-terms (docs rule) and the doc-links test, plus the full suite? A doc-only + comment-only change: the full suite took 10 minutes and nothing behavioural changed. But the discipline says run the broader checks before pushing. Since only comments and a markdown file changed, typecheck + the contract tests for docs + the glossary test suffice, and I can note that the full suite passed on the same tree apart from these text edits. Hmm — the reviewer's CI will run the full check. To be honest in the report, I should run the full suite again (10 min is affordable). Let me do it — but note `synth` is needed (bundle includes comments, so dist changes). I'll run synth + full suite.\n\nActually, wait. Do bundled outputs include comments? build-dist bundles machinery scripts — likely with comments stripped or not. Either way, synth then tests is the safe path.\n\nLet me make the edits first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_01c28f0a-6857-4244-ac1f-908c550574c7",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in docs/glossary.md.",
+      "tool_call_id": "chatcmpl-tool-95975add1ac04e5c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ba3cde9e99d0e2af",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \" * The tag value is the middle of the three layers that say where a turn went and why it\\n * moved — `Ending` in `domain/work/turn.ts`, this, and the thread's `TurnEvent`. It has\\n * six words against the ten endings because it answers a narrower question: was the node\\n * interrupted, and who holds it now. Both halves have a reader — the thread's shaping\\n * folds `handoff` and `waiting` into its events, and `/resume` resumes the `stopped` ones\\n * and nothing else — and the three layers are held against each other in one table in\\n * `docs/glossary.md`.\\n */\", \"old_string\": \" * The tag value is the middle of the three layers that say where a turn went and why it\\n * moved — `Ending` in `domain/work/turn.ts`, this, and the thread's `TurnEvent`. It has\\n * six words against the ten endings because the tag answers the narrower question\\n * `/resume` asks: was the node interrupted, and who holds it now. Which of them is\\n * which is one table in `docs/glossary.md`.\\n */\", \"path\": \"src/entrypoints/machinery/lib/post-result/ending.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/post-result/ending.ts.",
+      "tool_call_id": "chatcmpl-tool-ba3cde9e99d0e2af"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-983b95f61abfad84",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/machinery/lib/post-result/ending.ts:1-35\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/lib/post-result/ending.ts lines 1-35 of 147\n\n1\t/**\n2\t * ending.ts — the phase of `post-result-comment.ts` that classifies the ending.\n3\t *\n4\t * One word in (`--ended-because`, or `failed` when a failed step left none), and out\n5\t * comes the tag value the thread carries and the sentences a person reads. Pure: the\n6\t * callers read the word the same way because it is decided in one place.\n7\t *\n8\t * The tag value is the middle of the three layers that say where a turn went and why it\n9\t * moved — `Ending` in `domain/work/turn.ts`, this, and the thread's `TurnEvent`. It has\n10\t * six words against the ten endings because it answers a narrower question: was the node\n11\t * interrupted, and who holds it now. Both halves have a reader — the thread's shaping\n12\t * folds `handoff` and `waiting` into its events, and `/resume` resumes the `stopped` ones\n13\t * and nothing else — and the three layers are held against each other in one table in\n14\t * `docs/glossary.md`.\n15\t */\n16\timport type { TurnEnding } from \"../../../../domain/work/turn.ts\";\n17\t\n18\t/**\n19\t * The ending as `atomaton:ended` spells it: what `/resume` asks the thread.\n20\t *\n21\t * Six words answer for the ten endings, and each says the destination and nothing more\n22\t * — `stopped`, `limit` and `done` leave the node with nobody working on it, `handoff`\n23\t * says a named agent holds it, `waiting` says the machinery does, and `refused` says\n24\t * the successor the ending promised will not come. The endings under each are in\n25\t * `docs/glossary.md`'s table.\n26\t *\n27\t * `stopped` is the only value with a reader — `lastEnding` compares against it —\n28\t * so the rest collapse to \"not interrupted\". Kept as its own function so the\n29\t * projection is visible rather than inlined into a tag write.\n30\t *\n31\t * Written as an exhaustive switch rather than the two-line `if` it was, so that\n32\t * adding an ending is a type error here instead of a silent landing on `done`. That\n33\t * silence is what `no-report` cost: it reached this projection as \"not stopped, not\n34\t * spent\" and was filed with the runs that finished.\n35\t *\n\n[112 more lines. Continue with read(path: \"src/entrypoints/machinery/lib/post-result/ending.ts:36\"), or add offset: 36 to this call.]",
+      "tool_call_id": "chatcmpl-tool-983b95f61abfad84"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b90c99df1ff4950c",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"/**\\n * The ending as `atomaton:ended` spells it: the verb the thread carries, which is the\\n * whole of what `/resume` can learn about how a turn ended.\\n *\", \"old_string\": \"/**\\n * The ending as `atomaton:ended` spells it: what `/resume` asks the thread.\\n *\", \"path\": \"src/entrypoints/machinery/lib/post-result/ending.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Line 19: \"The ending as `atomaton:ended` spells it: what `/resume` asks the thread.\" — that's the pre-existing doc line, which overstates `/resume`'s role in the same way. Since I'm touching this function's doc, and the reviewer flagged the family of claims, let me make it accurate: \"The ending as `atomaton:ended` spells it: the verb the thread carries for how the turn ended.\" Hmm, but \"what `/resume` asks the thread\" is the original author's framing and tags.ts does say the tag was introduced for /resume's question. The next paragraph (line 27-29) already corrects: \"`stopped` is the only value with a reader — `lastEnding` compares against it\". So line 19 as a whole is defensible (\"what /resume asks\" = the tag exists to answer /resume's question). But now line 21-25 says \"each says the destination and nothing more\" — fine.\n\nHmm, but \"what `/resume` asks the thread\" + \"Six words answer for the ten endings\" could again read as \"resume reads all six\". Since the reviewer already flagged this family, let me tidy line 19 to: \"The ending as `atomaton:ended` spells it: the verb on the comment, and the only thing `/resume` can ask a thread about how it ended.\"\n\nHmm, that's clunky. Simpler: \"The ending as `atomaton:ended` spells it: the verb the thread carries, which is the whole of what `/resume` can learn about how a turn ended.\"\n\nThat is accurate: `/resume` learns via lastEnding which reads ENDED_TAG verb.\n\nLet me apply, then also double check no other place in my diff claims `/resume` reads limit. My turn.ts / thread.ts / handover / handback / handoff comments: \n- turn.ts \"finished\" comment: no /resume.\n- The glossary \"How a turn ended\" section: no /resume.\n- glossary line ~\"`atomaton:ended` — the verb on the comment the thread carries, written by `ending.ts`.\" fine.\n\nAlso the PR body says \"札は `/resume` の問い（中断されたか、いま誰が持つか）に答えるだけなので、`spent` と `looped` は `limit` を、...\" — needs correcting in update_pr: the tag answers a narrower question than the ending, not \"/resume's question\"; and only `stopped` is resumed.\n\nLet me make the code/doc edits, then run the checks, then update the PR body and commit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_941bb88b-fe30-4098-83c7-3d7a16952ae0",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/post-result/ending.ts.",
+      "tool_call_id": "chatcmpl-tool-b90c99df1ff4950c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ba784f144302138e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"resume\\\" docs/glossary.md src/domain/work/turn.ts src/domain/work/thread.ts src/entrypoints/machinery/lib/post-result/ending.ts src/domain/work/hand*.ts | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"docs/glossary.md:53:working on it. Of those three only `stopped` is resumed automatically, because a stop\\nsrc/entrypoints/machinery/lib/post-result/ending.ts:12: * folds `handoff` and `waiting` into its events, and `/resume` resumes the `stopped` ones\\nsrc/entrypoints/machinery/lib/post-result/ending.ts:20: * whole of what `/resume` can learn about how a turn ended.\\nsrc/entrypoints/machinery/lib/post-result/ending.ts:38: * The tag says whether a node was INTERRUPTED, because `/resume` picks the nodes a\\nsrc/domain/work/handoff.test.ts:94:  test(\\\"a branch that was read is named as the confirmed resume path\\\", () => {\\nsrc/domain/work/handoff.test.ts:106:    expect(sentence).toContain(\\\"resume path is not confirmed\\\");\\nsrc/domain/work/handoff.ts:110: * PERSON, with the origin agent named for the resume the person can ask for. The\\nsrc/domain/work/handoff.ts:117: *      branch the pull request came from can still carry that resume is read where\\nsrc/domain/work/handoff.ts:166: * The resume sentence of the close notice, from the branch fact read at the act.\\nsrc/domain/work/handoff.ts:174: * so they say only that the resume path is unconfirmed.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":195}",
+      "tool_call_id": "chatcmpl-tool-ba784f144302138e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a40711b52ee4d82d",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"docs/glossary.md:44-62\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Line 38 in ending.ts is pre-existing: \"The tag says whether a node was INTERRUPTED, because `/resume` picks the nodes a person can pick up where something left off.\" — that's accurate (it explains why the tag exists). Leave.\n\nNow check that the glossary paragraph reads right — read lines 45-60.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b3aa80c6-40eb-4817-8ada-ff6e4c5271f6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "docs/glossary.md lines 44-62 of 91\n\n44\t\n45\tThere are ten endings, six `atomaton:ended` verbs and five `TurnEvent`s, and the\n46\tlayers are not the same length because each is asked a different question.\n47\t\n48\tThe tag's six are the narrowest: it records whether the node was interrupted and who\n49\tholds it now, not which ceiling or which failure it was — that is the comment's\n50\tsentence. So several endings share a verb. `handoff` says a named agent holds the\n51\tnode; `waiting` says the machinery does; `refused` says the successor the ending\n52\tpromised will not come; and `done`, `limit` and `stopped` all leave it with nobody\n53\tworking on it. Of those three only `stopped` is resumed automatically, because a stop\n54\tis an interruption while a spent budget and an ordinary end are not. `limit` and `done`\n55\tstay different words for the person reading the thread — what ran out, or that nothing\n56\tdid — even though no reader tells them apart.\n57\t\n58\tTwo rows carry nothing in the ending column, and neither is an omission. Nothing has\n59\tended when a run is only asked for, so `asked` has no ending and no tag. And the\n60\t`wrapped-up` record moves the turn without a turn ever ending, so it is written in its\n61\town tag (`atomaton:handover=wrapped-up`) rather than in `atomaton:ended`. The\n62\tmachinery's hold marker (`atomaton:hold=validation`) folds to `asked` for the same\n\n[29 more lines. Continue with read(path: \"docs/glossary.md:63\"), or add offset: 63 to this call.]",
+      "tool_call_id": "chatcmpl-tool-a40711b52ee4d82d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-94e2a4349ab2e54e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run synth >/tmp/synth2.log 2>&1; tail -1 /tmp/synth2.log; bun run typecheck 2>&1 | tail -3 && bun test tests/contract/glossary-vocabulary.test.ts tests/contract/adopter-terms.test.ts tests/contract/doc-links.test.ts 2>&1 | tail -6\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Line 45-46: \"layers are not the same length because each is asked a different question\" ✓.\n\nLine 48-56 reads correctly now. One nit: \"it records whether the node was interrupted and who holds it now\" — `handoff`/`waiting` do say who holds it; `done/limit/stopped` say nobody does. ✓\n\nNow run the checks: typecheck, glossary test, adopter-terms, then full suite with synth.\n\nNote the glossary test doesn't check this paragraph, so it will still pass. Let me verify with a run.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_701cc96d-7459-438a-9fb9-795756315f84",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"build-dist: wrote .github/atomaton-release.json for v0.39.0 (148 files)\\n$ tsc --noEmit\\n(pass) every document under docs/ can be reached from another one > the map itself is reached from the repository's README [0.09ms]\\n\\n 170 pass\\n 0 fail\\n 197 expect() calls\\nRan 170 tests across 3 files. [67.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":7830}",
+      "tool_call_id": "chatcmpl-tool-94e2a4349ab2e54e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a7242ec1def88d5f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks 2>&1 | tail -6\", \"timeout_seconds\": 1800}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) shell-guard.ts > unparseable input is refused [8.39ms]\\n\\n 4006 pass\\n 0 fail\\n 13479 expect() calls\\nRan 4006 tests across 261 files. [616.70s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":616903}",
+      "tool_call_id": "chatcmpl-tool-a7242ec1def88d5f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a0cebb37a46d8e24",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"用語集の /resume の記述を実装どおりに直す（再開するのは stopped だけ）\\n\\n/reviewer の指摘: 用語集が「stopped と limit が interrupted で /resume が返す」と書いていたが、/resume が再開するのは stopped のノードだけ（tags.ts の終わりの語の説明「Only the first is resumed automatically」、resume-subtree.ts の ending.ending === \\\"stopped\\\"）。\\n\\nlimit と done は人のための別の語で、タグを分岐に使う読み手はいない。ending.ts の「/resume の問いに答える」という含みも、「中断か・誰が持つか」の両方に読み手がいる、という書き方に改めた。表と印は変わっていない。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "4006 pass, 0 fail on the fixed tree.\n\nNow: should I strengthen the test so this class of error (a claim about `/resume`) is caught? The reviewer's finding is a factual prose error; a test can't easily check prose truth. I could add an assertion that the glossary does not say `limit` is resumed... that would be pinning a sentence negatively — brittle and oddly specific. Alternatively, assert nothing. I'll skip it and say so if relevant. Hmm — the honest option: the glossary test pins the table and counts; a claim about `/resume` behaviour is not checkable from the doc alone. I'll note that in the report as a limit of the test.\n\nNow commit and push, then update the PR body, then report.\n\nCommit message: fix the /resume claim.\n\n\"用語集の /resume の記述を、実装どおり stopped だけに直す\n\n`/resume` が再開するのは `stopped` のノードだけで、`limit` は対象外（tags.ts の\n終わりの語の説明、resume-subtree.ts の `ending.ending === \"stopped\"`）。用語集が\n「`stopped` と `limit` が interrupted で /resume が返す」と書いていたのを直し、\nending.ts の同じ含みの文も「中断か・誰が持つか」の 2 つに読み手がいる、という\n書き方に改めた。\"\n\nThen update_pr body: adjust the sentence about the tag layer, and add a line in 検証 or a note that a review round fixed the /resume sentence. Let me write the full new body (update_pr replaces prose; machinery keeps tags).\n\nNew body: same as before but with:\n- the paragraph about the tag layer corrected: 「札は `Ending` より狭い問い（中断されたか、いま誰が持つか）に答えるだけなので、`spent` と `looped` は `limit` を、`failed`・`no-report`・`finished` は `done` を共有する。再開されるのは `stopped` のノードだけで、`limit` と `done` は人読むための別の語。」\n- a line in 検証: 「レビュー指摘1件（用語集が `/resume` は `stopped` と `limit` を返すと書いていた）を修正しました。実装は `stopped` だけを再開します（`resume-subtree.ts` の `ending.ending === \"stopped\"`、`tags.ts` の終わりの語の説明）。同じ含みの `ending.ts` の文も書き直しました。」\n\nLet me commit first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_3e3cd6a7-9877-45ea-85e3-fb6d068dd650",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-a0cebb37a46d8e24"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a1d531ae9a796c84",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"#1200 の語彙を、宛先（人・エージェント・仕組み）と「なぜ」の2つで言い直した。振る舞いは変えていない。\\n\\n## 置いた対応表\\n\\n`docs/glossary.md` に表を1つ置き、3層の全語を宛先と理由の行に載せた。\\n\\n- 型 `Ending` の10語（`turn.ts`）\\n- 札 `atomaton:ended` の6語（`ending.ts` の `endedTag`）と、ターンが終わらずにボールが動く `atomaton:handover=wrapped-up`\\n- スレッドの出来事 `TurnEvent` の5語（`thread.ts`）\\n\\n層の長さが違う理由も表の下に書いた。札は `Ending` より狭い問い（中断されたか、いま誰が持つか）に答えるだけなので、`spent` と `looped` は `limit` を、`failed`・`no-report`・`finished` は `done` を共有する。再開されるのは `stopped` のノードだけで、`limit` と `done` は人読むための別の語。宛先と理由を軸にすると、新しい場面は行として増え、4つ目の「渡す」語を発明せずに済む。\\n\\n## 定義の冒頭\\n\\n4つの「渡す」語と終わりの語の定義を、宛先と理由から始まる形にした。\\n\\n- `handoff.ts`・`handover.ts`・`handback.ts` のモジュールヘッダ\\n- `Ending` の型と10の variant、`TurnEvent` の型と5つの variant\\n- `endedTag` とその switch\\n\\n`handoff.ts` のヘッダは、この語が2つの場面を指すことを名指しした。プルリクエストが届けた親ノードの結論を誰が引き受けるか（宛先はエージェント、または仕組み）であり、同じノードで次に走るエージェントを名指す `handed-off` とは別。\\n\\n数の食い違いを直した。`turn.ts` の「Why these eight endings」は ten に、`loop.ts` の「the eight endings」も ten にした。触れた注釈の他の数（`handover.ts` の three states、`thread.ts` の three `TurnEvent`s、`ending.ts` の three older values、`handoff.ts` の three signals）は、それぞれが数えている variant と突き合わせて一致を確認した。\\n\\n## 変えていないもの\\n\\n`atomaton:` の印は1つも変えていない。パーサ、制御フロー、タグ文字列も同じで、差分のうち `atomaton:` を含む行は docs と注釈の文だけ。\\n\\n識別子の改名はしていない。`handoff`・`handover`・`handback` は src・docs・tests の約900行に現れ、改名が要るのは `handoff.ts` の4シンボル46箇所とモジュールパスを書いている src の8ファイル（生成物を除く）。表が既に持つ対応のために差分を読みにくくするだけなので、名前は据え置き、各語の定義と用語集の4項目が宛先と理由を名乗る形にした。\\n\\n## レビュー1巡目で直したこと\\n\\n用語集が「`stopped` と `limit` が interrupted で `/resume` が返す」と書いていたのを直した。実装が再開するのは `stopped` のノードだけ（`resume-subtree.ts` の `ending.ending === \\\"stopped\\\"`、`tags.ts` の「Only the first is resumed automatically」）。`limit` と `done` は人のための別の語で、タグを分岐に使う読み手はいない。`ending.ts` の「`/resume` の問いに答える」という含みも、「中断か・誰が持つか」の両方に読み手がいる、という書き方に改めた。\\n\\n## 検証\\n\\n- `bun run typecheck` — 通過\\n- テスト一式 — 4006 pass / 0 fail（261ファイル、`bun run synth` の後）\\n- 追加した `tests/contract/glossary-vocabulary.test.ts` — 表の3列が各層の全語を持つこと、ページが名乗る数（ten / six / five）が実際の語数と一致すること、4語の定義が宛先を名乗ることを検査する。variant を足すとまず型検査が落ち、表に行を足すまでテストが落ちる。\\n\\n<details><summary>docs に src のパスを書かなかった理由</summary>\\n\\n`tests/contract/adopter-terms.test.ts` が、adopter の読む docs に `src/(domain|shared|adapters|...)` を禁じている。用語集では `turn.ts`・`thread.ts`・`ending.ts`・`handoff.ts` とモジュール名だけを書いた。最初はパスで書いてこのテストを落としたので、記録として残す。\\n\\n</details>\\n\\n<details><summary>このテストが見ていないこと</summary>\\n\\n表と語数は見張るが、本文の事実主張は見ていない。今回の `/resume` の記述はそれで残った。文が実装と合っているかは読み手の仕事で、テストで押さえられる形にはなっていない。\\n\\n</details>\\n\", \"pull_number\": 1259}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1259,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1259\"}",
+      "tool_call_id": "chatcmpl-tool-a1d531ae9a796c84"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a28c7353bf258eac",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1259}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The update_pr landed. Now: does the run end here, or should I dispatch? My role: after a review requesting changes, \"inspect the current pull request and address only concrete findings, then validate, commit, and update the same pull request.\" Then per Execution step 6, create_pr dispatches validation... but the PR already exists; the validation dispatch happens via the reviewer flow. Since the PR was already open with the reviewer having requested changes, my push should trigger CI; then the reviewer is re-dispatched automatically? In this machinery, pushing to a PR head typically triggers validation → reviewer. Let me check whether a validation was dispatched for this new head — the `commit_and_push` result didn't say. I could call `check_merge_readiness(1259)` to see if CI is running / dispatch a validation for the new head.\n\nActually — the reviewer's verdict was \"changes requested\" (it ended with /engineer). After my fix, the reviewer needs to run again. The machinery presumably dispatches the reviewer when CI passes on the new head (that's how create_pr/validation works). But since I did `commit_and_push` (not create_pr), nothing may have been scheduled.\n\nLet me check merge readiness / check runs for the new head to see if a validation is running. If nothing is scheduled, I should dispatch: the tool `check_merge_readiness` dispatches CI when the only thing missing is a run on the head commit.\n\nLet me call check_merge_readiness(1259).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_8110c6f6-bc50-4a95-9f52-67e8fcd4ef9c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1259,\"ready\":false,\"blockers\":[{\"kind\":\"checks-missing\",\"detail\":\"required check \\\"atomaton-check\\\" has not run on the head commit\"}],\"stacked_merge\":false,\"merge_state_status\":\"BLOCKED\",\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":true,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-missing] required check \\\"atomaton-check\\\" has not run on the head commit\\n\\nValidation has been started for the head commit; re-check shortly.\"}",
+      "tool_call_id": "chatcmpl-tool-a28c7353bf258eac"
+    },
+    {
+      "role": "assistant",
+      "content": "CI が新しい head に対して起動済みなので、ここで報告します。\n\n用語集の `/resume` の記述を実装どおりに直し、PR #1259 に push しました。自動で再開されるのは `stopped` のノードだけで、`limit` は対象外です。あわせて、`ending.ts` に残っていた同じ含みの文も書き直しました。\n\n修正したのは2か所です。\n\n- `docs/glossary.md` の札の段落 — 「`stopped` と `limit` が interrupted で `/resume` が返す」を撤回し、`done`・`limit`・`stopped` はどれもノードを誰にも渡さないが、そのうち再開されるのは `stopped` だけだと書き直しました。`limit` と `done` は人読むための別の語で、タグを分岐に使う読み手はいない、という一文も足しています。\n- `src/entrypoints/machinery/lib/post-result/ending.ts:8-14` と同 `:19-20` — 札を「`/resume` の問いに答える語」と書いていたのを、狭い問い（中断されたか、誰が持つか）に答える語で、両方の半分に読み手がいると書き直しました。\n\n指摘の裏はコードで取りました。`src/entrypoints/machinery/resume-subtree.ts:89` は `ending.ending === \"stopped\"` のノードだけを再開対象にし、`src/adapters/github/tags.ts:182-184` も「`limit` は使った反復か時間、`done` は通常の終わり。自動で再開されるのは `stopped` だけ」と書いています。`limit` と `done` を分ける分岐は `src` に無く、`src/adapters/github/thread.ts:118` は両方を `returned` に畳んでいます。表、`atomaton:` の印、パーサは変えていません。\n\n検証は `bun run typecheck` が通過、テスト一式が 4006 pass / 0 fail（261ファイル、`bun run synth` の後）です。CI は head に起動済みで、緑になり次第 reviewer が走ります。\n\n<details><summary>このテストが押さえていないこと</summary>\n\n追加した `tests/contract/glossary-vocabulary.test.ts` は表の語と名乗っている語数を見張りますが、本文の事実主張は見ていません。今回の `/resume` の誤りはそこから残りました。文が実装と合っているかは読み手の確認で、テストで押さえられる形にはなっていません。\n\n</details>",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "CI has been dispatched for the head commit (`ci_dispatched: true`). The validation will run the checks and then dispatch the reviewer (the PR names reviewer). So the handoff continues without me.\n\nNow my closing message: a report comment (Japanese), and since the reviewer agent needs to take the next turn... Per the machinery: when validation passes, the reviewer is dispatched automatically for this PR. My run is on the issue #1200, and my report is the comment. Should I end with `/reviewer`? The rule: a closing message calls at most one thing. My role's outcome table: \"The work is implemented and validated → commit_and_push, then create_pr\". That already happened earlier; now I'm in the re-entry flow: \"If a review requests changes, inspect the current pull request and address only concrete findings, then validate, commit, and update the same pull request.\" No dispatch line is specified for that outcome — validation dispatches the reviewer itself.\n\nGiven CI was dispatched and will dispatch the reviewer on green (`ci_dispatched: true`, and the PR names reviewer), ending with a plain report is right. If I also wrote `/reviewer` it might double-dispatch. Hmm — but which is correct here? The prompt says: \"create_pr ... read validation_dispatched in the result — when it is false nothing was scheduled and the session stays open...\". For re-entry, the reviewer is dispatched by the validation. Since check_merge_readiness says \"Validation has been started for the head commit; re-check shortly\" and the PR body names reviewer, the reviewer gets dispatched when checks pass.\n\nSo: end with the report, no call line. The machinery will tell @yuma-seno that nothing is running — which is true: CI is running, and the reviewer follows. Hmm, \"nothing is running\" would be slightly misleading, but the machinery's notice is its own. Actually the report should say what is in flight: CI dispatched, reviewer to be dispatched on green.\n\nWait — should I instead end with `/reviewer` to be sure the fix gets re-reviewed? Risk of two runs (validation dispatch + my line). The instructions warn: two calls is refused; but one agent line is fine. The question is whether the reviewer will be dispatched otherwise. The machinery's design: \"create_pr ... dispatches CI validation — NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the reviewer when they pass\". So on green, reviewer runs. And `ci_dispatched: true` confirms a validation was started for the head.\n\nSo no call line. Report in Japanese, first sentence = the answer.\n\nDraft report:\n\n「用語集の `/resume` の記述を実装どおりに直し、PR #1259 に push しました。再開されるのは `stopped` のノードだけで、`limit` と `done` は人のための別の語です。\n\n修正したのは `docs/glossary.md` の札の段落と、`src/entrypoints/machinery/lib/post-result/ending.ts` の同じ含みの2文です。... 表そのもの、印、パーサは変えていません。\n\n検証: typecheck 通過、テスト一式 4006 pass / 0 fail（261ファイル、synth 後）。CI は head に dispatch 済み（`atomaton-check` 未実行 → 起動済み）、緑になり次第 reviewer が走ります。\n\n確かめられなかったこと: このテストは表と語数を押さえるが本文の事実主張は押さえない。今回の誤りはそこから残りました。...」\n\nAlso mention: the fix's evidence (code lines). And that I checked `limit`/`done` have no branching reader.\n\nKeep it short — the PR body carries the detail. The report should be the answer + what's left.\n\nNo `/atomaton` line (the work isn't concluded; the PR is in play). No `@yuma-seno` mention — nothing is theirs to decide right now; the machinery tells them. Actually, careful: \"The comment is the only thing that outlives the run... end with nobody, and the machinery tells the person this work belongs to.\" Ending with nobody is fine.\n\nLet me write it concisely in Japanese.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_48ba8232-4f9c-405d-b567-2309b0d24155",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "2c4cd8218f1960225c17acf7634b832c9f2630597a8d7a0ab455b81ed7135183",
-      "version": 1,
+      "event_count": 6,
+      "session_number": "1200",
+      "snapshot_hash": "230f315fe9e189198d07db58fa51b0c08e9683f932d31ba63eb09b60867638be",
       "type": "issue",
-      "session_number": "1200"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -2744,6 +3178,30 @@
         }
       },
       "started": "2026-12-11T07:17:24Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-11T08:23:09Z",
+      "ended_because": "completed",
+      "iterations": 14,
+      "loop_recoveries": 0,
+      "messages": 229,
+      "seconds": 683,
+      "server_calls": {
+        "files": {
+          "edit": 3,
+          "read": 2
+        },
+        "github": {
+          "check_merge_readiness": 1,
+          "commit_and_push": 1,
+          "update_pr": 1
+        },
+        "shell": {
+          "bash": 6
+        }
+      },
+      "started": "2026-12-11T08:11:46Z"
     }
   ]
 }
