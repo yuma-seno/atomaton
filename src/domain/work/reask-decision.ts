@@ -45,11 +45,12 @@
  * refuses on that. All three shapes are refused here today, and the third one is read from
  * the thread rather than from the file.
  *
- * What that leaves, as the boundary: nothing closes the claim for a run that is gone. The
- * scheduled pass cannot — `patrol-turns.ts` stands down unless the ball is the machinery's,
- * and a stop leaves it an agent's — so the label stays `in-progress` and no ending is
- * written for a run nobody will hear from again. This decision is what reacts in that
- * window, and it reacts only for the run that has just ended.
+ * What that leaves, as the boundary: nothing closes the claim for a run that is gone, and
+ * the scheduled pass does not close it either — `patrol-turns.ts` skips only a node whose
+ * ball is a person's, so it goes on to the dispatch hold, which reads a claimed ask as
+ * `fresh`. The label stays `in-progress` and no ending is written for a run nobody will
+ * hear from again. This decision is what reacts in that window, and it reacts only for the
+ * run that has just ended.
  */
 import { callCount, endingCallProblem } from "./ending-calls.ts";
 import type { RunRecord } from "./run-record.ts";

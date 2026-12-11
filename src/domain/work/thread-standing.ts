@@ -46,8 +46,9 @@
  * leaves when nothing is there to honour it (a `!stop` that lands after the run exited
  * `0`, measured on #1175): the thread reads "a run holds this node" while nothing is
  * running. What reacts there is the run-side decision — `domain/work/reask-decision.ts`
- * refuses the second turn on this fact — and the scheduled pass cannot: `patrol-turns.ts`
- * stands down unless the ball is the machinery's, and a stop leaves it an agent's.
+ * refuses the second turn on this fact — and the scheduled pass does not: `patrol-turns.ts`
+ * skips only a node whose ball is a person's, so a stop leaves it going on to the dispatch
+ * hold, which reads the claimed ask as `fresh` and stands down there.
  *
  * A stop followed by anything that took the turn is not standing. The thread has moved on,
  * and whether that ending honoured the stop is not a question this fold can answer.
@@ -500,8 +501,13 @@ function newestHold(comments: readonly IdentifiedComment[], readers: TurnReaders
  * since its own start. What it finds is therefore a stop at the end of the thread's
  * history rather than one anywhere in it.
  *
- * A quotation is stepped over: the preserved text of a removed comment carries the tags
- * that comment carried, and those are somebody else's words (see `ThreadEntry.quoted`).
+ * A quotation is NOT stepped over, and this is the one walk here where that is right. The
+ * receipt for a `!stop` that carried another command preserves the removed comment, so the
+ * body carries `atomaton:quotes` and the shaping reads it as somebody else's words — while
+ * the stop on it is the machinery's own prose, written above the fence. `stopRequested`
+ * reads prose only, so the tag inside the preserved fence stays invisible and the
+ * machinery's tag is read; skipping the quotation whole would lose the one word that says
+ * the person asked, which is `watch-for-stop.ts`'s rule for the same body (#297).
  */
 function standingStop(
   comments: readonly IdentifiedComment[],
@@ -511,7 +517,6 @@ function standingStop(
   if (stop === undefined) return undefined;
   for (let index = comments.length - 1; index >= 0; index -= 1) {
     const entry = comments[index]!;
-    if (entry.quoted) continue;
     if (eventOf(entry, reads.readers) !== undefined) return undefined;
     if (reads.readers.claim(entry.body) !== undefined) return undefined;
     if (stop(entry.body)) return { id: entry.id };

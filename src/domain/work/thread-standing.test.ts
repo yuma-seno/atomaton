@@ -354,15 +354,41 @@ describe("ownHold", () => {
 });
 
 describe("the stop a person asked for (#1232)", () => {
-  /** The stop receipt's body, as `STOP_TAG`'s prose reaches this reader. */
-  const stopRequested = (body: string) => body.startsWith("STOP");
+  /**
+   * `STOP_TAG.hasProse`, as the fold sees it: the machinery's tag above the fence counts,
+   * and the same text inside a fence — the removed comment's preserved copy — does not.
+   */
+  const stopRequested = (body: string) => (body.split("```")[0] ?? "").includes("atomaton:stop=requested");
+
+  /** The receipt `request-stop.ts` posts for a bare `!stop`. */
+  const receipt = ["<!-- atomaton:stop=requested -->", "Atomaton: the stop was received."].join("\n");
+
+  /**
+   * The receipt for a `!stop` that carried another command (#297): the machinery's tag and
+   * the removed comment's preserved copy in ONE body, which is why the shaping reads the
+   * whole comment as a quotation while the stop on it is the machinery's own.
+   */
+  const quotedReceipt = [
+    "<!-- atomaton:stop=requested -->",
+    "<!-- atomaton:quotes=77 -->",
+    "Atomaton: the stop was received; nothing after it was acted on.",
+    "",
+    "<details><summary>Your comment, as you wrote it</summary>",
+    "",
+    "```",
+    "/stop",
+    "/reviewer",
+    "```",
+    "",
+    "</details>",
+  ].join("\n");
 
   /** Reads over a fixed thread with the stop reader supplied, as the machinery's entry does. */
   const stoppingRead = (thread: readonly IdentifiedComment[] | undefined) =>
     readThreadStanding({ thread: () => thread, readers, stopRequested });
 
   /** A run's claim, then a stop that landed after it: the window #1175 measured. */
-  const stoppedRun = [entry(1, "DISPATCH engineer"), entry(2, "CLAIM 1 RUN 7"), entry(3, "STOP requested")];
+  const stoppedRun = [entry(1, "DISPATCH engineer"), entry(2, "CLAIM 1 RUN 7"), entry(3, receipt)];
 
   test("a stop with nothing after it stands, and the claim it was aimed at still keeps the ball", () => {
     // The two facts together are the whole window: the stop is the thread's newest word,
@@ -373,18 +399,25 @@ describe("the stop a person asked for (#1232)", () => {
     expect(standing.readable && standing.openClaim).toEqual({ ask: 1, run: 7 });
   });
 
+  test("the receipt that also preserves a removed command is read from its prose, quotation and all", () => {
+    // #297's body: the shaping calls it a quotation, and the person's stop is still on it.
+    const standing = stoppingRead([entry(1, "DISPATCH engineer"), entry(2, "CLAIM 1 RUN 7"), entry(3, quotedReceipt, { quoted: true })]);
+    expect(standing.readable && standing.standingStop).toEqual({ id: 3 });
+  });
+
+  test("a tag that is only a sample inside a fence is not the machinery asking", () => {
+    const fenced = ["Atomaton: the format, for reference.", "```", "<!-- atomaton:stop=requested -->", "```"].join("\n");
+    const standing = stoppingRead([entry(1, "DISPATCH engineer"), entry(2, "CLAIM 1 RUN 7"), entry(3, fenced)]);
+    expect(standing.readable && standing.standingStop).toBeUndefined();
+  });
+
   test("an ending after it has taken the turn, so the stop no longer stands", () => {
     const standing = stoppingRead([...stoppedRun, entry(4, "RETURNED ANSWERS 1")]);
     expect(standing.readable && standing.standingStop).toBeUndefined();
   });
 
   test("a claim written after the stop makes it moot: that run started after it", () => {
-    const standing = stoppingRead([entry(1, "STOP requested"), entry(2, "DISPATCH engineer"), entry(3, "CLAIM 2 RUN 9")]);
-    expect(standing.readable && standing.standingStop).toBeUndefined();
-  });
-
-  test("a quotation carrying the tag is somebody else's words, not a stop standing here", () => {
-    const standing = stoppingRead([entry(1, "DISPATCH engineer"), entry(2, "STOP requested", { quoted: true })]);
+    const standing = stoppingRead([entry(1, receipt), entry(2, "DISPATCH engineer"), entry(3, "CLAIM 2 RUN 9")]);
     expect(standing.readable && standing.standingStop).toBeUndefined();
   });
 
