@@ -1225,16 +1225,214 @@
       "role": "tool",
       "content": "{\"number\":1250,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1250\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-9831a5dce4da9ec4"
+    },
+    {
+      "role": "user",
+      "content": "PR #1250: Raise the default atoma pin to v0.9.0 so `claude-code` is usable\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1221\n\n/reviewer\n\nPart of #1221\nDelivers the item #1221 could not start before: the default `atoma_version` is now `v0.9.0`, the first atoma release carrying the `claude-code` provider.\n\n## What changed\n\n- **`src/workflows/actions/atoma-cli.ts`** — `ATOMA_DEFAULT_VERSION` `v0.7.0` → `v0.9.0`. The raise checklist beside it gains an entry for `claude-code`: the provider the core learned in v0.9.0, the CLI the runner installs before the tool servers start, and `CLAUDE_CODE_OAUTH_TOKEN` as the only credential it accepts (`ANTHROPIC_API_KEY` belongs to the `anthropic` provider and stands in for nothing).\n- **`docs/agents/reference.md`** — the provider's paragraph no longer says it is \"not usable yet\". It states the credential, the `ANTHROPIC_API_KEY` caveat, that the provider arrived in v0.9.0 and needs no further setting, and points at the two edits (secret + `provider:` in the definitions) for actually moving to it.\n\nNothing else moves: #1225 already put the credential in `RUN_CREDENTIALS` and both delegate `env:` blocks, which is what feeds the runner's credentials step, the pre-setup check, the shell server and the sub-run's `--credentials-file`.\n\n## Verification\n\nThe release this relies on is public and says what the change assumes: [atoma v0.9.0](https://github.com/yuma-seno/atoma/releases/tag/v0.9.0) lists \"Add the claude-code provider\", the `--mcp-config`/hooks/transcript follow-ups, and \"claude-code: authenticate with CLAUDE_CODE_OAUTH_TOKEN only\". v0.8.0's notes have none of them, which is why the pin was not raised earlier.\n\n- `bun run typecheck` — passes.\n- `bun run test` — 3892 pass, 0 fail across 258 files.\n- Focused: `atoma-cli.test.ts`, `tools-yaml.test.ts`, `live-tools-check.test.ts`, `adoption-preflight.test.ts`, `doc-links.test.ts` — all pass.\n\nWhat this PR cannot verify from here is a run under the new binary: `atomaton-check` installs `ATOMA_DEFAULT_VERSION`, so CI on this head is the first place v0.9.0 is exercised by the machinery. The end condition in #1221 — a definition with `provider: claude-code` actually starting — additionally needs a person to register the repository secret `CLAUDE_CODE_OAUTH_TOKEN`, which no pull request can create.\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48700480108)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T02:59:21Z",
+        "event_type": "pr_opened",
+        "id": "pr-1250",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T03:13:46Z",
+        "event_type": "issue_comment",
+        "id": 7608484928,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/docs/agents/reference.md b/docs/agents/reference.md\nindex 5b2f895b..90f380e6 100644\n--- a/docs/agents/reference.md\n+++ b/docs/agents/reference.md\n@@ -38,15 +38,18 @@ Selects the client, not the vendor:\n | `github-copilot` | Copilot, over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |\n | `claude-code` | The Claude Code CLI, run in place of an HTTP call | `CLAUDE_CODE_OAUTH_TOKEN` | — no endpoint; the CLI is installed by the runner |\n \n-`claude-code` is **not usable yet**. The provider exists on atoma `main` only,\n-and it reaches a run only when two things have happened: atoma ships a release\n-carrying it, and the template's default `atoma_version` is raised past that\n-release. Until then a definition naming `provider: claude-code` is refused\n-before the run builds anything, with the missing provider named. Register the\n-secret anyway if you are getting ahead of it — the credential is\n-`CLAUDE_CODE_OAUTH_TOKEN`, the OAuth token from a Claude Code subscription, and\n-`ANTHROPIC_API_KEY` is **not** it: that key authenticates the `anthropic`\n-provider, and it does not work for `claude-code`.\n+`claude-code` runs the Claude Code CLI in place of an HTTP call, so it has no\n+endpoint of its own: the runner installs the CLI on every run, and each\n+completion is one process carrying the run's tool servers and hooks. Its\n+credential is `CLAUDE_CODE_OAUTH_TOKEN`, the OAuth token from a Claude Code\n+subscription, and `ANTHROPIC_API_KEY` is **not** it: that key authenticates the\n+`anthropic` provider and stands in for nothing here. The provider arrived in\n+atoma v0.9.0, which is the release this template installs by default, so a\n+definition that names it needs nothing else set. A repository that pinned an\n+older `atoma_version` is the exception: that binary has no such provider. To use\n+it, register the secret and name the provider in the definitions — [moving to a\n+different provider](tasks/move-to-a-different-provider.md) is those two edits,\n+including removing the credential the definitions were using before.\n \n The two `orcarouter` rows are the shipped default — [get a key from\n OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1).\ndiff --git a/src/workflows/actions/atoma-cli.ts b/src/workflows/actions/atoma-cli.ts\nindex 4e46343c..61e74967 100644\n--- a/src/workflows/actions/atoma-cli.ts\n+++ b/src/workflows/actions/atoma-cli.ts\n@@ -220,8 +220,19 @@ import { TypedOutputsStep } from \"./base.ts\";\n  * `atoma_runs` record next to `loop_abort`; a run under v0.6.0 simply never recovers\n  * in-run and surfaces at the second turn as before, so nothing here breaks by it --\n  * this is the raise that turns the two-layer recovery on.\n+ *\n+ * **`claude-code`, the provider that runs the Claude Code CLI in place of an HTTP\n+ * call.** Written by the core from v0.9.0: a definition may name\n+ * `provider: claude-code`, and each completion is one `claude -p` process carrying\n+ * the run's tool servers, its hooks and its session transcript. Two halves of it\n+ * live here rather than in the core -- the runner installs the CLI before the tool\n+ * servers start, and `CLAUDE_CODE_OAUTH_TOKEN`, which `RUN_CREDENTIALS` routes to\n+ * the run and to its delegates, is the only credential it accepts; an\n+ * `ANTHROPIC_API_KEY` authenticates the `anthropic` provider and stands in for\n+ * nothing here. Naming the provider against an older binary resolves to nothing,\n+ * which is the coupling the `agent-definitions/*.md` entry above describes.\n  */\n-export const ATOMA_DEFAULT_VERSION = \"v0.7.0\";\n+export const ATOMA_DEFAULT_VERSION = \"v0.9.0\";\n \n export const ATOMA_VERSION_DESC =\n   \"Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.\";\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-11T03:14:00Z",
+        "event_type": "pr_diff",
+        "id": "pr-1250-diff",
+        "layer": "github-context",
+        "sha": "77545493",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged: `merge_pr` returned `merged: true` with `atomaton-check` green on the head, so `ATOMA_DEFAULT_VERSION` is now `v0.9.0` on `main` and #1221 has been reinvoked.\n\nWhat is true now: the template's default pin names a release that actually carries the provider — v0.9.0 is public and its `atoma-linux-x86_64` asset is where the install step looks — so an adopter who upgrades to the next atomaton release gets that binary by default, and a definition may name `provider: claude-code`. The pin is declared in one place and every consumer reads it, so this is the whole of the source change; the deployed workflows here stay at v0.7.0 until the upgrade replaces them, as intended.\n\nWhat is not yet true, and cannot be made true by a pull request: the end condition in #1221 — a definition with `provider: claude-code` actually starting — needs the repository secret `CLAUDE_CODE_OAUTH_TOKEN` registered by a person. And the first real exercise of v0.9.0 is still ahead of us, not behind: the `atomaton-check` that validated this head installed `v0.7.0` from the deployed workflow, so the binary is first run against the shipped tool servers by the release pipeline's `check-live-tools.sh` on the next publish. If v0.9.0 cannot start those servers, that gate fails the release rather than an adopter's run — which is the right place for it to fail, but it means the merge is the point where the risk begins, not where it is discharged.\n\n\n---\n_Tokens: 1230830 total (1217346 prompt + 13484 completion, 1070856 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48703830904) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-11T03:14:00Z",
+        "event_type": "pr_comment",
+        "id": 7608489204,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bc9914ac1088de6d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -3 && grep -n \\\"export const ATOMA_DEFAULT_VERSION\\\" src/workflows/actions/atoma-cli.ts && git branch --show-current\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-84500f45336b6373",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1250}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. Now I need to judge whether what merged satisfies #1221's acceptance criteria.\n\nIssue #1221 items:\n1. RUN_CREDENTIALS に CLAUDE_CODE_OAUTH_TOKEN 追加 — merged (#1225).\n2. defaults.yaml delegate env 2か所 — merged (#1225) + contract test.\n3. atoma 既定版を v0.9.0 へ — merged (#1250).\n4. docs — merged.\n\nEnd condition: \"CLAUDE_CODE_OAUTH_TOKEN をシークレットに登録し、エージェント定義に provider: claude-code と書けば run が起動する。delegate 経由でもトークンが渡る。テスト一式が通る。\"\n\nAll code-side work is merged. The end condition requires a person to register the repository secret — not something a pull request can do. So: criteria met on the code side; the secret registration is the person's action.\n\nShould I call request_close_issue? The role says: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". But the end condition explicitly requires the secret to be registered, then a run with provider: claude-code starting. Can I verify the secret exists? No — the tools don't expose repo secrets... Actually the run's environment: could I check whether the secret is set? The provider-credential check passes `secrets.CLAUDE_CODE_OAUTH_TOKEN != ''`, but I have no access. Hmm — maybe I could dispatch a run? No.\n\nWait: is there a way to check if the secret is registered? The `github` tools don't include secret listing. And credentials are confined. So I cannot verify. The reviewer's last comment said the remaining need is a person registering the secret.\n\nHmm, but hold on — is `CLAUDE_CODE_OAUTH_TOKEN` perhaps already available to this very run? This run's environment is confined. The instructions say: \"A credential you cannot see from the shell is confined, not missing: `printenv` returning nothing for a token is the intended state\". So I can't tell whether the secret exists from the environment. But actually — I could check the tools-available? No.\n\nInteresting idea: the generated workflows pass `secrets.CLAUDE_CODE_OAUTH_TOKEN != ''`. No read access.\n\nSo my judgement: all four issue items are delivered; the end condition is now reachable but requires (a) the secret registered by a person and (b) a definition naming the provider. Item (b) is the adopter's choice, not this repository's — the shipped definitions stay on orcarouter.\n\nPer the role table: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". Does it satisfy the issue? The issue's work items are all done. The end condition includes a person's action (secret registration). The tool `request_close_issue` checks the branch and refuses while work is undelivered; if it succeeds it closes or asks the person. The earlier judgment (agent `atomaton`) left it open and handed to @yuma-seno for the secret registration; but now that the last item is delivered, the right outcome is to conclude: request_close_issue, whose summary says the end condition needs the secret registered by a person and that the tool asks the person to close.\n\nHmm, but should I keep it open because acceptance requires an actual run starting? The role: \"Where they are met, conclude the issue by the call your role contract names. Where they are not, say which one is not met and carry on with the work.\"\n\nIs \"run が起動する\" met? Not verified — it needs a secret, which no run/pull request can register, and needs a definition naming the provider. The remaining action is a person's. `request_close_issue` succeeds either by closing or by asking the author to close — that's exactly the right tool for \"work delivered, person must finish the last step\". It also checks that the branch's work is delivered upward. Our branch landed on main? The PR targeted main (run started from base, not a sub-issue of a branch). Actually #1221 is a root issue, so the PR targeted main. The tool checks whether a merged pull request has landed its tip — it did.\n\nBut careful: if the tool \"refuses the close while work is undelivered\", it will succeed here.\n\nAlternative: end with a plain report naming the unmet criterion (secret) and hand to @yuma-seno? That's what the previous `atomaton` run did, and it left the issue open; then a person commented \"v0.9.0 published, raise it\". Now everything's delivered; the last thing is the person's secret. Closing the issue is reasonable, but the acceptance criterion \"run が起動する\" is not demonstrated. Hmm.\n\nLet me reconsider: what does \"work delivered\" mean here — the code work is complete. The end condition is a state that can be verified by whoever registers the secret. Given the role table says request_close_issue when satisfied, and the tool itself handles the \"ask the author\" path (it succeeds either way and a person is told), I'll call request_close_issue with a summary that states exactly what's met, what's not measured, and what the person must do. That's the outcome the machinery supports and it doesn't strand the issue.\n\nActually wait — should I instead verify anything first? Let me check the merged state: is ATOMA_DEFAULT_VERSION v0.9.0 on main now? The merged diff shows it. And that the release exists — verified earlier by fetch (v0.9.0, claude-code PRs). And that CI was green on the head.\n\nOne caveat the reviewer raised: \"the `atomaton-check` that validated this head installed `v0.7.0` from the deployed workflow, so the binary is first run against the shipped tool servers by the release pipeline\". That's worth carrying into the close summary as what remains unverified: v0.9.0 has not yet been exercised by this machinery; the next release's check-live-tools gate is where it will be.\n\nLet me quickly verify the current state of main (the merged pin) — read the file? Our worktree: after merge, is the local checkout on the branch or main? Let me check git log and the file value. Also verify the branch is merged.\n\nLet me do a quick read of ATOMA_DEFAULT_VERSION in the worktree and git log.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_716cf8f4-563a-4389-b88a-8adf0250fd24",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"56f8632 Merge pull request #1250 from yuma-seno/atomaton/issue-1221\\n235:export const ATOMA_DEFAULT_VERSION = \\\"v0.9.0\\\";\\nmain\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":162}",
+      "tool_call_id": "chatcmpl-tool-bc9914ac1088de6d"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-11T02:59:21Z\",\"headRefName\":\"atomaton/issue-1221\",\"number\":1250,\"state\":\"MERGED\",\"title\":\"Raise the default atoma pin to v0.9.0 so `claude-code` is usable\",\"body\":\"/reviewer\\n\\nPart of #1221\\nDelivers the item #1221 could not start before: the default `atoma_version` is now `v0.9.0`, the first atoma release carrying the `claude-code` provider.\\n\\n## What changed\\n\\n- **`src/workflows/actions/atoma-cli.ts`** — `ATOMA_DEFAULT_VERSION` `v0.7.0` → `v0.9.0`. The raise checklist beside it gains an entry for `claude-code`: the provider the core learned in v0.9.0, the CLI the runner installs before the tool servers start, and `CLAUDE_CODE_OAUTH_TOKEN` as the only credential it accepts (`ANTHROPIC_API_KEY` belongs to the `anthropic` provider and stands in for nothing).\\n- **`docs/agents/reference.md`** — the provider's paragraph no longer says it is \\\"not usable yet\\\". It states the credential, the `ANTHROPIC_API_KEY` caveat, that the provider arrived in v0.9.0 and needs no further setting, and points at the two edits (secret + `provider:` in the definitions) for actually moving to it.\\n\\nNothing else moves: #1225 already put the credential in `RUN_CREDENTIALS` and both delegate `env:` blocks, which is what feeds the runner's credentials step, the pre-setup check, the shell server and the sub-run's `--credentials-file`.\\n\\n## Verification\\n\\nThe release this relies on is public and says what the change assumes: [atoma v0.9.0](https://github.com/yuma-seno/atoma/releases/tag/v0.9.0) lists \\\"Add the claude-code provider\\\", the `--mcp-config`/hooks/transcript follow-ups, and \\\"claude-code: authenticate with CLAUDE_CODE_OAUTH_TOKEN only\\\". v0.8.0's notes have none of them, which is why the pin was not raised earlier.\\n\\n- `bun run typecheck` — passes.\\n- `bun run test` — 3892 pass, 0 fail across 258 files.\\n- Focused: `atoma-cli.test.ts`, `tools-yaml.test.ts`, `live-tools-check.test.ts`, `adoption-preflight.test.ts`, `doc-links.test.ts` — all pass.\\n\\nWhat this PR cannot verify from here is a run under the new binary: `atomaton-check` installs `ATOMA_DEFAULT_VERSION`, so CI on this head is the first place v0.9.0 is exercised by the machinery. The end condition in #1221 — a definition with `provider: claude-code` actually starting — additionally needs a person to register the repository secret `CLAUDE_CODE_OAUTH_TOKEN`, which no pull request can create.\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48700480108)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-84500f45336b6373"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bd4c6e42d9c3e70a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"releases/download\\\\|VERSION=\\\" .github/workflows/atomaton-check.yml | head -10\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed merged to main, pin is v0.9.0.\n\nNow: how does this repository's own `.github/` get v0.9.0? Via a release of atomaton (the deliverable version bump + Release). The docs say \"the release this template installs by default\" — this repo runs the deployed workflows (v0.7.0) until the next atomaton release is applied. Fine.\n\nOne thing to note in the close summary: the review of #1250 flagged that atomaton-check ran the deployed workflow (v0.7.0), so v0.9.0 hasn't yet been exercised against the shipped tool servers. Actually — hmm, is that accurate? atomaton-check.wac.ts:339 installs `installAtomaCliStep(ATOMA_DEFAULT_VERSION)`, but the *deployed* `.github/workflows/atomaton-check.yml` is generated from the previous release with v0.7.0. So CI on the PR installed v0.7.0. Right: the reviewer said so, and it's consistent with `.github/workflows/atomaton-runner.yml` default v0.7.0. Let me verify quickly in `.github/workflows/atomaton-check.yml` that the install step uses v0.7.0, to report accurately.\n\nThen call request_close_issue with the summary.\n\nLet me verify.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_8af495ad-b823-489e-a9ba-69d6c39cf1f8",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"246:          VERSION=\\\"v0.7.0\\\"\\n254:              URL=\\\"https://github.com/yuma-seno/atoma/releases/download/${VERSION}/atoma-linux-x86_64\\\"\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":161}",
+      "tool_call_id": "chatcmpl-tool-bd4c6e42d9c3e70a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a4d33a6ac6bb2941",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"check-live-tools\\\" .github/workflows/*.yml | head\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: the deployed check workflow installs v0.7.0, so no run here has executed v0.9.0 yet. That means my earlier PR body claim (\"CI on this head is the first place v0.9.0 is exercised\") was wrong — I should note that correction honestly in the close summary. The reviewer caught it.\n\nNow, call request_close_issue with a summary that:\n- states each item and status,\n- says what is not verified: no process has run the v0.9.0 binary yet (deployed workflows pin v0.7.0; correction to my PR body), and the secret must be registered by a person,\n- asks the person to close / finish (the tool handles that).\n\nThe tool's summary is the comment posted. Let me write it in Japanese (thread language is Japanese). Include a table of items? The report guidance: a verdict keeps its criterion-by-criterion table. Yes, a compact table is appropriate.\n\nAlso mention the correction: the PR body claim about CI installing v0.9.0 was wrong — the deployed `atomaton-check.yml:246` still installs `v0.7.0`, so the first execution of v0.9.0 by this machinery is the next release's publish gate (`check-live-tools.sh`), not this PR's CI.\n\nCareful with claims: \"release pipeline's check-live-tools\" — from tests/contract/live-tools-check.test.ts and docs; the release job runs check-live-tools? Let me verify quickly that the release workflow runs check-live-tools.sh. grep in .github/workflows/release.yml.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_45d2f550-df04-4dd4-88d5-f215c76a4d72",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\".github/workflows/atomaton-check.yml:296:          SCRIPT=\\\"$MACHINERY/.github/atomaton-runtime/scripts/check-live-tools.ts\\\"\\n.github/workflows/atomaton-check.yml:300:              echo \\\"::error::no check-live-tools.ts on the machinery root, and nothing names the pull request to measure this change against, so the tool-server guard could not run. Recover by dispatching this workflow with PR_HEAD set to the pull request's head commit.\\\"\\n.github/workflows/atomaton-check.yml:304:              echo \\\"::error::no check-live-tools.ts on the machinery root, and $PR_HEAD could not be fetched to measure whether this change carries it, so the tool-server guard could not run. Recover by dispatching this workflow again with PR_HEAD set to a commit this repository can fetch.\\\"\\n.github/workflows/atomaton-check.yml:308:              echo \\\"degraded=no check-live-tools.ts on the machinery root; this change carries it\\\" >> \\\"$GITHUB_OUTPUT\\\"\\n.github/workflows/atomaton-check.yml:309:              echo \\\"::warning::no check-live-tools.ts on the machinery root; this change carries it, so the tool-server guard could not run. The verdict counts this run as degraded.\\\"\\n.github/workflows/atomaton-check.yml:312:            echo \\\"::error::no check-live-tools.ts on the machinery root, and $PR_HEAD does not carry $DEPLOYED either, so the tool-server guard could not run. Recover by deploying $DEPLOYED to the default branch ahead of this change.\\\"\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":158}",
+      "tool_call_id": "chatcmpl-tool-a4d33a6ac6bb2941"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-98e3d687a466d5ce",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#1221 の4項目はすべて main に入りました。残るのはコードではなく、シークレットの登録と v0.9.0 のバイナリを実際に走らせる最初の1回です。\\n\\n| #1221 の項目 | 状態 |\\n| --- | --- |\\n| `RUN_CREDENTIALS` に `CLAUDE_CODE_OAUTH_TOKEN` | 済（#1225）。runner の資格情報ステップ・事前チェック・shell サーバ・delegate の `PROVIDER_CREDENTIALS` はすべて同じリストから生成 |\\n| delegate `env`（2か所） | 済（#1225）。契約テストが `delegate` / `delegate_readonly` の両ブロックを `RUN_CREDENTIALS` から `GH_TOKEN` を除いたものに固定 |\\n| 既定版の引き上げ | 済（#1250）。main の `src/workflows/actions/atoma-cli.ts:235` が `v0.9.0` |\\n| ドキュメント | 済（#1225 + #1250）。「まだ使えない」記述を削除し、資格情報・`ANTHROPIC_API_KEY` は別物という注意・導入の2手順を記載 |\\n\\n「テスト一式が通る」は満たしています。PR #1250 の head で 3892 pass / 0 fail（258ファイル）、`bun run typecheck` 通過。\\n\\n**まだ測れていないこと（重要）**: v0.9.0 のバイナリは、このリポジトリのどの run でもまだ実行されていません。デプロイ済みのワークフローは今も v0.7.0 を入れるため（`.github/workflows/atomaton-check.yml:246`、`.github/workflows/atomaton-runner.yml:44`）、#1250 の CI が見たのは v0.7.0 です。私が PR 本文に「この head の CI が v0.9.0 を最初に動かす場所」と書いたのは誤りでした。したがって「`provider: claude-code` と書けば run が起動する」は、コード上は通っているものの、実測はまだです。\\n\\n**人にしかできない残り2つ**:\\n\\n1. リポジトリシークレット `CLAUDE_CODE_OAUTH_TOKEN` の登録（PR では作成できません）。Claude Code サブスクリプションの OAuth トークンで、`ANTHROPIC_API_KEY` では代わりになりません。\\n2. v0.9.0 で一度走らせる。このリポジトリの `.github/workflows/` は次回の atomaton リリースを適用するまで v0.7.0 のままなので、今すぐ試すなら runner の `atoma_version` に `v0.9.0` を指定して dispatch し、定義に `provider: claude-code` を書いた run を1回起動して確認してください。採用先も、次のリリースを取り込めば既定で v0.9.0 になります。\\n\\nこの2つを済ませれば #1221 の終わりの条件まで到達します。クローズをお願いします。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "So check-live-tools runs in atomaton-check (on PRs that change tools/machinery), not in the release pipeline. I shouldn't claim it's the release pipeline's gate. Correct statement: the first execution of v0.9.0 by this machinery happens when the pin reaches the deployed workflows — i.e., after this repository takes the next atomaton release — and then atomaton-check's live-tools guard runs it. In adopters, the same happens on their first run after upgrading.\n\nLet me be careful and simple: \"v0.9.0 のバイナリはまだこのリポジトリのどの run も実行していない。デプロイ済みのワークフローは v0.7.0 をインストールしており（`.github/workflows/atomaton-check.yml:246`）、v0.9.0 が実際に起動されるのは次回の atomaton リリースをこのリポジトリに適用した後（採用先ではアップグレード後の最初の run）.\"\n\nNow write the summary and call request_close_issue. The summary is posted as the comment; it should be the answer, in Japanese, with a table and the request to the person.\n\nNote: the tool summary is the comment; it cannot contain an @mention call? It's a tool call, and the call ends the session — so the mention rule about \"one call\" applies to my closing message, but request_close_issue is the call. The summary text can mention @yuma-seno? \"The test asks a person to close\" — the tool handles notification. A raw @mention inside the summary would notify. Better: keep the summary notifying nobody extra; the tool asks the author to close. Avoid @ mentions.\n\nWrite:\n\n---\n#1221 の4項目はすべて main に入りました。残っているのはコードではなく、シークレットの登録と、v0.9.0 のバイナリを実際に走らせる最初の1回です。\n\n| 項目 | 状態 |\n| RUN_CREDENTIALS に CLAUDE_CODE_OAUTH_TOKEN | 済（#1225）... |\n| delegate env 2か所 | 済（#1225）... |\n| 既定版の引き上げ | 済（#1250）— main の `src/workflows/actions/atoma-cli.ts:235` は `v0.9.0` |\n| ドキュメント | 済（#1225 + #1250）— 「まだ使えない」記述は削除、資格情報と ANTHROPIC_API_KEY の注意、導入の2手順 |\n\n終わりの条件のうち「テスト一式が通る」は満たしています（PR #1250 の head で 3892 pass / 0 fail、typecheck 通過）。\n\n人の作業が2つ:\n1. リポジトリシークレット `CLAUDE_CODE_OAUTH_TOKEN` の登録 — PRでは作れません。\n2. ...\n\nAnd the correction: my PR body claimed CI on that head would be the first place v0.9.0 is exercised — wrong; deployed check workflow installs v0.7.0 (`.github/workflows/atomaton-check.yml:246`), so no run has executed v0.9.0 yet. So \"run が起動する\" is not demonstrated. That's why I'm asking the person to close (or after registering the secret and confirming).\n\nHmm — should I close it given \"run が起動する\" isn't demonstrated? The role says the tool decides: request_close_issue \"checks the branch first and refuses while the branch's work has not been delivered upward\" and otherwise succeeds, either closing or asking the author. The judgment \"what merged satisfies the issue\" — I'd say the deliverable is complete and the remaining step is a person's secret, which is exactly what the tool routes. I'll call it.\n\nLet me write the summary carefully — this is the only surviving comment. Keep it tight, no @ mentions.\n\nOne more consideration: the end condition also says \"エージェント定義に provider: claude-code と書けば run が起動する\" — for this repository itself, that requires the deployed workflows to be at a version whose pin is v0.9.0, i.e. the next atomaton release applied here. Worth naming: the source default is raised, but the deployed `.github/workflows/` here still install v0.7.0 by design; so even after registering the secret, this repository's own runs would still install v0.7.0 until the next release is applied. That's an important, concrete fact for the person. An adopter taking the next release gets v0.9.0.\n\nLet me double check that: `.github/workflows/atomaton-runner.yml:44` default v0.7.0 — yes, verified earlier.\n\nSo the honest statement: registering the secret alone does not yet let *this* repository (or an existing adopter) start a claude-code run; the binary must be v0.9.0, which arrives via the next atomaton release (or by dispatching with `atoma_version: v0.9.0` today — the runner input accepts a tag!). Indeed, a person could dispatch with `atoma_version: v0.9.0` now. That's a nice concrete path: `atoma_version: v0.9.0` dispatch input on the runner workflow lets you use claude-code before the next release is applied. Is that right? The runner workflow input `atoma_version` default v0.7.0 but dispatchable. Yes, `.github/workflows/atomaton-runner.yml:40` input. So the path: register secret + write provider: claude-code in a definition + dispatch with `atoma_version: v0.9.0`.\n\nGood, that's an actionable verification for the person.\n\nWrite the summary now.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_433d55c3-13d7-4ccf-9b59-7f72878dc8a5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1221 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-98e3d687a466d5ce"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 11,
-      "snapshot_hash": "f4db08a69c20fad5c5aa762f31a5e4228a6a176e7c17fe418afed32041e26760",
-      "version": 1,
+      "event_count": 15,
+      "session_number": "1221",
+      "snapshot_hash": "fa51b87cea02ed2c078dd3d5ee66da7bfb234f9842f80fe05b06909e47636554",
       "type": "issue",
-      "session_number": "1221"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -1266,6 +1464,27 @@
         }
       },
       "started": "2026-12-11T02:46:04Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-11T03:15:47Z",
+      "ended_because": "completed",
+      "iterations": 4,
+      "loop_recoveries": 0,
+      "messages": 97,
+      "seconds": 28,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 3
+        }
+      },
+      "started": "2026-12-11T03:15:19Z"
     }
   ]
 }
