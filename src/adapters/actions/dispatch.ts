@@ -217,9 +217,17 @@ export interface RunnerDispatch {
    * a request it deferred to. See `checkDispatchMarker` for why age is the tie-break and
    * how the ids carry it.
    *
+   * It is handed the marker's `created_at` as well as its body, because a marker that was
+   * written is not the same as one still in flight, and only the caller knows how long
+   * its own kind may stand. A caller that answered "a peer" for a marker no run is
+   * coming for would make this refuse every later dispatch silently, over a claim nothing
+   * holds — the stand-down the tie-break exists to remove, delivered one crash later.
+   * Answering "not a peer" is safe: the marker falls through to the standing-ask
+   * judgement below, which settles a dead ask on the thread.
+   *
    * Omitted by every caller whose marker is nothing another caller could duplicate.
    */
-  peerMark?: (body: string) => boolean;
+  peerMark?: (body: string, createdAt: string) => boolean;
   /**
    * Whether the verdict this dispatch rides on judged the work `passed` — for
    * validation, `contextsPassed` of the verdict it wrote the checks from; for every

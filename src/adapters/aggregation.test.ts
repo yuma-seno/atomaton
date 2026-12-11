@@ -112,14 +112,17 @@ const NO_SIBLINGS: FakeGhRule[] = subIssues();
 const MARKER_ID = 777;
 
 /**
- * When every comment in these fixtures was written.
+ * When every comment in these fixtures was written: a minute ago.
  *
- * A fixed moment rather than a clock, because one reader compares it against a time
- * outside the thread: the aggregation marker against the child's last reopen (#1196). A
- * fixture that left the time out would read as "this marker cannot be dated", which is an
- * `undetermined` answer rather than the one most of these tests are about.
+ * Relative to the clock, because one reader weighs it against the clock too: a peer
+ * marker only counts while it could still be carrying its dispatch (#1196), and that
+ * window is minutes rather than years. A fixed date in the past would make every marker
+ * here look like a dispatch that died, which is a different test.
  */
-const WRITTEN = "2024-05-01T00:00:00Z";
+const WRITTEN = new Date(Date.now() - 60_000).toISOString();
+
+/** A moment after `WRITTEN` — a child reopened since the marker that claimed its close. */
+const REOPENED_AFTER = new Date(Date.now() - 30_000).toISOString();
 
 function thread(
   bodies: string[],
@@ -854,7 +857,7 @@ describe("the aggregation scenes of #1196", () => {
       // Reopened a month after the marker that claimed the first close — the documented
       // way back into an issue a run has closed. The old marker claims a completion that
       // was undone, so this one is a new completion and the parent has to be woken.
-      reopened("2024-06-01T00:00:00Z"),
+      reopened(REOPENED_AFTER),
       thread(["<!-- atomaton:dispatch=atomaton -->", PARKED, "<!-- atomaton:aggregated=10 -->"]),
       AGGREGATION_MARKER_POST,
       DISPATCH_WORKS,
@@ -887,6 +890,60 @@ describe("the aggregation scenes of #1196", () => {
     expect(dispatched(ghCalls)).toBe(false);
     const text = noticeOn(ghCalls)?.join(" ") ?? "";
     expect(text, "the reason travels, so a person can act on it").toContain("no creation time");
+  });
+
+  /**
+   * The tie-break's own failure mode, one crash later: a gate that wrote its marker and
+   * died before dispatching leaves a marker nothing will ever claim. If that marker were
+   * a peer forever, every later close on this parent would stand down as "the normal
+   * race" — not woken, nothing on the thread, which is the scene this issue was filed
+   * about. So "peer" means "young enough to still be carrying its dispatch", and a marker
+   * past that window falls to the standing-ask judgement, which settles it where a person
+   * can see it and then dispatches.
+   */
+  test("a peer marker no run ever came for is settled, and the parent is still woken", () => {
+    const hoursAgo = new Date(Date.now() - 120 * 60_000).toISOString();
+    const { kind, ghCalls } = runGate([
+      ...NO_SIBLINGS,
+      // The peer's marker (557) was written BEFORE this gate's (777), so on age alone it
+      // is the winner and this gate would stand down — which for a claim no run holds is
+      // the parent never being woken, with nothing on the thread to say why.
+      thread(["<!-- atomaton:dispatch=atomaton -->", PARKED, PEER_MARKER], 555, { createdAt: hoursAgo }),
+      { match: ["run", "list"], stdout: "[]" },
+      AGGREGATION_MARKER_POST,
+      DISPATCH_WORKS,
+      PARENT_IS_OPEN,
+      { match: ["issue", "comment"], stdout: "" },
+    ]);
+    expect(kind, "a claim no run holds must not stand the parent down").toBe("dispatched");
+    expect(dispatched(ghCalls)).toBe(true);
+    expect(
+      ghCalls.some((c) => c[0] === "issue" && c[1] === "comment"),
+      "and the dead claim is written off on the thread, not left standing",
+    ).toBe(true);
+  }, 15_000);
+
+  /**
+   * The two judgments a thread can hold at once, and the order they have to be read in.
+   * A completion already aggregated, and then the parent stopped: the work underneath is
+   * done and needs nobody, so the answer is the one that asks nothing of a person. The
+   * other order told them no agent had been re-invoked about a completion that had been,
+   * and sent them to `!resume` a run the stop never prevented.
+   */
+  test("a completion already aggregated is not announced as stopped", () => {
+    const { kind, ghCalls } = runGate([
+      ...NO_SIBLINGS,
+      NO_REOPEN,
+      thread([
+        "<!-- atomaton:dispatch=atomaton -->",
+        PARKED,
+        "<!-- atomaton:aggregated=10 -->",
+        "<!-- atomaton:stop=requested -->",
+      ]),
+      { match: ["issue", "comment"], stdout: "" },
+    ]);
+    expect(kind, "the completion was handled before the stop: nothing is left undone").toBe("already-aggregated");
+    expect(noticeOn(ghCalls), "and nobody needs to be told anything").toBeUndefined();
   });
 
   test("a reopen that cannot be read is undetermined too, rather than a silent no-op", () => {

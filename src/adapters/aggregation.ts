@@ -49,6 +49,7 @@ import { mergeProgressIntoReport, subIssueProgressLine } from "./github/sub-issu
 import { readThreadStanding } from "../domain/work/thread-standing.ts";
 import type { IdentifiedComment } from "../domain/work/thread.ts";
 import { dispatchFailedNotice } from "../domain/work/closed-target.ts";
+import { ASK_RUN_GRACE_MINUTES } from "../domain/work/stale-lock.ts";
 import { mentionPrefix } from "../domain/work/mention.ts";
 
 function sleep(ms: number): Promise<void> {
@@ -352,6 +353,22 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
     console.error(`${why}; not dispatching`);
     return withNotice(opts, { kind: "undetermined", why });
   }
+  // The claim is checked BEFORE the stop, because the two answer different questions and
+  // the order decides which one a reader is told. "This completion was already aggregated"
+  // is a fact about the work and needs nobody; "a person stopped this issue" is a fact
+  // about the next run and asks somebody to `!resume`. A thread that holds both — the
+  // gate ran, then a person stopped the parent, then the same child's close reached the
+  // gate again — used to answer the second, telling a person that no agent had been
+  // re-invoked about a completion that had been aggregated, and sending them to resume a
+  // run that was never stopped from happening.
+  const claimed = markerCovering(opts, standing.comments);
+  if (claimed.kind === "undetermined") return withNotice(opts, claimed);
+  if (claimed.kind === "claimed") {
+    // Another caller already handled this exact completion (see module doc
+    // comment for the race this guards against).
+    return { kind: "already-aggregated" };
+  }
+
   // A stop that nothing has taken the turn since is a person saying no to the next run
   // on this node (#1196). The gate used to re-invoke the parent over it: a person stopped
   // the parent, the remaining child closed, and the aggregation started the very run the
@@ -362,14 +379,6 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   // unclaimed and a close after the person resumes aggregates it.
   if (standing.standingStop !== undefined) {
     return stoppedParentNotice(opts, standing.standingStop.id);
-  }
-
-  const claimed = markerCovering(opts, standing.comments);
-  if (claimed.kind === "undetermined") return withNotice(opts, claimed);
-  if (claimed.kind === "claimed") {
-    // Another caller already handled this exact completion (see module doc
-    // comment for the race this guards against).
-    return { kind: "already-aggregated" };
   }
 
   // The exit code matters here too, and used to be discarded.
@@ -449,10 +458,7 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
     // Two children closing within seconds give two gates, each of which finds the
     // other's marker standing (#1196). Without this, both read that as "a run is
     // already asked for" and both stand down, and the parent is woken by nobody.
-    // An aggregation marker that still promises a run is that peer; one whose
-    // dispatch tag was taken back (a closed parent) is not, because no run is coming
-    // for it and it must not win a tie it never entered.
-    peerMark: (body) => AGGREGATED_TAG.hasProse(body) && DISPATCH_TAG.readProse(body) !== undefined,
+    peerMark: peerAggregationMarker,
     onRejected: (failed) => {
       rejection = failed;
     },
@@ -560,6 +566,42 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   const markerRemoved = takeBackMarker(`the dispatch of ${agent || "(no agent)"} onto #${opts.parent} failed`);
   withDispatchFailureNotice(opts, { agent, notify, context, rejection, markerRemoved });
   return { kind: "dispatch-failed" };
+}
+
+/**
+ * Whether a standing marker is a PEER of the one this gate just wrote (#1196).
+ *
+ * A peer is another aggregation marker that could still be carrying the SAME wake-up:
+ * two children closing together, two gates, one run. That is what the tie-break in
+ * `checkDispatchMarker` needs, and nothing more.
+ *
+ * ## Two things it is not
+ *
+ * A marker whose dispatch tag was taken back is not a peer: that edit is what a closed
+ * parent leaves behind (`takeBackDispatchTag`), so the marker promises no run and has no
+ * claim to win.
+ *
+ * And a marker older than `ASK_RUN_GRACE_MINUTES` is not a peer either. A gate that wrote
+ * its marker and then died — cancelled, rate-limited out, a crash between the POST and
+ * the workflow call — leaves a marker nothing will ever claim or answer. Reading it as a
+ * peer would make this gate stand down as "the normal race" for good: the parent is not
+ * woken by this close, and nothing is left on the thread to say why, which is the defect
+ * #1196 was filed for, reached one crash later. Answering "not a peer" hands it to the
+ * standing-ask judgement instead, which finds no claim, no answer, no run, an age past
+ * the grace — and settles it on the thread before dispatching.
+ *
+ * The same window a dispatch that never fired gets, from `stale-lock.ts`: one number for
+ * "a run that is real and not yet visible", so the two readers of that question cannot
+ * disagree.
+ *
+ * A marker whose time cannot be read is NOT a peer, for the same reason: the tie-break
+ * must not be decided on a fact nobody has.
+ */
+function peerAggregationMarker(body: string, createdAt: string): boolean {
+  if (!AGGREGATED_TAG.hasProse(body) || DISPATCH_TAG.readProse(body) === undefined) return false;
+  const written = Date.parse(createdAt);
+  if (!Number.isFinite(written)) return false;
+  return Date.now() - written < ASK_RUN_GRACE_MINUTES * 60_000;
 }
 
 /**
