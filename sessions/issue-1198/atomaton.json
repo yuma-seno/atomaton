@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1198: 文書を今のコードに合わせ、用語集を 1 つ作る\n\n文書の言い切りが、今のコードと合わなくなっている所があります。読んだ人やエージェントが古い説明を信じて動かないように、文書を今の形にそろえます。同じ言葉が場所ごとに違う意味で使われているので、用語集も 1 つ置きます。コードは変えません。\n\nやること\n\n- docs/work/how-it-works/how-a-run-ends.md は「見回り（sweep）はもうない」と書いているが、今は見回り（patrol-turns.ts）があり、引き取られない依頼を出し直している。旧 sweep（終わった run のロック解放）と patrol（未起動依頼の回収）は役割が違うので、誤解のない形に書く。\n- docs/work/when-it-breaks.md と how-a-run-ends.md は、失敗した run を GitHub の Re-run で戻すよう案内している。ところが claim 済みの依頼では、Re-run は run の ID が同じなので、引き取りは「同じ run の前の試行」と見て退き、エージェントは走らない（src/entrypoints/machinery/claim-turn.ts。コードは意図どおりで、終わりは後から見張りが書く。claim 前に死んだ run では Re-run が有効）。今の動きに合う戻し方を書く。\n- src/content/prompt-template.md は、試したことが「どのエージェントも開かないセッション」に残ると書いているが、README と restore-agent-session.ts は次の run でセッションを戻している。\n- docs/template/architecture.md は work のモジュールどうしは import しないと書いているが、src/domain/work の中に同階層の相対 import が 41 本ある。\n- docs/template/architecture.md は Issue を WorkItem に改名しないと書いているが、src/domain/work/handoff.ts は親を WorkItem と呼んでいる。\n- 用語集を docs/ に 1 つ作る。少なくとも、ターン・run・番（持ち手）・4 つの「渡す」語（handoff・handed-off・handover・handback）・終わり方の語を、1 語 1 行で載せる。\n\n決めること（この項目だけが決定待ちで、ほかの項目は先に進めて構いません）\n\nCONTRIBUTING.md は src に PR 番号を書かないと決めているが、src には「(#NNN)」を含む行が約 1045 行ある。決まりを今の書き方に合わせるか、番号を減らすかを先に決め、決まったほうをこの Issue に足す。\n\n順番\n\n今すぐ始められます。ただし終わり方と run の生死の説明（how-a-run-ends.md など）は #1145・#1146 が変えたので、それを含む #1122 が main に入ったあとにもう一度見直します。\n\n終わりの条件\n\n上の 5 か所で、文書とコードが同じことを言っている。用語集があり、上の語がすべて載っている。",
+      "content": "Issue #1198: 文書を今のコードに合わせ、用語集を 1 つ作る\n**Labels:** atomaton/waiting-for-person\n\n文書の言い切りが、今のコードと合わなくなっている所があります。読んだ人やエージェントが古い説明を信じて動かないように、文書を今の形にそろえます。同じ言葉が場所ごとに違う意味で使われているので、用語集も 1 つ置きます。コードは変えません。\n\nやること\n\n- docs/work/how-it-works/how-a-run-ends.md は「見回り（sweep）はもうない」と書いているが、今は見回り（patrol-turns.ts）があり、引き取られない依頼を出し直している。旧 sweep（終わった run のロック解放）と patrol（未起動依頼の回収）は役割が違うので、誤解のない形に書く。\n- docs/work/when-it-breaks.md と how-a-run-ends.md は、失敗した run を GitHub の Re-run で戻すよう案内している。ところが claim 済みの依頼では、Re-run は run の ID が同じなので、引き取りは「同じ run の前の試行」と見て退き、エージェントは走らない（src/entrypoints/machinery/claim-turn.ts。コードは意図どおりで、終わりは後から見張りが書く。claim 前に死んだ run では Re-run が有効）。今の動きに合う戻し方を書く。\n- src/content/prompt-template.md は、試したことが「どのエージェントも開かないセッション」に残ると書いているが、README と restore-agent-session.ts は次の run でセッションを戻している。\n- docs/template/architecture.md は work のモジュールどうしは import しないと書いているが、src/domain/work の中に同階層の相対 import が 41 本ある。\n- docs/template/architecture.md は Issue を WorkItem に改名しないと書いているが、src/domain/work/handoff.ts は親を WorkItem と呼んでいる。\n- 用語集を docs/ に 1 つ作る。少なくとも、ターン・run・番（持ち手）・4 つの「渡す」語（handoff・handed-off・handover・handback）・終わり方の語を、1 語 1 行で載せる。\n\n決めること（この項目だけが決定待ちで、ほかの項目は先に進めて構いません）\n\nCONTRIBUTING.md は src に PR 番号を書かないと決めているが、src には「(#NNN)」を含む行が約 1045 行ある。決まりを今の書き方に合わせるか、番号を減らすかを先に決め、決まったほうをこの Issue に足す。\n\n順番\n\n今すぐ始められます。ただし終わり方と run の生死の説明（how-a-run-ends.md など）は #1145・#1146 が変えたので、それを含む #1122 が main に入ったあとにもう一度見直します。\n\n終わりの条件\n\n上の 5 か所で、文書とコードが同じことを言っている。用語集があり、上の語がすべて載っている。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-10T15:30:28Z",
@@ -525,22 +525,394 @@
     {
       "role": "assistant",
       "content": "すべての主張を確認しました。デシジョン項目についてのオーナーへの推薦文を添えて、ドキュメント作業を engineer に引き継ぎます。\n\n/engineer\nIssue #1198 の文書とコードのすり合わせ（6 項目、docs と src/content/prompt-template.md のみ・コードは変えない）を 1 本の PR にしてください。\n\n<details>\n<summary>範囲・受け入れ条件・検証（すでにコードで確認済みの事実つき）</summary>\n\n範囲（5 か所の修正 + 用語集。コードは一切変えないこと）:\n\n1. `docs/work/how-it-works/how-a-run-ends.md` — 269〜293 行あたりの「The sweep is gone; what took its job is the thread healing on read」は今のコードと食い違います。`src/entrypoints/machinery/patrol-turns.ts` があり、旧 sweep（終わった run のロック解放・廃止）と patrol（誰も引き取らない依頼を `ASK_RUN_GRACE_MINUTES` 超過後に再 dispatch し、`PATROL_ATTEMPT_LIMIT` 回でエスカレート）は役割が違うので、両者の違いを誤解なく書いてください。同じファイル 223 行付近の「Nothing is re-dispatched」も patrol の存在と矛盾しています。また 323 行以降「The restore is the same for every kind of death: re-run the failed run」は次項と合わせて書き直します。\n2. Re-run の案内 — `docs/work/when-it-breaks.md` 9 行目と how-a-run-ends.md。現状の動き（`src/entrypoints/machinery/claim-turn.ts:68-76` 確認済み）: GitHub UI の Re-run は `run_id` が同じなので、claim-turn は同じ id の claim を「同じ run の前の試行」と見て退き、エージェントは走りません。Re-run が有効なのは claim 前に死んだ run だけ。claim 済みの run が死んだときは、run watch（`src/entrypoints/machinery/reconcile-run-ending.ts`）が外側から終わりを書いて node を人に戻すので、続けるには次のエージェントをコメントする。手動の `gh workflow run` は新しい run_id になるため、dead-claim 例外（`claim-turn.ts:36-48`）で引き取れます。どの死に方にどの戻し方が効くかを表か本文で区別して書いてください。コードは意図どおりで、変えません。\n3. `src/content/prompt-template.md:20` — 「saved session that no agent opens」は誤りです。`README.md:19` と `src/entrypoints/machinery/restore-agent-session.ts` のとおり、次の run が同じ type/number/agent のセッションを復元します。誠実な形に書き直してください（何が保存され、次の run で戻るか）。src/content は採用者にも流れるので、このリポジトリ固有の言及を入れないこと。\n4. `docs/template/architecture.md:160` — 「The work modules do not import each other」は誤りです。`src/domain/work` 内の同階層相対 import は 41 本あります（実測）。156 行の「26 internal import edges」の測定記述も今の形に合わせてください。\n5. `docs/template/architecture.md:136` — 「Renaming Issue to WorkItem is not on the list」の節は、`src/domain/work/handoff.ts` が親を WorkItem と呼んでいる現状と食い違います。rename をしない方針自体はそのままに、コードが今どこで WorkItem という語を使っているかを文書が言う形にしてください。\n6. 用語集を `docs/glossary.md` に新規作成（docs/ は英語なので英語で）。最低限、1 語 1 行で: ターン (turn)・run・番/持ち手（ball/holder — `src/domain/work/handover.ts` の machine/agent/person）・handoff・handed-off・handover・handback・終わり方の語（`src/domain/work/turn.ts` の Ending 型: failed, looped, stopped, spent, chain-over, handed-off, parked, no-report, finished）。定義はドメインコードから導き、創作しないこと。`docs/README.md` からリンクしてください。\n\n受け入れ条件（PR の merge 先 head で観測できること）:\n- 上記 5 か所に、現コードと矛盾する文が残っていないこと。\n- 用語集が存在し、列挙した語がすべて載っていること。\n- 変更は docs/ と src/content/prompt-template.md のみであること。\n\n検証:\n- docs のみの変更なのでテスト追加は不要。CI の check が通ること。\n- 作業後、grep で「sweep is gone」「Nothing is re-dispatched」「no agent opens」「do not import each other」の該当箇所が意図どおり直っていることを確認すること。\n\n注意: how-a-run-ends.md の run の生死まわりは #1122（まだ main に入っていません）が変えるので、今回はこのブランチで見えているコードに合わせて書き、PR 本文に「#1122 merge 後に要再確認」と明記すること。\n\n</details>\n\n決定待ちの項目（CONTRIBUTING.md の PR 番号）はこの Issue の持ち主の判断なので先に進めず、次の run で確定したものをこの Issue に足します。実測はこうです: 「(#NNN)」を含む行は約 1,045 行で、全部が機構コード側（entrypoints 104・adapters 42・domain 41・workflows 17 ファイル）にあり、採用者にそのまま流れる `src/content/**` には 1 行もありません。CONTRIBUTING.md 12 行目の「no PR numbers」は src 全体を念頭に書かれていますが、実態はそこまで広くありません。おすすめは、決まりを「採用者に流れる文（src/content/**）に番号を書かない」まで狭めて、機構コードのコメントにある番号はトレーサビリティとして残す、です。番号を 1,045 行分外すのは手間の割に参照が失われるので、こちらを推します。別の判断なら返信で一文ください。",
-      "reasoning_content": "Interesting: zero (#NNN) matches in src/content — the \"no PR numbers in content\" rule is already honored. All 1045 are in machinery code (entrypoints/adapters/domain/workflows). The CONTRIBUTING.md bullet says \"src/: ... Adopter-agnostic by rule: no reference to this repository's build pipeline, no incident history, no PR numbers\" — over-broad: it covers all of src, but the intent (and the conventions skill) is about src/content/**. So the recommendation: narrow the rule to the content that ships verbatim (src/content/**), keep PR numbers in machinery code where they are traceability. That aligns the rule with practice at the cost of one line.\n\nNote: machinery scripts are also shipped to adopters? entrypoints/machinery are runtime scripts the adopter runs. Do they carry \"(#NNN)\" references to THIS repository's issues — e.g. issue #285 in yuma-seno/atomaton — meaningless to adopters? They ship in dist. Hmm, \"no incident history\" applies to src/content/** per conventions. The machinery scripts presumably also reach adopters... Actually the rules say `src/content/**` is mirrored verbatim; machinery code is built. The header comments with (#NNN) referencing this repo's issues reach adopters too, but they're code comments, historical references — the author accepted those for 1045 lines, apparently. The decision remains the owner's; my recommendation stands: align the rule to say content must be adopter-agnostic (src/content/**), and PR numbers in code comments are fine.\n\nNow compose the closing message with /engineer dispatch. Keep the request crisp with a details fold for the evidence. Per the skill: lead with the request, fold the grounds.\n\nAlso mention in my report the verified claims with file:line refs. And the pending decision with recommendation, addressed to the owner — no @mention (would be a second call). Hmm... Actually is that true? The rules: \"A mention of one of them is a call — write one only when you are handing the work to them.\" I'm handing work to engineer, so @yuma-seno mention is not allowed in the same message. I'll write \"この Issue の持ち主（yuma-seno）\" — hmm, a bare login inside backticks is escaped anyway by the machinery for non-call mentions. I'll just phrase it without a mention: 「決定待ちの項目（CONTRIBUTING.md の PR 番号）は、この Issue の持ち主の判断です。…」\n\nWrite the closing message now. The engineer request in Japanese. Fold details.",
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7591380325,
-        "agent": "atomaton"
+        "agent": "atomaton",
+        "github_comment_id": 7591380325
+      },
+      "reasoning_content": "Interesting: zero (#NNN) matches in src/content — the \"no PR numbers in content\" rule is already honored. All 1045 are in machinery code (entrypoints/adapters/domain/workflows). The CONTRIBUTING.md bullet says \"src/: ... Adopter-agnostic by rule: no reference to this repository's build pipeline, no incident history, no PR numbers\" — over-broad: it covers all of src, but the intent (and the conventions skill) is about src/content/**. So the recommendation: narrow the rule to the content that ships verbatim (src/content/**), keep PR numbers in machinery code where they are traceability. That aligns the rule with practice at the cost of one line.\n\nNote: machinery scripts are also shipped to adopters? entrypoints/machinery are runtime scripts the adopter runs. Do they carry \"(#NNN)\" references to THIS repository's issues — e.g. issue #285 in yuma-seno/atomaton — meaningless to adopters? They ship in dist. Hmm, \"no incident history\" applies to src/content/** per conventions. The machinery scripts presumably also reach adopters... Actually the rules say `src/content/**` is mirrored verbatim; machinery code is built. The header comments with (#NNN) referencing this repo's issues reach adopters too, but they're code comments, historical references — the author accepted those for 1045 lines, apparently. The decision remains the owner's; my recommendation stands: align the rule to say content must be adopter-agnostic (src/content/**), and PR numbers in code comments are fine.\n\nNow compose the closing message with /engineer dispatch. Keep the request crisp with a details fold for the evidence. Per the skill: lead with the request, fold the grounds.\n\nAlso mention in my report the verified claims with file:line refs. And the pending decision with recommendation, addressed to the owner — no @mention (would be a second call). Hmm... Actually is that true? The rules: \"A mention of one of them is a call — write one only when you are handing the work to them.\" I'm handing work to engineer, so @yuma-seno mention is not allowed in the same message. I'll write \"この Issue の持ち主（yuma-seno）\" — hmm, a bare login inside backticks is escaped anyway by the machinery for non-call mentions. I'll just phrase it without a mention: 「決定待ちの項目（CONTRIBUTING.md の PR 番号）は、この Issue の持ち主の判断です。…」\n\nWrite the closing message now. The engineer request in Japanese. Fold details.",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "PR #1206: 文書を今のコードに合わせ、用語集を 1 つ置く\n**Linked Issue:** #1198\n\n/reviewer\n\nPart of #1198\n文書 5 か所を今のコードに合わせ、用語集を `docs/glossary.md` に追加しました。コードは変えておらず、変更は `docs/` と `src/content/prompt-template.md` だけです。\n\n- `docs/work/how-it-works/how-a-run-ends.md` — 廃止した sweep（終わった run のロック解放）と、いま動いている patrol（30 分ごと・引き取られない依頼を再 dispatch・3 回で人へ）を別の仕事として書き分けました。「Nothing is re-dispatched」も、patrol が再 dispatch するのは決着の付いていない依頼だけ、と言い直しました。末尾の Re-run 案内は、claim 前と claim 後で戻し方が違うことを表にしました。\n- `docs/work/when-it-breaks.md` — 「コメントが消え続ける」「`atomaton/in-progress` が残る」の 2 行を、同じ理由で直しました。claim 済みの run は Re-run では agent が走らず、agent 名のコメントで次の run が始まる、と書いています。\n- `src/content/prompt-template.md` — 「どのエージェントも開かないセッション」を、次の同一 agent・同一 node の run が復元する、と書き直しました。採用者の tree に流れるので、このリポジトリ固有の名前は入れていません。\n- `docs/template/architecture.md` — 「work モジュールは互いに import しない」を実測に置き換え、`WorkItem` という語は `src/domain/work/handoff.ts` のコメントにだけ出ていると書き足しました（rename しない方針はそのまま）。「3 本の context 跨ぎ edge」も現在の 6 本に直しています。\n- `docs/glossary.md` — turn / run / 持ち手（ball・holder）/ ask / claim / handover / handoff / handed-off / handback と、10 個の ending 語を 1 語 1 行で載せました。`docs/README.md` からリンクしています。\n\nレビューの指摘 2 点は、どちらも実際の不具合だったので直しました。\n\n- claim 前の死に方の行から「agent 名をコメント」を外しました。claim も回答も決着もない依頼は機構のもので、guard がその下のコメントを消して dispatch も止めます（grace は 50 分）。grace を過ぎればコメントでも patrol でも run が始まること、決着の付いた死ではすぐコメントで始まることを、表の下の本文に書きました。claim 後の行のコメント案内は、終わった run の claim が stale になるのでそのままです。\n- 数の数え方を 1 つにそろえました。`src/domain/` の非テストモジュールで、ドメイン内を指す相対 import 文は 87 本、うち work モジュール間が 42 本です（同コンテキスト内が 81 本、コンテキスト跨ぎが 6 本）。\n\n<details><summary>検証（最終ツリーで実行して返ってきた結果）</summary>\n\n- `bun run test` — 3840 pass / 0 fail（259 files）\n- `bun run typecheck` — exit 0\n- `bun test tests/contract/adopter-terms.test.ts tests/contract/doc-links.test.ts tests/contract/agent-prompts.test.ts` — 165 pass / 0 fail（adopter-terms は `docs/**` と `src/content/**` の両方を検査します）\n- `grep` で「Nothing is re-dispatched」「no agent opens」「do not import each other」が 0 件。「sweep is gone」は、sweep が廃止され、かつ patrol はその後継ではないと述べる新しい 1 文だけに当たります。\n- import の数は、`src/domain/**/*.ts` から `*.test.ts` を除き、相対 import 文の解決先がドメイン内にあるものを数えました（同コンテキスト 81・跨ぎ 6・うち work 内 42・`shared/` 行き 4）。\n\n</details>\n\n#1122 が main に入ったあと、`how-a-run-ends.md` の終わり方と run の生死の記述はもう一度見直しが要ります。このブランチで見えているコードに合わせて書きました。\n\nCONTRIBUTING.md の PR 番号の項目は持ち主の判断待ちなので触っていません。実測では「(#NNN)」を含む行は採用者に流れる `src/content/**` には 1 行もなく、機構コード側だけにあります。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48582983316)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T15:54:05Z",
+        "event_type": "pr_opened",
+        "id": "pr-1206",
+        "layer": "github-context",
+        "source": "github"
       }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\nmerge を止める不具合が 2 点あります。どちらも直しは小さいです。\n\n1. `docs/work/how-it-works/how-a-run-ends.md:356` の claim 前の行にある「Re-run it, or comment the agent's name again」のうち、コメントで戻す方は、依頼が grace を過ぎるまで効きません。claim のない依頼は `src/domain/work/stale-lock.ts:248-255` で grace 未満なら `fresh` と判定され、`ASK_RUN_GRACE_MINUTES` は `:138` のとおり 50 分です。`src/entrypoints/machinery/guard-comment-during-run.ts:160-181` では `fresh` の依頼の下で `abandoned=false` になり、コメントは削除されます。`src/workflows/atomaton-manual-comment.wac.ts:61-62` が書くとおり、guard が止めるのは dispatch そのものなので run も始まりません。Re-run はこの行のとおり効きます。コメント案内を「依頼が grace（50 分）を過ぎたらコメントでも戻せる」に直すか、この行からコメント案内を外して Re-run だけにしてください。claim 後の行の「Comment the agent's name」は、終わった run の claim が `claimFreshness` で stale になるので正しいままです。\n\n2. `docs/template/architecture.md:170-172` の「80 internal import edges ... 42 of them between modules of the work domain」は、2 つの数が同じ数え方になっていません。`src/domain/**/*.ts` から `*.test.ts` を除くと、`./` の同階層 import は 80 本、うち `src/domain/work` 内は 41 本です。`src/domain/work/testing/addressee.ts:9` の `../addressee.ts`（work 内に留まります）を足すと、コンテキスト内の edge は 81 本、work 内は 42 本になります。80 と 42 を並べると、42 のうち 1 本が 80 に含まれません。数え方を 1 つに決めて本文に書き、「80、うち work 内 41」か「81、うち work 内 42」のどちらかにしてください。\n\n<details><summary>数えた方法と、確認できた範囲</summary>\n\n- `src/domain` 全体で `from \"./…\"` に一致する行を `*.test.ts` を除いて数えて 80 本、`src/domain/work` で同じ数え方をして 41 本でした。`../` のまま同じコンテキストに留まるのは `work/testing/addressee.ts:9` の 1 本だけです。\n- クロスコンテキストの edge は 6 本で、docs の列挙と一致しました（`delivery/standing-verdict.ts`→`work/pr-validation.ts`、`delivery/declared-secrets.ts`→`machinery/machinery-layout.ts`、`delivery/deliverable-integrity.ts`→`work/filed-issue.ts`、`record/closing-report.ts`、`record/tool-trouble.ts`、`record/tool-tally.ts`→`work/session.ts`）。\n- `docs/glossary.md` の ending 10 語は `src/domain/work/turn.ts` の `Ending` と一致し、handover の 3 状態は `handover.ts` の `HandoverState` と一致しました。patrol の 30 分・3 回・タグ・ラベルも `atomaton-patrol.wac.ts:46`、`patrol-turns.ts:165`、`:73` と一致しています。\n- テストはこの run では実行していません（shell がありません）。head commit `f8a1a3d` の `atomaton-check` は success です。\n\n</details>\n\nこの 2 点のほかに、diff の記述とコードが食い違う箇所は見つけていません。\n\n\n---\n_Tokens: 1771506 total (1716052 prompt + 55454 completion, 1611183 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48588280195) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T16:13:49Z",
+        "event_type": "pr_comment",
+        "id": 7592428431,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "レビューの指摘 2 点は修正し、#1206 の head に push 済みです。最終ツリーで `bun run test` は 3840 pass / 0 fail、`bun run typecheck` は exit 0、doc 系の contract test は 165 pass / 0 fail でした。\n\nただし、この push では validation が dispatch されていません。`commit_and_push` が push 後のコメント投稿に失敗して `validation was NOT dispatched` を返し、そのあと `check_merge_readiness` と `get_check_runs` は `API rate limit exceeded for installation` の 403 を返したため、新しい head commit の check はこの run からは確かめられていません。push コメントの失敗は #1220 として起票しています。CONTRIBUTING.md の PR 番号の項目は持ち主の判断待ちのまま触っていません。\n\n/reviewer\n\n#1206 の更新後の head をレビューしてください。指摘の 2 点は修正済みです。この run の push では validation が dispatch されておらず、GitHub API が rate limit 中だったためこちらからは起動できませんでした。head に check が無ければ `check_merge_readiness` で dispatch されます。\n\n\n---\n_Tokens: 192486 total (190910 prompt + 1576 completion, 158230 of the prompt cached)_\n_run by [engineer](https://github.com/yuma-seno/atomaton/actions/runs/48605790815) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T17:36:10Z",
+        "event_type": "pr_comment",
+        "id": 7594788945,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "指摘した 2 点はどちらも直っており、残っているのは必須チェック `atomaton-check` の登録待ちだけです。この run では待てないので、ここで終わります。\n\n- `docs/work/how-it-works/how-a-run-ends.md` の claim 前の行からコメント案内が外れ、grace 50 分の説明と patrol の再 dispatch に置き換わりました。`ASK_RUN_GRACE_MINUTES`（`src/domain/work/stale-lock.ts:138`）と guard の判定（`src/entrypoints/machinery/guard-comment-during-run.ts:160-181`）に合っています。決着の付いた死ではコメントですぐ始まる、という本文の区別もコードどおりです。\n- `docs/template/architecture.md` は 87 本、うち work 内 42 本に直り、数え方（ドメイン内を指す相対 import 文）も本文に書かれました。私の数え方でも 87 本（同コンテキスト 81・跨ぎ 6）、work 内 42 本で一致します。\n\n`check_merge_readiness` は `checks-pending` を返しました。head `0ce9524b22c5b8bad8a1998bb2f2b38c60b21043` の「Atomaton Check on 0ce9524...」は in_progress で、`ci_dispatched` も `validation_dispatched` も false です（dispatch すると重複するため）。登録され次第、machinery がこの PR を保留して私を呼び直します。\n\n確認できていないことも書きます。テストはこの run では実行していません（shell がありません）。テストの合否と CI の結果は、走っているチェックが終わるまで分かりません。\n\nレビューは完了しており、merge を止めているのは head `0ce9524` の必須チェック `atomaton-check` がまだ登録されていないことだけです。\n\n指摘した 2 点はコードに合う形へ直っていました。`docs/work/how-it-works/how-a-run-ends.md` の claim 前の行はコメント案内が外れ、grace 50 分の説明と patrol の再 dispatch に置き換わっており、`ASK_RUN_GRACE_MINUTES`（`src/domain/work/stale-lock.ts:138`）と guard の判定（`src/entrypoints/machinery/guard-comment-during-run.ts:160-181`）に一致します。`docs/template/architecture.md` は 87 本、うち work 内 42 本に直り、私の数え方（同コンテキスト 81・跨ぎ 6、work 内 42）とも一致します。この 2 点以外に、diff の記述とコードが食い違う箇所は見つけていません。\n\nmerge は呼んでいません。`check_merge_readiness` は 2 回とも `checks-pending` を返し、head `0ce9524b22c5b8bad8a1998bb2f2b38c60b21043` の「Atomaton Check on 0ce9524...」が in_progress のままでした。dispatch すると走っているチェックと重複するため、CI も起動していません。\n\n確認できていないことも書きます。テストはこの run では実行していません（shell がありません）。走っているチェックの合否も、この run からは見えていません。\n\n\n---\n_Tokens: 962946 total (956369 prompt + 6577 completion, 807132 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48606356812) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T17:39:36Z",
+        "event_type": "pr_comment",
+        "id": 7594885069,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T17:48:35Z",
+        "event_type": "issue_comment",
+        "id": 7595129851,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "#1206 は merge しました。head `0ce9524` の必須チェック `atomaton-check` が success になり、`check_merge_readiness` が ready を返したためです。\n\nレビューで指摘した 2 点は、どちらもコードに合う形へ直っていました。`how-a-run-ends.md` の claim 前の行は grace 50 分の説明と patrol の再 dispatch に置き換わり、`stale-lock.ts` と guard の判定に一致します。`architecture.md` は 87 本、うち work 内 42 本で、本文に数え方も書かれています。この 2 点以外に、diff の記述とコードが食い違う箇所は見つけていません。\n\nこの run ではテストを実行していません（shell がありません）。合否は CI の `atomaton-check` が success だったことを根拠にしています。\n\n\n---\n_Tokens: 506030 total (505087 prompt + 943 completion, 497133 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48608219320) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T17:48:51Z",
+        "event_type": "pr_comment",
+        "id": 7595136607,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/docs/README.md b/docs/README.md\nindex e3ab36ecd..3b17661fa 100644\n--- a/docs/README.md\n+++ b/docs/README.md\n@@ -15,11 +15,13 @@ on Friday, and a page like \"what the merge gate stops\" answers an operational qu\n and a design question at once. Split by reader and such a page either gets written\n twice or disappears from one shelf.\n \n-Two pages stand at the root, and they are the two that are about no artifact. This one\n-says where everything is. [Setup](setup.md) says what to do first, and in what order —\n-an ordered path from an empty repository to a first agent run. Everything that answers\n-a question about one artifact is in the tree below. Setup carries actions and links\n-only: the reason behind a step is at the other end of that step's link.\n+Three pages stand at the root, and they are the ones that are about no artifact. This\n+one says where everything is. [Setup](setup.md) says what to do first, and in what\n+order — an ordered path from an empty repository to a first agent run.\n+[Glossary](glossary.md) says what a turn, a run, a handoff and an ending are, one line\n+each, so that a page and a thread use the same word for the same thing. Everything\n+that answers a question about one artifact is in the tree below. Setup carries actions\n+and links only: the reason behind a step is at the other end of that step's link.\n \n ## By what you want to change\n \ndiff --git a/docs/glossary.md b/docs/glossary.md\nnew file mode 100644\nindex 000000000..f55c9ab9f\n--- /dev/null\n+++ b/docs/glossary.md\n@@ -0,0 +1,35 @@\n+# Glossary\n+\n+The words the pages and the threads share, one line each. Each means what the code\n+means by it: a page that uses one of them for something else is wrong, and this list\n+is where to check.\n+\n+## The unit of work\n+\n+- **node** — one issue or one pull request: the thing a turn advances.\n+- **turn** — one agent advancing one node. The unit the thread's endings describe.\n+- **run** — one execution of an agent on one node, started for one ask and identified by a run id. A re-run keeps the run id; a fresh dispatch gets a new one.\n+- **ball**, or **holder** — whose turn it is: the machinery's, an agent's, or a person's. One of the three always holds it, and there is no fourth.\n+\n+## Getting the turn, and passing it\n+\n+- **ask** — the request a run is started for: a person's command, a marker the machinery posts before dispatching, or the body of a new issue.\n+- **claim** — the line a run writes at start naming the ask it took, by ask id and run id. It is how the thread says that an agent holds the ball.\n+- **handover** — the machinery putting an ask down and a run claiming it. Three states: `unclaimed` (the machinery holds the ball), `claimed` (an agent does), and `wrapped-up` (a person does, because the run that was to take it never did).\n+- **handoff** — naming the next agent in the ending, so that the same node moves to a run of that agent.\n+- **handed-off** — the ending that records a handoff: work continues on this node, in the named agent's run.\n+- **handback** — moving the turn to a person: the labels go to waiting-for-person and a notice says what stopped. The judgment behind it re-reads the thread first, so a handback decided on a read that has gone stale writes nothing.\n+\n+## How a turn ended\n+\n+- **ending** — the word on the turn-ending comment, plus the agent it named to go next, if it named one. Every ending answers the ask the turn claimed, and [how a run ends](work/how-it-works/how-a-run-ends.md) is the whole of it.\n+- **failed** — the run itself did not complete, so nothing below it is known.\n+- **looped** — the repetition breaker cut the model off. Named apart from `failed` because it is the one a person can act on: the turn can be asked again.\n+- **stopped** — a person asked the run to stop, and it did.\n+- **spent** — it reached the limit set on this run.\n+- **chain-over** — the chain of runs reached its own limit, so the handoff the run named was refused rather than taken.\n+- **handed-off** — the next agent was named, and it runs on this node (see above).\n+- **parked** — work is still open under this node, a sub-issue or a pull request, so the node is held rather than handed back.\n+- **awaiting-checks** — the merge this turn was asked to make is held by required checks that have not landed, so the turn ended without a verdict and the verdict calls the agent again.\n+- **no-report** — it ran to an ordinary end and left no words: a last turn of tool calls and no closing message.\n+- **finished** — it is done, it said so, and nothing follows.\ndiff --git a/docs/template/architecture.md b/docs/template/architecture.md\nindex d009ee74e..657fc13c6 100644\n--- a/docs/template/architecture.md\n+++ b/docs/template/architecture.md\n@@ -137,6 +137,14 @@ Renaming `Issue` to `WorkItem` is not on the list. It is a generalisation nobody\n asked for, and it would move the code away from the product rather than towards\n the model.\n \n+The word is in the code anyway, in one place and in prose only:\n+`src/domain/work/handoff.ts` calls the linked parent a *WorkItem* in the comments\n+around `decidePostMergeHandoff`, because what that decision is about is the node a\n+pull request delivers to — an issue, or a sub-issue under one. No type, function or\n+file is named `WorkItem`, and the vocabulary stays GitHub's. A reader who finds the\n+word there should read it as \"the parent node this pull request delivers to\", not as\n+a rename in progress.\n+\n ### The rule that was actually broken\n \n A domain concept may carry a GitHub name. It may not be **defined** by a\n@@ -157,11 +165,18 @@ Measured before splitting: `src/domain/` had 26 internal import edges. Exactly\n one of them ran between two modules of the work domain (`progress` to\n `dispatch-chain`), while the delivery modules formed a dense cluster of twelve.\n \n-That asymmetry is not tidiness. The work modules do not import each other\n-because they share no types — each is a standalone predicate over primitives.\n-A domain with a model in it would have them meeting somewhere. See the open\n-question on `Turn`.\n-\n+That asymmetry is not tidiness: sharing no types, each work module was a\n+standalone predicate over primitives, and a domain with a model in it would have\n+them meeting somewhere. `turn.ts` is that model and they do meet: measured over the\n+non-test modules under `src/domain/`, counting each relative import statement whose\n+target is inside the domain, there are 87 now and 42 of them run between modules of\n+the work domain alone.\n+`completion-mention.ts` reads `turn.ts`'s `TurnEnding`, and\n+`pr-validation.ts` and `unattended-pull-request.ts` read the `NextTurn` it names;\n+`thread.ts` reads `handover.ts`'s states; `handover.ts` reads `comment-command.ts`\n+and `stale-lock.ts`. The direction inside a context is still one way — the layering\n+test fails on a cycle — so what changed is that the modules have a vocabulary to\n+share, not that the contexts may reach into each other.\n | Directory | What it holds |\n | --- | --- |\n | `domain/work/` | The tree, a turn on a node, who goes next, what stop and close reach. |\n@@ -173,8 +188,9 @@ A module goes where its **vocabulary** is, not where its caller is. A pure rule\n written entirely in the store's path shapes belongs to the store, even though it\n is pure.\n \n-They are not four peers. Measured after the split, three edges cross a context\n-boundary, and they all run the same way:\n+They are not four peers. Measured after the split, three edges crossed a context\n+boundary, and they all ran the same way. Three more have been added since; all six\n+still run inward:\n \n ```text\n delivery  ->  work, machinery\n@@ -192,6 +208,10 @@ machinery ->  (nothing)\n   which secrets a job may reach depends on which tree it runs from.\n - `record/tool-tally.ts` reads `work/session.ts`, because what it counts is what\n   a turn left behind.\n+- `delivery/standing-verdict.ts` reads `work/pr-validation.ts`, and\n+  `record/closing-report.ts` and `record/tool-trouble.ts` read `work/session.ts`\n+  beside `tool-tally.ts` — a verdict, and the other two readings of what a turn\n+  left behind, in the same direction as the ones above.\n \n So the rule inside `domain/` is the same as the rule outside it: arrows point\n inward, and `work` and `machinery` are the inside. An edge the other way is the\ndiff --git a/docs/work/how-it-works/how-a-run-ends.md b/docs/work/how-it-works/how-a-run-ends.md\nindex 803f350d7..87abae76d 100644\n--- a/docs/work/how-it-works/how-a-run-ends.md\n+++ b/docs/work/how-it-works/how-a-run-ends.md\n@@ -220,12 +220,13 @@ dispatched fires no `workflow_run` at all — GitHub starts no run for an event\n token caused — so a dispatched run that dies before claiming is invisible outside\n however it died.\n \n-Nothing is re-dispatched. A transient failure — the one that filed this was a download\n-that succeeded four minutes earlier — would be answered by a retry, but a retry needs a\n-loop guard that outlives the run: a count of consecutive setup failures read off the\n-thread, and a rule for the setup that is broken rather than the network. Against that,\n-the handback this posts is the one every failed run already gets, and the mention\n-reaches a person in seconds.\n+The watch re-dispatches nothing. A transient failure — the one that filed this was a\n+download that succeeded four minutes earlier — is answered by the handback every failed\n+run already gets, and the mention reaches a person in seconds; a retry would need a loop\n+guard that outlives the run. The one death that leaves no settlement for the handback to\n+carry is the dispatched run that died before claiming, and there the ask is still\n+standing, so a retry can exist: it is the patrol's, bounded to the ask nothing settled,\n+and it is below.\n \n ## When a run leaves no ending at all\n \n@@ -268,10 +269,11 @@ run said its piece\", not \"which tag did it use\".\n \n The watch fires only on the entry workflows and the runner's own recorded\n completions, and a runner run dispatched by the machinery fires none of them —\n-GitHub starts no workflow run for an event its own token triggered. That hole\n-used to belong to a scheduled sweep, which read every node wearing the\n+GitHub starts no workflow run for an event its own token triggered. That hole used\n+to belong to a **sweep**: a scheduled pass that read every node wearing the\n in-progress label every fifteen minutes and released the locks whose run had\n-finished. The sweep is gone; what took its job is the thread healing on read:\n+finished. The sweep is gone, and no pass called a sweep came back in its place; what\n+took over its lock release is the thread healing on read:\n \n - a cancelled run closes its own claim from inside (above), and one cancelled\n   before it claimed settles the handover instead — from inside when a step of the\n@@ -286,11 +288,26 @@ finished. The sweep is gone; what took its job is the thread healing on read:\n   treats a lock whose run has finished as free — so the person's next command\n   starts a run, and that run's own ending closes the thread.\n \n-What the sweep did that nothing replaces is the notice for that last case. A\n-vanished run leaves no comment saying so; recovery reads as the person's command\n-simply working. That trade is deliberate: the sweep cost a scheduled job reading\n-every labelled node in the repository forever, and its label enumeration was the\n-one place the machinery read a label instead of the thread.\n+What the sweep did that nothing replaces is the notice for the last case above — a\n+run that claimed and then vanished. Such a run leaves no comment saying so; recovery\n+reads as the person's command simply working. That trade is deliberate: the sweep cost\n+a scheduled job reading every labelled node in the repository forever, and its label\n+enumeration was the one place the machinery read a label instead of the thread.\n+\n+**The patrol is a different job, and it is not the sweep under a new name.** A\n+scheduled pass — `Atomaton Patrol`, every half hour — reads the open nodes' threads\n+and looks for the state the healing above cannot reach from outside: an ask nothing\n+can still take up. No claim, no answer, no settlement, and no queued or running run,\n+once the ask is older than the dispatch hold's own grace, is a dispatch that never\n+took — the marker posted before the API call failed, a hand-off whose dispatch step\n+did not run, a person's command whose validation died. The patrol dispatches the\n+agent that ask names again, records the attempt as `atomaton:patrol=redispatched`,\n+and after three attempts tells a person and moves the labels to waiting-for-person.\n+Two differences from the sweep matter when you are reading a thread: it never\n+touches a turn an agent or a person holds — a dead claim is the claim path's and\n+the watch's, above, not the patrol's — and what it sends again is a request, not a\n+run. The switch is [`patrol.mode`](../reference.md#patrolmode), and\n+[what starts a run](what-starts-a-run.md) is the page that describes the pass.\n \n The claim is what makes the watch's question answerable at all. Before it\n existed, the thread said that SOMETHING was asked for but not who had taken it up,\n@@ -320,17 +337,47 @@ runner were still to come. The PR chain is watched through the runner run that\n validation eventually starts, whose title carries the agent. Titles matching\n neither shape — runs from before this existed — are left alone.\n \n-The restore is the same for every kind of death: **re-run the failed run**.\n-\"Re-run failed jobs\" from the run's page, or by hand:\n+## Getting the work going again\n+\n+There is no one restore that fits every death, because GitHub's **Re-run** does not\n+start the agent on a run that had already claimed its turn.\n+\n+A re-run keeps the run's id. The claim the dead attempt wrote names that id, and the\n+claim path reads a claim whose run has not finished as a live holder: the new attempt\n+stands down, no agent step runs, and the ending the thread is missing is written by\n+the run watch once the run completes. That is deliberate — the claim is the only\n+record that this run took the ask and never reported, and removing it on the way in\n+would delete the state the watch exists to heal. What Re-run does resume is a run that\n+died before it claimed: no claim names the ask, so the re-run claims it and the agent\n+runs from the saved session.\n+\n+| How the run died | \"Re-run\" from the run's page | What actually resumes the work |\n+| --- | --- | --- |\n+| Before the claim — the checkout, the installs, fetching the events | Works: nothing had claimed the ask, so the re-run claims it | Re-run it. A comment does not resume this one yet — see below — and the patrol re-dispatches an ask nothing settled once it is past the grace |\n+| After the claim — a timeout, a cancel that took the runner away, a runner that vanished | Does not: the claim names this run, so the new attempt backs off | Comment the agent's name. The dead claim's run has finished, so it does not block the next request, and the watch writes the ending this run owes |\n+\n+**Why a comment does not resume a pre-claim death.** An ask that no claim, no answer\n+and no settlement covers is the machinery's, not a person's: the guard removes a\n+person's comment under it and suppresses the dispatch, until the ask is past the\n+grace — fifty minutes — when it reads as stranded and a comment starts a run like any\n+other. A death that did leave a settlement, which is the ordinary pre-claim failure\n+reported from inside the run or from the watch, has already put the ball with a\n+person, and a comment there starts a run at once. The patrol re-dispatches the same\n+ask once the grace has passed, without anybody asking.\n+\n+A dispatch by hand is a new run id, and a new run id is what the dead claim's\n+exception exists for: the claim of a run that has finished is taken over on a marker,\n+or skipped as an older separate claim. Point it at the ask the dead run claimed — the\n+`ask` comment id:\n \n ```bash\n-gh workflow run atomaton-runner.yml -f number=N -f agent=X -f type=issue\n+gh workflow run atomaton-runner.yml -f number=N -f agent=X -f type=issue -f ask=<ask comment id>\n ```\n \n-The job runs again from the saved session and writes the ending it owed — and once\n-the ending is on the thread, comments go through again. The watch is what makes\n-the thread survivable in the meantime; only the re-run makes the work continue.\n-Three deaths it cannot cover, because nothing outside GitHub can: GitHub itself\n-down (nobody can write anything), a run queued forever (its completion never\n-fires), and a deleted node (nowhere to post). There the red run is the only\n-signal, and re-running it is the recovery.\n+Either way the job runs again from the saved session and writes the ending it owed,\n+and once the ending is on the thread, comments go through again. The watch is what\n+makes the thread survivable in the meantime; only a new run makes the work continue.\n+Three deaths nothing can cover, because nothing outside GitHub can: GitHub itself\n+down (nobody can write anything), a run queued forever (its completion never fires),\n+and a deleted node (nowhere to post). There the red run is the only signal, and a\n+dispatch that starts a new run is the recovery.\ndiff --git a/docs/work/when-it-breaks.md b/docs/work/when-it-breaks.md\nindex c62280b5d..0174ab8c4 100644\n--- a/docs/work/when-it-breaks.md\n+++ b/docs/work/when-it-breaks.md\n@@ -6,8 +6,8 @@\n | Nothing happened at all when an issue or comment asked for an agent | Whoever triggered it is not a repository member — only `OWNER`, `MEMBER` and `COLLABORATOR` dispatch a run | A member comments `/<agent>` on the issue. This is by design; see [who may start one](boundaries.md#who-may-start-one) |\n | Manual command reports invalid syntax | Instruction text was placed on the `/agent` line, or an unsupported modifier was used | Use a standalone `/<agent>` line, or `/<agent> recover`; put instructions on the lines below it |\n | Comment disappeared during run | The in-progress guard deleted it, because it would otherwise have reached the running agent mid-turn — [what keeps two runs off one issue](how-it-works/what-keeps-two-runs-off-one-issue.md) | Post it again once the run ends |\n-| Comments keep vanishing and no run arrives | A run died without writing its turn-ending comment, so the thread still reads \"the ball is with an agent\" and the guard keeps removing what follows — [how a run ends](how-it-works/how-a-run-ends.md) | Re-run the failed run; it resumes from the saved session and writes the ending |\n-| `atomaton/in-progress` label remains | The chain is still continuing, or the step that releases the guard was skipped by an upstream failure | Read the `Decide how this turn ended` step's output, fix the failure above it, and rerun |\n+| Comments keep vanishing and no run arrives | A run died without writing its turn-ending comment, so the thread still reads \"the ball is with an agent\" and the guard keeps removing what follows — [how a run ends](how-it-works/how-a-run-ends.md) | Comment the agent's name again: the guard and the claim path read a claim whose run has finished as free, so the next run starts. \"Re-run\" does not start the agent on a run that had already claimed its turn — the claim names the same run, so the attempt backs off, and the run watch writes the ending — [which deaths it does resume](how-it-works/how-a-run-ends.md#getting-the-work-going-again). A claim whose run cannot be read still blocks the comment |\n+| `atomaton/in-progress` label remains | The chain is still continuing, or the step that releases the guard was skipped by an upstream failure | Read the `Decide how this turn ended` step's output, fix the failure above it, and comment the agent's name again |\n | Repeated handoffs stop automatically | One of the two chain limits fired — [what bounds a chain of runs](boundaries.md#what-bounds-a-chain-of-runs) | Read `stop_reason`, which says which one. Then comment the next agent's name to carry on |\n | Agent repeatedly reproduces stale or invalid tool behaviour | [The session it restores](../records/how-it-works.md) is no longer worth restoring | [Start it again from a clean session](tasks/start-an-agent-again-from-a-clean-session.md) |\n | Parent atomaton not re-invoked after sub-issue completion | A sibling is still open, or another path already aggregated | Check the siblings' labels and each sibling's thread for the dispatch marker. A sibling counts only while it carries the `atomaton/sub-issue` label and a dispatch marker in its thread — not the `atomaton/launched` label — [how a parent learns its children are done](how-it-works/the-labels-atomaton-applies.md#how-a-parent-learns-its-children-are-done) |\ndiff --git a/src/content/prompt-template.md b/src/content/prompt-template.md\nindex 331428f62..6b5f998c1 100644\n--- a/src/content/prompt-template.md\n+++ b/src/content/prompt-template.md\n@@ -16,11 +16,13 @@ while it happens and nobody answers a question asked in the middle of it. There\n no sleep, nothing resumes this run, and a tool whose result says the session ends\n is the last thing that happens in it.\n \n-Two things outlive it: what a tool call changed, and one comment. What you read,\n-what you tried and what you ruled out are in a saved session that no agent opens.\n-The comment is the answer you give, not an account of the run — the machinery's own\n-comment already records whether you committed, opened a pull request or merged one,\n-so nothing here asks you to say it again.\n+Three things outlive it: what a tool call changed, one comment, and this agent's\n+saved session. What you read, what you tried and what you ruled out stay in that\n+session, and the next run of this agent on this node starts from it — so the\n+reasoning is not lost, but it comes back to your own successor rather than to every\n+reader. The comment is the answer you give, not an account of the run — the\n+machinery's own comment already records whether you committed, opened a pull request\n+or merged one, so nothing here asks you to say it again.\n \n Three things follow, each with the situations here that reach it. A situation\n not listed still reaches the principle above it.\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-10T17:49:59Z",
+        "event_type": "pr_diff",
+        "id": "pr-1206-diff",
+        "layer": "github-context",
+        "sha": "0ce9524b",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "#1206 は merge し、Issue の終わりの条件 3 つは満たしています。残っているのは CONTRIBUTING.md の PR 番号の決まりをどうするかという 1 点だけで、これは持ち主の判断なので伺います。\n\nmerged tree で確かめた満たした条件は 3 つです。\n\n- 5 か所の記述。`how-a-run-ends.md` は sweep（廃止）と patrol（30 分ごと・grace 後に再 dispatch・3 回で人へ）を別の仕事として書き分け、「Nothing is re-dispatched」は 0 件、Re-run の案内は claim 前後で分けた表と、grace 50 分の説明（`ASK_AIR_RUN_GRACE_MINUTES` ではなく `ASK_RUN_GRACE_MINUTES` = 50 に一致）に置き換わりました。`architecture.md` は「work モジュールは互いに import しない」が実測（ドメイン内を指す相対 import 文 87 本、うち work 内 42 本）に変わり、`WorkItem` の語の在り処も書かれています。\n- 用語集。`docs/glossary.md` に 21 項目あり、turn / run / ball・holder / ask / claim / handover / handoff / handed-off / handback と、`turn.ts` の `Ending` の 10 語が揃っています。\n- 変更範囲。merge した PR のファイルは 6 つで、`docs/**` と `src/content/prompt-template.md` だけでした。\n\n伺いたいのは、CONTRIBUTING.md 12 行目の「`src/` … no PR numbers」を今の書き方に合わせるか、番号を減らすかです。`src/` で `(#NNN)` を含む行はいま 1,058 行・205 ファイル（entrypoints 104・adapters 42・domain 41・workflows 17 ほか）あり、採用者に流れる `src/content/` は 0 行です。おすすめは、決まりの対象を採用者が読む `src/content/**` に絞り、機構コード側の番号は残す方です。1,058 行から番号を消すのは差分が大きく、消した理由も同時に失われます。返信が無ければ、決まりも番号も今のままにして、この Issue は開いたままにします。\n\n@yuma-seno\n\n\n---\n_Tokens: 960867 total (950857 prompt + 10010 completion, 761260 of the prompt cached)_\n_run by [engineer](https://github.com/yuma-seno/atomaton/actions/runs/48608656333) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-10T17:51:15Z",
+        "event_type": "issue_comment",
+        "id": 7595201822,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n決まりの対象を `src/content/**` に絞り、機構コード側の PR 番号は理由の記録として残す形でお願いします。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-11T00:46:36Z",
+        "event_type": "issue_comment",
+        "id": 7605693362,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "持ち主の判断が返りました。決まりを `src/content/**` に絞る形で、CONTRIBUTING.md の一文を直します。該当箇所を読みます。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-88231ba1fbc818aa",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\": \"CONTRIBUTING.md\", \"pattern\": \"PR number|Adopter-agnostic|incident history\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The owner decided: narrow the CONTRIBUTING.md rule to `src/content/**`, keep PR numbers in machinery code. The issue asked: \"決まったほうをこの Issue に足す\" — add the settled decision to this issue.\n\nNow I need to do the small mechanical change: edit CONTRIBUTING.md to reflect the narrowed rule. Per my role, \"a wording, a version number, a setting value — small and mechanical\" I do myself. This is a one-line doc change — I can do it with my own hands: commit, PR, reviewer.\n\nWait — where is the rule? CONTRIBUTING.md:12 says: \"`src/`: hand-authored source for the template — ... Adopter-agnostic by rule: no reference to this repository's build pipeline, no incident history, no PR numbers.\" The fix: narrow to the content that ships verbatim (src/content/**). Also there's another spot: \"The deliverable\" list. Let me read CONTRIBUTING.md around line 12 and also check if there are other mentions of \"no PR numbers\" in CONTRIBUTING.md.\n\nAlso check the conventions skill's wording — the skill is in .github/atomaton/skills/project/conventions/ — the conventions skill also says \"`src/content/**` is mirrored verbatim ... No reference to this repository's build pipeline, no ... PR numbers.\" That already matches the narrowed rule. Good — CONTRIBUTING.md should be aligned with it.\n\nLet me read CONTRIBUTING.md around the relevant text.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "2 matching line(s) under CONTRIBUTING.md (case-sensitive):\n\nCONTRIBUTING.md:11:  servers, workflow definitions. Adopter-agnostic by rule: no reference to this\nCONTRIBUTING.md:12:  repository's build pipeline, no incident history, no PR numbers.",
+      "tool_call_id": "chatcmpl-tool-88231ba1fbc818aa"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ba1ce27102ddf9bb",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\": 30, \"offset\": 1, \"path\": \"CONTRIBUTING.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "CONTRIBUTING.md lines 1-30 of 491\n\n1\t# Contributing\n2\t\n3\t## Source-of-truth map\n4\t\n5\tEverything here divides into two kinds: **the deliverable**, which adopters\n6\treceive, and **this repository's own tooling**, which they must never see.\n7\t\n8\tThe deliverable:\n9\t\n10\t- `src/`: hand-authored source for the template — agent definitions, skills, MCP\n11\t  servers, workflow definitions. Adopter-agnostic by rule: no reference to this\n12\t  repository's build pipeline, no incident history, no PR numbers.\n13\t- `dist/.github/`: generated from `src/` by `bun run synth`. This is what adopters\n14\t  receive. **Not tracked in git** — it is a pure function of `src/`, and the\n15\t  release deployment publishes it as a release asset rather than committing it.\n16\t- `.github/atomaton/scripts/`: this project's own pipeline. `tag-release.sh` is what\n17\t  `deploy.on_merge` names. These are the reason there are no hand-written workflows\n18\t  left beyond `release.yml`, and they live directly under `.github/` because they\n19\t  are this repository's rather than the template's — the update machinery never\n20\t  proposes touching a path the release does not ship, so nothing copies them\n21\t  anywhere. Governed, like `.github/`. The secret scan used to live here\n22\t  too and now ships to every adopter as\n23\t  `.github/atomaton-runtime/scripts/scan-secrets.ts`; this repository runs the shipped\n24\t  one, so a defect in it fails here before it reaches anybody else.\n25\t\n26\tThis repository's own:\n27\t\n28\t- top-level `.github/`: this repository's adoption of the deliverable, applied\n29\t  from releases by the update machinery. The files the release ships come from\n30\t  it through the ordinary three-way plan; the files no release\n\n[461 more lines. Continue with read(path: \"CONTRIBUTING.md:31\"), or add offset: 31 to this call.]",
+      "tool_call_id": "chatcmpl-tool-ba1ce27102ddf9bb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9849b7ddbfeab72a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"grep -n 'content\\\\|PR\\\\|#\\\\|incident' tests/contract/adopter-terms.test.ts | head -30\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Now edit. The rule should be narrowed: the verbatim-shipped content (`src/content/**`) must be adopter-agnostic; machinery code comments may carry PR numbers as decision records. Also check whether adopter-terms contract test exists — `tests/contract/adopter-terms.test.ts` inspects docs/** and src/content/**. Good, the narrowed rule matches what the test enforces. Let me check what the test enforces to write the rule accurately.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"5: * ## The failure this exists for\\n7: * `src/content/**` is copied verbatim into an adopter's `.github/atomaton/`, and\\n15: * conventions skill, which says the shipped tree \\\"may only contain content that\\n21: * ## Which trees, and why each one\\n26: * - `src/content/**` — the text that lands in their tree. It is read from inside\\n42: * ## What this cannot see\\n99:    pattern: /\\\\bsrc\\\\/(domain|shared|adapters|entrypoints|content|workflows)\\\\//,\\n119:    pattern: /(^|[\\\\s(])#\\\\d{1,4}\\\\b/,\\n166:  const shipped = filesUnder(\\\"src/content\\\");\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":185}",
+      "tool_call_id": "chatcmpl-tool-9849b7ddbfeab72a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8d18e337afbdadc0",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\": 60, \"offset\": 96, \"path\": \"tests/contract/adopter-terms.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "tests/contract/adopter-terms.test.ts lines 96-155 of 191\n\n96\t    why: \"the workflow generator's own input. An adopter receives generated YAML under `.github/workflows/`\",\n97\t  },\n98\t  {\n99\t    pattern: /\\bsrc\\/(domain|shared|adapters|entrypoints|content|workflows)\\//,\n100\t    why: \"a directory of this repository's source tree, as the architecture page lists them. An adopter receives `.github/`, and none of these\",\n101\t  },\n102\t  {\n103\t    pattern: /\\btests\\/contract\\//,\n104\t    why: \"this repository's own test suite. An adopted repository does not receive it, so naming one promises a check they do not have\",\n105\t  },\n106\t  {\n107\t    pattern: /\\bself\\//,\n108\t    why: \"this repository's former overlay onto its own `.github/`. Nothing in it shipped, and the mirror is gone; a mention would describe a directory that is not there\",\n109\t  },\n110\t  {\n111\t    pattern: /self-deploy|SELF_DEPLOY_TOKEN|RELEASE_TOKEN/,\n112\t    why: \"this repository's own release machinery and its credentials. An adopter's change takes effect on the next run instead\",\n113\t  },\n114\t  {\n115\t    pattern: /(publish|tag)-release\\.sh|check-live-tools\\.sh/,\n116\t    why: \"this repository's own release scripts. An adopter's `deploy` ships empty and runs nothing until they wire it\",\n117\t  },\n118\t  {\n119\t    pattern: /(^|[\\s(])#\\d{1,4}\\b/,\n120\t    why: \"an issue or pull request number of this repository. In their tree that number is somebody else's work entirely\",\n121\t  },\n122\t  {\n123\t    pattern: /github\\.com\\/yuma-seno\\/[^\\s)]*\\/(issues|pull|actions|commit)/,\n124\t    why: \"a link into this repository's own issues, pull requests, runs or commits\",\n125\t  },\n126\t  {\n127\t    pattern: /hws-yuma-seno/,\n128\t    why: \"one person's account on this repository\",\n129\t  },\n130\t  {\n131\t    pattern: /\\bthis repositor(y|y's)\\b|\\bthis repo\\b/i,\n132\t    docsOnly: true,\n133\t    why:\n134\t      \"a page rendered from this repository and read by somebody sitting in another one has two \" +\n135\t      \"referents for `this repository`, and the sentence is true of whichever the reader picks. \" +\n136\t      \"Write `your repository`, or name the template. Inside the shipped tree the phrase is fine: \" +\n137\t      \"that text is read from within the adopter's own checkout, where it has one referent\",\n138\t  },\n139\t];\n140\t\n141\t/** Every file under a tree, in a stable order, with `/` separators on any platform. */\n142\tfunction filesUnder(root: string): string[] {\n143\t  const found: string[] = [];\n144\t  const walk = (dir: string) => {\n145\t    for (const entry of readdirSync(dir).sort()) {\n146\t      const path = `${dir}/${entry}`;\n147\t      if (statSync(path).isDirectory()) walk(path);\n148\t      else found.push(path);\n149\t    }\n150\t  };\n151\t  walk(root);\n152\t  return found;\n153\t}\n154\t\n155\t/** `file:line: text` for every line a rule matches. */\n\n[36 more lines. Continue with read(path: \"tests/contract/adopter-terms.test.ts:156\"), or add offset: 156 to this call.]",
+      "tool_call_id": "chatcmpl-tool-8d18e337afbdadc0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-acd164c6ee380743",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\": 36, \"offset\": 156, \"path\": \"tests/contract/adopter-terms.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "tests/contract/adopter-terms.test.ts lines 156-191 of 191\n\n156\tfunction hits(file: string, rule: Rule): string[] {\n157\t  const lines = readFileSync(file, \"utf8\").replaceAll(\"\\r\\n\", \"\\n\").split(\"\\n\");\n158\t  return lines\n159\t    .map((text, i) => ({ text, n: i + 1 }))\n160\t    .filter(({ text }) => rule.pattern.test(text))\n161\t    .map(({ text, n }) => `${file}:${n}: ${text.trim()}`);\n162\t}\n163\t\n164\tdescribe(\"what an adopter reads is about their repository\", () => {\n165\t  const docs = filesUnder(\"docs\").filter((file) => file !== EXEMPT);\n166\t  const shipped = filesUnder(\"src/content\");\n167\t\n168\t  test(\"there are pages to check, and the exempt one is among them\", () => {\n169\t    expect(docs.length, \"docs/ is empty, so this file is checking nothing\").toBeGreaterThan(20);\n170\t    expect(shipped.length, \"the shipped tree is empty, so this file is checking nothing\").toBeGreaterThan(5);\n171\t    // Named rather than assumed: a rename of the exempt page would otherwise turn\n172\t    // this whole file into a check of a tree that no longer has the page in it.\n173\t    expect(filesUnder(\"docs\"), `${EXEMPT} is the one exempt page and it is not there any more`).toContain(EXEMPT);\n174\t  });\n175\t\n176\t  test.each(RULES.map((rule) => [rule.pattern.source, rule] as const))(\n177\t    \"no page under docs/ names %s\",\n178\t    (_source, rule) => {\n179\t      const found = docs.flatMap((file) => hits(file, rule));\n180\t      expect(found, `${rule.why}:\\n  ${found.join(\"\\n  \")}`).toEqual([]);\n181\t    },\n182\t  );\n183\t\n184\t  test.each(RULES.filter((rule) => !rule.docsOnly).map((rule) => [rule.pattern.source, rule] as const))(\n185\t    \"nothing shipped into an adopter's tree names %s\",\n186\t    (_source, rule) => {\n187\t      const found = shipped.flatMap((file) => hits(file, rule));\n188\t      expect(found, `${rule.why}:\\n  ${found.join(\"\\n  \")}`).toEqual([]);\n189\t    },\n190\t  );\n191\t});",
+      "tool_call_id": "chatcmpl-tool-acd164c6ee380743"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-912ac779e3632f31",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git status --short --branch; git log --oneline -3\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The contract test already enforces the narrowed rule: `docs/**` and `src/content/**` must not name this repository's issue/PR numbers; machinery code is not checked. So the CONTRIBUTING.md edit just aligns the prose with what is already tested and with the conventions skill.\n\nEdit CONTRIBUTING.md lines 10-12. New wording:\n\n- `src/`: hand-authored source for the template — agent definitions, skills, MCP\n  servers, workflow definitions. The text that ships verbatim (`src/content/**`)\n  is adopter-agnostic by rule: no reference to this repository's build pipeline,\n  no incident history, no PR numbers — `tests/contract/adopter-terms.test.ts`\n  enforces it. The machinery code beside it may carry PR numbers in comments:\n  they are where a decision's grounds live, and they are not checked.\n\nKeep it tight. Something like:\n\n```\n- `src/`: hand-authored source for the template — agent definitions, skills, MCP\n  servers, workflow definitions. The text that ships verbatim — `src/content/**` —\n  is adopter-agnostic by rule: no reference to this repository's build pipeline,\n  no incident history, no PR numbers (`tests/contract/adopter-terms.test.ts`\n  checks both it and `docs/`). The machinery code beside it may carry `(#NNN)`\n  references in comments: each one is where a decision's grounds live, and the\n  contract test does not read it.\n```\n\nHmm, wait — should docs/ also be under the rule? docs/** is also checked but docs/ is not listed under \"the deliverable\" here... docs/ — does it ship? docs/ is in the repo root; the deliverable list has src/, dist/.github/, .github/atomaton/scripts/. Actually docs/ may be part of the deliverable too but not listed. Don't over-expand; just say the contract test enforces it on `src/content/**` and `docs/`.\n\nWait, also: is docs/ part of the deliverable? The test checks docs/ against the same rules. To keep the edit small and accurate, phrase: \"The text an adopter reads — `src/content/**` verbatim and the `docs/` pages — is adopter-agnostic by rule...\" Hmm, do docs pages reach adopters? Not sure. Keep it narrower and safe: mention the test enforces it over `src/content/**` and `docs/` without claiming why docs is checked.\n\nAlso the conventions skill already states this. The edit is a one-file wording change — small and mechanical, mine to do.\n\nThen commit_and_push on this issue's branch, create_pr, reviewer. Base branch: this issue #1198 has no parent; PR targets main. The previous PR #1206 was merged — its branch presumably merged into main. My checkout: current branch? Let me check git status — the machinery said the PR merged; my worktree should be on the issue's branch. Since #1206 merged into main (issue #1198 has no parent, so its PR targeted main), the current checkout may be at the old branch or synced. I need to make sure my edit applies on top of merged state. Let me check git state first.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"## main...origin/main\\n93bb8a1 Merge pull request #1241 from yuma-seno/atomaton/issue-1240\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":275}",
+      "tool_call_id": "chatcmpl-tool-912ac779e3632f31"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-80a7db3974f7d83f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git branch -a | head; ls docs/glossary.md 2>/dev/null && echo glossary-present\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The checkout is on main, up to date, clean. Interesting — log shows a merge of #1241 (issue-1240). The merged #1206 content should be in main via whatever merged. Verify glossary exists in tree, then make the edit on a branch for this issue.\n\nThe issue's branch: atomaton/issue-1198? #1206 was the PR from this issue's branch, merged. For a new PR from main for this issue... The machinery: I'm on main now. I should create a branch for the edit. The deliver path: commit_and_push pushes \"the checked-out branch\" — currently main. That's protected; a push would be refused. I need to create a branch first.\n\nHow does the machinery expect this? Typically the agent's branch is atomaton/issue-1198 and create_pr from it. Since the previous PR merged, the machinery may have reset the checkout to main. I'll create a new branch from main: atomaton/issue-1198 (does it exist? it may have been deleted or not). Check.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"* main\\n  remotes/origin/atomaton-data\\n  remotes/origin/main\\ndocs/glossary.md\\nglossary-present\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":174}",
+      "tool_call_id": "chatcmpl-tool-80a7db3974f7d83f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bf2ecc0647be8501",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git checkout -b atomaton/issue-1198-pr-numbers\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell-guard.ts': Command blocked by shell guard: Raw 'git checkout' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: git checkout -b atomaton/issue-1198-pr-numbers)",
+      "tool_call_id": "chatcmpl-tool-bf2ecc0647be8501"
+    },
+    {
+      "role": "assistant",
+      "content": "git checkout はガードで止められました。まず編集を済ませます。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b358728d38073cf6",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"- `src/`: hand-authored source for the template — agent definitions, skills, MCP\\n  servers, workflow definitions. The text an adopter receives verbatim is\\n  adopter-agnostic by rule: no reference to this repository's build pipeline, no\\n  incident history, no PR numbers. The rule's scope is the tree that ships word\\n  for word — `src/content/**` — plus the `docs/` pages, and\\n  `tests/contract/adopter-terms.test.ts` is what enforces it over both. The\\n  machinery code beside it may carry `(#NNN)` references in comments: each one is\\n  where a decision's grounds live, and the contract test does not read it.\", \"old_string\": \"- `src/`: hand-authored source for the template — agent definitions, skills, MCP\\n  servers, workflow definitions. Adopter-agnostic by rule: no reference to this\\n  repository's build pipeline, no incident history, no PR numbers.\", \"path\": \"CONTRIBUTING.md\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Raw git branch mutations are blocked; the machinery manages branches. The delivery path here: edit the file, then commit_and_push — it stages all worktree changes, creates one commit, and pushes \"the checked-out branch\". But the checked-out branch is main, which is protected — a push would be refused permanently. Hmm.\n\nWait — how did the engineer do it before? The engineer's run had commit_and_push creating PRs on atomaton/issue-1198. That was on an issue run where the branch was set up by the machinery. Now the checkout is on main after the merge.\n\nOptions: use `merge_base_into_branch`? No. Perhaps commit_and_push handles this: it commits and pushes the checked-out branch... to main, refused. That leaves the commit taken back.\n\nMaybe I should first check whether there's an atomaton branch mechanism — the shell guard blocks checkout. Is there another way? The machinery likely expects: on re-entry after merge, when continuing work, the branch for the issue is recreated... Actually, per the system prompt: \"if the work is still needed and the branch the pull request came from still exists, that branch is yours to resume — the next pull request is opened from it, not cut fresh from the base.\" The branch atomaton/issue-1198 doesn't exist locally or remotely.\n\nHmm, but this is a new piece of work (the decided item). The issue stays open awaiting this addition. The delivery path: I need a branch. commit_and_push is the tool; maybe it auto-creates/manages the branch when checked out on main? Risky: pushing to main is permanently refused and \"the commit this call made is taken back off the branch\" — recoverable state, worktree clean at commit before.\n\nLet me think: commit_and_push description says \"push the checked-out branch to origin.\" With HEAD on main, it would try to push main. GitHub refuses (protected). The tool then takes the commit back off the branch and leaves worktree clean. So that path wastes a call but is safe. But maybe the machinery has special handling: commit_and_push on an issue run... Actually, in previous turns, engineer runs were on the issue's branch.\n\nAlternative: is there a way to switch branches via tools? sync_branch only fast-forwards. merge_base_into_branch merges base into checked-out branch. Neither creates a working branch.\n\nMaybe the right move: make the edit, commit_and_push — and see what happens. If it refuses, I'll report the gap. Actually wait — maybe the machinery's shell guard blocking checkout is deliberate: branches are cut by the machinery when dispatching. The correct path might be to hand this small mechanical edit to /engineer, which will be set up on a proper branch. But that spends a run for a one-line edit... though the engineer's environment handles branch cutting automatically.\n\nHmm, but actually let me reconsider: commit_and_push might detect HEAD is main (the base) and refuse upfront with guidance, or it might push to main and get refused. Let me just try after making the edit — worst case the commit is removed and the worktree is clean; I then dispatch /engineer.\n\nActually, wait — one more option: maybe the machinery re-created the issue branch context when it re-invoked me; but git says main. OK, proceed: make the edit first.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in CONTRIBUTING.md.",
+      "tool_call_id": "chatcmpl-tool-b358728d38073cf6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b491d54dee6d4c15",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"sed -n '5,26p' CONTRIBUTING.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"Everything here divides into two kinds: **the deliverable**, which adopters\\nreceive, and **this repository's own tooling**, which they must never see.\\n\\nThe deliverable:\\n\\n- `src/`: hand-authored source for the template — agent definitions, skills, MCP\\n  servers, workflow definitions. The text an adopter receives verbatim is\\n  adopter-agnostic by rule: no reference to this repository's build pipeline, no\\n  incident history, no PR numbers. The rule's scope is the tree that ships word\\n  for word — `src/content/**` — plus the `docs/` pages, and\\n  `tests/contract/adopter-terms.test.ts` is what enforces it over both. The\\n  machinery code beside it may carry `(#NNN)` references in comments: each one is\\n  where a decision's grounds live, and the contract test does not read it.\\n- `dist/.github/`: generated from `src/` by `bun run synth`. This is what adopters\\n  receive. **Not tracked in git** — it is a pure function of `src/`, and the\\n  release deployment publishes it as a release asset rather than committing it.\\n- `.github/atomaton/scripts/`: this project's own pipeline. `tag-release.sh` is what\\n  `deploy.on_merge` names. These are the reason there are no hand-written workflows\\n  left beyond `release.yml`, and they live directly under `.github/` because they\\n  are this repository's rather than the template's — the update machinery never\\n  proposes touching a path the release does not ship, so nothing copies them\\n  anywhere. Governed, like `.github/`. The secret scan used to live here\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":166}",
+      "tool_call_id": "chatcmpl-tool-b491d54dee6d4c15"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b2e3f12a1b28bcee",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"CONTRIBUTING.md: PR 番号の決まりの対象を src/content/** と docs/ に絞る（#1198 の持ち主の判断）\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Now delivery. HEAD is main; the branch machinery cut for me is gone. commit_and_push will push the checked-out branch (main) — refused (protected). Try it and see what the tool says; it may handle this. The edit is in the worktree.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-b2e3f12a1b28bcee"
+    },
+    {
+      "role": "assistant",
+      "content": "push できました。どのブランチに乗ったか確認します。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a0b035267c5c1658",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git status --short --branch; git log --oneline -3\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Surprising: it pushed. To which branch? It said ok, pushed. Did it push main? That would be alarming — main is protected. Let me check the state: git branch, and get_branch for main and atomaton/issue-1198.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"## atomaton/issue-1198...origin/atomaton/issue-1198\\nc9cf93f CONTRIBUTING.md: PR 番号の決まりの対象を src/content/** と docs/ に絞る（#1198 の持ち主の判断）\\n93bb8a1 Merge pull request #1241 from yuma-seno/atomaton/issue-1240\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":177}",
+      "tool_call_id": "chatcmpl-tool-a0b035267c5c1658"
+    },
+    {
+      "role": "assistant",
+      "content": "ブランチは機構が `atomaton/issue-1198` を切って push してくれました。PR を開きます。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8efdc42d277d4801",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\": \"Part of #1198\\n\\nIssue #1198 の持ち主の判断に従い、CONTRIBUTING.md の PR 番号の決まりの対象を、採用者がそのまま読む木に絞りました。\\n\\n- いままで: 「`src/` … no reference to this repository's build pipeline, no incident history, no PR numbers」 — src 全体を念頭に書かれていました。\\n- いまから: 番号を書かない対象は `src/content/**`（採用者の tree に逐語で流れる文）と `docs/` ページ。これを検査するのは `tests/contract/adopter-terms.test.ts` で、もともとこの 2 つの木しか読んでいません。機構コード側の `(#NNN)` は判断の根拠の記録として残し、本文にその旨を書きました。\\n\\nコードの変更はありません。実測は `(#NNN)` を含む行が `src/content/**` に 0 行・機構コード側に約 1,000 行であること（前回の run で測定）。\\n\\n決まりを番号に合わせる代わりに番号を外す案は、差分が大きく消した理由も同時に失われるため選びませんでした。これは Issue のコメントで持ち主が決めた判断の反映です。\\n\\nPart of #1198\", \"reviewer\": \"reviewer\", \"title\": \"CONTRIBUTING.md: PR 番号の決まりを採用者が読む木に絞る\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The machinery moved the checkout to atomaton/issue-1198 and pushed there. Good. Now open the PR with reviewer. Reviewer: 'reviewer' agent. Base: main (no parent issue). create_pr resolves base automatically.\n\nPR body: explain the decision recorded and the edit. Keep the reviewer line out (machinery writes it? For create_pr, the reviewer param adds it). Title: \"CONTRIBUTING.md: PR 番号の決まりを採用者が読む木に絞る\".",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1243,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1243\",\"base\":\"\",\"validation_dispatched\":true}",
+      "tool_call_id": "chatcmpl-tool-8efdc42d277d4801"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "40de5b61b99c7fda4d81495a5ca9cbbe940ddbf426c8895ba5f9e1e24d803d30",
-      "version": 1,
+      "event_count": 11,
+      "session_number": "1198",
+      "snapshot_hash": "0bcc34ad48989f55946f530a34dcaa7c4ef2ed5d736bab72f2d13a76ceb8bffe",
       "type": "issue",
-      "session_number": "1198"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -571,6 +943,30 @@
         }
       },
       "started": "2026-12-10T15:32:32Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-11T00:49:56Z",
+      "ended_because": "completed",
+      "iterations": 13,
+      "loop_recoveries": 0,
+      "messages": 87,
+      "seconds": 96,
+      "server_calls": {
+        "files": {
+          "edit": 1,
+          "grep": 1,
+          "read": 3
+        },
+        "github": {
+          "commit_and_push": 1,
+          "create_pr": 1
+        },
+        "shell": {
+          "bash": 6
+        }
+      },
+      "started": "2026-12-11T00:48:20Z"
     }
   ]
 }
