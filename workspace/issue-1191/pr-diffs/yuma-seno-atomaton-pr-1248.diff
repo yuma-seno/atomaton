@@ -1,0 +1,1017 @@
+diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
+index 3210b9e2c..9082ad913 100644
+--- a/src/adapters/actions/dispatch.test.ts
++++ b/src/adapters/actions/dispatch.test.ts
+@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
+ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { importable, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
++import { importable, runWithFakeGh, scriptPath, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
++import { claimOnMarkerBody } from "../../entrypoints/machinery/claim-turn.ts";
+ 
+ /**
+  * dispatch.test.ts — how `dispatchRunner` classifies a dispatch in the ops log.
+@@ -809,6 +810,111 @@ console.log(outcome);
+     expect(body).toContain("No run exists for this request");
+   });
+ 
++  /**
++   * #1207: the dispatch that IS the run a stranded command is waiting for must not settle
++   * that command.
++   *
++   * The patrol re-dispatches the agent a person's command named, and that dispatch meets
++   * the same command on the thread with the same `release` verdict the patrol acted on.
++   * Settling it deleted the command and told its author it would never be run — in the very
++   * call that started the run executing it. Nothing has to be written in the old command's
++   * place: the marker above it is the newer request, so the command stops standing on its
++   * own.
++   */
++  test("a dead ask this dispatch is the run for is left on the thread, and the dispatch goes", () => {
++    const dead = { id: 300, body: "/reviewer", user: { type: "User" }, created_at: ago(70) };
++    const { outcome, ghCalls } = runHandoff({
++      target: 400,
++      state: "open",
++      thread: [dead],
++      env: { GITHUB_RUN_ID: "900" },
++      // `askRead` is what a settling dispatch would read the command's body with: without
++      // it the take-down would fail on an unreadable comment and take nothing down, and
++      // the assertions below would pass on the code this test exists against.
++      beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, "/reviewer", "User")],
++    });
++    expect(outcome).toBe("dispatched");
++    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
++    // The command stays: it is the instruction the run that just started is working from.
++    expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/300"))).toBe(false);
++    // And nothing on the thread says the run for it is not coming.
++    const bodies = ghCalls
++      .filter((call) => call[0] === "issue" && call[1] === "comment")
++      .map((call) => call[call.indexOf("--body") + 1] ?? "");
++    expect(bodies.join("\n")).not.toContain("will never be run");
++    expect(bodies.join("\n")).not.toContain("never taken up");
++  });
++
++  /**
++   * #1207, end to end: the dispatch AND the claim of the run it starts.
++   *
++   * The dispatch's own half is the test above, but it is not the whole behaviour: the run
++   * it starts claims the MARKER, and `claim-turn.ts` sweeps every person's command older
++   * than the ask it took up — so the command the dispatch had just spared was removed
++   * seconds later by the run's first step, with the same "will never be run" notice, and
++   * the thread a person read afterwards was unchanged from before the fix. This runs both
++   * steps, on the thread the dispatch itself leaves behind.
++   */
++  test("the run this dispatch starts leaves the command it executes alone", () => {
++    const dead = { id: 300, body: "/reviewer", user: { type: "User" }, created_at: ago(70) };
++    const handoff = runHandoff({
++      target: 400,
++      state: "open",
++      thread: [dead],
++      env: { GITHUB_RUN_ID: "900" },
++      beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, "/reviewer", "User")],
++    });
++    expect(handoff.outcome).toBe("dispatched");
++
++    // The two facts the run starts from, taken from the calls the dispatch made rather
++    // than restated here: the marker it posted, and the ask it told the runner to claim.
++    const markerPost = handoff.ghCalls.find((call) => call.includes("POST"));
++    const markerBody = (markerPost?.find((arg) => arg.startsWith("body=")) ?? "").slice("body=".length);
++    expect(markerBody).toContain("atomaton:dispatch=reviewer");
++    // The run claims the MARKER, not the command — which is why the command is older than
++    // the ask the claim sweeps from, and why the sweep has to know what it is executing.
++    const runnerCall = handoff.ghCalls.find((call) => call[0] === "workflow") ?? [];
++    expect(runnerCall.find((arg) => arg.startsWith("ask="))).toBe("ask=555");
++
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-after-dispatch-"));
++    const outputFile = join(dir, "github_output");
++    const marker = { id: 555, body: markerBody, user: { type: "Bot" } };
++    const claimed = { id: 555, body: claimOnMarkerBody(markerBody, { ask: 555, run: 900 }), user: { type: "Bot" } };
++    const thread = JSON.stringify([dead, marker]);
++    const afterClaim = JSON.stringify([dead, claimed]);
++    try {
++      const claim = runWithFakeGh(
++        scriptPath("claim-turn.ts"),
++        ["--number", "400", "--ask", "555", "--run-id", "900", "--agent", "reviewer", "--type", "issue", "--repo", "owner/repo"],
++        {
++          rules: [
++            // The DELETE first: a rule for the comment's own path answers a DELETE on it too.
++            { match: ["api", "--method", "DELETE"], stdout: "" },
++            {
++              match: ["api", "issues/comments/300"],
++              stdout: JSON.stringify({ body: "/reviewer", login: "mocha", type: "User" }),
++            },
++            { match: ["api", "issues/400/comments", "--paginate"], attempt: 1, stdout: thread },
++            { match: ["api", "issues/comments/555", "--method", "PATCH"], stdout: "" },
++            { match: ["api", "issues/400/comments", "--paginate"], attempt: 2, stdout: afterClaim },
++            { match: ["api", "issues/400/comments", "--paginate"], attempt: 3, stdout: afterClaim },
++            // The take-down's own fresh read, which a sweep that removed the command would
++            // make before it removed it. Unused by the code this test wants.
++            { match: ["api", "issues/400/comments", "--paginate"], attempt: 4, stdout: afterClaim },
++            { match: ["issue", "comment"], stdout: "" },
++          ],
++          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
++        },
++      );
++      expect(claim.status).toBe(0);
++      expect(readFileSync(outputFile, "utf8")).toContain("claimed=true");
++      expect(claim.ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
++      expect(claim.ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++
+   test("a machinery ask nobody is coming for is settled with its wrapped-up record", () => {
+     const dead = {
+       id: 300,
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 43be8c026..a8d36a5f2 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -509,6 +509,9 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
+  * Best-effort: a thread that will not read leaves the ask as it is and the dispatch goes
+  * on anyway. The dead ask is a residue, and refusing the dispatch over a cleanup that
+  * could not be made would hand the node back to the very state this exists to end.
++ *
++ * The ask a dispatch is ITSELF the run for never arrives here (#1207) — see
++ * `refuseOutstandingRequest`.
+  */
+ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
+   const log = d.log ?? ((message: string) => console.error(message));
+@@ -595,6 +598,16 @@ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
+  * posted is the newest request on the thread, and judging it would judge this dispatch's
+  * own "a run is coming" instead of the ask behind it.
+  *
++ * ## Unless this dispatch is the run that command is waiting for (#1207)
++ *
++ * An ask is not dead when this dispatch is the run it asked for: the patrol re-dispatches
++ * the agent of a person's stranded command, so the run it starts IS that command's
++ * execution. Settling it told the person their command would never be run in the same
++ * second the run for it started, and deleted their comment as the evidence. So a person's
++ * ask naming this dispatch's own agent is left alone and the dispatch goes ahead; an ask for
++ * a different agent is settled as before, because the dispatch is then not its execution.
++ * #986's machinery markers still settle — see the branch below for why.
++ *
+  * ## Why the marker is confirmed before the check is trusted
+  *
+  * GitHub does not guarantee read-after-write: a comment can be missing from the listing
+@@ -735,6 +748,23 @@ function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefine
+     return "refused-outstanding";
+   }
+   if (read.verdict === "release" && read.standing !== undefined) {
++    // The one released ask that is not dead: a person's command asking for the agent this
++    // dispatch is about to start (#1207). The patrol re-dispatches the agent of a stranded
++    // command, so the run starting here IS the run that command waits for — and a
++    // take-down would tell its author it will never be run, seconds before it is.
++    //
++    // Nothing is written in its place: the marker above is the newer request, so the
++    // command stops standing on its own (`newestRequest`), and a `supersededBy` record
++    // cannot name a run that does not exist yet. A MACHINERY marker for the same agent
++    // settles as before — the run claims the NEW marker, so the old one really was never
++    // taken up.
++    if (read.standing.human && read.standing.agent === d.agent) {
++      log(
++        `${d.context}: the request #${read.standing.ask} standing on #${d.number} asks for ${d.agent}, ` +
++          `which is the run this dispatch is starting, so it is left on the thread and ${d.agent} was started`,
++      );
++      return undefined;
++    }
+     settleDeadAsk(d, read.standing);
+     log(
+       `${d.context}: the request #${read.standing.ask} standing on #${d.number} has no run coming for it, ` +
+diff --git a/src/adapters/github/node-lock.ts b/src/adapters/github/node-lock.ts
+index f224142ac..79677ffb2 100644
+--- a/src/adapters/github/node-lock.ts
++++ b/src/adapters/github/node-lock.ts
+@@ -193,6 +193,8 @@ export function standingAskOn(
+   const bodies = comments.map((comment) => comment.body);
+   return {
+     ask: ask.id,
++    agent: readers.requestedAgent(ask.body),
++    human: ask.isHuman,
+     at: ask.createdAt,
+     claimed: status === "claimed",
+     answered: status === "answered",
+diff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts
+index 269ba62ff..65f1be6f3 100644
+--- a/src/adapters/github/thread.test.ts
++++ b/src/adapters/github/thread.test.ts
+@@ -506,3 +506,110 @@ describe("parkedOn", () => {
+     ).toBe(false);
+   });
+ });
++
++/**
++ * The park a thread leaves, read by POSITION (#1210).
++ *
++ * Two shapes, and they are the pair a single reading has to keep apart:
++ *
++ *   - a park a resumed run took back up, with the take-down the machinery posted because
++ *     that run's own turn removed a person's command. The claim is not a turn event and
++ *     neither is the notice, so the park's `waiting` ending is still the newest EVENT while
++ *     the notice is the newest COMMENT — the pair that used to read the node as parked with
++ *     nobody on it, and had `/stop` write "nothing is running" over a run that was;
++ *   - a validation's hold on its checks, which is the same `waiting` ending from
++ *     `post-result-comment`. A child's death notice may not call that a park on a subtree,
++ *     and a person's `/stop` returns the turn from it all the same — the two callers read
++ *     the same comparison and differ on this one fact, so both are pinned here.
++ */
++describe("the park a thread leaves, read by position (#1210)", () => {
++  const ASK = 500;
++  const scene = [
++    comment(30, "2026-10-24T09:00:00Z", "<!-- atomaton:dispatch=engineer -->"),
++    comment(31, "2026-10-24T09:01:00Z", "<!-- atomaton:took=500 run=4000 -->"),
++    comment(
++      32,
++      "2026-10-24T09:30:00Z",
++      [
++        "<!-- atomaton:agent=engineer -->",
++        "<!-- atomaton:ended=waiting answers=500 run=4000 -->",
++        "Waiting on the children.",
++      ].join("\n"),
++    ),
++    // The re-invoked parent, claiming the parked ask under a run of its own.
++    comment(33, "2026-10-24T10:00:00Z", "<!-- atomaton:took=500 run=4001 -->"),
++    // And the machinery's own notice, newest on the thread: a quotation, so no reader
++    // folds it into the turn — which is exactly why it must not decide the park either.
++    comment(
++      34,
++      "2026-10-24T10:00:05Z",
++      [
++        "<!-- atomaton:llm-context=exclude -->",
++        "<!-- atomaton:quotes=9100 -->",
++        "@someone Your `!resume` command will never be run, so the comment carrying it was removed.",
++        "A newer command on this issue/PR is the one the machinery took up, so this one was never going to be acted on.",
++      ].join("\n"),
++    ),
++  ];
++
++  /** Both answers a park's readers give, read through the adapter with the fake `gh`. */
++  function read(comments: unknown[]): { parkedOn: boolean; openClaim: unknown } {
++    const script = `
++      const { openClaimOn, parkedOn } = await import(${JSON.stringify(SRC)});
++      process.stdout.write(
++        JSON.stringify({ parkedOn: parkedOn("o/r", 7), openClaim: openClaimOn("o/r", 7) }),
++      );
++    `;
++    const proc = Bun.spawnSync({
++      cmd: [process.execPath, "-e", script],
++      stdout: "pipe",
++      stderr: "pipe",
++      env: {
++        ...process.env,
++        ATOMATON_FAKE_GH: FAKE_GH_IMPL,
++        FAKE_GH_RESPONSES: JSON.stringify([{ match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) }]),
++        GH_TOKEN: "fake-gh-must-be-used",
++        GITHUB_TOKEN: "fake-gh-must-be-used",
++      },
++    });
++    const out = proc.stdout.toString();
++    if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);
++    return JSON.parse(out);
++  }
++
++  test("the resumed run's claim is the ball, wherever the notice landed", () => {
++    const answers = read(scene);
++    expect(answers.openClaim).toEqual({ ask: ASK, run: 4001, parked: false, claimed: true });
++    expect(answers.parkedOn).toBe(false);
++  });
++
++  test("the same park without the resumed claim is still a park", () => {
++    const answers = read(scene.filter((entry) => (entry as { id: number }).id !== 33));
++    expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });
++    expect(answers.parkedOn).toBe(true);
++  });
++
++  /**
++   * The distinction the two callers keep, so neither can quietly take the other's shape:
++   * a validation's hold is a wait a person's `/stop` ends, and not a park on a subtree.
++   */
++  test("a validation's hold is a wait to stop, and not a park on children", () => {
++    const held = [
++      comment(40, "2026-10-24T09:00:00Z", "<!-- atomaton:dispatch=engineer -->"),
++      comment(41, "2026-10-24T09:01:00Z", "<!-- atomaton:took=500 run=4000 -->"),
++      comment(
++        42,
++        "2026-10-24T10:00:00Z",
++        [
++          "<!-- atomaton:agent=engineer -->",
++          "<!-- atomaton:changed=yes -->",
++          "<!-- atomaton:ended=waiting answers=500 run=4000 -->",
++          "Waiting for the required checks.",
++        ].join("\n"),
++      ),
++    ];
++    const answers = read(held);
++    expect(answers.openClaim).toEqual({ ask: ASK, run: 4000, parked: true, claimed: false });
++    expect(answers.parkedOn).toBe(false);
++  });
++});
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index 07f21d23d..e25bf14c0 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -577,20 +577,76 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
+ }
+ 
+ /**
+- * Whether this node's newest turn event is a park on the agents working under it, with
+- * no run of its own on top of it.
++ * The park a node's thread leaves standing, and the claim that took it back up — read by
++ * POSITION, not by what happens to be newest.
+  *
+- * The park is the `waiting` ending a child-starting tool writes when it ends its run
++ * A park is the `waiting` ending a child-starting tool writes when it ends its run
+  * (`turn.ts`), and it is collected by the aggregation that runs when the last child
+  * closes. The SAME verb written by `post-result-comment` is a validation's hold on its
+- * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting
+- * for a child — the two are told apart by the writer, exactly as
+- * `commentWouldBeRemoved` tells them apart.
++ * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting for
++ * a child — the two are told apart by the writer, exactly as `commentWouldBeRemoved`
++ * tells them apart.
+  *
+  * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask
+- * without writing a turn event, so the `waiting` ending stays newest while its run
+- * works under it. That is the `claimed` half of `openClaimOn`, and it is read here for
+- * the same reason — a node with a run on it is working, not waiting for its children.
++ * without writing a turn event, so the `waiting` ending stays the newest EVENT while its
++ * run works under it. And a claim is not an event, so the machinery's notices that
++ * follow the claim are not events either: the take-down of a command the parent wrote
++ * while parked (#1210) lands as the newest COMMENT, and "the newest comment is a claim"
++ * reads that as no run at all. So the answer is a comparison of positions — is there a
++ * claim written after the park's ending — which no later notice can move.
++ *
++ * Both halves come out of one comparison, so the two callers that ask it cannot answer
++ * differently — and the one fact they DO read differently is carried here rather than
++ * decided:
++ *
++ *   - `parked` — the newest event is a `waiting` ending and no claim was written after it.
++ *   - `claimed` — a claim written after that ending: the claim that took the park up.
++ *   - `awaitingChecks` — that ending is `post-result-comment`'s hold on its checks, not a
++ *     park on children (#937, #965). `parkedOn` speaks about a subtree and excludes it; a
++ *     person's `/stop` returns the turn from either wait, so `openClaimOn` counts it.
++ */
++interface ParkReading {
++  parked: boolean;
++  claimed: boolean;
++  awaitingChecks: boolean;
++}
++
++function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading {
++  const neither: ParkReading = { parked: false, claimed: false, awaitingChecks: false };
++  if (shaped.events[shaped.events.length - 1] !== "waiting") return neither;
++  // The ending the newest event came from: `eventOf` folds the same verb, so the entry
++  // that produced it is the newest one carrying it.
++  const comments = shaped.comments;
++  let ending = comments.length - 1;
++  for (; ending >= 0; ending -= 1) {
++    const entry = comments[ending]!;
++    if (entry.quoted) continue;
++    if (ENDED_TAG.readProse(entry.body)?.verb === "waiting") break;
++  }
++  const park = comments[ending];
++  if (park === undefined) return neither;
++  const awaitingChecks = isResultComment(park.body);
++  for (let index = ending + 1; index < comments.length; index += 1) {
++    const entry = comments[index]!;
++    if (entry.quoted) continue;
++    if (readers.claim(entry.body) !== undefined) return { parked: false, claimed: true, awaitingChecks };
++  }
++  return { parked: true, claimed: false, awaitingChecks };
++}
++
++/**
++ * Whether this node's newest turn event is a park on the agents working under it, with
++ * no run of its own on top of it.
++ *
++ * The question a child's death notice asks of its parent (`adapters/github/parked-
++ * parent.ts`), and it is about a SUBTREE: a validation's hold on its checks is the same
++ * `waiting` verb and a different wait, so `awaitingChecks` is excluded here.
++ *
++ * What it must not say "yes" to either is the ordinary shape where the park's turn has
++ * been RE-TAKEN: a re-invoked parent claims the parked ask without writing a turn event,
++ * so the `waiting` ending stays newest while its run works. `parkReading` answers that by
++ * position, so a notice the resumed run's own turn drew afterwards — a take-down, for one
++ * — does not read the node as parked again.
+  *
+  * Throws when the thread cannot be read, like every other reader here. Its one caller
+  * (`parked-parent.ts`) answers that by leaving its sentence out, which is the notice's
+@@ -600,13 +656,8 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
+  * guessing.
+  */
+ export function parkedOn(repo: string, number: string | number): boolean {
+-  const shaped = readComments(repo, number);
+-  if (shaped.events[shaped.events.length - 1] !== "waiting") return false;
+-  if (newestWaiting(shaped.comments)?.awaitingChecks === true) return false;
+-  // The park's own claim. `readers.claim` answers a comment that claims a turn without
+-  // ending one, which is the re-invoked parent's shape.
+-  const last = shaped.comments[shaped.comments.length - 1];
+-  return last === undefined || readers.claim(last.body) === undefined;
++  const reading = parkReading(readComments(repo, number));
++  return reading.parked && !reading.awaitingChecks;
+ }
+ 
+ /**
+@@ -615,13 +666,14 @@ export function parkedOn(repo: string, number: string | number): boolean {
+  *
+  * The stop receipt reads this to end a park: a `waiting` ending holds the claim
+  * open with no run left to answer it, and the person's `/stop` is what returns the
+- * turn. Two flags decide whether a stop MAY end it:
++ * turn. Whether a stop MAY end it is `parkReading`'s answer — `parked` is the `waiting`
++ * ending still standing, `claimed` the claim that took it back up — and both are read by
++ * position, so neither depends on which comment happens to be newest (#1210).
+  *
+- *   - `parked` — the newest event is a `waiting` ending. A live run's thread has an
+- *     `asked` or nothing as its newest event, so this is false while a run works.
+- *   - `claimed` — the newest comment is itself a claim. A re-invoked parent claims
+- *     the parked ask without writing a turn event, so `parked` stays true while its
+- *     run works; `claimed` is what says a live run holds the ball.
++ * Both waits are ended here. A validation's hold on its checks and a park on a subtree
++ * write the same ending and leave the same claim open with no run behind it, and the
++ * person who stops a node means the turn, not one of the two words for why it is waiting
++ * — which is why `awaitingChecks` is `parkedOn`'s distinction and not this one's.
+  *
+  * Throws when the thread cannot be read, like every other reader here: a caller
+  * deciding whether to end a park must not read a failed read as "nothing to end".
+@@ -632,12 +684,8 @@ export function openClaimOn(
+ ): { ask: number; run: number; parked: boolean; claimed: boolean } | undefined {
+   const shaped = readComments(repo, number);
+   if (shaped.openClaim === undefined) return undefined;
+-  const last = shaped.comments[shaped.comments.length - 1];
+-  return {
+-    ...shaped.openClaim,
+-    parked: shaped.events[shaped.events.length - 1] === "waiting",
+-    claimed: last !== undefined && readers.claim(last.body) !== undefined,
+-  };
++  const { parked, claimed } = parkReading(shaped);
++  return { ...shaped.openClaim, parked, claimed };
+ }
+ 
+ /**
+diff --git a/src/domain/work/stale-lock.test.ts b/src/domain/work/stale-lock.test.ts
+index f904f1748..dc4959ad4 100644
+--- a/src/domain/work/stale-lock.test.ts
++++ b/src/domain/work/stale-lock.test.ts
+@@ -267,6 +267,8 @@ describe("the machinery's standing ask (#985)", () => {
+ 
+   const standing = (over: Partial<StandingAsk> = {}): StandingAsk => ({
+     ask: 60,
++    agent: "engineer",
++    human: false,
+     at: ago(ASK_RUN_GRACE_MINUTES + 1),
+     claimed: false,
+     answered: false,
+diff --git a/src/domain/work/stale-lock.ts b/src/domain/work/stale-lock.ts
+index 2512cf114..a40167059 100644
+--- a/src/domain/work/stale-lock.ts
++++ b/src/domain/work/stale-lock.ts
+@@ -179,6 +179,24 @@ export type RunPresenceRead =
+ export interface StandingAsk {
+   /** The ask comment's id — the name every record about it carries. */
+   readonly ask: number;
++  /**
++   * The agent it asks for, as the comment names it — `/engineer`, or a dispatch
++   * marker's `agent=`, which `readers.requestedAgent` parses with the same rules.
++   *
++   * A dispatch reads it to tell a dead ask from one it IS the run for: the ask this
++   * dispatch is about to execute is not one nothing is coming for, however old it is
++   * (#1207).
++   */
++  readonly agent: string;
++  /**
++   * Whether it is a person's own words rather than the machinery's record.
++   *
++   * A person's command is a promise to its author, so a dispatch that IS the run it asked
++   * for must not take it down (#1207). A dispatch marker is the machinery's own
++   * bookkeeping, and the run that starts claims the NEW marker — the old one really was
++   * never taken up, so settling it says nothing false.
++   */
++  readonly human: boolean;
+   /** When it was written, as GitHub's `created_at`. Empty when the read had none. */
+   readonly at: string;
+   /** A run took it — `atomaton:took=<ask>`. From here the claim's own judgement decides. */
+diff --git a/src/entrypoints/machinery/ask-again.test.ts b/src/entrypoints/machinery/ask-again.test.ts
+index 6f83588a6..491f3ac53 100644
+--- a/src/entrypoints/machinery/ask-again.test.ts
++++ b/src/entrypoints/machinery/ask-again.test.ts
+@@ -27,7 +27,7 @@ const REPORT = "Nothing needs changing, for these grounds.\n\n- the call the sen
+ const PEOPLE = JSON.stringify({ humans: ["alice", "bob"], notify: "alice" });
+ const SESSION = JSON.stringify({ messages: [{ role: "assistant", content: BREAKING }] });
+ 
+-type Mode = "ok" | "fail" | "stop" | "breaking";
++type Mode = "ok" | "fail" | "stop" | "stop-silent" | "breaking";
+ 
+ function makeSudo(dir: string): string {
+   const bin = join(dir, "bin");
+@@ -39,13 +39,13 @@ function makeSudo(dir: string): string {
+       "#!/usr/bin/env bash",
+       "# Fakes `sudo -n -u USER env ... atoma run ...` — the exec and its exit code.",
+       'mode="${FAKE_SUDO_MODE:-ok}"',
+-      'if [ "$mode" = "stop" ]; then',
++      'if [ "$mode" = "stop" ] || [ "$mode" = "stop-silent" ]; then',
+       '  prev=""',
+       '  for a in "$@"; do',
+       '    if [ "$prev" = "--stop-file" ]; then touch "$a"; fi',
+       '    prev="$a"',
+       "  done",
+-      '  echo "stopped mid-sentence"',
++      '  if [ "$mode" = "stop" ]; then echo "stopped mid-sentence"; fi',
+       "  # atoma saw the stop and answered with its own soft stop.",
+       "  exit 2",
+       "fi",
+@@ -169,11 +169,26 @@ describe("ask-again.ts", () => {
+     expect(r.stdout, "and its calls are posted as text, not started").toContain("ending_invalid=true");
+   });
+ 
+-  test("the person stopping during the second turn makes the run a soft stop", () => {
+-    const r = run({ mode: "stop" });
++  test("a person's stop during the second turn keeps the report and adds what the turn wrote", () => {
++    // What the person stopped was the second turn, not the report the run already
++    // delivered: the second attempt's message is often a fragment ("stopped
++    // mid-sentence" here), and publishing it in place of the report left the thread
++    // holding the fragment with nothing above it.
++    const r = run({ mode: "stop", firstOutput: REPORT });
+     expect(r.status, r.stdout).toBe(0);
+     expect(r.stdout, "the stop outranks the retry").toContain("exit_code=2");
+-    expect(r.output, "whatever the second attempt wrote stands").toContain("stopped mid-sentence");
++    expect(r.output, "the first turn's report stands").toContain(REPORT);
++    expect(r.output, "and whatever the second attempt wrote is there too").toContain("stopped mid-sentence");
++    expect(r.output.indexOf(REPORT), "the report first, the fragment after it").toBeLessThan(
++      r.output.indexOf("stopped mid-sentence"),
++    );
++  });
++
++  test("a person's stop during a second turn that wrote nothing leaves the report as it was", () => {
++    const r = run({ mode: "stop-silent", firstOutput: REPORT });
++    expect(r.status, r.stdout).toBe(0);
++    expect(r.stdout, "the run still ends on the stop").toContain("exit_code=2");
++    expect(r.output, "an empty second turn takes nothing away from the report").toBe(REPORT);
+   });
+ 
+   test("a second attempt that failed leaves the first ending standing, and restores the session", () => {
+diff --git a/src/entrypoints/machinery/ask-again.ts b/src/entrypoints/machinery/ask-again.ts
+index f7d1c7ffd..a3c1d7101 100644
+--- a/src/entrypoints/machinery/ask-again.ts
++++ b/src/entrypoints/machinery/ask-again.ts
+@@ -50,6 +50,17 @@ export interface AskAgainArgs {
+ 
+ export const ref = defineScript<AskAgainArgs>(import.meta.url);
+ 
++/**
++ * The first turn's report with `again` after it, one blank line between them, or
++ * `again` alone when there is no report to stand beside. Trailing blank lines of the
++ * report go, so the seam is one blank line rather than however many the first turn's
++ * file ended with.
++ */
++function beside(firstFile: string, again: string): string {
++  const first = (existsSync(firstFile) ? readFileSync(firstFile, "utf8") : "").replace(/\s+$/, "");
++  return first.length > 0 ? `${first}\n\n${again}` : again;
++}
++
+ /** Runs one of the sibling scripts the way the runner always has, inheriting output. */
+ function sibling(script: string, args: string[]): void {
+   const run = spawnSync("bun", ["run", join(import.meta.dir, script), ...args], { stdio: "inherit" });
+@@ -138,11 +149,8 @@ async function main(): Promise<void> {
+     // first was the announcement. Only keeping both loses neither. The other two
+     // reasons do replace: there the first message is a broken ending or a fragment of
+     // one, and publishing it again would publish the fault rather than the answer.
+-    // Trailing blank lines go, so the seam between the two messages is one blank
+-    // line rather than however many the first turn's file ended with.
+-    const first = (existsSync(output) ? readFileSync(output, "utf8") : "").replace(/\s+$/, "");
+-    if (reask === "stalled" && first.length > 0) {
+-      writeFileSync(output, `${first}\n\n${again}`);
++    if (reask === "stalled") {
++      writeFileSync(output, beside(output, again));
+     } else {
+       writeFileSync(output, again);
+     }
+@@ -161,16 +169,14 @@ async function main(): Promise<void> {
+       endingInvalid = true;
+     }
+   } else if (existsSync(stopFile)) {
+-    // The person stopped while the machinery was asking again. That outranks
+-    // the retry: keep the second attempt's ending (a stop) and whatever it
+-    // managed to write, which is often nothing.
++    // The person stopped while the machinery was asking again. That outranks the
++    // retry: the run ends on a stop, and what the second attempt wrote -- often a
++    // fragment, sometimes nothing -- is published beside the first turn's report
++    // rather than over it. A stop ends the turn; it does not unsay the report the
++    // run already delivered, and replacing it left the thread with the fragment.
+     exitCode = "2";
+-    if (existsSync(outputAgain) && readFileSync(outputAgain, "utf8").length > 0) {
+-      rmSync(output, { force: true });
+-      copyFileSync(outputAgain, output);
+-    } else {
+-      writeFileSync(output, "");
+-    }
++    const stopped = existsSync(outputAgain) ? readFileSync(outputAgain, "utf8") : "";
++    if (stopped.length > 0) writeFileSync(output, beside(output, stopped));
+     rmSync(outputAgain, { force: true });
+   } else {
+     // The second attempt failed or was cut off without the person asking. The
+diff --git a/src/entrypoints/machinery/claim-turn.test.ts b/src/entrypoints/machinery/claim-turn.test.ts
+index aa54b19f1..1591cad84 100644
+--- a/src/entrypoints/machinery/claim-turn.test.ts
++++ b/src/entrypoints/machinery/claim-turn.test.ts
+@@ -411,10 +411,13 @@ describe("claim-turn.ts sweeps the commands this claim was not for", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-"));
+     const outputFile = join(dir, "github_output");
+     try {
+-      const result = runWithFakeGh(scriptPath("claim-turn.ts"), ["--number", "5", "--ask", "55", "--run-id", "7"], {
+-        rules,
+-        env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
+-      });
++      const result = runWithFakeGh(
++        scriptPath("claim-turn.ts"),
++        // The run's own agent: the sweep compares it with the agent an older command
++        // names (#1207), and the runner always passes it.
++        ["--number", "5", "--ask", "55", "--run-id", "7", "--agent", "engineer"],
++        { rules, env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile } },
++      );
+       return { ...result, output: readFileSync(outputFile, "utf8") };
+     } finally {
+       rmSync(dir, { recursive: true, force: true });
+@@ -460,6 +463,39 @@ describe("claim-turn.ts sweeps the commands this claim was not for", () => {
+     expect(posted[0]).toContain("A newer command on this issue/PR");
+   });
+ 
++  /**
++   * #1207: the patrol restarts the agent a person's stranded command named, and the run it
++   * starts claims the dispatch MARKER — so the command it is executing is older than the
++   * ask, and the sweep removed it, telling its author their command would never be run in
++   * the run started for it. A command naming this run's own agent is not one the claim
++   * proves abandoned: it is the request this run answers.
++   */
++  test("a command asking for the agent this run is stays — this run is its execution", () => {
++    const same = { id: 40, body: "/engineer\nfix the CI", user: { type: "User" } };
++    const r = run([
++      // The DELETE first, as `base` does: a rule for the comment's own path would answer a
++      // DELETE on that path too, and this test's point is a DELETE that never happens.
++      { match: ["api", "--method", "DELETE"], stdout: "" },
++      { match: ["api", "issues/comments/40"], stdout: JSON.stringify({ body: same.body, login: "mocha", type: "User" }) },
++      {
++        match: ["api", "issues/5/comments", "--paginate"],
++        attempt: 1,
++        stdout: listing([same, { id: 55, body: MARKER, user: { type: "Bot" } }]),
++      },
++      { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
++      { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing([same, claimedMarker]) },
++      { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing([same, claimedMarker]) },
++      // The take-down's own fresh read of the thread, which a sweep that decided to remove
++      // the command would make before removing it. Unused by the code this test wants.
++      { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing([same, claimedMarker]) },
++      { match: ["issue", "comment"], stdout: "" },
++    ]);
++    expect(r.status).toBe(0);
++    expect(r.output).toContain("claimed=true");
++    expect(deletes(r.ghCalls)).toEqual([]);
++    expect(notices(r.ghCalls)).toEqual([]);
++  });
++
+   test("the ask being claimed is never removed, whoever wrote it", () => {
+     // The run claims a person's command directly (no marker): its own ask is the
+     // newest comment, and the sweep stops at it.
+diff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts
+index 367ddcfb1..33eed0c75 100644
+--- a/src/entrypoints/machinery/claim-turn.ts
++++ b/src/entrypoints/machinery/claim-turn.ts
+@@ -115,7 +115,7 @@ import { parseArgs } from "node:util";
+ import { gh, mustSucceed } from "../../adapters/github/gh.ts";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
+ import { DISPATCH_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
+-import { listComments } from "../../adapters/github/thread.ts";
++import { listComments, readers } from "../../adapters/github/thread.ts";
+ import { readRunStatus } from "../../adapters/github/run-status.ts";
+ import { commandsIn } from "../../domain/work/comment-command.ts";
+ import { takeDownPersonCommand } from "../../adapters/github/removed-comment.ts";
+@@ -199,12 +199,24 @@ function readComments(repo: string, number: number): { id: number; body: string;
+  * `atomaton:supersede=<removed ask> by=<claimed ask> run=<run>`. That tag is how the
+  * closing survives past the comment: `askStanding` reads it back as `superseded`
+  * instead of deriving the same thing from what came after the (now deleted) command.
++ *
++ * ## The command this run IS the execution of (#1207)
++ *
++ * The premise here is that the claim proves nobody will take the older command up, and
++ * for a command asking for the agent this run IS, the claim proves the opposite: the run
++ * starting is what that command asked for. It is skipped — no removal, and none of the
++ * "will never be run" notice a removal writes. `dispatch.ts`'s `refuseOutstandingRequest`
++ * reaches the same answer one step earlier, for the request the dispatch is about to
++ * execute; a command can be stranded by a dispatch that never fired, so the run's own
++ * claim has to know it too.
+  */
+ function takeDownOlderCommands(
+   repo: string,
+   number: number,
+   ask: number,
+   run: number,
++  /** The agent this run is — the command it is the execution of names this. */
++  agent: string,
+   comments: readonly { id: number; body: string; human: boolean }[],
+   log: (message: string) => void,
+ ): void {
+@@ -214,6 +226,9 @@ function takeDownOlderCommands(
+     // has: a comment carrying no command is never a candidate. The take-down repeats
+     // them on a fresh read, because this listing is already seconds old.
+     if (!comment.human || commandsIn(proseOnly(comment.body)).length === 0) continue;
++    // A command naming no agent (a control command) is nobody's execution, and a run that
++    // named no agent of its own makes no claim about which command it is.
++    if (agent !== "" && readers.requestedAgent(comment.body) === agent) continue;
+     try {
+       takeDownPersonCommand({ repo, number, askId: comment.id, supersededBy: { ask, run }, log });
+     } catch (e) {
+@@ -364,7 +379,9 @@ async function main(): Promise<void> {
+    * same question, on the path a run takes before it does any work.
+    */
+   const claimHeld = (thread: readonly { id: number; body: string; human: boolean }[]): void => {
+-    takeDownOlderCommands(repo, number, ask, runId, thread, (message) => console.error(`claim-turn: ${message}`));
++    takeDownOlderCommands(repo, number, ask, runId, (values.agent ?? "").trim(), thread, (message) =>
++      console.error(`claim-turn: ${message}`),
++    );
+     record(true, ask);
+   };
+ 
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index 74cecc6c8..11967903c 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -731,6 +731,52 @@ describe("patrol-turns.ts", () => {
+     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+   });
+ 
++  /**
++   * The listing the pass walked is one read, and a node can close after it (#1208): another
++   * run closes the issue, or a pull request merges, while this pass is still on an earlier
++   * node. The pass's own read of the node is at the top and passes `nodeClosed: false` on
++   * purpose (#352: `applyTurnLabels` strips both labels off a closed target), so the only
++   * read left that says whether this node is still anybody's turn is the handover's own —
++   * and it has to make it. Without it, a person is told to start work on a node nobody can
++   * work, and the label move that follows strips both labels, leaving a thread whose words
++   * say "a person has this" on a node wearing neither.
++   */
++  test("a node that closes after the listing gets no notice and no label move", () => {
++    const r = run(
++      PASS,
++      rules(
++        [
++          marker(900, "reviewer", 3),
++          record(910, "redispatched", 2.5),
++          record(911, "redispatched", 2),
++          record(912, "redispatched", 1.5),
++        ],
++        [
++          // The node as the handover's own read finds it. The listing at the top of the pass
++          // answered `open`; this is the same node, one read later and closed. `notMatch`
++          // keeps the answer off the comments read and off `applyTurnLabels`' own reads,
++          // which share the path as a prefix.
++          {
++            match: ["api", "issues/5"],
++            notMatch: ["comments", "labels"],
++            stdout: JSON.stringify({
++              state: "closed",
++              state_reason: "completed",
++              login: "alice",
++              type: "User",
++              labels: [],
++            }),
++          },
++        ],
++      ),
++    );
++    expect(r.status).toBe(0);
++    expect(posted(r.ghCalls), "nothing is written on a node that closed under the pass").toEqual([]);
++    expect(addedLabels(r.ghCalls)).toEqual([]);
++    expect(r.stdout).toContain("the escalation stands down");
++    expect(r.stdout).toContain("the node is closed");
++  });
++
+   test("a node a person has already been told about is not told again", () => {
+     const r = run(
+       PASS,
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index de3d5a4a0..a386af734 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -77,7 +77,10 @@
+  * The label move passes `handbackStands` first, the judgment every person-ward handover
+  * passes (`dispatch-agent.ts`'s refusal path is the shape): the read the decision was
+  * made on is seconds old by the time the notice writes, and a thread that moved under it
+- * is not one to hand to a person over.
++ * is not one to hand to a person over. That read includes the node's own state, because a
++ * node can close while the pass walks the listing it took at the top: a closed node is
++ * nobody's turn, so it gets no notice and no label move — rather than a thread saying "a
++ * person has this" on a node `applyTurnLabels` has just stripped both labels off.
+  *
+  * ## When the record cannot be written
+  *
+@@ -324,7 +327,12 @@ function escalate(args: {
+   recordFailed?: boolean;
+ }): boolean {
+   const { repo, number, type, agent, attempts, ask } = args;
+-  const standing = threadStandingOn({ repo, number, nodeClosed: false });
++  // The node's closure is read here, at the handover, and not at the top of the pass: a node
++  // can close while the pass walks the listing (#1208), and `handbackStands`' rule 2 stands a
++  // closed node's handover down. Reading `nodeClosed: false` here instead would leave the
++  // notice's words on a node nobody can work, with both labels stripped off it (#352), which
++  // is the one state a reader cannot tell from a person holding the turn.
++  const standing = threadStandingOn({ repo, number });
+   // The word this handover rides behind: the thread's newest turn event, which after a
+   // re-dispatch is the machinery's own settle of the ask before this one, not the ask.
+   // The ask is named too, so a claim on it — or a sweep record superseding it — stands
+diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
+index 7c061a876..4ca650b18 100644
+--- a/src/entrypoints/machinery/request-stop.test.ts
++++ b/src/entrypoints/machinery/request-stop.test.ts
+@@ -243,6 +243,8 @@ describe("strandedAskExit", () => {
+   const NOW = Date.parse("2026-09-06T12:00:00Z");
+   const ask = (over: Partial<StandingAsk> = {}): StandingAsk => ({
+     ask: 500,
++    agent: "engineer",
++    human: false,
+     at: new Date(NOW - 90 * 60_000).toISOString(),
+     claimed: false,
+     answered: false,
+@@ -526,6 +528,152 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
+   });
+ });
+ 
++/**
++ * A park a resumed run took back up, with the machinery's notice landing after the claim
++ * (#1210).
++ *
++ * The measured thread, in order: the ask, the run that took it and parked on its
++ * children, the re-invoked parent claiming the parked ask back, and the take-down of a
++ * command that parent's own turn removed. The claim is not a turn event and neither is
++ * the notice, so the park's `waiting` ending is still the newest event while the notice
++ * is the newest comment. Read as "parked, and the newest word is not a claim", that pair
++ * made `/stop` write "Nothing is running on this node" over a run that was — one turn
++ * with two endings, and the machinery's the one that was false.
++ */
++describe("request-stop.ts and a park a resumed run took back up (#1210)", () => {
++  const ARGS = ["--number", "987", "--comment-id", "9001", "--commenter", "octocat"];
++  const NOW = Date.now();
++  const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
++  const ASK = 500;
++
++  const SCENE = [
++    { id: ASK, body: "<!-- atomaton:dispatch=engineer -->", created_at: minutesAgo(90), user: { type: "Bot" } },
++    // The run that took the ask and parked on the agents under this node.
++    { id: 501, body: "<!-- atomaton:took=500 run=4000 -->", created_at: minutesAgo(89), user: { type: "Bot" } },
++    {
++      id: 502,
++      body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=500 run=4000 -->\nWaiting on the children.",
++      created_at: minutesAgo(85),
++      user: { type: "Bot" },
++    },
++    // The re-invoked parent, claiming the parked ask under a run of its own.
++    { id: 503, body: "<!-- atomaton:took=500 run=4001 -->", created_at: minutesAgo(3), user: { type: "Bot" } },
++    // And the notice that parent's turn drew: newest on the thread, and a quotation, so
++    // no reader folds it into the turn — which is why it must not decide the park either.
++    {
++      id: 504,
++      body: [
++        "<!-- atomaton:llm-context=exclude -->",
++        "<!-- atomaton:quotes=9100 -->",
++        "@octocat Your `!resume` command will never be run, so the comment carrying it was removed.",
++        "A newer command on this issue/PR is the one the machinery took up, so this one was never going to be acted on.",
++      ].join("\n"),
++      created_at: minutesAgo(2),
++      user: { type: "Bot" },
++    },
++  ];
++
++  const thread = { match: ["api", "issues/987/comments", "--paginate"], stdout: JSON.stringify(SCENE) };
++  const NODE = {
++    match: ["api", "issues/987"],
++    notMatch: ["labels"],
++    stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }),
++  };
++  const NO_PRS = { match: ["pr", "list", "parent-issue="], stdout: "[]" };
++  const NO_LINKS = {
++    match: ["api", "graphql"],
++    stdout: JSON.stringify({
++      data: {
++        repository: {
++          issueOrPullRequest: {
++            __typename: "Issue",
++            parent: null,
++            subIssues: { nodes: [] },
++            closedByPullRequestsReferences: { nodes: [] },
++            timelineItems: { nodes: [] },
++          },
++        },
++      },
++    }),
++  };
++  const NO_RUNS = { match: ["run", "list"], stdout: "[]" };
++  const WRITES = [
++    { match: ["--method", "DELETE"] },
++    { match: ["issue", "comment"] },
++    { match: ["api", "labels"] },
++    { match: ["label"] },
++  ];
++
++  function stop(comments: unknown[] = SCENE) {
++    const configDir = makeConfigDir({});
++    try {
++      return runWithFakeGh(scriptPath("request-stop.ts"), ARGS, {
++        cwd: configDir,
++        env: { GITHUB_REPOSITORY: "owner/repo" },
++        rules: [
++          ...COMMENT_READBACK_RULES,
++          { ...thread, stdout: JSON.stringify(comments) },
++          NODE,
++          NO_PRS,
++          NO_LINKS,
++          NO_RUNS,
++          ...WRITES,
++        ],
++      });
++    } finally {
++      rmSync(configDir, { recursive: true, force: true });
++    }
++  }
++  const posted = (r: ReturnType<typeof stop>) => commentWrites(r.ghCalls).map((write) => write.body);
++  const moved = (r: ReturnType<typeof stop>) => [...addedLabels(r.ghCalls), ...removedLabels(r.ghCalls)];
++
++  test("the stop reaches the run that holds the node, and writes no ending of its own", () => {
++    const r = stop();
++    expect(r.status).toBe(0);
++    const bodies = posted(r);
++    // The receipt alone: no park-ended ending, and no stranded-ask record either — a run
++    // took this ask, which is what makes it no wait to settle.
++    expect(bodies).toHaveLength(1);
++    expect(bodies.every((body) => ENDED_TAG.readProse(body) === undefined)).toBe(true);
++    expect(bodies.every((body) => !HANDOVER_TAG.has(body))).toBe(true);
++    // The receipt's sentence about the run is the true one: it stops after the step it is
++    // on, and its own report is the ending this turn will have.
++    expect(bodies[0]).toContain("will stop after its current step");
++    // And the turn stays the run's: nothing here hands the node to a person.
++    expect(moved(r)).toEqual([]);
++  });
++
++  /**
++   * The shape the reading above must not swallow: a node held for its checks writes the
++   * same `waiting` ending from `post-result-comment`. `parkedOn` excludes it (that is a
++   * wait on a check, not on a subtree) and `/stop` does not — a person stopping the node
++   * means the turn, whichever of the two words says why it is waiting.
++   */
++  test("a node held for its checks is still ended by the stop", () => {
++    const held = [
++      SCENE[0]!,
++      SCENE[1]!,
++      {
++        id: 505,
++        body: [
++          "<!-- atomaton:agent=engineer -->",
++          "<!-- atomaton:changed=yes -->",
++          "<!-- atomaton:ended=waiting answers=500 run=4000 -->",
++          "Waiting for the required checks.",
++        ].join("\n"),
++        created_at: minutesAgo(2),
++        user: { type: "Bot" },
++      },
++    ];
++    const r = stop(held);
++    expect(r.status).toBe(0);
++    const bodies = posted(r);
++    expect(bodies).toHaveLength(2);
++    expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
++    expect(moved(r)).toContain("atomaton/waiting-for-person");
++  });
++});
++
+ /**
+  * #998: the stranded-ask exit is a handover — "no run ever took the request, so the
+  * turn is a person's" — and it passes the shared handover judgment before it writes.
+diff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts
+index 3dd9cba98..503cf81bb 100644
+--- a/src/entrypoints/machinery/request-stop.ts
++++ b/src/entrypoints/machinery/request-stop.ts
+@@ -163,14 +163,18 @@ export function commandsAfterStop(original: string): string[] {
+  *
+  * Both gates are about not writing an ending a lie would cost:
+  *
+- *   - `parked` — the newest event is a `waiting` ending. A live run's thread has an
+- *     `asked` or nothing newest, and an ending written here would release the guard
+- *     while the run is still going: the interruption window 案1 exists to close,
+- *     reopened by the stop itself.
+- *   - `!claimed` — the newest comment is not itself a claim. A re-invoked parent
+- *     claims the parked ask without writing a turn event, so `parked` stays true
+- *     while its run works; `claimed` is what says a live run holds the ball, and
+- *     its own ending will answer the claim in time.
++ *   - `parked` — the newest event is a `waiting` ending that no later claim has taken
++ *     back up. A live run's thread has an `asked` or nothing newest, and a park a resumed
++ *     run took back up is not parked — an ending written here would release the guard
++ *     while that run is still going: the interruption window 案1 exists to close, reopened
++ *     by the stop itself.
++ *   - `!claimed` — no claim took the park back up. A re-invoked parent claims the parked
++ *     ask without writing a turn event, and its own ending will answer the claim in time.
++ *
++ * The two are one comparison in `openClaimOn` (`parkReading`), read by position so that a
++ * notice the resumed turn drew afterwards cannot resurrect the park (#1210). `parkExit`
++ * checks each gate on the shape it is handed rather than re-reading the thread, so a
++ * caller holding the park and the claim as two facts gets the same answer.
+  *
+  * The ending's `run` is 0: no run wrote it, the person did. Everything else about
+  * the shape is an ordinary ending, because the readers are the same readers.
