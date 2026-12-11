@@ -77,7 +77,10 @@
  * The label move passes `handbackStands` first, the judgment every person-ward handover
  * passes (`dispatch-agent.ts`'s refusal path is the shape): the read the decision was
  * made on is seconds old by the time the notice writes, and a thread that moved under it
- * is not one to hand to a person over.
+ * is not one to hand to a person over. That read includes the node's own state, because a
+ * node can close while the pass walks the listing it took at the top: a closed node is
+ * nobody's turn, so it gets no notice and no label move — rather than a thread saying "a
+ * person has this" on a node `applyTurnLabels` has just stripped both labels off.
  *
  * ## When the record cannot be written
  *
@@ -324,7 +327,12 @@ function escalate(args: {
   recordFailed?: boolean;
 }): boolean {
   const { repo, number, type, agent, attempts, ask } = args;
-  const standing = threadStandingOn({ repo, number, nodeClosed: false });
+  // The node's closure is read here, at the handover, and not at the top of the pass: a node
+  // can close while the pass walks the listing (#1208), and `handbackStands`' rule 2 stands a
+  // closed node's handover down. Reading `nodeClosed: false` here instead would leave the
+  // notice's words on a node nobody can work, with both labels stripped off it (#352), which
+  // is the one state a reader cannot tell from a person holding the turn.
+  const standing = threadStandingOn({ repo, number });
   // The word this handover rides behind: the thread's newest turn event, which after a
   // re-dispatch is the machinery's own settle of the ask before this one, not the ask.
   // The ask is named too, so a claim on it — or a sweep record superseding it — stands

@@ -731,6 +731,52 @@ describe("patrol-turns.ts", () => {
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
   });
 
+  /**
+   * The listing the pass walked is one read, and a node can close after it (#1208): another
+   * run closes the issue, or a pull request merges, while this pass is still on an earlier
+   * node. The pass's own read of the node is at the top and passes `nodeClosed: false` on
+   * purpose (#352: `applyTurnLabels` strips both labels off a closed target), so the only
+   * read left that says whether this node is still anybody's turn is the handover's own —
+   * and it has to make it. Without it, a person is told to start work on a node nobody can
+   * work, and the label move that follows strips both labels, leaving a thread whose words
+   * say "a person has this" on a node wearing neither.
+   */
+  test("a node that closes after the listing gets no notice and no label move", () => {
+    const r = run(
+      PASS,
+      rules(
+        [
+          marker(900, "reviewer", 3),
+          record(910, "redispatched", 2.5),
+          record(911, "redispatched", 2),
+          record(912, "redispatched", 1.5),
+        ],
+        [
+          // The node as the handover's own read finds it. The listing at the top of the pass
+          // answered `open`; this is the same node, one read later and closed. `notMatch`
+          // keeps the answer off the comments read and off `applyTurnLabels`' own reads,
+          // which share the path as a prefix.
+          {
+            match: ["api", "issues/5"],
+            notMatch: ["comments", "labels"],
+            stdout: JSON.stringify({
+              state: "closed",
+              state_reason: "completed",
+              login: "alice",
+              type: "User",
+              labels: [],
+            }),
+          },
+        ],
+      ),
+    );
+    expect(r.status).toBe(0);
+    expect(posted(r.ghCalls), "nothing is written on a node that closed under the pass").toEqual([]);
+    expect(addedLabels(r.ghCalls)).toEqual([]);
+    expect(r.stdout).toContain("the escalation stands down");
+    expect(r.stdout).toContain("the node is closed");
+  });
+
   test("a node a person has already been told about is not told again", () => {
     const r = run(
       PASS,
