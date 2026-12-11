@@ -1,0 +1,1505 @@
+diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
+index ccf64439..70c7851d 100644
+--- a/src/adapters/actions/dispatch.test.ts
++++ b/src/adapters/actions/dispatch.test.ts
+@@ -792,6 +792,37 @@ console.log(outcome);
+     expect(notice.join(" ")).toContain("llm-context=exclude");
+   });
+ 
++  // #1192: the same settlement, through the same shaping. `settleHandover` reads the
++  // listing itself, so a person's prose `took`/`ended` about this ask blocked the record
++  // here too — and a refused hand-off that nobody settled reads as a run still coming,
++  // forever (#938).
++  test("a person's prose does not stop the settlement of a refused hand-off", () => {
++    const claiming = {
++      id: 301,
++      body: "A claim looks like:\n<!-- atomaton:took=900 run=42 -->",
++      user: { type: "User" },
++      author_association: "MEMBER",
++      created_at: ago(60),
++    };
++    const answering = {
++      id: 302,
++      body: "An ending looks like:\n<!-- atomaton:ended=done answers=900 run=42 -->",
++      user: { type: "User" },
++      author_association: "MEMBER",
++      created_at: ago(50),
++    };
++    const { outcome, ghCalls } = runHandoff({
++      target: 400,
++      state: "open",
++      workflowFails: true,
++      withIdentity: true,
++      thread: [claiming, answering],
++    });
++    expect(outcome).toBe("failed");
++    const notice = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
++    expect(notice.join(" ")).toContain("<!-- atomaton:handover=wrapped-up ask=900 run=42 -->");
++  });
++
+   /**
+    * The bound, and the record of it (#938).
+    *
+@@ -1034,6 +1065,48 @@ console.log(outcome);
+     expect(record[record.indexOf("--body") + 1] ?? "").toContain("<!-- atomaton:handover=wrapped-up ask=300 run=0 -->");
+   });
+ 
++  /**
++   * #1192: the settlement reads SHAPED bodies. The tags `endingWalkReaders` reads are the
++   * machinery's records, and a person has no record to write with them — the shaping is
++   * what says so, and these two sites pass `listComments` straight through. Read raw, a
++   * person's `took` made the ask look claimed and their `ended` made it look answered,
++   * and either answer is `write: false`: the dead request stayed on the thread looking
++   * as if somebody were still coming for it, while the guard kept taking the person's way
++   * in (#986).
++   */
++  test("a person's prose does not settle the machinery's dead ask", () => {
++    const dead = {
++      id: 300,
++      body: "<!-- atomaton:dispatch=reviewer -->\nAtomaton: `reviewer` starting on this issue.",
++      user: { type: "Bot" },
++      created_at: ago(70),
++    };
++    const claiming = {
++      id: 301,
++      body: "For the record, a claim looks like this:\n<!-- atomaton:took=300 run=42 -->",
++      user: { type: "User" },
++      author_association: "MEMBER",
++      created_at: ago(60),
++    };
++    const answering = {
++      id: 302,
++      body: "And an ending looks like this:\n<!-- atomaton:ended=done answers=300 run=42 -->",
++      user: { type: "User" },
++      author_association: "MEMBER",
++      created_at: ago(50),
++    };
++    const { outcome, ghCalls } = runHandoff({
++      target: 400,
++      state: "open",
++      thread: [dead, claiming, answering],
++      env: { GITHUB_RUN_ID: "900" },
++      beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, dead.body, "Bot")],
++    });
++    expect(outcome).toBe("dispatched");
++    const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
++    expect(record[record.indexOf("--body") + 1] ?? "").toContain("<!-- atomaton:handover=wrapped-up ask=300 run=0 -->");
++  });
++
+   test("a dead ask with a run for the node queued is still refused", () => {
+     // The other side of the judgement: a run IS coming, so the ask is live however old it
+     // is, and the refusal is what keeps a second run off the node.
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 667ba801..4c839a63 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -37,6 +37,7 @@ import {
+   isAskSuperseded,
+   listComments,
+   readers as threadReaders,
++  shapeComment,
+   readRunWatchThread,
+   readThreadRequest,
+   type Comment,
+@@ -590,7 +591,12 @@ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
+     return;
+   }
+   const decision = wrapUpHandover({
+-    bodies: comments.map((comment) => comment.body ?? ""),
++    // Shaped, because `endingWalkReaders` reads the machinery's records: a `took` or an
++    // `ended` line a person typed is prose, and taken for a record it settles nothing --
++    // their claim makes the ask look live and their ending makes it look answered, and
++    // the dead request then stays on the thread as if somebody were coming for it
++    // (#1192).
++    bodies: comments.map((comment) => shapeComment(comment).body),
+     readers: endingWalkReaders,
+     ask: ask.ask,
+     // `0`, because no run took this ask up: `wrapped-up`'s `run` is the run that did not
+@@ -1219,7 +1225,9 @@ function settleHandover(d: RunnerDispatch, ending: RefusalEnding): WrapUp | unde
+   const log = d.log ?? ((message: string) => console.error(message));
+   try {
+     return wrapUpHandover({
+-      bodies: listComments(d.repo ?? "{owner}/{repo}", d.number).map((comment) => comment.body ?? ""),
++      // Shaped, for the reason `settleDeadAsk` gives: these are the machinery's records
++      // (#1192).
++      bodies: listComments(d.repo ?? "{owner}/{repo}", d.number).map((comment) => shapeComment(comment).body),
+       readers: endingWalkReaders,
+       ask: ending.answers,
+       run: ending.run,
+diff --git a/src/adapters/actions/workflow-change-notice.test.ts b/src/adapters/actions/workflow-change-notice.test.ts
+index 64ef5ce0..fc70d9c4 100644
+--- a/src/adapters/actions/workflow-change-notice.test.ts
++++ b/src/adapters/actions/workflow-change-notice.test.ts
+@@ -111,6 +111,28 @@ describe("the notice about a workflow change", () => {
+     expect(postedComments(r.ghCalls)).toEqual([]);
+   });
+ 
++  // The marker is the machinery's record of having spoken (#1192). A person quoting the
++  // wire form has not spoken, and suppressing the notice on it would leave a pull
++  // request that changes a workflow untold -- the one thing this notice exists to say.
++  test("a marker a person wrote does not count as the notice", () => {
++    const r = call(NOTICE, `target.notifyWorkflowChanges("owner/repo", 7);`, [
++      filesRule([".github/workflows/ci.yml", ""]),
++      {
++        match: ["api", "repos/owner/repo/issues/7/comments"],
++        stdout: JSON.stringify([
++          {
++            id: 1,
++            body: "<!-- atomaton:workflow-notice=posted -->\nI saw this marker once.",
++            user: { type: "User" },
++            author_association: "MEMBER",
++          },
++        ]),
++      },
++      POST_RULE,
++    ]);
++    expect(postedComments(r.ghCalls)).toHaveLength(1);
++  });
++
+   test("a pull request that touches no workflow is told nothing, and its thread is not read", () => {
+     const r = call(NOTICE, `target.notifyWorkflowChanges("owner/repo", 7);`, [
+       filesRule(["src/index.ts", ""], ["README.md", ""], [".github/atomaton/config.yaml", ""]),
+diff --git a/src/adapters/actions/workflow-change-notice.ts b/src/adapters/actions/workflow-change-notice.ts
+index 02845fec..b36b62fd 100644
+--- a/src/adapters/actions/workflow-change-notice.ts
++++ b/src/adapters/actions/workflow-change-notice.ts
+@@ -36,7 +36,7 @@
+  */
+ import { ghRead } from "../github/gh.ts";
+ import { commentOnDetailed } from "../github/comments.ts";
+-import { listComments } from "../github/thread.ts";
++import { listComments, shapeComment } from "../github/thread.ts";
+ import { withLLMContext, WORKFLOW_NOTICE_TAG } from "../github/tags.ts";
+ 
+ function log(message: string): void {
+@@ -137,14 +137,21 @@ function changesWorkflows(repo: string, prNumber: number): boolean {
+ }
+ 
+ /**
+- * Whether the notice is already on this pull request's thread.
++ * Whether the machinery's notice is already on this pull request's thread.
+  *
+  * `false` when it is not, `true` when it is, and `undefined` when the thread could not be
+  * read — the caller posts on `false` alone.
++ *
++ * The marker is read off the SHAPED comment (`thread.ts`'s `shapeComment`), because it
++ * is the machinery's record of having spoken: a person quoting the wire form in their own
++ * remark has posted no notice, and reading it as one would leave the pull request that
++ * changes a workflow untold (#1192).
+  */
+ function noticeAlreadyPosted(repo: string, prNumber: number): boolean | undefined {
+   try {
+-    return listComments(repo, prNumber).some((comment) => WORKFLOW_NOTICE_TAG.hasProse(comment.body ?? ""));
++    return listComments(repo, prNumber)
++      .map(shapeComment)
++      .some((entry) => !entry.isHuman && WORKFLOW_NOTICE_TAG.hasProse(entry.body));
+   } catch (error) {
+     log(`WARN could not read the thread of #${prNumber}; leaving the workflow-change notice for a later entry: ${String(error)}`);
+     return undefined;
+diff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts
+index c5d0a7bd..2306e0be 100644
+--- a/src/adapters/aggregation.test.ts
++++ b/src/adapters/aggregation.test.ts
+@@ -300,7 +300,13 @@ describe("aggregation.ts dispatch gate", () => {
+         // A thread that never shows the marker: no `MARKER_ID` in it, so the freshness
+         // probe widens and then stands down. The read has to answer every time, or the
+         // probe refuses for the other reason (an unreadable thread).
+-        { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=atomaton -->" }, { id: 556, body: PARKED }]) },
++        {
++        match: ["api", "issues/5/comments", "--paginate"],
++        stdout: JSON.stringify([
++          { id: 555, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" } },
++          { id: 556, body: PARKED, user: { type: "Bot" } },
++        ]),
++      },
+         AGGREGATION_MARKER_POST,
+         DISPATCH_WORKS,
+         PARENT_IS_OPEN,
+@@ -364,6 +370,35 @@ describe("aggregation.ts dispatch gate", () => {
+     expect(dispatched(ghCalls)).toBe(false);
+   });
+ 
++  // The marker is the machinery's record (#1192). A person's prose about it -- the same
++  // tag typed into their own comment -- has aggregated nothing, and reading it as the
++  // marker is the same defect as reading a fenced sample: no dispatch, no notice, and
++  // nobody told.
++  test("a marker a person wrote is not another caller's", () => {
++    const { kind, ghCalls } = runGate([
++      ...NO_SIBLINGS,
++      {
++        match: ["api", "issues/5/comments", "--paginate"],
++        stdout: JSON.stringify([
++          // The parent's own dispatch marker and the park it started, as `PARENT_AGENT`
++          // has them: together they name the agent the gate re-invokes and leave no
++          // request outstanding, so the run below reaches the marker reading rather than
++          // answering `parent-busy` for an unrelated reason.
++          { id: 554, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" } },
++          { id: 555, body: PARKED, user: { type: "Bot" } },
++          // A person's prose about the wire format. It has aggregated nothing.
++          { id: 556, body: "<!-- atomaton:aggregated=10 -->", user: { type: "User" }, author_association: "MEMBER" },
++          { id: MARKER_ID, body: "a comment with no tag on it", user: { type: "Bot" } },
++        ]),
++      },
++      AGGREGATION_MARKER_POST,
++      DISPATCH_WORKS,
++      PARENT_IS_OPEN,
++    ]);
++    expect(kind).toBe("dispatched");
++    expect(wroteMarker(ghCalls)).toBe(true);
++  });
++
+   /**
+    * #304, at the gate. The marker read used to test `commentsOut.includes(marker)`
+    * over the raw bodies, so a comment quoting the marker inside a fenced sample --
+@@ -633,7 +668,13 @@ describe("aggregation.ts dispatch gate", () => {
+       ...NO_SIBLINGS,
+       // A thread that never shows the marker: no `MARKER_ID` in it, so the freshness
+       // probe widens and then stands down.
+-      { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=atomaton -->" }, { id: 556, body: PARKED }]) },
++      {
++        match: ["api", "issues/5/comments", "--paginate"],
++        stdout: JSON.stringify([
++          { id: 555, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" } },
++          { id: 556, body: PARKED, user: { type: "Bot" } },
++        ]),
++      },
+       AGGREGATION_MARKER_POST,
+       DISPATCH_WORKS,
+       PARENT_IS_OPEN,
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index 650dedae..4e64d508 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -339,6 +339,11 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
+   // comment cannot swallow the next comment's marker the way one `proseOnly` over the
+   // joined text would.
+   //
++  // And the bodies are the SHAPED ones, which is what makes "the machinery wrote this
++  // marker" part of the read: a person's tag is prose about the format, dropped by
++  // `shapeComment` before it reaches `markerCovering`, so their remark cannot claim a
++  // completion (#1192).
++  //
+   // `stopRequested` is the canonical stop reader (#1232), so "a person stopped this and
+   // nothing has taken the turn since" is the one answer `patrol-turns.ts` and
+   // `reask-decision.ts` also act on — a second spelling of it here is how the gate would
+diff --git a/src/adapters/github/agent-on-issue.test.ts b/src/adapters/github/agent-on-issue.test.ts
+index 14b0944e..9f6cfd8f 100644
+--- a/src/adapters/github/agent-on-issue.test.ts
++++ b/src/adapters/github/agent-on-issue.test.ts
+@@ -14,9 +14,27 @@ import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts
+  */
+ const SRC = join(import.meta.dir, "agent-on-issue.ts");
+ 
+-/** A page of comments in the shape the API returns: whole objects, bodies inside. */
+-function asComments(bodies: string[]): { id: number; body: string }[] {
+-  return bodies.map((body, i) => ({ id: i + 1, body }));
++interface ApiComment {
++  id: number;
++  body: string;
++  user: { type: string };
++  author_association?: string;
++}
++
++/** The machinery's comment, in the shape the API returns it. */
++function machine(body: string, id = 1): ApiComment {
++  return { id, body, user: { type: "Bot" } };
++}
++
++/**
++ * A person's comment, in the same shape.
++ *
++ * `association` is the repository's answer to "may they start a run here": a member
++ * (`MEMBER`, `OWNER`, `COLLABORATOR`) may, and their `/<agent>` command counts; an
++ * outside contributor may not, and their command is prose the machinery never acts on.
++ */
++function human(body: string, association = "MEMBER", id = 1): ApiComment {
++  return { id, body, user: { type: "User" }, author_association: association };
+ }
+ 
+ /** Who was last working on #9, through the real adapter with the fake `gh` answering. */
+@@ -47,12 +65,12 @@ function mostRecentAgentOn(stdout: string): string {
+ 
+ describe("mostRecentAgentOn", () => {
+   test("answers from one page", () => {
+-    expect(mostRecentAgentOn(JSON.stringify(asComments(["<!-- atomaton:agent=engineer -->\nDone."])))).toBe("engineer");
++    expect(mostRecentAgentOn(JSON.stringify([machine("<!-- atomaton:agent=engineer -->\nDone.")]))).toBe("engineer");
+   });
+ 
+   test("answers past one page", () => {
+-    const firstPage = JSON.stringify(asComments(["just a remark"]));
+-    const secondPage = JSON.stringify(asComments(["<!-- atomaton:agent=reviewer -->\nDone."]));
++    const firstPage = JSON.stringify([human("just a remark")]);
++    const secondPage = JSON.stringify([machine("<!-- atomaton:agent=reviewer -->\nDone.")]);
+     expect(mostRecentAgentOn(firstPage + secondPage)).toBe("reviewer");
+   });
+ 
+@@ -73,7 +91,9 @@ describe("mostRecentAgentOn", () => {
+       "",
+       "</details>",
+     ].join("\n");
+-    expect(mostRecentAgentOn(JSON.stringify(asComments(["<!-- atomaton:agent=atomaton -->\nDone.", notice])))).toBe("atomaton");
++    expect(
++      mostRecentAgentOn(JSON.stringify([machine("<!-- atomaton:agent=atomaton -->\nDone.", 1), machine(notice, 2)])),
++    ).toBe("atomaton");
+   });
+ 
+   // The tag decides an attribution, and the fence decides it is a sample: a person
+@@ -86,8 +106,45 @@ describe("mostRecentAgentOn", () => {
+       "<!-- atomaton:agent=engineer -->",
+       "```",
+     ].join("\n");
+-    expect(mostRecentAgentOn(JSON.stringify(asComments([quoted])))).toBe("");
+-    expect(mostRecentAgentOn(JSON.stringify(asComments([quoted, "<!-- atomaton:agent=atomaton -->\nDone."])))).toBe("atomaton");
++    expect(mostRecentAgentOn(JSON.stringify([machine(quoted)]))).toBe("");
++    expect(
++      mostRecentAgentOn(JSON.stringify([machine(quoted, 1), machine("<!-- atomaton:agent=atomaton -->\nDone.", 2)])),
++    ).toBe("atomaton");
++  });
++
++  // A command is a request from somebody entitled to make it (#217). The entry points
++  // refuse an outside contributor's, and `/resume` and the aggregation gate must not be
++  // the way around that: a `/reviewer` line from a passer-by cannot name the agent a
++  // later `!resume` starts or an aggregation re-invokes.
++  test("an outside contributor's command names nobody; a member's names its agent", () => {
++    expect(mostRecentAgentOn(JSON.stringify([human("/reviewer", "CONTRIBUTOR")]))).toBe("");
++    expect(mostRecentAgentOn(JSON.stringify([human("/reviewer")]))).toBe("reviewer");
++  });
++
++  // A tag is a record only where the machinery wrote it (#972). A person explaining the
++  // format -- outside a fence, so `withoutTags` rather than `proseOnly` is what has to
++  // step over it -- is writing prose, and naming them as the agent that ran would start
++  // a run nobody asked for.
++  test("a person's own agent tag names nobody", () => {
++    expect(mostRecentAgentOn(JSON.stringify([human("<!-- atomaton:agent=engineer -->\nDone.")]))).toBe("");
++    expect(
++      mostRecentAgentOn(JSON.stringify([human("<!-- atomaton:agent=engineer -->", "MEMBER", 1), machine("<!-- atomaton:agent=atomaton -->\nDone.", 2)])),
++    ).toBe("atomaton");
++  });
++
++  // #1192: a report may show the removal notice's marker as a sample. Its own `agent` tag
++  // still names the run -- the body is not a quotation, because a body that ends a turn
++  // is never somebody else's words (`isQuotation`).
++  test("a report that samples the quotes marker still names its agent", () => {
++    const report = [
++      "<!-- atomaton:agent=engineer -->",
++      "<!-- atomaton:ended=done answers=0 run=34 -->",
++      "The removal notice looks like this:",
++      "```html",
++      "<!-- atomaton:quotes=9 -->",
++      "```",
++    ].join("\n");
++    expect(mostRecentAgentOn(JSON.stringify([machine(report)]))).toBe("engineer");
+   });
+ 
+   test("a failed read is not a name", () => {
+diff --git a/src/adapters/github/agent-on-issue.ts b/src/adapters/github/agent-on-issue.ts
+index 7e0f5624..5f9c9216 100644
+--- a/src/adapters/github/agent-on-issue.ts
++++ b/src/adapters/github/agent-on-issue.ts
+@@ -33,6 +33,25 @@
+  * Taking the first match in chronological order would resume whoever went first,
+  * every time, for the whole life of the issue.
+  *
++ * ## Why the reading is the shaped one (#1192)
++ *
++ * The two records are read out of comments the machinery did not write, and a raw
++ * body cannot tell the three apart that this question must:
++ *
++ *   - a line a person typed with no entitlement to start a run (`/reviewer` on an
++ *     issue an outside contributor passed by), which the entry points refuse (#217)
++ *     and which must not come back through `/resume` or an aggregation
++ *   - a tag in somebody's words -- a person explaining the wire format, or a notice
++ *     quoting a removed comment verbatim -- which is a record only where the
++ *     machinery wrote it
++ *   - a fence, which makes a marker or a command a sample rather than a request
++ *
++ * So it starts from `shapeComment` (`adapters/github/thread.ts`): the one shaping that
++ * drops a person's tags, decides the quotation, and carries the author's membership.
++ * What is left is prose the author could be held to, and the commands in it are read
++ * by `parseCommentCommand` -- one definition of the syntax, shared with the entry
++ * points and the thread fold.
++ *
+  * ## Why it lives here rather than in `domain/`
+  *
+  * The pure half -- "the last body that names an agent" -- is a fold over strings,
+@@ -41,9 +60,35 @@
+  * modules that read a thread, and the tag format stays in `tags.ts` where it is
+  * defined.
+  */
+-import { commentBodies } from "./thread.ts";
+-import { AGENT_TAG, isQuotation, proseOnly } from "./tags.ts";
++import { listComments, shapeComment, type Comment } from "./thread.ts";
++import { AGENT_TAG, proseOnly } from "./tags.ts";
+ import { parseCommentCommand } from "../../domain/work/comment-command.ts";
++import type { ThreadEntry } from "../../domain/work/thread.ts";
++
++/**
++ * The agent one shaped comment names -- as the run that reported, or as the run a
++ * request asks for -- or `""` when it names none.
++ *
++ * The tags are only read where the machinery wrote them, which the shaping has
++ * already enforced on a person's body (`withoutTags`) and the quotation skip enforces
++ * on a notice's preserved text. The command half is the one question the shaping
++ * cannot answer alone: a person's `/reviewer` is a request only when they could start
++ * a run here, and the same gate is what the entry points apply to a comment before
++ * they start one (#217) -- `/resume` and the aggregation must not be the way around
++ * it.
++ */
++function agentNamedBy(entry: ThreadEntry): string {
++  if (entry.quoted === true) return "";
++  const reported = entry.isHuman ? undefined : AGENT_TAG.readProse(entry.body);
++  if (reported !== undefined) return reported;
++  if (entry.isHuman && entry.authorIsMember !== true) return "";
++  // `parseCommentCommand` reads both a person's `/agent` command and the
++  // `atomaton:dispatch` marker the machinery writes -- one definition of "this body
++  // asks for an agent", shared with the thread reader and the entry parser. Prose
++  // only, for the same reason the tag read above is (#304): a marker or command quoted
++  // in a fenced sample is documentation, and the machinery writes both in prose.
++  return parseCommentCommand(proseOnly(entry.body)).agent;
++}
+ 
+ /**
+  * The agent named by the most recent comment that names one, or `""`.
+@@ -77,25 +122,14 @@ import { parseCommentCommand } from "../../domain/work/comment-command.ts";
+  * Newest-first across BOTH, not "result first": a node asked for `/engineer` after an
+  * atomaton's result comment must answer `engineer`, and preferring the result would
+  * answer `atomaton` for the rest of the node's life.
++ *
++ * The comments arrive whole and unread: shaping them is this function's job, because
++ * a caller that shaped them itself would be a second reading of the same evidence.
+  */
+-export function mostRecentAgent(bodies: readonly string[]): string {
+-  for (let i = bodies.length - 1; i >= 0; i--) {
+-    const body = bodies[i] ?? "";
+-    // The notice quoting a removed comment carries that comment verbatim: an
+-    // `atomaton:agent` tag or a `/agent` line inside it is the DELETED author's
+-    // words, not this repository's, and reading it would name the agent the guard
+-    // deleted the comment to prevent naming -- which the notice's own line says will
+-    // not be acted on. See `isQuotation`.
+-    if (isQuotation(body)) continue;
+-    const result = AGENT_TAG.readProse(body);
+-    if (result) return result;
+-    // `parseCommentCommand` reads both a person's `/agent` command and the
+-    // `atomaton:dispatch` marker the machinery writes -- one definition of "this body
+-    // asks for an agent", shared with the thread reader and the parser. Prose only,
+-    // for the same reason the tag read above is (#304): a marker or command quoted in
+-    // a fenced sample is documentation, and the machinery writes both in prose.
+-    const asked = parseCommentCommand(proseOnly(body)).agent;
+-    if (asked) return asked;
++export function mostRecentAgent(comments: readonly Comment[]): string {
++  for (let i = comments.length - 1; i >= 0; i--) {
++    const named = agentNamedBy(shapeComment(comments[i]!));
++    if (named !== "") return named;
+   }
+   return "";
+ }
+@@ -108,13 +142,13 @@ export function mostRecentAgent(bodies: readonly string[]): string {
+  * alternative -- failing a dispatch over a mention-like lookup -- would turn a
+  * transient API error into work that never resumes.
+  *
+- * The read is `commentBodies`, the shared one: the pages past the first are split
++ * The read is `listComments`, the shared one: the pages past the first are split
+  * there, and a read that did not split them used to throw here and answer `""` — which
+  * `/resume` reads as "nobody to start", silently skipping the node.
+  */
+ export function mostRecentAgentOn(repo: string, number: number): string {
+   try {
+-    return mostRecentAgent(commentBodies(repo, number));
++    return mostRecentAgent(listComments(repo, number));
+   } catch {
+     return "";
+   }
+diff --git a/src/adapters/github/removed-comment.test.ts b/src/adapters/github/removed-comment.test.ts
+index fc07ee97..03af4919 100644
+--- a/src/adapters/github/removed-comment.test.ts
++++ b/src/adapters/github/removed-comment.test.ts
+@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { importable, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
+ import { takeDownDuringPark } from "./removed-comment.ts";
+-import { ENDED_TAG, QUOTES_TAG, TOOK_TAG } from "./tags.ts";
++import { ENDED_TAG, isQuotation, QUOTES_TAG, TOOK_TAG } from "./tags.ts";
+ import type { WatchComment } from "../../domain/work/run-report.ts";
+ 
+ /**
+@@ -104,6 +104,11 @@ describe("takeDownPersonCommand", () => {
+     expect(body).toContain("Comment again if you still want that run.");
+     // No ending: this is machinery speech about a removal, not a turn ending.
+     expect(body).not.toContain("atomaton:ended");
++    // And the pair above is what makes the notice a QUOTATION: the marker is read from
++    // the raw body (#304), and the absence of an ending in it is what keeps the whole
++    // notice from being read as a turn's own record instead (#1192). Both halves are
++    // this writer's shape, so they are pinned here rather than assumed.
++    expect(isQuotation(body!)).toBe(true);
+     // And no supersession record: this was not a replacement (a validation, a closed
+     // target), so the ask's closing is not this notice's to write (#827).
+     expect(body).not.toContain("atomaton:supersede");
+diff --git a/src/adapters/github/removed-comment.ts b/src/adapters/github/removed-comment.ts
+index 596d7280..e0541d1b 100644
+--- a/src/adapters/github/removed-comment.ts
++++ b/src/adapters/github/removed-comment.ts
+@@ -429,9 +429,9 @@ export function takeDownUnclaimedHoldMarkers(opts: {
+   //
+   // Read through `readers.claim`, the one definition of what a claim is (#972): a
+   // `took` marker quoted in an agent's report is not one. And a person's comment names
+-  // no claim either — every writer of one is the machinery — which `entryOf` already
+-  // applies to the shaping and this read has to apply for itself, because it walks the
+-  // raw listing.
++  // no claim either — every writer of one is the machinery — which `shapeComment`
++  // already applies to the shaping and this read has to apply for itself, because it
++  // walks the raw listing.
+   const claimed = new Set<number>();
+   for (const comment of comments) {
+     if (actorOfUserType(comment.user?.type) === "person") continue;
+diff --git a/src/adapters/github/tags.test.ts b/src/adapters/github/tags.test.ts
+index 76bbb38e..a16aba4d 100644
+--- a/src/adapters/github/tags.test.ts
++++ b/src/adapters/github/tags.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, test } from "bun:test";
+-import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, REPORT_HEAD_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from "./tags.ts";
++import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, REPORT_HEAD_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from "./tags.ts";
+ 
+ /**
+  * These markers carry state between workflow runs through GitHub, so they live in the
+@@ -514,3 +514,68 @@ describe("search", () => {
+     expect(PARENT_ISSUE_TAG.search(803)).not.toContain(AGGREGATED_TAG.search(803));
+   });
+ });
++
++/**
++ * The one definition of "this body is the machinery quoting somebody", and the two
++ * failures it has to keep apart (#304, #1192).
++ *
++ * The marker is read from the RAW body on purpose: a fence must never be able to take
++ * it away. A take-down notice whose own `quotes` line arrived inside a fenced block
++ * would stop being a quotation, and the deleted comment preserved under it would speak
++ * again -- the exact power the guard removed it to take away.
++ *
++ * What that reading got wrong is a REPORT that shows the marker as a sample. Read as a
++ * quotation, the report's own ending and agent tag went with it, so the run ended no
++ * turn and named no agent wherever a reader walked bodies. The two are told apart by
++ * what the body IS: a body that ends a turn is the run's own record, never somebody
++ * else's words, and the ending is the stronger claim -- the order `claimOf` already
++ * applies to a quoted `took` (#972).
++ */
++describe("isQuotation", () => {
++  /** The guard's notice, in the shape it writes: tags first, preserved text fenced below. */
++  const notice = [
++    LLM_CONTEXT_TAG.write("exclude"),
++    QUOTES_TAG.write(123),
++    "@octocat Your comment was removed because the ball is with an agent on this issue/PR.",
++    "<details><summary>Your comment, as you wrote it</summary>",
++    "",
++    "```",
++    "/engineer",
++    "```",
++    "",
++    "</details>",
++  ].join("\n");
++
++  test("a notice that preserves a removed comment is a quotation", () => {
++    expect(isQuotation(notice)).toBe(true);
++  });
++
++  // #304's boundary, pinned. The marker is read raw, so a fence cannot shield it: if
++  // this stopped being a quotation, the `/engineer` line preserved under the notice
++  // would be read back as a live request.
++  test("the marker inside a fenced block is still a quotation", () => {
++    const fenced = ["```html", QUOTES_TAG.write(9), "```", "/engineer"].join("\n");
++    expect(isQuotation(fenced)).toBe(true);
++    expect(isQuotation(["/engineer", "```", QUOTES_TAG.write(9), "```"].join("\n"))).toBe(true);
++  });
++
++  // #1192: the shape that made the raw read wrong. A report may show the marker while
++  // explaining it, and its own ending has to survive that.
++  test("a report that samples the marker still ends its turn", () => {
++    const report = [
++      AGENT_TAG.write("engineer"),
++      ENDED_TAG.write({ verb: "done", answers: 12, run: 34 }),
++      "The removal notice's marker, for reference:",
++      "```html",
++      QUOTES_TAG.write(9),
++      "```",
++    ].join("\n");
++    expect(isQuotation(report)).toBe(false);
++    expect(ENDED_TAG.readProse(report)).toEqual({ verb: "done", answers: 12, run: 34 });
++  });
++
++  test("a body with no marker, or with no ending beside it, is told apart by the marker alone", () => {
++    expect(isQuotation("just a remark")).toBe(false);
++    expect(isQuotation(ENDED_TAG.write({ verb: "done", answers: 0, run: 1 }))).toBe(false);
++  });
++});
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index 6ef39045..9ed4186f 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -575,11 +575,12 @@ export const PATROL_ESCALATED = "escalated";
+  * The machinery's notice that preserves a removed person's comment, and the id of the
+  * comment it quotes.
+  *
+- * Written by the two notices that remove a person's comment. The mid-run guard
++ * Written by the three notices that take a person's comment off the page. The mid-run guard
+  * (`guard-comment-during-run.ts`) replaces a deleted comment with one that reads its body
+  * back before the delete and folds it in inside a `<details>` block, so what somebody
+  * spent time writing survives on the page. The stop receipt (`request-stop.ts`) does the
+- * same with the rest of a comment that began with `/stop`. The value is the deleted
++ * same with the rest of a comment that began with `/stop`, and a take-down
++ * (`removed-comment.ts`) does it once its DELETE has landed. The value is the deleted
+  * comment's id -- the record of what the notice is quoting, though the comment it names
+  * is gone.
+  *
+@@ -596,38 +597,52 @@ export const QUOTES_TAG = numericTag("quotes");
+  * Whether this body is the machinery's notice that preserves a removed person's
+  * comment.
+  *
+- * The domain reads the same fact as `ThreadEntry.quoted`, through the one entry
+- * builder (`adapters/github/thread.ts`'s `entryOf`). But agent routing is not decided
+- * by the thread fold alone: several readers scan RAW comment bodies -- `mostRecentAgent`
+- * for `/resume` and the aggregation gate, `lastEnding` for a subtree resume,
+- * `stopRequested` for the stop poll, the CI-retry count and the no-progress count.
+- * None of them builds an entry, so none of them can see `quoted` -- and the quoted
+- * text is verbatim, so a `/agent` line or a tag inside it would be taken for this
+- * repository's own speech, handing the deleted comment back the power the guard
+- * removed it to take away. They ask the tag here instead.
+- *
+- * The tag is written only by the machinery -- the guard's notice and the stop receipt --
+- * so on a raw body it marks a quotation. A person writing the same tag in their own text
+- * is prose about the machinery, and their command was already acted on when the comment
+- * was posted; a reader that steps over the body falls through to the record underneath
+- * rather than losing anything that has not already been spent.
++ * The thread fold reads the same fact as `ThreadEntry.quoted`, decided by the one
++ * shaping (`adapters/github/thread.ts`'s `shapeComment`). Readers that fold over raw
++ * bodies ask here instead -- the stop poll and the ending walks over
++ * `run-report.ts`'s `EndingWalkReaders` -- because the quoted text is verbatim: a
++ * `/agent` line or a tag inside it would be taken for this repository's own speech,
++ * handing the deleted comment back the power the guard removed it to take away.
+  *
+  * Stepping over the WHOLE body is right for a reader asking whose words a tag is: the
+- * quoted text is the deleted author's, and these notices write no such tag in their own
+- * prose. It is wrong where the notice's own prose IS the signal -- a stop receipt quotes
+- * the removed comment and carries the stop tag in its prose -- so `watch-for-stop.ts`
+- * asks `proseOnly` instead (#297).
+- *
+- * Read raw rather than `hasProse`, deliberately (#304's boundary). The tag is written
+- * only by the machinery, in prose, so the fence rule buys nothing on the notices -- and
+- * the failure directions are not symmetric. A quotation notice whose tag line sat inside
+- * a fence would stop being a quotation, and the deleted comment preserved inside it
+- * would speak again: the exact power the guard removed it to take away. A person quoting
+- * the tag in a fence of their own comment is skipped by these readers, which is the
+- * safer loss -- one ask to re-post, not a deleted comment back in the machinery's mouth.
++ * quoted text is the deleted author's, and a notice writes no such tag in its own
++ * prose. It is wrong where the notice's own prose IS the signal -- a stop receipt
++ * quotes the removed comment and carries the stop tag in its prose -- so that reader
++ * asks about prose instead (#297).
++ *
++ * ## Read raw, deliberately (#304's boundary)
++ *
++ * The tag is written only by the machinery, in prose, so the fence rule buys nothing on
++ * the notices -- and the failure directions are not symmetric. A quotation notice whose
++ * tag line sat inside a fence would stop being a quotation, and the deleted comment
++ * preserved inside it would speak again. A person quoting the tag in a fence of their
++ * own comment is skipped by these readers, which is the safer loss -- one ask to
++ * re-post, not a deleted comment back in the machinery's mouth. For that reason a
++ * POSITION rule cannot replace this one either ("the marker is in the body's first
++ * prose, before its first fence"): it would take a notice's marker away the moment that
++ * line arrived inside a fenced block.
++ *
++ * ## What keeps a REPORT from reading as a quotation (#1192)
++ *
++ * A result comment may quote the marker while explaining the format, usually inside a
++ * code block -- and read as a quotation it took the report's own ending and agent tag
++ * with it: the report ended no turn and named no agent, in every reader that walked
++ * bodies instead of shaped entries.
++ *
++ * The two are told apart by what the body IS, not by where the marker sits: a body that
++ * ends a turn is the run's own record, never somebody else's words. No writer gives one
++ * comment both tags -- `turn-comment.ts`, `post-result-comment.ts` and
++ * `post-loop-limit-notice.ts` write the ending; the guard, the stop receipt and the
++ * take-down write the quotation -- so the two cannot be true together, and the ending is
++ * the stronger claim about what a body is. That is the order `claimOf`
++ * (`adapters/github/thread.ts`) already applies to a quoted `took` (#972).
++ *
++ * The ending is read with `readProse`, which is #304's boundary again from this side: a
++ * notice that quotes somebody's ending in a fenced block is still a quotation, because
++ * the quoted ending is inside the fence and the notice's own prose has none.
+  */
+ export function isQuotation(body: string): boolean {
+-  return QUOTES_TAG.has(body);
++  return QUOTES_TAG.has(body) && ENDED_TAG.readProse(body) === undefined;
+ }
+ 
+ /**
+diff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts
+index ea259c2d..664c1d13 100644
+--- a/src/adapters/github/thread.test.ts
++++ b/src/adapters/github/thread.test.ts
+@@ -1,8 +1,8 @@
+ import { describe, expect, test } from "bun:test";
+ import { join } from "node:path";
+ import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
+-import { endingWalkReaders, keptCommentIds, readers } from "./thread.ts";
+-import { AGENT_TAG, ENDED_TAG, TOOK_TAG } from "./tags.ts";
++import { endingWalkReaders, keptCommentIds, readers, shapeComment } from "./thread.ts";
++import { AGENT_TAG, ENDED_TAG, QUOTES_TAG, TOOK_TAG } from "./tags.ts";
+ import { shapedThread, type ThreadEntry } from "../../domain/work/thread.ts";
+ import { turnClaimedBy } from "../../domain/work/run-report.ts";
+ 
+@@ -510,6 +510,52 @@ describe("parkedOn", () => {
+   });
+ });
+ 
++/**
++ * The one shaping every reader of markers and commands starts from (#1192).
++ *
++ * Four answers, and a raw body gives none of them: what the body says once a person's
++ * tags are dropped, whether its words are a quotation, who wrote it, and whether that
++ * author could start a run. The tests below pin each, because a reader that re-derives
++ * any of them from `comment.body` is the drift this shape exists to stop.
++ */
++describe("shapeComment", () => {
++  test("a person's tags are dropped, and a fenced sample is left for `proseOnly` to blank", () => {
++    const outside = shapeComment({
++      id: 1,
++      user: { type: "User" },
++      author_association: "MEMBER",
++      body: [TOOK_TAG.write({ ask: 5, run: 7 }), "Hello."].join("\n"),
++    });
++    expect(outside.body).toBe("Hello.");
++    const fenced = shapeComment({
++      id: 2,
++      user: { type: "User" },
++      author_association: "MEMBER",
++      body: ["```", AGENT_TAG.write("engineer"), "```"].join("\n"),
++    });
++    expect(AGENT_TAG.readProse(fenced.body)).toBeUndefined();
++  });
++
++  test("the machinery's own tags stay", () => {
++    const entry = shapeComment({ id: 3, user: { type: "Bot" }, body: AGENT_TAG.write("engineer") });
++    expect(entry.isHuman).toBe(false);
++    expect(AGENT_TAG.readProse(entry.body)).toBe("engineer");
++  });
++
++  // `quoted` is read from the tag only on the machinery's comments: a person writing it
++  // in their own text is prose about the machinery, and their commands stay theirs.
++  test("a machinery notice is a quotation; a person's own marker is not", () => {
++    expect(shapeComment({ id: 4, user: { type: "Bot" }, body: QUOTES_TAG.write(9) }).quoted).toBe(true);
++    expect(shapeComment({ id: 5, user: { type: "User" }, body: QUOTES_TAG.write(9) }).quoted).toBe(false);
++  });
++
++  test("membership is the API's answer, and an absent one is not a member", () => {
++    expect(shapeComment({ id: 6, body: "/engineer" }).authorIsMember).toBe(false);
++    expect(shapeComment({ id: 7, body: "/engineer", author_association: "COLLABORATOR" }).authorIsMember).toBe(true);
++    expect(shapeComment({ id: 8, body: "/engineer", author_association: "CONTRIBUTOR" }).authorIsMember).toBe(false);
++  });
++});
++
+ /**
+  * The park a thread leaves, read by POSITION (#1210).
+  *
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index b8d34a55..8d264864 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -34,7 +34,7 @@
+  * reader belongs beside the other modules that read a thread, not in either caller.
+  */
+ import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
+-import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, QUOTES_TAG, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG, withoutTags } from "./tags.ts";
++import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG, withoutTags } from "./tags.ts";
+ import { runLivenessOn } from "./run-status.ts";
+ import { openUnderOf } from "./issue-links.ts";
+ import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "../../domain/work/addressee.ts";
+@@ -154,10 +154,10 @@ export const readers: TurnReaders = {
+  * The skip is load-bearing on its own: the guard's notice preserving a removed
+  * comment carries that comment's text verbatim, so an `atomaton:ended` tag inside
+  * it is the DELETED author's words, and a walk that read it would take the
+- * quotation for the thread's own ending. `lastEnding` (work-tree.ts) applies the
+- * same skip by hand; this is the shared form, so a walk written tomorrow reaches
+- * for one definition instead of a third copy. See `run-report.ts`, which folds on
+- * exactly these two readers.
++ * quotation for the thread's own ending. It is `tags.ts`'s `isQuotation` — the same
++ * definition `shapeComment` decides `quoted` by and `lastEnding` (work-tree.ts)
++ * skips on — so a walk written tomorrow reaches for one definition rather than a
++ * fourth copy. See `run-report.ts`, which folds on exactly these two readers.
+  */
+ export const endingWalkReaders: EndingWalkReaders = {
+   ending: readers.ending,
+@@ -215,20 +215,28 @@ function isHumanComment(comment: Comment): boolean {
+ }
+ 
+ /**
+- * A comment as the shaping needs it, including whether it is a quotation.
++ * A comment as every reader of markers and commands needs it: the body a person's tags
++ * were dropped from, whose words it is, and whether its author could start a run.
+  *
+- * The ONE place `quoted` is read, and the one place a person's tags are dropped. A
+- * quotation is the machinery's notice that preserves a removed person's comment
++ * This is the ONE shaping. `quoted` is decided here and nowhere else, a person's tags
++ * are dropped here and nowhere else, and the membership a command needs is carried here
++ * from the same comment -- so a reader that asks "what does this body say" starts from
++ * this rather than re-deriving the answer from a raw body. The readers that walk bodies
++ * without an author (`lastEnding`, `mostRecentAgent`, the aggregation marker) read the
++ * shaped list for exactly that reason: a raw body cannot answer any of the three.
++ *
++ * A quotation is the machinery's notice that preserves a removed person's comment
+  * (`atomaton:quotes`, see `guard-comment-during-run.ts`), and the words inside it are
+  * the removed author's -- so the readers must not take them for the machinery speaking,
+  * which is the `quoted` the domain folds on. Read from the tag, and only on a NON-human
+  * comment: a person writing the same tag in their own text is prose about the machinery,
+- * and their commands stay theirs.
++ * and their commands stay theirs. `isQuotation` is the one definition, shared with the
++ * walks that still read raw bodies (`run-report.ts`'s readers).
+  *
+  * A person's body is handed on with its tags removed (#972), for the reason the `quoted`
+  * decision already gives: a tag is only a record where the machinery wrote it.
+  */
+-function entryOf(comment: Comment): ThreadEntry & { at?: string } {
++export function shapeComment(comment: Comment): ThreadEntry & { at?: string } {
+   const isHuman = isHumanComment(comment);
+   const body = comment.body ?? "";
+   return {
+@@ -240,7 +248,7 @@ function entryOf(comment: Comment): ThreadEntry & { at?: string } {
+     isHuman,
+     // Read from the body as posted: a machinery comment's tags are its own, and a
+     // person's comment is never one of these notices.
+-    quoted: !isHuman && QUOTES_TAG.has(body),
++    quoted: !isHuman && isQuotation(body),
+     authorIsMember: isMemberAssociation(comment.author_association),
+     at: comment.created_at,
+   };
+@@ -276,7 +284,7 @@ export interface RunWatchThread {
+ export function readRunWatchThread(repo: string, number: string | number): RunWatchThread {
+   const listed = listComments(repo, number);
+   const entries: WatchComment[] = listed.map((comment) => ({
+-    ...entryOf(comment),
++    ...shapeComment(comment),
+     createdAt: comment.created_at ?? "",
+     id: comment.id,
+   }));
+@@ -298,7 +306,7 @@ export function readRunWatchThread(repo: string, number: string | number): RunWa
+  * The comments must be oldest first, which is the order the API returns them in.
+  */
+ export function keptCommentIds(comments: readonly Comment[]): Set<number> {
+-  const entries = comments.map((comment) => ({ id: comment.id, ...entryOf(comment) }));
++  const entries = comments.map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
+   return new Set(shapedThread(entries, readers).comments.map((entry) => entry.id));
+ }
+ 
+@@ -334,7 +342,7 @@ export function threadOrUnreadable(
+  * retrying `ghRead`, pages flattened by `splitConcatenatedJson` — is decided here and
+  * nowhere else.
+  *
+- * Whole comment objects rather than a projection: `entryOf` needs `user.type`,
++ * Whole comment objects rather than a projection: `shapeComment` needs `user.type`,
+  * `readRunWatchThread` needs `created_at`, `claim-turn` needs `id`, and a projection
+  * that satisfies one reader is a read the others have to re-make. A caller that wants
+  * only the bodies asks `commentBodies`.
+@@ -361,9 +369,12 @@ export function listComments(repo: string, number: string | number): Comment[] {
+ }
+ 
+ /**
+- * The same read, reduced to the bodies — for the readers that ask a question of the
+- * text alone (`mostRecentAgent`, `lastEnding`, the aggregation marker, the CI-retry
+- * count).
++ * The same read, reduced to the raw bodies.
++ *
++ * For the SEARCH index (`issue-index.ts`), which stores the text a model reads rather
++ * than asking a question about a marker. A marker or a command is the other question:
++ * it needs the author, the quotation and the fences, which a bare body cannot say, so
++ * those readers go through `shapeComment` above and never through this (#1192).
+  *
+  * Still throws on a failed read: dropping to `[]` here would be the `catch → 0` this
+  * read exists to remove, one layer down where no caller could see it.
+@@ -386,7 +397,7 @@ function readComments(repo: string, number: string | number, excludeCommentId?:
+   const excluded = String(excludeCommentId ?? "").trim();
+   const comments: DatedEntry[] = listComments(repo, number)
+     .filter((comment) => String(comment.id) !== excluded)
+-    .map((comment) => ({ id: comment.id, ...entryOf(comment) }));
++    .map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
+ 
+   return shapedThread(comments, readers);
+ }
+@@ -577,7 +588,7 @@ function newestWaiting<T extends DatedEntry>(
+  * failed read as "keep everything".
+  */
+ export function commentWouldBeRemoved(repo: string, number: string | number, commentId: string | number): WouldBeRemoved {
+-  const entries = listComments(repo, number).map((comment) => ({ id: comment.id, ...entryOf(comment) }));
++  const entries = listComments(repo, number).map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
+   const shaped = shapedThread(entries, readers);
+   const lock = lockOf(entries, shaped);
+   const listed = entries.find((entry) => String(entry.id) === String(commentId));
+@@ -750,7 +761,7 @@ export function openClaimStopState(
+   repo: string,
+   number: string | number,
+ ): { claimed: boolean; requested: boolean } {
+-  const entries = listComments(repo, number).map(entryOf);
++  const entries = listComments(repo, number).map(shapeComment);
+   if (shapedThread(entries, readers).openClaim === undefined) return { claimed: false, requested: false };
+ 
+   let claimAt = -1;
+@@ -941,7 +952,7 @@ export function checkDispatchMarker(
+   const markerVisible = comments.some((comment) => String(comment.id) === marker);
+   const entries = comments
+     .filter((comment) => String(comment.id) !== marker)
+-    .map((comment) => ({ id: comment.id, createdAt: comment.created_at ?? "", ...entryOf(comment) }));
++    .map((comment) => ({ id: comment.id, createdAt: comment.created_at ?? "", ...shapeComment(comment) }));
+ 
+   const peerIds = peersWith === undefined ? [] : standingPeers(entries, peersWith);
+   return {
+@@ -1035,7 +1046,7 @@ export function readAskState(
+   const entries: AskComment[] = comments.map((comment) => ({
+     id: comment.id,
+     createdAt: comment.created_at ?? "",
+-    ...entryOf(comment),
++    ...shapeComment(comment),
+   }));
+   return {
+     probeVisible: probe === undefined ? undefined : comments.some((comment) => String(comment.id) === probe),
+diff --git a/src/adapters/github/turn-comment.test.ts b/src/adapters/github/turn-comment.test.ts
+index 5a8b7ad3..15352fc4 100644
+--- a/src/adapters/github/turn-comment.test.ts
++++ b/src/adapters/github/turn-comment.test.ts
+@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
+ import { turnCommentBody, turnHeader } from "./turn-comment.ts";
+ import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG, TOOK_TAG } from "./tags.ts";
+ import { mostRecentAgent } from "./agent-on-issue.ts";
+-import { readers } from "./thread.ts";
++import { readers, type Comment } from "./thread.ts";
+ import { whoseTurn, turnEvents } from "../../domain/work/thread.ts";
+ 
+ /**
+@@ -93,7 +93,9 @@ describe("turnCommentBody", () => {
+     expect(lines[1]).toBe(AGENT_TAG.write("atomaton"));
+     expect(lines[2]).toBe(ENDED_TAG.write({ verb: "waiting", answers: 0, run: 0 }));
+     // The whole point: the same reader the aggregation gate and `/resume` use answers.
+-    expect(mostRecentAgent(["/atomaton", body])).toBe("atomaton");
++    const asked: Comment = { id: 1, body: "/atomaton", user: { type: "User" }, author_association: "MEMBER" };
++    const wrote: Comment = { id: 2, body, user: { type: "Bot" } };
++    expect(mostRecentAgent([asked, wrote])).toBe("atomaton");
+   });
+ 
+   test("writes no agent tag at all when the caller has no name to give", () => {
+diff --git a/src/adapters/github/work-tree.test.ts b/src/adapters/github/work-tree.test.ts
+index 3febf526..02ed1216 100644
+--- a/src/adapters/github/work-tree.test.ts
++++ b/src/adapters/github/work-tree.test.ts
+@@ -16,9 +16,21 @@ import { STOP_TAG } from "./tags.ts";
+  */
+ const SRC = join(import.meta.dir, "work-tree.ts");
+ 
+-/** A page of comments in the shape the API returns: whole objects, bodies inside. */
+-function asComments(bodies: string[]): { id: number; body: string }[] {
+-  return bodies.map((body, i) => ({ id: i + 1, body }));
++/**
++ * A page of comments in the shape the API returns: whole objects, bodies inside.
++ *
++ * `Bot` by default, because the bodies these tests post are the machinery's own: an
++ * ending, a sample of the format, the guard's notice. `shapeComment` reads a person's
++ * tags as prose, so a fixture that left the author out would be testing something
++ * GitHub never sends -- the cases that need a person say so.
++ */
++function asComments(bodies: string[], type = "Bot", association?: string): { id: number; body: string; user: { type: string }; author_association?: string }[] {
++  return bodies.map((body, i) => ({
++    id: i + 1,
++    body,
++    user: { type },
++    ...(association === undefined ? {} : { author_association: association }),
++  }));
+ }
+ 
+ /**
+@@ -123,6 +135,40 @@ describe("lastEnding", () => {
+     });
+   });
+ 
++  // A tag is a record only where the machinery wrote it (#972, #1192). A person
++  // explaining the ending format writes prose, and a walk that read it as their node's
++  // ending would report an interruption that never happened.
++  test("a person's own ending tag is not the node's ending", () => {
++    const person = [
++      "The format, for the record:",
++      "<!-- atomaton:ended=stopped answers=0 run=0 -->",
++    ].join("\n");
++    expect(lastEndingStdout(JSON.stringify(asComments([person], "User", "MEMBER")))).toEqual({ readable: true });
++    expect(
++      lastEndingStdout(
++        JSON.stringify([
++          ...asComments([person], "User", "MEMBER"),
++          { id: 9, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->", user: { type: "Bot" } },
++        ]),
++      ),
++    ).toEqual({ readable: true, ending: "waiting" });
++  });
++
++  // #1192: a report that samples the removal notice's marker in a code block is still a
++  // report. Read as a quotation, its ending went with it -- and a node that ended
++  // `stopped` was left looking like nothing had interrupted it.
++  test("a report that samples the quotes marker still names its ending", () => {
++    const report = [
++      "<!-- atomaton:agent=engineer -->",
++      "<!-- atomaton:ended=stopped answers=0 run=0 -->",
++      "The removal notice's marker, for reference:",
++      "```html",
++      "<!-- atomaton:quotes=9 -->",
++      "```",
++    ].join("\n");
++    expect(lastEnding([report])).toEqual({ readable: true, ending: "stopped" });
++  });
++
+   // With `--paginate`, `gh` writes one response body per page back to back: past one
+   // page the stdout is TWO arrays, not one document, and a whole-output `JSON.parse`
+   // throws. A read that parsed it as one document returned `undefined` for a thread
+diff --git a/src/adapters/github/work-tree.ts b/src/adapters/github/work-tree.ts
+index 1c3d0d94..ee1a6db2 100644
+--- a/src/adapters/github/work-tree.ts
++++ b/src/adapters/github/work-tree.ts
+@@ -40,16 +40,9 @@
+ import { gh, ghRead } from "./gh.ts";
+ import { commentOn, commentOnVerified } from "./comments.ts";
+ import { issueLinks } from "./issue-links.ts";
+-import { commentBodies, runInFlight } from "./thread.ts";
++import { listComments, runInFlight, shapeComment } from "./thread.ts";
+ import { issueOutcome, pullRequestOutcome, saysOpen } from "./outcome.ts";
+-import {
+-  ENDED_TAG,
+-  PARENT_ISSUE_TAG,
+-  STOP_TAG,
+-  isQuotation,
+-  stopRequestTagsOnly,
+-  withLLMContext,
+-} from "./tags.ts";
++import { ENDED_TAG, PARENT_ISSUE_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "./tags.ts";
+ import { requesterLookup } from "./notify.ts";
+ import { receiptRepeatsRunReport, sameLogin } from "../../domain/work/stop-receipt.ts";
+ import {
+@@ -328,11 +321,12 @@ export type LastEnding =
+  * work it was not asked for; a thread that could not be read is not that answer, and
+  * comes back as itself.
+  *
+- * The bodies are read as one JSON array rather than flattened into lines, because the
+- * reader must know where a body ENDS: the notice quoting a removed comment carries
+- * that comment verbatim, and an `atomaton:ended` tag inside it is the DELETED author's
+- * words -- a subtree resume reading it would treat the quoted ending as the node's own.
+- * See `isQuotation`.
++ * The comments arrive as whole objects and are read through `shapeComment`
++ * (`thread.ts`) — the one shaping — because the walk needs all three facts a body
++ * alone cannot give: whose words it is (the notice quoting a removed comment carries
++ * that comment verbatim, and an `atomaton:ended` tag inside it is the DELETED
++ * author's), whether the author is the machinery at all (a person explaining the
++ * format writes prose, not an ending), and where the body's fences are.
+  *
+  * With `--paginate`, `gh` writes one JSON document per page to the same stream, and
+  * the splitting of those pages is `thread.ts`'s `listComments` — the one reader of
+@@ -341,18 +335,18 @@ export type LastEnding =
+  * it as itself: that policy is this function's, the I/O is the reader's.
+  */
+ export function lastEnding(repo: string, number: number): LastEnding {
+-  let bodies: string[];
++  let entries: ReturnType<typeof shapeComment>[];
+   try {
+-    bodies = commentBodies(repo, number);
++    entries = listComments(repo, number).map(shapeComment);
+   } catch (e) {
+     return { readable: false, problem: `could not read the thread on #${number}: ${(e as Error).message}` };
+   }
+-  for (let i = bodies.length - 1; i >= 0; i -= 1) {
+-    const body = bodies[i] ?? "";
+-    if (isQuotation(body)) continue;
++  for (let i = entries.length - 1; i >= 0; i -= 1) {
++    const entry = entries[i]!;
++    if (entry.quoted === true) continue;
+     // `readProse`: a person quoting `atomaton:ended` in a fenced sample is writing
+     // about endings, not ending anything (#304).
+-    const ended = ENDED_TAG.readProse(body);
++    const ended = ENDED_TAG.readProse(entry.body);
+     if (ended) return { readable: true, ending: ended.verb };
+   }
+   return { readable: true, ending: undefined };
+diff --git a/src/entrypoints/machinery/dispatch-if-siblings-done.test.ts b/src/entrypoints/machinery/dispatch-if-siblings-done.test.ts
+index 62a63eec..612dfbce 100644
+--- a/src/entrypoints/machinery/dispatch-if-siblings-done.test.ts
++++ b/src/entrypoints/machinery/dispatch-if-siblings-done.test.ts
+@@ -122,8 +122,10 @@ describe("dispatch-if-siblings-done.ts", () => {
+             {
+               match: ["api", "issues/5/comments", "--paginate"],
+               // `user.type: "Bot"` because the marker is the machinery's own comment:
+-              // the read is the SHAPED thread now (#1196), and a comment that looks like
+-              // a person's has its tags stripped — a person cannot claim a completion.
++              // the read is the SHAPED thread (#1196, #1192), and a comment that looks
++              // like a person's has its tags stripped — a person cannot claim a
++              // completion. `created_at` is what "does this marker still cover the
++              // child" is decided on.
+               stdout: JSON.stringify([
+                 { id: 1, body: "<!-- atomaton:aggregated=9 -->", user: { type: "Bot" }, created_at: "2024-05-01T00:00:00Z" },
+                 { id: 2, body: "Atomaton: All sub-tasks completed.", user: { type: "Bot" } },
+diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+index 4b513038..3e2378df 100644
+--- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
++++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+@@ -1,6 +1,7 @@
+ import { describe, expect, test } from "bun:test";
+ import { rmSync } from "node:fs";
+ import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { isQuotation } from "../../adapters/github/tags.ts";
+ 
+ /**
+  * The thread the guard reads, as the fake `gh` returns it.
+@@ -167,6 +168,10 @@ describe("guard-comment-during-run.ts", () => {
+       expect(notice).toContain("atomaton:quotes=123");
+       expect(notice).toContain("<details>");
+       expect(notice).toContain("my careful note");
++      // The tag is what makes the whole notice a quotation, so the `/engineer` inside
++      // the preserved text cannot name the next agent (#304). Pinned through the one
++      // definition, because that is what every reader asks.
++      expect(isQuotation(notice)).toBe(true);
+     } finally {
+       rmSync(configDir, { recursive: true, force: true });
+     }
+diff --git a/src/entrypoints/machinery/manage-dispatch-loop.test.ts b/src/entrypoints/machinery/manage-dispatch-loop.test.ts
+new file mode 100644
+index 00000000..5c4e17bd
+--- /dev/null
++++ b/src/entrypoints/machinery/manage-dispatch-loop.test.ts
+@@ -0,0 +1,62 @@
++import { describe, expect, test } from "bun:test";
++import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++
++/**
++ * What this script HANDS the domain, which is the only half that is this file's.
++ *
++ * `domain/work/dispatch-chain.ts` and `progress.ts` decide the counts and are tested
++ * there. What they are given is here: the shaped body (`thread.ts`'s `shapeComment`),
++ * so a person's prose is prose. A tag typed into somebody's own comment is not a run's
++ * record (#1192), and counted as one it would withhold the next automatic dispatch with
++ * a message about a chain that was not happening.
++ */
++interface ApiComment {
++  id: number;
++  body: string;
++  user: { type: string };
++  author_association?: string;
++}
++
++/** The body a run that changed nothing posts: the result tag, and `changed=no` beside it. */
++const NO_CHANGE = "<!-- atomaton:agent=engineer -->\n<!-- atomaton:changed=no -->\nNothing to do here.";
++
++/** The script's answer, as it writes it to $GITHUB_OUTPUT, with the fake `gh` answering one thread. */
++function run(comments: ApiComment[]): Map<string, string> {
++  const configDir = makeConfigDir({});
++  const out = join(configDir, "out");
++  writeFileSync(out, "");
++  try {
++    runWithFakeGh(scriptPath("manage-dispatch-loop.ts"), ["--number", "5", "--repo", "o/r"], {
++      cwd: configDir,
++      env: { GITHUB_OUTPUT: out },
++      rules: [{ match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify(comments) }],
++    });
++    const written = readFileSync(out, "utf8");
++    return new Map(
++      written
++        .split("\n")
++        .filter((line) => line.includes("="))
++        .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
++    );
++  } finally {
++    rmSync(configDir, { recursive: true, force: true });
++  }
++}
++
++describe("manage-dispatch-loop.ts reads shaped bodies", () => {
++  test("the machinery's own no-change result is counted", () => {
++    const answer = run([{ id: 1, body: NO_CHANGE, user: { type: "Bot" } }]);
++    expect(answer.get("runs_without_change")).toBe("1");
++  });
++
++  // The same text in a person's comment is somebody explaining the format, not a run:
++  // the shaping drops a person's tags, and with them the record. Read raw, this counted
++  // as a stalled run -- and enough of them withhold the next dispatch.
++  test("the same text in a person's comment is not", () => {
++    const answer = run([{ id: 1, body: NO_CHANGE, user: { type: "User" }, author_association: "MEMBER" }]);
++    expect(answer.get("runs_without_change")).toBe("0");
++  });
++});
+diff --git a/src/entrypoints/machinery/manage-dispatch-loop.ts b/src/entrypoints/machinery/manage-dispatch-loop.ts
+index e7a853d6..dd468a49 100644
+--- a/src/entrypoints/machinery/manage-dispatch-loop.ts
++++ b/src/entrypoints/machinery/manage-dispatch-loop.ts
+@@ -22,7 +22,7 @@
+ import { parseArgs } from "node:util";
+ import { resolveNoProgressLimit, runsWithoutChange, stopReason, type ChainComment } from "../../domain/work/progress.ts";
+ import { getNoProgressLimit } from "../../adapters/runner/config.ts";
+-import { listComments } from "../../adapters/github/thread.ts";
++import { listComments, shapeComment } from "../../adapters/github/thread.ts";
+ import { CHANGED_TAG, isResultComment } from "../../adapters/github/tags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+@@ -50,7 +50,11 @@ export const ref = defineScript<ManageDispatchLoopArgs>(import.meta.url);
+ function readComments(repo: string, number: string): { comments: ChainComment[]; read: boolean } {
+   try {
+     return {
+-      comments: listComments(repo, number).map((comment) => ({ body: comment.body ?? "" })),
++      // The shaped body, not the posted one (#1192). The reader below asks a tag
++      // question of every body it walks -- `isResultComment` and `CHANGED_TAG` -- and a
++      // person's prose is prose: a tag they typed while explaining the format is not a
++      // run's record, and the shaping is the one place that drops it (`withoutTags`).
++      comments: listComments(repo, number).map((comment) => ({ body: shapeComment(comment).body })),
+       read: true,
+     };
+   } catch {
+diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
+index 4ca650b1..f996e8c0 100644
+--- a/src/entrypoints/machinery/request-stop.test.ts
++++ b/src/entrypoints/machinery/request-stop.test.ts
+@@ -12,7 +12,7 @@ import {
+ import { stopRequested } from "./watch-for-stop.ts";
+ import { COMMENT_READBACK_RULES, commentWrites, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
+ import { addedLabels, removedLabels } from "./testing/label-writes.ts";
+-import { ENDED_TAG, HANDOVER_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
++import { ENDED_TAG, HANDOVER_TAG, isQuotation, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
+ import { readers } from "../../adapters/github/thread.ts";
+ import { shapedThread } from "../../domain/work/thread.ts";
+ import type { StandingAsk } from "../../domain/work/stale-lock.ts";
+@@ -25,6 +25,21 @@ describe("request-stop.ts", () => {
+     expect(STOP_TAG.has(stopRequestedNotice("octocat", [], [], "run"))).toBe(true);
+   });
+ 
++  // The receipt's own shape, as the one definition reads it. A receipt that preserved
++  // the rest of the comment carries the `quotes` marker and no ending, so the thread
++  // reads the `/reviewer` under it as somebody else's words; a receipt with nothing to
++  // preserve carries neither, and its stop tag is the machinery's own speech (#304).
++  test("a receipt that quotes the removed comment is a quotation, and one that quotes nothing is not", () => {
++    const quoted = stopRequestedNotice("octocat", [], [], "run", {
++      commands: ["/reviewer"],
++      original: "!stop\n/reviewer",
++      commentId: 77,
++    });
++    expect(quoted).toContain(QUOTES_TAG.write(77));
++    expect(isQuotation(quoted)).toBe(true);
++    expect(isQuotation(stopRequestedNotice("octocat", [], [], "run"))).toBe(false);
++  });
++
+   // A stop must not become the next run's context, and neither must the notice
+   // about it.
+   test("is excluded from the agent's context", () => {
+diff --git a/src/entrypoints/machinery/resolve-resume-agent.test.ts b/src/entrypoints/machinery/resolve-resume-agent.test.ts
+index d48053ea..0aa7bd9c 100644
+--- a/src/entrypoints/machinery/resolve-resume-agent.test.ts
++++ b/src/entrypoints/machinery/resolve-resume-agent.test.ts
+@@ -4,17 +4,31 @@ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { mostRecentAgent } from "./resolve-resume-agent.ts";
+ import { AGENT_TAG, DISPATCH_TAG } from "../../adapters/github/tags.ts";
++import type { Comment } from "../../adapters/github/thread.ts";
+ import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+ 
+-const from = (agent: string) => `${AGENT_TAG.write(agent)}\nwork happened`;
+-const asked = (agent: string) => `/${agent}`;
+-const dispatched = (agent: string) => `${DISPATCH_TAG.write(agent)}\nAtomaton: \`${agent}\` starting on this issue.`;
++let nextId = 1;
++
++/** A comment the machinery wrote: a result comment, a dispatch marker, a notice. */
++const machine = (body: string): Comment => ({ id: nextId++, body, user: { type: "Bot" } });
++
++/** A comment a person wrote — by default a member, which is the only kind whose command counts. */
++const human = (body: string, member = true): Comment => ({
++  id: nextId++,
++  body,
++  user: { type: "User" },
++  author_association: member ? "MEMBER" : "CONTRIBUTOR",
++});
++
++const from = (agent: string) => machine(`${AGENT_TAG.write(agent)}\nwork happened`);
++const asked = (agent: string) => human(`/${agent}`);
++const dispatched = (agent: string) => machine(`${DISPATCH_TAG.write(agent)}\nAtomaton: \`${agent}\` starting on this issue.`);
+ 
+ /** The thread on #5, as `gh` answers it: whole comment objects, newest last. */
+-function thread(bodies: string[]): FakeGhRule {
++function thread(comments: Comment[]): FakeGhRule {
+   return {
+     match: ["repos/o/r/issues/5/comments"],
+-    stdout: JSON.stringify(bodies.map((body, i) => ({ id: i + 1, body }))),
++    stdout: JSON.stringify(comments),
+   };
+ }
+ 
+@@ -58,15 +72,15 @@ describe("resolve-resume-agent.ts", () => {
+   // engineer. Reading in chronological order would resume whoever went first, for
+   // the whole life of the issue.
+   test("takes the agent from the most recent comment that names one", () => {
+-    expect(mostRecentAgent([from("atomaton"), "a human comment", from("engineer")])).toBe("engineer");
++    expect(mostRecentAgent([from("atomaton"), human("a human comment"), from("engineer")])).toBe("engineer");
+   });
+ 
+   test("skips comments that name no agent", () => {
+-    expect(mostRecentAgent([from("engineer"), "looks good to me", "+1"])).toBe("engineer");
++    expect(mostRecentAgent([from("engineer"), human("looks good to me"), human("+1")])).toBe("engineer");
+   });
+ 
+   test("finds nothing on an issue no agent has run on", () => {
+-    expect(mostRecentAgent(["please look at this", ""])).toBe("");
++    expect(mostRecentAgent([human("please look at this"), machine("")])).toBe("");
+     expect(mostRecentAgent([])).toBe("");
+   });
+ 
+@@ -75,8 +89,8 @@ describe("resolve-resume-agent.ts", () => {
+   // result comment and leaves no `atomaton:agent`. The request that started it is
+   // the only record, and the aggregation gate reads this to re-invoke the parent.
+   test("falls back to the request when the run left no result comment", () => {
+-    expect(mostRecentAgent([asked("atomaton"), "Atomaton: Launched sub-agent(s): #23→engineer"])).toBe("atomaton");
+-    expect(mostRecentAgent([dispatched("atomaton"), "Atomaton: Launched sub-agent(s): #23→engineer"])).toBe("atomaton");
++    expect(mostRecentAgent([asked("atomaton"), machine("Atomaton: Launched sub-agent(s): #23→engineer")])).toBe("atomaton");
++    expect(mostRecentAgent([dispatched("atomaton"), machine("Atomaton: Launched sub-agent(s): #23→engineer")])).toBe("atomaton");
+   });
+ 
+   // Newest-first across BOTH records, not "result first": a node asked for
+@@ -105,7 +119,7 @@ describe("resolve-resume-agent.ts", () => {
+       "",
+       "</details>",
+     ].join("\n");
+-    expect(mostRecentAgent([dispatched("atomaton"), notice])).toBe("atomaton");
++    expect(mostRecentAgent([dispatched("atomaton"), machine(notice)])).toBe("atomaton");
+   });
+ });
+ 
+@@ -144,7 +158,7 @@ describe("resolve-resume-agent.ts under `!resume`", () => {
+   // is a confirmed answer, and the report that `!resume` produced no run goes on the
+   // issue so the person is not left watching nothing happen.
+   test("a thread that was read and names nobody reports it", () => {
+-    const r = resume([thread(["please look at this"])]);
++    const r = resume([thread([human("please look at this")])]);
+ 
+     expect(r.agent).toBe("");
+     expect(r.stderr).not.toContain("::warning::");
+diff --git a/src/entrypoints/machinery/resolve-resume-agent.ts b/src/entrypoints/machinery/resolve-resume-agent.ts
+index d63d1ffc..34a2bf57 100644
+--- a/src/entrypoints/machinery/resolve-resume-agent.ts
++++ b/src/entrypoints/machinery/resolve-resume-agent.ts
+@@ -23,7 +23,7 @@ import { parseArgs } from "node:util";
+ import { commentOn } from "../../adapters/github/comments.ts";
+ import { withLLMContext } from "../../adapters/github/tags.ts";
+ import { mostRecentAgent, mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
+-import { commentBodies } from "../../adapters/github/thread.ts";
++import { listComments } from "../../adapters/github/thread.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+ 
+@@ -64,8 +64,8 @@ function main(): void {
+   }
+ 
+   const repo = process.env.GITHUB_REPOSITORY ?? "";
+-  // The same read `/resume`'s sibling callers make, through `commentBodies` — the
+-  // pages past the first are split there, so a long thread names its agent instead of
++  // The same read `/resume`'s sibling callers make, through `listComments` — the pages
++  // past the first are split there, so a long thread names its agent instead of
+   // throwing. Read here rather than through `mostRecentAgentOn`, which folds a failed
+   // read into "" for callers that must not fail a dispatch: this caller's answer can be
+   // posted on the issue, so the fold would publish a fact nobody read (#1047).
+@@ -98,7 +98,7 @@ function main(): void {
+ /** The read, with a failure kept as a failure rather than folded into `""`. */
+ function resumeTarget(repo: string, number: string): ResumeTarget {
+   try {
+-    return { readable: true, agent: mostRecentAgent(commentBodies(repo, number)) };
++    return { readable: true, agent: mostRecentAgent(listComments(repo, number)) };
+   } catch (error) {
+     const reason = error instanceof Error ? error.message : error;
+     return { readable: false, problem: `could not read the thread on #${number}: ${reason}` };
+diff --git a/src/entrypoints/machinery/watch-for-stop.test.ts b/src/entrypoints/machinery/watch-for-stop.test.ts
+index 03c93372..22dcb472 100644
+--- a/src/entrypoints/machinery/watch-for-stop.test.ts
++++ b/src/entrypoints/machinery/watch-for-stop.test.ts
+@@ -40,6 +40,21 @@ describe("watch-for-stop.ts", () => {
+     expect(stopRequested([{ body: REQUEST }], since)).toBe(true);
+   });
+ 
++  // A tag is a record only where the machinery wrote it (#1192). The way to stop a run
++  // is `/stop`, whose receipt the machinery posts and this poller reads; the wire form
++  // typed into somebody's own comment is prose about the format.
++  test("a stop tag a person wrote is not a request", () => {
++    expect(
++      stopRequested([{ body: REQUEST, created_at: "2026-09-06T12:00:30Z", user: { type: "User" } }], since),
++    ).toBe(false);
++  });
++
++  test("the machinery's receipt is a request", () => {
++    expect(
++      stopRequested([{ body: REQUEST, created_at: "2026-09-06T12:00:30Z", user: { type: "Bot" } }], since),
++    ).toBe(true);
++  });
++
+   test("nothing at all is not a stop", () => {
+     expect(stopRequested([], since)).toBe(false);
+   });
+diff --git a/src/entrypoints/machinery/watch-for-stop.ts b/src/entrypoints/machinery/watch-for-stop.ts
+index 0785b15a..da3c9151 100644
+--- a/src/entrypoints/machinery/watch-for-stop.ts
++++ b/src/entrypoints/machinery/watch-for-stop.ts
+@@ -34,6 +34,7 @@
+  */
+ import { writeFileSync } from "node:fs";
+ import { parseArgs } from "node:util";
++import { actorOfUserType } from "../../adapters/github/actor.ts";
+ import { ghPaginated } from "../../adapters/github/gh.ts";
+ import { STOP_TAG } from "../../adapters/github/tags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+@@ -62,6 +63,25 @@ const DEFAULT_INTERVAL_SECONDS = 30;
+ export interface StopComment {
+   body?: string;
+   created_at?: string;
++  /** Who wrote it, as the API reports it — read to tell the machinery's receipt from a person's prose. */
++  user?: { type?: string } | null;
++}
++
++/**
++ * Whether GitHub says a person wrote this comment.
++ *
++ * An ABSENT `user` is not a person here, and that is the one place this disagrees with
++ * `actor.ts`'s direction on purpose. The field is absent only when the projection this
++ * file asks `gh` for dropped it, and losing a stop leaves a run nobody can interrupt —
++ * the same direction the unparseable timestamp below takes. The tag itself is written
++ * only by the machinery (`request-stop.ts`) in a comment `github-actions[bot]` posts, so
++ * a comment that arrives without an author is one of those, not an outside contributor's
++ * remark.
++ */
++function writtenByPerson(comment: StopComment): boolean {
++  // `?.` as well as the absent case: GitHub answers `user: null` for a deleted account,
++  // and a poll that threw on one comment would leave the run unwatchable.
++  return comment.user?.type !== undefined && actorOfUserType(comment.user.type) === "person";
+ }
+ 
+ /**
+@@ -73,16 +93,23 @@ export interface StopComment {
+  */
+ export function stopRequested(comments: StopComment[], since: Date): boolean {
+   return comments.some((c) => {
+-    // A stop tag counts only where the machinery is speaking. The notice that preserves
+-    // a removed comment carries that comment verbatim, and a stop tag inside the
+-    // preserved text is the DELETED author's words on a notice whose own line says the
+-    // comment will not be acted on -- acting on it would stop a run the notice told
+-    // somebody would keep going. Preserved text is always fenced (`adapters/github/removed-comment.ts`),
+-    // so the prose is the machinery's own speech.
++    // A stop tag counts only where the machinery is speaking, which is two questions.
++    //
++    // WHO: the receipt `request-stop.ts` posts is the machinery's; a person typing the
++    // wire form into their own comment is writing about the format, and `/stop` is the
++    // way to ask (#1192).
++    //
++    // WHERE: the notice that preserves a removed comment carries that comment verbatim,
++    // and a stop tag inside the preserved text is the DELETED author's words on a notice
++    // whose own line says the comment will not be acted on -- acting on it would stop a
++    // run the notice told somebody would keep going. Preserved text is always fenced
++    // (`adapters/github/removed-comment.ts`), so the prose is the machinery's own
++    // speech.
+     //
+     // Not `isQuotation`: a stop RECEIPT quotes the removed comment too, and its stop tag
+     // is in its prose. Refusing every body that quotes anybody made `/stop` + `/reviewer`
+     // delete the comment, say the run would stop, and leave the run going (#297).
++    if (writtenByPerson(c)) return false;
+     if (!STOP_TAG.hasProse(c.body ?? "")) return false;
+     const at = c.created_at ? Date.parse(c.created_at) : NaN;
+     // An unparseable timestamp is not a reason to ignore a stop somebody asked for.
