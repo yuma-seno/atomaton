@@ -1,0 +1,153 @@
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index f9ae649a..31b5ef85 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -57,11 +57,11 @@ import {
+   type ShapedThread,
+   type ThreadEntry,
+   type ThreadHold,
+-  type ThreadHolder,
+   type TurnEvent,
+   type TurnHolder,
+   type TurnReaders,
+ } from "../../domain/work/thread.ts";
++import type { ThreadHolder } from "../../domain/work/handover.ts";
+ import type { DatedComment, EndingWalkReaders, WatchComment } from "../../domain/work/run-report.ts";
+ import type { ClaimLock } from "../../domain/work/stale-lock.ts";
+ 
+diff --git a/src/domain/work/handover.test.ts b/src/domain/work/handover.test.ts
+index 277a3854..4b27f65f 100644
+--- a/src/domain/work/handover.test.ts
++++ b/src/domain/work/handover.test.ts
+@@ -43,7 +43,7 @@ const readBack = (r: { ask: number; run: number }) => handoverOf([record(r.ask,
+  * Three states, three holders, and no fourth answer.
+  *
+  * This is the invariant the issue is about, put where it cannot be forgotten: a
+- * settlement always says whose the ball is, because `HandoverHolder` has no value
++ * settlement always says whose the ball is, because `ThreadHolder` has no value
+  * meaning "nobody" and every state maps to one of the three.
+  */
+ describe("holderOf", () => {
+diff --git a/src/domain/work/handover.ts b/src/domain/work/handover.ts
+index 05542723..8a97b215 100644
+--- a/src/domain/work/handover.ts
++++ b/src/domain/work/handover.ts
+@@ -24,7 +24,7 @@
+  *     claimed nothing, and this is the record of that. The ball is `person`'s — back to
+  *     whoever asked.
+  *
+- * `HandoverHolder` has no fourth value and `holderOf` is total over the three states, so
++ * `ThreadHolder` has no fourth value and `holderOf` is total over the three states, so
+  * a settlement cannot say "nobody holds it". That is the invariant, put where it cannot
+  * be forgotten instead of restated at each reader.
+  *
+@@ -82,8 +82,24 @@ import type { RunStatusRead } from "./stale-lock.ts";
+ /** The three states a handover can stand in. There is no fourth, and none of them is "nobody". */
+ export type HandoverState = "unclaimed" | "claimed" | "wrapped-up";
+ 
+-/** Whose the ball is while a handover stands in a state. */
+-export type HandoverHolder = "machine" | "agent" | "person";
++/**
++ * Whose the ball is, in every answer this codebase gives about a node's turn (#965):
++ * one type, so a value a handover needs is a value every reader of the holder has.
++ *
++ * Three answers, because the machinery is not a person: a request it has put down and
++ * no run has claimed yet (`atomaton:hold=validation`, a dispatch marker, a hand-off on
++ * its way) is the ball in the MACHINERY's hands, and a person's comment there is an
++ * interruption of a run that is coming — the same harm the guard removes a comment for
++ * while a claim is open. A request nobody has claimed used to read as a person's, which
++ * is the read #965 corrects.
++ *
++ * `person` is what a returned ending leaves, and the empty thread a person just opened.
++ *
++ * `thread.ts`'s `TurnHolder` is a different question and deliberately narrower: "is a
++ * run working or coming" folds the machinery into the agent, and an answer to that is
++ * not an answer about whose the ball is.
++ */
++export type ThreadHolder = "agent" | "machine" | "person";
+ 
+ /**
+  * How one ask's handover stands, as the thread reads it.
+@@ -114,7 +130,7 @@ export interface HandoverSettlement {
+ export type WrappedUpHandover = HandoverSettlement & { readonly state: "wrapped-up" };
+ 
+ /** Who holds the ball in a state. Total over the three, which is the invariant. */
+-export function holderOf(state: HandoverState): HandoverHolder {
++export function holderOf(state: HandoverState): ThreadHolder {
+   if (state === "claimed") return "agent";
+   if (state === "wrapped-up") return "person";
+   return "machine";
+diff --git a/src/domain/work/thread-standing.ts b/src/domain/work/thread-standing.ts
+index 174802a0..a33f54c5 100644
+--- a/src/domain/work/thread-standing.ts
++++ b/src/domain/work/thread-standing.ts
+@@ -83,10 +83,10 @@ import {
+   eventOf,
+   shapedThread,
+   type IdentifiedComment,
+-  type ThreadHolder,
+   type TurnEvent,
+   type TurnReaders,
+ } from "./thread.ts";
++import type { ThreadHolder } from "./handover.ts";
+ import type { RunPresenceRead, RunStatusRead } from "./stale-lock.ts";
+ import type { NodeState } from "./work-tree.ts";
+ 
+diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
+index e3dc3e1b..6cfc0644 100644
+--- a/src/domain/work/thread.ts
++++ b/src/domain/work/thread.ts
+@@ -34,7 +34,7 @@
+  * `parse-comment-command.ts`; both reach here as readers, so this module is a fold
+  * over strings and nothing else.
+  */
+-import { holderOf, type HandoverState } from "./handover.ts";
++import { holderOf, type HandoverState, type ThreadHolder } from "./handover.ts";
+ import type { Addressee } from "./addressee.ts";
+ 
+ /** One thing that happened on a node, as far as this question is concerned. */
+@@ -75,22 +75,17 @@ export type TurnEvent =
+   /** An agent finished and gave the node back to a person. */
+   | "returned";
+ 
+-/** Who holds a node's turn, from the event rule `whoseTurn` answers. */
+-export type TurnHolder = "agent" | "person";
+-
+ /**
+- * Who holds a node's turn, as the SHAPED thread leaves it (#965).
+- *
+- * Three answers, because the machinery is not a person: a request it has put down and
+- * no run has claimed yet (`atomaton:hold=validation`, a dispatch marker, a hand-off on
+- * its way) is the ball in the MACHINERY's hands, and a person's comment there is an
+- * interruption of a run that is coming — the same harm the guard removes a comment for
+- * while a claim is open. A request nobody has claimed used to read as a person's, which
+- * is the read #965 corrects.
+- *
+- * `person` is what a returned ending leaves, and the empty thread a person just opened.
++ * Who holds a node's turn, from the event rule `whoseTurn` answers.
++ *
++ * Two values where `handover.ts`'s `ThreadHolder` has three, and the fold of `machine`
++ * into `agent` is deliberate rather than a loss (#965): this type answers "is a run
++ * working, or coming", and an ask nobody has claimed yet and a claimed turn are the
++ * same answer to that. A question about WHOSE the ball is — the guard's removal rule,
++ * the notice naming who a person waits for — asks `ThreadHolder` instead, which keeps
++ * the machinery's window its own value.
+  */
+-export type ThreadHolder = "agent" | "machine" | "person";
++export type TurnHolder = "agent" | "person";
+ 
+ /**
+  * How to read the events out of a body.
+diff --git a/src/entrypoints/machinery/guard-comment-during-run.ts b/src/entrypoints/machinery/guard-comment-during-run.ts
+index 334e7dee..cb2d96b9 100644
+--- a/src/entrypoints/machinery/guard-comment-during-run.ts
++++ b/src/entrypoints/machinery/guard-comment-during-run.ts
+@@ -81,7 +81,7 @@ import { gh, ghRead } from "../../adapters/github/gh.ts";
+ import { commentOnDetailed } from "../../adapters/github/comments.ts";
+ import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
+ import { commentWouldBeRemoved, type ThreadLock } from "../../adapters/github/thread.ts";
+-import type { ThreadHolder } from "../../domain/work/thread.ts";
++import type { ThreadHolder } from "../../domain/work/handover.ts";
+ import { lockAbandoned, runLivenessOn } from "../../adapters/github/node-lock.ts";
+ import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
+ import { mentionPrefix } from "../../domain/work/mention.ts";
