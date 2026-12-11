@@ -28,7 +28,7 @@
  *     painted result and judges it — a design reviewed without looking is a
  *     claim, not a review;
  *   - on disk next to the SVG under `/tmp/atomaton-workspace/design/`, so the
- *     PNG can ship through `attachments`: `attach_file` takes a path, and the
+ *     PNG can ship through `attachments`: `publish_draft` takes a path, and the
  *     result text names the one it wrote.
  *
  * The SVG is the source and the PNG is derived, so rendering the same name at
@@ -310,7 +310,7 @@ const TOOLS: { name: string; description: string; inputSchema: Record<string, un
   {
     name: "render",
     description:
-      "Paints an SVG file to a PNG at a chosen pixel width and returns the picture inline (for looking) and on disk (for attaching). " +
+      "Paints an SVG file to a PNG at a chosen pixel width and returns the picture inline (for looking) and on disk (for publishing). " +
       "The height follows the SVG's own `viewBox`, so set the canvas there. Rendering the same name at the same width again overwrites the PNG — the SVG is the source. " +
       "The result warns when the SVG has no `viewBox`, or paints text with a font instead of paths.",
     inputSchema: INPUT_SCHEMA,
