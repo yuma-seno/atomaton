@@ -1,5 +1,42 @@
+diff --git a/src/domain/work/run-report.ts b/src/domain/work/run-report.ts
+index 0e4f9308..74ec2be0 100644
+--- a/src/domain/work/run-report.ts
++++ b/src/domain/work/run-report.ts
+@@ -310,8 +310,13 @@ export function askAwaitingRun(
+  * The check that makes the watch's notice a once-per-ask event: the notice itself is
+  * an ending carrying `answers=<ask>`, so the ask it healed no longer reads as
+  * unanswered, and the next watch that fires — for this run's own completion, a
+- * re-run of the watch, or any other run's — stays silent. Machinery notices carry
+- * `answers=0`, which matches no ask and answers nothing.
++ * re-run of the watch, or any other run's — stays silent.
++ *
++ * Two machinery endings carry an ask, and both close a turn the thread already names:
++ * this watch's missing-ending notice, which answers the ask the dead run claimed, and
++ * the expiry's `awaiting-checks` hand-back, which answers the claim the park left open
++ * (#1265). Every other machinery ending carries `answers=0`, which matches no ask — the
++ * honest reading of a notice that answers none.
+  */
+ export function askUnanswered(
+   comments: readonly { readonly body: string }[],
+diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
+index 2c86d6bd..0aa9e07e 100644
+--- a/src/domain/work/thread.ts
++++ b/src/domain/work/thread.ts
+@@ -813,8 +813,10 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read
+         // come back until the aggregation re-invokes the parent. Keeping the claim
+         // open across the park is what makes a person's comment during the wait an
+         // interruption the shaping excludes -- and the guard removes -- instead of
+-        // a turn the person holds. The claim closes when the re-invoked run claims
+-        // the parked ask and answers it, or when a `/stop` ends the park.
++        // a turn the person holds. Any OTHER ending naming the ask closes it: the
++        // re-invoked run answering the parked ask, a `/stop` ending the park, and the
++        // expiry's hand-back when the wait ran out (`expire-checks-wait.ts` writes
++        // `done answers=<ask>`, #1265).
+         if (answered !== undefined && answered === openClaim && event !== "waiting") openClaim = undefined;
+       }
+       if (event !== undefined) events.push(event);
 diff --git a/src/entrypoints/machinery/expire-checks-wait.test.ts b/src/entrypoints/machinery/expire-checks-wait.test.ts
-index b1995715..b3fb684b 100644
+index b1995715..48489191 100644
 --- a/src/entrypoints/machinery/expire-checks-wait.test.ts
 +++ b/src/entrypoints/machinery/expire-checks-wait.test.ts
 @@ -18,11 +18,19 @@
@@ -13,7 +50,7 @@ index b1995715..b3fb684b 100644
 -import { readers } from "../../adapters/github/thread.ts";
 +import { endingWalkReaders, readers } from "../../adapters/github/thread.ts";
  import { readThreadStanding } from "../../domain/work/thread-standing.ts";
-+import { askUnanswered, endingLeftBy, turnClaimedBy } from "../../domain/work/run-report.ts";
++import { endingLeftBy, turnClaimedBy } from "../../domain/work/run-report.ts";
 +
 +/**
 + * The claim state of a notice written where no thread was read (#1265). The writer
@@ -118,7 +155,7 @@ index b1995715..b3fb684b 100644
    /** The labels the run put on and took off, read out of its `gh` calls. */
    const added = (r: { ghCalls: string[][] }) => addedLabels(r.ghCalls);
    const removed = (r: { ghCalls: string[][] }) => removedLabels(r.ghCalls);
-@@ -294,6 +329,70 @@ describe("expire-checks-wait.ts", () => {
+@@ -294,6 +329,78 @@ describe("expire-checks-wait.ts", () => {
      expect(text).toContain("<!-- atomaton:expiry-head=abc1234 -->");
    });
  
@@ -144,24 +181,30 @@ index b1995715..b3fb684b 100644
 +  });
 +
 +  /**
-+   * The run watch and the reconcile read that ending too (#1265). `askUnanswered` is what
-+   * makes the watch's missing-ending notice a once-per-ask event: with the ask answered,
-+   * it stands down instead of posting a second hand-back for one wait — which is what the
-+   * `answers=0` notice below left it free to do.
++   * The run watch's side (#1265). `reconcile-run-ending.ts` asks three questions in order:
++   * did a run claim an ask, did that run leave an ending, and does the ask still have no
++   * answer. The run that parked answered the first two itself — its `waiting` ending names
++   * it — so the watch is already silent about that run, and the expiry answers only a claim
++   * whose parked ending named that run (`claimAftermath` requires both halves of the pair).
++   * So this change cannot double-report a run's ending; what must hold is the other
++   * direction, that the expiry's own ending reads as no run's report at all.
 +   */
-+  test("leaves the parked run's ask answered, so the reconcile posts no second hand-back", () => {
++  test("answers only a wait whose run already reported, and names no run itself", () => {
 +    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
 +      rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),
 +    });
 +    expect(r.status, r.stderr).toBe(0);
 +    const comments = [PARKED_CLAIM, WAIT_ENDING, { id: 950, body: postedBody(r) }];
++    // The gate that silences the watch for the parked run is the park's own ending, not
++    // this one — `endingLeftBy` is what stands the watch down before it ever asks whether
++    // the ask has an answer.
 +    expect(turnClaimedBy(comments, 42, endingWalkReaders)).toBe(800);
-+    expect(askUnanswered(comments, 800, endingWalkReaders)).toBe(false);
-+    // And it is nobody's ending but the machinery's: `run=0` cannot collide with a run id,
-+    // so no run's own report is written a second time.
++    expect(endingLeftBy(comments, 42, endingWalkReaders)).toBe(true);
++    // The expiry's ending: the ask it closes, and the zero that keeps any run's read
++    // (`endingLeftBy`, `claim-turn.ts`'s `answeredOn`) from taking it for that run's own
++    // report — a later run claiming this ask is not told the work is already done.
++    expect(endingWalkReaders.ended(comments[2]!.body)?.answers).toBe(800);
 +    expect(endingWalkReaders.ended(comments[2]!.body)?.run).toBe(0);
-+    const before = comments.map((comment) => ({ body: comment.body.replace("answers=800", "answers=0") }));
-+    expect(askUnanswered(before, 800, endingWalkReaders)).toBe(true);
 +  });
 +
 +  /**
@@ -180,6 +223,8 @@ index b1995715..b3fb684b 100644
 +    expect(text).toContain("<!-- atomaton:ended=done answers=0 run=0 -->");
 +    expect(text).not.toContain("the turn is yours");
 +    expect(text).toContain("a claim on this node is still open");
++    // The instruction is conditioned on the claim, not offered as the next thing to type.
++    expect(text).toContain("once the claim above is answered");
 +    // No claim is fabricated: the folded thread still holds the one it had.
 +    const after = standingOf([PARKED_CLAIM, WAIT_ENDING, { id: 950, body: text }]);
 +    expect(after.readable ? after.openClaim : undefined).toEqual({ ask: 800, run: 42 });
@@ -189,7 +234,7 @@ index b1995715..b3fb684b 100644
    /**
     * The check that must not run: `ensureMergeableAtHandoff` would dispatch a validation
     * of the same wait whose verdict wrote the head's check as failing. The expiry now
-@@ -537,6 +636,30 @@ describe("expire-checks-wait.ts", () => {
+@@ -537,6 +644,30 @@ describe("expire-checks-wait.ts", () => {
      expect(r.stderr).toContain("already has its expiry notice");
    });
  
@@ -220,7 +265,7 @@ index b1995715..b3fb684b 100644
    /**
     * The record keeps the dedupe alive: it carries the head, so a THIRD expiry for the
     * same head finds a notice-or-record again and repeats none of the prose — the full
-@@ -623,18 +746,19 @@ describe("the hand-back's acknowledgment of a take-down during the wait (#967)",
+@@ -623,18 +754,19 @@ describe("the hand-back's acknowledgment of a take-down during the wait (#967)",
        number: 7,
        repo: "o/r",
        takenDown: { author: "octocat" },
@@ -243,7 +288,7 @@ index b1995715..b3fb684b 100644
  
    /**
 diff --git a/src/entrypoints/machinery/expire-checks-wait.ts b/src/entrypoints/machinery/expire-checks-wait.ts
-index cd56b769..ed5b98fc 100644
+index cd56b769..8ab1d0e1 100644
 --- a/src/entrypoints/machinery/expire-checks-wait.ts
 +++ b/src/entrypoints/machinery/expire-checks-wait.ts
 @@ -103,6 +103,24 @@
@@ -341,8 +386,9 @@ index cd56b769..ed5b98fc 100644
 -        // run is going or queued, which is what the expiry's own judgment read.
 -        "Nothing here is waiting on CI any more, and no agent run is going or queued to start, so the turn is yours."
 -      : "Nothing is running now and nothing is queued to start, so the turn is yours.",
+-    ...nextStepLines(why),
 +    ...handoverLines(why, claim),
-     ...nextStepLines(why),
++    ...nextStepLines(why, claim),
      ...(takenDown === undefined ? [] : ["", takenDownDuringParkLine(notify, takenDown)]),
    ];
    return lines.join("\n");
@@ -380,7 +426,23 @@ index cd56b769..ed5b98fc 100644
  /**
   * What a person does next, in the terms of the wait that just failed.
   *
-@@ -304,19 +374,22 @@ function runStateLine(repo: string, ciRun: CiRunState | undefined): string {
+@@ -234,7 +304,14 @@ export function checksWaitExpiredNotice(input: {
+  * told a person the ball was theirs while the one action that clears the failure went
+  * unnamed.
+  */
+-function nextStepLines(why: ExpiryReason): string[] {
++function nextStepLines(why: ExpiryReason, claim: WaitClaim): string[] {
++  // A notice that could not close the claim must not invite a command the guard will take
++  // down: the instruction waits for the claim to be answered (#1265).
++  if (claim.state === "open")
++    return [
++      "The head commit's required checks are what to look at; `/<agent>` is what asks for",
++      "the next run, once the claim above is answered.",
++    ];
+   return why === "no-conclusion"
+     ? [
+         "The head commit's required checks are what to look at, and `/<agent>` is how to have",
+@@ -304,19 +381,22 @@ function runStateLine(repo: string, ciRun: CiRunState | undefined): string {
   * is the state #937 exists to remove, and the guard reads that park for as long as it
   * is the thread's newest word. So the record carries the same tags the notice does —
   * the head, so a third expiry finds it and repeats none of this either; the `ended=done`
@@ -408,7 +470,7 @@ index cd56b769..ed5b98fc 100644
      ...(takenDown === undefined ? [] : ["", takenDownDuringParkLine("", takenDown)]),
    ];
    return lines.join("\n");
-@@ -350,8 +423,8 @@ export interface ChecksWaitState {
+@@ -350,8 +430,8 @@ export interface ChecksWaitState {
   */
  export type ChecksWaitWrite =
    | { write: "none"; why: string }
@@ -419,7 +481,7 @@ index cd56b769..ed5b98fc 100644
  
  /**
   * What this expiry should write (#961).
-@@ -368,6 +441,9 @@ export type ChecksWaitWrite =
+@@ -368,6 +448,9 @@ export type ChecksWaitWrite =
   *   - the anchor is the wait's ending: `--ask` is the comment id that must still be
   *     the thread's newest turn event, and the ask/run pair is read off that comment's
   *     own ending tag — the turn this wait ends is the run that wrote the park.
@@ -429,7 +491,7 @@ index cd56b769..ed5b98fc 100644
   *   - a hand-back that survives the judgment is deduped against the head: the thread
   *     already carrying an expiry notice for this head is the return record, the
   *     hand-back without the prose; one that does not is the full notice. The SHA is
-@@ -376,16 +452,44 @@ export type ChecksWaitWrite =
+@@ -376,16 +459,44 @@ export type ChecksWaitWrite =
   *     never stands a newer one down.
   */
  export function checksWaitWrite(state: ChecksWaitState): ChecksWaitWrite {
@@ -477,7 +539,7 @@ index cd56b769..ed5b98fc 100644
  }
  
  /**
-@@ -422,6 +526,10 @@ export function checksWaitWrite(state: ChecksWaitState): ChecksWaitWrite {
+@@ -422,6 +533,10 @@ export function checksWaitWrite(state: ChecksWaitState): ChecksWaitWrite {
   * A `no-conclusion` expiry without an ask is the other corner: the validation it belongs
   * to carried none, and nothing on the node says that wait is the outstanding one, so it
   * names nothing and the judgment stands it down.
@@ -488,7 +550,7 @@ index cd56b769..ed5b98fc 100644
   */
  function waitAnchor(standing: ThreadStanding, ask: number | undefined, why: ExpiryReason): HandoverAnchor {
    if (ask === undefined) {
-@@ -444,13 +552,15 @@ function waitAnchor(standing: ThreadStanding, ask: number | undefined, why: Expi
+@@ -444,13 +559,15 @@ function waitAnchor(standing: ThreadStanding, ask: number | undefined, why: Expi
   * The sentence that says what became of a command written during the wait (#967).
   *
   * The guard took it down while the node was parked, its author was told then, and the
@@ -511,7 +573,7 @@ index cd56b769..ed5b98fc 100644
   */
  function takenDownDuringParkLine(notify: string, takenDown: UnaddressedTakeDown): string {
    const author = takenDown.author.trim();
-@@ -533,13 +643,13 @@ function main(): void {
+@@ -533,13 +650,13 @@ function main(): void {
      // the repetition hisho PR #52 posted five of. What must still happen is the
      // hand-back itself — the turn cannot stay parked on a `waiting` ending nothing
      // will answer, or the guard reads the node as the machinery's and takes a person's
@@ -531,7 +593,7 @@ index cd56b769..ed5b98fc 100644
      console.error(`the head of #${num} already has its expiry notice; recorded the hand-back without repeating it`);
      return;
    }
-@@ -564,12 +674,37 @@ function main(): void {
+@@ -564,12 +681,37 @@ function main(): void {
    const posted = commentOnDetailed(
      repo,
      num,
