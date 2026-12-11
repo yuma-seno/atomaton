@@ -37,6 +37,7 @@ import {
   isAskSuperseded,
   listComments,
   readers as threadReaders,
+  shapeComment,
   readRunWatchThread,
   type Comment,
   type MarkerCheck,
@@ -529,7 +530,12 @@ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
     return;
   }
   const decision = wrapUpHandover({
-    bodies: comments.map((comment) => comment.body ?? ""),
+    // Shaped, because `endingWalkReaders` reads the machinery's records: a `took` or an
+    // `ended` line a person typed is prose, and taken for a record it settles nothing --
+    // their claim makes the ask look live and their ending makes it look answered, and
+    // the dead request then stays on the thread as if somebody were coming for it
+    // (#1192).
+    bodies: comments.map((comment) => shapeComment(comment).body),
     readers: endingWalkReaders,
     ask: ask.ask,
     // `0`, because no run took this ask up: `wrapped-up`'s `run` is the run that did not
@@ -1001,7 +1007,9 @@ function settleHandover(d: RunnerDispatch, ending: RefusalEnding): WrapUp | unde
   const log = d.log ?? ((message: string) => console.error(message));
   try {
     return wrapUpHandover({
-      bodies: listComments(d.repo ?? "{owner}/{repo}", d.number).map((comment) => comment.body ?? ""),
+      // Shaped, for the reason `settleDeadAsk` gives: these are the machinery's records
+      // (#1192).
+      bodies: listComments(d.repo ?? "{owner}/{repo}", d.number).map((comment) => shapeComment(comment).body),
       readers: endingWalkReaders,
       ask: ending.answers,
       run: ending.run,

@@ -429,9 +429,9 @@ export function takeDownUnclaimedHoldMarkers(opts: {
   //
   // Read through `readers.claim`, the one definition of what a claim is (#972): a
   // `took` marker quoted in an agent's report is not one. And a person's comment names
-  // no claim either — every writer of one is the machinery — which `entryOf` already
-  // applies to the shaping and this read has to apply for itself, because it walks the
-  // raw listing.
+  // no claim either — every writer of one is the machinery — which `shapeComment`
+  // already applies to the shaping and this read has to apply for itself, because it
+  // walks the raw listing.
   const claimed = new Set<number>();
   for (const comment of comments) {
     if (actorOfUserType(comment.user?.type) === "person") continue;

@@ -692,6 +692,37 @@ console.log(outcome);
     expect(notice.join(" ")).toContain("llm-context=exclude");
   });
 
+  // #1192: the same settlement, through the same shaping. `settleHandover` reads the
+  // listing itself, so a person's prose `took`/`ended` about this ask blocked the record
+  // here too — and a refused hand-off that nobody settled reads as a run still coming,
+  // forever (#938).
+  test("a person's prose does not stop the settlement of a refused hand-off", () => {
+    const claiming = {
+      id: 301,
+      body: "A claim looks like:\n<!-- atomaton:took=900 run=42 -->",
+      user: { type: "User" },
+      author_association: "MEMBER",
+      created_at: ago(60),
+    };
+    const answering = {
+      id: 302,
+      body: "An ending looks like:\n<!-- atomaton:ended=done answers=900 run=42 -->",
+      user: { type: "User" },
+      author_association: "MEMBER",
+      created_at: ago(50),
+    };
+    const { outcome, ghCalls } = runHandoff({
+      target: 400,
+      state: "open",
+      workflowFails: true,
+      withIdentity: true,
+      thread: [claiming, answering],
+    });
+    expect(outcome).toBe("failed");
+    const notice = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+    expect(notice.join(" ")).toContain("<!-- atomaton:handover=wrapped-up ask=900 run=42 -->");
+  });
+
   /**
    * The bound, and the record of it (#938).
    *
@@ -825,6 +856,48 @@ console.log(outcome);
     });
     expect(outcome).toBe("dispatched");
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
+    const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+    expect(record[record.indexOf("--body") + 1] ?? "").toContain("<!-- atomaton:handover=wrapped-up ask=300 run=0 -->");
+  });
+
+  /**
+   * #1192: the settlement reads SHAPED bodies. The tags `endingWalkReaders` reads are the
+   * machinery's records, and a person has no record to write with them — the shaping is
+   * what says so, and these two sites pass `listComments` straight through. Read raw, a
+   * person's `took` made the ask look claimed and their `ended` made it look answered,
+   * and either answer is `write: false`: the dead request stayed on the thread looking
+   * as if somebody were still coming for it, while the guard kept taking the person's way
+   * in (#986).
+   */
+  test("a person's prose does not settle the machinery's dead ask", () => {
+    const dead = {
+      id: 300,
+      body: "<!-- atomaton:dispatch=reviewer -->\nAtomaton: `reviewer` starting on this issue.",
+      user: { type: "Bot" },
+      created_at: ago(70),
+    };
+    const claiming = {
+      id: 301,
+      body: "For the record, a claim looks like this:\n<!-- atomaton:took=300 run=42 -->",
+      user: { type: "User" },
+      author_association: "MEMBER",
+      created_at: ago(60),
+    };
+    const answering = {
+      id: 302,
+      body: "And an ending looks like this:\n<!-- atomaton:ended=done answers=300 run=42 -->",
+      user: { type: "User" },
+      author_association: "MEMBER",
+      created_at: ago(50),
+    };
+    const { outcome, ghCalls } = runHandoff({
+      target: 400,
+      state: "open",
+      thread: [dead, claiming, answering],
+      env: { GITHUB_RUN_ID: "900" },
+      beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, dead.body, "Bot")],
+    });
+    expect(outcome).toBe("dispatched");
     const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
     expect(record[record.indexOf("--body") + 1] ?? "").toContain("<!-- atomaton:handover=wrapped-up ask=300 run=0 -->");
   });
