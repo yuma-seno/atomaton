@@ -220,8 +220,19 @@ import { TypedOutputsStep } from "./base.ts";
  * `atoma_runs` record next to `loop_abort`; a run under v0.6.0 simply never recovers
  * in-run and surfaces at the second turn as before, so nothing here breaks by it --
  * this is the raise that turns the two-layer recovery on.
+ *
+ * **`claude-code`, the provider that runs the Claude Code CLI in place of an HTTP
+ * call.** Written by the core from v0.9.0: a definition may name
+ * `provider: claude-code`, and each completion is one `claude -p` process carrying
+ * the run's tool servers, its hooks and its session transcript. Two halves of it
+ * live here rather than in the core -- the runner installs the CLI before the tool
+ * servers start, and `CLAUDE_CODE_OAUTH_TOKEN`, which `RUN_CREDENTIALS` routes to
+ * the run and to its delegates, is the only credential it accepts; an
+ * `ANTHROPIC_API_KEY` authenticates the `anthropic` provider and stands in for
+ * nothing here. Naming the provider against an older binary resolves to nothing,
+ * which is the coupling the `agent-definitions/*.md` entry above describes.
  */
-export const ATOMA_DEFAULT_VERSION = "v0.7.0";
+export const ATOMA_DEFAULT_VERSION = "v0.9.0";
 
 export const ATOMA_VERSION_DESC =
   "Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.";

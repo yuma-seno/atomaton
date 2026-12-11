@@ -121,7 +121,7 @@ import { parseArgs } from "node:util";
 import { gh, mustSucceed } from "../../adapters/github/gh.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
-import { listComments } from "../../adapters/github/thread.ts";
+import { listComments, readers } from "../../adapters/github/thread.ts";
 import { readRunStatus } from "../../adapters/github/run-status.ts";
 import { commandsIn } from "../../domain/work/comment-command.ts";
 import { takeDownPersonCommand } from "../../adapters/github/removed-comment.ts";
@@ -221,12 +221,24 @@ function readComments(repo: string, number: number): { id: number; body: string;
  * `atomaton:supersede=<removed ask> by=<claimed ask> run=<run>`. That tag is how the
  * closing survives past the comment: `askStanding` reads it back as `superseded`
  * instead of deriving the same thing from what came after the (now deleted) command.
+ *
+ * ## The command this run IS the execution of (#1207)
+ *
+ * The premise here is that the claim proves nobody will take the older command up, and
+ * for a command asking for the agent this run IS, the claim proves the opposite: the run
+ * starting is what that command asked for. It is skipped — no removal, and none of the
+ * "will never be run" notice a removal writes. `dispatch.ts`'s `refuseOutstandingRequest`
+ * reaches the same answer one step earlier, for the request the dispatch is about to
+ * execute; a command can be stranded by a dispatch that never fired, so the run's own
+ * claim has to know it too.
  */
 function takeDownOlderCommands(
   repo: string,
   number: number,
   ask: number,
   run: number,
+  /** The agent this run is — the command it is the execution of names this. */
+  agent: string,
   comments: readonly { id: number; body: string; human: boolean }[],
   log: (message: string) => void,
 ): void {
@@ -236,6 +248,9 @@ function takeDownOlderCommands(
     // has: a comment carrying no command is never a candidate. The take-down repeats
     // them on a fresh read, because this listing is already seconds old.
     if (!comment.human || commandsIn(proseOnly(comment.body)).length === 0) continue;
+    // A command naming no agent (a control command) is nobody's execution, and a run that
+    // named no agent of its own makes no claim about which command it is.
+    if (agent !== "" && readers.requestedAgent(comment.body) === agent) continue;
     try {
       takeDownPersonCommand({ repo, number, askId: comment.id, supersededBy: { ask, run }, log });
     } catch (e) {
@@ -393,7 +408,9 @@ async function main(): Promise<void> {
    * same question, on the path a run takes before it does any work.
    */
   const claimHeld = (thread: readonly { id: number; body: string; human: boolean }[]): void => {
-    takeDownOlderCommands(repo, number, ask, runId, thread, (message) => console.error(`claim-turn: ${message}`));
+    takeDownOlderCommands(repo, number, ask, runId, (values.agent ?? "").trim(), thread, (message) =>
+      console.error(`claim-turn: ${message}`),
+    );
     record(true, ask);
   };
 
