@@ -919,13 +919,21 @@ export interface MarkerCheck {
  * a caller still deciding. Without that, every later aggregation would find the parent's
  * first marker older than its own and stand down forever.
  *
+ * The peer's TIME comes with it, because being written is not the same as still being in
+ * flight: a caller whose dispatch died between the marker and the run leaves a marker
+ * that will never be claimed and never answered, and standing down over it forever is
+ * the same silence #1196 is about, one crash later. What counts as too old is the
+ * caller's to say — it passes the marker's `created_at` to `peersWith` — and it should
+ * err towards NOT being a peer, because the path a non-peer marker falls through to is
+ * the standing-ask judgement, which settles a dead ask on the thread instead.
+ *
  * Throws when the read fails, like every other reader here.
  */
 export function checkDispatchMarker(
   repo: string,
   number: string | number,
   markerId: string | number,
-  peersWith?: (body: string) => boolean,
+  peersWith?: (body: string, at: string) => boolean,
 ): MarkerCheck {
   const comments = listComments(repo, number);
 
@@ -933,7 +941,7 @@ export function checkDispatchMarker(
   const markerVisible = comments.some((comment) => String(comment.id) === marker);
   const entries = comments
     .filter((comment) => String(comment.id) !== marker)
-    .map((comment) => ({ id: comment.id, ...entryOf(comment) }));
+    .map((comment) => ({ id: comment.id, createdAt: comment.created_at ?? "", ...entryOf(comment) }));
 
   const peerIds = peersWith === undefined ? [] : standingPeers(entries, peersWith);
   return {
@@ -958,8 +966,8 @@ function peerOf(peerIds: readonly number[], marker: string): NonNullable<MarkerC
  * one is racing.
  */
 function standingPeers(
-  entries: readonly (ThreadEntry & { id: number })[],
-  peerMark: (body: string) => boolean,
+  entries: readonly (ThreadEntry & { id: number; createdAt: string })[],
+  peerMark: (body: string, at: string) => boolean,
 ): number[] {
   const ids: number[] = [];
   for (let index = entries.length - 1; index >= 0; index -= 1) {
@@ -967,7 +975,7 @@ function standingPeers(
     // A quotation of a marker is somebody else's words — the rule every walk here applies.
     if (entry.quoted) continue;
     if (readers.claim(entry.body) !== undefined) break;
-    if (!peerMark(entry.body)) break;
+    if (!peerMark(entry.body, entry.createdAt)) break;
     ids.push(entry.id);
   }
   return ids.reverse();
