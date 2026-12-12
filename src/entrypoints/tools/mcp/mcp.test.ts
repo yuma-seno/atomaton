@@ -8154,8 +8154,34 @@ describe("mcp/web.ts", () => {
     }
   });
 
-  // What the image path is for, and what the fallback above must not trade away: a format
-  // `sniffMimeType` names is still sent as a picture.
+  // SVG 1.1, the shape a drawing tool exports when it writes no XML declaration: a doctype
+  // before the root element. `isSvg` accepts it, and the HTML detection in the text path
+  // then read that doctype as an HTML document and converted the drawing away.
+  test("an SVG that opens with a doctype and no XML declaration is returned whole", async () => {
+    const svg =
+      '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n' +
+      '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>';
+    const site = serve(svg, "image/svg+xml");
+    try {
+      for (const raw of [false, true]) {
+        const r = await sendRequest("web.ts", {
+          jsonrpc: "2.0",
+          id: 12,
+          method: "tools/call",
+          params: { name: "fetch", arguments: { url: site.url, raw } },
+        });
+        // Empty is the failure being guarded: it arrives as an ordinary result, so a caller
+        // reads it as "fetched, and the document is blank".
+        expect(r.result.isError, `raw: ${raw}`).toBeFalsy();
+        expect(r.result.content[0].text, `raw: ${raw}`).toBe(svg);
+      }
+    } finally {
+      site.stop();
+    }
+  });
+
+  // An image the sniffer names is still sent as a picture, and what the fallback above must
+  // not trade away.
   test("an image the sniffer names is still returned as an image block", async () => {
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
     const site = serve(png, "image/png");

@@ -102,12 +102,30 @@ const USER_AGENT =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
 /**
- * An SVG document, whatever comes before its root element.
- *
- * A drawing tool's export leads with an XML declaration, a generator comment and
- * often a doctype, so the root element is not the first thing in the bytes.
+ * One thing a drawing tool puts before an SVG's root element: an XML declaration,
+ * a comment, or a doctype.
  */
-const SVG_DOCUMENT = /^\s*(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>|\s)*<svg[\s>:]/i;
+const SVG_PREAMBLE = /^\s*(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>)/i;
+
+/** How far into a body its root element is looked for. An SVG's preamble is a few lines. */
+const ROOT_SEARCH_CHARS = 2_048;
+
+/**
+ * Whether the body's first element is `<svg>`.
+ *
+ * The preamble is stripped one item at a time rather than by one pattern repeating
+ * over the items with a trailing `\s*`. There each repetition may absorb the same
+ * leading whitespace, so the match costs the square of that run: 8,000 leading spaces
+ * before a body that is not an SVG measured 208ms, and every other fetch would pay it.
+ */
+function rootIsSvg(body: string): boolean {
+  let rest = body.slice(0, ROOT_SEARCH_CHARS);
+  for (;;) {
+    const next = rest.replace(SVG_PREAMBLE, "");
+    if (next === rest) return /^\s*<svg[\s>:]/i.test(rest);
+    rest = next;
+  }
+}
 
 /**
  * Whether a body announced as an image is an SVG document.
@@ -119,7 +137,7 @@ const SVG_DOCUMENT = /^\s*(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>|\s)*
  * because a drawing served under the wrong `image/*` label is still an SVG.
  */
 function isSvg(declared: string, body: string): boolean {
-  return declared.includes("svg") || SVG_DOCUMENT.test(body);
+  return declared.includes("svg") || rootIsSvg(body);
 }
 
 async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult> {
@@ -155,7 +173,10 @@ async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult>
 
   /** The body as text: Markdown when it is HTML, and a workspace file when it is over budget. */
   function asText(body: string): McpToolResult {
-    const isHtml = declared.includes("html") || /^\s*<(!doctype|html)\b/i.test(body);
+    // An SVG can open with a doctype, which is enough for the HTML test below to claim it.
+    // Converting it there is how the drawing disappears: `htmlToMarkdown` drops `svg` and
+    // strips the doctype with the rest of the tags, leaving a caller an empty document.
+    const isHtml = !isSvg(declared, body) && (declared.includes("html") || /^\s*<(!doctype|html)\b/i.test(body));
     const text = a.raw || !isHtml ? body : htmlToMarkdown(body);
     const over = text.length > MAX_TEXT_CHARS;
 
