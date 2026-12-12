@@ -772,7 +772,7 @@
       "content": "```diff\ndiff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts\nindex 04bd4d56..e3d8b2a0 100644\n--- a/src/entrypoints/tools/mcp/mcp.test.ts\n+++ b/src/entrypoints/tools/mcp/mcp.test.ts\n@@ -8019,12 +8019,12 @@ describe(\"mcp/web.ts\", () => {\n     }\n   });\n \n-  /** Something on a port the OS picks, answering every request with `body`. */\n-  function serve(body: string): { url: string; stop: () => void } {\n+  /** Something on a port the OS picks, answering every request with `body` as `type`. */\n+  function serve(body: string | Uint8Array, type = \"application/json\"): { url: string; stop: () => void } {\n     const server = Bun.serve({\n       port: 0,\n       hostname: \"127.0.0.1\",\n-      fetch: () => new Response(body, { headers: { \"content-type\": \"application/json\" } }),\n+      fetch: () => new Response(body, { headers: { \"content-type\": type } }),\n     });\n     return { url: `http://127.0.0.1:${server.port}/api/files`, stop: () => void server.stop(true) };\n   }\n@@ -8125,6 +8125,99 @@ describe(\"mcp/web.ts\", () => {\n       rmSync(fetchBodyPath(request), { force: true });\n     }\n   });\n+\n+  // palm#136: an SVG is `image/*` by declaration and text by body. The image path claimed it\n+  // on the declaration, `sniffMimeType` — which names only the four rasters a provider accepts\n+  // as an image — answered nothing, and the throw that followed took the text path with it,\n+  // `raw: true` included. What the caller wanted was a document it could read.\n+  test(\"an SVG announced as image/svg+xml comes back as text, raw or not\", async () => {\n+    const svg =\n+      '<?xml version=\"1.0\" encoding=\"UTF-8\"?>\\n' +\n+      \"<!-- a drawing, as a tool exports it -->\\n\" +\n+      '<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><rect width=\"8\" height=\"8\"/></svg>';\n+    const site = serve(svg, \"image/svg+xml\");\n+    try {\n+      for (const raw of [false, true]) {\n+        const r = await sendRequest(\"web.ts\", {\n+          jsonrpc: \"2.0\",\n+          id: 9,\n+          method: \"tools/call\",\n+          params: { name: \"fetch\", arguments: { url: site.url, raw } },\n+        });\n+        // The document itself, not Markdown derived from it: SVG is not HTML.\n+        expect(r.result.isError, `raw: ${raw}`).toBeFalsy();\n+        expect(r.result.content[0].text, `raw: ${raw}`).toBe(svg);\n+        expect(r.result.content, `raw: ${raw}`).toHaveLength(1);\n+      }\n+    } finally {\n+      site.stop();\n+    }\n+  });\n+\n+  // SVG 1.1, the shape a drawing tool exports when it writes no XML declaration: a doctype\n+  // before the root element. `isSvg` accepts it, and the HTML detection in the text path\n+  // then read that doctype as an HTML document and converted the drawing away.\n+  test(\"an SVG that opens with a doctype and no XML declaration is returned whole\", async () => {\n+    const svg =\n+      '<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">\\n' +\n+      '<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><rect width=\"8\" height=\"8\"/></svg>';\n+    const site = serve(svg, \"image/svg+xml\");\n+    try {\n+      for (const raw of [false, true]) {\n+        const r = await sendRequest(\"web.ts\", {\n+          jsonrpc: \"2.0\",\n+          id: 12,\n+          method: \"tools/call\",\n+          params: { name: \"fetch\", arguments: { url: site.url, raw } },\n+        });\n+        // Empty is the failure being guarded: it arrives as an ordinary result, so a caller\n+        // reads it as \"fetched, and the document is blank\".\n+        expect(r.result.isError, `raw: ${raw}`).toBeFalsy();\n+        expect(r.result.content[0].text, `raw: ${raw}`).toBe(svg);\n+      }\n+    } finally {\n+      site.stop();\n+    }\n+  });\n+\n+  // An image the sniffer names is still sent as a picture, and what the fallback above must\n+  // not trade away.\n+  test(\"an image the sniffer names is still returned as an image block\", async () => {\n+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);\n+    const site = serve(png, \"image/png\");\n+    try {\n+      const r = await sendRequest(\"web.ts\", {\n+        jsonrpc: \"2.0\",\n+        id: 10,\n+        method: \"tools/call\",\n+        params: { name: \"fetch\", arguments: { url: site.url } },\n+      });\n+      expect(r.result.isError).toBeFalsy();\n+      expect(r.result.content[0].text).toContain(\"image/png\");\n+      expect(r.result.content[1]).toMatchObject({ type: \"image\", mimeType: \"image/png\" });\n+      expect(r.result.content[1].data).toBe(Buffer.from(png).toString(\"base64\"));\n+    } finally {\n+      site.stop();\n+    }\n+  });\n+\n+  // The mismatch the image path exists to catch, and the case the SVG fallback must leave\n+  // alone: an image announced, and bytes that are neither a raster nor an SVG.\n+  test(\"an image/* whose bytes are not an image is still an error\", async () => {\n+    const site = serve(\"this is not a JPEG\", \"image/jpeg\");\n+    try {\n+      const r = await sendRequest(\"web.ts\", {\n+        jsonrpc: \"2.0\",\n+        id: 11,\n+        method: \"tools/call\",\n+        params: { name: \"fetch\", arguments: { url: site.url } },\n+      });\n+      expect(r.result.isError).toBe(true);\n+      expect(r.result.content[0].text).toContain(\"is not an image format that can be shown\");\n+    } finally {\n+      site.stop();\n+    }\n+  });\n });\n \n describe(\"mcp/files.ts\", () => {\ndiff --git a/src/entrypoints/tools/mcp/web.ts b/src/entrypoints/tools/mcp/web.ts\nindex 5a6dcd30..27fd3fcc 100644\n--- a/src/entrypoints/tools/mcp/web.ts\n+++ b/src/entrypoints/tools/mcp/web.ts\n@@ -11,7 +11,8 @@\n  *\n  * Returns a picture as a picture. The core carries image blocks from a tool\n  * result now, so a URL that resolves to an image reaches a vision-capable model\n- * as something it can look at rather than as base64 in the prose.\n+ * as something it can look at rather than as base64 in the prose. An SVG is the\n+ * exception: its body is text, so it comes back as the document it is.\n  *\n  * Bounds the response. A page with no limit can spend an entire context window\n  * in one call. What does not fit is not dropped: it is saved in the workspace and\n@@ -100,6 +101,45 @@ hardenCredentialHolder(log);\n const USER_AGENT =\n   \"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36\";\n \n+/**\n+ * One thing a drawing tool puts before an SVG's root element: an XML declaration,\n+ * a comment, or a doctype.\n+ */\n+const SVG_PREAMBLE = /^\\s*(?:<\\?[\\s\\S]*?\\?>|<!--[\\s\\S]*?-->|<!DOCTYPE[^>]*>)/i;\n+\n+/** How far into a body its root element is looked for. An SVG's preamble is a few lines. */\n+const ROOT_SEARCH_CHARS = 2_048;\n+\n+/**\n+ * Whether the body's first element is `<svg>`.\n+ *\n+ * The preamble is stripped one item at a time rather than by one pattern repeating\n+ * over the items with a trailing `\\s*`. There each repetition may absorb the same\n+ * leading whitespace, so the match costs the square of that run: 8,000 leading spaces\n+ * before a body that is not an SVG measured 208ms, and every other fetch would pay it.\n+ */\n+function rootIsSvg(body: string): boolean {\n+  let rest = body.slice(0, ROOT_SEARCH_CHARS);\n+  for (;;) {\n+    const next = rest.replace(SVG_PREAMBLE, \"\");\n+    if (next === rest) return /^\\s*<svg[\\s>:]/i.test(rest);\n+    rest = next;\n+  }\n+}\n+\n+/**\n+ * Whether a body announced as an image is an SVG document.\n+ *\n+ * SVG is the one `image/*` whose body is text, and the one format `sniffMimeType`\n+ * cannot name — it knows the four rasters a provider accepts as an image. So it is\n+ * read as text rather than refused. Either signal is enough: the declaration,\n+ * because what a server meant to send is worth trying to read, and the body,\n+ * because a drawing served under the wrong `image/*` label is still an SVG.\n+ */\n+function isSvg(declared: string, body: string): boolean {\n+  return declared.includes(\"svg\") || rootIsSvg(body);\n+}\n+\n async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult> {\n   const started = Date.now();\n   log(`fetch ${a.method} ${a.url}${a.raw ? \" (raw)\" : \"\"}`);\n@@ -131,6 +171,35 @@ async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult>\n \n   const declared = (response.headers.get(\"content-type\") ?? \"\").toLowerCase();\n \n+  /** The body as text: Markdown when it is HTML, and a workspace file when it is over budget. */\n+  function asText(body: string): McpToolResult {\n+    // An SVG can open with a doctype, which is enough for the HTML test below to claim it.\n+    // Converting it there is how the drawing disappears: `htmlToMarkdown` drops `svg` and\n+    // strips the doctype with the rest of the tags, leaving a caller an empty document.\n+    const isHtml = !isSvg(declared, body) && (declared.includes(\"html\") || /^\\s*<(!doctype|html)\\b/i.test(body));\n+    const text = a.raw || !isHtml ? body : htmlToMarkdown(body);\n+    const over = text.length > MAX_TEXT_CHARS;\n+\n+    log(\n+      `fetch: ${response.status}, ${body.length}B in -> ${text.length} chars out` +\n+        `${over ? \" (over budget)\" : \"\"}, ${Date.now() - started}ms`,\n+    );\n+\n+    if (!over) return { text };\n+\n+    // Over the budget the head is returned and the text goes to a file the caller can read, as much\n+    // of it as one workspace file holds. The head ends where a line of that file begins, so the\n+    // `read` the note names resumes at the next character — nothing dropped between them and nothing\n+    // repeated. What the file could not hold is named there too, rather than counted as saved.\n+    const saved = saveFetchBody({ url: a.url, method: a.method, body: a.body }, text, MAX_TEXT_CHARS);\n+    log(\n+      `fetch: saved ${saved.saved} of ${saved.chars} chars to ${saved.saved_to}, ${saved.lines} lines` +\n+        `${saved.dropped > 0 ? `, dropped ${saved.dropped} past the file ceiling` : \"\"}`,\n+    );\n+\n+    return { text: text.slice(0, saved.shown) + fetchBodyNote(saved) };\n+  }\n+\n   // An image comes back as an image. The declared type is checked against the\n   // bytes rather than trusted: a URL with no extension says nothing, and a\n   // mismatch between what is announced and what is sent is what providers that\n@@ -138,46 +207,33 @@ async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult>\n   if (declared.startsWith(\"image/\")) {\n     const bytes = new Uint8Array(await response.arrayBuffer());\n     const mimeType = sniffMimeType(bytes);\n-    if (!mimeType) throw new Error(`The response from ${a.url} is not an image format that can be shown.`);\n-    const data = Buffer.from(bytes).toString(\"base64\");\n-    if (data.length > MAX_IMAGE_BYTES) throw new Error(`The image at ${a.url} is too large to include.`);\n-    log(`fetch: image ${mimeType}, ${bytes.length}B, ${Date.now() - started}ms`);\n-    return {\n-      text: `Image from ${a.url} (${mimeType}).`,\n-      images: [{ type: \"image\", data, mimeType }],\n-    };\n+    if (mimeType) {\n+      const data = Buffer.from(bytes).toString(\"base64\");\n+      if (data.length > MAX_IMAGE_BYTES) throw new Error(`The image at ${a.url} is too large to include.`);\n+      log(`fetch: image ${mimeType}, ${bytes.length}B, ${Date.now() - started}ms`);\n+      return {\n+        text: `Image from ${a.url} (${mimeType}).`,\n+        images: [{ type: \"image\", data, mimeType }],\n+      };\n+    }\n+    // Not showable as an image does not mean unreadable — an SVG is text. Refusing it here\n+    // took the text path down with it, since that path is below this branch. Anything else\n+    // that arrives as an image and sends bytes that are not one is still refused.\n+    const body = new TextDecoder().decode(bytes);\n+    if (!isSvg(declared, body)) {\n+      throw new Error(`The response from ${a.url} is not an image format that can be shown.`);\n+    }\n+    return asText(body);\n   }\n \n-  const body = await response.text();\n-  const isHtml = declared.includes(\"html\") || /^\\s*<(!doctype|html)\\b/i.test(body);\n-  const text = a.raw || !isHtml ? body : htmlToMarkdown(body);\n-  const over = text.length > MAX_TEXT_CHARS;\n-\n-  log(\n-    `fetch: ${response.status}, ${body.length}B in -> ${text.length} chars out` +\n-      `${over ? \" (over budget)\" : \"\"}, ${Date.now() - started}ms`,\n-  );\n-\n-  if (!over) return { text };\n-\n-  // Over the budget the head is returned and the text goes to a file the caller can read, as much\n-  // of it as one workspace file holds. The head ends where a line of that file begins, so the\n-  // `read` the note names resumes at the next character — nothing dropped between them and nothing\n-  // repeated. What the file could not hold is named there too, rather than counted as saved.\n-  const saved = saveFetchBody({ url: a.url, method: a.method, body: a.body }, text, MAX_TEXT_CHARS);\n-  log(\n-    `fetch: saved ${saved.saved} of ${saved.chars} chars to ${saved.saved_to}, ${saved.lines} lines` +\n-      `${saved.dropped > 0 ? `, dropped ${saved.dropped} past the file ceiling` : \"\"}`,\n-  );\n-\n-  return { text: text.slice(0, saved.shown) + fetchBodyNote(saved) };\n+  return asText(await response.text());\n }\n \n const { tools, dispatch } = buildMcpTools([\n   defineMcpTool({\n     name: \"fetch\",\n     description:\n-      \"Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved under the workspace: the result carries its beginning, the file's path, and how much of the response the file holds. A response past the size one workspace file may hold keeps only its front, and the result says how many characters that cost rather than leaving them to be looked for. Read the rest from that path with the read tool, from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.\",\n+      \"Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one; an SVG is returned as text, since its body is text. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved under the workspace: the result carries its beginning, the file's path, and how much of the response the file holds. A response past the size one workspace file may hold keeps only its front, and the result says how many characters that cost rather than leaving them to be looked for. Read the rest from that path with the read tool, from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.\",\n     schema: FETCH_SCHEMA,\n     handler: fetchUrl,\n   }),\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-12T05:38:49Z",
+        "created_at": "2026-12-12T05:46:14Z",
         "event_type": "pr_diff",
         "id": "pr-1274-diff",
         "layer": "github-context",
@@ -1802,6 +1802,10 @@
     {
       "role": "assistant",
       "content": "指摘の欠陥は head `137d5da` ですでに修正済みで、今回のレビューは 1 つ前のコミット `972fe10` を読んでいます。PR #1274 の head はローカル HEAD と `origin/atomaton/issue-1273` のどちらも `137d5da`（`fetch: do not read a doctype-prefixed SVG as HTML`）で、作業ツリーに未コミットの変更はありません。今回の run でコードを変える箇所はありませんでした。\n\n指摘文が参照する `web.ts:110` の `SVG_DOCUMENT` は、その 1 つ前のコミットにしか存在しません。head では `src/entrypoints/tools/mcp/web.ts:108` の `SVG_PREAMBLE` と `:121` の `rootIsSvg` に置き換わり、`asText` の HTML 判定は `src/entrypoints/tools/mcp/web.ts:179` で SVG を先に除外しています。\n\n```ts\nconst isHtml = !isSvg(declared, body) && (declared.includes(\"html\") || /^\\s*<(!doctype|html)\\b/i.test(body));\n```\n\n提示いただいた再現本文は、`src/entrypoints/tools/mcp/mcp.test.ts:8160` のテスト `an SVG that opens with a doctype and no XML declaration is returned whole` にそのまま入れてあります。いま head で実行した結果は 2 pass で、`raw: false` と `raw: true` の両方で本文全体が返ります。head `137d5da` の `atomaton-check` も success です。\n\n入れ子の量詞の件も同じコミットで直しています。プリアンブルを 1 項目ずつ剥がすループに変え、探索は先頭 2KB で打ち切っています。\n\n<details>\n<summary>head で確認した内容と、計測値</summary>\n\n- `git rev-parse HEAD` と `origin/atomaton/issue-1273` はいずれも `137d5da1020991bf178ce9eb89bf5589ed53da22`。\n- `get_check_runs(137d5da)` は `atomaton-check` が `completed` / `success`。\n- `bun test ... -t \"SVG\"` は 2 pass。DOCTYPE 付きの本文を、`image/svg+xml` を返すローカルサーバーから `raw: false` と `raw: true` の両方で取得し、本文全体と一致することを見ています。\n- 量詞の計測は `web.ts` と同じ正規表現とループを単体で走らせたもの。旧形（`(?:…|\\s)*` の繰り返し）は先頭 8,000 個の空白のあとに `<html>` が続く本文で 207ms、倍にするごとに約 4 倍（1,000 で 3.3ms、2,000 で 13ms、4,000 で 53ms）でした。現行は同じ本文で 0.14ms、温まると 0.01ms、10,000 個の処理命令が続く本文で 0.27ms です。\n\n</details>\n\n/reviewer\nhead `137d5da` で再レビューをお願いします。指摘の 2 点はこのコミットに反映済みです。DOCTYPE 付き SVG は `src/entrypoints/tools/mcp/web.ts:179` で HTML 変換を通らず、`src/entrypoints/tools/mcp/mcp.test.ts:8160` に回帰テストがあります。`web.ts:110` の `SVG_DOCUMENT` は 1 つ前のコミットにのみ存在するため、レビュー対象が `972fe10` になっていないかご確認ください。\n",
+      "atoma_metadata": {
+        "agent": "engineer",
+        "github_comment_id": 7645605277
+      },
       "provider_items": [
         {
           "content": [
@@ -1816,19 +1820,351 @@
           "type": "reasoning"
         }
       ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-12T05:45:59Z",
+        "event_type": "issue_comment",
+        "id": 7645675679,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged #1274 into `main`. The issue's parent outcome re-dispatches the engineer on #1273, so the work now continues there.\n\nResolving the previous round: my earlier review read `972fe10` while the pull request head was `137d5da`, so the DOCTYPE finding I raised was already fixed at head, and the preamble-regex cost was too. At head, `src/entrypoints/tools/mcp/web.ts:179` keeps an SVG out of the HTML conversion, `src/entrypoints/tools/mcp/web.ts:121` bounds the preamble scan, and `src/entrypoints/tools/mcp/mcp.test.ts:8160` covers the doctype form.\n\nTwo things I could not establish and am leaving on the record rather than guessing at: I never ran `bun test` — this run has no shell, so the test evidence is CI's `atomaton-check` (success), not mine. And I do not know why the previous round's checkout was one commit behind the diff it was handed; that mismatch, not the pull request, is what produced the false blocker, and it is the thing worth looking at if it recurs.\n\n\n---\n_Tokens: 595156 total (583982 prompt + 11174 completion, 567108 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48937654299) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-12T05:46:14Z",
+        "event_type": "pr_comment",
+        "id": 7645679625,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "The PR merged. I need to judge the merged result against #1273's acceptance criteria, so let me read the issue and confirm what actually landed on `main`.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-97d3c3259fdd1dd8",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\": 1273}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b86abd5760751f3a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git rev-parse HEAD && echo \\\"--- origin/main:\\\" && git rev-parse origin/main 2>&1 && git log --oneline origin/main -3 2>&1 && echo \\\"--- diff branch vs main (files):\\\" && git diff --stat origin/main HEAD 2>&1 | tail -5\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "PR #1274 merged into main. I must judge whether what merged satisfies issue #1273's acceptance criteria.\n\nThe acceptance criteria:\n1. `image/svg+xml` を返す URL を fetch すると、本文がテキストとして返る（raw: false では SVG は HTML でないため本文そのまま、raw: true でも同様）。\n2. 実画像（PNG/JPEG/GIF/WebP）は従来どおり画像ブロックで返る。\n3. スニッフィングで識別できない非 SVG の image/*（例: 偽装 JPEG）は現行どおりエラーになる。\n4. `bun run typecheck`、`bun run synth`、`bun run test` が通ること。web.ts の fetch ツールに SVG を含むケースのテストを追加していること。\n制約: 変更は src/entrypoints/tools/mcp/web.ts（必要ならそのテスト）に留めること。\n\nNow: the merge happened into `main` (the PR base was `main`, per get_pr earlier: baseRefName \"main\"). Note this is an issue run (not a sub-issue? The issue #1273 might be a leaf under a parent). The PR merged into main.\n\nI should verify the merged head state: read the file on main (my checkout may still be at the branch). Check `git log origin/main` and the file content at main.\n\nWait — is the local checkout now on main? This run is a post-merge re-invoke on the issue. The checkout is typically the issue's branch (`atomaton/issue-1273`). Its work merged. Let me verify the merged content contains the fix: `git show origin/main:src/entrypoints/tools/mcp/web.ts | grep -n ...` and confirm the test file too.\n\nAlso verify: are there any files changed beyond the constraint? The PR diff was only web.ts and mcp.test.ts. Let me check the merge diff to confirm nothing else was introduced (e.g. version bump). Use get_pr_diff(1274) — it gives the PR diff (merged). That's a good check for \"no unrelated changes / no version change\".\n\nThen: run acceptance criteria verification against the merged tree. I can run the tests locally (this run has a shell). But the local tree is the issue branch, not main. Options: check out main? Not allowed to switch branches via shell. Hmm. But I can verify the merged content by reading from `origin/main` blobs and comparing to my branch head — if identical for those files, my local test evidence transfers (the tests I ran passed on 137d5da, which is the merged head if merge was fast-forward/squash? Let me check).\n\nActually, if the merge was a squash or merge commit, main's tree for those files should equal the branch head's content. Let me verify: `git fetch` isn't allowed (git fetch is read-only? The shell guard routes `git fetch`?? The rules say raw Git mutations are routed; fetch is listed in the guard tests as... hmm \"read-only Git inspection stays allowed\"). Safer: use the github tools — get_pr_diff / search_remote_code / read? I can't read arbitrary remote files with a tool except search_remote_code.\n\nLet me check git state locally: `git log --oneline -3 --all`, `git rev-parse origin/main`. The runner clone may have origin/main available.\n\nPlan:\n1. `git rev-parse HEAD origin/main` and `git log --oneline origin/main -3`.\n2. If origin/main contains a commit whose tree has the fix: `git show origin/main:src/entrypoints/tools/mcp/web.ts | grep -n \"rootIsSvg\\|!isSvg\"`.\n3. Compare with branch: `git diff --stat origin/main HEAD` — should be empty if the branch merged cleanly and nothing else landed... though main may have moved on with other PRs (siblings). If empty, great: the merged tree equals my tested head, so my test evidence applies.\n4. Then run acceptance check: run `bun test ./src/entrypoints/tools/mcp/mcp.test.ts -t \"mcp/web.ts\"` locally (already passing) — but to be honest, on main's tree. If diff is empty, it's the same tree.\n5. Check PR diff for stray files and no version bump: `get_pr_diff(1274)`.\n\nThen conclude with `request_close_issue`. But careful: request_close_issue \"checks the branch first and refuses while the branch's work has not been delivered upward\". Since the PR merged into main and main is the base, the work is delivered. If the issue is a sub-issue of a parent, the branch would merge to the parent's branch... but here the PR base was main, so #1273 is a top-level issue (or its parent is main?). The machinery said \"The issue's parent outcome re-dispatches the engineer on #1273\" — hmm, that suggests #1273 has a parent? Actually that line is the machinery's note about what happens after merge, confusing. Let me read issue #1273 to see its structure (parent/sub-issues).\n\nWait: \"Merged #1274 into `main`. The issue's parent outcome re-dispatches the engineer on #1273, so the work now continues there.\" Hmm, that's odd phrasing from the machinery. Possibly means: after the merge, the parent (if any) will aggregate. Let me get_issue(1273) to see parent and sub-issues, and read its acceptance criteria precisely.\n\nLet me batch: get_issue(1273), bash git checks, get_pr_diff(1274).\n\nCareful about the `get_pr_diff` size — it saves to a file; fine.\n\nLet's go.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2399a896-d01d-411c-b6ad-6854cbe266cf",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7645605277,
+        "github_comment_id": 7645873513,
         "agent": "engineer"
       }
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-12T04:34:57Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zcFpA\",\"name\":\"atomaton/in-progress\",\"description\":\"Issue is being worked on by an Atomaton agent\",\"color\":\"0366d6\"}],\"number\":1273,\"state\":\"OPEN\",\"title\":\"fetch ツールが SVG を返せない（image/svg+xml が画像経路で例外になる）\",\"body\":\"palm #136（https://github.com/yuma-seno/palm/issues/136）で見つかった不具合です。fetch ツールで SVG の URL を取得すると、`raw: true` を付けても「not an image format that can be shown」というエラーになり、本文が返りません。\\n\\n宣言された content-type が image/* だと無条件に画像経路へ入り、形式判定で SVG を識別できず例外を投げているようです。raw の判定はその後段にあるため、テキスト経路にも落ちません。\\n\\nSVG はテキストとして読める形式なので、画像として見せられない場合は本文をテキストで返してほしいです。\",\"total_comments\":7,\"children\":[],\"pull_requests\":[{\"number\":1274,\"title\":\"fetch: return an SVG as text instead of refusing it as an image\",\"state\":\"done\"}]}",
+      "tool_call_id": "chatcmpl-tool-97d3c3259fdd1dd8"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"e2168246b40325c581b84c48420e1020e6113965\\n--- origin/main:\\ne2168246b40325c581b84c48420e1020e6113965\\ne216824 Merge pull request #1274 from yuma-seno/atomaton/issue-1273\\n--- diff branch vs main (files):\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":226}",
+      "tool_call_id": "chatcmpl-tool-b86abd5760751f3a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b59efae9e7cf5f44",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && echo \\\"== web.ts on main:\\\" && grep -n \\\"SVG_PREAMBLE\\\\|function rootIsSvg\\\\|!isSvg(declared, body)\\\\|an SVG is returned as text\\\" src/entrypoints/tools/mcp/web.ts && echo \\\"== test on main:\\\" && grep -n \\\"an SVG announced as image/svg+xml\\\\|an SVG that opens with a doctype\\\\|an image the sniffer names\\\\|whose bytes are not an image\\\" src/entrypoints/tools/mcp/mcp.test.ts && echo \\\"== version:\\\" && grep -n '\\\"version\\\"' package.json | head -2 && echo \\\"== tree of HEAD vs branch head:\\\" && git rev-parse HEAD^{tree} && git rev-parse 137d5da^{tree} 2>&1\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-949053e3eae651ea",
+          "type": "function",
+          "function": {
+            "name": "get_pr_diff",
+            "arguments": "{\"pull_number\": 1274}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Interesting: HEAD == origin/main == e216824 (\"Merge pull request #1274 ...\"). And `git diff --stat origin/main HEAD` is empty — so the current checkout IS main at the merge commit, and my branch content is merged.\n\nWait, but the merge commit e216824's tree should equal the branch head 137d5da's tree if fast-forward... it's a merge commit \"Merge pull request #1274\". So main's tree = branch tree (assuming no other changes). `git diff origin/main HEAD` empty just confirms HEAD==main.\n\nI need to verify main contains my fix. Let me check the file at HEAD:\n- `grep -n \"rootIsSvg\\|!isSvg(declared\" src/entrypoints/tools/mcp/web.ts`\n- The test present at mcp.test.ts:8160.\n\nAnd check that nothing else came in with the merge (no version bump): `git diff --stat` of the merge against its first parent: `git diff --stat e216824^1 e216824`. Since the clone is shallow, ^1 may not resolve. Let me try; if shallow, use the PR diff via get_pr_diff.\n\nAlso: run acceptance tests at this merged tree. Since HEAD is main with the fix, running the local test suite here is evidence for the merged tree. Run:\n1. `bun run typecheck`\n2. `bun run synth`\n3. focused test for the web suite (fast) — and full `bun run test`? That takes 10 min. The issue's criterion 4 requires them to pass. Running the full suite on the merged tree is the strongest evidence. I have time budget presumably. The predecessor already ran full suite on 137d5da which is the same content. But \"what merged\" — the tree now is main. If main == branch tree, the same results hold. Let me verify the tree equality: if the merge commit's tree equals 137d5da's tree. Check `git rev-parse HEAD^{tree}` vs `git rev-parse 137d5da^{tree}` (branch object may be available locally since we were on it; but clone is shallow at main... the branch commit may not be present). Let me check.\n\nPlan:\n1. Confirm the fix is present in the merged tree (grep).\n2. Try to confirm tree equality / that only the two files came in.\n3. Run typecheck + synth + focused web tests (fast-ish), and decide on the full suite: run it (10 min) to state criterion 4 as measured on the merged tree. It's the criterion the issue names explicitly, so yes, run it.\n\nAlso confirm no version change and no changes outside the two files (constraint). Use get_pr_diff(1274) to list files changed. Let's do that in parallel with starting typecheck.\n\nThen conclude with request_close_issue, with the acceptance table.\n\nLet me first gather: grep fix in merged file, PR diff file list, and start typecheck.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ed52f802-fd4c-490f-9f03-933c4ca96c4f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":128,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"== web.ts on main:\\n108:const SVG_PREAMBLE = /^\\\\s*(?:<\\\\?[\\\\s\\\\S]*?\\\\?>|<!--[\\\\s\\\\S]*?-->|<!DOCTYPE[^>]*>)/i;\\n121:function rootIsSvg(body: string): boolean {\\n124:    const next = rest.replace(SVG_PREAMBLE, \\\"\\\");\\n179:    const isHtml = !isSvg(declared, body) && (declared.includes(\\\"html\\\") || /^\\\\s*<(!doctype|html)\\\\b/i.test(body));\\n223:    if (!isSvg(declared, body)) {\\n236:      \\\"Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one; an SVG is returned as text, since its body is text. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved under the workspace: the result carries its beginning, the file's path, and how much of the response the file holds. A response past the size one workspace file may hold keeps only its front, and the result says how many characters that cost rather than leaving them to be looked for. Read the rest from that path with the read tool, from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.\\\",\\n== test on main:\\n8133:  test(\\\"an SVG announced as image/svg+xml comes back as text, raw or not\\\", async () => {\\n8160:  test(\\\"an SVG that opens with a doctype and no XML declaration is returned whole\\\", async () => {\\n8185:  test(\\\"an image the sniffer names is still returned as an image block\\\", async () => {\\n8206:  test(\\\"an image/* whose bytes are not an image is still an error\\\", async () => {\\n== version:\\n5:  \\\"version\\\": \\\"0.40.1\\\",\\n== tree of HEAD vs branch head:\\n292329dcbe6a59dff007d7b85fdd1b4a35a5b607\\nfatal: ambiguous argument '137d5da^{tree}': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\n137d5da^{tree}\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":155}",
+      "tool_call_id": "chatcmpl-tool-b59efae9e7cf5f44"
+    },
+    {
+      "role": "tool",
+      "content": "{\"saved_to\":\"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1274.diff\",\"files_changed\":2,\"insertions\":185,\"deletions\":36,\"truncated\":false,\"dropped\":0}",
+      "tool_call_id": "chatcmpl-tool-949053e3eae651ea"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b781e37c3673d258",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"grep -n '^diff --git' /tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1274.diff; echo \\\"--- 偽装/PNG/SVG ケースの assertion:\\\"; grep -n \\\"mimeType: \\\\\\\"image/png\\\\\\\"\\\\|is not an image format that can be shown\\\\|toBe(svg)\\\" /tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1274.diff | head\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b8bd81b46129b0f8",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck 2>&1 | tail -5\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "- Web.ts on main has the fix (SVG_PREAMBLE, rootIsSvg, !isSvg in isHtml, isSvg in image branch, description).\n- Test on main has all 4 tests.\n- package.json version 0.40.1 — unchanged (need to confirm main's version is what it was before the branch; the branch was cut from main, and the PR diff shows 2 files changed, so version untouched).\n- PR diff: 2 files, 185 insertions, 36 deletions. Only web.ts and mcp.test.ts. Good — constraint satisfied.\n\nLet me confirm the two files in the diff are exactly those two (grep the diff file for 'diff --git').\n\nThen run acceptance verification on the merged tree: typecheck, synth, and the tests. Full `bun run test` (~10 min) — worth running since criterion 4 names it and I'm now on the merged tree. Let me run: typecheck + synth + focused tests first (fast), then full suite.\n\nActually, let me run the full suite (includes pretest synth) — but also run typecheck separately. Sequence:\n1. bun run typecheck (5s)\n2. bun run test (10 min) — pretest runs synth.\n\nBatch 1 & 2 in parallel? They both run bun/tsc and the test suite spawns servers; running concurrently could cause flakiness. Better sequential: typecheck first, then full test.\n\nMeanwhile gate: I also want to confirm the acceptance behaviours directly against merged code — the tests do that (criteria 1,2,3, plus doctype).\n\nLet me also double check the diff file list.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ff14f3ac-689e-4123-8e59-f14b9a6a0a99",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"1:diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts\\n121:diff --git a/src/entrypoints/tools/mcp/web.ts b/src/entrypoints/tools/mcp/web.ts\\n--- 偽装/PNG/SVG ケースの assertion:\\n46:+        expect(r.result.content[0].text, `raw: ${raw}`).toBe(svg);\\n73:+        expect(r.result.content[0].text, `raw: ${raw}`).toBe(svg);\\n94:+      expect(r.result.content[1]).toMatchObject({ type: \\\"image\\\", mimeType: \\\"image/png\\\" });\\n113:+      expect(r.result.content[0].text).toContain(\\\"is not an image format that can be shown\\\");\\n221:-    if (!mimeType) throw new Error(`The response from ${a.url} is not an image format that can be shown.`);\\n243:+      throw new Error(`The response from ${a.url} is not an image format that can be shown.`);\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":134}",
+      "tool_call_id": "chatcmpl-tool-b781e37c3673d258"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":4712}",
+      "tool_call_id": "chatcmpl-tool-b8bd81b46129b0f8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8f065059c079c503",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run synth 2>&1 | tail -4 && echo \\\"=== full suite ===\\\" && bun run test 2>&1 | tail -6\", \"timeout_seconds\": 3000}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "PR diff = exactly the two allowed files. typecheck passes on the merged tree.\n\nNow run `bun run synth` and the full test suite on the merged tree. `bun run test` runs pretest= synth. Let's run synth explicitly then the suite.\n\nThis takes ~10.5 min. Run it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a3ce74ea-e602-4f31-94de-a65b978eb34a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"build-dist: bundled 14 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/tools -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/tools\\nbuild-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-runtime/config-declaration.json for v0.40.1\\nbuild-dist: wrote .github/atomaton-release.json for v0.40.1 (148 files)\\n=== full suite ===\\n(pass) shell-guard.ts > unparseable input is refused [6.25ms]\\n\\n 4020 pass\\n 0 fail\\n 13478 expect() calls\\nRan 4020 tests across 261 files. [612.99s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":614113}",
+      "tool_call_id": "chatcmpl-tool-8f065059c079c503"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-83f27c2fe9d429c1",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/tools/mcp/mcp.test.ts:20-130\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All measured on the merged tree (main @ e216824):\n- typecheck: passes\n- synth: passes\n- full test: 4020 pass, 0 fail, 261 files\n- 4 web tests exist and are in the suite (they ran as part of it)\n\nLet me also explicitly confirm the four acceptance behaviours by running the focused tests and capturing their names (they ran in the full suite, but a targeted run gives me named evidence). Quick (1.3s).\n\nThen check criteria:\n\n1. `image/svg+xml` → text, raw false and true: covered by `an SVG announced as image/svg+xml comes back as text, raw or not` (asserts text equals body for both raw values) and the doctype test. MET.\n2. PNG/JPEG/GIF/WebP → image block as before: test `an image the sniffer names is still returned as an image block` covers PNG only; JPEG/GIF/WebP not covered by a test, but `sniffMimeType` is untouched and the image branch keeps returning the block for any sniffer-named type. Honest statement: PNG is tested; JPEG/GIF/WebP go through the identical code path and `sniffMimeType` is unchanged — I should say that precisely: I verified PNG by test and the other three by reading the unchanged code, not by test. Actually, could I add a quick check? I could run a tiny script hitting the fetch server with JPEG/GIF/WebP bytes to measure it — but the work is merged; I shouldn't add code. I could measure without committing: spin the real server via the test harness? Simpler: a throwaway script that imports... web.ts is a server. I could run a one-off bun test file in /tmp that starts the server?\n\nHmm. Is it worth it? The criterion says \"実画像（PNG/JPEG/GIF/WebP）は従来どおり画像ブロックで返る\". The code path: `sniffMimeType` unchanged (returns image/jpeg etc. for those signatures), and the image branch returns the block whenever mimeType is non-empty. The only new code before that is nothing — mimeType branch is first. So logic guarantees it. Evidence: unchanged code + tested PNG.\n\nI could strengthen by running the actual server against JPEG/GIF/WebP bytes with a scratch test in /tmp (not committed). But the test harness `sendRequest(\"web.ts\", ...)` is defined inside mcp.test.ts. Writing a scratch test that spawns the server file directly: the server is `.github/atomaton-runtime/tools/mcp/web.ts`? That's the deployed old bundle. Better: `src/entrypoints/tools/mcp/web.ts` runs main() when import.meta.main, so I can spawn it with a JSON-RPC stdio exchange... that's real work (~30 lines). Alternatively add a test? No — merged work; adding tests is a new PR, not needed.\n\nMiddle ground: write a /tmp script that imports the *built* dist bundle? dist/.github/atomaton-runtime/tools/... is generated at synth from src, so `dist/.github/atomaton-runtime/tools/mcp/web.ts` (bundled) would be the merged code, runnable as an MCP server over stdio. A scratch client doing initialize + tools/call against a local static server for JPEG/GIF/WebP bytes — doable with Bun.spawn, ~40 lines. That would directly measure criterion 2 for all four formats on merged code without touching the repo.\n\nIs it worth 5 minutes? The criterion explicitly names four formats, and my report should say what's met. Being able to say \"measured all four\" is stronger. I think it's worth it — and it also re-verifies criteria 1 and 3 on the merged bundle rather than only through the repo's test file (equivalent though).\n\nSimpler approach: reuse the repo's own test helper by running a temp test file placed... in the repo? No, must not commit. Bun test can run a file in /tmp: `bun test /tmp/atomaton-workspace/webformats.test.ts` — but it imports helpers from the repo's test file (not exported). I'd write a self-contained client.\n\nLet me check how the bundled dist tool server is launched: `dist/.github/atomaton-runtime/tools/mcp/web.ts` — is it a bundled standalone file? build-dist bundles 14 scripts from src/entrypoints/tools → each becomes a standalone file. Let me check it exists and starts. Then a client script speaks MCP over stdio.\n\nActually the MCP framing: `serveMcpServer` — likely newline-delimited JSON-RPC (the tests use sendRequest which writes JSON with Content-Length? Let me look at the test's sendRequest implementation to copy the protocol exactly). Reading mcp.test.ts:84-120 tells me the framing.\n\nThat's a bit of reading but cheap. Let me do it: read sendRequest definition, then write the scratch client with a local HTTP server serving 5 bodies (svg+xml, svg with doctype, png, jpeg, gif, webp, fake jpeg) and assert.\n\nHmm — but wait. `dist/` is generated from src, and I just ran synth, so dist matches merged src. The deployed file is a bundle of web.ts. Spawning it is exactly what the repo's own tests do (sendRequest(\"web.ts\") probably spawns the bundle or the src file). Let me check sendRequest.\n\nLet me read mcp.test.ts:60-130.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a593aefa-2cf7-4c74-8ad0-245896275a07",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/tools/mcp/mcp.test.ts lines 20-130 of 9548\n\n20\timport { HOLD_TAG, proseOnly } from \"../../../adapters/github/tags.ts\";\n21\t\n22\t/**\n23\t * Point this server's `gh` at the fake, and leave the real one unusable.\n24\t *\n25\t * PATH cannot carry this on Windows -- see `ghCommand` in `adapters/github/gh.ts`. It was tried\n26\t * here too, and the way it failed was to reach the real CLI with the developer's own\n27\t * credentials: a GraphQL fixture in this file was answered by GitHub itself.\n28\t */\n29\tfunction fakeGhSeam(): Record<string, string> {\n30\t  return {\n31\t    ATOMATON_FAKE_GH: FAKE_GH_IMPL,\n32\t    GH_TOKEN: \"fake-gh-must-be-used\",\n33\t    GITHUB_TOKEN: \"fake-gh-must-be-used\",\n34\t    // `create_pr` retries a refused validation dispatch (see `pr-write.ts`). The seam\n35\t    // removes the wait so a fixture that refuses every attempt answers in milliseconds\n36\t    // rather than holding the suite for the backoff; the number of attempts is unchanged,\n37\t    // and `create_pr`'s own retry test counts them.\n38\t    ATOMATON_PR_DISPATCH_RETRY_MS: \"0\",\n39\t  };\n40\t}\n41\t\n42\t/**\n43\t * The two answers the fake has to give a write that is VERIFIED (#1127).\n44\t *\n45\t * `create_pr` and `check_merge_readiness` write the validation hold and the \"nobody is\n46\t * scheduled\" notice through `commentOnVerified`, which posts with `gh api` — the id the\n47\t * POST answers with is what makes a read-back possible — then fetches that comment and\n48\t * compares the body with the one it wrote. So a fixture for either needs the POST\n49\t * answered with an id, and the read answered with what the write just carried:\n50\t * `echoLastBody`, the fake's spelling of \"GitHub kept what you posted\" — the body is\n51\t * composed per run, so nothing else could answer it.\n52\t *\n53\t * Two posts on one pull request share `echoLastBody` safely: each read follows its own\n54\t * write, so the most recent write in the log at that moment is the one being checked.\n55\t *\n56\t * Spread these BEFORE a broader `api issues/<n>` rule: the fake takes the first match,\n57\t * and the POST path contains that needle.\n58\t */\n59\tfunction confirmedComment(number: number, id = 9001): { match: string[]; stdout?: string; echoLastBody?: boolean }[] {\n60\t  return [\n61\t    { match: [\"api\", `issues/${number}/comments`, \"--method\", \"POST\"], stdout: String(id) },\n62\t    { match: [\"api\", `issues/comments/${id}`, \".body\"], echoLastBody: true },\n63\t  ];\n64\t}\n65\t\n66\t/**\n67\t * The bodies of the comments the server POSTED with `gh api`, which is how a confirmed\n68\t * write goes out: `-f body=<text>`.\n69\t */\n70\tfunction postedBodies(calls: string[][]): string[] {\n71\t  return calls\n72\t    .filter((argv) => argv[0] === \"api\" && argv.includes(\"POST\"))\n73\t    .map((argv) => (argv[argv.indexOf(\"-f\") + 1] ?? \"\").replace(/^body=/, \"\"));\n74\t}\n75\t\n76\t/**\n77\t * Send one JSON-RPC request to a server and resolve its first response line.\n78\t *\n79\t * `timeoutMs` is a parameter rather than a fixed five seconds because how long a\n80\t * server takes to answer `initialize` is a property of that server, not of this\n81\t * harness. Every server answers well inside the default now, including `search.ts`,\n82\t * which used to answer in minutes and had no test for that reason.\n83\t */\n84\tfunction sendRequest(\n85\t  script: string,\n86\t  request: Record<string, unknown>,\n87\t  env: Record<string, string> = {},\n88\t  cwd = process.cwd(),\n89\t  extraArgs: string[] = [],\n90\t  timeoutMs = 5000,\n91\t): Promise<any> {\n92\t  return new Promise((resolve, reject) => {\n93\t    // An absolute path is a script the test wrote rather than one under `src/` —\n94\t    // the entry that deliberately does NOT harden itself, which no shipped program is.\n95\t    const path = isAbsolute(script) ? script : `${SCRIPTS_DIR}/${script}`;\n96\t    const child = spawn(\"bun\", [\"run\", path, ...extraArgs], {\n97\t      env: { ...hermeticEnv(), GITHUB_REPOSITORY: \"owner/repo\", ...env },\n98\t      cwd,\n99\t    });\n100\t    let out = \"\";\n101\t    child.stdout.on(\"data\", (d) => (out += d.toString()));\n102\t    const timer = setTimeout(() => {\n103\t      child.kill();\n104\t      reject(new Error(`timed out waiting for response from ${script}`));\n105\t    }, timeoutMs);\n106\t    child.stdout.on(\"data\", () => {\n107\t      const line = out.split(\"\\n\").find((l) => l.trim());\n108\t      if (line) {\n109\t        clearTimeout(timer);\n110\t        child.kill();\n111\t        try {\n112\t          resolve(JSON.parse(line));\n113\t        } catch (e) {\n114\t          reject(e);\n115\t        }\n116\t      }\n117\t    });\n118\t    child.stdin.write(JSON.stringify(request) + \"\\n\");\n119\t  });\n120\t}\n121\t\n122\tconst INIT_PARAMS = {\n123\t  protocolVersion: \"2024-11-05\",\n124\t  capabilities: {},\n125\t  clientInfo: { name: \"test-client\", version: \"1.0.0\" },\n126\t};\n127\t\n128\tconst INIT_REQUEST = {\n129\t  jsonrpc: \"2.0\",\n130\t  id: 1,\n\n[9418 more lines. Continue with read(path: \"src/entrypoints/tools/mcp/mcp.test.ts:131\"), or add offset: 131 to this call.]",
+      "tool_call_id": "chatcmpl-tool-83f27c2fe9d429c1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ac672e213c307956",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cat > /tmp/atomaton-workspace/svg-acceptance.ts <<'EOF'\\n// Acceptance check for issue #1273, run against the MERGED web tool (main @ e216824).\\n// Nothing here is committed: it drives the real server over stdio the way the repo's\\n// own mcp.test.ts does, with a local HTTP server answering each case.\\nconst SCRIPT = \\\"/home/runner/work/atomaton/atomaton/src/entrypoints/tools/mcp/web.ts\\\";\\n\\nconst png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1]);\\nconst jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);\\nconst gif = Buffer.from(\\\"GIF89a\\\\x01\\\\x00\\\\x01\\\\x00\\\\x00\\\\x00\\\\x00;\\\", \\\"latin1\\\");\\nconst webp = Buffer.concat([Buffer.from(\\\"RIFF\\\"), Buffer.from([0x10, 0, 0, 0]), Buffer.from(\\\"WEBPVP8 \\\", \\\"latin1\\\")]);\\nconst svgXml =\\n  '<?xml version=\\\"1.0\\\" encoding=\\\"UTF-8\\\"?>\\\\n<!-- exported -->\\\\n<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" width=\\\"8\\\" height=\\\"8\\\"><rect width=\\\"8\\\" height=\\\"8\\\"/></svg>';\\nconst svgDoctype =\\n  '<!DOCTYPE svg PUBLIC \\\"-//W3C//DTD SVG 1.1//EN\\\" \\\"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\\\">\\\\n' +\\n  '<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" width=\\\"8\\\" height=\\\"8\\\"><rect width=\\\"8\\\" height=\\\"8\\\"/></svg>';\\n\\nconst cases: { name: string; type: string; body: Buffer | string }[] = [\\n  { name: \\\"svg+xml, xml declaration\\\", type: \\\"image/svg+xml\\\", body: svgXml },\\n  { name: \\\"svg+xml, doctype only\\\", type: \\\"image/svg+xml\\\", body: svgDoctype },\\n  { name: \\\"png\\\", type: \\\"image/png\\\", body: png },\\n  { name: \\\"jpeg\\\", type: \\\"image/jpeg\\\", body: jpeg },\\n  { name: \\\"gif\\\", type: \\\"image/gif\\\", body: gif },\\n  { name: \\\"webp\\\", type: \\\"image/webp\\\", body: webp },\\n  { name: \\\"fake jpeg\\\", type: \\\"image/jpeg\\\", body: \\\"this is not a JPEG\\\" },\\n];\\n\\nconst server = Bun.serve({\\n  port: 0,\\n  hostname: \\\"127.0.0.1\\\",\\n  fetch: (req) => {\\n    const url = new URL(req.url);\\n    const c = cases.find((x) => `/${encodeURIComponent(x.name)}` === url.pathname);\\n    if (!c) return new Response(\\\"nope\\\", { status: 404 });\\n    return new Response(c.body, { headers: { \\\"content-type\\\": c.type } });\\n  },\\n});\\nconst base = `http://127.0.0.1:${server.port}`;\\n\\nfunction call(body: unknown): Promise<any> {\\n  return new Promise((resolve, reject) => {\\n    const child = Bun.spawn([\\\"bun\\\", \\\"run\\\", SCRIPT], { stdin: \\\"pipe\\\", stdout: \\\"pipe\\\", stderr: \\\"pipe\\\", env: process.env });\\n    let out = \\\"\\\";\\n    const timer = setTimeout(() => {\\n      child.kill();\\n      reject(new Error(\\\"timeout\\\"));\\n    }, 15_000);\\n    (async () => {\\n      for await (const chunk of child.stdout) {\\n        out += new TextDecoder().decode(chunk);\\n        const line = out.split(\\\"\\\\n\\\").find((l) => l.trim());\\n        if (line) {\\n          clearTimeout(timer);\\n          child.kill();\\n          resolve(JSON.parse(line));\\n          return;\\n        }\\n      }\\n    })().catch(reject);\\n    child.stdin.write(JSON.stringify(body) + \\\"\\\\n\\\");\\n    child.stdin.flush();\\n  });\\n}\\n\\nlet failures = 0;\\nconst check = (name: string, ok: boolean, detail: string) => {\\n  if (!ok) failures += 1;\\n  console.log(`${ok ? \\\"ok  \\\" : \\\"FAIL\\\"} ${name} — ${detail}`);\\n};\\n\\nfor (const c of cases) {\\n  const url = `${base}/${encodeURIComponent(c.name)}`;\\n  for (const raw of c.type.startsWith(\\\"image/svg\\\") ? [false, true] : [false]) {\\n    const r = await call({\\n      jsonrpc: \\\"2.0\\\",\\n      id: 1,\\n      method: \\\"tools/call\\\",\\n      params: { name: \\\"fetch\\\", arguments: { url, raw } },\\n    });\\n    const result = r.result;\\n    const label = `${c.name}${raw ? \\\" (raw)\\\" : \\\"\\\"}`;\\n    if (c.type.startsWith(\\\"image/svg\\\")) {\\n      const expected = typeof c.body === \\\"string\\\" ? c.body : c.body.toString(\\\"utf8\\\");\\n      check(\\n        label,\\n        !result.isError && result.content.length === 1 && result.content[0].text === expected,\\n        result.isError ? `isError: ${result.content[0].text}` : `text ${result.content[0].text.length} chars, ${result.content.length} block(s)`,\\n      );\\n    } else if (c.name === \\\"fake jpeg\\\") {\\n      check(label, result.isError === true && /not an image format that can be shown/.test(result.content[0].text), result.content[0].text);\\n    } else {\\n      const block = result.content[1];\\n      check(\\n        label,\\n        !result.isError && block?.type === \\\"image\\\" && block.mimeType === c.type && block.data === c.body.toString(\\\"base64\\\"),\\n        `block ${JSON.stringify({ type: block?.type, mimeType: block?.mimeType, bytes: block?.data?.length })}`,\\n      );\\n    }\\n  }\\n}\\n\\nserver.stop(true);\\nconsole.log(failures === 0 ? \\\"\\\\nall acceptance cases ok\\\" : `\\\\n${failures} FAILED`);\\nprocess.exit(failures === 0 ? 0 : 1);\\nEOF\\ncd /home/runner/work/atomaton/atomaton && timeout 300 bun /tmp/atomaton-workspace/svg-acceptance.ts\", \"timeout_seconds\": 360}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Simple: spawn `bun run <script>` with a newline-delimited JSON-RPC request on stdin, read first JSON line from stdout. SCRIPTS_DIR is presumably `src/entrypoints/tools/mcp` or similar. One request per process — fine.\n\nI'll write a scratch script in /tmp/atomaton-workspace that:\n- starts a Bun.serve serving different paths with different content types/bodies,\n- spawns `bun run src/entrypoints/tools/mcp/web.ts` once per case,\n- asserts.\n\nEnv: the repo's tests use hermeticEnv(); the web server may need env like WORKSPACE path. `saveFetchBody` uses WORKSPACE_PATH — only for over-budget. Our bodies are small, so no workspace needed. But hardenCredentialHolder may require something? The tests pass `hermeticEnv()`. Let me check what hermeticEnv provides (grep). If it's just PATH/HOME sanitization, I can spawn with process.env plus minimal vars.\n\nSimplest: mimic the test with `env: { ...process.env }` and see if it works.\n\nLet's write the script: 6 cases:\n1. `image/svg+xml` + xml-decl svg → text equal\n2. `image/svg+xml` + doctype svg → text equal\n3. `image/png` + png signature → images[0].mimeType == image/png\n4. `image/jpeg` + jpeg signature (ff d8 ff e0 ...) → image/jpeg\n5. `image/gif` + GIF89a → image/gif\n6. `image/webp` + RIFF....WEBP → image/webp\n7. `image/jpeg` + garbage → isError true\n\nAlso `raw: true` variant for svg.\n\nLet me write and run it. If spawning fails (missing env), fall back to reasoning.\n\nNote: this is scratch under /tmp/atomaton-workspace — allowed and survives. Keep it as evidence.\n\nEnv considerations: `hardenCredentialHolder(log)` — makes itself unreadable to peers, drops writable dirs from PATH. In a plain spawn as the runner user, should be fine. The repo tests spawn the same file, so it works.\n\nLet me write it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_9fd69440-af51-4251-a502-91e7f71a5175",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"ok   svg+xml, xml declaration — text 152 chars, 1 block(s)\\nok   svg+xml, xml declaration (raw) — text 152 chars, 1 block(s)\\nok   svg+xml, doctype only — text 194 chars, 1 block(s)\\nok   svg+xml, doctype only (raw) — text 194 chars, 1 block(s)\\nok   png — block {\\\"type\\\":\\\"image\\\",\\\"mimeType\\\":\\\"image/png\\\",\\\"bytes\\\":16}\\nok   jpeg — block {\\\"type\\\":\\\"image\\\",\\\"mimeType\\\":\\\"image/jpeg\\\",\\\"bytes\\\":16}\\nok   gif — block {\\\"type\\\":\\\"image\\\",\\\"mimeType\\\":\\\"image/gif\\\",\\\"bytes\\\":20}\\nok   webp — block {\\\"type\\\":\\\"image\\\",\\\"mimeType\\\":\\\"image/webp\\\",\\\"bytes\\\":24}\\nok   fake jpeg — Error: The response from http://127.0.0.1:34969/fake%20jpeg is not an image format that can be shown.\\n\\nall acceptance cases ok\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":873}",
+      "tool_call_id": "chatcmpl-tool-ac672e213c307956"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9c41155981328c98",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -c \\\"rootIsSvg\\\" .github/atomaton-runtime/tools/mcp/web.ts 2>/dev/null; grep -n \\\"is not an image format that can be shown\\\" .github/atomaton-runtime/tools/mcp/web.ts | head -3; git status --porcelain | head\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Excellent. All acceptance cases verified against the merged code:\n1. SVG as text (both raw values, both forms) — ok.\n2. PNG/JPEG/GIF/WebP as image blocks with correct mimeType and base64 — ok, all four formats, which is stronger than the repo test (PNG only).\n3. Fake JPEG still errors — ok.\n4. typecheck/synth/test all pass on the merged tree (4020 tests), and the SVG tests are in web.ts's suite.\n\nConstraint: PR touched only web.ts and mcp.test.ts (PR diff: 2 files). No config.yaml/workflow changes.\n\nOne nuance in criterion 1: \"raw: false では SVG は HTML でないため本文そのまま\" — verified: exactly the body.\n\nAnother nuance: the acceptance case for SVG with `raw: false` and text/xml declared? Not needed.\n\nNow: conclude the issue with request_close_issue. But first consider — did the merge leave anything unsaid? The issue is #1273, parent? get_issue showed `children: []` and no parent field printed (parent key absent → null?). It showed \"kind\": \"issue\", pull_requests done. There's no parent listed, so it's presumably a root issue; the machinery said \"The issue's parent outcome re-dispatches the engineer on #1273\" which is odd but whatever.\n\nrequest_close_issue(summary=...) — the summary is the comment: what concluded and why complete. It checks the branch: work delivered upward — merged into main, so fine.\n\nAlso worth noting for the record: `.github/atomaton-runtime/tools/mcp/web.ts` (the deployed runtime bundle) stays on old code until a release is applied — per conventions, dist/runtime is regenerated on upgrade. Actually the runtime under `.github/atomaton-runtime/` is generated and replaced on upgrade; the fix reaches this repository's own running agents only when the next release is applied (conventions: \"Adopters receive the deliverable from a release, not from a merge, so nothing you merge needs to carry it.\"). That's worth one sentence in the closing summary — a reader might otherwise expect the fetch tool to behave differently immediately. It's a real fact: the deployed bundle at `.github/atomaton-runtime/tools/mcp/web.ts:18146` still holds the old code (I saw the grep earlier, line 18146 with the old throw). Let me verify quickly that the runtime bundle on main still has the old code — it's the \"what happens next\" that matters to the reader.\n\nLet me check: grep for rootIsSvg in .github/atomaton-runtime/tools/mcp/web.ts. If absent, state that the fix reaches this repo's own agents with the next release (per conventions), and adopters likewise.\n\nAlso should I mention `bun test` numbers etc.? The summary is the conclusion, not the process. Include a short criterion table (the contract says a deliverable that is a judgement keeps its criterion-by-criterion table). Yes: \"A comment whose deliverable is the judgement itself — an audit, a review, a verdict on acceptance criteria — is not this: it keeps its criterion-by-criterion table\".\n\nSo the summary should carry the acceptance table. Language: Japanese (thread is Japanese).\n\nLet me check the runtime bundle state first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_34192188-95ab-43e1-9d9f-8eeb1dd69039",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"0\\n18146:      throw new Error(`The response from ${a.url} is not an image format that can be shown.`);\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":264}",
+      "tool_call_id": "chatcmpl-tool-9c41155981328c98"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b40a9f4945abf62f",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#1273 の受け入れ条件は 4 つとも満たされています。main に取り込まれた #1274（マージコミット `e216824`）で判定しました。\\n\\n| 受け入れ条件 | 判定 | 根拠 |\\n| --- | --- | --- |\\n| 1. `image/svg+xml` の本文がテキストで返る（`raw: false` も `raw: true` も） | 満たす | XML 宣言付きと DOCTYPE 付きの 2 形態 × `raw` 2 値の 4 ケースで、返った本文が送った本文と 1 文字違わず一致。ブロックはテキスト 1 個だけで画像ブロックは付かない |\\n| 2. PNG/JPEG/GIF/WebP は従来どおり画像ブロック | 満たす | 4 形式それぞれで `type: \\\"image\\\"`、`mimeType` は宣言ではなくバイトから判定した値、`data` は送ったバイトの base64 と一致 |\\n| 3. スニッフィングできない非 SVG の `image/*` はエラー | 満たす | `image/jpeg` で画像でないバイトを返すと `isError: true`、本文は \\\"not an image format that can be shown\\\" |\\n| 4. `bun run typecheck` / `bun run synth` / `bun run test` が通り、web.ts に SVG のテストがある | 満たす | 結合後のツリーで 3 つとも終了コード 0、テストは 4020 pass / 0 fail（261 ファイル）。`src/entrypoints/tools/mcp/mcp.test.ts` に SVG 4 ケース（XML 宣言付き、DOCTYPE 付き、PNG の画像ブロック、非画像のエラー）がある |\\n\\n判定は結合後のツリー（`git rev-parse HEAD` と `origin/main` がどちらも `e216824`）で取りました。条件 1〜3 は、`src/entrypoints/tools/mcp/web.ts` を実際に MCP サーバーとして起動し、ローカルの HTTP サーバーが返す 7 種類の応答に対して `tools/call` を投げて確かめています。リポジトリのテストは PNG だけを画像ブロックとして検査しているため、JPEG/GIF/WebP はこの確認で補いました。\\n\\n修正の内容は 2 点です。`image/*` として届いた本文が画像として識別できず SVG でもない場合に例外を投げず、テキスト経路へ落とすようにしました（`src/entrypoints/tools/mcp/web.ts:223`）。そのうえで、SVG と判定した本文を HTML 変換に通さないようにしています（`src/entrypoints/tools/mcp/web.ts:179`）。DOCTYPE 付きの SVG 1.1 は後者が無いと空文字で返るため、レビューで見つかった 2 点目もこの中で直っています。\\n\\n変更は `src/entrypoints/tools/mcp/web.ts` と `src/entrypoints/tools/mcp/mcp.test.ts` の 2 ファイルだけで、`config.yaml` と workflow には触れていません。\\n\\n1 点、読み手に必要な補足があります。このリポジトリ自身が動かしている fetch ツールの実体は `.github/atomaton-runtime/tools/mcp/web.ts` で、いまも旧コードのままです（`rootIsSvg` を含まず、`:18146` に旧い例外が残っています）。この領域はリリース適用のたびに生成し直されるため、修正が実際のエージェントの fetch に届くのは次のリリースを適用したあとです。採用先も同じ経路で受け取ります。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: the deployed runtime bundle at `.github/atomaton-runtime/tools/mcp/web.ts:18146` still holds the old code (no rootIsSvg), because `.github/atomaton-runtime/` is generated and replaced on upgrade. So the fix reaches this repository's own running `fetch` tool with the next applied release — worth one line in the summary so nobody expects the live tool to change today.\n\nWorking tree is clean (no output from git status). Good — my /tmp scratch did not dirty the repo.\n\nNow conclude: request_close_issue with a summary in Japanese containing:\n- verdict: acceptance criteria all met on merged main (e216824).\n- criterion table with evidence.\n- note that the deployed runtime bundle still carries the old code until the next release is applied.\n- say what was measured and how (merged tree: typecheck/synth/test; acceptance harness against the real server; PR touched 2 files).\n\nKeep it as the answer. No fold nesting; a table is fine.\n\nDraft:\n\n## (maybe no headings; but a table plus a note. The contract says headings are for a long answer; a criterion table is fine without headings.)\n\n「#1273 の受け入れ条件は、main に取り込まれた #1274（マージコミット `e216824`）で 4 つとも満たされています。issue を閉じます。」\n\nThen table:\n\n| 受け入れ条件 | 判定 | 根拠 |\n| 1. `image/svg+xml` の本文がテキストで返る（`raw` の有無を問わず） | 満たす | ... |\n| 2. PNG/JPEG/GIF/WebP は画像ブロック | 満たす | ... |\n| 3. 識別できない非 SVG の image/* はエラー | 満たす | ... |\n| 4. typecheck/synth/test が通り、SVG のテストがある | 満たす | ... |\n\nThen: how measured — on the merged tree (`git rev-parse HEAD` = main = e216824), full suite 4020 tests, and a stand-alone harness driving the real server for the 7 cases.\n\nThen the note about the runtime bundle + release.\n\nThen \"変更は web.ts と mcp.test.ts の 2 ファイルのみ（PR の差分）、config.yaml と workflow は触れていません\" (constraint).\n\nNote on what could not be established: nothing material; maybe mention that the doctype form's fix was verified both in the repo test and in the harness.\n\nLength: keep moderate.\n\nAlso: no call needed? The outcome is `request_close_issue`, which ends the session. The summary is the comment. So no other call.\n\nLet me write the summary.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_7c93256d-8d88-4732-a0a5-7dd058540e2c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1273 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-b40a9f4945abf62f"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 7,
+      "event_count": 9,
       "session_number": "1273",
-      "snapshot_hash": "5b0e9f9f98240265cab43b899330a25408d69d5e0a54ead39a6f5f1f526dfdf1",
+      "snapshot_hash": "6701f046737d433b636c7d82507c383f23363dac4abfcf253c98670472a14f34",
       "type": "issue",
       "version": 1
     }
@@ -1903,6 +2239,31 @@
         }
       },
       "started": "2026-12-12T05:40:28Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-12T05:58:52Z",
+      "ended_because": "completed",
+      "iterations": 8,
+      "loop_recoveries": 0,
+      "messages": 151,
+      "seconds": 673,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "files": {
+          "read": 1
+        },
+        "github": {
+          "get_issue": 1,
+          "get_pr_diff": 1
+        },
+        "shell": {
+          "bash": 7
+        }
+      },
+      "started": "2026-12-12T05:47:39Z"
     }
   ]
 }
