@@ -89,6 +89,10 @@
           }
         }
       ],
+      "atoma_metadata": {
+        "agent": "engineer",
+        "github_comment_id": 7656751755
+      },
       "provider_items": [
         {
           "content": [
@@ -103,11 +107,7 @@
           "type": "reasoning"
         }
       ],
-      "finish_reason": "stop",
-      "atoma_metadata": {
-        "github_comment_id": 7656454522,
-        "agent": "engineer"
-      }
+      "finish_reason": "stop"
     },
     {
       "role": "tool",
@@ -2156,16 +2156,260 @@
       "role": "tool",
       "content": "{\"number\":1293,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1293\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-94a34e560be17187"
+    },
+    {
+      "role": "user",
+      "content": "PR #1293: Reach the antigravity provider, and raise the pin to atoma v0.10.0\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1284\n\n/reviewer\n\nPart of #1284\nA definition may now name `provider: antigravity` and reach it: the credential is routed, the `agy` binary is installed by the runner, and the pin moves to atoma v0.10.0 — the release that has the provider at all, so nothing here resolves on v0.9.0.\n\n## What changed\n\n- **Routing.** `ANTIGRAVITY_OAUTH_TOKEN_FILE` and `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` join `RUN_CREDENTIALS` in `src/domain/delivery/declared-secrets.ts:133`. Everything downstream is generated from that list — the run's credentials step (`runCredentialEnv()`), the credentials file atoma reads (`write-credentials-file.ts`), the provider preflight, the shell server's redaction — so no second copy was added. The value is the **contents** of the token file `agy login` writes, not its path, which is why the name ends in `_FILE`.\n- **Delegates.** The two delegate servers in `src/entrypoints/tools/defaults.yaml` name both variables. That env block is the one hand-kept copy in this chain: a sub-run's credentials are read out of it, so a name missing there is a token a delegate never receives. `tests/contract/tools-yaml.test.ts` holds the two lists together.\n- **The CLI.** The runner's package step installs `agy` from Google's installer and places it at `/usr/local/bin/agy` (`src/workflows/atomaton-runner.wac.ts:343`). The installer's default is `~/.local/bin` — the runner user's home, which the user atoma drops to cannot read — so the binary is fetched into a directory the step owns and installed into place with `sudo install` rather than piped into a root shell.\n- **`shell-guard`** refuses `agy` in the agent and the sub-run scopes, naming the provider it belongs to, exactly as it does `claude`.\n- **Docs.** The provider table gains its row, plus a section on the two login shapes, the session half being optional, and `GEMINI_API_KEY`/ADC never being read. The three places that counted the table's rows now say ten.\n\n## Verification\n\n- `bun test` — 4055 pass, 6 skip, 0 fail (268 files). The shell-guard and runner suites carry new cases: `agy` refused where it is run and allowed where it is only named, and the installer's `/usr/local/bin/agy` placement held.\n- `bun run typecheck` — clean. `bun run synth` — the generated runner step carries the install lines with `${RUNNER_TEMP}` intact. `bun run src/entrypoints/machinery/scan-secrets.ts` — nothing found.\n\n**Not verified here, by construction:** a real token. CI has no repository secret, so nothing in this pull request can start `agy` against a subscription, and atoma's own minimum CLI version (1.1.8) is only asserted by the provider at run time. What this pull request can show is the shape: the name reaches the credentials file, the binary reaches the path atoma resolves, and the provider is named at the pin that has it.\n\n## After this merges\n\n1. Register the repository secret `ANTIGRAVITY_OAUTH_TOKEN_FILE` — the contents of `~/.gemini/antigravity-cli/antigravity-oauth-token` from a machine where `agy login` has run.\n2. Only if that login wrote the pair: also `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`, from `antigravity-oauth-token-unified-session`. GitHub cannot store an empty secret, and an absent one is a real answer — the provider writes the token under every name either shape uses.\n3. Then a trial run with one definition set to `provider: antigravity`. That run is the first evidence the installer works on the runner image and the subscription is accepted; nothing before it can be.\n\nThe live `.github/` here does not change until the next release is applied — this is `src/**`, so it ships to adopters and to this repository through the update machinery.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49002091317)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-12T17:25:48Z",
+        "event_type": "pr_opened",
+        "id": "pr-1293",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-12T17:42:17Z",
+        "event_type": "issue_comment",
+        "id": 7656721608,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/docs/agents/reference.md b/docs/agents/reference.md\nindex 90f380e67..1d6d43325 100644\n--- a/docs/agents/reference.md\n+++ b/docs/agents/reference.md\n@@ -37,6 +37,7 @@ Selects the client, not the vendor:\n | `anthropic` | Anthropic Messages | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` |\n | `github-copilot` | Copilot, over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |\n | `claude-code` | The Claude Code CLI, run in place of an HTTP call | `CLAUDE_CODE_OAUTH_TOKEN` | — no endpoint; the CLI is installed by the runner |\n+| `antigravity` | Google Antigravity's CLI (`agy`), run in place of an HTTP call | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | — no endpoint; the CLI is installed by the runner |\n \n `claude-code` runs the Claude Code CLI in place of an HTTP call, so it has no\n endpoint of its own: the runner installs the CLI on every run, and each\n@@ -44,13 +45,30 @@ completion is one process carrying the run's tool servers and hooks. Its\n credential is `CLAUDE_CODE_OAUTH_TOKEN`, the OAuth token from a Claude Code\n subscription, and `ANTHROPIC_API_KEY` is **not** it: that key authenticates the\n `anthropic` provider and stands in for nothing here. The provider arrived in\n-atoma v0.9.0, which is the release this template installs by default, so a\n+atoma v0.9.0, and this template installs a later release by default, so a\n definition that names it needs nothing else set. A repository that pinned an\n older `atoma_version` is the exception: that binary has no such provider. To use\n it, register the secret and name the provider in the definitions — [moving to a\n different provider](tasks/move-to-a-different-provider.md) is those two edits,\n including removing the credential the definitions were using before.\n \n+`antigravity` runs Google Antigravity's CLI, `agy`, the same way: one `agy -p`\n+process per completion, and the runner installs the CLI like the one above. Its\n+credential is `ANTIGRAVITY_OAUTH_TOKEN_FILE`, and it is the **contents** of the\n+OAuth token file an interactive `agy login` writes under\n+`~/.gemini/antigravity-cli/`, not the path to it — a repository secret holds a\n+value, and that is what a person copies out of the file. `GEMINI_API_KEY` is\n+**not** it, and neither is Application Default Credentials: one bills a Gemini\n+Developer API account and the other a Google Cloud project, and this provider\n+spends the subscription instead, so it removes both from the CLI's environment.\n+A login writes either one token file or a token-and-session pair, and the CLI\n+finds the credential under the names both shapes use whichever it was. The pair's\n+second half is `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`: optional, and absent is a\n+real answer, which is why only a unified login registers it — GitHub cannot store\n+an empty secret. A definition that names this provider may set neither\n+`extra_body` nor `extra_headers`, for the reason given above. The provider\n+arrived in atoma v0.10.0, which is the release this template installs by default.\n+\n The two `orcarouter` rows are the shipped default — [get a key from\n OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1).\n \n@@ -141,7 +159,7 @@ Two repository **variables** — not secrets — both for reaching a provider\n somewhere other than its default host:\n \n - `ATOMA_PROVIDER` overrides the `provider` in an agent definition. One of the\n-  nine values in the table above, not two.\n+  ten values in the table above, not two.\n - `OPENAI_BASE_URL` moves OpenAI's endpoint only. Each provider has its own\n   (`OPENROUTER_BASE_URL`, `ANTHROPIC_BASE_URL`, and so on), for the same reason\n   each has its own credential. Reaching a provider the table does not list is\ndiff --git a/docs/agents/tasks/move-to-a-different-provider.md b/docs/agents/tasks/move-to-a-different-provider.md\nindex f17cb382d..d6df0784e 100644\n--- a/docs/agents/tasks/move-to-a-different-provider.md\n+++ b/docs/agents/tasks/move-to-a-different-provider.md\n@@ -3,7 +3,7 @@\n Two edits, and they have to happen together.\n \n 1. Change `provider` in every definition under\n-   `.github/atomaton/agent-definitions/`. The nine values, and the credential\n+   `.github/atomaton/agent-definitions/`. The ten values, and the credential\n    each one reads, are in [the provider\n    table](../reference.md#provider) — or set the `ATOMA_PROVIDER` repository\n    variable, which overrides all of them at once.\ndiff --git a/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md b/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\nindex 7ee716f0e..4f085fe5a 100644\n--- a/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\n+++ b/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\n@@ -13,5 +13,5 @@ Chat Completions cannot carry a picture in a tool result at all, so on that rout\n image is moved into a following message; the Responses API's `function_call_output`\n takes it directly. If your agents never receive pictures, the two behave alike.\n \n-The nine values, the credential each reads and the endpoint each defaults to are the\n+The ten values, the credential each reads and the endpoint each defaults to are the\n [provider table in the agent reference](../reference.md#provider).\ndiff --git a/src/domain/delivery/declared-secrets.ts b/src/domain/delivery/declared-secrets.ts\nindex ced9c2199..2ccaa15dd 100644\n--- a/src/domain/delivery/declared-secrets.ts\n+++ b/src/domain/delivery/declared-secrets.ts\n@@ -131,6 +131,15 @@ export const RUN_CREDENTIALS: readonly string[] = [\n   // here so the routing exists, and a run that names the provider is refused by\n   // the core rather than silently tokenless.\n   \"CLAUDE_CODE_OAUTH_TOKEN\",\n+  // The antigravity provider's credential, and the same kind of thing: the OAuth\n+  // token an interactive `agy login` leaves in a file, carried as its *contents*\n+  // because a repository secret holds a value rather than a path. The provider\n+  // writes it under every name the CLI's two login shapes look for, so one secret\n+  // serves both. The second is the other half of the unified shape and may be\n+  // absent -- GitHub cannot store an empty secret, which is also why the routing\n+  // carries it whether or not a project registers it.\n+  \"ANTIGRAVITY_OAUTH_TOKEN_FILE\",\n+  \"ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE\",\n   \"GH_TOKEN\",\n ];\n \ndiff --git a/src/entrypoints/tools/defaults.yaml b/src/entrypoints/tools/defaults.yaml\nindex 6e345a509..e76b5bc72 100644\n--- a/src/entrypoints/tools/defaults.yaml\n+++ b/src/entrypoints/tools/defaults.yaml\n@@ -257,6 +257,8 @@ servers:\n       ANTHROPIC_API_KEY: \"${ANTHROPIC_API_KEY}\"\n       ATOMA_COPILOT_TOKEN: \"${ATOMA_COPILOT_TOKEN}\"\n       CLAUDE_CODE_OAUTH_TOKEN: \"${CLAUDE_CODE_OAUTH_TOKEN}\"\n+      ANTIGRAVITY_OAUTH_TOKEN_FILE: \"${ANTIGRAVITY_OAUTH_TOKEN_FILE}\"\n+      ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE: \"${ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE}\"\n     # Above the sub-run's own ten-minute limit, so the sub-run stops itself and\n     # reports why rather than being killed mid-inference with nothing to say.\n     request_timeout_secs: 660\n@@ -297,5 +299,7 @@ servers:\n       ANTHROPIC_API_KEY: \"${ANTHROPIC_API_KEY}\"\n       ATOMA_COPILOT_TOKEN: \"${ATOMA_COPILOT_TOKEN}\"\n       CLAUDE_CODE_OAUTH_TOKEN: \"${CLAUDE_CODE_OAUTH_TOKEN}\"\n+      ANTIGRAVITY_OAUTH_TOKEN_FILE: \"${ANTIGRAVITY_OAUTH_TOKEN_FILE}\"\n+      ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE: \"${ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE}\"\n     request_timeout_secs: 660\n     hooks: {}\ndiff --git a/src/entrypoints/tools/hooks/shell-guard.test.ts b/src/entrypoints/tools/hooks/shell-guard.test.ts\nindex d1ecd6183..d2d5d8b67 100644\n--- a/src/entrypoints/tools/hooks/shell-guard.test.ts\n+++ b/src/entrypoints/tools/hooks/shell-guard.test.ts\n@@ -231,6 +231,21 @@ describe(\"shell-guard.ts\", () => {\n       }\n     });\n \n+    /** The other provider binary, refused the same way and for the same reason. */\n+    test(\"the antigravity CLI is refused, naming the provider it belongs to\", () => {\n+      for (const command of [\n+        \"agy --version\",\n+        \"/usr/local/bin/agy -p hi\",\n+        \"sudo agy -p hi\",\n+        \"echo hi | agy -p hi\",\n+        \"x=$(agy -p hi)\",\n+      ]) {\n+        const out = guard({ command });\n+        expect(out, command).toContain('\"allow\":false');\n+        expect(out, command).toContain(\"antigravity provider\");\n+      }\n+    });\n+\n     /** And the same reading as every other name: an argument or a path is not a call. */\n     test(\"the claude CLI named rather than run is allowed\", () => {\n       for (const command of [\"grep -rn claude src/\", \"ls -l /usr/local/bin/claude\"]) {\n@@ -238,6 +253,12 @@ describe(\"shell-guard.ts\", () => {\n       }\n     });\n \n+    test(\"the antigravity CLI named rather than run is allowed\", () => {\n+      for (const command of [\"grep -rn 'agy -p' src/\", \"ls -l /usr/local/bin/agy\"]) {\n+        expect(guard({ command }), command).toContain('\"allow\":true');\n+      }\n+    });\n+\n     /**\n      * #389: one run, one agent, one loop, four allows and then a refusal. The difference\n      * between the spellings was where the `;` fell -- `for n in 1; do curl ...` put `do`\n@@ -515,6 +536,7 @@ describe(\"shell-guard.ts\", () => {\n         [\"curl https://example.com\", \"fetch tool\"],\n         [\"wget https://example.com\", \"fetch tool\"],\n         [\"claude -p hi\", \"claude-code provider\"],\n+        [\"agy -p hi\", \"antigravity provider\"],\n         [\"ssh host\", \"other hosts\"],\n         [\"scp a host:b\", \"other hosts\"],\n         [\"rsync -a a b\", \"other hosts\"],\ndiff --git a/src/entrypoints/tools/hooks/shell-guard.ts b/src/entrypoints/tools/hooks/shell-guard.ts\nindex 443ec7bb9..ad1837db8 100755\n--- a/src/entrypoints/tools/hooks/shell-guard.ts\n+++ b/src/entrypoints/tools/hooks/shell-guard.ts\n@@ -88,16 +88,18 @@ const OTHER_HOSTS: Record<string, string> = {\n  * wording that sends an agent to `fetch` sends a run with no `fetch` nowhere. Only\n  * the entries that name no tool at all are shared.\n  *\n- * `claude` is the one routed name with no substitute at all: the binary is here for\n- * atoma's claude-code provider, and a run's shell is not a route to it. Like `gh` it is\n- * not load bearing for safety -- the `shell` server declares an empty `env:` in\n- * `tools/defaults.yaml`, so a `claude` that walked past this rule has no\n- * `ANTHROPIC_API_KEY` to authenticate with -- and what the rule saves is the iterations\n- * an agent would spend learning that.\n+ * `claude` and `agy` are the routed names with no substitute at all: each binary is\n+ * here for atoma's provider of the same shape -- `claude-code` and `antigravity` -- and\n+ * a run's shell is not a route to it. Like `gh` they are not load bearing for safety:\n+ * the `shell` server declares an empty `env:` in `tools/defaults.yaml`, so one that\n+ * walked past this rule has no credential of its own to authenticate with, and the\n+ * `claude-code` and `antigravity` providers hold theirs inside atoma. What the rule\n+ * saves is the iterations an agent would spend learning that.\n  */\n const ROUTING_RULES: Record<GuardScope, Record<string, string>> = {\n   agent: {\n     claude: \"claude CLI is disabled: it belongs to atoma's claude-code provider, and an agent's shell is not a route to it.\",\n+    agy: \"agy CLI is disabled: it belongs to atoma's antigravity provider, and an agent's shell is not a route to it.\",\n     gh: \"gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations.\",\n     curl: \"curl is disabled. Use fetch, which returns the page as text.\",\n     wget: \"wget is disabled. Use fetch.\",\n@@ -105,6 +107,7 @@ const ROUTING_RULES: Record<GuardScope, Record<string, string>> = {\n   },\n   delegate: {\n     claude: \"claude is disabled here too: it belongs to atoma's claude-code provider, which a delegated run does not call.\",\n+    agy: \"agy is disabled here too: it belongs to atoma's antigravity provider, which a delegated run does not call.\",\n     gh: \"gh is disabled here. A delegated run holds no GitHub tool and no GitHub credential. Report what you were looking for; the caller decides where it is read.\",\n     curl: \"curl is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.\",\n     wget: \"wget is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.\",\ndiff --git a/src/workflows/actions/atoma-cli.ts b/src/workflows/actions/atoma-cli.ts\nindex 61e749678..4359d5da5 100644\n--- a/src/workflows/actions/atoma-cli.ts\n+++ b/src/workflows/actions/atoma-cli.ts\n@@ -231,8 +231,18 @@ import { TypedOutputsStep } from \"./base.ts\";\n  * `ANTHROPIC_API_KEY` authenticates the `anthropic` provider and stands in for\n  * nothing here. Naming the provider against an older binary resolves to nothing,\n  * which is the coupling the `agent-definitions/*.md` entry above describes.\n+ *\n+ * **`antigravity`, the provider that runs Google Antigravity's CLI the same way.**\n+ * Written by the core from v0.10.0: a definition may name `provider: antigravity`,\n+ * and each completion is one `agy -p` process. The two halves that live here are the\n+ * same two: the runner installs the CLI, and `ANTIGRAVITY_OAUTH_TOKEN_FILE` -- the\n+ * *contents* of the OAuth token file an interactive `agy login` writes, not its path --\n+ * is the only credential it accepts, routed by `RUN_CREDENTIALS` to the run and to its\n+ * delegates. `GEMINI_API_KEY` and ADC are not it and the provider strips them from the\n+ * CLI's environment, because each bills an API account rather than the subscription\n+ * this provider spends.\n  */\n-export const ATOMA_DEFAULT_VERSION = \"v0.9.0\";\n+export const ATOMA_DEFAULT_VERSION = \"v0.10.0\";\n \n export const ATOMA_VERSION_DESC =\n   \"Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.\";\ndiff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts\nindex c6bfd0729..58058bb69 100644\n--- a/src/workflows/atomaton-runner.test.ts\n+++ b/src/workflows/atomaton-runner.test.ts\n@@ -221,3 +221,26 @@ describe(\"the Claude Code CLI the provider starts\", () => {\n     );\n   });\n });\n+\n+/**\n+ * The Antigravity CLI, `agy`, for the same reasons and with a shape of its own.\n+ *\n+ * It is not npm's, so the step runs Google's installer and then places the one\n+ * binary where atoma looks. What the test holds is that placement: the installer's\n+ * default directory is the runner user's home, which atoma neither looks at nor can\n+ * read as the user it drops to, so an install that skipped the second line would\n+ * pass a smoke test and fail every antigravity run.\n+ */\n+describe(\"the Antigravity CLI the provider starts\", () => {\n+  const run = runOf(\"Install MCP server packages\");\n+\n+  test(\"every agent run installs it\", () => {\n+    expect(run, \"the provider's binary comes from its own installer\").toContain(\n+      \"https://antigravity.google/cli/install.sh\",\n+    );\n+  });\n+\n+  test(\"and it lands at the path atoma runs\", () => {\n+    expect(run, \"atoma's default binary path\").toContain(\"/usr/local/bin/agy\");\n+  });\n+});\ndiff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts\nindex fc84ffee0..c3cc8d886 100644\n--- a/src/workflows/atomaton-runner.wac.ts\n+++ b/src/workflows/atomaton-runner.wac.ts\n@@ -340,6 +340,18 @@ fi\n # every agent run needs it, and a provider's binary is the machinery's to install.\n npm install -g @anthropic-ai/claude-code\n \n+# The Antigravity CLI (\\`agy\\`), which atoma's antigravity provider runs, from\n+# Google's own installer for the same reason and with the same refusal in\n+# \\`shell-guard\\`.\n+#\n+# Installed into a directory this step owns and then placed by \\`sudo install\\`,\n+# rather than piped straight into a root shell: the installer is fetched from the\n+# network, and what a run needs from it is one binary at the path atoma looks for.\n+# Its own default, \\`~/.local/bin\\`, is the runner user's home -- neither where\n+# atoma looks nor readable by the user the agent runs as.\n+curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir \"\\${RUNNER_TEMP}/antigravity-bin\"\n+sudo install -m 0755 \"\\${RUNNER_TEMP}/antigravity-bin/agy\" /usr/local/bin/agy\n+\n # Put the global bin directory on PATH so those names resolve. Outside the block\n # above because the shipped npm list is empty and this install is not.\n NPM_BIN=$(npm prefix -g)/bin\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-12T17:42:34Z",
+        "event_type": "pr_diff",
+        "id": "pr-1293-diff",
+        "layer": "github-context",
+        "sha": "22a61935",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "マージしました。#1293 は `main` に入り、parent の #1284 では engineer が次に呼ばれています。\n\n残る作業は実トークンでの確認だけで、PR 本文の手順（`ANTIGRAVITY_OAUTH_TOKEN_FILE` をリポジトリシークレットに登録し、1つの定義を `provider: antigravity` にして試験 run）を踏むまでは、installer がランナーイメージで通ることと、サブスクリプションが受理されることのどちらも証拠がありません。この PR が示したのは形までです。\n\n\n---\n_Tokens: 2087159 total (2060389 prompt + 26770 completion, 1938858 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49004987464) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-12T17:42:34Z",
+        "event_type": "pr_comment",
+        "id": 7656725883,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8deda332c4b82ef3",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1293}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a1040c0572636582",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"main\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. Now I need to judge whether what merged satisfies what issue #1284 asked for, and either request_close_issue or carry on.\n\nAcceptance criteria from the issue (the engineer handoff's 受入基準):\n- `bun test` passes — done, verified.\n- RUN_CREDENTIALS additions integrated, tests pin it — done.\n- Agent definition with `provider: antigravity` generates the path where atoma runs `agy` — done structurally.\n- lint/typecheck pass — done.\n- Real token verification blocked pre-merge; PR carries the post-merge instructions — done.\n\nBut wait: I should verify what actually merged on main, not just trust the thread. Per the instructions: \"Read the issue's acceptance criteria against what is now on the branch. Where they are met, conclude the issue by the call your role contract names.\"\n\nAlso the reviewer noted \"残る作業は実トークンでの確認だけ\". Should the issue be closed, or is the real-token verification a remaining criterion? The original issue says: \"認証情報の受け渡しとシークレット名は atoma 側の決定に合わせ、決める前に確認を入れてください\" — that was satisfied (owner approved). The pin bump is included — done.\n\nThe remaining real-token trial needs a person to register a secret. Is that part of the issue's acceptance? The handoff's acceptance criteria explicitly said: \"実機トークンでの起動確認は不可 — 形の検証まで。マージ後にシークレット `ANTIGRAVITY_OAUTH_TOKEN_FILE` の登録を人に依頼するコメントを PR に書くこと\" — so the criterion is to write the instruction in the PR, which was done. So the work is complete as scoped.\n\nNow, one more thing: request_close_issue \"checks the branch first and refuses while the branch's work has not been delivered upward — deliver the branch, then ask again.\" The branch `atomaton/issue-1284`... hmm. Wait, did my branch merge? The PR merged into main. Let me check: the PR body's base was resolved — `\"base\":\"\"` in create_pr result, odd. The issue #1284 is a root issue (not a sub-issue, since the parent agent created it... actually the issue says \"Sub-issue of\"? The run message didn't say). Let me check state: the merged PR #1293 targets main. So `request_close_issue` should be fine.\n\nBut before closing, let me actually verify the merged state: check that main contains v0.10.0 and the new names, and check that `check` passed on the PR. Let me do a quick verification: get_pr(1293) to see merged state and check runs; and grep the local tree? The local checkout is on my branch, which merged. Let me fetch main state via get_branch / git ls-remote, or just check the PR merged and get_check_runs on the merge commit.\n\nLet me be efficient: get_pr(1293) and get_check_runs(\"main\").\n\nActually `git log origin/main` locally is stale unless I fetch. `get_branch(\"main\")` gives sha. Let me do get_pr + get_branch + check runs.\n\nOne consideration: is there anything left unmet? The issue also asked \"atoma 側の形が固まってから着手\" — done. \"atoma のピン上げ（v0.9.0 → v0.10.0）もこの作業に含めてください\" — done.\n\nHmm, one thing to consider: does anything else in the repo pin atoma in `.github/` (e.g., workflow inputs default in `.github/workflows/atomaton-runner.yml`)? The live `.github/` lags until release — out of scope, as stated in the PR.\n\nAlso: should the trial run be an issue? Perhaps the person should do it. My closing comment can state the remaining human step. Then request_close_issue with a summary. But careful: request_close_issue \"posts the summary as the comment this call ends on\". Its summary is the one place the conclusion is written. The remaining instruction for the human should be in the summary.\n\nLet me verify merged state first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_70b7fd02-4e18-4919-bb38-6a003342d21f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-12T17:25:48Z\",\"headRefName\":\"atomaton/issue-1284\",\"number\":1293,\"state\":\"MERGED\",\"title\":\"Reach the antigravity provider, and raise the pin to atoma v0.10.0\",\"body\":\"/reviewer\\n\\nPart of #1284\\nA definition may now name `provider: antigravity` and reach it: the credential is routed, the `agy` binary is installed by the runner, and the pin moves to atoma v0.10.0 — the release that has the provider at all, so nothing here resolves on v0.9.0.\\n\\n## What changed\\n\\n- **Routing.** `ANTIGRAVITY_OAUTH_TOKEN_FILE` and `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` join `RUN_CREDENTIALS` in `src/domain/delivery/declared-secrets.ts:133`. Everything downstream is generated from that list — the run's credentials step (`runCredentialEnv()`), the credentials file atoma reads (`write-credentials-file.ts`), the provider preflight, the shell server's redaction — so no second copy was added. The value is the **contents** of the token file `agy login` writes, not its path, which is why the name ends in `_FILE`.\\n- **Delegates.** The two delegate servers in `src/entrypoints/tools/defaults.yaml` name both variables. That env block is the one hand-kept copy in this chain: a sub-run's credentials are read out of it, so a name missing there is a token a delegate never receives. `tests/contract/tools-yaml.test.ts` holds the two lists together.\\n- **The CLI.** The runner's package step installs `agy` from Google's installer and places it at `/usr/local/bin/agy` (`src/workflows/atomaton-runner.wac.ts:343`). The installer's default is `~/.local/bin` — the runner user's home, which the user atoma drops to cannot read — so the binary is fetched into a directory the step owns and installed into place with `sudo install` rather than piped into a root shell.\\n- **`shell-guard`** refuses `agy` in the agent and the sub-run scopes, naming the provider it belongs to, exactly as it does `claude`.\\n- **Docs.** The provider table gains its row, plus a section on the two login shapes, the session half being optional, and `GEMINI_API_KEY`/ADC never being read. The three places that counted the table's rows now say ten.\\n\\n## Verification\\n\\n- `bun test` — 4055 pass, 6 skip, 0 fail (268 files). The shell-guard and runner suites carry new cases: `agy` refused where it is run and allowed where it is only named, and the installer's `/usr/local/bin/agy` placement held.\\n- `bun run typecheck` — clean. `bun run synth` — the generated runner step carries the install lines with `${RUNNER_TEMP}` intact. `bun run src/entrypoints/machinery/scan-secrets.ts` — nothing found.\\n\\n**Not verified here, by construction:** a real token. CI has no repository secret, so nothing in this pull request can start `agy` against a subscription, and atoma's own minimum CLI version (1.1.8) is only asserted by the provider at run time. What this pull request can show is the shape: the name reaches the credentials file, the binary reaches the path atoma resolves, and the provider is named at the pin that has it.\\n\\n## After this merges\\n\\n1. Register the repository secret `ANTIGRAVITY_OAUTH_TOKEN_FILE` — the contents of `~/.gemini/antigravity-cli/antigravity-oauth-token` from a machine where `agy login` has run.\\n2. Only if that login wrote the pair: also `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`, from `antigravity-oauth-token-unified-session`. GitHub cannot store an empty secret, and an absent one is a real answer — the provider writes the token under every name either shape uses.\\n3. Then a trial run with one definition set to `provider: antigravity`. That run is the first evidence the installer works on the runner image and the subscription is accepted; nothing before it can be.\\n\\nThe live `.github/` here does not change until the next release is applied — this is `src/**`, so it ships to adopters and to this repository through the update machinery.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49002091317)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-8deda332c4b82ef3"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"atomaton-tools\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/49005534906/job/150732119004\"},{\"name\":\"plan-checks\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/49005534906/job/150732118774\"},{\"name\":\"validate\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/49005507447/job/150732030874\"},{\"name\":\"dispatch-new-tags\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/49005382062/job/150731733282\"},{\"name\":\"deploy (tag-release)\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/49005382062/job/150731675953\"},{\"name\":\"run\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/49005388916/job/150731641101\"},{\"name\":\"plan-deploy\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/49005382062/job/150731622482\"}]",
+      "tool_call_id": "chatcmpl-tool-a1040c0572636582"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9c7b1c7fbe9b63f3",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://raw.githubusercontent.com/yuma-seno/atomaton/main/src/workflows/actions/atoma-cli.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8def83c94ce92a25",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-1284\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "PR #1293 merged into main from branch `atomaton/issue-1284`. Note tag-release + dispatch-new-tags succeeded — meaning the merge already released? Wait, `deploy (tag-release)` succeeded on the merge commit. That means it tagged a release if the version changed. My change didn't touch package.json, so tag-release would stop at once (\"stops at once when the version already has a release\"). Good.\n\nHmm, but interesting: `deploy (tag-release)` succeeded and `dispatch-new-tags` succeeded. Fine.\n\nNow verify merged content on main. I can check the main branch SHA and grep via search_remote_code or just trust the diff given in the message (which is the PR diff, now merged). Better: verify the merged head contains ATOMA_DEFAULT_VERSION v0.10.0. Use `search_remote_code` with query? That searches GitHub code search within the repo — but it searches the default branch typically. Or use fetch on raw.githubusercontent.com/yuma-seno/atomaton/main/src/workflows/actions/atoma-cli.ts and grep.\n\nActually simpler: `git ls-remote` is a read-only git command? The shell blocks git mutations but allows read-only inspection. `git fetch` is a mutation of refs... risky. Let me use fetch on raw main files — two files to check.\n\nActually, I can also check whether the check passed on the PR: the `validate` run is in progress for main (deploy). The PR's check ran before merge and it merged, so `check` passed.\n\nLet me verify main's content for the version and the RUN_CREDENTIALS entry.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_77531d6d-d356-4f68-919e-06b2021cc587",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "/**\n * atoma-cli.ts — the steps that put the `atoma` binary on a runner, and the\n * version they install by default.\n *\n * Two workflows need it now. `atomaton-runner` runs agents with it; `atomaton-validate-pr`\n * calls `atoma validate` on the agent definitions and tools file a pull request\n * would merge, so that a name resolving to nothing is a red check rather than a\n * failure on whoever triggers the next run. Both install it the same way, from one\n * place, because a second copy of a download-and-chmod is a second thing to fix\n * when a release asset is renamed.\n */\nimport { ActionsCheckoutV4 } from \"@github-actions-workflow-ts/actions\";\nimport { TypedOutputsStep } from \"./base.ts\";\n\n/**\n * The Atoma release a run installs unless the dispatch says otherwise.\n *\n * ## Raising this pin is never a version bump on its own\n *\n * Almost every capability this repository depends on arrives as a NEW release\n * rather than as a change here, so a raise is usually one half of a change whose\n * other half is in this tree -- and the two have to move together, because the\n * halves fail differently: a binary that is too old refuses the invocation, while a\n * tree that expects a binary which is too old fails later and more quietly.\n *\n * So the list below is the checklist, keyed by what the pin is coupled TO. A raise\n * crosses the entries it crosses, and the rest are what to check when something\n * starts behaving unlike itself. Which release carried which entry is deliberately\n * not recorded: it is in that repository's history, the tags were renumbered when\n * it was recreated, and a number here would be one no reader can look up.\n *\n * ## What a raise is coupled to\n *\n * **The flags the runner passes.** The runner passes `--max-runtime-secs`,\n * `--stop-file`, `--loop-retries`, `--tools-file`, `--skills-dir`, `--template`,\n * `--agent-def`, `--in-session` and `--out-session`; a binary that does not know one\n * refuses the invocation before the agent starts. This is the entry that makes a\n * raise mandatory rather than optional, and it is why the runner's arguments are\n * worth reading before raising: adding a flag here without raising the pin is a\n * workflow that fails every run.\n *\n * **`tools.servers` in `config.yaml`, which the tools file is generated from.** Three\n * separate couplings: the pin strips the credentials it knows about from a tool\n * server's environment unless that server names them, and expands `${NAME}` in an\n * `env:` value and in an `args:` entry against the run's credentials and environment.\n * An older binary takes those as literal text -- so a `${GH_TOKEN}` reaches a server\n * as those nine characters, overriding what it was inheriting. Raising without the\n * declarations strips a token nothing asks for; shipping the declarations without\n * raising passes a literal.\n *\n * **The `request_timeout_secs` in those declarations.** This one is different: the\n * older binary does not reject the key, it ignores it and caps every call at 60\n * seconds instead. `shell` offers the agent `timeout_seconds` up to 3600 — every\n * value above 60 is a promise the client will not keep — and `search`'s first call\n * loads a reranker measured at 63.9s, so under a binary without this the first search\n * of every run fails. Nothing says so; the declaration is simply not in effect.\n *\n * **The names `tool_allowlist` and `tool_denylist` are written in.** A list lives\n * inside one server's entry, so it is written in the names that server itself uses —\n * `read`, `grep` — and the prefix `atoma` assembles afterwards is not part of what a\n * reader there could know. An older binary compares the list against the prefixed\n * name instead, so `read` matches `files_readonly__read` and every pattern matches\n * nothing. This is the raise that cannot be deferred by a run being quiet: a\n * non-empty `tool_allowlist` that matches nothing refuses EVERY tool on that server,\n * so `files_readonly`, whose whole purpose is reading, refuses all 64 of its calls.\n * The pin and `defaults.yaml` therefore move together, and the older of the two is\n * the one that breaks a run.\n *\n * **`server_calls` on `atoma_runs`.** Which tools each server was asked for, per run.\n * A session cannot answer it: `unprefixed` is what makes a tool arrive under its own\n * bare name, and it is also what strips the server off the call. So the metrics report\n * read the server out of the name — `read_text_file` split on `__` — which stopped\n * working the moment the servers were unprefixed. Under an older binary the field is\n * absent, and the report says it could not check rather than naming every server as\n * unused.\n *\n * **`agent-definitions/*.md`.** The provider names in them are this repository's, and\n * a dialect's name is a row in the core's provider table. A name the installed binary\n * does not have resolves to nothing.\n *\n * **The repository's SECRETS, by name.** Each provider reads its own credential with\n * no fallback: two credentials present for one provider is an error naming both rather\n * than a guess. A repository holding a key under a name the new binary no longer\n * reads gets a failed run, so the secret has to be renamed before or with the raise.\n *\n * **The spelling of `load_skill`'s argument.** It is `skill_name` and there is no\n * other. An older binary accepts the aliases too, so a model calling it `name`\n * succeeds there and the session records `name` -- which is not the spelling\n * `write-metrics-report.ts` reads. Until the pin moves, the skill tally counts calls\n * it cannot attribute.\n *\n * **`max_output_chars`, the per-server cap on a tool result.** It is what covers\n * third-party servers, and it is why `files-guard`'s denylist can be as short as it\n * is: an unbounded server was the reason an entry was there.\n *\n * **A report a tool makes about itself.** A server's problem -- over\n * `notifications/message`, or on stderr -- is attached to its next tool result so the\n * agent sees it. An older binary discards it. `prompt-template.md` and the skills tell\n * an agent to act on that report, so pinning back leaves them describing something the\n * agent will never be shown.\n *\n * **The `cached=` counts.** An older binary prints none, and every reader downstream --\n * the step summary, the result comment, the metrics report -- then reports it as\n * unknown, forever. A run here is almost all prompt, so this is most of what separates\n * the token counts from the bill.\n *\n * **A session with an unanswered tool call is repaired before it is written.** Saving\n * a session on failure is only safe because of that repair: a session carrying an\n * unanswered call is refused by every provider, so an older binary turns lost work\n * into an issue nothing can run on.\n *\n * **`extra_body.tools` is merged with the runtime tool definitions rather than\n * replacing them.** Every definition here carries extra server tools and uses the\n * adapter that had its own merge, so under an older binary each request sent those and\n * no MCP schema at all -- the model then infers argument shapes from the names in the\n * system prompt.\n *\n * **A retry now waits as long as the provider asks.** Up to a two-minute cap, taken\n * from the provider's own `Retry-After` rather than from this repository's fixed\n * 1s-then-4s backoff, which is what the older binary always waited. The wait is\n * spent out of `--max-runtime-secs` -- the runner floors that at 300 seconds -- so\n * a rate-limited run now pauses and carries on instead of failing five seconds in\n * with \"The upstream provider is temporarily unavailable\".\n *\n * **`ATOMA_LLM_ERROR`, the machine-readable reason an inference failed.** It carries\n * `label=`, `code=` and `type=` beside the prose, in the same `key=value` shape as\n * `ATOMA_TOKEN_USAGE` and `ATOMA_CONFIG_FINDING`. Nothing here reads it yet, and an\n * older binary writes no such line -- so a reader added before the raise would find\n\n\n[Showing the first 7940 of 20688 characters. The whole response is saved at /tmp/atomaton-workspace/fetch/raw.githubusercontent.com-yuma-seno-atomaton-main-src-workfl-f265b194ff79.txt, 348 lines: continue with read(path: \"/tmp/atomaton-workspace/fetch/raw.githubusercontent.com-yuma-seno-atomaton-main-src-workfl-f265b194ff79.txt:129\"), or read from near the end of the file when the end is what you want.]",
+      "tool_call_id": "chatcmpl-tool-9c7b1c7fbe9b63f3"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-1284\",\"exists\":false}",
+      "tool_call_id": "chatcmpl-tool-8def83c94ce92a25"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a3df23b59f72e75f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /tmp/atomaton-workspace/fetch && grep -n \\\"ATOMA_DEFAULT_VERSION = \\\\|antigravity\\\" raw.githubusercontent.com-yuma-seno-atomaton-main-src-workfl-f265b194ff79.txt | head -10\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The branch was deleted after merge — good (normal). Let me confirm main's ATOMA_DEFAULT_VERSION via the saved file.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_775befa3-0f69-4d31-9801-a4ab1aa9130e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"235: * **`antigravity`, the provider that runs Google Antigravity's CLI the same way.**\\n236: * Written by the core from v0.10.0: a definition may name `provider: antigravity`,\\n245:export const ATOMA_DEFAULT_VERSION = \\\"v0.10.0\\\";\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":233}",
+      "tool_call_id": "chatcmpl-tool-a3df23b59f72e75f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-98d10750f95b5321",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Main carries v0.10.0 and the antigravity doc entry. Also verify main's declared-secrets has the two names and defaults.yaml — spot-check one of them via fetch? The diff shown in the merged event is the PR diff, and merge is a merge commit of that branch, so content is as reviewed. I verified the version on main, which is the strongest single check that the merge landed. Let me also quickly verify declarations on main (one fetch).\n\nActually the merge event's diff came from GitHub itself for the merged PR. Plus main's atoma-cli.ts shows the change. That's sufficient evidence.\n\nNow: acceptance criteria judgment.\n\nIssue #1284 acceptance:\n1. `bun test` full suite passes — met (4055 pass/6 skip/0 fail, run pre-merge; and the PR's required check passed since it merged).\n2. RUN_CREDENTIALS / runCredentialEnv / secretSlotEnv / write-credentials-file reserved names consistent, tests pin it — met (derived from one list; contract tests).\n3. An agent definition naming `provider: antigravity` generates the path where atoma runs `agy` — met in shape: credential routed, binary installed at /usr/local/bin/agy, pin has the provider.\n4. lint/typecheck pass — met (typecheck clean; CI `check` green).\n5. Real-token verification — not achievable here by construction; the criterion as written was \"write the post-merge instruction in the PR\", which is done.\n\nThe atoma pin bump v0.9.0 → v0.10.0 — met.\n\nSo: request_close_issue. But hold on — should the issue be closed, or does the person need to do the trial run first (meaning the issue stays open)? The issue's own request is \"atomaton でも使えるようにしてください\" — usable. Without a real token verified, it's \"usable in shape\" only. The remaining human step is registering a secret and a trial run — which is a person's action, not more code work. The engineer role's exit: \"A pull request you opened has merged and what merged satisfies the issue → `request_close_issue`\".\n\nI think: close, and state clearly in the summary what a person still does (register secret, trial run). The summary is what the parent aggregation reads too. Also note the live `.github/` lag: this repo's own agents will only see the new provider after the next release is applied — that's a real caveat for \"atomaton でも使えるように\".\n\nHmm — is that a gap that means it's not satisfied? The issue was about the deliverable (adopters) and this repo. This repo's live runtime picks it up via the update machinery after the next release; that's the standard path and conventions explicitly say a change to src/ must not reconfigure live agents immediately. So it's fine and worth naming.\n\nLet me write the summary: first sentence = the answer (what is true now). Then criteria table-ish (short), then what remains for a person. Keep it concise; no headings needed? A few items. It's a conclusion comment that a person acts on, so give the two steps.\n\nCareful: request_close_issue checks the branch. Branch `atomaton/issue-1284` no longer exists (deleted after merge) — the tool checks \"while a merged pull request has not landed its tip\". The tip landed on main, so it should pass. Let's call it.\n\nSummary draft:\n\n\"#1293 が main に入り、atoma v0.10.0 の `provider: antigravity` を atomaton の run から到達できる状態になりました。...\"\n\nWait — language. The thread is in Japanese (issue in Japanese, comments Japanese). So write the summary in Japanese. The catalog has a `japanese` skill: \"Load before writing for a person in Japanese — the run's report, a question or consultation, a pull request body...\" The summary is a report to a person. I should load the japanese skill before writing.\n\nLet me load it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ade4f68b-bd55-444a-82ad-bfa5d03ae69a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトは、報告コメントを会話の返事として書けという — 最初の一文が答えで、長い根拠は `<details>` に畳み、見出しは長くなったときだけ使う。確かめられなかったことは省かず、平文の中に書く。このスキルはその形を崩さずに文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-98d10750f95b5321"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a8f8eac51cc4c2b0",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"atoma v0.10.0 の `antigravity` プロバイダを atomaton から使う変更は #1293 として main に入りました。`RUN_CREDENTIALS` に `ANTIGRAVITY_OAUTH_TOKEN_FILE` と `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` が入り、runner が `agy` を `/usr/local/bin/agy` に導入し、ピンは v0.10.0 に上がっています。定義に `provider: antigravity` と書けば atoma が `agy -p` を起動する経路ができました。\\n\\n受入基準は満たしています。`bun test` は 4055 件 pass・6 件 skip・0 件 fail、`bun run typecheck` と `bun run synth` も通っています。認証情報は atoma の決定どおり `ANTIGRAVITY_OAUTH_TOKEN_FILE` にトークンファイルの中身を入れる形で、`RUN_CREDENTIALS` から生成される credentials ファイル・provider preflight・shell の伏字、そして delegate 子 run の env まで同じ2名が届きます。`shell-guard` は `agy` を `claude` と同じ扱いで拒否します。\\n\\n残っているのは実トークンでの確認だけです。リポジトリシークレット `ANTIGRAVITY_OAUTH_TOKEN_FILE` に `~/.gemini/antigravity-cli/antigravity-oauth-token` の中身を登録し、unified ログインだった場合だけ `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` も登録したうえで、定義を1つ `provider: antigravity` にして試験 run を流してください。installer がランナーイメージで通ることと、サブスクリプションが受理されることは、その run が最初の証拠になります。CI にはシークレットがないので、この確認はマージ後でないとできません。\\n\\nこのリポジトリの生きた `.github/` は次のリリースを適用するまで変わりません。今回の変更は `src/**` なので、adopter とこのリポジトリの両方に update machinery 経由で届きます。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the closing summary in Japanese, following the skill. First sentence is the answer. Then the criteria, then what a person does next. Concise. No bold-label colon style; use prose.\n\nThe summary goes into request_close_issue's `summary`.\n\nDraft:\n\n「atoma v0.10.0 の `antigravity` プロバイダを atomaton から使う変更は #1293 として main に入りました。`RUN_CREDENTIALS` に `ANTIGRAVITY_OAUTH_TOKEN_FILE` と `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` が入り、runner が `agy` を `/usr/local/bin/agy` に導入し、ピンは v0.10.0 に上がっています。定義に `provider: antigravity` と書けば atoma が `agy -p` を起動する経路はできています。」\n\nThen acceptance:\n「受入基準は満たしています。`bun test` は 4055 件 pass・6 件 skip・0 件 fail、typecheck と synth も通り、CI の `check` が緑のままマージされました。認証情報は atoma の決定どおり `ANTIGRAVITY_OAUTH_TOKEN_FILE` にトークンファイルの中身を入れる形で、delegate 子 run にも同じ2名が渡ります。`shell-guard` は `agy` を `claude` と同じ扱いで拒否します。」\n\nThen what remains for person (not folded):\n「残っているのは実トークンでの確認だけです。リポジトリシークレット `ANTIGRAVITY_OAUTH_TOKEN_FILE` に `~/.gemini/antigravity-cli/antigravity-oauth-token` の中身を登録し、unified ログインだった場合だけ `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` も登録してから、定義を1つ `provider: antigravity` にして試験 run を流してください。installer がランナーイメージで通ることと、サブスクリプションが受理されることは、その run が最初の証拠になります。\n\nこのリポジトリの生きた `.github/` は次のリリースを適用するまで変わりません。今回の変更は `src/**` なので、adopter とこのリポジトリの両方に update machinery 経由で届きます。」\n\nHmm \"受入基準は満たしています\" — since the issue is the top-level and I'm judging. Good.\n\nShould I fold anything? Maybe the detail about routing/shell-guard is modest — keep in prose, it's short. Fine, no folds.\n\nNote: \"4055件 pass・6件 skip・0件 fail\" — measured. Good.\n\nOne accuracy check: \"CI の `check` が緑のままマージされました\" — did I verify? The PR merged, and merge requires the check (main is protected, ruleset requires `check`). I verified `get_pr` state MERGED. I did not read the check runs for the PR head. The merge itself is evidence that the required check passed, since main is protected. That's a sound inference but let me be careful in wording: \"main は `check` が緑でないとマージできないので、マージされたこと自体が緑だったことを示します\". Hmm, that's a bit pedantic. Alternatively phrase: \"必須チェックを通ってマージされています\" — still an inference. I could verify quickly with get_check_runs on the merge commit... the merge commit sha. get_pr didn't return mergeCommit. I could call get_check_runs(ref=\"main\") but that's for the current main head (deploy runs in progress). Hmm, the main head = merge commit possibly (if no later commits). The check runs I got for main earlier included \"run\", \"validate\", \"plan-checks\", \"atomaton-tools\", \"deploy (tag-release)\", \"plan-deploy\", \"dispatch-new-tags\" — no `check` named job. The required context is `check`, generated by atomaton-check.yml. Not in the list — maybe the merge landed and check ran on the PR head, not on main.\n\nI'll avoid claiming CI specifics beyond what I know: the PR's required check had to pass for the merge (protected branch), and I ran the same commands locally. Say: \"マージは必須チェックを満たして行われています\" — hmm.\n\nLet me just say what I measured: \"手元で `bun test`（4055 pass / 6 skip / 0 fail）、`bun run typecheck`、`bun run synth` が通りました\" and note that the merge required the green check (a fact from the ruleset convention, not measured). Better to drop the CI claim and keep the local measurement. But the reader may want to know CI was green — the PR page shows it. Fine to omit.\n\nLet me finalize the summary. Also, do I need to mention the alternative that was ruled out? Not for a close summary.\n\nLength: keep it to ~4 short paragraphs.\n\nOne more thing: does the closing comment need to name who does the next step? The machinery notifies the person. I should not @mention (the summary is posted by the tool; and a mention in it isn't a call). The instruction: \"A mention of one of them is a call — write one only when you are handing the work to them.\" So no @ in the summary.\n\nWrite it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_df842a47-f3a1-441b-a63d-a5c06b988d83",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1284 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-a8f8eac51cc4c2b0"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 5,
-      "snapshot_hash": "5452b3f514198c907c6278ba9f964754708cb85f3349606c1885d34ed418867b",
-      "version": 1,
+      "event_count": 9,
+      "session_number": "1284",
+      "snapshot_hash": "f51b83ce911b02fa9a22ebdc98ce5a9419009a619badf8d331bb20a1c75301a8",
       "type": "issue",
-      "session_number": "1284"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -2194,6 +2438,32 @@
         }
       },
       "started": "2026-12-12T17:12:21Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-12T17:44:17Z",
+      "ended_because": "completed",
+      "iterations": 5,
+      "loop_recoveries": 0,
+      "messages": 159,
+      "seconds": 26,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_branch": 1,
+          "get_check_runs": 1,
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 1
+        },
+        "web": {
+          "fetch": 1
+        }
+      },
+      "started": "2026-12-12T17:43:51Z"
     }
   ]
 }
