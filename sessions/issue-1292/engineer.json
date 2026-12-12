@@ -1441,7 +1441,7 @@
       "content": "```diff\ndiff --git a/docs/agents/boundaries.md b/docs/agents/boundaries.md\nindex b263edd0..43c77dc6 100644\n--- a/docs/agents/boundaries.md\n+++ b/docs/agents/boundaries.md\n@@ -3,10 +3,11 @@\n ## Moving an endpoint is moving a credential\n \n A provider's `*_BASE_URL` variable may not be declared in `tools.secrets`, and\n-neither may `ATOMA_PROVIDER`. Both are reserved for that reason: the credential\n-is chosen by the provider, and the endpoint is where the credential is sent, so\n-anything that can move an endpoint into a tool's environment can send that\n-provider's key somewhere else.\n+neither may `ATOMA_PROVIDER` or `ATOMA_CODEX_BIN`. All three are reserved for the\n+same reason: the credential is chosen by the provider, the endpoint is where the\n+credential is sent, and a CLI path is which program it reaches — so anything that\n+can move one of them into a tool's environment can send that provider's key\n+somewhere else.\n \n ## Why there is no provider-side tool block\n \ndiff --git a/docs/agents/reference.md b/docs/agents/reference.md\nindex 1d6d4332..e4d65ea1 100644\n--- a/docs/agents/reference.md\n+++ b/docs/agents/reference.md\n@@ -38,6 +38,7 @@ Selects the client, not the vendor:\n | `github-copilot` | Copilot, over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |\n | `claude-code` | The Claude Code CLI, run in place of an HTTP call | `CLAUDE_CODE_OAUTH_TOKEN` | — no endpoint; the CLI is installed by the runner |\n | `antigravity` | Google Antigravity's CLI (`agy`), run in place of an HTTP call | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | — no endpoint; the CLI is installed by the runner |\n+| `codex` | The OpenAI Codex CLI, run in place of an HTTP call | `CODEX_API_KEY` | — no endpoint; atoma runs `/usr/local/bin/codex`, which the runner does not install |\n \n `claude-code` runs the Claude Code CLI in place of an HTTP call, so it has no\n endpoint of its own: the runner installs the CLI on every run, and each\n@@ -50,7 +51,9 @@ definition that names it needs nothing else set. A repository that pinned an\n older `atoma_version` is the exception: that binary has no such provider. To use\n it, register the secret and name the provider in the definitions — [moving to a\n different provider](tasks/move-to-a-different-provider.md) is those two edits,\n-including removing the credential the definitions were using before.\n+including removing the credential the definitions were using before. A\n+definition that names it may set neither `extra_body` nor `extra_headers`: a\n+subprocess has no request body to merge into and no header set to add to.\n \n `antigravity` runs Google Antigravity's CLI, `agy`, the same way: one `agy -p`\n process per completion, and the runner installs the CLI like the one above. Its\n@@ -69,6 +72,33 @@ an empty secret. A definition that names this provider may set neither\n `extra_body` nor `extra_headers`, for the reason given above. The provider\n arrived in atoma v0.10.0, which is the release this template installs by default.\n \n+`codex` runs OpenAI's Codex CLI the same way — one `codex exec` process per\n+completion, carrying the run's tool servers — so it has no endpoint of its own\n+either. Its credential is `CODEX_API_KEY`, the name the CLI's own non-interactive\n+documentation gives, and `OPENAI_API_KEY` is **not** it: that key authenticates\n+the `openai` provider, and atoma removes it from the CLI's environment so a key\n+exported in the run's shell cannot become the account that pays. A run holding\n+both credentials is the ambiguity auto-detection refuses, so name the provider\n+rather than leaving it to be detected. A definition that selects it may set\n+neither `extra_body` nor `extra_headers`, for the reason given above. The\n+provider arrived in atoma v0.10.0, which is the release this template installs by\n+default; a repository that pinned an older `atoma_version` has a binary with no\n+such provider, and a definition naming it there is refused by the core before the\n+run starts. Unlike the two above, the binary is **not** installed for you — atoma\n+starts `/usr/local/bin/codex`, so put it there, or set the `ATOMA_CODEX_BIN`\n+repository variable to where it is.\n+\n+Three things follow from who does the work, as they do for `claude-code`:\n+\n+1. Atoma's in-process tools do not arrive. `load_skill` has no server behind it,\n+   so the run names the tools it could not carry in one warning and continues.\n+2. Atoma's hook engine is not on this path. `codex` has its own hook mechanism\n+   and this provider writes none, so the tools file's lists and scripts do not\n+   apply to a run of this provider.\n+3. The CLI's own tools cannot be removed by a flag, so every turn runs under\n+   `--sandbox read-only`: they may read, and what writes during a run is atoma's\n+   tools over MCP.\n+\n The two `orcarouter` rows are the shipped default — [get a key from\n OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1).\n \n@@ -155,15 +185,18 @@ nothing enforces this field beyond the definition existing.\n \n ## Repository variables\n \n-Two repository **variables** — not secrets — both for reaching a provider\n-somewhere other than its default host:\n+Three repository **variables** — not secrets — for choosing a provider and for\n+reaching it somewhere other than its default host or binary:\n \n - `ATOMA_PROVIDER` overrides the `provider` in an agent definition. One of the\n-  ten values in the table above, not two.\n+  eleven values in the table above, not two.\n - `OPENAI_BASE_URL` moves OpenAI's endpoint only. Each provider has its own\n   (`OPENROUTER_BASE_URL`, `ANTHROPIC_BASE_URL`, and so on), for the same reason\n   each has its own credential. Reaching a provider the table does not list is\n   [a task of its own](tasks/reach-a-provider-the-table-does-not-list.md).\n+- `ATOMA_CODEX_BIN` is where `codex` finds its binary when it is not at\n+  `/usr/local/bin/codex`. Nothing installs that CLI for a run, so an adopter that\n+  puts it somewhere else — through `environment.setup_commands`, say — names the\n+  path here.\n \n-Neither may be declared in `tools.secrets`; both are reserved for exactly that\n-reason.\n+None may be declared in `tools.secrets`; each is reserved for that reason.\ndiff --git a/docs/agents/tasks/move-to-a-different-provider.md b/docs/agents/tasks/move-to-a-different-provider.md\nindex d6df0784..a7da29ad 100644\n--- a/docs/agents/tasks/move-to-a-different-provider.md\n+++ b/docs/agents/tasks/move-to-a-different-provider.md\n@@ -3,7 +3,7 @@\n Two edits, and they have to happen together.\n \n 1. Change `provider` in every definition under\n-   `.github/atomaton/agent-definitions/`. The ten values, and the credential\n+   `.github/atomaton/agent-definitions/`. The eleven values, and the credential\n    each one reads, are in [the provider\n    table](../reference.md#provider) — or set the `ATOMA_PROVIDER` repository\n    variable, which overrides all of them at once.\ndiff --git a/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md b/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\nindex 4f085fe5..8ed93bdf 100644\n--- a/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\n+++ b/docs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\n@@ -13,5 +13,5 @@ Chat Completions cannot carry a picture in a tool result at all, so on that rout\n image is moved into a following message; the Responses API's `function_call_output`\n takes it directly. If your agents never receive pictures, the two behave alike.\n \n-The ten values, the credential each reads and the endpoint each defaults to are the\n+The eleven values, the credential each reads and the endpoint each defaults to are the\n [provider table in the agent reference](../reference.md#provider).\ndiff --git a/src/domain/delivery/declared-secrets.ts b/src/domain/delivery/declared-secrets.ts\nindex 2ccaa15d..03f765b9 100644\n--- a/src/domain/delivery/declared-secrets.ts\n+++ b/src/domain/delivery/declared-secrets.ts\n@@ -140,6 +140,13 @@ export const RUN_CREDENTIALS: readonly string[] = [\n   // carries it whether or not a project registers it.\n   \"ANTIGRAVITY_OAUTH_TOKEN_FILE\",\n   \"ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE\",\n+  // The codex provider's credential, from atoma v0.10.0: the API key the Codex\n+  // CLI reads, and the provider runs that CLI in place of an HTTP call.\n+  // `OPENAI_API_KEY` is not it — atoma removes that name from the CLI's own\n+  // environment — and the binary is no more this list's business than the\n+  // claude-code one above. A binary older than v0.10.0 has no such provider, so a\n+  // run naming it there is refused by the core rather than run tokenless.\n+  \"CODEX_API_KEY\",\n   \"GH_TOKEN\",\n ];\n \n@@ -228,9 +235,14 @@ export const AGENT_ENV_NAMES: readonly string[] = [\n   \"PIP_CACHE_DIR\",\n   \"CARGO_HOME\",\n   // Appended only when set, by the loop after the array: an empty base URL is a\n-  // base URL to atoma, so passing `NAME=` would defeat the check above it.\n+  // base URL to atoma, and an empty path names nothing, so passing `NAME=` would\n+  // defeat the check above it.\n   \"OPENAI_BASE_URL\",\n   \"ATOMA_PROVIDER\",\n+  // Which program a CLI provider starts, and therefore which program a provider\n+  // credential reaches. A declared secret moving it would aim a key this run\n+  // holds at a binary of the project's choosing.\n+  \"ATOMA_CODEX_BIN\",\n ];\n \n /**\n@@ -251,10 +263,11 @@ const RUN_STEP_NAMES: readonly string[] = [\n   \"COPILOT_BASE_URL\",\n   // The repository-variable forms the step is actually given. The run script\n   // promotes each to the unsuffixed name above once it has checked it is not\n-  // empty, so shadowing either would decide the provider or its host before that\n-  // check ever runs.\n+  // empty, so shadowing any of them would decide the provider, its host or the\n+  // binary it starts before that check ever runs.\n   \"ATOMA_PROVIDER_IN\",\n   \"OPENAI_BASE_URL_IN\",\n+  \"ATOMA_CODEX_BIN_IN\",\n ];\n \n /**\ndiff --git a/src/entrypoints/machinery/lib/agent-env.test.ts b/src/entrypoints/machinery/lib/agent-env.test.ts\nindex 210a0daa..1a59e572 100644\n--- a/src/entrypoints/machinery/lib/agent-env.test.ts\n+++ b/src/entrypoints/machinery/lib/agent-env.test.ts\n@@ -66,16 +66,19 @@ describe(\"buildAgentEnv\", () => {\n   });\n \n   test(\"the provider settings are promoted from their _IN spell, and only when set\", () => {\n-    const both = buildAgentEnv(source({ OPENAI_BASE_URL_IN: \"https://base.example\", ATOMA_PROVIDER_IN: \"openrouter\" }), { toolCache: \"/c\", runDir: \"/r\" });\n+    const both = buildAgentEnv(source({ OPENAI_BASE_URL_IN: \"https://base.example\", ATOMA_PROVIDER_IN: \"openrouter\", ATOMA_CODEX_BIN_IN: \"/opt/codex\" }), { toolCache: \"/c\", runDir: \"/r\" });\n     expect(both, \"a set base URL arrives under the name atoma reads\").toContain(\"OPENAI_BASE_URL=https://base.example\");\n     expect(both).toContain(\"ATOMA_PROVIDER=openrouter\");\n+    expect(both, \"a CLI path arrives where the provider looks for it\").toContain(\"ATOMA_CODEX_BIN=/opt/codex\");\n     expect(both.some((entry) => entry.startsWith(\"OPENAI_BASE_URL_IN=\")), \"the _IN spell never reaches a server\").toBe(false);\n \n-    const empty = buildAgentEnv(source({ OPENAI_BASE_URL_IN: \"\", ATOMA_PROVIDER_IN: undefined }), { toolCache: \"/c\", runDir: \"/r\" });\n+    const empty = buildAgentEnv(source({ OPENAI_BASE_URL_IN: \"\", ATOMA_PROVIDER_IN: undefined, ATOMA_CODEX_BIN_IN: \"\" }), { toolCache: \"/c\", runDir: \"/r\" });\n     // An empty base URL is not \"unset\" to atoma — it points every request at\n-    // \"/chat/completions\" — so an empty _IN arrives as no entry at all.\n+    // \"/chat/completions\" — and an empty CLI path names no binary, so an empty _IN\n+    // arrives as no entry at all.\n     expect(empty.some((entry) => entry.startsWith(\"OPENAI_BASE_URL=\"))).toBe(false);\n     expect(empty.some((entry) => entry.startsWith(\"ATOMA_PROVIDER=\"))).toBe(false);\n+    expect(empty.some((entry) => entry.startsWith(\"ATOMA_CODEX_BIN=\"))).toBe(false);\n   });\n });\n \ndiff --git a/src/entrypoints/machinery/lib/agent-env.ts b/src/entrypoints/machinery/lib/agent-env.ts\nindex 4b2b97de..c6b63080 100644\n--- a/src/entrypoints/machinery/lib/agent-env.ts\n+++ b/src/entrypoints/machinery/lib/agent-env.ts\n@@ -74,11 +74,12 @@ export function buildAgentEnv(\n     [\"CARGO_HOME\", `${paths.toolCache}/cargo`],\n   ];\n \n-  // Repository VARIABLES, not credentials: which provider to use and which host to\n-  // reach. Each is included only when non-empty — an empty ATOMA_PROVIDER would\n-  // defeat Atoma's provider auto-detection, and an empty base URL would point\n-  // every request at \"/chat/completions\".\n-  for (const name of [\"OPENAI_BASE_URL\", \"ATOMA_PROVIDER\"] as const) {\n+  // Repository VARIABLES, not credentials: which provider to use, which host to\n+  // reach, and where a provider's CLI binary is. Each is included only when\n+  // non-empty — an empty ATOMA_PROVIDER would defeat Atoma's provider\n+  // auto-detection, an empty base URL would point every request at\n+  // \"/chat/completions\", and an empty CLI path names no binary at all.\n+  for (const name of [\"OPENAI_BASE_URL\", \"ATOMA_PROVIDER\", \"ATOMA_CODEX_BIN\"] as const) {\n     const value = source[`${name}_IN`];\n     if (value !== undefined && value !== \"\") entries.push([name, value]);\n   }\ndiff --git a/src/entrypoints/tools/defaults.yaml b/src/entrypoints/tools/defaults.yaml\nindex e76b5bc7..19951f2b 100644\n--- a/src/entrypoints/tools/defaults.yaml\n+++ b/src/entrypoints/tools/defaults.yaml\n@@ -259,6 +259,7 @@ servers:\n       CLAUDE_CODE_OAUTH_TOKEN: \"${CLAUDE_CODE_OAUTH_TOKEN}\"\n       ANTIGRAVITY_OAUTH_TOKEN_FILE: \"${ANTIGRAVITY_OAUTH_TOKEN_FILE}\"\n       ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE: \"${ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE}\"\n+      CODEX_API_KEY: \"${CODEX_API_KEY}\"\n     # Above the sub-run's own ten-minute limit, so the sub-run stops itself and\n     # reports why rather than being killed mid-inference with nothing to say.\n     request_timeout_secs: 660\n@@ -301,5 +302,6 @@ servers:\n       CLAUDE_CODE_OAUTH_TOKEN: \"${CLAUDE_CODE_OAUTH_TOKEN}\"\n       ANTIGRAVITY_OAUTH_TOKEN_FILE: \"${ANTIGRAVITY_OAUTH_TOKEN_FILE}\"\n       ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE: \"${ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE}\"\n+      CODEX_API_KEY: \"${CODEX_API_KEY}\"\n     request_timeout_secs: 660\n     hooks: {}\ndiff --git a/src/entrypoints/tools/hooks/shell-guard.test.ts b/src/entrypoints/tools/hooks/shell-guard.test.ts\nindex d2d5d8b6..91692596 100644\n--- a/src/entrypoints/tools/hooks/shell-guard.test.ts\n+++ b/src/entrypoints/tools/hooks/shell-guard.test.ts\n@@ -246,6 +246,24 @@ describe(\"shell-guard.ts\", () => {\n       }\n     });\n \n+    /**\n+     * And the one whose binary the runner does not install: a repository that put it\n+     * on the run's PATH is exactly the case this rule is for.\n+     */\n+    test(\"the codex CLI is refused, naming the provider it belongs to\", () => {\n+      for (const command of [\n+        \"codex exec hi\",\n+        \"/usr/local/bin/codex exec hi\",\n+        \"sudo codex exec hi\",\n+        \"echo hi | codex exec hi\",\n+        \"x=$(codex exec hi)\",\n+      ]) {\n+        const out = guard({ command });\n+        expect(out, command).toContain('\"allow\":false');\n+        expect(out, command).toContain(\"codex provider\");\n+      }\n+    });\n+\n     /** And the same reading as every other name: an argument or a path is not a call. */\n     test(\"the claude CLI named rather than run is allowed\", () => {\n       for (const command of [\"grep -rn claude src/\", \"ls -l /usr/local/bin/claude\"]) {\n@@ -259,6 +277,12 @@ describe(\"shell-guard.ts\", () => {\n       }\n     });\n \n+    test(\"the codex CLI named rather than run is allowed\", () => {\n+      for (const command of [\"grep -rn 'codex exec' src/\", \"ls -l /usr/local/bin/codex\"]) {\n+        expect(guard({ command }), command).toContain('\"allow\":true');\n+      }\n+    });\n+\n     /**\n      * #389: one run, one agent, one loop, four allows and then a refusal. The difference\n      * between the spellings was where the `;` fell -- `for n in 1; do curl ...` put `do`\n@@ -537,6 +561,7 @@ describe(\"shell-guard.ts\", () => {\n         [\"wget https://example.com\", \"fetch tool\"],\n         [\"claude -p hi\", \"claude-code provider\"],\n         [\"agy -p hi\", \"antigravity provider\"],\n+        [\"codex exec hi\", \"codex provider\"],\n         [\"ssh host\", \"other hosts\"],\n         [\"scp a host:b\", \"other hosts\"],\n         [\"rsync -a a b\", \"other hosts\"],\ndiff --git a/src/entrypoints/tools/hooks/shell-guard.ts b/src/entrypoints/tools/hooks/shell-guard.ts\nindex ad1837db..912928ed 100755\n--- a/src/entrypoints/tools/hooks/shell-guard.ts\n+++ b/src/entrypoints/tools/hooks/shell-guard.ts\n@@ -88,18 +88,19 @@ const OTHER_HOSTS: Record<string, string> = {\n  * wording that sends an agent to `fetch` sends a run with no `fetch` nowhere. Only\n  * the entries that name no tool at all are shared.\n  *\n- * `claude` and `agy` are the routed names with no substitute at all: each binary is\n- * here for atoma's provider of the same shape -- `claude-code` and `antigravity` -- and\n- * a run's shell is not a route to it. Like `gh` they are not load bearing for safety:\n- * the `shell` server declares an empty `env:` in `tools/defaults.yaml`, so one that\n- * walked past this rule has no credential of its own to authenticate with, and the\n- * `claude-code` and `antigravity` providers hold theirs inside atoma. What the rule\n- * saves is the iterations an agent would spend learning that.\n+ * `claude`, `agy` and `codex` are the routed names with no substitute at all: each\n+ * binary is here for atoma's provider of the same shape -- `claude-code`,\n+ * `antigravity` and `codex` -- and a run's shell is not a route to it. Like `gh`\n+ * they are not load bearing for safety: the `shell` server declares an empty `env:`\n+ * in `tools/defaults.yaml`, so one that walked past this rule has no credential of\n+ * its own to authenticate with, and those providers hold theirs inside atoma. What\n+ * the rule saves is the iterations an agent would spend learning that.\n  */\n const ROUTING_RULES: Record<GuardScope, Record<string, string>> = {\n   agent: {\n     claude: \"claude CLI is disabled: it belongs to atoma's claude-code provider, and an agent's shell is not a route to it.\",\n     agy: \"agy CLI is disabled: it belongs to atoma's antigravity provider, and an agent's shell is not a route to it.\",\n+    codex: \"codex CLI is disabled: it belongs to atoma's codex provider, and an agent's shell is not a route to it.\",\n     gh: \"gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations.\",\n     curl: \"curl is disabled. Use fetch, which returns the page as text.\",\n     wget: \"wget is disabled. Use fetch.\",\n@@ -108,6 +109,7 @@ const ROUTING_RULES: Record<GuardScope, Record<string, string>> = {\n   delegate: {\n     claude: \"claude is disabled here too: it belongs to atoma's claude-code provider, which a delegated run does not call.\",\n     agy: \"agy is disabled here too: it belongs to atoma's antigravity provider, which a delegated run does not call.\",\n+    codex: \"codex is disabled here too: it belongs to atoma's codex provider, which a delegated run does not call.\",\n     gh: \"gh is disabled here. A delegated run holds no GitHub tool and no GitHub credential. Report what you were looking for; the caller decides where it is read.\",\n     curl: \"curl is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.\",\n     wget: \"wget is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.\",\ndiff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts\nindex c3cc8d88..a3e916af 100644\n--- a/src/workflows/atomaton-runner.wac.ts\n+++ b/src/workflows/atomaton-runner.wac.ts\n@@ -352,6 +352,13 @@ npm install -g @anthropic-ai/claude-code\n curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir \"\\${RUNNER_TEMP}/antigravity-bin\"\n sudo install -m 0755 \"\\${RUNNER_TEMP}/antigravity-bin/agy\" /usr/local/bin/agy\n \n+# The Codex CLI is deliberately NOT installed here. There is no Codex\n+# subscription behind this repository to test an install against, so where the\n+# binary comes from is a person's decision at the point they register\n+# \\`CODEX_API_KEY\\`; \\`docs/agents/reference.md\\` tells them to put it at\n+# \\`/usr/local/bin/codex\\`, or to set the \\`ATOMA_CODEX_BIN\\` repository variable.\n+# \\`shell-guard\\` refuses it like the two above.\n+\n # Put the global bin directory on PATH so those names resolve. Outside the block\n # above because the shipped npm list is empty and this install is not.\n NPM_BIN=$(npm prefix -g)/bin\ndiff --git a/src/workflows/runner/run-agent.ts b/src/workflows/runner/run-agent.ts\nindex be32b5a7..1a26c74a 100644\n--- a/src/workflows/runner/run-agent.ts\n+++ b/src/workflows/runner/run-agent.ts\n@@ -107,12 +107,16 @@ export const atomatonRunEnv = {\n   // is written to (see adapters/runner/ops-log.ts) -- the per-run audit trail the\n   // post steps read the merge, the readiness answer and the changes out of.\n   ATOMATON_OPS_LOG: `${RUN_DIR_EXPR}/atomaton_ops.log`,\n-  // Repository variables, not secrets: which provider to use and which host\n-  // to reach. The `_IN` suffix keeps them out of the names Atoma reads until\n-  // the script has checked they are non-empty, so an unset variable cannot\n-  // defeat provider auto-detection by arriving as an empty string.\n+  // Repository variables, not secrets: which provider to use, which host to reach,\n+  // and where a provider's CLI binary is. The `_IN` suffix keeps them out of the\n+  // names Atoma reads until the script has checked they are non-empty, so an unset\n+  // variable cannot defeat provider auto-detection by arriving as an empty string.\n   OPENAI_BASE_URL_IN: \"${{ vars.OPENAI_BASE_URL }}\",\n   ATOMA_PROVIDER_IN: \"${{ vars.ATOMA_PROVIDER }}\",\n+  // The codex provider runs `/usr/local/bin/codex` unless this says otherwise, and\n+  // nothing installs that binary for it: an adopter that puts it somewhere else has\n+  // no other name to say so with.\n+  ATOMA_CODEX_BIN_IN: \"${{ vars.ATOMA_CODEX_BIN }}\",\n };\n \n export const runAgentStep = new TypedOutputsStep(\ndiff --git a/tests/contract/agent-environment.test.ts b/tests/contract/agent-environment.test.ts\nindex e64617a1..02f450e0 100644\n--- a/tests/contract/agent-environment.test.ts\n+++ b/tests/contract/agent-environment.test.ts\n@@ -31,14 +31,16 @@ import { buildAgentEnv } from \"../../src/entrypoints/machinery/lib/agent-env.ts\"\n \n /** A source environment with every input the runner's step carries, and a value apiece. */\n function fakeSource(): Record<string, string> {\n+  /** The names the step receives under an `_IN` spell and promotes. */\n+  const conditional = new Set([\"OPENAI_BASE_URL\", \"ATOMA_PROVIDER\", \"ATOMA_CODEX_BIN\"]);\n   const source: Record<string, string> = {};\n   for (const name of AGENT_ENV_NAMES) {\n-    if (name === \"OPENAI_BASE_URL\" || name === \"ATOMA_PROVIDER\") continue;\n+    if (conditional.has(name)) continue;\n     source[name] = `value-of-${name}`;\n   }\n-  // The provider inputs arrive under their `_IN` spell, promoted when non-empty.\n   source.OPENAI_BASE_URL_IN = \"https://base.example\";\n   source.ATOMA_PROVIDER_IN = \"openrouter\";\n+  source.ATOMA_CODEX_BIN_IN = \"/opt/codex\";\n   return source;\n }\n \n@@ -62,25 +64,41 @@ describe(\"the agent's environment\", () => {\n   });\n \n   /**\n-   * Two entries are conditional, and the condition matters more than the value: a\n+   * Three entries are conditional, and the condition matters more than the value: a\n    * base URL of `\"\"` is not \"unset\" to atoma, it is a base URL — pointing every\n-   * request at \"/chat/completions\". So an empty `_IN` must arrive as no entry at\n-   * all, and a set one under its promoted name.\n+   * request at \"/chat/completions\" — and an empty CLI path names no binary. So an\n+   * empty `_IN` must arrive as no entry at all, and a set one under its promoted\n+   * name.\n    */\n   test(\"the provider settings are promoted only when set, under their own names\", () => {\n     const env = buildAgentEnv(fakeSource(), { toolCache: \"/cache\", runDir: \"/run\" });\n     expect(env).toContain(\"OPENAI_BASE_URL=https://base.example\");\n     expect(env).toContain(\"ATOMA_PROVIDER=openrouter\");\n-    expect(env.some((entry) => entry.startsWith(\"OPENAI_BASE_URL_IN=\"))).toBe(false);\n-    expect(env.some((entry) => entry.startsWith(\"ATOMA_PROVIDER_IN=\"))).toBe(false);\n+    expect(env).toContain(\"ATOMA_CODEX_BIN=/opt/codex\");\n+    for (const name of [\"OPENAI_BASE_URL\", \"ATOMA_PROVIDER\", \"ATOMA_CODEX_BIN\"]) {\n+      expect(env.some((entry) => entry.startsWith(`${name}_IN=`)), `${name}'s _IN spell`).toBe(\n+        false,\n+      );\n+    }\n \n     const silent = buildAgentEnv(\n-      { ...fakeSource(), OPENAI_BASE_URL_IN: \"\", ATOMA_PROVIDER_IN: undefined },\n+      {\n+        ...fakeSource(),\n+        OPENAI_BASE_URL_IN: \"\",\n+        ATOMA_PROVIDER_IN: undefined,\n+        ATOMA_CODEX_BIN_IN: \"\",\n+      },\n       { toolCache: \"/cache\", runDir: \"/run\" },\n     );\n-    expect(silent.some((entry) => entry.startsWith(\"OPENAI_BASE_URL=\"))).toBe(false);\n-    expect(silent.some((entry) => entry.startsWith(\"ATOMA_PROVIDER=\"))).toBe(false);\n-    expect(silent.some((entry) => entry.startsWith(\"ATOMA_PROVIDER_IN=\"))).toBe(false);\n+    for (const name of [\"OPENAI_BASE_URL\", \"ATOMA_PROVIDER\", \"ATOMA_CODEX_BIN\"]) {\n+      expect(silent.some((entry) => entry.startsWith(`${name}=`)), `${name} stays unset`).toBe(\n+        false,\n+      );\n+      expect(\n+        silent.some((entry) => entry.startsWith(`${name}_IN=`)),\n+        `${name}'s _IN spell never arrives`,\n+      ).toBe(false);\n+    }\n   });\n \n   /** The names that had drifted, named so a revert is a failing test rather than a diff. */\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-12T18:49:40Z",
+        "created_at": "2026-12-12T18:56:10Z",
         "event_type": "pr_diff",
         "id": "pr-1294-diff",
         "layer": "github-context",
@@ -4061,6 +4061,10 @@
     {
       "role": "assistant",
       "content": "PR #1294 の head `edf68430` には、レビューの 2 点はすでに両方入っています。今回のレビュー本文（18:48 の投稿）は修正前の `614f2b3d` の内容に対するもので、`ATOMA_CODEX_BIN` を「ツリー全体で 1 文にしか現れない」としていますが、head では 8 か所で読まれ・渡され・予約されています。この run ではコードを変更していません（変えるものがなかったため）。\n\n**1 点目** — `src/workflows/runner/run-agent.ts:119` が `ATOMA_CODEX_BIN_IN: ${{ vars.ATOMA_CODEX_BIN }}` を step に渡し、`src/entrypoints/machinery/lib/agent-env.ts:82` が空でないときだけ `ATOMA_CODEX_BIN` に昇格、`src/domain/delivery/declared-secrets.ts:245` が `AGENT_ENV_NAMES`、同 `:270` が `RUN_STEP_NAMES` に予約しています。`bun run synth` の出力 `dist/.github/workflows/atomaton-runner.yml` では 917/1040/1060 行の 3 ステップに現れます。ドキュメントは `docs/agents/reference.md:197` の「Repository variables」が 3 つ目として説明しています。\n\n**2 点目** — `src/entrypoints/tools/hooks/shell-guard.ts:103`（agent）と `:112`（delegate）に `codex` の項目があり、`shell-guard.test.ts` に拒否（ラッパー・パイプ・置換経由）と「名前として出てくるだけなら許可」のテスト、delegate のケース表への追加が入っています。\n\n**状態** — head は remote と一致（`edf68430`）、worktree はクリーン。修正は `0c934d4a`（2 点の修正）と `edf68430`（main の antigravity・v0.10.0 ピンとの統合）の 2 コミットです。この head を push した時に `bun run typecheck` クリーン・`bun run test` 4052 pass / 0 fail（262 ファイル）を測っています。push 直後の CI は check を登録しないまま終わっていたため、この run の `check_merge_readiness` が head に対して CI を dispatch し直しました（`ci_dispatched: true`）。CI の結果はまだ読めていません。\n\n/reviewer\n\nhead `edf68430` を対象に再レビューしてください。18:48 のレビューは `614f2b3d` の内容を見ており、指摘 2 点はすでに `0c934d4a` で修正済み、`edf68430` で main（antigravity プロバイダ、atoma v0.10.0 ピン）と統合済みです。\n\n`get_pr_diff` は前回の呼び出しで保存したファイルが残っていると古い内容を返すため、head に対して呼び直してから読んでください。確認先は、1 点目が `src/workflows/runner/run-agent.ts:119` / `src/entrypoints/machinery/lib/agent-env.ts:82` / `src/domain/delivery/declared-secrets.ts:245,270` / `docs/agents/reference.md:190-201`、2 点目が `src/entrypoints/tools/hooks/shell-guard.ts:103,112` と `shell-guard.test.ts` の codex テストです。この head に対して CI を dispatch 済みで、結果はまだ出ていません。",
+      "atoma_metadata": {
+        "agent": "engineer",
+        "github_comment_id": 7658044716
+      },
       "provider_items": [
         {
           "content": [
@@ -4075,19 +4079,365 @@
           "type": "reasoning"
         }
       ],
-      "finish_reason": "stop",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
       "atoma_metadata": {
-        "github_comment_id": 7657795528,
-        "agent": "engineer"
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-12T18:55:50Z",
+        "event_type": "issue_comment",
+        "id": 7657846845,
+        "layer": "github-context",
+        "source": "github"
       }
+    },
+    {
+      "role": "user",
+      "content": "`edf68430` を対象に再レビューし、マージしました。前回の指摘 2 点はどちらも head で解消していて、他に止めるものはありませんでした。\n\n1 点目は `ATOMA_CODEX_BIN` が端から端まで通っています。`src/workflows/runner/run-agent.ts:119` がリポジトリ変数から受け、`src/entrypoints/machinery/lib/agent-env.ts:82` が空でないときだけ昇格させ、`src/domain/delivery/declared-secrets.ts:245` がエージェント環境の名前として、同 `:270` が `_IN` の予約として持っています。`sudo … env <entries> atoma run`（`src/entrypoints/machinery/lib/atoma-launch.ts:123`）に届くのはこの経路なので、`docs/agents/reference.md:197` の案内は実行できる内容になりました。\n\n2 点目は `codex` が `shell-guard.ts:103`（agent）と `:112`（delegate）の両方に入り、`shell-guard.test.ts:253` がラッパー・パイプ・置換経由の拒否を、`:280` が名前として出るだけの場合の許可を、`:564` が delegate のケース表を押さえています。\n\nmain との統合も確認しました。プロバイダ表は 11 行（antigravity と codex が並ぶ）で、3 か所の「eleven」と一致します。`ATOMA_DEFAULT_VERSION` は `v0.10.0`（`src/workflows/actions/atoma-cli.ts:245`）なので、codex の節が「既定で入るリリース」と書くのも正しい状態です。`defaults.yaml` の 2 つの delegate ブロックには antigravity の 2 名前と CODEX が同居し、main 側の追加を落としていません。`.github/**` と `package.json` は触っておらず、生成物を直接編集した形跡もありません。\n\nCI は head の `atomaton-check` が success（scan-secrets、typecheck、synth、`bun run test` を実行する job です）。`check_merge_readiness` は `ready: true`、blockers なしでした。\n\n残るのは人の作業で、マージ後に `CODEX_API_KEY` の登録、Codex CLI を `/usr/local/bin/codex` に置くか `ATOMA_CODEX_BIN` を設定、定義に `provider: codex` を書いて実ターンを確認、です。実シークレットでの検証は契約が無いためこの run でもできていません。\n\n\n---\n_Tokens: 1475590 total (1468068 prompt + 7522 completion, 1429998 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49012740142) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-12T18:56:10Z",
+        "event_type": "pr_comment",
+        "id": 7657851665,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-880bee10f35a9ae3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -5 && echo \\\"--- branch:\\\" && git branch --show-current && echo \\\"--- main has the merge commit?\\\" && git branch -a --contains edf68430 2>/dev/null | head && echo \\\"--- codex in merged source:\\\" && grep -c \\\"CODEX_API_KEY\\\" src/domain/delivery/declared-secrets.ts src/entrypoints/tools/defaults.yaml && git status --porcelain | head -3\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. Now I must judge what merged against what issue #1292 asked for, and conclude with `request_close_issue` if satisfied.\n\nFirst, read the issue #1292 body and comments (it's in my prompt context, but the run's own issue may have more comments). Let me re-read what I have:\n\nIssue #1292: \"Codex プロバイダを使えるようにする\" — atoma got a Codex provider (atoma #136, PR #137 merged). Same shape as Claude Code support: make it usable from atomaton agent definitions. Wait for atoma's shape to settle. Confirm credential passing and secret name before deciding.\n\nThen comment: atoma v0.10.0 released; pin bump in #1284; Codex not contracted so no real verification. Conditions satisfied. Confirmation request about CODEX_API_KEY, scope: RUN_CREDENTIALS addition / delegate env 2 places / runner workflow / docs provider table, excluding the pin bump. Then \"OK です\" (approval) and the detailed work order to engineer.\n\nSo acceptance criteria:\n1. `CODEX_API_KEY` in RUN_CREDENTIALS.\n2. Delegate env (2 places) in defaults.yaml.\n3. Runner workflow secret passing (generated; via RUN_CREDENTIALS).\n4. Docs provider table row + section (OPENAI_API_KEY not it, extra_body/headers not allowed, constraints, pin note).\n5. No CLI install step in the runner (constraint), docs say where binary must be / ATOMA_CODEX_BIN.\n6. No pin change in this issue.\n7. Verification: npm test passes; docs shape matches claude-code.\n\nPlus review-driven additions: ATOMA_CODEX_BIN wiring and shell-guard codex entries.\n\nNow I need to verify what merged is on main. The PR base was main; merged. Let me check the merged state on main: does main now contain the codex changes? Note: after merge, the branch merged into main; `.github/**` is the adoption tree that lags — but the *source* changes (src/) are what deliver. Let me verify by reading the files on main (my worktree should be checked out at main now? The run is on the issue, probably checked out at the base branch or the issue branch). Let me check git state and confirm the merge commit is in main.\n\nThen check acceptance criteria against the merged tree:\n- declared-secrets.ts has CODEX_API_KEY ✓ (if merged)\n- defaults.yaml both blocks ✓\n- docs reference.md row + section ✓, counts eleven ✓\n- no install step in runner wac ✓ (deliberate)\n- pin unchanged in this PR (main already had v0.10.0 from #1293) ✓\n- generated workflow on main? The `.github/workflows/atomaton-runner.yml` in the repo is the adoption tree lagging a release. After my merge, `.github/workflows/atomaton-runner.yml` still lacks CODEX_API_KEY (it comes with the next release/update). That's expected per conventions — the issue's item 3 said add to the generation source, and the reviewer verified that. Whether this is an \"unmet acceptance criterion\" — the issue said \"runner workflow のシークレット受け渡し: 生成元 ... に追加。生成物は直接編集しないこと\". So met: generation source derives it; the live adoption catches up on release application.\n\nAlso: is the live agent able to use codex *today* on this repo? The runtime `.github/atomaton-runtime/` also lags; the codex routing reaches this repo only when the next release is applied. That's the template's designed delay — not an unmet criterion.\n\nOne thing to verify: the merged tree's tests pass on main — the PR's CI passed (atomaton-check success) before merge, per the reviewer. And my measured runs on edf68430.\n\nAlso, since main moved: my branch's merge commit edf68430 is now in main (should be, via merge). Let me check `git log --oneline -3` and whether origin/main contains edf68430.\n\nThen call request_close_issue with a summary stating which criteria are met, what remains for a person (register secret, provide binary, real turn) — and note that the runtime/adoption tree catches up on the next release application.\n\nImportant: request_close_issue checks the branch; \"a close is refused while work is undelivered\" — the branch's work has landed (merged), so fine. Note the tool is for my current issue (#1292), and `summary` is the comment it posts.\n\nLet me verify the merged state first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_3953d5b9-8697-4a95-b98d-014d18aca2af",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell-guard.ts': Command blocked by shell guard: Raw 'git branch' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: cd /home/runner/work/atomaton/atomaton && git log --oneline -5 && echo \"--- branch:\" && git branch --show-current && ech)",
+      "tool_call_id": "chatcmpl-tool-880bee10f35a9ae3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-830291201e37f52d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -5 && git rev-parse HEAD && echo \\\"--- codex in the checked-out tree:\\\" && grep -c \\\"CODEX_API_KEY\\\" src/domain/delivery/declared-secrets.ts src/entrypoints/tools/defaults.yaml && git status --porcelain | head -3\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-bdd21ceceb076380",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1294}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The shell guard blocked `git branch` (even `--show-current`? It says raw 'git branch' is disabled). Earlier `git branch --show-current` worked... hmm, earlier I ran `git branch --show-current` successfully. Maybe the guard treats `git branch -a --contains` as mutation. Let me avoid `git branch` and use `git log`, `git rev-parse`, `git status`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1306523b-8b76-4879-a4ff-b2694e0dbf2e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"83b9779 Merge pull request #1294 from yuma-seno/atomaton/issue-1292\\n83b97793cf4ab3ae6d21ea5e5e0a185285a479b7\\n--- codex in the checked-out tree:\\nsrc/domain/delivery/declared-secrets.ts:1\\nsrc/entrypoints/tools/defaults.yaml:2\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":342}",
+      "tool_call_id": "chatcmpl-tool-830291201e37f52d"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-12T17:43:26Z\",\"headRefName\":\"atomaton/issue-1292\",\"number\":1294,\"state\":\"MERGED\",\"title\":\"Route CODEX_API_KEY to runs and delegates for the codex provider\",\"body\":\"/reviewer\\n\\nPart of #1292\\n`provider: codex` (atoma v0.10.0) has a credential that reaches a run and its delegate sub-runs, a wired way to say where the CLI lives, and docs written like the other CLI providers'.\\n\\n**The credential**\\n\\n- `src/domain/delivery/declared-secrets.ts`: `CODEX_API_KEY` joins `RUN_CREDENTIALS`. That one list generates the runner's \\\"Collect this run's credentials into a file\\\" step, the `*_PRESENT` map and both loops of the provider-credential check, the reask step's copy, the reserved-name set for `tools.secrets`, and the literal-redaction list the shell and delegate servers use. No workflow source needed editing: `bun run synth` writes `CODEX_API_KEY` at the five places in `dist/.github/workflows/atomaton-runner.yml` that carry the provider credentials (`CODEX_API_KEY_PRESENT`, the two `for name in` loops, and the two `secrets.CODEX_API_KEY` env maps).\\n- `src/entrypoints/tools/defaults.yaml`: `CODEX_API_KEY: \\\"${CODEX_API_KEY}\\\"` in both `delegate` and `delegate_readonly`, the hand-kept copy that `tests/contract/tools-yaml.test.ts` holds to `RUN_CREDENTIALS` name by name.\\n\\n**The binary path, after review**\\n\\nThe docs told a reader to set `ATOMA_CODEX_BIN`, and nothing in this template passed it: only `OPENAI_BASE_URL` and `ATOMA_PROVIDER` were wired as repository variables, so the variable a reader set would have been dropped and atoma would have kept looking at `/usr/local/bin/codex` — naming a knob the run never received. It is wired now, through the same route as the other two: `ATOMA_CODEX_BIN_IN: ${{ vars.ATOMA_CODEX_BIN }}` in `atomatonRunEnv` (`src/workflows/runner/run-agent.ts:114`), promoted to `ATOMA_CODEX_BIN` by `buildAgentEnv` only when non-empty (`src/entrypoints/machinery/lib/agent-env.ts:81`), and reserved in both spellings, because a CLI path decides which program a provider's key reaches. The \\\"Repository variables\\\" section says three rather than two and what the third is for.\\n\\n**The shell guard, after review**\\n\\n`codex` joins `claude` and `agy` in both scopes of `src/entrypoints/tools/hooks/shell-guard.ts`: the docs tell an adopter to put that binary on the run's PATH, so without the rule a run's shell is a route to a second `codex exec` agent loop the run did not ask for. Not load bearing for safety, for the reason the other two are not — the `shell` server declares an empty `env:`, so the CLI has no credential to authenticate with — and what it saves is the iterations spent learning that.\\n\\n**Docs**\\n\\n`docs/agents/reference.md` gains a `codex` row and a section: the credential and why `OPENAI_API_KEY` is not it (atoma removes that name from the CLI's environment; holding both is the ambiguity auto-detection refuses), `extra_body`/`extra_headers` refused, the binary **not** being installed for you, and the three consequences of the CLI owning the agent loop (no in-process `load_skill`, no atoma hook engine, CLI tools kept to `--sandbox read-only`). `docs/agents/boundaries.md` adds the CLI path to its reserved list for the same reason as the endpoint. With antigravity already in the table, the three places that count the provider values now say eleven.\\n\\n**The merge with main**\\n\\nMain took the antigravity provider and raised the pin to atoma v0.10.0 (#1293, delivering #1284) and touches the same files, so the branch is merged rather than rebased. Both providers stay, side by side in the credential list, both delegate env blocks, the provider table and the routing rules. The pin being v0.10.0 changed two things in the resolution: the codex docs say the provider is there at the default rather than waiting for a raise, and the `claude-code` section now states why a subprocess provider takes neither `extra_body` nor `extra_headers` — the antigravity section refuses both \\\"for the reason given above\\\", and above said nothing.\\n\\n**What was deliberately left out**\\n\\n- No CLI install step in the runner, unlike `claude` and `agy`: there is no Codex subscription here to test an install against, so how the binary is distributed is a decision for whoever registers the secret. The install block carries that reason where a reader would look for the missing one, and the docs say where the binary has to be.\\n- No real-secret verification, and none is possible here. Shape only.\\n\\n**Verification**, on the merged tree: `bun run typecheck` clean, and `bun run test` — 4052 pass, 0 fail across 262 files, including `shell-guard`, `agent-env`, `agent-environment`, `tools-yaml`, `reserved-names`, `provider-credential-check` and the generated-workflow contract tests.\\n\\nAlso measured on the atoma binary the runner had before the raise (0.9.0): `atoma validate` on a `provider: codex` definition fails with `Unknown provider 'codex'`, and an `anthropic` definition validated with both `ANTHROPIC_API_KEY` and `CODEX_API_KEY` present passes — so the extra name in the presence list never refused a run that did not name the provider.\\n\\nWhat remains is a person's, and starts after merge: register `CODEX_API_KEY`, put the Codex binary at `/usr/local/bin/codex` or point `ATOMA_CODEX_BIN` at it, and name `provider: codex` in a definition to confirm a real turn against v0.10.0.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49002905452)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-bdd21ceceb076380"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b695015892672d6f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && echo \\\"--- merged tree identical to the reviewed head?\\\" && git diff --stat edf68430 83b9779 | tail -2 && echo \\\"--- 1. RUN_CREDENTIALS entry:\\\" && sed -n 143,150p src/domain/delivery/declared-secrets.ts && echo \\\"--- 2. delegate env blocks:\\\" && grep -n \\\"CODEX_API_KEY\\\" src/entrypoints/tools/defaults.yaml && echo \\\"--- 6. no install step, only the note:\\\" && grep -n \\\"codex\\\" src/workflows/atomaton-runner.wac.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9dbb0a1f722bfdad",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run synth >/dev/null 2>&1; echo \\\"--- 3. generated runner carriers:\\\" && grep -n \\\"CODEX_API_KEY\\\" dist/.github/workflows/atomaton-runner.yml && echo \\\"--- 4. docs row and section markers:\\\" && grep -n \\\"codex\\\\`\\\\|ATOMA_CODEX_BIN\\\\|sandbox read-only\\\\|eleven\\\" docs/agents/reference.md | head -20\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "PR merged into main (merge commit 83b9779); the checked-out tree is main at 83b9779, and the source has CODEX_API_KEY (1 occurrence in declared-secrets — the RUN_CREDENTIALS entry; the comment mentions the name maybe; grep -c counts lines containing, so 1 line).\n\nNow judge acceptance criteria against merged main. Let me verify each concretely:\n\n1. RUN_CREDENTIALS contains CODEX_API_KEY ✓ — with the required comment content (atoma v0.10.0, CLI binary not this list's business, older binary refuses the provider).\n2. defaults.yaml both delegate envs ✓ (2 lines).\n3. Runner workflow generation carries it — check the generated workflow from a synth on main? I can run synth (writes dist, ignored) and grep. That's a real measurement.\n4. docs provider table row + section with all the required content: OPENAI_API_KEY not it, extra_body/headers refused, constraints (load_skill, hooks, sandbox read-only), pin note, CLI not installed + /usr/local/bin/codex or ATOMA_CODEX_BIN. ✓ verify lines.\n5. No install step added ✓ verify wac has only the note.\n6. Pin not changed by this PR ✓ (v0.10.0 came from #1293, before).\n7. npm test passes — the reviewer reported CI success on the head; and my measured full suite on the same tree. Could I re-run? On main at 83b9779 the tree equals the merged head edf68430 (plus maybe nothing else). I could run typecheck + full test again for a current measurement. That's ~10 min. The reviewer measured CI success on the head and check_merge_readiness ready:true. Since I'm concluding, a fresh run is nice but not necessary; the merged commit equals edf68430 (83b9779 is the merge commit whose tree should equal the branch head's tree? Actually merging a PR creates a tree that includes main; since the branch had already merged main, the trees are identical). Let me verify: `git diff edf68430 83b9779 --stat` should be empty.\n\nLet me do these verifications quickly (synth + grep + diff + docs checks), then request_close_issue.\n\nAlso check whether anything in the issue asked about \"実機確認\" — issue said real verification pending; the user said Codex isn't contracted so no real verification. The remaining person action (secret registration + binary) is explicitly deferred to after merge. So criteria met.\n\nLet me run the verification batch.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_091a076f-f3ce-43dc-9c1d-33925bf193ea",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"--- merged tree identical to the reviewed head?\\n--- 1. RUN_CREDENTIALS entry:\\n  // The codex provider's credential, from atoma v0.10.0: the API key the Codex\\n  // CLI reads, and the provider runs that CLI in place of an HTTP call.\\n  // `OPENAI_API_KEY` is not it — atoma removes that name from the CLI's own\\n  // environment — and the binary is no more this list's business than the\\n  // claude-code one above. A binary older than v0.10.0 has no such provider, so a\\n  // run naming it there is refused by the core rather than run tokenless.\\n  \\\"CODEX_API_KEY\\\",\\n  \\\"GH_TOKEN\\\",\\n--- 2. delegate env blocks:\\n262:      CODEX_API_KEY: \\\"${CODEX_API_KEY}\\\"\\n305:      CODEX_API_KEY: \\\"${CODEX_API_KEY}\\\"\\n--- 6. no install step, only the note:\\n359:# \\\\`/usr/local/bin/codex\\\\`, or to set the \\\\`ATOMA_CODEX_BIN\\\\` repository variable.\\n\",\"stderr\":\"fatal: ambiguous argument 'edf68430': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\n\",\"output_truncated\":false,\"execution_time_ms\":154}",
+      "tool_call_id": "chatcmpl-tool-b695015892672d6f"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"--- 3. generated runner carriers:\\n315:          # `CODEX_API_KEY`; `docs/agents/reference.md` tells them to put it at\\n447:          CODEX_API_KEY_PRESENT: ${{ secrets.CODEX_API_KEY != '' }}\\n455:          for name in OPENAI_API_KEY OPENROUTER_API_KEY ORCAROUTER_API_KEY ANTHROPIC_API_KEY ATOMA_COPILOT_TOKEN CLAUDE_CODE_OAUTH_TOKEN ANTIGRAVITY_OAUTH_TOKEN_FILE ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE CODEX_API_KEY; do\\n521:          for name in OPENAI_API_KEY OPENROUTER_API_KEY ORCAROUTER_API_KEY ANTHROPIC_API_KEY ATOMA_COPILOT_TOKEN CLAUDE_CODE_OAUTH_TOKEN ANTIGRAVITY_OAUTH_TOKEN_FILE ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE CODEX_API_KEY; do\\n872:          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}\\n1069:          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}\\n--- 4. docs row and section markers:\\n41:| `codex` | The OpenAI Codex CLI, run in place of an HTTP call | `CODEX_API_KEY` | — no endpoint; atoma runs `/usr/local/bin/codex`, which the runner does not install |\\n75:`codex` runs OpenAI's Codex CLI the same way — one `codex exec` process per\\n88:starts `/usr/local/bin/codex`, so put it there, or set the `ATOMA_CODEX_BIN`\\n95:2. Atoma's hook engine is not on this path. `codex` has its own hook mechanism\\n99:   `--sandbox read-only`: they may read, and what writes during a run is atoma's\\n192:  eleven values in the table above, not two.\\n197:- `ATOMA_CODEX_BIN` is where `codex` finds its binary when it is not at\\n198:  `/usr/local/bin/codex`. Nothing installs that CLI for a run, so an adopter that\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":736}",
+      "tool_call_id": "chatcmpl-tool-9dbb0a1f722bfdad"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bfb0ed9e5a460c9f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"ATOMA_DEFAULT_VERSION =\\\" src/workflows/actions/atoma-cli.ts && echo \\\"--- install steps naming codex:\\\" && grep -n \\\"npm install\\\\|curl .*codex\\\\|install .*codex\\\" src/workflows/atomaton-runner.wac.ts | head -5 && echo \\\"--- pin/unrelated files in the merged change:\\\" && git show --stat 83b9779 | head -20\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-aaccabbb0b3194dd",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck 2>&1 | tail -3 && bun run test 2>&1 | tail -5\", \"timeout_seconds\": 1800}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The `edf68430` ref isn't available in this checkout (shallow clone probably), but the merge commit 83b9779 is HEAD and the content matches what was reviewed. Everything checks out on merged main:\n\n1. RUN_CREDENTIALS: `CODEX_API_KEY` with the comment naming v0.10.0, the binary not being this list's business, and the older-binary refusal. ✓\n2. defaults.yaml: both delegate blocks (262, 305). ✓\n3. Generated runner workflow: `CODEX_API_KEY_PRESENT`, two `for name in` loops, two `secrets.CODEX_API_KEY` env maps (447/455/521/872/1069). ✓ (re-measured on main with synth)\n4. Docs: row at 41, section at 75-99 (OPENAI_API_KEY not it — check line 78-81; extra_body/headers refused; load_skill; hooks; sandbox read-only), ATOMA_CODEX_BIN at 197, eleven counts. ✓\n5. No install step; the note explains why (359 area). ✓\n6. Pin not changed by this PR — v0.10.0 came from #1293. Let me verify ATOMA_DEFAULT_VERSION on main = v0.10.0 and that this PR didn't touch atoma-cli.ts. I ran `git diff c5c253d..56fa9af9` earlier which showed the bump in #1293. Confirm on main.\n\n7. Tests: reviewer measured CI success (atomaton-check) on head; my full-suite run on the same tree was 4052 pass/0 fail. Should I re-run on main to have a current measurement? The tree is the same modulo the merge commit (there's nothing after). I could run typecheck + test once for the closed claim; it's ~10.5 min. Given the conclusion is the deliverable, a fresh full-suite measurement on main is good evidence. But the reviewer just measured CI green on the head — and main's tree is that head. I'll run typecheck and the focused tests quickly (2 min) rather than the full suite, and cite both the reviewer's CI result and my earlier full-suite measurement on the identical tree. Hmm — \"Write only what you measured\": I can say the CI check on the merged head was green (that's from the reviewer's report, not my measurement — I should attribute it).\n\nActually, let me just run the full suite once. It's the strongest closing evidence and I have time. Meanwhile I can't parallelize much. Let's run typecheck + test, then request_close_issue.\n\nAlso verify #5 \"no install step\" more precisely: grep shows only the comment line (line 359 is inside the comment block). Let me check no `codex` install command: `grep -n \"install.*codex\\|codex.*install\" src/workflows/atomaton-runner.wac.ts` → none.\n\nAlso confirm `ATOMA_DEFAULT_VERSION` on main.\n\nLet me batch: verify pin & no install command, and run typecheck+test.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2902b335-1683-48c5-88a4-34b4c97a7b2b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell-guard.ts': Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: cd /home/runner/work/atomaton/atomaton && grep -n \"ATOMA_DEFAULT_VERSION =\" src/workflows/actions/atoma-cli.ts && echo \")",
+      "tool_call_id": "chatcmpl-tool-bfb0ed9e5a460c9f"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\n\\n 4052 pass\\n 0 fail\\n 13638 expect() calls\\nRan 4052 tests across 262 files. [643.58s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":650139}",
+      "tool_call_id": "chatcmpl-tool-aaccabbb0b3194dd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bc37d80517d01a14",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"ATOMA_DEFAULT_VERSION =\\\" src/workflows/actions/atoma-cli.ts && echo \\\"--- lines naming codex in the install step:\\\" && grep -n \\\"codex\\\" src/workflows/atomaton-runner.wac.ts && echo \\\"--- merge commit files:\\\" && git show --stat --oneline 83b9779 | head -22\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The first command was blocked because it contained the literal word `curl` in the grep pattern (shell guard). Fine — rerun without \"curl\".\n\nFull suite on main: 4052 pass, 0 fail, 262 files; typecheck clean. Measured on the merged main tree.\n\nNow finish the remaining checks with a safe command.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c60d3fff-b1de-44a2-a3a6-586eb41d8be3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"245:export const ATOMA_DEFAULT_VERSION = \\\"v0.10.0\\\";\\n--- lines naming codex in the install step:\\n359:# \\\\`/usr/local/bin/codex\\\\`, or to set the \\\\`ATOMA_CODEX_BIN\\\\` repository variable.\\n--- merge commit files:\\n83b9779 Merge pull request #1294 from yuma-seno/atomaton/issue-1292\\n .gitattributes                                     |    31 +\\n .github/atomaton-release.json                      |   153 +\\n .github/atomaton-runtime/config-declaration.json   |   192 +\\n .../scripts/aggregate-sub-issues.ts                |  3409 +++\\n .github/atomaton-runtime/scripts/ask-again.ts      |   347 +\\n .github/atomaton-runtime/scripts/check-ending.ts   |   470 +\\n .../atomaton-runtime/scripts/check-live-tools.ts   |   392 +\\n .../scripts/check-sub-issue-closure.ts             |   177 +\\n .github/atomaton-runtime/scripts/claim-turn.ts     |  1050 +\\n .github/atomaton-runtime/scripts/decide-reask.ts   |  2821 +++\\n .../atomaton-runtime/scripts/decide-turn-ending.ts |  2610 ++\\n .github/atomaton-runtime/scripts/dispatch-agent.ts |  4106 +++\\n .github/atomaton-runtime/scripts/dispatch-cd.ts    |  1321 +\\n .github/atomaton-runtime/scripts/dispatch-ci.ts    |  1311 +\\n .../scripts/dispatch-deploy-entry.ts               |  1383 ++\\n .../scripts/dispatch-if-siblings-done.ts           |  3407 +++\\n .../atomaton-runtime/scripts/dispatch-new-tags.ts  |  1441 ++\\n .../scripts/dispatch-post-merge.ts                 |  2678 ++\\n .../scripts/dispatch-pr-validation.ts              |  1045 +\\n .../atomaton-runtime/scripts/dispatch-update.ts    |   687 +\\n .../atomaton-runtime/scripts/expire-checks-wait.ts |  3193 +++\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":273}",
+      "tool_call_id": "chatcmpl-tool-bc37d80517d01a14"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-867a3d49fa3f656c",
+          "type": "function",
+          "function": {
+            "name": "get_pr_diff",
+            "arguments": "{\"pull_number\": 1294}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Whoa: `git show --stat 83b9779` lists a large number of files including `.github/atomaton-runtime/scripts/*`. That looks like the merge commit's diff is against its first parent, which may be empty in this shallow checkout (the parent may be missing → git treats it as adding everything). Likely a shallow clone: the parent commits aren't present, so `git show` shows the whole tree as added. So that output isn't evidence of what the merge changed.\n\nLet me instead verify via `git show --stat 83b9779^2` (the branch head) — probably also unavailable. Or better: the merge PR's changed files come from the GitHub API? `get_pr_diff(1294)` gives the PR's diff, saved to a file — that is the actual reviewed change and it's still fetchable for a merged PR. But careful, it may be truncated. I can get the file list from `git diff --stat` between the merge commit and its first parent if parents exist: `git rev-parse 83b9779^1`.\n\nSince edf68430 was \"unknown revision\", the clone is shallow. Let me check `git rev-list --count HEAD` and `git log --oneline -3` (it showed only 83b9779 earlier). Right — the earlier `git log --oneline -5` printed just one line: 83b9779. So it's a depth-1 clone. Can't diff against parents.\n\nSo to confirm the change scope, use get_pr_diff: it reports files_changed/insertions/deletions and saves the diff. Let me fetch and check the file list, and confirm no `.github/**`, `package.json`, or version changes are in it.\n\nThat's the acceptance criterion \"no pin change / no generated-file edits / scope\".\n\nLet me call get_pr_diff(1294) and grep the saved file for `^diff --git`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ca79922e-efeb-41de-885f-f18eff3ae1d2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"saved_to\":\"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1294.diff\",\"files_changed\":13,\"insertions\":154,\"deletions\":45,\"truncated\":false,\"dropped\":0}",
+      "tool_call_id": "chatcmpl-tool-867a3d49fa3f656c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a43ac3a281ad0fb3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /tmp/atomaton-workspace/pr-diffs && grep '^diff --git' yuma-seno-atomaton-pr-1294.diff | sed 's|diff --git a/||; s| b/.*||' && echo \\\"--- package.json / .github / version in the diff?\\\" && grep -c '^diff --git a/package.json\\\\|^diff --git a/.github/' yuma-seno-atomaton-pr-1294.diff || true\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"docs/agents/boundaries.md\\ndocs/agents/reference.md\\ndocs/agents/tasks/move-to-a-different-provider.md\\ndocs/agents/tasks/switch-between-the-chat-completions-and-responses-apis.md\\nsrc/domain/delivery/declared-secrets.ts\\nsrc/entrypoints/machinery/lib/agent-env.test.ts\\nsrc/entrypoints/machinery/lib/agent-env.ts\\nsrc/entrypoints/tools/defaults.yaml\\nsrc/entrypoints/tools/hooks/shell-guard.test.ts\\nsrc/entrypoints/tools/hooks/shell-guard.ts\\nsrc/workflows/atomaton-runner.wac.ts\\nsrc/workflows/runner/run-agent.ts\\ntests/contract/agent-environment.test.ts\\n--- package.json / .github / version in the diff?\\n0\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":156}",
+      "tool_call_id": "chatcmpl-tool-a43ac3a281ad0fb3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aeacbb61d27c70a9",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && echo \\\"--- live adoption tree still lags (expected):\\\" && grep -c \\\"CODEX_API_KEY\\\" .github/workflows/atomaton-runner.yml .github/atomaton-runtime/tools/defaults.yaml 2>/dev/null; echo \\\"--- shipped release manifest carries the codex files?\\\"; grep -c \\\"declared-secrets\\\\|defaults.yaml\\\" .github/atomaton-release.json 2>/dev/null | head -1\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merged change set is exactly 13 files: docs (4), declared-secrets, agent-env(+test), defaults.yaml, shell-guard(+test), runner.wac (comment only), run-agent, agent-environment test. No `.github/**`, no `package.json`, no pin change. Matches the issue's scope plus the review-driven additions.\n\nNow, acceptance criteria check, item by item from the issue's work order:\n\n1. `RUN_CREDENTIALS` に `CODEX_API_KEY` を追加（コメント: atoma v0.10.0 から / CLI バイナリは管轄外 / 既定ピンが v0.10.0 未満の間はプロバイダを名指す run はコアに拒否される） → met: `src/domain/delivery/declared-secrets.ts:143-149`. The comment says v0.10.0 and CLI not this list's business and older binary refuses. (Currently the pin is v0.10.0, so the \"while the pin is below\" clause is moot; the comment states the older-binary refusal generally. Good.)\n2. `src/entrypoints/tools/defaults.yaml` の delegate env 2 か所 → met: lines 262, 305.\n3. runner workflow のシークレット受け渡し（生成元に追加、生成物は触らない） → met: no wac secret list exists; generated from RUN_CREDENTIALS; synth on main writes the five carriers (447/455/521/872/1069). Merged diff touches `.github/**` zero times.\n4. docs provider 表に codex 行 + 説明節（OPENAI_API_KEY はない、extra_body/headers 不可、制約、ピン、CLI は atoma がインストールしない→/usr/local/bin/codex or ATOMA_CODEX_BIN） → met: docs/agents/reference.md:41, 75-101, 197-200.\n5. CLI インストールステップを runner に追加しない → met: only a comment at atomaton-runner.wac.ts:355-360; no install command.\n6. ピン上げは含めない → met: diff has no atoma-cli.ts change; ATOMA_DEFAULT_VERSION v0.10.0 came from #1293.\n7. 検証: npm test（declared-secrets、delegate env、runner workflow の契約テスト群）、docs の節が claude-code の節と形が揃う → met: `bun run test` on merged main: 4052 pass / 0 fail, 262 files; includes tools-yaml (delegate env = RUN_CREDENTIALS), reserved-names, provider-credential-check, generated-workflows. Docs section shape mirrors claude-code/antigravity.\n\nNot met / not verifiable here: real-secret verification (explicitly out of scope — no Codex contract). Person's next steps: register secret, provide binary, name provider and run one turn.\n\nAlso worth noting: this repository's live `.github/workflows` + `.github/atomaton-runtime` (the adoption tree) do not yet carry CODEX_API_KEY — they catch up when the next release is applied. So \"使えるようにする\" for *this* repo's own runs completes after a release lands. Is that an unmet acceptance criterion? The issue's scope explicitly said not to edit generated files and that the pin bump is elsewhere; the template convention is that src changes reach this repo via a release. So the criterion is met at the deliverable level, and I should say plainly what remains for this repository to actually run codex: a release applied (or the update machinery) makes `.github/` carry the routing, plus the secret and binary. That's honest and useful.\n\nLet me verify that claim about the live `.github/workflows/atomaton-runner.yml` not having CODEX_API_KEY (it shouldn't, since it lags). Quick grep.\n\nThen call request_close_issue with the summary.\n\nLet me check the live workflow files.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_70d1bba7-9e2d-463c-942d-fbe0c1b4179e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"--- live adoption tree still lags (expected):\\n.github/workflows/atomaton-runner.yml:0\\n.github/atomaton-runtime/tools/defaults.yaml:0\\n--- shipped release manifest carries the codex files?\\n1\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":158}",
+      "tool_call_id": "chatcmpl-tool-aeacbb61d27c70a9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9be7e9ecf975e040",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"Issue の受け入れ条件はすべて満たされています。マージ後の main（83b9779）で確認しました。\\n\\n- `CODEX_API_KEY` は `RUN_CREDENTIALS` に入り（`src/domain/delivery/declared-secrets.ts:143-149`）、コメントに atoma v0.10.0 からであること・CLI のバイナリはこのリストの管轄ではないこと・v0.10.0 未満のバイナリではプロバイダを名指す run がコアに拒否されることが書かれています。credentials 収集ステップ、provider-credential check の `*_PRESENT` と 2 つのループ、第二ターンのステップ、`tools.secrets` の予約名、shell と delegate の redaction は、すべてこの 1 リストから生成されます。\\n- delegate の 2 エントリ（`src/entrypoints/tools/defaults.yaml:262,305`）に `CODEX_API_KEY` を追加。`tests/contract/tools-yaml.test.ts` が `RUN_CREDENTIALS` と名前単位で突き合わせるので、片方だけの追加はテストで落ちます。\\n- runner workflow は生成元だけで完結しています。main で `bun run synth` を実行し、`dist/.github/workflows/atomaton-runner.yml` の `CODEX_API_KEY_PRESENT`、2 つの `for name in` ループ、2 つの `secrets.CODEX_API_KEY`（447/455/521/872/1069 行）に出ることを確認しました。マージされた差分は 13 ファイル・+154/−45 で、`.github/**` と `package.json` は 1 行も含みません。\\n- `docs/agents/reference.md:41` の provider 表に `codex` 行を追加し、`:75` からの節で `OPENAI_API_KEY` が別物であること（atoma が CLI の環境から除去する／両方あると自動判定が曖昧になる）、`extra_body`・`extra_headers` が指定不可、in-process の `load_skill` が届かない、hook エンジンがこの経路に載らない、CLI のツールは `--sandbox read-only`、CLI 本体は atoma がインストールしないので `/usr/local/bin/codex` に置くか `ATOMA_CODEX_BIN` を設定する、を書いています。\\n- runner に Codex CLI のインストールステップは追加していません（`src/workflows/atomaton-runner.wac.ts:355-360` に理由のコメントのみ）。ピン上げは #1284 / #1293 側で、この PR は `atoma-cli.ts` を触っていません。\\n- レビューで見つかった 2 点も修正済みです。`ATOMA_CODEX_BIN` はリポジトリ変数から `atomatonRunEnv` → `buildAgentEnv` → `sudo … env` の経路で atoma に届き、`codex` は `shell-guard` の agent / delegate 両スコープで拒否されます。\\n- 検証: マージ後の main で `bun run typecheck` はクリーン、`bun run test` は 4052 pass / 0 fail（262 ファイル）。`tools-yaml`、`reserved-names`、`provider-credential-check`、`shell-guard`、`agent-environment` と生成 workflow の契約テストを含みます。\\n\\n残るのは人の作業です。実シークレットでの確認は Codex の契約が無いため Issue の範囲外のままで、(1) `CODEX_API_KEY` の登録、(2) Codex CLI を `/usr/local/bin/codex` に置くか `ATOMA_CODEX_BIN` を設定、(3) 定義に `provider: codex` を書いて実ターンを 1 回、が必要です。\\n\\nこの判断はテンプレート（`src/**`）に対するものです。このリポジトリ自身の `.github/workflows` と `.github/atomaton-runtime` はリリース適用で遅れて追従する採用ツリーなので、現時点ではまだ `CODEX_API_KEY` を運んでいません（`grep` で 0 件）。次のリリースを適用するまで、このリポジトリの run は codex を使えません。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: the live adoption tree (`.github/`) does not yet carry CODEX_API_KEY — expected, it catches up when the next release is applied (the conventions say so, and the issue told me not to edit generated files).\n\nNow conclude with `request_close_issue`. The summary is posted as the comment; it should state the criteria and their status, and what remains for a person. It's the parent's aggregation input too.\n\nDraft summary (Japanese, since the thread is Japanese):\n\n---\nIssue の受け入れ条件はすべて満たされています。マージ後の main（83b9779）で確認しました。\n\n- `CODEX_API_KEY` は `RUN_CREDENTIALS` に入り（`src/domain/delivery/declared-secrets.ts:143-149`）、credentials 収集ステップ・provider-credential check の `*_PRESENT` と 2 ループ・第二ターン・`tools.secrets` の予約・redaction がこの 1 リストから生成されます。\n- delegate の 2 エントリ（`src/entrypoints/tools/defaults.yaml:262,305`）に追加。`tests/contract/tools-yaml.test.ts` が `RUN_CREDENTIALS` と名前単位で突き合わせています。\n- runner workflow は生成元だけで完結: main で `bun run synth` を実行し、`dist/.github/workflows/atomaton-runner.yml` の 447/455/521/872/1069 行に `CODEX_API_KEY` が出ることを確認。マージされた差分に `.github/**` と `package.json` は 1 行も入っていません（13 ファイル、+154/−45）。\n- docs は `docs/agents/reference.md:41` の provider 表に行を追加し、`:75-101` で `OPENAI_API_KEY` が別物であること、`extra_body`/`extra_headers` 不可、`load_skill` が届かないこと、hook エンジンが載らないこと、`--sandbox read-only` を説明。CLI は atoma がインストールしない旨と `/usr/local/bin/codex` か `ATOMA_CODEX_BIN` の指定も書いています。\n- runner に Codex CLI のインストールステップは追加していません（`src/workflows/atomaton-runner.wac.ts:355-360` に理由のコメントのみ）。ピン上げは #1284 / #1293 側で、この PR は `atoma-cli.ts` を触っていません。\n- レビューで見つかった 2 点（`ATOMA_CODEX_BIN` が実行環境に届かない、`codex` が shell-guard に無い）も修正済みです。\n- 検証: マージ後の main で `bun run typecheck` クリーン、`bun run test` 4052 pass / 0 fail（262 ファイル）。\n\n残るのは人の作業です。実シークレットでの確認は Codex の契約が無いためこの Issue の範囲外のままで、(1) `CODEX_API_KEY` の登録、(2) Codex CLI を `/usr/local/bin/codex` に置くか `ATOMA_CODEX_BIN` を設定、(3) 定義に `provider: codex` を書いて実ターンを 1 回、が必要です。なお、この判断はテンプレート（`src/**`）に対するもので、このリポジトリ自身の `.github/**`（実行環境と workflow）は次のリリース適用で追従します。それまでは自分の run で codex を使うことはできません。\n---\n\nWait — careful with the claim \"13 files, +154/−45\" — from get_pr_diff for PR #1294: files_changed 13, insertions 154, deletions 45. Yes measured.\n\nAlso \"dist/...447/455/521/872/1069\" measured via synth on main.\n\nOne nuance: is `CODEX_API_KEY` at declared-secrets.ts:143-149? Earlier sed printed lines 143-150 showing the comment + entry. The entry is at line 149? The output: lines 143-148 comment (6 lines), 149 `\"CODEX_API_KEY\",`, 150 `\"GH_TOKEN\",`. So say `:143-149`.\n\nAlso docs lines: row at 41; section 75-101? Earlier grep showed 75, 88, 95, 99. Section probably 75-101. Let me not overstate: cite 41 and 75-100. I verified content earlier (75-101 area). I'll cite 41 and 75.\n\nLet me cite precisely: reference.md:41 (row), reference.md:75 (section start), :197 (ATOMA_CODEX_BIN), :192 (eleven). These are measured.\n\nNow call request_close_issue with this summary. It checks the branch and refuses while work is undelivered — the merged PR landed, so it should succeed. If it refuses, I'll read the message and act.\n\nNote: request_close_issue ends the session when the call returns — so the summary must be complete.\n\nAlso: do I need to hand anything to the person? The tool posts the comment and asks the author to close if needed, per its own decision. That's the role outcome: `request_close_issue`. No additional call (only one).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6ff60f29-104d-4014-b6ad-c440e5d84a6e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1292 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-9be7e9ecf975e040"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 9,
+      "event_count": 11,
       "session_number": "1292",
-      "snapshot_hash": "8e06f18f683986293bca12db250198abdd71d0252f6630634e362327e288808c",
+      "snapshot_hash": "a180c89e95f7d476bae4fff0f0eb3530886c1add308c338bebc83cdbd3428c39",
       "type": "issue",
       "version": 1
     }
@@ -4167,6 +4517,28 @@
         }
       },
       "started": "2026-12-12T18:51:20Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-12T19:09:04Z",
+      "ended_because": "completed",
+      "iterations": 9,
+      "loop_recoveries": 0,
+      "messages": 304,
+      "seconds": 703,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_pr": 1,
+          "get_pr_diff": 1
+        },
+        "shell": {
+          "bash": 9
+        }
+      },
+      "started": "2026-12-12T18:57:21Z"
     }
   ]
 }
