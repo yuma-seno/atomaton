@@ -124,7 +124,7 @@ import { DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "..
 import { listComments, readers } from "../../adapters/github/thread.ts";
 import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
 import { commandsIn } from "../../domain/work/comment-command.ts";
-import { takeDownPersonCommand } from "../../adapters/github/removed-comment.ts";
+import { closeAsk } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -198,13 +198,13 @@ function readComments(repo: string, number: number): { id: number; body: string;
 }
 
 /**
- * Take down the older commands this claim proves nobody will act on (#822).
+ * Close the older commands this claim proves nobody will act on (#822).
  *
  * A claim is the moment the machinery knows which request the turn went to, and every
  * person's command OLDER than the ask just claimed is now behind it — a newer request
  * took the turn, or the thread moved on past it, both `askStanding`'s
- * (`domain/work/thread.ts`), so the same judgement the other take-down sites use and
- * not a second one.
+ * (`domain/work/thread.ts`), so the same judgement the other closing sites use and not
+ * a second one.
  *
  * This is the site that heals the residue nothing else can see. A validation cancelled
  * by `cancel-in-progress` — a second command arriving while the first still waited for
@@ -212,15 +212,16 @@ function readComments(repo: string, number: number): { id: number; body: string;
  * it was going to dispatch. The claim of the run that DID start is what proves the
  * older command was left behind.
  *
- * The ask being claimed is never touched (the walk stops at it), and the take-down
- * keeps anything claimed or answered itself, which is what stops a command another run
- * is working from being deleted under it.
+ * The ask being claimed is never touched (the walk stops at it), and the closing keeps
+ * anything claimed or answered itself, which is what stops a command another run is
+ * working from being closed under it.
  *
- * This is also the one site that RECORDS the replacement (#827): it passes the ask it
- * just claimed and this run's id, and the take-down's notice then carries
- * `atomaton:supersede=<removed ask> by=<claimed ask> run=<run>`. That tag is how the
- * closing survives past the comment: `askStanding` reads it back as `superseded`
- * instead of deriving the same thing from what came after the (now deleted) command.
+ * The comment STAYS where its author wrote it (#1289), and the notice carries the
+ * record instead (#827): `atomaton:supersede=<ask> by=<claimed ask> run=<run>`, with the
+ * ask it just claimed and this run's id. `askStanding` reads that back as `superseded`
+ * rather than deriving `newer-ask` from the newer command still on the page, so the
+ * comment left behind does not read as a request waiting for a turn and the next site to
+ * reach the same ask posts nothing.
  *
  * ## The command this run IS the execution of (#1207)
  *
@@ -232,7 +233,7 @@ function readComments(repo: string, number: number): { id: number; body: string;
  * execute; a command can be stranded by a dispatch that never fired, so the run's own
  * claim has to know it too.
  */
-function takeDownOlderCommands(
+function closeOlderCommands(
   repo: string,
   number: number,
   ask: number,
@@ -252,12 +253,12 @@ function takeDownOlderCommands(
     // named no agent of its own makes no claim about which command it is.
     if (agent !== "" && readers.requestedAgent(comment.body) === agent) continue;
     try {
-      takeDownPersonCommand({ repo, number, askId: comment.id, supersededBy: { ask, run }, log });
+      closeAsk({ repo, number, askId: comment.id, closing: { kind: "replaced", by: { ask, run } }, log });
     } catch (e) {
-      // The claim is the turn's identity and the sweep is housekeeping: a removal that
+      // The claim is the turn's identity and the sweep is housekeeping: a closing that
       // threw must not cost the run its claim, which would leave a claim no ending ever
       // closes. Half a sweep is logged and the claim goes ahead.
-      log(`taking down comment #${comment.id} failed, and the claim goes ahead: ${e}`);
+      log(`closing comment #${comment.id} failed, and the claim goes ahead: ${e}`);
     }
   }
 }
@@ -408,7 +409,7 @@ async function main(): Promise<void> {
    * same question, on the path a run takes before it does any work.
    */
   const claimHeld = (thread: readonly { id: number; body: string; human: boolean }[]): void => {
-    takeDownOlderCommands(repo, number, ask, runId, (values.agent ?? "").trim(), thread, (message) =>
+    closeOlderCommands(repo, number, ask, runId, (values.agent ?? "").trim(), thread, (message) =>
       console.error(`claim-turn: ${message}`),
     );
     record(true, ask);

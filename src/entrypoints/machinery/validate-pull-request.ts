@@ -156,7 +156,7 @@ import type { RequestClaim, ResolvedRequest, ThreadHold } from "../../domain/wor
 import type { Comment, ThreadRequest } from "../../adapters/github/thread.ts";
 import { latestRequestOn, listComments } from "../../adapters/github/thread.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
-import { takeDownPersonCommand, takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
+import { closeAsk, takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { getWorkflowName } from "../../adapters/runner/config.ts";
@@ -1446,7 +1446,7 @@ function main(): void {
   // the meantime. An agent-asked validation names a machinery comment as its ask, and
   // does not get here at all.
   if (outcome.next === undefined && isTrue(values["asked-by-person"]) && Number.isInteger(askId) && askId > 0) {
-    takeDownPersonCommand({ repo, number: values.number ?? "", askId, reason: outcome.summary, log });
+    closeAsk({ repo, number: values.number ?? "", askId, closing: { kind: "never-run", reason: outcome.summary }, log });
   }
 
   writeStepOutput({
