@@ -131,6 +131,15 @@ export const RUN_CREDENTIALS: readonly string[] = [
   // here so the routing exists, and a run that names the provider is refused by
   // the core rather than silently tokenless.
   "CLAUDE_CODE_OAUTH_TOKEN",
+  // The antigravity provider's credential, and the same kind of thing: the OAuth
+  // token an interactive `agy login` leaves in a file, carried as its *contents*
+  // because a repository secret holds a value rather than a path. The provider
+  // writes it under every name the CLI's two login shapes look for, so one secret
+  // serves both. The second is the other half of the unified shape and may be
+  // absent -- GitHub cannot store an empty secret, which is also why the routing
+  // carries it whether or not a project registers it.
+  "ANTIGRAVITY_OAUTH_TOKEN_FILE",
+  "ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE",
   "GH_TOKEN",
 ];
 

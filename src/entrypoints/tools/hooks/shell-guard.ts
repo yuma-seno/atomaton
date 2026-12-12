@@ -88,16 +88,18 @@ const OTHER_HOSTS: Record<string, string> = {
  * wording that sends an agent to `fetch` sends a run with no `fetch` nowhere. Only
  * the entries that name no tool at all are shared.
  *
- * `claude` is the one routed name with no substitute at all: the binary is here for
- * atoma's claude-code provider, and a run's shell is not a route to it. Like `gh` it is
- * not load bearing for safety -- the `shell` server declares an empty `env:` in
- * `tools/defaults.yaml`, so a `claude` that walked past this rule has no
- * `ANTHROPIC_API_KEY` to authenticate with -- and what the rule saves is the iterations
- * an agent would spend learning that.
+ * `claude` and `agy` are the routed names with no substitute at all: each binary is
+ * here for atoma's provider of the same shape -- `claude-code` and `antigravity` -- and
+ * a run's shell is not a route to it. Like `gh` they are not load bearing for safety:
+ * the `shell` server declares an empty `env:` in `tools/defaults.yaml`, so one that
+ * walked past this rule has no credential of its own to authenticate with, and the
+ * `claude-code` and `antigravity` providers hold theirs inside atoma. What the rule
+ * saves is the iterations an agent would spend learning that.
  */
 const ROUTING_RULES: Record<GuardScope, Record<string, string>> = {
   agent: {
     claude: "claude CLI is disabled: it belongs to atoma's claude-code provider, and an agent's shell is not a route to it.",
+    agy: "agy CLI is disabled: it belongs to atoma's antigravity provider, and an agent's shell is not a route to it.",
     gh: "gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations.",
     curl: "curl is disabled. Use fetch, which returns the page as text.",
     wget: "wget is disabled. Use fetch.",
@@ -105,6 +107,7 @@ const ROUTING_RULES: Record<GuardScope, Record<string, string>> = {
   },
   delegate: {
     claude: "claude is disabled here too: it belongs to atoma's claude-code provider, which a delegated run does not call.",
+    agy: "agy is disabled here too: it belongs to atoma's antigravity provider, which a delegated run does not call.",
     gh: "gh is disabled here. A delegated run holds no GitHub tool and no GitHub credential. Report what you were looking for; the caller decides where it is read.",
     curl: "curl is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.",
     wget: "wget is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.",

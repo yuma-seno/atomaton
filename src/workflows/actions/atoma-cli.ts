@@ -231,8 +231,18 @@ import { TypedOutputsStep } from "./base.ts";
  * `ANTHROPIC_API_KEY` authenticates the `anthropic` provider and stands in for
  * nothing here. Naming the provider against an older binary resolves to nothing,
  * which is the coupling the `agent-definitions/*.md` entry above describes.
+ *
+ * **`antigravity`, the provider that runs Google Antigravity's CLI the same way.**
+ * Written by the core from v0.10.0: a definition may name `provider: antigravity`,
+ * and each completion is one `agy -p` process. The two halves that live here are the
+ * same two: the runner installs the CLI, and `ANTIGRAVITY_OAUTH_TOKEN_FILE` -- the
+ * *contents* of the OAuth token file an interactive `agy login` writes, not its path --
+ * is the only credential it accepts, routed by `RUN_CREDENTIALS` to the run and to its
+ * delegates. `GEMINI_API_KEY` and ADC are not it and the provider strips them from the
+ * CLI's environment, because each bills an API account rather than the subscription
+ * this provider spends.
  */
-export const ATOMA_DEFAULT_VERSION = "v0.9.0";
+export const ATOMA_DEFAULT_VERSION = "v0.10.0";
 
 export const ATOMA_VERSION_DESC =
   "Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.";
