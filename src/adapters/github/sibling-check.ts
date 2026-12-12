@@ -25,6 +25,10 @@
  *     branch, and a reopened or not-yet-auto-closed child whose change is already in that
  *     branch is not work anybody should wait for.
  *
+ * The three facts are folded by `childStillWorking` (`domain/work/thread-standing.ts`),
+ * the one definition of "a child the parent still waits for": the park's own read of the
+ * same tree asks it too, so the label and this gate cannot answer it differently (#1278).
+ *
  * The gate used to be told, instead, to drop one specific child (`exclude`), because it
  * was called from the pull request's close event and native "Closes #N" auto-close is
  * unreliable under the Actions `GITHUB_TOKEN`: the caller knew the child's work was done
@@ -46,6 +50,7 @@
  * labels used to arrive free with the links, but a label that can be wrong is not free.
  */
 import { getLabel } from "../../adapters/runner/config.ts";
+import { childStillWorking } from "../../domain/work/thread-standing.ts";
 import { issueLinks } from "./issue-links.ts";
 import { reportedChildren } from "./sub-issue-report.ts";
 import { wasLaunchedOn } from "./thread.ts";
@@ -81,13 +86,13 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
 
   const reported = reportedChildren(opts.repo, opts.parent);
 
-  return open.filter((child) => {
-    // A child nobody started is not work in progress: a later phase of a plan sits
-    // unlaunched until the phase before it finishes.
-    if (!wasLaunchedOn(opts.repo, child.number)) return false;
-    if (reported.has(child.number)) return false;
-    return !mergedPullRequestOf(opts.repo, child.number);
-  }).length;
+  return open.filter((child) =>
+    childStillWorking({
+      launched: wasLaunchedOn(opts.repo, child.number),
+      reported: reported.has(child.number),
+      merged: mergedPullRequestOf(opts.repo, child.number),
+    }),
+  ).length;
 }
 
 /**
@@ -97,8 +102,11 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
  * long as it takes native auto-close to land — and under the Actions `GITHUB_TOKEN` that
  * can be forever. An unreadable link list answers `false`: the child then stays counted,
  * and the gate waits instead of releasing a parent whose child may still be working.
+ *
+ * Exported because the park's own read asks the same question of the same child
+ * (`entrypoints/machinery/lib/thread-standing.ts`, for `SiblingStanding.merged`).
  */
-function mergedPullRequestOf(repo: string, child: number): boolean {
+export function mergedPullRequestOf(repo: string, child: number): boolean {
   const links = issueLinks(repo, child);
   if (links.unavailable !== undefined) return false;
   return links.pullRequests.some((pr) => pr.state === "done");
