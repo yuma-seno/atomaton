@@ -102,6 +102,26 @@ describe.skipIf(!atomaAvailable)("E2E: the aggregation branch of request_close_i
 
       // --- the aggregation gate, in the order it asks ---
 
+      // Who started the child that closed (#1283), which the gate asks BEFORE it reads
+      // the tree: a completion no agent launched is not this parent's to accept, and the
+      // gate answers `not-attributed` without waking it. The dispatch marker carries
+      // `atomaton:dispatched-by` because the parent's agent started this child — a bare
+      // marker would be the `not-attributed` branch, and the marker below this file looks
+      // for would never be written.
+      //
+      // `--paginate` keeps it clear of the `issues/5` rules below (a different number),
+      // and the `--repo`-anchored close rules above (which no `gh api` call carries).
+      {
+        match: ["api", `issues/${CHILD}/comments`, "--paginate"],
+        stdout: JSON.stringify([
+          {
+            id: 1,
+            body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+            user: { type: "Bot" },
+          },
+        ]),
+      },
+
       // Two GraphQL reads, and they are told apart by their own query TEXT — the only
       // thing in an argv string that says what the read is for.
       //
