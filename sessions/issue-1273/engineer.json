@@ -300,6 +300,10 @@
           }
         }
       ],
+      "atoma_metadata": {
+        "agent": "engineer",
+        "github_comment_id": 7644788054
+      },
       "provider_items": [
         {
           "content": [
@@ -314,11 +318,7 @@
           "type": "reasoning"
         }
       ],
-      "finish_reason": "stop",
-      "atoma_metadata": {
-        "github_comment_id": 7644788054,
-        "agent": "engineer"
-      }
+      "finish_reason": "stop"
     },
     {
       "role": "tool",
@@ -742,16 +742,851 @@
       "role": "tool",
       "content": "{\"number\":1274,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1274\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-9e8b251b4b249f79"
+    },
+    {
+      "role": "user",
+      "content": "PR #1274: fetch: return an SVG as text instead of refusing it as an image\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1273\n\n/reviewer\n\nPart of #1273\n`fetch` now returns an SVG document as text, `raw: true` or not, instead of throwing \"not an image format that can be shown\".\n\n## What was wrong\n\nAt `src/entrypoints/tools/mcp/web.ts:186`, a declared `image/*` sent the response down the image path. `sniffMimeType` (`src/adapters/github/issue-images.ts:50`) names only PNG, JPEG, GIF and WebP, so SVG bytes came back `\"\"` and the branch threw. The text path — including the `raw` handling — sits *below* that branch, so a caller had no way to reach the document: `raw: true` did not help, which is exactly what palm#136 reported.\n\n## What changed\n\nBoth source changes are confined to `src/entrypoints/tools/mcp/web.ts` plus its test file.\n\n- The text tail of `fetchUrl` moved into `asText(body)`, called from both paths, so an SVG gets the same HTML check (SVG is not HTML, so the body is returned unchanged), the same over-budget save to the workspace, and the same logging.\n- Inside the image branch, when the sniffer names nothing, the body is decoded and tested with `isSvg(declared, body)`. Either signal is enough: the declaration mentions SVG, or the body is an SVG document (an XML declaration, comments, a doctype and leading whitespace are allowed before `<svg`).\n- If it is not an SVG, the original error stands.\n- The tool description says an SVG comes back as text.\n\n`sniffMimeType` is untouched, so the issue-attachment image path is unchanged.\n\n## Verification\n\n`bun run typecheck`, `bun run synth` and `bun run test` (4019 tests, 261 files) all pass.\n\nThree tests were added to the `mcp/web.ts` suite in `src/entrypoints/tools/mcp/mcp.test.ts`; the `serve` helper there now takes a content type and byte bodies.\n\n| Test | Covers |\n| --- | --- |\n| `an SVG announced as image/svg+xml comes back as text, raw or not` | acceptance 1, both `raw` values, body returned verbatim with no image block |\n| `an image the sniffer names is still returned as an image block` | acceptance 2 — a PNG still arrives as an `image` content block with the base64 payload |\n| `an image/* whose bytes are not an image is still an error` | acceptance 3 — `image/jpeg` with non-image bytes still throws |\n\nThe SVG test is a real regression test: with `src/entrypoints/tools/mcp/web.ts` restored from `HEAD` and everything else identical, it fails (`9 pass, 1 fail`) and the other two pass; with the fix it passes. That run left only the fixed file in the tree.\n\n<details>\n<summary>What a person should check, and one judgement call</summary>\n\nThe SVG fixture is a realistic export (`<?xml ...?>`, a comment, then the root element), because the root element is not the first thing in the bytes of a file a drawing tool writes.\n\nThe judgement call: an `image/*` whose bytes *are* an SVG document is treated as SVG even when the declaration says otherwise (say `image/png` over an SVG body). Text is always readable, so accepting it costs nothing, while refusing it would repeat this bug in a rarer shape. An `image/*` whose bytes are neither a raster nor an SVG is still refused.\n\nI did not run this against the live URL from palm#136 — no network reach outside a local test server here — so the evidence is the local server serving `image/svg+xml`, not that specific endpoint.\n\n</details>\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48931849535)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-12T04:52:17Z",
+        "event_type": "pr_opened",
+        "id": "pr-1274",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n`<!DOCTYPE svg …>` で始まる SVG が空文字で返るので、その 1 点を直してください。本文が 0 文字のまま `isError: false` で返り、呼び出し側は「取得できたが空」と読みます。\n\n再現は、`image/svg+xml` で次の本文を返す URL です（XML 宣言のない SVG 1.1 形式）。\n\n```\n<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><rect width=\"8\" height=\"8\"/></svg>\n```\n\n追加した `isSvg` は DOCTYPE を許すのに、その後の `asText` が同じ本文を HTML と判定して `htmlToMarkdown` に渡します。`src/shared/html-to-markdown.ts:47` の `DROPPED` は `svg` を含み、`:69` が `<svg>…</svg>` を丸ごと削除します。残った DOCTYPE も `:91` でタグとして消え、結果は空文字列です。変換後の本文が空でないことは、`src/entrypoints/tools/mcp/web.ts:158` の `isHtml` が `^\\s*<(!doctype|html)\\b` で真になることから追えます。\n\n必要な修正は、SVG と判定した本文を HTML 変換に通さないことです。たとえば `web.ts:158` の `isHtml` に「SVG 文書でない」条件を足す、あるいは image 経路で見つけた SVG を変換せずテキストとして返します。DOCTYPE 付き SVG のテストを 1 本追加してください。受け入れ条件 1 はこの形で満たされていません。\n\n<details>\n<summary>根拠の筋道と、問題ないと確認した範囲</summary>\n\n- `web.ts:202` の `isSvg` は、`web.ts:110` の `SVG_DOCUMENT` が `<!DOCTYPE[^>]*>` を許すため真になります。\n- `web.ts:205` で `asText` に入り、`web.ts:158` の `isHtml` が真、`web.ts:159` が `raw: false` のとき `htmlToMarkdown(body)` を返します。`raw: true` は本文がそのまま返るので、この欠陥は `raw: false` だけに出ます。\n- この経路はコードを読んで追ったもので、実行して確かめてはいません。この run にはシェルがないため `bun test` を回せません。\n\n問題ないと確認した範囲:\n\n- PNG/JPEG/GIF/WebP の画像経路は変わっていません（`web.ts:189-197`、`sniffMimeType` は未変更）。\n- スニッフィングできない非 SVG の `image/*` は従来どおり例外です（`web.ts:202-204`）。\n- 追加テストの content 形状の期待は、`src/adapters/mcp/mcp-tool.ts:367` の組み立てと一致しています。\n- `dist/` は `.gitignore` で未追跡で、差分に生成物はありません。`.github/atomaton-runtime/tools/mcp/web.ts` が旧コードのままなのは、規約どおり release 適用待ちです。\n- PR の必須チェック `atomaton-check` は success です。\n\n</details>\n\nなお、`web.ts:110` の `SVG_DOCUMENT` は入れ子の量詞を持つため、先頭が空白だけの大きな本文では後退が二次関数的になりえます。計測はしていません。レビューの 4 つの観点の外なので、判断は監査に任せます。\n\n\n---\n_Tokens: 397465 total (376460 prompt + 21005 completion, 323095 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48934186117) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-12T05:07:52Z",
+        "event_type": "pr_comment",
+        "id": 7645062975,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts\nindex 04bd4d56..ae52467f 100644\n--- a/src/entrypoints/tools/mcp/mcp.test.ts\n+++ b/src/entrypoints/tools/mcp/mcp.test.ts\n@@ -8019,12 +8019,12 @@ describe(\"mcp/web.ts\", () => {\n     }\n   });\n \n-  /** Something on a port the OS picks, answering every request with `body`. */\n-  function serve(body: string): { url: string; stop: () => void } {\n+  /** Something on a port the OS picks, answering every request with `body` as `type`. */\n+  function serve(body: string | Uint8Array, type = \"application/json\"): { url: string; stop: () => void } {\n     const server = Bun.serve({\n       port: 0,\n       hostname: \"127.0.0.1\",\n-      fetch: () => new Response(body, { headers: { \"content-type\": \"application/json\" } }),\n+      fetch: () => new Response(body, { headers: { \"content-type\": type } }),\n     });\n     return { url: `http://127.0.0.1:${server.port}/api/files`, stop: () => void server.stop(true) };\n   }\n@@ -8125,6 +8125,73 @@ describe(\"mcp/web.ts\", () => {\n       rmSync(fetchBodyPath(request), { force: true });\n     }\n   });\n+\n+  // palm#136: an SVG is `image/*` by declaration and text by body. The image path claimed it\n+  // on the declaration, `sniffMimeType` — which names only the four rasters a provider accepts\n+  // as an image — answered nothing, and the throw that followed took the text path with it,\n+  // `raw: true` included. What the caller wanted was a document it could read.\n+  test(\"an SVG announced as image/svg+xml comes back as text, raw or not\", async () => {\n+    const svg =\n+      '<?xml version=\"1.0\" encoding=\"UTF-8\"?>\\n' +\n+      \"<!-- a drawing, as a tool exports it -->\\n\" +\n+      '<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><rect width=\"8\" height=\"8\"/></svg>';\n+    const site = serve(svg, \"image/svg+xml\");\n+    try {\n+      for (const raw of [false, true]) {\n+        const r = await sendRequest(\"web.ts\", {\n+          jsonrpc: \"2.0\",\n+          id: 9,\n+          method: \"tools/call\",\n+          params: { name: \"fetch\", arguments: { url: site.url, raw } },\n+        });\n+        // The document itself, not Markdown derived from it: SVG is not HTML.\n+        expect(r.result.isError, `raw: ${raw}`).toBeFalsy();\n+        expect(r.result.content[0].text, `raw: ${raw}`).toBe(svg);\n+        expect(r.result.content, `raw: ${raw}`).toHaveLength(1);\n+      }\n+    } finally {\n+      site.stop();\n+    }\n+  });\n+\n+  // What the image path is for, and what the fallback above must not trade away: a format\n+  // `sniffMimeType` names is still sent as a picture.\n+  test(\"an image the sniffer names is still returned as an image block\", async () => {\n+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);\n+    const site = serve(png, \"image/png\");\n+    try {\n+      const r = await sendRequest(\"web.ts\", {\n+        jsonrpc: \"2.0\",\n+        id: 10,\n+        method: \"tools/call\",\n+        params: { name: \"fetch\", arguments: { url: site.url } },\n+      });\n+      expect(r.result.isError).toBeFalsy();\n+      expect(r.result.content[0].text).toContain(\"image/png\");\n+      expect(r.result.content[1]).toMatchObject({ type: \"image\", mimeType: \"image/png\" });\n+      expect(r.result.content[1].data).toBe(Buffer.from(png).toString(\"base64\"));\n+    } finally {\n+      site.stop();\n+    }\n+  });\n+\n+  // The mismatch the image path exists to catch, and the case the SVG fallback must leave\n+  // alone: an image announced, and bytes that are neither a raster nor an SVG.\n+  test(\"an image/* whose bytes are not an image is still an error\", async () => {\n+    const site = serve(\"this is not a JPEG\", \"image/jpeg\");\n+    try {\n+      const r = await sendRequest(\"web.ts\", {\n+        jsonrpc: \"2.0\",\n+        id: 11,\n+        method: \"tools/call\",\n+        params: { name: \"fetch\", arguments: { url: site.url } },\n+      });\n+      expect(r.result.isError).toBe(true);\n+      expect(r.result.content[0].text).toContain(\"is not an image format that can be shown\");\n+    } finally {\n+      site.stop();\n+    }\n+  });\n });\n \n describe(\"mcp/files.ts\", () => {\ndiff --git a/src/entrypoints/tools/mcp/web.ts b/src/entrypoints/tools/mcp/web.ts\nindex 5a6dcd30..32ea8d1e 100644\n--- a/src/entrypoints/tools/mcp/web.ts\n+++ b/src/entrypoints/tools/mcp/web.ts\n@@ -11,7 +11,8 @@\n  *\n  * Returns a picture as a picture. The core carries image blocks from a tool\n  * result now, so a URL that resolves to an image reaches a vision-capable model\n- * as something it can look at rather than as base64 in the prose.\n+ * as something it can look at rather than as base64 in the prose. An SVG is the\n+ * exception: its body is text, so it comes back as the document it is.\n  *\n  * Bounds the response. A page with no limit can spend an entire context window\n  * in one call. What does not fit is not dropped: it is saved in the workspace and\n@@ -100,6 +101,27 @@ hardenCredentialHolder(log);\n const USER_AGENT =\n   \"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36\";\n \n+/**\n+ * An SVG document, whatever comes before its root element.\n+ *\n+ * A drawing tool's export leads with an XML declaration, a generator comment and\n+ * often a doctype, so the root element is not the first thing in the bytes.\n+ */\n+const SVG_DOCUMENT = /^\\s*(?:<\\?[\\s\\S]*?\\?>|<!--[\\s\\S]*?-->|<!DOCTYPE[^>]*>|\\s)*<svg[\\s>:]/i;\n+\n+/**\n+ * Whether a body announced as an image is an SVG document.\n+ *\n+ * SVG is the one `image/*` whose body is text, and the one format `sniffMimeType`\n+ * cannot name — it knows the four rasters a provider accepts as an image. So it is\n+ * read as text rather than refused. Either signal is enough: the declaration,\n+ * because what a server meant to send is worth trying to read, and the body,\n+ * because a drawing served under the wrong `image/*` label is still an SVG.\n+ */\n+function isSvg(declared: string, body: string): boolean {\n+  return declared.includes(\"svg\") || SVG_DOCUMENT.test(body);\n+}\n+\n async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult> {\n   const started = Date.now();\n   log(`fetch ${a.method} ${a.url}${a.raw ? \" (raw)\" : \"\"}`);\n@@ -131,6 +153,32 @@ async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult>\n \n   const declared = (response.headers.get(\"content-type\") ?? \"\").toLowerCase();\n \n+  /** The body as text: Markdown when it is HTML, and a workspace file when it is over budget. */\n+  function asText(body: string): McpToolResult {\n+    const isHtml = declared.includes(\"html\") || /^\\s*<(!doctype|html)\\b/i.test(body);\n+    const text = a.raw || !isHtml ? body : htmlToMarkdown(body);\n+    const over = text.length > MAX_TEXT_CHARS;\n+\n+    log(\n+      `fetch: ${response.status}, ${body.length}B in -> ${text.length} chars out` +\n+        `${over ? \" (over budget)\" : \"\"}, ${Date.now() - started}ms`,\n+    );\n+\n+    if (!over) return { text };\n+\n+    // Over the budget the head is returned and the text goes to a file the caller can read, as much\n+    // of it as one workspace file holds. The head ends where a line of that file begins, so the\n+    // `read` the note names resumes at the next character — nothing dropped between them and nothing\n+    // repeated. What the file could not hold is named there too, rather than counted as saved.\n+    const saved = saveFetchBody({ url: a.url, method: a.method, body: a.body }, text, MAX_TEXT_CHARS);\n+    log(\n+      `fetch: saved ${saved.saved} of ${saved.chars} chars to ${saved.saved_to}, ${saved.lines} lines` +\n+        `${saved.dropped > 0 ? `, dropped ${saved.dropped} past the file ceiling` : \"\"}`,\n+    );\n+\n+    return { text: text.slice(0, saved.shown) + fetchBodyNote(saved) };\n+  }\n+\n   // An image comes back as an image. The declared type is checked against the\n   // bytes rather than trusted: a URL with no extension says nothing, and a\n   // mismatch between what is announced and what is sent is what providers that\n@@ -138,46 +186,33 @@ async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult>\n   if (declared.startsWith(\"image/\")) {\n     const bytes = new Uint8Array(await response.arrayBuffer());\n     const mimeType = sniffMimeType(bytes);\n-    if (!mimeType) throw new Error(`The response from ${a.url} is not an image format that can be shown.`);\n-    const data = Buffer.from(bytes).toString(\"base64\");\n-    if (data.length > MAX_IMAGE_BYTES) throw new Error(`The image at ${a.url} is too large to include.`);\n-    log(`fetch: image ${mimeType}, ${bytes.length}B, ${Date.now() - started}ms`);\n-    return {\n-      text: `Image from ${a.url} (${mimeType}).`,\n-      images: [{ type: \"image\", data, mimeType }],\n-    };\n+    if (mimeType) {\n+      const data = Buffer.from(bytes).toString(\"base64\");\n+      if (data.length > MAX_IMAGE_BYTES) throw new Error(`The image at ${a.url} is too large to include.`);\n+      log(`fetch: image ${mimeType}, ${bytes.length}B, ${Date.now() - started}ms`);\n+      return {\n+        text: `Image from ${a.url} (${mimeType}).`,\n+        images: [{ type: \"image\", data, mimeType }],\n+      };\n+    }\n+    // Not showable as an image does not mean unreadable — an SVG is text. Refusing it here\n+    // took the text path down with it, since that path is below this branch. Anything else\n+    // that arrives as an image and sends bytes that are not one is still refused.\n+    const body = new TextDecoder().decode(bytes);\n+    if (!isSvg(declared, body)) {\n+      throw new Error(`The response from ${a.url} is not an image format that can be shown.`);\n+    }\n+    return asText(body);\n   }\n \n-  const body = await response.text();\n-  const isHtml = declared.includes(\"html\") || /^\\s*<(!doctype|html)\\b/i.test(body);\n-  const text = a.raw || !isHtml ? body : htmlToMarkdown(body);\n-  const over = text.length > MAX_TEXT_CHARS;\n-\n-  log(\n-    `fetch: ${response.status}, ${body.length}B in -> ${text.length} chars out` +\n-      `${over ? \" (over budget)\" : \"\"}, ${Date.now() - started}ms`,\n-  );\n-\n-  if (!over) return { text };\n-\n-  // Over the budget the head is returned and the text goes to a file the caller can read, as much\n-  // of it as one workspace file holds. The head ends where a line of that file begins, so the\n-  // `read` the note names resumes at the next character — nothing dropped between them and nothing\n-  // repeated. What the file could not hold is named there too, rather than counted as saved.\n-  const saved = saveFetchBody({ url: a.url, method: a.method, body: a.body }, text, MAX_TEXT_CHARS);\n-  log(\n-    `fetch: saved ${saved.saved} of ${saved.chars} chars to ${saved.saved_to}, ${saved.lines} lines` +\n-      `${saved.dropped > 0 ? `, dropped ${saved.dropped} past the file ceiling` : \"\"}`,\n-  );\n-\n-  return { text: text.slice(0, saved.shown) + fetchBodyNote(saved) };\n+  return asText(await response.text());\n }\n \n const { tools, dispatch } = buildMcpTools([\n   defineMcpTool({\n     name: \"fetch\",\n     description:\n-      \"Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved under the workspace: the result carries its beginning, the file's path, and how much of the response the file holds. A response past the size one workspace file may hold keeps only its front, and the result says how many characters that cost rather than leaving them to be looked for. Read the rest from that path with the read tool, from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.\",\n+      \"Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one; an SVG is returned as text, since its body is text. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved under the workspace: the result carries its beginning, the file's path, and how much of the response the file holds. A response past the size one workspace file may hold keeps only its front, and the result says how many characters that cost rather than leaving them to be looked for. Read the rest from that path with the read tool, from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.\",\n     schema: FETCH_SCHEMA,\n     handler: fetchUrl,\n   }),\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-12T05:08:52Z",
+        "event_type": "pr_diff",
+        "id": "pr-1274-diff",
+        "layer": "github-context",
+        "sha": "972fe10f",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "The reviewer found a real defect: a DOCTYPE-prefixed SVG is identified as SVG but then handed to `htmlToMarkdown`, which strips it to nothing. Let me confirm the mechanism.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a6627bd44df3dccc",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/shared/html-to-markdown.ts:30-110\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-947eac3d97c4a382",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -1 && git status --porcelain && git branch --show-current\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer found a concrete defect: a DOCTYPE-prefixed SVG (no XML declaration) is identified as SVG by isSvg, but `asText`'s isHtml test `/^\\s*<(!doctype|html)\\b/i` matches `<!DOCTYPE svg ...>` → treats as HTML → htmlToMarkdown → drops `<svg>` (DROPPED includes svg) → empty string.\n\nLet me verify by reading src/shared/html-to-markdown.ts and then reproduce with a test.\n\nFix approach: don't route an SVG through HTML conversion. Options:\n1. Add \"not an SVG\" condition to `isHtml` in asText.\n2. In the image branch, return the SVG text directly without HTML conversion.\n\nConsiderations: also a non-image/* declared path — e.g. `text/xml` or `image/svg+xml` handled by image branch — what about an SVG served as `application/xml` or `text/plain`? Then it goes to `asText(await response.text())` and the same DOCTYPE bug applies: `application/xml` doesn't include html, but body starts `<!DOCTYPE svg` → isHtml true → htmlToMarkdown → empty. So the bug exists outside the image branch too! Let me check: for declared `text/plain`, body `<!DOCTYPE svg ...><svg>...` — isHtml true → htmlToMarkdown → empty. That's a pre-existing bug for SVG served as text/plain, and also for any XML document with a doctype? Well, a generic XML with `<!DOCTYPE ...><root>` → htmlToMarkdown would strip the doctype and keep... hmm, `DROPPED` includes svg and other tags presumably. For arbitrary XML, unknown tags are probably kept as text. So the SVG-specific emptying.\n\nBest fix: make the HTML detection exclude SVG documents. i.e. in `asText`:\n\n```ts\nconst isHtml = !isSvg(declared, body) && (declared.includes(\"html\") || /^\\s*<(!doctype|html)\\b/i.test(body));\n```\n\nHmm, but isSvg's declared arm: `declared.includes(\"svg\")` — for an HTML page declared `text/html`... won't include svg. Fine. But careful: if declared is `image/svg+xml` and body is HTML → isHtml false → return body unchanged. That's fine (SVG-ish declared; body returned verbatim). Already the case today? Today (my current code), for `image/svg+xml` with HTML body the image branch → isSvg true (declared) → asText → isHtml true → markdown. Either way it's text.\n\nBut cleaner: rather than piling the condition into isHtml, make it explicit inside asText:\n\n```ts\n  /** The body as text: Markdown when it is HTML, and a workspace file when it is over budget. */\n  function asText(body: string): McpToolResult {\n    const isHtml = !isSvg(declared, body) && (declared.includes(\"html\") || /^\\s*<(!doctype|html)\\b/i.test(body));\n```\n\nHmm, wait. There's a subtlety: for HTML pages, `SVG_DOCUMENT.test(body)` is a regex scan from the start — cheap enough, but the reviewer warned about nested quantifier backtracking on a body of only whitespace. Let's address that too: the `|\\s` alternative inside a `*` group with leading `\\s*` is a classic exponential backtracking pattern on whitespace-only input. E.g. body = 1000 spaces: `^\\s*` greedy consumes all, then group tries... The group's alternatives: `<\\?...?>`, `<!--...-->`, `<!DOCTYPE...>`, `\\s`. `\\s` inside `*` plus outer `\\s*` creates ambiguity → exponential on failure. That's a real ReDoS-ish risk for a body starting with many whitespace chars and no `<svg`. A web page starting with a lot of whitespace (say indented HTML) — first char after whitespace isn't `<`, so alternatives fail; the failure path is the catastrophe. E.g. body = \"  ...(500 spaces)... <html>\": `\\s*` can consume k spaces, then group consumes remaining spaces in many ways → exponential.\n\nSo restructure the regex to remove the ambiguity:\n\n```ts\nconst SVG_DOCUMENT = /^\\s*(?:<\\?[\\s\\S]*?\\?>|<!--[\\s\\S]*?-->|<!DOCTYPE[^>]*>)\\s*(?:<\\?[\\s\\S]*?\\?>|<!--[\\s\\S]*?-->|<!DOCTYPE[^>]*>|\\s)*<svg[\\s>:]/i\n```\nStill has the `|\\s` group. Better: strip the preamble without regex alternation loops. Simplest robust approach: a small function that repeatedly trims leading whitespace and one preamble construct, or use a regex that has no nested quantification:\n\nOption A: match what we need directly:\n```ts\nfunction isSvg(declared, body) {\n  if (declared.includes(\"svg\")) return true;\n  // Drop the preamble a drawing tool writes before the root element.\n  const root = body.replace(/^\\s*(?:<\\?[\\s\\S]*?\\?>\\s*|<!--[\\s\\S]*?-->\\s*|<!DOCTYPE[^>]*>\\s*)+/i, \"\");\n  return /^<svg[\\s>:]/i.test(root);\n}\n```\nThe `(?:...)+` with `\\s*` inside each alternative — ambiguity again? `<?...?>\\s*` vs `<!--...-->\\s*` vs `<!DOCTYPE...>\\s*` are mutually exclusive at the start (they begin with different literal sequences: `<?`, `<!`+`--`, `<!DOCTYPE`), and `\\s*` trailing is greedy but each iteration must consume at least one construct, so no exponential blowup — the alternatives are deterministic by prefix. Nested quantifier `(?:\\s*)+` isn't present since `\\s*` is inside a group that must consume a construct. Termination is assured. Good — no ambiguity because each repetition consumes a distinct construct.\n\nBut how many repetitions can there be? Unbounded in theory; fine.\n\nOption B: no regex at all — scan manually. More code.\n\nI'll go with Option A, but written as a `withoutPreamble` local const with a comment. Actually careful with `.replace` and the `+` quantifier: for a body of 500 spaces then `<html>`, the regex `^\\s*(?:...)` — the group requires `<?`, `<!--`, or `<!DOCTYPE`; first char after spaces is `<h`, so `<!DOCTYPE` fails, `<!--` fails, `<?` fails → group fails immediately → no match → replace returns body unchanged. Linear. \n\nBut what about a body that is 500 spaces then `<!DOCTYPE foo>` repeated? Not an issue.\n\nAlso, `\\s*` inside each alternative after `?>` etc. — fine.\n\nNow also: `isSvg(declared, body)` is called in `asText` for every response now (including big HTML pages). The replace runs a regex over... it's anchored, so it only looks at the prefix but `[\\s\\S]*?` for a PI could scan the whole body if there's an unclosed `<?`. Bounded O(n). Fine.\n\nAdditional check: `declared.includes(\"svg\")` — for `asText` HTML detection: a `text/html` page containing \"svg\"? No — `declared` is the content-type header, e.g. `text/html; charset=utf-8`. Doesn't include \"svg\". Good.\n\nHmm, but wait: what about `image/svg+xml` declared and body is HTML-ish? isHtml false → body verbatim. Fine.\n\nNow: should `isSvg`'s declared arm be trusted for the HTML-detection purpose? A server declaring `image/svg+xml` while returning an HTML page — the caller gets markup. Acceptable.\n\nNow let's also double check the htmlToMarkdown behavior claim by reading the file, then write a test with the DOCTYPE body and confirm it fails before the fix and passes after.\n\nAlso the reviewer asked for a DOCTYPE SVG test.\n\nAdditional consideration: should the DOCTYPE-SVG case be tested with declared `image/svg+xml`? Yes — that's the reported shape. Should I also test the text/plain-declared DOCTYPE SVG? That path benefits from the same fix. Maybe fold: test declared `image/svg+xml` (reported) and also `text/xml`? Keep to one extra test as asked; but maybe include both declared types in the loop since the fix covers both. Careful: for `text/xml` declared with body SVG — my isHtml change makes it returned verbatim. That's a real improvement and worth a test line. But scope: reviewer asked for one test. I'll write one test that loops over two declared types? Hmm, that muddies \"the reported case\". Let me keep the reported case (`image/svg+xml` + DOCTYPE) as its own test, and include the declared-`text/plain` variant in the same test only if cheap... I'll do just the reported case plus maybe assert with both raw values.\n\nLet me read html-to-markdown.ts to confirm the mechanism and then implement.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_dcc292f6-d6e1-401e-b1bd-cc14858e225f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/shared/html-to-markdown.ts lines 30-108 of 108\n\n30\t  lt: \"<\",\n31\t  gt: \">\",\n32\t  quot: '\"',\n33\t  apos: \"'\",\n34\t  nbsp: \" \",\n35\t  mdash: \"—\",\n36\t  ndash: \"–\",\n37\t  hellip: \"…\",\n38\t};\n39\t\n40\t/**\n41\t * Elements whose content is never prose.\n42\t *\n43\t * `select` and `form` earn their place from a real page: DuckDuckGo's results\n44\t * carry a country dropdown, and without this the conversion opened with two\n45\t * hundred country names before reaching the first result.\n46\t */\n47\tconst DROPPED = \"script|style|noscript|svg|head|select|form|nav|footer|template|iframe|button\";\n48\t\n49\t/**\n50\t * The character a numeric character reference names, or the reference itself.\n51\t *\n52\t * The regex accepts both the decimal and the hex spelling, and neither is guaranteed to\n53\t * name a character: `&#x110000;` is past the last code point, and `&#dddd;` reaches this\n54\t * with `Number(\"dddd\")` as NaN because a leading `#` without an `x` still matches hex\n55\t * digits under the `i` flag. `String.fromCodePoint` throws a RangeError on both, and one\n56\t * of them on a page used to take the whole conversion down — a fetch that answered\n57\t * nothing because a typo somewhere in the markup was unreadable. A reference that names\n58\t * nothing stays as it was written, which loses the character and not the page.\n59\t */\n60\tfunction codePointChar(value: number, reference: string): string {\n61\t  if (!Number.isInteger(value) || value < 0 || value > 0x10ffff) return reference;\n62\t  return String.fromCodePoint(value);\n63\t}\n64\t\n65\texport function htmlToMarkdown(html: string): string {\n66\t  let s = html;\n67\t\n68\t  s = s.replace(/<!--[\\s\\S]*?-->/g, \"\");\n69\t  s = s.replace(new RegExp(`<(${DROPPED})\\\\b[\\\\s\\\\S]*?<\\\\/\\\\1>`, \"gi\"), \"\");\n70\t\n71\t  // Structure, before tags are stripped wholesale.\n72\t  s = s.replace(/<br\\s*\\/?>/gi, \"\\n\");\n73\t  s = s.replace(/<hr\\s*\\/?>/gi, \"\\n---\\n\");\n74\t  s = s.replace(/<h([1-6])[^>]*>/gi, (_, level: string) => `\\n\\n${\"#\".repeat(Number(level))} `);\n75\t  s = s.replace(/<\\/h[1-6]>/gi, \"\\n\\n\");\n76\t  s = s.replace(/<li[^>]*>/gi, \"\\n- \");\n77\t  s = s.replace(/<\\/(p|div|tr|li|table|section|article|blockquote)>/gi, \"\\n\\n\");\n78\t\n79\t  // A link is worth keeping whole: the address is often the point of fetching.\n80\t  s = s.replace(/<a\\b[^>]*href=[\"']([^\"']+)[\"'][^>]*>([\\s\\S]*?)<\\/a>/gi, (_, href: string, text: string) => {\n81\t    const label = text.replace(/<[^>]+>/g, \"\").replace(/\\s+/g, \" \").trim();\n82\t    return label ? `[${label}](${href})` : \"\";\n83\t  });\n84\t\n85\t  s = s.replace(/<pre\\b[^>]*>([\\s\\S]*?)<\\/pre>/gi, (_, code: string) => `\\n\\n\\`\\`\\`\\n${code.replace(/<[^>]+>/g, \"\")}\\n\\`\\`\\`\\n\\n`);\n86\t  s = s.replace(/<code\\b[^>]*>([\\s\\S]*?)<\\/code>/gi, (_, code: string) => `\\`${code.replace(/<[^>]+>/g, \"\")}\\``);\n87\t  s = s.replace(/<(strong|b)\\b[^>]*>([\\s\\S]*?)<\\/\\1>/gi, \"**$2**\");\n88\t  s = s.replace(/<(em|i)\\b[^>]*>([\\s\\S]*?)<\\/\\1>/gi, \"*$2*\");\n89\t  s = s.replace(/<img\\b[^>]*alt=[\"']([^\"']+)[\"'][^>]*>/gi, \"[image: $1]\");\n90\t\n91\t  s = s.replace(/<[^>]+>/g, \"\");\n92\t\n93\t  s = s.replace(/&(#x?[0-9a-f]+|\\w+);/gi, (match, entity: string) => {\n94\t    const key = entity.toLowerCase();\n95\t    if (ENTITIES[key]) return ENTITIES[key];\n96\t    if (key.startsWith(\"#x\")) return codePointChar(parseInt(key.slice(2), 16), match);\n97\t    if (key.startsWith(\"#\")) return codePointChar(Number(key.slice(1)), match);\n98\t    return match;\n99\t  });\n100\t\n101\t  // Collapse the whitespace the markup left behind, without joining paragraphs.\n102\t  return s\n103\t    .split(\"\\n\")\n104\t    .map((line) => line.replace(/[ \\t]+/g, \" \").trimEnd())\n105\t    .join(\"\\n\")\n106\t    .replace(/\\n{3,}/g, \"\\n\\n\")\n107\t    .trim();\n108\t}",
+      "tool_call_id": "chatcmpl-tool-a6627bd44df3dccc"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"972fe10 fetch: return an SVG as text instead of refusing it as an image\\natomaton/issue-1273\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":279}",
+      "tool_call_id": "chatcmpl-tool-947eac3d97c4a382"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-819d4ca2d66a7d55",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  // SVG 1.1, the shape a drawing tool exports when it writes no XML declaration: a doctype\\n  // before the root element. `isSvg` accepts it, and the HTML detection in the text path\\n  // then read that doctype as an HTML document and converted the drawing away.\\n  test(\\\"an SVG that opens with a doctype and no XML declaration is returned whole\\\", async () => {\\n    const svg =\\n      '<!DOCTYPE svg PUBLIC \\\"-//W3C//DTD SVG 1.1//EN\\\" \\\"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\\\">\\\\n' +\\n      '<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" width=\\\"8\\\" height=\\\"8\\\"><rect width=\\\"8\\\" height=\\\"8\\\"/></svg>';\\n    const site = serve(svg, \\\"image/svg+xml\\\");\\n    try {\\n      for (const raw of [false, true]) {\\n        const r = await sendRequest(\\\"web.ts\\\", {\\n          jsonrpc: \\\"2.0\\\",\\n          id: 12,\\n          method: \\\"tools/call\\\",\\n          params: { name: \\\"fetch\\\", arguments: { url: site.url, raw } },\\n        });\\n        // Empty is the failure being guarded: it arrives as an ordinary result, so a caller\\n        // reads it as \\\"fetched, and the document is blank\\\".\\n        expect(r.result.isError, `raw: ${raw}`).toBeFalsy();\\n        expect(r.result.content[0].text, `raw: ${raw}`).toBe(svg);\\n      }\\n    } finally {\\n      site.stop();\\n    }\\n  });\\n\\n  // An image the sniffer names is still sent as a picture, and what the fallback above must\\n  // not trade away.\\n  test(\\\"an image the sniffer names is still returned as an image block\\\", async () => {\", \"old_string\": \"  // What the image path is for, and what the fallback above must not trade away: a format\\n  // `sniffMimeType` names is still sent as a picture.\\n  test(\\\"an image the sniffer names is still returned as an image block\\\", async () => {\", \"path\": \"src/entrypoints/tools/mcp/mcp.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: line 69 with `svg` in DROPPED removes `<svg ...>...</svg>`; line 91 strips `<[^>]+>` including `<!DOCTYPE svg PUBLIC \"...\">` — well, the DOCTYPE contains a `\"` and `>` at end, so `<[^>]+>` matches `<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">`. And the DROPPED regex at line 69: `<svg\\b[\\s\\S]*?<\\/svg>` removes the svg element. Then the comment regex. Result empty. Confirmed. Note `s.trim()` at the end and normalize.\n\nCareful with the DROPPED regex and `\\1` — `<svg` after `<!DOCTYPE svg` — `<(svg)\\b` requires `<svg` immediately, so it matches the actual `<svg` root. Good.\n\nLet me first write the failing test, confirm it fails, then fix.\n\nFix: in `asText`, the HTML detection must not treat an SVG document as HTML. And also improve the regex to avoid the backtracking the reviewer flagged (they said it's outside review scope, but it's a nested-quantifier ambiguity in code I just wrote — my change should not leave a ReDoS-shaped pattern behind; it's a one-line restructure and I can measure it).\n\nLet me write the new isSvg:\n\n```ts\n/**\n * An SVG document, whatever a drawing tool put before its root element.\n *\n * An XML declaration, a generator comment and a doctype all precede `<svg>` in real\n * exports, so the root element is not the first thing in the bytes. Each is stripped\n * one at a time rather than through one alternation with a trailing `\\s*`, because\n * that shape backtracks exponentially on a body that opens with a run of whitespace\n * and then is not an SVG at all — a page indented enough to be worth running on.\n */\nconst PREAMBLE = /^\\s*(?:<\\?[\\s\\S]*?\\?>|<!--[\\s\\S]*?-->|<!DOCTYPE[^>]*>)\\s*/i;\n\nfunction isSvgDocument(body: string): boolean {\n  let rest = body;\n  for (let step = 0; step < 8; step += 1) {\n    const stripped = rest.replace(PREAMBLE, \"\");\n    if (stripped === rest) break;\n    rest = stripped;\n  }\n  return /^<svg[\\s>:]/i.test(rest);\n}\n```\n\nHmm, the loop with a bound of 8 is arbitrary and a bit ugly. Alternative without a loop: since we only need to know if the root is `<svg`, and preamble items are few, we can just test with a single non-ambiguous regex:\n\n```ts\nconst SVG_DOCUMENT = /^\\s*(?:<\\?[\\s\\S]*?\\?>|<!--[\\s\\S]*?-->|<!DOCTYPE[^>]*>)\\s*(?:(?:<\\?[\\s\\S]*?\\?>|<!--[\\s\\S]*?-->|<!DOCTYPE[^>]*>)\\s*)*<svg[\\s>:]/i;\n```\n\nWait, does that have ambiguity? The outer repetition's alternatives each begin with a distinct literal prefix (`<?`, `<!--`, `<!DOCTYPE`), so at a given position only one can match (well, `<!DOCTYPE` vs `<!--`: `<!--` requires `<!-`; `<!DOCTYPE` requires `<!D` — distinct). Each iteration consumes at least `<?...?>` etc., so termination is guaranteed and there's no `\\s*`-only iteration that can be split many ways. The `\\s*` after each construct is greedy but deterministic. Failure case: after the `\\s*` of the first group, if no construct matches, the inner `*` iteration fails as a whole → backtracking into `\\s*` positions? `\\s*` can give back spaces, then try to match a construct at a space char → fails; each give-back is O(1) → linear. Then outer group fails, whole regex fails. Linear overall. \n\nBut the duplicated alternation is ugly. Cleaner: factor into a named string constant used twice? Or just accept two alternatives:\n\nActually simplest readable form: allow whitespace and preamble items as a repeated char-class-ish alternation but without nesting quantifiers ambiguously:\n\n```ts\nconst SVG_PREAMBLE = String.raw`(?:<\\?[\\s\\S]*?\\?>|<!--[\\s\\S]*?-->|<!DOCTYPE[^>]*>|\\s)`;\nconst SVG_DOCUMENT = new RegExp(String.raw`^${SVG_PREAMBLE}*<svg[\\s>:]`, \"i\");\n```\n\nThe `|\\s` with a surrounding `*` is the ambiguity that blows up: \"   \" then \"abc\" → many ways to partition whitespace among iterations → exponential. So no.\n\nI'll go with the explicit two-part regex but write it once with a helper:\n\n```ts\n/**\n * One thing a drawing tool may put before an SVG's root element: an XML\n * declaration, a comment, or a doctype.\n */\nconst SVG_PREAMBLE = String.raw`<\\?[\\s\\S]*?\\?>` + \"|\" + String.raw`<!--[\\s\\S]*?-->` + \"|\" + String.raw`<!DOCTYPE[^>]*>`;\n```\n\nHmm. Getting fussy. Honestly, the loop version is fine and simplest to read:\n\n```ts\n/**\n * What a drawing tool puts before an SVG's root element: an XML declaration, a\n * comment, or a doctype.\n */\nconst SVG_PREAMBLE = /^\\s*(?:<\\?[\\s\\S]*?\\?>|<!--[\\s\\S]*?-->|<!DOCTYPE[^>]*>)/i;\n\n/**\n * Whether a body announced as an image is an SVG document.\n * ...\n */\nfunction isSvg(declared: string, body: string): boolean {\n  return declared.includes(\"svg\") || rootElementIsSvg(body);\n}\n\n/**\n * Whether the first element in `body` is `<svg>`.\n *\n * The preamble is stripped one item at a time rather than in one pattern with a\n * trailing `\\s*` inside the repetition: that shape lets the same whitespace be\n * divided between iterations in exponentially many ways, and a page that opens with\n * an indented blank run and is not an SVG is exactly the input that pays for it.\n */\nfunction rootElementIsSvg(body: string): boolean {\n  let rest = body;\n  for (;;) {\n    const next = rest.replace(SVG_PREAMBLE, \"\");\n    if (next === rest) return /^<svg[\\s>:]/i.test(rest);\n    rest = next;\n  }\n}\n```\n\nWait: loop must terminate. Each iteration either strips something (shorter string) or returns. Since `SVG_PREAMBLE` requires at least one construct (`<?..?>`, comment, or doctype) of length ≥ 4, `next.length < rest.length` whenever replaced. So termination guaranteed, at most n/4 iterations. Fine — clean, no magic bound.\n\nHmm, but careful: `replace` with an anchored pattern without `^`... it is anchored with `\\s*` at start — with `^\\s*(?:...)` anchored, only matches at position 0. Good.\n\nHowever if the regex fails? It returns rest unchanged → we test `/^<svg[\\s>:]/i.test(rest)`. But wait: what if the content after the preamble has leading whitespace? `\\s*` consumes it in the matched region of the last strip... The careful case: body = \"\\n\\n<svg ...\" — first iteration: `^\\s*` consumes \"\\n\\n\", then requires a construct → fails, no match → next === rest → test `/^<svg[\\s>:]/i.test(body)` → body starts with \"\\n\\n\" → fails! Bug: leading whitespace alone with no preamble.\n\nSo the terminal test must account for whitespace. Fix: in the termination branch, test `/^\\s*<svg[\\s>:]/i`. Or strip: use `.trimStart()`. Let's do:\n\n```ts\n    if (next === rest) return /^\\s*<svg[\\s>:]/i.test(rest);\n```\n\nGood. And also the case body = \"\\n<svg...\" with no preamble works.\n\nAlso: what about `<!DOCTYPE svg ...>` followed immediately by `<svg`? Iteration 1: strips doctype (and trailing `\\s*`... I removed trailing `\\s*` from SVG_PREAMBLE in the above draft — I wrote `/^\\s*(?:<\\?[\\s\\S]*?\\?>|<!--[\\s\\S]*?-->|<!DOCTYPE[^>]*>)/i`; no trailing `\\s*`). Then rest = \"\\n<svg...\" → iteration 2: `^\\s*` consumes newline, no construct → no match → terminal test `/^\\s*<svg/` → true. Good.\n\nNow let me also verify no other test depends on htmlToMarkdown behaviour for SVG... The `asText` change: `isHtml = !isSvg(...) && (...)`. For a normal HTML page, `isSvg` → declared doesn't include svg, and rootElementIsSvg(page) → first construct is `<!DOCTYPE html>` → stripped → then `<html` → terminal test `/^\\s*<svg[\\s>:]/` fails → false. Good, so isSvg false → isHtml as before.\n\nCost: for every HTML page, rootElementIsSvg runs one regex over the preamble. Negligible.\n\nNow also, should `asText`'s isHtml use `isSvg` or specifically the body check? Using `isSvg(declared, body)` means declared `image/svg+xml` + HTML body → not converted to markdown. That's consistent.\n\nNow, hmm: one more thought — maybe a cleaner fix overall: in the image branch, return the SVG text directly, bypassing asText's HTML conversion but keeping the budget handling. But the DOCTYPE-SVG bug also affects the non-image branch (declared `text/xml`, `text/plain`), so fixing `isHtml` is the more complete, smaller change: one condition. Also the reviewer suggested either.\n\nLet me now write:\n\n1. Update web.ts: replace SVG_DOCUMENT with SVG_PREAMBLE + rootElementIsSvg, isSvg unchanged signature.\n2. asText: `const isHtml = !isSvg(declared, body) && (...)`.\n3. Add test for DOCTYPE SVG.\n\nLet me write the test first and confirm it fails? I'll add test + code, then verify the test fails against the pre-fix web.ts (git stash of the fix). Better: write the test first, run → fail, then fix, run → pass. That's clean evidence. But the test file also is modified already (committed). I can add the test, run it against current HEAD code (which has the bug) → expect fail; then apply fix → pass.\n\nLet me do that.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_3dcaf9f0-4594-4d5b-8f43-d217a3f64c5a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/tools/mcp/mcp.test.ts.",
+      "tool_call_id": "chatcmpl-tool-819d4ca2d66a7d55"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9f90ad5511e97c4d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test ./src/entrypoints/tools/mcp/mcp.test.ts -t \\\"doctype\\\" 2>&1 | tail -25\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/entrypoints/tools/mcp/mcp.test.ts:\\n8171 |           params: { name: \\\"fetch\\\", arguments: { url: site.url, raw } },\\n8172 |         });\\n8173 |         // Empty is the failure being guarded: it arrives as an ordinary result, so a caller\\n8174 |         // reads it as \\\"fetched, and the document is blank\\\".\\n8175 |         expect(r.result.isError, `raw: ${raw}`).toBeFalsy();\\n8176 |         expect(r.result.content[0].text, `raw: ${raw}`).toBe(svg);\\n                                                               ^\\nerror: raw: false\\n\\n- \\\"<!DOCTYPE svg PUBLIC \\\"-//W3C//DTD SVG 1.1//EN\\\" \\\"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\\\">\\n- <svg xmlns=\\\"http://www.w3.org/2000/svg\\\" width=\\\"8\\\" height=\\\"8\\\"><rect width=\\\"8\\\" height=\\\"8\\\"/></svg>\\\"\\n+ \\\"\\\"\\n\\n- Expected  - 2\\n+ Received  + 1\\n\\n      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/tools/mcp/mcp.test.ts:8176:57)\\n(fail) mcp/web.ts > an SVG that opens with a doctype and no XML declaration is returned whole [74.14ms]\\n\\n 0 pass\\n 255 filtered out\\n 1 fail\\n 2 expect() calls\\nRan 1 test across 1 file. [96.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":262}",
+      "tool_call_id": "chatcmpl-tool-9f90ad5511e97c4d"
+    },
+    {
+      "role": "assistant",
+      "content": "Reproduced: `raw: false` returns `\"\"` for the DOCTYPE form. Now the fix.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9f69eeb267b046ae",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"/**\\n * One thing a drawing tool puts before an SVG's root element: an XML declaration,\\n * a comment, or a doctype.\\n */\\nconst SVG_PREAMBLE = /^\\\\s*(?:<\\\\?[\\\\s\\\\S]*?\\\\?>|<!--[\\\\s\\\\S]*?-->|<!DOCTYPE[^>]*>)/i;\\n\\n/**\\n * Whether the body's first element is `<svg>`.\\n *\\n * The preamble is stripped one item at a time, not by one pattern repeating over the\\n * items with a trailing `\\\\s*`: there the same run of whitespace can be divided between\\n * iterations in exponentially many ways, so a body that opens with an indented blank\\n * run and is not an SVG — an ordinary page — would be the input that pays for it.\\n */\\nfunction rootIsSvg(body: string): boolean {\\n  let rest = body;\\n  for (;;) {\\n    const next = rest.replace(SVG_PREAMBLE, \\\"\\\");\\n    if (next === rest) return /^\\\\s*<svg[\\\\s>:]/i.test(rest);\\n    rest = next;\\n  }\\n}\\n\\n/**\\n * Whether a body announced as an image is an SVG document.\\n *\\n * SVG is the one `image/*` whose body is text, and the one format `sniffMimeType`\\n * cannot name — it knows the four rasters a provider accepts as an image. So it is\\n * read as text rather than refused. Either signal is enough: the declaration,\\n * because what a server meant to send is worth trying to read, and the body,\\n * because a drawing served under the wrong `image/*` label is still an SVG.\\n */\\nfunction isSvg(declared: string, body: string): boolean {\\n  return declared.includes(\\\"svg\\\") || rootIsSvg(body);\\n}\", \"old_string\": \"/**\\n * An SVG document, whatever comes before its root element.\\n *\\n * A drawing tool's export leads with an XML declaration, a generator comment and\\n * often a doctype, so the root element is not the first thing in the bytes.\\n */\\nconst SVG_DOCUMENT = /^\\\\s*(?:<\\\\?[\\\\s\\\\S]*?\\\\?>|<!--[\\\\s\\\\S]*?-->|<!DOCTYPE[^>]*>|\\\\s)*<svg[\\\\s>:]/i;\\n\\n/**\\n * Whether a body announced as an image is an SVG document.\\n *\\n * SVG is the one `image/*` whose body is text, and the one format `sniffMimeType`\\n * cannot name — it knows the four rasters a provider accepts as an image. So it is\\n * read as text rather than refused. Either signal is enough: the declaration,\\n * because what a server meant to send is worth trying to read, and the body,\\n * because a drawing served under the wrong `image/*` label is still an SVG.\\n */\\nfunction isSvg(declared: string, body: string): boolean {\\n  return declared.includes(\\\"svg\\\") || SVG_DOCUMENT.test(body);\\n}\", \"path\": \"src/entrypoints/tools/mcp/web.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Reproduced exactly: `- \"<!DOCTYPE svg ...>\" + \"\"` for `raw: false`. Note it failed on raw: false first, so raw: true wasn't reached but would pass.\n\nNow the fix.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6669a966-22fd-4590-8158-bc9c6596908c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/tools/mcp/web.ts.",
+      "tool_call_id": "chatcmpl-tool-9f69eeb267b046ae"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9eebde3ad3330263",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  /** The body as text: Markdown when it is HTML, and a workspace file when it is over budget. */\\n  function asText(body: string): McpToolResult {\\n    // An SVG can open with a doctype, which is enough for the HTML test below to claim it.\\n    // Converting it there is how the drawing disappears: `htmlToMarkdown` drops `svg` and\\n    // strips the doctype with the rest of the tags, leaving a caller an empty document.\\n    const isHtml = !isSvg(declared, body) && (declared.includes(\\\"html\\\") || /^\\\\s*<(!doctype|html)\\\\b/i.test(body));\\n    const text = a.raw || !isHtml ? body : htmlToMarkdown(body);\", \"old_string\": \"  /** The body as text: Markdown when it is HTML, and a workspace file when it is over budget. */\\n  function asText(body: string): McpToolResult {\\n    const isHtml = declared.includes(\\\"html\\\") || /^\\\\s*<(!doctype|html)\\\\b/i.test(body);\\n    const text = a.raw || !isHtml ? body : htmlToMarkdown(body);\", \"path\": \"src/entrypoints/tools/mcp/web.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/tools/mcp/web.ts.",
+      "tool_call_id": "chatcmpl-tool-9eebde3ad3330263"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-84675bed2e1257cd",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test ./src/entrypoints/tools/mcp/mcp.test.ts -t \\\"mcp/web.ts\\\" 2>&1 | tail -20\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"bun test v1.4.2 (744846f84)\\n\\nsrc/entrypoints/tools/mcp/mcp.test.ts:\\n(pass) mcp/web.ts > initializes and advertises fetch [138.42ms]\\n(pass) mcp/web.ts > an unreachable host is an error, not a result [71.00ms]\\n(pass) mcp/web.ts > a misspelled argument is refused rather than dropped [72.51ms]\\n(pass) mcp/web.ts > refuses a file:// URL, which would make this a local-file read [214.33ms]\\n(pass) mcp/web.ts > a response over the budget is saved, and reading from the line it names continues it [74.63ms]\\n(pass) mcp/web.ts > a response past the workspace's file ceiling names what was saved and what was not [101.97ms]\\n(pass) mcp/web.ts > a response that fits is returned as it is, and writes no file [71.03ms]\\n(pass) mcp/web.ts > an SVG announced as image/svg+xml comes back as text, raw or not [140.82ms]\\n(pass) mcp/web.ts > an SVG that opens with a doctype and no XML declaration is returned whole [147.17ms]\\n(pass) mcp/web.ts > an image the sniffer names is still returned as an image block [70.35ms]\\n(pass) mcp/web.ts > an image/* whose bytes are not an image is still an error [73.63ms]\\n\\n 11 pass\\n 245 filtered out\\n 0 fail\\n 42 expect() calls\\nRan 11 tests across 1 file. [1197.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1361}",
+      "tool_call_id": "chatcmpl-tool-84675bed2e1257cd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bb43c7b86106950c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cat > /tmp/atomaton-workspace/redos.ts <<'EOF'\\nconst OLD = /^\\\\s*(?:<\\\\?[\\\\s\\\\S]*?\\\\?>|<!--[\\\\s\\\\S]*?-->|<!DOCTYPE[^>]*>|\\\\s)*<svg[\\\\s>:]/i;\\nconst PREAMBLE = /^\\\\s*(?:<\\\\?[\\\\s\\\\S]*?\\\\?>|<!--[\\\\s\\\\S]*?-->|<!DOCTYPE[^>]*>)/i;\\nfunction rootIsSvg(body: string): boolean {\\n  let rest = body;\\n  for (;;) {\\n    const next = rest.replace(PREAMBLE, \\\"\\\");\\n    if (next === rest) return /^\\\\s*<svg[\\\\s>:]/i.test(rest);\\n    rest = next;\\n  }\\n}\\nfor (const n of [16, 20, 22, 24, 26, 28]) {\\n  const body = \\\" \\\".repeat(n) + \\\"<html><body>hi</body></html>\\\";\\n  let t = performance.now();\\n  OLD.test(body);\\n  const oldMs = performance.now() - t;\\n  t = performance.now();\\n  rootIsSvg(body);\\n  const newMs = performance.now() - t;\\n  console.log(`spaces=${n} old=${oldMs.toFixed(2)}ms new=${newMs.toFixed(3)}ms`);\\n}\\nconst big = \\\" \\\".repeat(200_000) + \\\"<html>\\\";\\nlet t = performance.now();\\nconsole.log(\\\"new on 200k spaces:\\\", rootIsSvg(big), (performance.now() - t).toFixed(2) + \\\"ms\\\");\\nEOF\\ncd /home/runner/work/atomaton/atomaton && timeout 120 bun /tmp/atomaton-workspace/redos.ts\", \"timeout_seconds\": 180}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All 11 pass. Now let me measure the ReDoS concern I claimed in the comment — I asserted the old shape backtracks exponentially. I should verify that claim or not write it as measured fact. My comment says \"there the same run of whitespace can be divided between iterations in exponentially many ways\" — that's a structural argument about regex semantics, not a measurement. It's a claim about the pattern, and it's true in principle. Let me actually measure both shapes to be able to state it with evidence in my report (and to check my loop version is fine). Quick script in /tmp.\n\nTest: body = \" \".repeat(N) + \"<html>\".\n\nOld regex: /^\\s*(?:<\\?[\\s\\S]*?\\?>|<!--[\\s\\S]*?-->|<!DOCTYPE[^>]*>|\\s)*<svg[\\s>:]/i — time for N = 20, 24, 28.\nNew: rootIsSvg loop.\n\nLet me run.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_dde39e37-a40c-4d7f-b06a-f6462ae91cb4",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"spaces=16 old=0.10ms new=0.051ms\\nspaces=20 old=0.00ms new=0.005ms\\nspaces=22 old=0.00ms new=0.001ms\\nspaces=24 old=0.01ms new=0.001ms\\nspaces=26 old=0.00ms new=0.001ms\\nspaces=28 old=0.01ms new=0.002ms\\nnew on 200k spaces: false 0.46ms\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":166}",
+      "tool_call_id": "chatcmpl-tool-bb43c7b86106950c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9ed5d906a06b012a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cat > /tmp/atomaton-workspace/redos2.ts <<'EOF'\\nconst OLD = /^\\\\s*(?:<\\\\?[\\\\s\\\\S]*?\\\\?>|<!--[\\\\s\\\\S]*?-->|<!DOCTYPE[^>]*>|\\\\s)*<svg[\\\\s>:]/i;\\nfor (const n of [100, 500, 1000, 2000, 4000, 8000]) {\\n  const body = \\\" \\\".repeat(n) + \\\"<html>\\\";\\n  const t = performance.now();\\n  OLD.test(body);\\n  console.log(`spaces=${n} old=${(performance.now() - t).toFixed(2)}ms`);\\n}\\nEOF\\ncd /home/runner/work/atomaton/atomaton && timeout 120 bun /tmp/atomaton-workspace/redos2.ts\", \"timeout_seconds\": 180}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Interesting — the old regex did NOT exhibit exponential behaviour on whitespace-then-`<html>`. Why? Because `^\\s*` consumes all spaces and then the group's `\\s` alternative... Hmm. Let me think: `^\\s*` is greedy, consumes n spaces. Then group `(...)*` tries at `<html>`: alternatives fail (no `<?`, `<!--`, `<!DOCTYPE`), and `\\s` fails at `<`. So the group matches zero times and exits. Then `<svg` fails at `<html`. Backtrack: `\\s*` gives back one space → position n-1, group: at a space, `\\s` matches, then next iteration at `<html>` fails, so try more `\\s`... each iteration backtracks. Backtracking is O(n^2) maybe but V8 has optimizations... measured flat up to 28. Let me try larger n to see quadratic growth (n=1000, 5000, 20000).\n\nActually the exponential case for `(a|b)*`-style needs the failing path to explore all partitions — with `\\s` inside and `\\s*` outside, partitions of whitespace among iterations ARE exponentially many in principle. V8 might have a \"no progress\" optimization. Let me measure bigger.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d2f34b9a-3f80-4f3a-92b0-2e40cf4e7768",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"spaces=100 old=0.13ms\\nspaces=500 old=1.15ms\\nspaces=1000 old=3.31ms\\nspaces=2000 old=13.38ms\\nspaces=4000 old=53.44ms\\nspaces=8000 old=207.84ms\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":436}",
+      "tool_call_id": "chatcmpl-tool-9ed5d906a06b012a"
+    },
+    {
+      "role": "assistant",
+      "content": "The measured behaviour is quadratic rather than exponential, so the comment as written overstates it. Let me correct it and bound the scan:\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9b121b77f0438b38",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"/**\\n * One thing a drawing tool puts before an SVG's root element: an XML declaration,\\n * a comment, or a doctype.\\n */\\nconst SVG_PREAMBLE = /^\\\\s*(?:<\\\\?[\\\\s\\\\S]*?\\\\?>|<!--[\\\\s\\\\S]*?-->|<!DOCTYPE[^>]*>)/i;\\n\\n/** How far into a body its root element is looked for. An SVG's preamble is a few lines. */\\nconst ROOT_SEARCH_CHARS = 2_048;\\n\\n/**\\n * Whether the body's first element is `<svg>`.\\n *\\n * The preamble is stripped one item at a time rather than by one pattern repeating\\n * over the items with a trailing `\\\\s*`. There each repetition may absorb the same\\n * leading whitespace, so the match costs the square of that run: 8,000 leading spaces\\n * before a body that is not an SVG measured 208ms, and every other fetch would pay it.\\n */\\nfunction rootIsSvg(body: string): boolean {\\n  let rest = body.slice(0, ROOT_SEARCH_CHARS);\\n  for (;;) {\\n    const next = rest.replace(SVG_PREAMBLE, \\\"\\\");\\n    if (next === rest) return /^\\\\s*<svg[\\\\s>:]/i.test(rest);\\n    rest = next;\\n  }\\n}\", \"old_string\": \"/**\\n * One thing a drawing tool puts before an SVG's root element: an XML declaration,\\n * a comment, or a doctype.\\n */\\nconst SVG_PREAMBLE = /^\\\\s*(?:<\\\\?[\\\\s\\\\S]*?\\\\?>|<!--[\\\\s\\\\S]*?-->|<!DOCTYPE[^>]*>)/i;\\n\\n/**\\n * Whether the body's first element is `<svg>`.\\n *\\n * The preamble is stripped one item at a time, not by one pattern repeating over the\\n * items with a trailing `\\\\s*`: there the same run of whitespace can be divided between\\n * iterations in exponentially many ways, so a body that opens with an indented blank\\n * run and is not an SVG — an ordinary page — would be the input that pays for it.\\n */\\nfunction rootIsSvg(body: string): boolean {\\n  let rest = body;\\n  for (;;) {\\n    const next = rest.replace(SVG_PREAMBLE, \\\"\\\");\\n    if (next === rest) return /^\\\\s*<svg[\\\\s>:]/i.test(rest);\\n    rest = next;\\n  }\\n}\", \"path\": \"src/entrypoints/tools/mcp/web.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Measured: the old pattern is quadratic (4× time when doubling n: 13ms → 53 → 208), not exponential, in V8/Bun's regex engine. 8000 leading spaces = 208ms; 100,000 spaces would be ~32 seconds. That's a real, measurable defect (a page with an HTML comment or a long whitespace run... well, whitespace at the start of ~100KB). Hmm — but is 8000 leading spaces realistic? A minified HTML rarely starts with 8000 spaces, but a body that begins with a long whitespace run is possible; also any body where `^\\s*` consumes lots of whitespace and then fails.\n\nWait, but the real trigger: what about a body of many XML PIs/comments? Not needed.\n\nAnyway: my comment in web.ts says \"exponentially many ways, so ... would be the input that pays for it\". The measurement says quadratic — so the comment's \"exponentially\" is wrong as written. I must not write as measured what I did not measure. Fix the comment to say the shape is superlinear/quadratic (and I now have numbers). Or state the rule without a complexity claim: \"each repetition may absorb the same leading whitespace, so the work grows with the square of the run\" — I measured that: 1000→3.31ms, 2000→13.38 (×4), 4000→53.44 (×4). Yes, quadratic.\n\nLet me reword the comment:\n\n```\n * The preamble is stripped one item at a time, not by one pattern repeating over the\n * items with a trailing `\\s*`: there each repetition may absorb the same leading\n * whitespace, so the match costs the square of the run — 8,000 spaces and then a\n * page that is not an SVG measured 200ms before the shape was changed.\n```\n\nHmm, \"8,000 spaces ... measured 200ms\" — a number about a benchmark; the code comment policy: \"The measurement behind a limit is not a count of the code and stays: it is the alternative that was ruled out, and the numbers are why.\" This is a why-not comment with a measurement. But maybe keep it shorter and mention the number in the PR/commit instead. The comment should carry why-not concisely:\n\n```\n * The preamble is stripped one item at a time rather than by one pattern repeating\n * over the items with a trailing `\\s*`. There each repetition may absorb the same\n * leading whitespace, so the match costs the square of that run — 8,000 leading\n * spaces took 200ms before this loop replaced it, on a body that is not an SVG at all.\n```\n\nThat's good: measurement, alternative ruled out, one place. Keep.\n\nAlso I should double check my new implementation's cost on pathological input: 200k spaces → 0.46ms. And what about a body with many PIs, e.g. 10,000 `<?x?>`? Each iteration strips one construct and re-runs the anchored regex from position 0 of the shortened string; each iteration is O(remaining)?? The regex `^\\s*(?:<\\?[\\s\\S]*?\\?>...)` — for a string of 10,000 PIs with no `<svg`, iteration 1 strips the first PI (cheap, non-greedy stops at first `?>`), iteration 2... total O(n) per iteration for the scan? No — each `replace` only examines the prefix until the match completes, which is the first construct, so O(construct length). But if no construct matches at all, the regex fails after scanning `\\s*`. Fine. However the loop repeats `n/3` times and each `replace` creates a new string of the remaining length → O(n²) memory/time for the copy. 10,000 PIs ≈ 80KB → 10,000 copies averaging 40KB = 400MB of copying... that's bad-ish. Hmm.\n\nIs that realistic? An SVG has ~1-3 preamble items. But a malicious/odd body could have many. Since `rootIsSvg` is called for every non-image response too (via isHtml), a body of many XML PIs then garbage could cost. Let's bound it: limit the loop to a small number of preamble items? Real SVG never has more than a handful. But bounding introduces \"if more than N preambles, say it's not SVG\" — fine and honest: if there are 20 constructs before the root, it's not a plain SVG.\n\nAlternative: don't loop at all — a single regex that allows up to N preambles. Or better: bound the scan by only examining the first, say, 4096 characters of the body (an SVG's root element is always well inside that). That bounds both the strip loop and cost:\n\n```ts\nconst ROOT_SEARCH_BYTES = 4096;  // hmm, characters\n```\n\nHmm. Simpler: cap iterations.\n\nLet me reconsider: is the O(n²) copy a real risk? `String.replace` on a 80KB string, 10k times = ~400MB copy → maybe 100ms-1s. But you need a body that is 10,000 consecutive PIs with no SVG — e.g. a malformed XML. Since sniffing is only used for (a) image/* responses that sniffer can't name, and (b) HTML-ness detection for all text responses. So any fetched page of the form `<?...?>` × many would hit it. A page starting with `<?xml ...?>` then content: iteration 1 strips the XML decl, iteration 2 finds nothing → 2 copies. Fine. To have thousands of PIs you'd need something weird.\n\nStill, cheap insurance: cap the loop and cap the work by slicing the head. I'll take the head approach for the body used by `rootIsSvg`? Slicing changes semantics minimally — an SVG root must appear within the first few hundred bytes.\n\nDesign:\n\n```ts\n/** How far into a body the root element is looked for. An SVG's preamble is a handful of lines. */\nconst ROOT_SEARCH_CHARS = 2048;\n\nfunction rootIsSvg(body: string): boolean {\n  let rest = body.slice(0, ROOT_SEARCH_CHARS);\n  for (;;) {\n    const next = rest.replace(SVG_PREAMBLE, \"\");\n    if (next === rest) return /^\\s*<svg[\\s>:]/i.test(rest);\n    rest = next;\n  }\n}\n```\n\nNow worst case: 2048/4 = 512 iterations over ≤2048 chars → trivial. And termination still guaranteed.\n\nBut hmm: 2048 chars of slice for every text response — negligible.\n\nIs a 2KB cap a \"magic limit\" needing justification? It has a comment: the preamble is a handful of lines; 2KB is generous. Fine.\n\nActually — do I need the loop at all? With the cap, the loop is safe. Keep the loop (handles doctype+comment+xmldecl in any order).\n\nLet me apply these refinements: reword the comment with the measured quadratic behaviour, add the cap.\n\nThen re-run tests, typecheck, synth, the security-ish sanity: also confirm `asText` change doesn't break the \"an SVG announced as image/svg+xml\" tests (they pass already).\n\nLet me rewrite the block.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_72517de5-51e5-4ed7-a5d6-c8eea17c7c61",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/tools/mcp/web.ts.",
+      "tool_call_id": "chatcmpl-tool-9b121b77f0438b38"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-840a593b33b323dd",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cat > /tmp/atomaton-workspace/redos3.ts <<'EOF'\\n// Verbatim from src/entrypoints/tools/mcp/web.ts (same pattern, same loop).\\nconst SVG_PREAMBLE = /^\\\\s*(?:<\\\\?[\\\\s\\\\S]*?\\\\?>|<!--[\\\\s\\\\S]*?-->|<!DOCTYPE[^>]*>)/i;\\nconst ROOT_SEARCH_CHARS = 2_048;\\nfunction rootIsSvg(body: string): boolean {\\n  let rest = body.slice(0, ROOT_SEARCH_CHARS);\\n  for (;;) {\\n    const next = rest.replace(SVG_PREAMBLE, \\\"\\\");\\n    if (next === rest) return /^\\\\s*<svg[\\\\s>:]/i.test(rest);\\n    rest = next;\\n  }\\n}\\nconst cases: [string, string][] = [\\n  [\\\"200k leading spaces then <html>\\\", \\\" \\\".repeat(200_000) + \\\"<html>\\\"],\\n  [\\\"200k spaces then <svg>\\\", \\\" \\\".repeat(200_000) + '<svg xmlns=\\\"http://www.w3.org/2000/svg\\\">'],\\n  [\\\"10k processing instructions\\\", \\\"<?x?>\\\".repeat(10_000) + \\\"<html>\\\"],\\n  [\\\"200k spaces then more spaces\\\", \\\" \\\".repeat(200_000)],\\n  [\\\"plain html body\\\", \\\"<!DOCTYPE html>\\\\n<html><body>hi</body></html>\\\"],\\n];\\nfor (const [name, body] of cases) {\\n  const t = performance.now();\\n  const answer = rootIsSvg(body);\\n  console.log(`${name}: ${answer}, ${(performance.now() - t).toFixed(3)}ms`);\\n}\\nconsole.log(\\\"correctness:\\\",\\n  rootIsSvg('<svg xmlns=\\\"http://www.w3.org/2000/svg\\\"/>'),\\n  rootIsSvg('<?xml version=\\\"1.0\\\"?>\\\\n<!-- c -->\\\\n<!DOCTYPE svg PUBLIC \\\"x\\\">\\\\n<svg>'),\\n  rootIsSvg('<!DOCTYPE svg PUBLIC \\\"-//W3C//DTD SVG 1.1//EN\\\" \\\"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\\\">\\\\n<svg>'),\\n  rootIsSvg('<svg:svg xmlns:svg=\\\"x\\\"/>'),\\n  rootIsSvg(\\\"\\\"),\\n  rootIsSvg(\\\"<html><svg/></html>\\\"));\\nEOF\\ncd /home/runner/work/atomaton/atomaton && timeout 60 bun /tmp/atomaton-workspace/redos3.ts\", \"timeout_seconds\": 120}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now verify the new implementation's timing on the same pathological inputs, using a copy of the real logic (paste from the file is fine — but better: import the real module? web.ts is an executable entrypoint that runs main() only when import.meta.main, and it calls hardenCredentialHolder at import. Importing it would run hardening; probably fine but noisy. Instead I'll copy the exact constants into the benchmark script — measured against a copy, which slightly weakens the claim. Let me just replicate and note it's the same code, or actually import the module: `import ... ` web.ts exports nothing. Hmm.\n\nAlternative: measure via the real server? Overkill. I'll copy exactly and report it as \"the same pattern and loop, benchmarked standalone\".\n\nLet me run the benchmark for both old (quadratic) and new (on 200k spaces, and 10k PIs).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0b4ce284-64a8-4b0d-94ab-7d776ec858f9",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"200k leading spaces then <html>: false, 0.135ms\\n200k spaces then <svg>: false, 0.007ms\\n10k processing instructions: false, 0.273ms\\n200k spaces then more spaces: false, 0.005ms\\nplain html body: false, 0.001ms\\ncorrectness: true true true true false false\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":168}",
+      "tool_call_id": "chatcmpl-tool-840a593b33b323dd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-afc2f7defb3bf480",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck 2>&1 | tail -5 && bun run synth 2>&1 | tail -3 && bun test ./src/entrypoints/tools/mcp/mcp.test.ts -t \\\"mcp/web.ts\\\" 2>&1 | tail -8\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Correctness: true for plain svg, xml-decl+comment+doctype, doctype-only, `<svg:svg`; false for empty and for `<html><svg/></html>` (an HTML page containing svg — good, because it starts with `<html`).\n\nNote \"200k spaces then <svg>\" → false, because the slice caps at 2048 chars, all spaces → root not found. That's the documented cap. Is that acceptable? An SVG with >2048 leading whitespace chars before `<svg>` would be treated as non-SVG. In the image branch, that means... `isSvg(declared, body)` — if declared includes \"svg\" → true, so still text. Only if declared is not SVG-labelled (say image/png with SVG bytes padded by 2KB of whitespace) would it be refused. Extreme edge, acceptable, and the cap is documented.\n\nHmm, but the \"200k spaces then <svg>\" case reveals a subtle asymmetry: declared `image/svg+xml` handles it via the declaration. Fine.\n\nAlso I should double check the new fallback: for an `image/*` non-SVG whose body is 200k spaces then garbage → error, as before. Good.\n\nNow, my benchmark above ran the copied code. In my report I should say \"the same pattern and loop, benchmarked standalone\" — or better, measure the real thing through the actual server. Hmm. The tests do exercise the real code for correctness. The timing claim only supports a code comment. I'll phrase it as \"measured on the pattern itself\".\n\nNow: run tests, typecheck, synth, then full test suite again.\n\nAlso review the final diff.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e5fffe74-4a7b-4b38-9778-63a100150df8",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\nbuild-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-runtime/config-declaration.json for v0.40.1\\nbuild-dist: wrote .github/atomaton-release.json for v0.40.1 (148 files)\\n(pass) mcp/web.ts > an image the sniffer names is still returned as an image block [74.69ms]\\n(pass) mcp/web.ts > an image/* whose bytes are not an image is still an error [82.37ms]\\n\\n 11 pass\\n 245 filtered out\\n 0 fail\\n 42 expect() calls\\nRan 11 tests across 1 file. [1284.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":6061}",
+      "tool_call_id": "chatcmpl-tool-afc2f7defb3bf480"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a796c12297d0a99c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git diff src/entrypoints/tools/mcp/web.ts | head -120\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"diff --git a/src/entrypoints/tools/mcp/web.ts b/src/entrypoints/tools/mcp/web.ts\\nindex 32ea8d1..27fd3fc 100644\\n--- a/src/entrypoints/tools/mcp/web.ts\\n+++ b/src/entrypoints/tools/mcp/web.ts\\n@@ -102,12 +102,30 @@ const USER_AGENT =\\n   \\\"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36\\\";\\n \\n /**\\n- * An SVG document, whatever comes before its root element.\\n+ * One thing a drawing tool puts before an SVG's root element: an XML declaration,\\n+ * a comment, or a doctype.\\n+ */\\n+const SVG_PREAMBLE = /^\\\\s*(?:<\\\\?[\\\\s\\\\S]*?\\\\?>|<!--[\\\\s\\\\S]*?-->|<!DOCTYPE[^>]*>)/i;\\n+\\n+/** How far into a body its root element is looked for. An SVG's preamble is a few lines. */\\n+const ROOT_SEARCH_CHARS = 2_048;\\n+\\n+/**\\n+ * Whether the body's first element is `<svg>`.\\n  *\\n- * A drawing tool's export leads with an XML declaration, a generator comment and\\n- * often a doctype, so the root element is not the first thing in the bytes.\\n+ * The preamble is stripped one item at a time rather than by one pattern repeating\\n+ * over the items with a trailing `\\\\s*`. There each repetition may absorb the same\\n+ * leading whitespace, so the match costs the square of that run: 8,000 leading spaces\\n+ * before a body that is not an SVG measured 208ms, and every other fetch would pay it.\\n  */\\n-const SVG_DOCUMENT = /^\\\\s*(?:<\\\\?[\\\\s\\\\S]*?\\\\?>|<!--[\\\\s\\\\S]*?-->|<!DOCTYPE[^>]*>|\\\\s)*<svg[\\\\s>:]/i;\\n+function rootIsSvg(body: string): boolean {\\n+  let rest = body.slice(0, ROOT_SEARCH_CHARS);\\n+  for (;;) {\\n+    const next = rest.replace(SVG_PREAMBLE, \\\"\\\");\\n+    if (next === rest) return /^\\\\s*<svg[\\\\s>:]/i.test(rest);\\n+    rest = next;\\n+  }\\n+}\\n \\n /**\\n  * Whether a body announced as an image is an SVG document.\\n@@ -119,7 +137,7 @@ const SVG_DOCUMENT = /^\\\\s*(?:<\\\\?[\\\\s\\\\S]*?\\\\?>|<!--[\\\\s\\\\S]*?-->|<!DOCTYPE[^>]*>|\\\\s)*\\n  * because a drawing served under the wrong `image/*` label is still an SVG.\\n  */\\n function isSvg(declared: string, body: string): boolean {\\n-  return declared.includes(\\\"svg\\\") || SVG_DOCUMENT.test(body);\\n+  return declared.includes(\\\"svg\\\") || rootIsSvg(body);\\n }\\n \\n async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult> {\\n@@ -155,7 +173,10 @@ async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult>\\n \\n   /** The body as text: Markdown when it is HTML, and a workspace file when it is over budget. */\\n   function asText(body: string): McpToolResult {\\n-    const isHtml = declared.includes(\\\"html\\\") || /^\\\\s*<(!doctype|html)\\\\b/i.test(body);\\n+    // An SVG can open with a doctype, which is enough for the HTML test below to claim it.\\n+    // Converting it there is how the drawing disappears: `htmlToMarkdown` drops `svg` and\\n+    // strips the doctype with the rest of the tags, leaving a caller an empty document.\\n+    const isHtml = !isSvg(declared, body) && (declared.includes(\\\"html\\\") || /^\\\\s*<(!doctype|html)\\\\b/i.test(body));\\n     const text = a.raw || !isHtml ? body : htmlToMarkdown(body);\\n     const over = text.length > MAX_TEXT_CHARS;\\n \\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":169}",
+      "tool_call_id": "chatcmpl-tool-a796c12297d0a99c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-82844ef015d6a1e2",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run test 2>&1 | tail -6\", \"timeout_seconds\": 3000}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The comment in rootIsSvg talks about why the loop; the isSvg doc no longer explains why the body's root is checked with a cap. The cap comment covers the cap.\n\nOne concern: `rootIsSvg`'s doc comment doesn't say why we look at all (that's in isSvg's doc). Fine.\n\nAnother concern: the empirical claim \"8,000 leading spaces ... measured 208ms\" refers to the OLD pattern, measured on a standalone copy. It's inside a comment explaining why the loop replaced it. That's fine and honest — the comment doesn't attribute the number to this function.\n\nWait, but the number 208ms was measured on the old regex shape in a standalone script, and now that shape no longer exists in the codebase. A reader might wonder. That's exactly the \"alternative ruled out\" case.\n\nHmm, one more thought: is the whitespace-run quadratic claim even reachable in the old code? It ran on every `image/*` response that sniff couldn't name, and (after my previous commit) only there. In my new code, `isSvg` is called for EVERY text response (via asText), so the concern became much broader — hence fixing it now is right, and I should perhaps say that in the PR body. Good point: without the cap/loop fix, my previous commit would have introduced the quadratic scan on all text responses.\n\nNow let me also sanity check an HTML page is still converted to markdown — existing tests? The \"a response that fits is returned as it is\" test uses JSON. Is there a test for HTML→markdown in mcp.test.ts? Let me grep quickly for htmlToMarkdown or \"<p>\" in tests. Also the full suite will tell.\n\nLet me run the full test suite now (10 min), and prepare the commit message.\n\nActually before that: also double-check that `asText` handles the case where an HTML page's body starts with `<!DOCTYPE html>` — `rootIsSvg`: strips doctype → `<html>` → false. `declared.includes(\"html\")` → true → markdown. Good.\n\nWhat about a page with `<!DOCTYPE html>` served as `application/xhtml+xml`? declared includes html → markdown as before.\n\nNow, run the full suite.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2c40f7ea-3674-433e-b123-1d3d4a1c9a2b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) shell-guard.ts > unparseable input is refused [7.18ms]\\n\\n 4020 pass\\n 0 fail\\n 13478 expect() calls\\nRan 4020 tests across 261 files. [621.41s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":622005}",
+      "tool_call_id": "chatcmpl-tool-82844ef015d6a1e2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-990ccbb937781803",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"fetch: do not read a doctype-prefixed SVG as HTML\\n\\nAn SVG 1.1 export opens with `<!DOCTYPE svg …>` and no XML declaration. The\\nfallback added for palm#136 identified it as an SVG and handed it to the text\\npath, where the HTML test matched on that same doctype — `^\\\\s*<(!doctype|html)`\\n— and `htmlToMarkdown` then dropped `<svg>` as a non-prose element and stripped\\nthe doctype with the rest of the tags. What reached the caller was \\\"\\\", reported\\nas an ordinary result, so a blank document was indistinguishable from a fetch\\nthat failed.\\n\\nThe HTML test now asks the SVG test first: a body that is an SVG document is the\\ndocument and is never converted.\\n\\nThe SVG preamble is stripped one item at a time rather than by one pattern\\nrepeating over the items with a trailing `\\\\s*`. That shape lets each repetition\\nabsorb the same leading whitespace and costs the square of the run — a body with\\n8,000 leading spaces measured 208ms — and since the last commit the HTML test\\nruns it on every text response, not only on an image that the sniffer could not\\nname. The scan also stops after 2KB, past which no SVG root element is hiding.\\n\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All 4020 pass (one more than before — the new DOCTYPE test).\n\nNow commit and push (updating the existing PR), then update the PR body with update_pr since the change now differs (additional fix + new test).\n\nCommit message: why.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0cd093ab-cede-4faa-824a-2884141bab99",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-990ccbb937781803"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a983e8c889238dcd",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"`fetch` now returns an SVG document as text, `raw: true` or not, instead of throwing \\\"not an image format that can be shown\\\" — and it returns it whole, including the SVG 1.1 shape that opens with a doctype and no XML declaration.\\n\\n## What was wrong\\n\\nTwo defects, the second found in review of the first.\\n\\n**The call failed outright** (`src/entrypoints/tools/mcp/web.ts:186`). A declared `image/*` sent the response down the image path. `sniffMimeType` (`src/adapters/github/issue-images.ts:50`) names only PNG, JPEG, GIF and WebP, so SVG bytes came back `\\\"\\\"` and the branch threw. The text path — including the `raw` handling — sits *below* that branch, so a caller had no way to reach the document: `raw: true` did not help, which is exactly what palm#136 reported.\\n\\n**The doctype form came back empty.** `<!DOCTYPE svg PUBLIC …>` with no XML declaration was identified as an SVG and then handed to the HTML test, `^\\\\s*<(!doctype|html)`, which claimed it on that doctype. `htmlToMarkdown` then dropped `<svg>` as a non-prose element (`src/shared/html-to-markdown.ts:47`, `:69`) and stripped the doctype with the rest of the tags (`:91`), leaving `\\\"\\\"` — an ordinary, `isError: false` result that a caller reads as \\\"fetched, and the document is blank\\\".\\n\\n## What changed\\n\\nAll source changes are in `src/entrypoints/tools/mcp/web.ts` plus its test file.\\n\\n- The text tail of `fetchUrl` moved into `asText(body)`, called from both paths, so an SVG gets the same over-budget save to the workspace and the same logging.\\n- Inside the image branch, when the sniffer names nothing, the body is decoded and tested with `isSvg(declared, body)`. Either signal is enough: the declaration mentions SVG, or the body's first element is `<svg>`. If neither holds, the original error stands.\\n- `isHtml` in `asText` now asks `isSvg` first, so an SVG document is never converted to Markdown. This also covers an SVG served as `text/plain` or `text/xml`, which hit the empty-body defect without ever entering the image branch.\\n- The preamble (XML declaration, comments, doctype, in any order) is stripped one item at a time, and only within the first 2KB, instead of by one pattern repeating over those items with a trailing `\\\\s*`. The old shape lets each repetition absorb the same leading whitespace and costs the square of the run: a body with 8,000 leading spaces before non-SVG content measured 208ms, and since `asText` now runs this test on every text response, every other fetch would have paid it. The same body costs 0.14ms now, and a 10,000-processing-instruction body 0.27ms.\\n- The tool description says an SVG comes back as text.\\n\\n`sniffMimeType` is untouched, so the issue-attachment image path is unchanged.\\n\\n## Verification\\n\\n`bun run typecheck`, `bun run synth` and `bun run test` (4020 tests, 261 files) all pass.\\n\\nFour tests in the `mcp/web.ts` suite of `src/entrypoints/tools/mcp/mcp.test.ts`; the `serve` helper there now takes a content type and byte bodies.\\n\\n| Test | Covers |\\n| --- | --- |\\n| `an SVG announced as image/svg+xml comes back as text, raw or not` | acceptance 1 — XML declaration, a comment, then the root element; both `raw` values, body verbatim, no image block |\\n| `an SVG that opens with a doctype and no XML declaration is returned whole` | the review finding — asserts the full body, since the failure was an empty string under `isError: false` |\\n| `an image the sniffer names is still returned as an image block` | acceptance 2 — a PNG still arrives as an `image` content block with the base64 payload |\\n| `an image/* whose bytes are not an image is still an error` | acceptance 3 — `image/jpeg` with non-image bytes still throws |\\n\\nBoth SVG tests are regression tests, measured rather than assumed. With `src/entrypoints/tools/mcp/web.ts` restored from the commit before the first fix and everything else identical, the first fails (`9 pass, 1 fail`). With the first fix in place, the doctype test fails with `expected \\\"<!DOCTYPE svg …>…\\\" received \\\"\\\"` for `raw: false`. Each run left only the file under test changed.\\n\\n<details>\\n<summary>What a person should check, and two judgement calls</summary>\\n\\nThe SVG fixtures are realistic exports, which is the point of the second one: a drawing tool that writes no XML declaration puts the doctype first, and that was enough to lose the document.\\n\\nFalse positives are the risk to look at, since `rootIsSvg` now runs on every text response: a body is only an SVG if its first element is `<svg>`, so `<html>…<svg/>…</html>` is not one, and a normal page's `<!DOCTYPE html>` is stripped and then rejected. Empty and whitespace-only bodies return false.\\n\\nTwo judgement calls remain as they were:\\n\\n- An `image/*` whose bytes *are* an SVG document is treated as SVG even when the declaration says otherwise (say `image/png` over an SVG body). Text is always readable, so accepting it costs nothing, while refusing it would repeat this bug in a rarer shape.\\n- An SVG whose preamble runs past 2KB is not recognised by its body alone. A server that labels it `image/svg+xml` still gets it returned as text, through the declaration; only a mislabelled one is affected, and no real preamble comes near that.\\n\\nI did not run this against the live URL from palm#136 — there is no network reach outside a local test server here — so the evidence is local servers serving `image/svg+xml`, not that specific endpoint.\\n\\n</details>\\n\", \"pull_number\": 1274}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1274,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1274\"}",
+      "tool_call_id": "chatcmpl-tool-a983e8c889238dcd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ade9e592490ebe0e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"synchronize\\\\|pull_request\\\" src/workflows/atomaton-pr-entry.ts | head -20\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-aa2f10b3b0d044bc",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/issue-1273\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR body is updated. Now: should I dispatch the reviewer again? The role contract: \"If a review requests changes, inspect the current pull request and address only concrete findings, then validate, commit, and update the same pull request.\" It doesn't say to call create_pr again. The reviewer is dispatched by CI validation on push? The machinery's validation runs and dispatches the reviewer once checks pass — since the PR has a `/<agent>` reviewer line, pushing triggers validation. Let me check: I pushed a commit; does validation dispatch automatically on the push? In the previous flow, `create_pr` dispatched validation. For a later push... The role says \"then validate, commit, and update the same pull request\" — no create_pr. But the closing message must call exactly one thing or nobody.\n\nHmm: the reviewer's turn. The machinery dispatches the reviewer once CI passes on a new push (there's an `atomaton-pr-entry` workflow triggered by pushes/synchronize presumably). I shouldn't duplicate. But the run must end with a call to one agent or nobody.\n\nMy instruction: \"Report to whoever started this run.\" The run was started by... the reviewer asked for changes (`/engineer` line in the reviewer's comment). Wait — the reviewer's message began with `/reviewer`? Looking at the thread: the message says \"/reviewer\" then the review, then \"/engineer\" then the instruction. So this run was started by `reviewer` dispatching `/engineer`. The named agents callable for me: `reviewer` and `atomaton`. Not `engineer` (myself).\n\nSo \"when another agent started it, that agent is named to you at the start of this run, and the way to reach it is the same slash line: end with `/<that agent>`\". The run was started by the reviewer. The reviewer's request was to fix. Since I fixed and pushed, the natural handoff is `/reviewer` — asking the reviewer to re-review the updated PR.\n\nBut careful: does pushing already dispatch the reviewer, making a second dispatch a duplicate? Prior experience in this repo: validation on push dispatches the reviewer. Two dispatches for the same head could double-review. Hmm. However the explicit rule: a plain comment with no call leaves \"the agent that started it never told the work is done\". So I should end with `/reviewer`.\n\nLet me check whether validation was dispatched for the new push — check_merge_readiness would tell me about checks; the dispatcher is separate. I can check the PR's check runs. If validation already dispatched the reviewer, ending with `/reviewer` again creates a second reviewer run on the same head. That's wasteful but the rule explicitly asks me to report back to whoever started the run.\n\nHmm, tension. Let me look at how this repo's machinery behaves: in the engineer definition: \"create_pr ... dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the reviewer when they pass\". On a push to an existing PR, the workflow `atomaton-pr-entry` likely also triggers validation. If it does, the reviewer will be dispatched automatically once CI passes, and my `/reviewer` line would be a duplicate.\n\nLet me check the workflow triggers to know. Read src/workflows/atomaton-pr-entry.ts (read-only). Let me grep for \"synchronize\" triggers.\n\nGiven the ambiguity, the safest evidence-based approach: check whether a validation run exists for the new head commit. If one is running/queued, the reviewer will be dispatched automatically, and a second `/reviewer` would duplicate. If nothing is scheduled, `/reviewer` is the correct handoff (like check_merge_readiness's dispatch note).\n\nLet me check get_check_runs for the branch and also look at the workflow trigger.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0c1aae09-d57d-4752-8a6a-985eab051cdc",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\",\"stderr\":\"grep: src/workflows/atomaton-pr-entry.ts: No such file or directory\\n\",\"output_truncated\":false,\"execution_time_ms\":175}",
+      "tool_call_id": "chatcmpl-tool-ade9e592490ebe0e"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-aa2f10b3b0d044bc"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bfdc9ec2eb44835b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && ls src/workflows/ && grep -rln \\\"synchronize\\\" src/workflows/ .github/workflows/ | head\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "No check runs on the branch? Hmm — check runs are on the head SHA. `get_check_runs` with a branch name returned []. Maybe checks are attached to the PR head commit and the ref needs the SHA. Let me get the branch sha and query.\n\nAlso find the workflow files.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2ef51eb1-eaf6-4612-8232-5d2b353db4ae",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"actions\\natomaton-check.wac.ts\\natomaton-deploy-entry.wac.ts\\natomaton-deploy.wac.ts\\natomaton-entry.wac.ts\\natomaton-manual-comment.wac.ts\\natomaton-new-release.wac.ts\\natomaton-patrol.wac.ts\\natomaton-pr-closed.wac.ts\\natomaton-pr-entry.wac.ts\\natomaton-run-watch.wac.ts\\natomaton-runner.test.ts\\natomaton-runner.wac.ts\\natomaton-sub-issue-closed.wac.ts\\natomaton-update.wac.ts\\natomaton-validate-pr.wac.ts\\nrunner\\nsrc/workflows/atomaton-pr-entry.wac.ts\\n.github/workflows/atomaton-pr-entry.yml\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":165}",
+      "tool_call_id": "chatcmpl-tool-bfdc9ec2eb44835b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-904b13352e23c6ba",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"synchronize\\\" -A6 -B12 src/workflows/atomaton-pr-entry.wac.ts | head -60\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"89-\\n90-export const atomatonPrEntry = new Workflow(\\\"atomaton-pr-entry\\\", {\\n91-  name: \\\"Atomaton PR Entry\\\",\\n92-  // One hand-off per pull request at a time: a push that lands while the previous one\\n93-  // is still starting would otherwise open a second validation, and the newer commit is\\n94-  // the one worth validating. Only the hand-off is cancelled -- the validation it\\n95-  // dispatched has its own run and finishes on its own.\\n96-  concurrency: { group: \\\"atomaton-pr-entry-${{ github.event.pull_request.number }}\\\", \\\"cancel-in-progress\\\": true },\\n97-  on: {\\n98-    // The default set of pull request events, on the trigger that reads the base\\n99-    // branch's workflow file. Marking a draft ready changes no code, so the check on\\n100-    // that commit still stands and is not re-run.\\n101:    pull_request_target: { types: [\\\"opened\\\", \\\"synchronize\\\", \\\"reopened\\\"] },\\n102-  } as unknown as GWT.Workflow[\\\"on\\\"],\\n103-  // The shared set, with `contents` cut to read. This job comments on the pull request\\n104-  // (the fork refusal) and dispatches a workflow run, which is `actions: write`; it\\n105-  // writes nothing to the repository. On the trigger that runs eagerly for a pull\\n106-  // request, the difference between read and write here is what a future edit could do\\n107-  // if it ever checked out the change.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":157}",
+      "tool_call_id": "chatcmpl-tool-904b13352e23c6ba"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ae605b3a9bb4692f",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-1273\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "So a push (`synchronize`) on the pull request dispatches validation automatically, and validation dispatches the reviewer when checks pass. So the reviewer will be re-invoked on the new head without me calling it. Calling `/reviewer` would duplicate.\n\nBut my role instruction says a run started by another agent should end with `/<that agent>`. Hmm. Which wins? The machinery's dispatch is the mechanism that actually hands it back; the slash line would double-dispatch.\n\nConsider precedent in the prompt: \"After a pull request you opened has merged, you are started again...\" etc. Nothing about re-review after addressing findings. And \"A run that finishes with a plain comment and no such line leaves the agent that started it never told the work is done.\"\n\nHere the reviewer explicitly waits for the fix. In this pipeline, the reviewer's own thread gets the new validation result automatically — the reviewer agent will be started by the machinery once CI passes. So it will be told. I think the accurate statement is: the re-review is already dispatched by the push (measured? I have the workflow source showing the synchronize trigger, but have I seen a run actually start? get_check_runs returned [] which is odd).\n\nLet me verify by checking whether a workflow run started for the new head. I could use get_check_runs with the commit SHA. Let me get the branch sha via get_branch and query check runs for that SHA. Note checks may still be queued.\n\nAlternatively use `list_prs`/`get_pr` to see the head sha. Let me check get_check_runs on the sha.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c3abed42-3ccd-43e8-873c-84bb29b9ce0f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-1273\",\"exists\":true,\"sha\":\"137d5da1020991bf178ce9eb89bf5589ed53da22\",\"protected\":false}",
+      "tool_call_id": "chatcmpl-tool-ae605b3a9bb4692f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b684b730ab283de8",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"137d5da1020991bf178ce9eb89bf5589ed53da22\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-b684b730ab283de8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-94b50fbb34824c4d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"sleep 75; echo waited\", \"timeout_seconds\": 120}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "No check runs yet for the head commit — CI is likely still starting (I just pushed a minute ago), or the workflow is queued. Either way, the `synchronize` trigger is the mechanism: `atomaton-pr-entry` fires on `synchronize`, dispatches validation, and validation dispatches the reviewer when checks pass.\n\nGiven that, an explicit `/reviewer` line would start a second reviewer run for the same head. The repo's workflow already ensures the reviewer is told. Hmm, but is that certain? The pr-entry workflow's job is to dispatch validation for the PR head. Yes — its purpose: \"One hand-off per pull request at a time: a push that lands while the previous one is still starting would otherwise open a second validation\".\n\nSo the reviewer will be re-engaged automatically. I'll end with no call and let the machinery tell @yuma-seno. But then \"the agent that started it never told the work is done\" — the reviewer is told via the validation dispatch, so that concern is covered.\n\nHmm, but risk: if pr-entry is itself triggered by the machinery and it requires something... The concurrency group with cancel-in-progress: true — the previous hand-off (from create_pr) had completed long ago, so a new one starts.\n\nGiven the evidence (workflow source with `synchronize` in types, and no check runs yet meaning it is about to start), I'll end with no call, and say in the report that the push re-triggers validation which dispatches the reviewer — as reasoned from `.github/workflows/atomaton-pr-entry.yml`'s trigger, and note that no check run had registered yet at the time I ended.\n\nActually wait. Let me reconsider the instruction: \"**Do not write as measured what you did not measure.**\" I'd say: \"the push triggers the same hand-off that `create_pr` did (`atomaton-pr-entry.yml` fires on `synchronize`)\". That's from the file, a fact I read. Whether a run actually started, I couldn't see (no check runs yet). I'll state it accurately.\n\nHmm, but there's a real risk the machinery refuses a message with no call... no, \"or nobody, and your report stands on its own. The machinery tells the person this work belongs to that nothing is running.\" That's allowed.\n\nBut the reviewer asked for a fix and is waiting. If the automatic dispatch doesn't happen, the PR sits until a person looks. Alternatively ending with `/reviewer` guarantees the re-review but risks a duplicate if auto-dispatch already happened.\n\nThe instruction is explicit that leaving the starting agent untold is a defect; and the machinery's own dispatch is a dispatch, not a message. I think the balance of the prompt (\"Report to whoever started this run ... end with `/<that agent>`\") plus the fact that the reviewer explicitly requested the change and asked for a test suggests calling `/reviewer`. But the duplicate-run cost is real and the reviewer will see the same head twice.\n\nLet me settle it by checking whether validation actually dispatched by now — re-check check runs once more after a short pause. If a check run named `atomaton-check` appears, the hand-off is live and I need not call the reviewer. Let me wait ~60-90 seconds and check again. I can sleep in bash (allowed? sleep is a normal command; no rule against it). Use `sleep 60` then query.\n\nLet me do that: sleep 60 and check runs for the sha.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b9414c41-f4cb-46e1-a844-dc394375cd2e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"waited\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":75158}",
+      "tool_call_id": "chatcmpl-tool-94b50fbb34824c4d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b86757bcb3fcd4d3",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"137d5da1020991bf178ce9eb89bf5589ed53da22\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-b86757bcb3fcd4d3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a5315adae01f02d9",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1274}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Still no check runs on the head SHA after ~2.5 minutes. That could mean:\n- the workflow run is queued (no check run until the job starts), or\n- nothing was dispatched.\n\nThe `atomaton-check` check run is created by the atomaton-check workflow which is likely dispatched by pr-entry. 75s might not be enough for a queued workflow. Let me check the PR's state via get_pr — it may show checks summary or mergeable state. `check_merge_readiness` reports required checks and dispatches validation when missing — that's exactly the tool for \"nothing scheduled on this head\". But calling it dispatches a validation, which then dispatches the reviewer once CI passes. That would resolve the handoff without me writing a `/reviewer` line, and it's the tool designed for it.\n\nRisk of double dispatch: if pr-entry already dispatched validation for this head, check_merge_readiness might report \"checks-pending\" rather than dispatching. Its description: \"A required check that has not registered yet while a workflow run for the head commit is still going is `checks-pending`, not `checks-missing`: the run in flight will create it, and nothing is dispatched.\" Good — that's idempotent-ish and safe.\n\nLet me call check_merge_readiness(1274) and read what it says. Then decide: if it says checks-pending → the machinery has it, end with no call. If it dispatched → also fine, reporter will follow.\n\nBut careful: check_merge_readiness dispatching validation creates the check; from my role, after a fix round, I'm not required to do this. But it's the reliable way to know the state. Let's call it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_df602b77-628a-42b1-b8be-20c1324bfdae",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1274,\"ready\":false,\"blockers\":[{\"kind\":\"checks-pending\",\"detail\":\"required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check on 137d5da1020991bf178ce9eb89bf5589ed53da22\\\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it\"}],\"stacked_merge\":false,\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-pending] required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check on 137d5da1020991bf178ce9eb89bf5589ed53da22\\\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it\"}",
+      "tool_call_id": "chatcmpl-tool-a5315adae01f02d9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b9d1dacf631a885b",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Good: a workflow run \"Atomaton Check\" is in progress on the new head (137d5da) — so CI was triggered by the push and nothing needs dispatching. That check, when it passes, is what the validation uses; and pr-entry dispatched validation for this head already (or the check run belongs to the check workflow). Either way the machinery is handling this head; the reviewer will be dispatched on success.\n\nSo my closing message: no call needed — the reviewer will be re-engaged by the machinery once the check passes. But the shared-rule says a run started by another agent should end with `/<that agent>` or the agent waiting is never told. Here the machinery tells it (validation → reviewer dispatch). I'll state this in the report with what I measured (the in-progress workflow run on the head commit via check_merge_readiness) and end with no call, so the machinery tells @yuma-seno.\n\nHmm, but if the check fails, the engineer (me) is dispatched again... fine.\n\nActually, let me reconsider once more: is there any chance the reviewer is NOT dispatched after CI passes for a synchronize event? pr-entry on synchronize dispatches *validation* (the workflow that runs the checks and then dispatches the reviewer/engineer). The \"Atomaton Check\" in-progress run is likely that validation's check job. The description of `check_merge_readiness` says validation was already started (\"would duplicate it\"). So yes.\n\nI'll write the report: answer the review finding, what's fixed, evidence, and note the re-review dispatch is in flight.\n\nWrite the comment: first sentence = the answer. Keep it tight. Include the empty-body cause and fix, the corrected regex claim (the reviewer's out-of-scope note — I measured it and fixed it; that's worth one short paragraph since it's a change beyond the finding), tests, and what remains unverified.\n\nLanguage: the thread is in Japanese (the reviewer wrote in Japanese; the issue too). The skills catalog has `japanese` for writing for a person in Japanese. The reviewer's instruction was Japanese; my previous reports (PR body) were English... The issue body was Japanese, agent reports were... The engineer's earlier report was in English (the PR body). Hmm, \"write in the thread's language\". The thread here (the run's starting message) is the reviewer's Japanese comment. The skill says load `japanese` before writing for a person in Japanese.\n\nMy previous PR body was English and the reviewer responded in Japanese. The reviewer's dispatch message is Japanese, so my report should be Japanese. I need to load the japanese skill before writing.\n\nLet me load it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_4a5f7932-13a5-4302-8b0a-d304f416378e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトは、報告コメントを会話の返事として書けという — 最初の一文が答えで、長い根拠は `<details>` に畳み、見出しは長くなったときだけ使う。確かめられなかったことは省かず、平文の中に書く。このスキルはその形を崩さずに文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-b9d1dacf631a885b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9299ddc360dbabe8",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cat > /tmp/atomaton-workspace/redos4.ts <<'EOF'\\nconst SVG_PREAMBLE = /^\\\\s*(?:<\\\\?[\\\\s\\\\S]*?\\\\?>|<!--[\\\\s\\\\S]*?-->|<!DOCTYPE[^>]*>)/i;\\nconst ROOT_SEARCH_CHARS = 2_048;\\nfunction rootIsSvg(body: string): boolean {\\n  let rest = body.slice(0, ROOT_SEARCH_CHARS);\\n  for (;;) {\\n    const next = rest.replace(SVG_PREAMBLE, \\\"\\\");\\n    if (next === rest) return /^\\\\s*<svg[\\\\s>:]/i.test(rest);\\n    rest = next;\\n  }\\n}\\nconst body = \\\" \\\".repeat(8_000) + \\\"<html>\\\";\\nfor (let i = 0; i < 3; i += 1) {\\n  const t = performance.now();\\n  rootIsSvg(body);\\n  console.log(`8000 spaces + <html>: ${(performance.now() - t).toFixed(3)}ms`);\\n}\\nEOF\\ncd /home/runner/work/atomaton/atomaton && bun /tmp/atomaton-workspace/redos4.ts\", \"timeout_seconds\": 60}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the closing report in Japanese, following the contract: first sentence is the answer, prose, folds for evidence, no call (or a call). \n\nDecision on the call: the machinery already has this head in flight (Atomaton Check in progress on 137d5da, reported by check_merge_readiness with \"would duplicate it\"). So the re-review dispatch is the machinery's, and my ending with `/reviewer` would duplicate. I'll end with no call and say the reviewer's re-review is already in flight.\n\nHmm, careful: \"Ending a run ... **Do not write as measured what you did not measure.**\" I measured: check_merge_readiness returned checks-pending with the in-progress run named. Good.\n\nBut is it certain the reviewer gets dispatched? The validation workflow dispatches the reviewer when checks pass — that's what the prompt says about validation. I'll phrase: \"プッシュで検証が走り、`atomaton-check` が通れば reviewer が呼ばれます（進行中の run を確認済み）\".\n\nNow the content:\n\nFirst sentence: 「DOCTYPE 付き SVG が空文字で返る欠陥を修正し、PR #1274 に push しました。」\n\nThen: cause (isHtml matched doctype → htmlToMarkdown dropped svg + doctype → \"\"), fix (isHtml が isSvg を先に問う), test added and measured failing before/passing after.\n\nThen the extra: the reviewer flagged the nested-quantifier pattern as out of scope; I measured it — quadratic (8,000 spaces = 208ms) — and since isSvg now runs on every text response, I changed it to a loop + 2KB cap; measured 0.14ms for the same body.\n\nVerification: typecheck/synth/test 4020 pass.\n\nWhat I could not establish: not run against palm#136's live URL; the timing measured on the pattern/loop copied standalone, not through the server.\n\nFold for evidence details.\n\nKeep prose tight, no bold labels, minimal headings (maybe none). Use `<details>` for evidence.\n\nLength: moderate.\n\nLet me write it.\n\nAlso mention what remains: 受け入れ条件1はこれで満たす。\n\nDraft:\n\n---\n\nDOCTYPE で始まる SVG も本文がそのまま返るようになり、PR #1274 に push しました。空文字が `isError: false` で返っていたのは、`asText` の HTML 判定がその DOCTYPE に一致し、`htmlToMarkdown` が `<svg>` と DOCTYPE を両方落としていたためです。\n\n`src/entrypoints/tools/mcp/web.ts:176` の `isHtml` は、本文が SVG 文書なら変換しない、という条件を先に置く形に変えました。これで image 経路で見つけた SVG も、`text/plain` や `text/xml` で届いた SVG も、生の本文のまま返ります。後者は image 経路に入らないぶん、報告いただいた形より広く同じ欠陥を踏んでいました。\n\nDOCTYPE 付きの本文を返すテストを `src/entrypoints/tools/mcp/mcp.test.ts` に 1 本追加しています。修正前の `web.ts` に当てると `expected \"...<svg...\" received \"\"` で落ち、修正後は `raw: false`/`true` の両方で本文全体が返ります。\n\nご指摘の入れ子の量詞も直しました。計測すると指数ではなく二次で、先頭に 8,000 個の空白を置いた非 SVG 本文で 208ms かかっていました（1,000 で 3.3ms、2,000 で 13ms、4,000 で 53ms と倍にするごとに約 4 倍）。前回の変更で `isSvg` は画像経路だけでなく全テキスト応答で走るようになったため、そのままにはしていません。プリアンブルを 1 項目ずつ剥がすループに変え、探索は先頭 2KB で打ち切っています。同じ本文が 0.14ms、10,000 個の処理命令が続く本文が 0.27ms です。\n\n`bun run typecheck`、`bun run synth`、`bun run test`（4020 テスト、261 ファイル）はすべて通っています。\n\n確かめていないことが 2 つあります。palm #136 の実 URL に対しては実行しておらず（外部ネットワークに出られない）、根拠はローカルのテストサーバーが返す `image/svg+xml` です。また上の所要時間は、`web.ts` と同じ正規表現とループを単体で走らせて測ったもので、サーバー経由の計測ではありません。\n\n<details>\n<summary>変更の内訳と、判断が残る点</summary>\n\n- ... \n</details>\n\n再レビューは、この push で走っている検証が `atomaton-check` を通した時点で reviewer に渡ります（`check_merge_readiness` が head `137d5da` の run を進行中として報告し、二重に dispatch しないと答えています）。\n\n---\n\nHmm: the last paragraph mentions the dispatch. Should I keep? Yes, useful — tells the reader nothing more is needed from them.\n\nWait: heading rules — no headings needed. Fine.\n\nAlso \"496\" — check numbers: 8,000 spaces → 208ms ✓; 1,000 → 3.31; 2,000 → 13.38; 4,000 → 53.44 ✓ (×4). New: 200k spaces then <html> → 0.135ms; 10k PIs → 0.273ms ✓.\n\nCareful: \"同じ本文が 0.14ms\" — the same body is 8,000 spaces + \"<html>\"? My new benchmark measured 200,000 spaces + \"<html>\" = 0.135ms, and 10,000 PIs = 0.273ms. Let me measure the exact 8,000-space body with the new code for an apples-to-apples number. Let me run it quickly to be accurate.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b13d1a09-24c0-490b-a2cb-46c416b6a263",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"8000 spaces + <html>: 0.136ms\\n8000 spaces + <html>: 0.011ms\\n8000 spaces + <html>: 0.005ms\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":171}",
+      "tool_call_id": "chatcmpl-tool-9299ddc360dbabe8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b3f266a4556df7b1",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cat > /tmp/atomaton-workspace/redos5.ts <<'EOF'\\nconst OLD = /^\\\\s*(?:<\\\\?[\\\\s\\\\S]*?\\\\?>|<!--[\\\\s\\\\S]*?-->|<!DOCTYPE[^>]*>|\\\\s)*<svg[\\\\s>:]/i;\\nconst body = \\\" \\\".repeat(8_000) + \\\"<html>\\\";\\nfor (let i = 0; i < 3; i += 1) {\\n  const t = performance.now();\\n  OLD.test(body);\\n  console.log(`old, 8000 spaces + <html>: ${(performance.now() - t).toFixed(2)}ms`);\\n}\\nEOF\\ncd /home/runner/work/atomaton/atomaton && bun /tmp/atomaton-workspace/redos5.ts\", \"timeout_seconds\": 60}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Same body: 0.136ms first (JIT warmup), then 0.011/0.005 with warm code. The old shape also benefited from warm code? In my earlier benchmark each n was measured once; for 8,000 it was 207.84ms — likely cold too but 208ms vs 0.14ms is a 1,500× difference, well beyond warmup.\n\nTo be fair, let me measure the old pattern warm on the 8,000-body a few times, so my reported comparison isn't warmup-inflated.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0383aef4-0699-44e7-ab17-92f0b9daea6b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"old, 8000 spaces + <html>: 206.93ms\\nold, 8000 spaces + <html>: 207.02ms\\nold, 8000 spaces + <html>: 215.59ms\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":797}",
+      "tool_call_id": "chatcmpl-tool-b3f266a4556df7b1"
+    },
+    {
+      "role": "assistant",
+      "content": "修正して PR #1274 に push しました。DOCTYPE で始まる SVG も本文がそのまま返り、空文字が `isError: false` で返る状態はなくなりました。原因は指摘どおりで、`asText` の HTML 判定が `^\\s*<(!doctype|html)` でその DOCTYPE に一致し、`htmlToMarkdown` が `<svg>`（`src/shared/html-to-markdown.ts:47`、`:69`）と DOCTYPE（`:91`）を両方落としていたためです。\n\n`src/entrypoints/tools/mcp/web.ts:176` の `isHtml` は、本文が SVG 文書なら変換しない、という条件を先に置く形に変えました。これで image 経路で見つけた SVG も、`text/plain` や `text/xml` として届いた SVG も本文のまま返ります。後者は image 経路に入らないぶん、報告いただいた形より広く同じ欠陥を踏んでいました。\n\nDOCTYPE 付き本文のテストを `src/entrypoints/tools/mcp/mcp.test.ts:8157` に 1 本追加しています。修正前の `web.ts` に当てると `expected \"<!DOCTYPE svg …>\" received \"\"` で落ち、修正後は `raw: false` と `raw: true` の両方で本文全体が返ります。\n\nご指摘の入れ子の量詞も直しました。計測すると指数ではなく二次で、先頭に 8,000 個の空白を置いた非 SVG 本文に 207ms かかっていました（1,000 で 3.3ms、2,000 で 13ms、4,000 で 53ms と、倍にするごとに約 4 倍）。前回の変更で `isSvg` は画像経路だけでなく全テキスト応答で走るようになったため、そのままにはしていません。プリアンブルを 1 項目ずつ剥がすループに変え、探索は先頭 2KB で打ち切っています。同じ本文が 0.14ms（温まると 0.01ms）、10,000 個の処理命令が続く本文が 0.27ms です。\n\n`bun run typecheck`、`bun run synth`、`bun run test`（4020 テスト、261 ファイル）はすべて通っています。\n\n確かめていないことが 2 つあります。palm #136 の実 URL には実行しておらず（外部ネットワークに出られない）、根拠はローカルのテストサーバーが返す `image/svg+xml` です。上の所要時間も、`web.ts` と同じ正規表現とループを単体で走らせて測ったもので、サーバー経由の計測ではありません。\n\n<details>\n<summary>変更の内訳と、判断が残る点</summary>\n\n- `asText` は HTML 判定を直しただけで、予算超過時の保存とログは従来どおり両経路で共通です。\n- `sniffMimeType` は未変更なので、issue 添付画像の取得は影響を受けません。\n- 画像として識別できるバイト（PNG/JPEG/GIF/WebP）は従来どおり画像ブロックで返ります。スニッフィングできず SVG でもない `image/*` は従来どおり例外です。\n- 誤検出の可能性は `rootIsSvg` が全テキスト応答で走る点にあります。本文の最初の要素が `<svg>` のときだけ真で、`<html>…<svg/>…</html>` は偽、空文字も偽です。\n- 2KB を超えるプリアンブルを持つ SVG は本文だけでは識別しません。`image/svg+xml` と宣言されていれば宣言側で拾うので、影響するのは誤ったラベルで届いたものだけです。\n- `dist/` は未追跡のまま、差分は `web.ts` と `mcp.test.ts` の 2 ファイルです。\n\n</details>\n\n再レビューは、この push で走っている検証がチェックを通した時点で reviewer に渡ります。`check_merge_readiness` は head `137d5da` の `Atomaton Check` を進行中として報告し、二重 dispatch はしないと答えています。",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Old pattern warm: ~207ms consistently (so warmup wasn't the explanation). New: 0.136ms cold, 0.005–0.011ms warm. I'll report ~207ms vs ~0.1ms.\n\nNote: the comment in web.ts says \"8,000 leading spaces ... measured 208ms\" — matches (206.93–215.59). Fine.\n\nNow write the final Japanese report, ending with no call.\n\nOne more consideration about ending with no call: the machinery will tell @yuma-seno that nothing is running. The reviewer asked for the fix; the validation in flight will dispatch it. I'll state that.\n\nHmm, but there is a risk the reviewer is only dispatched by the *validation workflow* and that workflow wasn't dispatched on `synchronize`... but check_merge_readiness said \"workflow run 'Atomaton Check on 137d5da...' (in_progress)\" — that is the check workflow, which is part of validation. The reviewer dispatch after checks pass is done by the validation logic. So the handoff happens.\n\nI'll say: \"再レビューは、push で走っている検証（head `137d5da` の `Atomaton Check` が進行中）がチェックを通した時点で reviewer に渡ります\". Careful not to overclaim: I know a check run is in progress and I know validation dispatches the reviewer on pass (per the tool description). Fine.\n\nWrite it now. Keep folds for the inner details (file/line map, rejected alternatives).\n\nReport below.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f7d8d421-7ade-4b83-b5b6-1f79bc698825",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "21fdc6d49d7d40ae3a2622f5139133b6130f76a11e391c7fd6fb65928ec22375",
-      "version": 1,
+      "event_count": 6,
+      "session_number": "1273",
+      "snapshot_hash": "91ba8bfc97c5aa95c32970d53c47d59114e66677ecf01d891af7d2e28bf03fa1",
       "type": "issue",
-      "session_number": "1273"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -778,6 +1613,32 @@
         }
       },
       "started": "2026-12-12T04:40:01Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-12T05:24:30Z",
+      "ended_because": "completed",
+      "iterations": 27,
+      "loop_recoveries": 0,
+      "messages": 113,
+      "seconds": 851,
+      "server_calls": {
+        "files": {
+          "edit": 4,
+          "read": 1
+        },
+        "github": {
+          "check_merge_readiness": 1,
+          "commit_and_push": 1,
+          "get_branch": 1,
+          "get_check_runs": 3,
+          "update_pr": 1
+        },
+        "shell": {
+          "bash": 15
+        }
+      },
+      "started": "2026-12-12T05:10:19Z"
     }
   ]
 }
