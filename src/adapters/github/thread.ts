@@ -34,7 +34,7 @@
  * reader belongs beside the other modules that read a thread, not in either caller.
  */
 import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
-import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG, withoutTags } from "./tags.ts";
+import { AGENT_TAG, DISPATCHED_BY_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG, withoutTags } from "./tags.ts";
 import { runLivenessOn } from "./run-status.ts";
 import { openUnderOf } from "./issue-links.ts";
 import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "../../domain/work/addressee.ts";
@@ -848,6 +848,35 @@ export function runInFlight(
  */
 export function wasLaunchedOn(repo: string, number: string | number): boolean {
   return wasLaunched(readComments(repo, number).comments, readers);
+}
+
+/**
+ * Whether an AGENT started the run on a node, read from its thread (#1283).
+ *
+ * The narrower half of `wasLaunchedOn`: a dispatch marker says a run was started here,
+ * and `atomaton:dispatched-by` says another agent started it. A bare marker is a person's
+ * `/agent` command, a patrol's re-dispatch, or any other machinery route — none of which
+ * belongs to a parent, even when the node happens to be its child.
+ *
+ * This is the fact that decides management: `countOpenSiblings` counts only a child a
+ * parent started, the park waits on the same children, and the aggregation gate stands
+ * down for a completion nothing launched. palm #142 is the case — a parent concluded, a
+ * person then started #144 by hand, and #144's close re-invoked the finished parent.
+ *
+ * Markers written before this tag existed carry none, so a child started before the
+ * change reads as person-started: an in-flight child's close does not wake its parent,
+ * and a person re-asking (`!resume`, or a comment) is the way back. That is the cost of
+ * having no fallback, taken deliberately — a fallback would make every bare marker
+ * ambiguous again, which is the defect.
+ *
+ * Throws when the thread cannot be read, like every other reader here: a caller deciding
+ * whether a child is a parent's to manage must not read a failed read as "no".
+ */
+export function wasLaunchedByAgentOn(repo: string, number: string | number): boolean {
+  return readComments(repo, number).comments.some(
+    (comment) =>
+      readers.isDispatchMarker(comment.body) && DISPATCHED_BY_TAG.readProse(comment.body) !== undefined,
+  );
 }
 
 /**

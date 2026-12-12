@@ -53,7 +53,7 @@ import { getLabel } from "../../adapters/runner/config.ts";
 import { childStillWorking } from "../../domain/work/thread-standing.ts";
 import { issueLinks } from "./issue-links.ts";
 import { reportedChildren } from "./sub-issue-report.ts";
-import { wasLaunchedOn } from "./thread.ts";
+import { wasLaunchedByAgentOn, wasLaunchedOn } from "./thread.ts";
 
 export interface CountOpenSiblingsOptions {
   repo: string;
@@ -88,7 +88,11 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
 
   return open.filter((child) =>
     childStillWorking({
-      launched: wasLaunchedOn(opts.repo, child.number),
+      // Only a child this issue started is one it waits for (#1283). A child a person
+      // started by hand is running on their account: counting it here would hold the
+      // parent's aggregation on work nothing will aggregate, and its close does not wake
+      // the parent (`adapters/aggregation.ts` reads the same fact).
+      launched: wasLaunchedByAgentOn(opts.repo, child.number),
       reported: reported.has(child.number),
       merged: mergedPullRequestOf(opts.repo, child.number),
     }),
@@ -106,10 +110,10 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
  * a parent is not concluded while it holds a child it never started, and the refusal
  * tells it to launch them and ask again.
  *
- * "Launched" is the dispatch record on the child's own thread, the same read the count
- * makes. A child that reported its completion itself, or whose pull request merged, is
- * settled however its state reads, and is not named here for the same reason it is not
- * counted.
+ * "Started" is the dispatch record on the child's own thread — any record, not the
+ * count's agent-attributed one (see the filter below). A child that reported its
+ * completion itself, or whose pull request merged, is settled however its state reads,
+ * and is not named here for the same reason it is not counted.
  *
  * Throws when the children could not be read, like the count: a parent whose children
  * nobody could look at is not a parent with none, and closing it there would be the
@@ -134,6 +138,10 @@ export function unlaunchedSiblings(opts: CountOpenSiblingsOptions): number[] {
       (child) =>
         !reported.has(child.number) &&
         !mergedPullRequestOf(opts.repo, child.number) &&
+        // `wasLaunchedOn`, not `wasLaunchedByAgentOn`: this gate holds the close for a
+        // child NOBODY started. One a person started is not the parent's to wait for
+        // (#1283), but it is also not the parent's still to hand out — it was started,
+        // just not by the parent — so it must not hold the close either.
         !wasLaunchedOn(opts.repo, child.number),
     )
     .map((child) => child.number);

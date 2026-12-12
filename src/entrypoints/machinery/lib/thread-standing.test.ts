@@ -164,12 +164,26 @@ describe("threadStandingOn", () => {
     ].join("\n");
     const rules: Rule[] = [
       // Per child, because `launched` is a fact of the CHILD's thread: #8 was dispatched
-      // onto and #9 was not (#1278). Both rules sit before the node's own thread below,
-      // which the fake would otherwise answer for either child.
+      // onto by an agent and #9 was not (#1278, #1283 — a bare dispatch marker is a run a
+      // person started, which the parent does not wait for). Both rules sit before the
+      // node's own thread below, which the fake would otherwise answer for either child.
       {
         match: ["issues/8/comments"],
         stdout: JSON.stringify([
-          { id: 2001, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: "2026-12-01T00:00:00Z" },
+          {
+            id: 2001,
+            body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+            user: { type: "Bot" },
+            created_at: "2026-12-01T00:00:00Z",
+          },
+        ]),
+      },
+      // #10 was started too, but by a PERSON: a bare dispatch marker names the run and no
+      // starter, so the parent does not wait for it (#1283).
+      {
+        match: ["issues/10/comments"],
+        stdout: JSON.stringify([
+          { id: 2002, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: "2026-12-01T00:00:00Z" },
         ]),
       },
       { match: ["issues/9/comments"], stdout: "[]" },
@@ -193,6 +207,7 @@ describe("threadStandingOn", () => {
                   nodes: [
                     { number: 8, title: "still going", state: "OPEN", stateReason: null, labels: { nodes: [] } },
                     { number: 9, title: "landed", state: "CLOSED", stateReason: "COMPLETED", labels: { nodes: [] } },
+                    { number: 10, title: "somebody else's run", state: "OPEN", stateReason: null, labels: { nodes: [] } },
                   ],
                 },
                 closedByPullRequestsReferences: {
@@ -227,6 +242,7 @@ describe("threadStandingOn", () => {
       children: [
         { number: 8, state: "open", launched: true, reported: false, merged: false },
         { number: 9, state: "done", launched: false, reported: true, merged: false },
+        { number: 10, state: "open", launched: false, reported: false, merged: false },
       ],
       // Beside the children, because a turn parks on either (#1145 review) and a pull
       // request posts no completion report for the tree to carry.

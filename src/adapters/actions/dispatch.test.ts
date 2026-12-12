@@ -674,6 +674,8 @@ describe("the refused hand-off (#194)", () => {
     repo?: string | null;
     /** Extra environment for the dispatch — `GITHUB_RUN_ID` is the run making the read. */
     env?: Record<string, string>;
+    /** The agent starting this run; absent for a person's or the machinery's dispatch. */
+    dispatchedBy?: string;
   }): { outcome: string; stderr: string; ghCalls: string[][]; ops: Record<string, unknown>[] } {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-refusal-"));
     const opsLog = join(dir, "ops.log");
@@ -688,6 +690,7 @@ const outcome = dispatchRunner({
   number: ${opts.target},
   repo: ${opts.repo === null ? "undefined" : JSON.stringify(opts.repo ?? "owner/repo")},
   ${opts.withIdentity ? 'refusalEnding: { answers: 900, run: 42 },' : ""}
+  ${opts.dispatchedBy === undefined ? "" : `dispatchedBy: ${JSON.stringify(opts.dispatchedBy)},`}
 });
 console.log(outcome);
 `,
@@ -973,6 +976,32 @@ console.log(outcome);
       .map((call) => call[call.indexOf("--body") + 1] ?? "");
     expect(bodies.join("\n")).not.toContain("will never be run");
     expect(bodies.join("\n")).not.toContain("never taken up");
+  });
+
+  /**
+   * #1283: the marker says WHO started the run, on the same comment as the agent being
+   * started.
+   *
+   * `atomaton:dispatch` names the run being started and nothing more, so before this the
+   * thread could not tell a child its parent launched from one a person started by hand —
+   * and that is the whole difference between work a parent waits for and work somebody
+   * else owns. A dispatch the machinery or a person made carries no such tag, which is
+   * the same answer every marker written before the tag existed gives.
+   */
+  test("the marker records the agent that started the run, and nothing when none did", () => {
+    const markerOf = (dispatchedBy?: string): string => {
+      const { ghCalls } = runHandoff({ target: 400, state: "open", ...(dispatchedBy === undefined ? {} : { dispatchedBy }) });
+      const post = ghCalls.find((call) => call.includes("POST")) ?? [];
+      return post.find((arg) => arg.startsWith("body=")) ?? "";
+    };
+
+    const byAgent = markerOf("atomaton");
+    expect(byAgent, "the run being started is still named").toContain("atomaton:dispatch=reviewer");
+    expect(byAgent, "and the agent that started it").toContain("atomaton:dispatched-by=atomaton");
+    expect(byAgent, "the visible line is unchanged").toContain("`reviewer` starting on this issue");
+
+    const byNobody = markerOf();
+    expect(byNobody, "a person's or the machinery's dispatch names no starter").not.toContain("atomaton:dispatched-by");
   });
 
   /**

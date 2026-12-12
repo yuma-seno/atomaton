@@ -7,8 +7,20 @@ import { makeConfigDir, runWithFakeGh, scriptPath, type FakeGhRule } from "./tes
  * in:body` and the tag behind it are gone -- see `adapters/github/parent-issue.ts`.
  *
  * "Launched" is read from each child's thread now, not the `atomaton/launched` label,
- * so every child also needs a comment read answered. These children are launched.
+ * so every child also needs a comment read answered. These children are launched BY AN
+ * AGENT (`atomaton:dispatched-by`): a bare dispatch marker is a run a person started, and
+ * a completion nothing launched does not wake the parent (#1283).
  */
+const LAUNCHED = (match: string[]): FakeGhRule => ({
+  match,
+  stdout: JSON.stringify([
+    {
+      id: 1,
+      body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+      user: { type: "Bot" },
+    },
+  ]),
+});
 const subIssues = (...numbers: number[]): FakeGhRule[] => [
   {
     // `notMatch` the child-timeline query (#1196), which is a different GraphQL
@@ -34,10 +46,7 @@ const subIssues = (...numbers: number[]): FakeGhRule[] => [
       },
     }),
   },
-  ...numbers.map((number): FakeGhRule => ({
-    match: ["api", `issues/${number}/comments`],
-    stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
-  })),
+  ...numbers.map((number): FakeGhRule => LAUNCHED(["api", `issues/${number}/comments`])),
 ];
 
 describe("dispatch-if-siblings-done.ts", () => {
@@ -51,6 +60,10 @@ describe("dispatch-if-siblings-done.ts", () => {
           cwd: configDir,
           rules: [
             ...subIssues(),
+            // #9 is the child whose completion woke this gate, and an agent started it: a
+            // completion nothing launched is `not-attributed`, and no parent is woken over
+            // it (#1283).
+            LAUNCHED(["api", "issues/9/comments"]),
             // One comment per completion: the aggregation marker IS the dispatch's
             // marker and ask now, so there is one POST and it carries both tags. Its id
             // 555 is what the freshness probe looks for, and the thread read below shows

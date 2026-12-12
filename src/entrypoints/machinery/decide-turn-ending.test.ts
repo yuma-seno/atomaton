@@ -87,8 +87,10 @@ const runListingRefused = { match: ["run", "list", "atomaton-runner.yml"], code:
  *
  * Launched matters since #1278: an open child nobody started is not work in progress, so
  * it does not park, and a fixture meaning "the parent is held" has to say a run was
- * started on the child. The child threads carry the dispatch marker; the links come from
- * the one graphql answer this file's fake gives.
+ * started on the child. Since #1283 it has to say an AGENT started it — a bare dispatch
+ * marker is a person's run, and the parent does not wait for that — so the markers carry
+ * `atomaton:dispatched-by`. The links come from the one graphql answer this file's fake
+ * gives.
  */
 const childrenOpen = (count: number, launched = true): FakeGhRule[] => [
   {
@@ -120,7 +122,9 @@ const childrenOpen = (count: number, launched = true): FakeGhRule[] => [
       ? JSON.stringify([
           {
             id: 950 + index,
-            body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this node.",
+            body:
+              "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\n" +
+              "<!-- atomaton:dispatched-by=atomaton -->\nAtomaton: `engineer` starting on this node.",
             created_at: "2024-01-01T00:00:00Z",
             user: { type: "Bot" },
           },
