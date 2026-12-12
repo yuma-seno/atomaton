@@ -34,6 +34,18 @@
  * request) posts nothing too -- there is no agent to name for a pull request
  * no run of ours opened. `decideRejectionHandoff` holds that branch list.
  *
+ * ## The turn the notice hands over (#1275)
+ *
+ * A notice that says "comment /<agent> to carry on" is giving the parent's turn to a
+ * person, and the thread has to agree. A parent run that parked on work under it left
+ * `waiting answers=<ask>`, and a park keeps its claim open (#208) — so the guard still
+ * read a comment there as an interruption and removed the very command this notice
+ * invited. The notice therefore ANSWERS the parked claim when there is one
+ * (`parkedClaim`): its `ended=done` hands the turn over, and the person's next command
+ * starts the next turn. It answers nothing on a thread that is not parked, or whose claim
+ * names a run that is still going — an ending there would end somebody else's turn.
+ * `rejectionCloseNotice` holds the body.
+ *
  * ## Who can reach it
  *
  * The job's `if:` carries the second half of the gate, and it is the trust
@@ -67,16 +79,50 @@
 
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { ORIGIN_AGENT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { turnHeader } from "../../adapters/github/turn-comment.ts";
+import { claimLivenessOn } from "../../adapters/github/run-status.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
-import { mentionPrefix } from "../../domain/work/mention.ts";
-import { decideRejectionHandoff, rejectionResumeSentence } from "../../domain/work/handoff.ts";
+import {
+  decideRejectionHandoff,
+  parkedClaim,
+  rejectionNotice,
+  type RejectionBranch,
+} from "../../domain/work/handoff.ts";
 import { resolvePrHeadBranch } from "./lib/pr-head-branch.ts";
+import { threadStandingOn } from "./lib/thread-standing.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import { acceptedAddressee } from "../../domain/work/addressee.ts";
+import { acceptedAddressee, type Addressee } from "../../domain/work/addressee.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 
 export const ref = defineScript(import.meta.url);
+
+/** What the close notice is composed from. */
+export interface RejectionCloseNotice {
+  readonly notify: string;
+  readonly prNumber: string | number;
+  readonly agent: Addressee;
+  readonly branch: RejectionBranch;
+  /** The parked claim this notice answers, when the parent's thread has one (#1275). */
+  readonly answers?: number;
+}
+
+/**
+ * The close notice as it is posted, tags included.
+ *
+ * No ending when there is nothing to answer: the notice is then not a turn comment, and
+ * an ending written over a thread that is not parked would end a turn that belongs to
+ * somebody else — a run in flight, the machinery's own request, a chain's next agent.
+ *
+ * `llm-context=include` is what this notice has always been posted under — the origin
+ * agent's next run reads it too — and `turnHeader` spells that as `audience: "model"`.
+ */
+export function rejectionCloseNotice(input: RejectionCloseNotice): string {
+  const prose = rejectionNotice(input);
+  return input.answers === undefined
+    ? withLLMContext("include", prose)
+    : [...turnHeader({ ended: "done", audience: "model", answers: input.answers }), prose].join("\n");
+}
 
 function main(): void {
   const body = process.env.PR_BODY ?? "";
@@ -127,13 +173,25 @@ function main(): void {
         : head.refusal.kind === "not-on-origin"
         ? ({ read: "absent" } as const)
         : ({ read: "unreadable" } as const);
-      const notice = withLLMContext(
-        "include",
-        `${mentionPrefix(notify)}Atomaton: pull request #${prNumber} for this issue was closed without merging, ` +
-        "and nobody has decided whether that settles what this issue asked for. The machine closes nothing " +
-        "and starts nothing here. " +
-        rejectionResumeSentence(handoff.agent, branch),
-      );
+      // #1275: the notice hands the parent's turn to a person only when this comment
+      // ANSWERS the claim the parent's park left open — otherwise the guard reads a
+      // comment there as an interruption and takes down the command the notice invites.
+      // Read at the act, like every other handover's judgment, and only on this branch:
+      // the other outcomes conclude nothing on the parent. `nodeClosed: false` because
+      // the issue's state was read above and decided open — this read is the thread's.
+      const standing = threadStandingOn({ repo, number: handoff.parentIssue, nodeClosed: false });
+      const claimRun =
+        standing.readable && standing.openClaim !== undefined
+          ? claimLivenessOn(repo, standing.openClaim.run).claim
+          : undefined;
+      const answers = parkedClaim(standing, claimRun);
+      const notice = rejectionCloseNotice({
+        notify,
+        prNumber,
+        agent: handoff.agent,
+        branch,
+        ...(answers === undefined ? {} : { answers }),
+      });
       const posted = commentOnDetailed(repo, handoff.parentIssue, notice);
       if (!posted.ok) {
         say(`Could not post the close notice on #${handoff.parentIssue}: ${posted.stderr}`);
