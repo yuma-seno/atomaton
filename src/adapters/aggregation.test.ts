@@ -16,14 +16,43 @@ const LIB_DIR = import.meta.dir;
  *
  * `kind` is `DispatchGateResult`'s discriminant, printed by the shim.
  */
-function runGate(rules: FakeGhRule[]): { kind: string; ghCalls: string[][]; stderr: string } {
+const CLOSED = 10;
+
+/**
+ * The thread of the child whose completion woke the gate: one an agent started.
+ *
+ * The gate asks who started that child (#1283) before it counts anything, so every
+ * fixture has to answer it — a completion nothing launched does not wake the parent, and
+ * that is the answer a test that means `waiting` or `dispatched` is not asking for.
+ *
+ * FIRST in the list, ahead of the test's own rules, because some of them match broadly
+ * enough to answer this read by accident (`PARENT_IS_OPEN` matches any `api issues…`
+ * call, and its `{state}` object is not a comment list). A test that wants this child's
+ * thread to say something else passes its own `launchRecord`.
+ */
+const launchedByParent: FakeGhRule = {
+  match: ["api", `issues/${CLOSED}/comments`],
+  stdout: JSON.stringify([
+    {
+      id: 1,
+      body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+      user: { type: "Bot" },
+    },
+  ]),
+};
+
+function runGate(
+  testRules: FakeGhRule[],
+  launchRecord: FakeGhRule[] = [launchedByParent],
+): { kind: string; ghCalls: string[][]; stderr: string } {
+  const rules = [...launchRecord, ...testRules];
   const configDir = makeConfigDir({});
   const dir = mkdtempSync(join(tmpdir(), "atomaton-gate-"));
   const file = join(dir, "shim.ts");
   writeFileSync(
     file,
     `import { dispatchOrchestratorIfReady } from "${importable(join(LIB_DIR, "aggregation.ts"))}";
-const result = await dispatchOrchestratorIfReady({ repo: "owner/repo", parent: 5, closedNum: 10 });
+const result = await dispatchOrchestratorIfReady({ repo: "owner/repo", parent: 5, closedNum: ${CLOSED} });
 console.log(result.kind);
 `,
   );
@@ -80,9 +109,18 @@ const subIssues = (...numbers: number[]): FakeGhRule[] => [
       },
     }),
   },
+  // `atomaton:dispatched-by` because only a child an agent started is work the parent
+  // waits for (#1283): a bare dispatch marker is a run a person or the machinery
+  // started, and counting it would hold the parent for work it does not own.
   ...numbers.map((number): FakeGhRule => ({
     match: ["api", `issues/${number}/comments`],
-    stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
+    stdout: JSON.stringify([
+      {
+        id: 1,
+        body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+        user: { type: "Bot" },
+      },
+    ]),
   })),
 ];
 
@@ -1043,6 +1081,47 @@ describe("describeGateResult", () => {
     const unknown = describeGateResult({ kind: "undetermined", why: "gh failed" }, 10, 5);
     expect(unknown, "the reason travels, or the sentence is not actionable").toContain("gh failed");
     expect(unknown, "nothing was written, so nothing retries").toContain("nothing will retry");
+  });
+
+  /**
+   * #1283, the shape the supplement names: the parent had concluded, a PERSON started a
+   * run on one of its sub-issues by hand, and that child's close re-invoked the finished
+   * parent for an acceptance it had never asked for.
+   *
+   * The record that tells the two apart is on the child's own thread: an agent's dispatch
+   * marker carries `atomaton:dispatched-by`, and a person's or the machinery's carries
+   * none. Nothing else in the tree says who started what, so this read is the whole of
+   * the distinction — and the answer is the quiet one: no marker written, no dispatch,
+   * nothing a person has to do.
+   */
+  test("a child a person started does not wake the parent", () => {
+    const { kind, ghCalls } = runGate(
+      [...NO_SIBLINGS, PARENT_AGENT, NO_MARKER, AGGREGATION_MARKER_POST, DISPATCH_WORKS, PARENT_IS_OPEN],
+      [
+        {
+          match: ["api", `issues/${CLOSED}/comments`],
+          stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
+        },
+      ],
+    );
+    expect(kind).toBe("not-attributed");
+    expect(dispatched(ghCalls), "the parent is not re-invoked over a run it did not start").toBe(false);
+    expect(wroteMarker(ghCalls), "nothing is claimed either: no completion of this parent was accepted").toBe(false);
+  });
+
+  /**
+   * The same child, but nobody can read who started it. The gate has two ways to be
+   * wrong here and only one of them is recoverable: waking the parent over work it does
+   * not own folds a stranger's completion into its acceptance, while refusing to wake it
+   * can be asked again by a person. So an unreadable launch record is `undetermined`,
+   * with the reason left where a person looks.
+   */
+  test("an unreadable launch record is undetermined, never a silent no", () => {
+    const { kind, ghCalls } = runGate([...NO_SIBLINGS, PARENT_AGENT, NO_MARKER, AGGREGATION_MARKER_POST, DISPATCH_WORKS, PARENT_IS_OPEN], [
+      { match: ["api", `issues/${CLOSED}/comments`], code: 1, stdout: "not found" },
+    ]);
+    expect(kind).toBe("undetermined");
+    expect(dispatched(ghCalls)).toBe(false);
   });
 
   /**

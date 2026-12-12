@@ -28,10 +28,10 @@
  *     reads a session;
  *   - `mergeSignals` — `gatherMergeSignals`, whose failures throw by design and are
  *     carried as the read's own `read: false` by the canonical read above;
- *   - `siblings` — `issueLinks` for how the children stand, `wasLaunchedOn` for whether a
- *     run was ever started on each, `findSubIssueReport` for whether each has posted its
- *     report here, and `mergedPullRequestOf` for whether its own pull request merged —
- *     the three facts `childStillWorking` folds (#1278).
+ *   - `siblings` — `issueLinks` for how the children stand, `wasLaunchedByAgentOn` for
+ *     whether an AGENT started a run on each, `findSubIssueReport` for whether each has
+ *     posted its report here, and `mergedPullRequestOf` for whether its own pull request
+ *     merged — the three facts `childStillWorking` folds (#1278, #1283).
  */
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
 import { gatherMergeSignals } from "../../../adapters/github/merge-signals.ts";
@@ -41,7 +41,7 @@ import { findSubIssueReport } from "../../../adapters/github/sub-issue-report.ts
 import { mergedPullRequestOf } from "../../../adapters/github/sibling-check.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
 import { STOP_TAG } from "../../../adapters/github/tags.ts";
-import { readers, threadOrUnreadable, wasLaunchedOn } from "../../../adapters/github/thread.ts";
+import { readers, threadOrUnreadable, wasLaunchedByAgentOn } from "../../../adapters/github/thread.ts";
 import { sessionDir } from "../../../domain/machinery/data-layout.ts";
 import type { NodeType } from "../../../domain/work/node-type.ts";
 import type { WatchComment } from "../../../domain/work/run-report.ts";
@@ -163,8 +163,9 @@ function mergeStandingOn(repo: string, number: number): MergeSignalsRead {
  *
  * The three finished-or-not facts are `domain/work/thread-standing.ts`'s
  * `childStillWorking`, which the aggregation gate asks of the same children
- * (`adapters/github/sibling-check.ts`): a child nobody started is not work in progress,
- * and a parent holding on it waits for a turn nothing sends (#1278).
+ * (`adapters/github/sibling-check.ts`): a child no AGENT started is not work in progress
+ * — a later phase waits unlaunched, and a child a person started is running on their
+ * account — so a parent holding on either waits for a turn nothing sends (#1278, #1283).
  *
  * `issueLinks` reports a failed read as `unavailable` instead of throwing, which is its
  * answer and not this one's to invent: it becomes the read's own "could not look", so a
@@ -184,7 +185,7 @@ function siblingsOn(repo: string, parent: number): SiblingsRead {
     children: links.children.map((child) => ({
       number: child.number,
       state: child.state,
-      launched: wasLaunchedOn(repo, child.number),
+      launched: wasLaunchedByAgentOn(repo, child.number),
       reported: findSubIssueReport(repo, parent, child.number) !== undefined,
       merged: mergedPullRequestOf(repo, child.number),
     })),

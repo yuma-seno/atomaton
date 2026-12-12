@@ -2595,12 +2595,17 @@ describe("post-result-comment.ts on a hard crash", () => {
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
             { match: ["comments", "POST"], stdout: "42" },
-            // The child a run was started on: what makes it work under way rather than a
-            // phase nobody launched (#1278).
+            // The child an AGENT started: what makes it work under way rather than a phase
+            // nobody launched (#1278) — and the `dispatched-by` tag that keeps a run a
+            // person started out of that count (#1283).
             {
               match: ["issues/6/comments"],
               stdout: JSON.stringify([
-                { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } },
+                {
+                  id: 1,
+                  body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+                  user: { type: "Bot" },
+                },
               ]),
             },
             {

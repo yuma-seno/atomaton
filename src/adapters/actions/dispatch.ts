@@ -45,7 +45,7 @@ import {
 } from "../../adapters/github/thread.ts";
 import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
-import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { DISPATCHED_BY_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, mayStartWorkOn, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
@@ -525,13 +525,23 @@ function closeAskOf(d: RunnerDispatch, closing: Closing): void {
  * without it, and what `refuseOutstandingRequest` does next depends on whether the
  * dispatch has an ask of its own: one that does may still go out, and one that does
  * not is refused rather than started without a record.
+ *
+ * `dispatchedBy` rides on the same comment (#1283): `atomaton:dispatch` names the agent
+ * being started and says nothing about who started it, so a node whose markers carry no
+ * `atomaton:dispatched-by` is read as person- or machinery-started — see
+ * `DISPATCHED_BY_TAG`. Only a run another agent started gets the tag, which in practice
+ * is every child a parent launched.
  */
 function postDispatchMarker(d: RunnerDispatch): string | undefined {
   const log = d.log ?? ((message: string) => console.error(message));
+  const startedBy = (d.dispatchedBy ?? "").trim();
   const body = withLLMContext(
     "exclude",
-    `${DISPATCH_TAG.write(d.agent)}\n` +
+    [
+      DISPATCH_TAG.write(d.agent),
+      ...(startedBy === "" ? [] : [DISPATCHED_BY_TAG.write(startedBy)]),
       `Atomaton: \`${d.agent}\` starting on this ${d.type === "pr" ? "pull request" : "issue"}.`,
+    ].join("\n"),
   );
   const { code, stdout, stderr } = gh(
     "api",

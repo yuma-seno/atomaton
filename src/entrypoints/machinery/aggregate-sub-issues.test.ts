@@ -47,9 +47,28 @@ describe("aggregate-sub-issues.ts", () => {
                 },
               }),
             },
+            // Who started which child (#1283): the gate asks before it counts anything,
+            // and a completion no agent launched does not wake the parent. #9 is the one
+            // that closed, #1 the sibling still open — both started by an agent here.
+            {
+              match: ["api", "issues/9/comments"],
+              stdout: JSON.stringify([
+                {
+                  id: 1,
+                  body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+                  user: { type: "Bot" },
+                },
+              ]),
+            },
             {
               match: ["api", "issues/1/comments"],
-              stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
+              stdout: JSON.stringify([
+                {
+                  id: 1,
+                  body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+                  user: { type: "Bot" },
+                },
+              ]),
             },
             // The parent's thread, which the count reads for #1's completion report
             // (#1149). Nothing has reported there, so #1 is still outstanding.
@@ -125,9 +144,28 @@ describe("aggregate-sub-issues.ts", () => {
                 },
               }),
             },
+            // Who started which child (#1283): the gate asks before it counts anything,
+            // and a completion no agent launched does not wake the parent. #9 is the one
+            // that closed, #1 the sibling still open — both started by an agent here.
+            {
+              match: ["api", "issues/9/comments"],
+              stdout: JSON.stringify([
+                {
+                  id: 1,
+                  body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+                  user: { type: "Bot" },
+                },
+              ]),
+            },
             {
               match: ["api", "issues/1/comments"],
-              stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
+              stdout: JSON.stringify([
+                {
+                  id: 1,
+                  body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+                  user: { type: "Bot" },
+                },
+              ]),
             },
           ],
         },

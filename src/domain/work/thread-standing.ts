@@ -238,7 +238,12 @@ export interface SiblingStanding {
   readonly number: number;
   /** How the work there stands, in the tree's own vocabulary. */
   readonly state: NodeState;
-  /** Whether a run was ever started on this child (`wasLaunchedOn`). */
+  /**
+   * Whether an AGENT started a run on this child (`wasLaunchedByAgentOn`, #1283).
+   *
+   * A run a person started by hand is theirs: the parent does not wait for it, and its
+   * close does not wake the parent. A child nothing started at all is neither.
+   */
   readonly launched: boolean;
   /** Whether that child's completion report stands on this node's thread. */
   readonly reported: boolean;
@@ -253,10 +258,12 @@ export interface SiblingStanding {
  * differently: the park's read (`domain/work/turn-standing.ts`, `launchedOpenUnder`) and
  * the aggregation gate that re-invokes the parent (`adapters/github/sibling-check.ts`).
  *
- * A child nobody started is not work in progress — a later phase of a plan sits
+ * A child no agent started is not work in progress — a later phase of a plan sits
  * unlaunched until the phase before it finishes, and no run and no aggregation
- * re-invocation is coming for it. A child that posted its completion report, or whose own
- * pull request merged, is finished whatever its state still says.
+ * re-invocation is coming for it (#1278); a child a person started is running on their
+ * account, and is not the parent's to wait for (#1283). A child that posted its
+ * completion report, or whose own pull request merged, is finished whatever its state
+ * still says.
  */
 export function childStillWorking(
   child: Pick<SiblingStanding, "launched" | "reported" | "merged">,

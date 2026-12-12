@@ -71,12 +71,29 @@ describe("sibling-check.ts countOpenSiblings", () => {
     }),
   });
 
-  /** A child's thread, with a dispatch marker (launched) or without (not). */
-  const thread = (number: number, launched: boolean): FakeGhRule => ({
+  /**
+   * A child's thread: dispatched by an agent (`launched`), dispatched by somebody who is
+   * not one (`"by-hand"`), or never dispatched at all (`false`).
+   *
+   * The three are the distinction #1283 rests on — `atomaton:dispatched-by` is written
+   * only by a dispatch another agent made, so a bare marker is a person's or the
+   * machinery's run.
+   */
+  const thread = (number: number, launched: boolean | "by-hand"): FakeGhRule => ({
     match: ["api", `issues/${number}/comments`],
-    stdout: launched
-      ? JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }])
-      : "[]",
+    stdout:
+      launched === false
+        ? "[]"
+        : JSON.stringify([
+            {
+              id: 1,
+              body:
+                launched === "by-hand"
+                  ? "<!-- atomaton:dispatch=engineer -->"
+                  : "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+              user: { type: "Bot" },
+            },
+          ]),
   });
 
   function count(options: string, rules: FakeGhRule[]): string {
@@ -110,6 +127,23 @@ describe("sibling-check.ts countOpenSiblings", () => {
         links(child(10, "CLOSED"), child(11, "CLOSED")),
       ]),
     ).toBe("0");
+  });
+
+  /**
+   * #1283: work stays with whoever started it. A child a person started by hand is
+   * running on their account — its close does not wake this parent
+   * (`adapters/aggregation.ts` reads the same fact) — so counting it here would hold the
+   * parent's aggregation on a completion that will never come.
+   */
+  test("a sub-issue a person started does not block the count", () => {
+    expect(
+      count(`{ repo: "owner/repo", parent: 5 }`, [
+        links(child(10, "OPEN"), child(11, "OPEN")),
+        thread(10, "by-hand"),
+        thread(11, true),
+        reports(),
+      ]),
+    ).toBe("1");
   });
 
   /**
@@ -236,6 +270,39 @@ describe("sibling-check.ts countOpenSiblings", () => {
       rmSync(configDir, { recursive: true, force: true });
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  /**
+   * The reader the two gates above rest on, asked on its own (#1283).
+   *
+   * Three answers, and each one decides something: an agent's launch marker makes the
+   * child the parent's to wait for and to accept, a bare marker says somebody else
+   * started it, and a thread nobody can read throws rather than answering "not ours" —
+   * a read that failed must never be the quiet answer here.
+   */
+  test("wasLaunchedByAgentOn tells an agent's launch from a person's", () => {
+    const launched = (rules: FakeGhRule[]): { status: number | null; out: string; err: string } => {
+      const configDir = makeConfigDir({});
+      const { file, dir } = makeShim(`
+        import { wasLaunchedByAgentOn } from "${importable(join(GITHUB_DIR, "thread.ts"))}";
+        console.log(wasLaunchedByAgentOn("owner/repo", 10));
+      `);
+      try {
+        const r = runWithFakeGh(file, [], { cwd: configDir, rules });
+        return { status: r.status, out: r.stdout.trim(), err: r.stderr };
+      } finally {
+        rmSync(configDir, { recursive: true, force: true });
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    expect(launched([thread(10, true)]).out).toBe("true");
+    expect(launched([thread(10, "by-hand")]).out, "a bare marker is somebody else's run").toBe("false");
+    expect(launched([{ match: ["api", "issues/10/comments"], stdout: "[]" }]).out, "never started").toBe("false");
+
+    const failed = launched([{ match: ["api", "issues/10/comments"], code: 1, stdout: "gh: server error" }]);
+    expect(failed.status, "a read that failed is not the answer 'nobody started it'").not.toBe(0);
+    expect(failed.out).toBe("");
   });
 
   test("links that could not be read throw rather than counting zero", () => {

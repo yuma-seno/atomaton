@@ -43,7 +43,7 @@ import { AGGREGATED_TAG, DISPATCH_TAG, STOP_TAG, SUB_RESULT_TAG, withLLMContext 
 import { parentIssueOf } from "./github/parent-issue.ts";
 import { lastReopenedAt } from "./github/reopened.ts";
 import { mostRecentAgentOn } from "./github/agent-on-issue.ts";
-import { readers, threadOrUnreadable } from "./github/thread.ts";
+import { readers, threadOrUnreadable, wasLaunchedByAgentOn } from "./github/thread.ts";
 import { commentOn, commentOnWithId } from "./github/comments.ts";
 import { mergeProgressIntoReport, subIssueProgressLine } from "./github/sub-issue-report.ts";
 import { readThreadStanding } from "../domain/work/thread-standing.ts";
@@ -141,6 +141,18 @@ export interface DispatchGateOptions {
 export type DispatchGateResult =
   /** Not this issue's business: GitHub has it under nothing. */
   | { kind: "not-tracked" }
+  /**
+   * Not this issue's business either: the child that closed was started by somebody
+   * other than an agent — a person, or another machinery route — so its completion is
+   * not a completion of this parent's plan (#1283).
+   *
+   * Its own answer rather than `not-tracked`, which is about the tree: the child IS
+   * linked under this parent, and this is about who started the work. Its own answer
+   * rather than a silent `waiting`-like no-op because the run log is where a person
+   * finds out why a parent was not woken, and "a person started this one" is a
+   * different sentence from "siblings are still open".
+   */
+  | { kind: "not-attributed" }
   /** Siblings are still open. `remaining` is how many. */
   | { kind: "waiting"; remaining: number }
   /** Another caller reached this completion first. The normal race, and harmless. */
@@ -219,6 +231,11 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
   switch (result.kind) {
     case "not-tracked":
       return `#${closedNum} is not a tracked sub-issue; nothing to aggregate.`;
+    case "not-attributed":
+      return (
+        `#${closedNum} was not started by an agent, so ${which} is not woken for its completion: ` +
+        `a run a person started by hand is theirs, not ${which}'s. Nothing to do.`
+      );
     case "waiting":
       return `${result.remaining} sibling(s) of ${which} still open. No action needed.`;
     case "already-aggregated":
@@ -259,6 +276,33 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
   }
 }
 export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Promise<DispatchGateResult> {
+  // Only a child an agent started is a completion of this parent's plan (#1283).
+  //
+  // A person can start a run on a sub-issue by hand, and the run they start is theirs:
+  // when it closes, waking the parent here folds it into an acceptance that never asked
+  // for it. palm #142 is the measured case — the parent had concluded, a person then
+  // started #144 by hand, and #144's close re-invoked the finished parent.
+  //
+  // The dispatch marker is where the difference is written: `atomaton:dispatched-by` is
+  // on the marker of every run an agent started, and on no other. A failed read is
+  // `undetermined` rather than "not ours", the same direction the rest of this gate
+  // takes — waking the parent over work it does not own is the defect, and a person can
+  // re-ask when the answer is unknown.
+  let attributed: boolean;
+  try {
+    attributed = wasLaunchedByAgentOn(opts.repo, opts.closedNum);
+  } catch (error) {
+    const why = `could not read the launch record of #${opts.closedNum}: ${(error as Error).message}`;
+    console.error(why);
+    return withNotice(opts, { kind: "undetermined", why });
+  }
+  if (!attributed) {
+    console.error(
+      `#${opts.closedNum} carries no agent's dispatch record, so #${opts.parent} is not woken for its completion`,
+    );
+    return { kind: "not-attributed" };
+  }
+
   // No exclusion (#1149). The count reads each sibling's own record — its completion
   // report on this thread, or its merged pull request — so the child whose completion
   // woke this gate is already counted as done, whichever event said so.

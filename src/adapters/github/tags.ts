@@ -401,6 +401,24 @@ export const ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
 export const DISPATCH_TAG = stringTag("dispatch", AGENT_NAME_PATTERN);
 
 /**
+ * The agent that started the run a dispatch marker records (#1283).
+ *
+ * `atomaton:dispatch` says a run was started here and names the agent being started;
+ * it never said WHO started it, so the thread could not tell a child its parent launched
+ * from one a person started by hand. What manages a child through its parent — the
+ * sibling count that wakes the parent, the park that keeps the parent's turn — reads
+ * the CHILD's thread, so the distinction had to be written there or not exist.
+ *
+ * Written beside the dispatch tag, on the same comment, only when an agent started the
+ * run: `dispatchRunner` carries `dispatchedBy` for a run started by another agent
+ * (`launch_sub_agent` is the path that starts a child), and leaves it empty for a run a
+ * person or the machinery started. A marker with no such tag therefore reads as
+ * person-started, which is also what every marker written before this tag existed reads
+ * as — the cost that rewrite pays, and the reason it is a fact rather than a fallback.
+ */
+export const DISPATCHED_BY_TAG = stringTag("dispatched-by", AGENT_NAME_PATTERN);
+
+/**
  * The agent a run's ENDING handed this node to (#1122).
  *
  * Written by `post-result-comment.ts`, on the result comment itself, when the ending it
