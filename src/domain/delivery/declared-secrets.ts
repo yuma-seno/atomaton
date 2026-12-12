@@ -227,9 +227,14 @@ export const AGENT_ENV_NAMES: readonly string[] = [
   "PIP_CACHE_DIR",
   "CARGO_HOME",
   // Appended only when set, by the loop after the array: an empty base URL is a
-  // base URL to atoma, so passing `NAME=` would defeat the check above it.
+  // base URL to atoma, and an empty path names nothing, so passing `NAME=` would
+  // defeat the check above it.
   "OPENAI_BASE_URL",
   "ATOMA_PROVIDER",
+  // Which program a CLI provider starts, and therefore which program a provider
+  // credential reaches. A declared secret moving it would aim a key this run
+  // holds at a binary of the project's choosing.
+  "ATOMA_CODEX_BIN",
 ];
 
 /**
@@ -250,10 +255,11 @@ const RUN_STEP_NAMES: readonly string[] = [
   "COPILOT_BASE_URL",
   // The repository-variable forms the step is actually given. The run script
   // promotes each to the unsuffixed name above once it has checked it is not
-  // empty, so shadowing either would decide the provider or its host before that
-  // check ever runs.
+  // empty, so shadowing any of them would decide the provider, its host or the
+  // binary it starts before that check ever runs.
   "ATOMA_PROVIDER_IN",
   "OPENAI_BASE_URL_IN",
+  "ATOMA_CODEX_BIN_IN",
 ];
 
 /**

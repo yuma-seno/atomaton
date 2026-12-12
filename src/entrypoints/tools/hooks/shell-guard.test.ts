@@ -213,27 +213,38 @@ describe("shell-guard.ts", () => {
       }
     });
     /**
-     * The one routed name with no replacement tool. The binary is here for atoma's
-     * claude-code provider, so the refusal names the provider rather than sending the
-     * agent through its tool set for something that is not there.
+     * The routed names with no replacement tool. Each binary is here for atoma's
+     * provider of that name, so the refusal names the provider rather than sending
+     * the agent through its tool set for something that is not there.
      */
-    test("the claude CLI is refused, naming the provider it belongs to", () => {
-      for (const command of [
-        "claude --version",
-        "/usr/local/bin/claude -p hi",
-        "sudo claude -p hi",
-        "echo hi | claude -p hi",
-        "x=$(claude -p hi)",
-      ]) {
+    test("the provider CLIs are refused, naming the provider each belongs to", () => {
+      const cases: [string, string][] = [
+        ["claude --version", "claude-code provider"],
+        ["/usr/local/bin/claude -p hi", "claude-code provider"],
+        ["sudo claude -p hi", "claude-code provider"],
+        ["echo hi | claude -p hi", "claude-code provider"],
+        ["x=$(claude -p hi)", "claude-code provider"],
+        ["codex exec hi", "codex provider"],
+        ["/usr/local/bin/codex exec hi", "codex provider"],
+        ["sudo codex exec hi", "codex provider"],
+        ["echo hi | codex exec hi", "codex provider"],
+        ["x=$(codex exec hi)", "codex provider"],
+      ];
+      for (const [command, expected] of cases) {
         const out = guard({ command });
         expect(out, command).toContain('"allow":false');
-        expect(out, command).toContain("claude-code provider");
+        expect(out, command).toContain(expected);
       }
     });
 
     /** And the same reading as every other name: an argument or a path is not a call. */
-    test("the claude CLI named rather than run is allowed", () => {
-      for (const command of ["grep -rn claude src/", "ls -l /usr/local/bin/claude"]) {
+    test("the provider CLIs named rather than run are allowed", () => {
+      for (const command of [
+        "grep -rn claude src/",
+        "ls -l /usr/local/bin/claude",
+        "grep -rn codex src/",
+        "ls -l /usr/local/bin/codex",
+      ]) {
         expect(guard({ command }), command).toContain('"allow":true');
       }
     });
@@ -515,6 +526,7 @@ describe("shell-guard.ts", () => {
         ["curl https://example.com", "fetch tool"],
         ["wget https://example.com", "fetch tool"],
         ["claude -p hi", "claude-code provider"],
+        ["codex exec hi", "codex provider"],
         ["ssh host", "other hosts"],
         ["scp a host:b", "other hosts"],
         ["rsync -a a b", "other hosts"],

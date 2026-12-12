@@ -63,11 +63,11 @@ rather than leaving it to be detected. A definition that selects it may set
 neither `extra_body` nor `extra_headers`: a subprocess has no request body to
 merge into and no header set to add to. The provider arrived in atoma v0.10.0,
 and the binary is **not** installed for you — atoma starts
-`/usr/local/bin/codex`, so put it there or point `ATOMA_CODEX_BIN` at it. A
-repository pinned to an older `atoma_version` has a binary with no such
-provider, and a definition naming it is refused by the core before the run
-starts; the pin this template installs moves on its own schedule, so check
-`atoma_version` in `config.yaml` before relying on it.
+`/usr/local/bin/codex`, so put it there, or set the `ATOMA_CODEX_BIN` repository
+variable to where it is. A repository pinned to an older `atoma_version` has a
+binary with no such provider, and a definition naming it is refused by the core
+before the run starts; the pin this template installs moves on its own schedule,
+so check `atoma_version` in `config.yaml` before relying on it.
 
 Three things follow from who does the work, as they do for `claude-code`:
 
@@ -166,8 +166,8 @@ nothing enforces this field beyond the definition existing.
 
 ## Repository variables
 
-Two repository **variables** — not secrets — both for reaching a provider
-somewhere other than its default host:
+Three repository **variables** — not secrets — for choosing a provider and for
+reaching it somewhere other than its default host or binary:
 
 - `ATOMA_PROVIDER` overrides the `provider` in an agent definition. One of the
   ten values in the table above, not two.
@@ -175,6 +175,9 @@ somewhere other than its default host:
   (`OPENROUTER_BASE_URL`, `ANTHROPIC_BASE_URL`, and so on), for the same reason
   each has its own credential. Reaching a provider the table does not list is
   [a task of its own](tasks/reach-a-provider-the-table-does-not-list.md).
+- `ATOMA_CODEX_BIN` is where `codex` finds its binary when it is not at
+  `/usr/local/bin/codex`. Nothing installs that CLI for a run, so an adopter that
+  puts it somewhere else — through `environment.setup_commands`, say — names the
+  path here.
 
-Neither may be declared in `tools.secrets`; both are reserved for exactly that
-reason.
+None may be declared in `tools.secrets`; each is reserved for that reason.

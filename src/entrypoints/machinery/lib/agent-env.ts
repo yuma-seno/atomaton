@@ -74,11 +74,12 @@ export function buildAgentEnv(
     ["CARGO_HOME", `${paths.toolCache}/cargo`],
   ];
 
-  // Repository VARIABLES, not credentials: which provider to use and which host to
-  // reach. Each is included only when non-empty — an empty ATOMA_PROVIDER would
-  // defeat Atoma's provider auto-detection, and an empty base URL would point
-  // every request at "/chat/completions".
-  for (const name of ["OPENAI_BASE_URL", "ATOMA_PROVIDER"] as const) {
+  // Repository VARIABLES, not credentials: which provider to use, which host to
+  // reach, and where a provider's CLI binary is. Each is included only when
+  // non-empty — an empty ATOMA_PROVIDER would defeat Atoma's provider
+  // auto-detection, an empty base URL would point every request at
+  // "/chat/completions", and an empty CLI path names no binary at all.
+  for (const name of ["OPENAI_BASE_URL", "ATOMA_PROVIDER", "ATOMA_CODEX_BIN"] as const) {
     const value = source[`${name}_IN`];
     if (value !== undefined && value !== "") entries.push([name, value]);
   }

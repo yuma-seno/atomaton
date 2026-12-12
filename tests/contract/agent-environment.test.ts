@@ -31,14 +31,16 @@ import { buildAgentEnv } from "../../src/entrypoints/machinery/lib/agent-env.ts"
 
 /** A source environment with every input the runner's step carries, and a value apiece. */
 function fakeSource(): Record<string, string> {
+  /** The names the step receives under an `_IN` spell and promotes. */
+  const conditional = new Set(["OPENAI_BASE_URL", "ATOMA_PROVIDER", "ATOMA_CODEX_BIN"]);
   const source: Record<string, string> = {};
   for (const name of AGENT_ENV_NAMES) {
-    if (name === "OPENAI_BASE_URL" || name === "ATOMA_PROVIDER") continue;
+    if (conditional.has(name)) continue;
     source[name] = `value-of-${name}`;
   }
-  // The provider inputs arrive under their `_IN` spell, promoted when non-empty.
   source.OPENAI_BASE_URL_IN = "https://base.example";
   source.ATOMA_PROVIDER_IN = "openrouter";
+  source.ATOMA_CODEX_BIN_IN = "/opt/codex";
   return source;
 }
 
@@ -62,25 +64,41 @@ describe("the agent's environment", () => {
   });
 
   /**
-   * Two entries are conditional, and the condition matters more than the value: a
+   * Three entries are conditional, and the condition matters more than the value: a
    * base URL of `""` is not "unset" to atoma, it is a base URL — pointing every
-   * request at "/chat/completions". So an empty `_IN` must arrive as no entry at
-   * all, and a set one under its promoted name.
+   * request at "/chat/completions" — and an empty CLI path names no binary. So an
+   * empty `_IN` must arrive as no entry at all, and a set one under its promoted
+   * name.
    */
   test("the provider settings are promoted only when set, under their own names", () => {
     const env = buildAgentEnv(fakeSource(), { toolCache: "/cache", runDir: "/run" });
     expect(env).toContain("OPENAI_BASE_URL=https://base.example");
     expect(env).toContain("ATOMA_PROVIDER=openrouter");
-    expect(env.some((entry) => entry.startsWith("OPENAI_BASE_URL_IN="))).toBe(false);
-    expect(env.some((entry) => entry.startsWith("ATOMA_PROVIDER_IN="))).toBe(false);
+    expect(env).toContain("ATOMA_CODEX_BIN=/opt/codex");
+    for (const name of ["OPENAI_BASE_URL", "ATOMA_PROVIDER", "ATOMA_CODEX_BIN"]) {
+      expect(env.some((entry) => entry.startsWith(`${name}_IN=`)), `${name}'s _IN spell`).toBe(
+        false,
+      );
+    }
 
     const silent = buildAgentEnv(
-      { ...fakeSource(), OPENAI_BASE_URL_IN: "", ATOMA_PROVIDER_IN: undefined },
+      {
+        ...fakeSource(),
+        OPENAI_BASE_URL_IN: "",
+        ATOMA_PROVIDER_IN: undefined,
+        ATOMA_CODEX_BIN_IN: "",
+      },
       { toolCache: "/cache", runDir: "/run" },
     );
-    expect(silent.some((entry) => entry.startsWith("OPENAI_BASE_URL="))).toBe(false);
-    expect(silent.some((entry) => entry.startsWith("ATOMA_PROVIDER="))).toBe(false);
-    expect(silent.some((entry) => entry.startsWith("ATOMA_PROVIDER_IN="))).toBe(false);
+    for (const name of ["OPENAI_BASE_URL", "ATOMA_PROVIDER", "ATOMA_CODEX_BIN"]) {
+      expect(silent.some((entry) => entry.startsWith(`${name}=`)), `${name} stays unset`).toBe(
+        false,
+      );
+      expect(
+        silent.some((entry) => entry.startsWith(`${name}_IN=`)),
+        `${name}'s _IN spell never arrives`,
+      ).toBe(false);
+    }
   });
 
   /** The names that had drifted, named so a revert is a failing test rather than a diff. */
