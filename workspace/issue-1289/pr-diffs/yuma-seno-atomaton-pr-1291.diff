@@ -1,0 +1,1286 @@
+diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
+index 70c7851d..1706de2f 100644
+--- a/src/adapters/actions/dispatch.test.ts
++++ b/src/adapters/actions/dispatch.test.ts
+@@ -557,7 +557,7 @@ describe("the dead ask a refusal proves nothing will run (#822)", () => {
+       .map((call) => call[call.indexOf("--body") + 1] ?? "")
+       .join("\n");
+ 
+-  test("a person's command the newer one superseded is taken down, and its author told", () => {
++  test("a person's command the newer one superseded stays, and its author is told", () => {
+     // #822's repro: `/reviewer` at 09:29:58 and `/engineer` at 09:30:13 on one pull
+     // request. The validation for the reviewer's ask lands, finds a newer request on
+     // the thread, and dispatches nobody — so nothing was ever going to act on it.
+@@ -567,7 +567,10 @@ describe("the dead ask a refusal proves nothing will run (#822)", () => {
+     // machinery's stands unclaimed — the 09:29:58 `/reviewer`'s own window — is removed
+     // by the guard, with a notice. So it is a run that took the turn in between (the
+     // claim and its answer below) that leaves a person free to supersede the old ask,
+-    // and the take-down is still what the thread needs to be told about.
++    // and the author still has to be told nothing will run it.
++    //
++    // The comment itself stays (#1289): it is what the person wrote, and the notice's
++    // `supersede` record is what keeps it from reading as a live request.
+     const comments = [
+       COMMAND(1, "reviewer"),
+       CLAIM(2, 99, 7),
+@@ -581,13 +584,15 @@ describe("the dead ask a refusal proves nothing will run (#822)", () => {
+     });
+     expect(outcome).toBe("superseded");
+     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+-    expect(removed(ghCalls)).toBe(true);
++    expect(removed(ghCalls)).toBe(false);
+     const body = notice(ghCalls);
+     expect(body).toContain("atomaton:llm-context=exclude");
+-    expect(body).toContain("atomaton:quotes=1");
++    expect(body).toContain("atomaton:supersede=1");
+     expect(body).toContain("@mocha");
+     expect(body).toContain("/reviewer");
+     expect(body).toContain("A newer command on this issue/PR");
++    // Nothing quoted: the comment is still above the notice.
++    expect(body).not.toContain("atomaton:quotes=");
+   });
+ 
+   test("a marker ask is machinery, so nothing is removed", () => {
+@@ -913,7 +918,7 @@ console.log(outcome);
+   const listing = (...runs: { title: string; status: string; id: number }[]): string =>
+     JSON.stringify(runs.map((run) => ({ databaseId: run.id, displayTitle: run.title, status: run.status })));
+ 
+-  /** The read `takeDownPersonCommand` makes of the ask before it deletes it. */
++  /** The read `closeAsk` makes of the ask before it deletes it. */
+   const askRead = (id: number, body: string, type: "User" | "Bot"): FakeGhRule => ({
+     match: ["api", `issues/comments/${id}`, "--jq"],
+     stdout: JSON.stringify({ body, login: "mocha", type }),
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 4c839a63..2fbdae6e 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -53,7 +53,7 @@ import { mentionPrefix } from "../../domain/work/mention.ts";
+ import type { LockVerdict, StandingAsk } from "../../domain/work/stale-lock.ts";
+ import type { RequestClaim } from "../../domain/work/thread.ts";
+ import { handoverRecordBody } from "../github/handover-record.ts";
+-import { takeDownPersonCommand } from "../github/removed-comment.ts";
++import { closeAsk, type Closing } from "../github/removed-comment.ts";
+ 
+ /**
+  * The reusable workflow every agent run enters through.
+@@ -465,7 +465,10 @@ function refuseClosedTarget(d: RunnerDispatch, state: TargetState): "refused-clo
+   // would sit on the thread looking exactly like a live one, and the next reader —
+   // `latestRequest`, a guard, a person — would read it as one. After the
+   // refusal notice, so the notice explaining the refusal is the one above it.
+-  takeDownAsk(d, "Nothing is started on a closed issue or pull request, so this command was never going to run.");
++  closeAskOf(d, {
++    kind: "never-run",
++    reason: "Nothing is started on a closed issue or pull request, so this command was never going to run.",
++  });
+   return "refused-closed";
+ }
+ 
+@@ -483,28 +486,28 @@ function askIdOf(d: RunnerDispatch): number | undefined {
+ }
+ 
+ /**
+- * Take down the person's command this dispatch named as its ask, when it will never be
++ * Close the person's command this dispatch named as its ask, when it will never be
+  * acted on (#822).
+  *
+- * Shared by the two refusals that establish it — a closed target, and an ask the thread
+- * has already moved past — so the removal shape is one definition
+- * (`adapters/github/removed-comment.ts`) and not two. Every guard lives there: the
+- * author must be a person, the body must carry a command, and the thread is read again
+- * before the delete. An ask that is a machinery comment — a marker, a hand-off, the
+- * `waiting` ending that opened a pull request — is kept by those checks, which is what
+- * makes this safe to call on every dispatch's ask.
++ * The two refusals that establish it — a closed target, and an ask a newer command took
++ * the turn from — go through one shape (`adapters/github/removed-comment.ts`), not two.
++ * Every guard lives there: the author must be a person, the body must carry a command,
++ * and the thread is read again before anything is written. An ask that is a machinery
++ * comment — a marker, a hand-off, the `waiting` ending that opened a pull request — is
++ * kept by those checks, which is what makes this safe to call on every dispatch's ask.
+  *
+- * `reason` is the caller's sentence for a fact the thread does not carry; omitted, the
+- * thread's own standing is the reason and only an ask it has moved past comes down.
++ * `closing` is what the refusal established: a closed target removes the command and
++ * quotes it in the notice; a replacement leaves it where its author wrote it, and the
++ * notice's record is what keeps it reading as closed (#1289).
+  */
+-function takeDownAsk(d: RunnerDispatch, reason?: string): void {
++function closeAskOf(d: RunnerDispatch, closing: Closing): void {
+   const askId = askIdOf(d);
+   if (askId === undefined) return;
+-  takeDownPersonCommand({
++  closeAsk({
+     ...(d.repo === undefined ? {} : { repo: d.repo }),
+     number: d.number,
+     askId,
+-    ...(reason === undefined ? {} : { reason }),
++    closing,
+     log: d.log ?? ((message: string) => console.error(message)),
+   });
+ }
+@@ -574,14 +577,17 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
+  */
+ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
+   const log = d.log ?? ((message: string) => console.error(message));
+-  const removed = takeDownPersonCommand({
++  const closed = closeAsk({
+     ...(d.repo === undefined ? {} : { repo: d.repo }),
+     number: d.number,
+     askId: ask.ask,
+-    reason: "No run exists for this request: it was never taken up, so nothing is coming to execute it.",
++    closing: {
++      kind: "never-run",
++      reason: "No run exists for this request: it was never taken up, so nothing is coming to execute it.",
++    },
+     log,
+   });
+-  if (removed !== "kept") return;
++  if (closed !== "kept") return;
+ 
+   let comments: Comment[];
+   try {
+@@ -849,10 +855,9 @@ function refuseOutstandingRequest(
+     // take-down would tell its author it will never be run, seconds before it is.
+     //
+     // Nothing is written in its place: the marker above is the newer request, so the
+-    // command stops standing on its own (`newestRequest`), and a `supersededBy` record
+-    // cannot name a run that does not exist yet. A MACHINERY marker for the same agent
+-    // settles as before — the run claims the NEW marker, so the old one really was never
+-    // taken up.
++    // command stops standing on its own (`newestRequest`). A MACHINERY marker for the
++    // same agent settles as before — the run claims the NEW marker, so the old one
++    // really was never taken up.
+     if (read.standing.human && read.standing.agent === d.agent) {
+       log(
+         `${d.context}: the request #${read.standing.ask} standing on #${d.number} asks for ${d.agent}, ` +
+@@ -954,9 +959,11 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
+  *
+  * A refused dispatch posts nothing on `superseded`. The exception is a person's command
+  * that will never be run — the `newer-open-ask` refusal, and a closed target — where the
+- * take-down notice (`adapters/github/removed-comment.ts`) is the one thing posted: what
+- * the person holds is a command nobody will act on, and leaving it on the thread is what
+- * made a `/reviewer` sit unanswerable after a newer `/engineer` took the turn (#822).
++ * notice (`adapters/github/removed-comment.ts`) is the one thing posted: what the person
++ * holds is a command nobody will act on, and a `/reviewer` left on the thread after a
++ * newer `/engineer` took the turn is a request every later reader takes for a live one
++ * (#822). A replacement leaves the comment where it is and records the closing on that
++ * notice instead (#1289).
+  *
+  * ## Why the read is probed before it is trusted
+  *
+@@ -1026,11 +1033,12 @@ function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | un
+   );
+   // `newer-open-ask` is the one reason that settles the ask's own fate: a newer request
+   // took the turn, so nothing will ever be dispatched for this one (#822), and it would
+-  // otherwise stay on the thread as a live-looking request. The other reasons are the
+-  // thread having done something WITH this ask — a hand-off, a `waiting` park, the
+-  // dispatched agent's own verdict — and there the comment is the record of work that
+-  // started, which stays.
+-  if (why === "newer-open-ask") takeDownAsk(d);
++  // otherwise stay on the thread as a live-looking request. The comment stays where its
++  // author wrote it and the notice's record is what closes the ask (#1289). The other
++  // reasons are the thread having done something WITH this ask — a hand-off, a `waiting`
++  // park, the dispatched agent's own verdict — and there the comment is the record of
++  // work that started, which stays.
++  if (why === "newer-open-ask") closeAskOf(d, { kind: "replaced" });
+   return "superseded";
+ }
+ 
+diff --git a/src/adapters/github/removed-comment.test.ts b/src/adapters/github/removed-comment.test.ts
+index 03af4919..6a20a9c4 100644
+--- a/src/adapters/github/removed-comment.test.ts
++++ b/src/adapters/github/removed-comment.test.ts
+@@ -8,13 +8,18 @@ import { ENDED_TAG, isQuotation, QUOTES_TAG, TOOK_TAG } from "./tags.ts";
+ import type { WatchComment } from "../../domain/work/run-report.ts";
+ 
+ /**
+- * removed-comment.test.ts — taking a person's command off the thread (#822).
++ * removed-comment.test.ts — closing a person's command no run will act on (#822).
+  *
+- * What is pinned here is the whole removal, not the pieces: the author and body checks
+- * that decide whether the DELETE may happen at all, the fresh thread read that lets a
+- * claim appearing in the meantime win, the notice's tags (which are what stop the
+- * quoted `/reviewer` inside it being read back as a live request), and the quiet arms —
+- * a comment already gone, a failed read, a thread that cannot be read.
++ * What is pinned here is the whole closing, not the pieces: the author and body checks
++ * that decide whether anything may be written at all, the fresh thread read that lets a
++ * claim appearing in the meantime win, what becomes of the comment under each `Closing`,
++ * the notice's tags (which are what stop a quoted `/reviewer` inside it being read back
++ * as a live request), and the quiet arms — a comment already gone, a failed read, a
++ * thread that cannot be read.
++ *
++ * The two dispositions are pinned as two: a REPLACEMENT leaves the comment where its
++ * author wrote it and records the closing on the notice (#1289), and everything else
++ * takes the comment down and quotes it.
+  *
+  * Run through a subprocess like `dispatch.test.ts`: a test that mutates `gh` in the
+  * long-lived bun:test process has produced wrong answers before.
+@@ -22,31 +27,41 @@ import type { WatchComment } from "../../domain/work/run-report.ts";
+ 
+ const LIB_DIR = import.meta.dir;
+ 
+-interface TakeDown {
++interface CloseResult {
+   status: number | null;
+   outcome: string;
+   stderr: string;
+   ghCalls: string[][];
+ }
+ 
+-function takeDown(opts: {
++/**
++ * Close one ask through a subprocess and report what the module did.
++ *
++ * `reason` selects the `never-run` kind — the caller established something the thread
++ * does not carry — and omitting it selects `replaced`, a newer command having taken the
++ * turn (#1289).
++ */
++function close(opts: {
+   rules: FakeGhRule[];
+   ask?: number;
+   reason?: string;
+   repo?: boolean;
+-  supersededBy?: { ask: number; run: number };
+-}): TakeDown {
+-  const dir = mkdtempSync(join(tmpdir(), "atomaton-takedown-"));
++  claim?: { ask: number; run: number };
++}): CloseResult {
++  const dir = mkdtempSync(join(tmpdir(), "atomaton-close-"));
+   const shim = join(dir, "shim.ts");
++  const closing =
++    opts.reason === undefined
++      ? `{ kind: "replaced"${opts.claim === undefined ? "" : `, by: ${JSON.stringify(opts.claim)}`} }`
++      : `{ kind: "never-run", reason: ${JSON.stringify(opts.reason)} }`;
+   writeFileSync(
+     shim,
+-    `import { takeDownPersonCommand } from "${importable(join(LIB_DIR, "removed-comment.ts"))}";
+-const outcome = takeDownPersonCommand({
++    `import { closeAsk } from "${importable(join(LIB_DIR, "removed-comment.ts"))}";
++const outcome = closeAsk({
+   ${opts.repo === false ? "" : 'repo: "owner/repo",'}
+   number: 7,
+   askId: ${opts.ask ?? 9},
+-  ${opts.reason === undefined ? "" : `reason: ${JSON.stringify(opts.reason)},`}
+-  ${opts.supersededBy === undefined ? "" : `supersededBy: ${JSON.stringify(opts.supersededBy)},`}
++  closing: ${closing},
+   log: (message) => console.error(message),
+ });
+ console.log(outcome);
+@@ -83,62 +98,89 @@ const notice = (calls: string[][]): string | undefined =>
+ /** A newer command on the same node: the shape #822 was reported in. */
+ const NEWER = { id: 12, body: "/engineer", user: { type: "User" } };
+ 
+-describe("takeDownPersonCommand", () => {
+-  test("deletes the command and tells its author why, quoting what they wrote", () => {
+-    const r = takeDown({
+-      rules: [commentRule("/reviewer please look"), threadRule([NEWER]), DELETE_RULE],
+-      ask: 9,
+-    });
+-    expect(r.outcome).toBe("removed");
+-    expect(deleted(r.ghCalls)).toBe(true);
++describe("closeAsk", () => {
++  /**
++   * #1289: the command's comment is what the person wrote, so a newer command taking
++   * the turn no longer takes it with them. The notice stays — it is the error the
++   * author needs — and the `supersede` record on it is what keeps the comment from
++   * reading as a request still waiting.
++   */
++  test("a replacement leaves the command where its author wrote it, and tells them why", () => {
++    const r = close({ rules: [commentRule("/reviewer please look"), threadRule([NEWER]), DELETE_RULE], ask: 9 });
++    expect(r.outcome).toBe("left");
++    expect(deleted(r.ghCalls)).toBe(false);
+     const body = notice(r.ghCalls);
+-    expect(body, "a removal a person learns nothing about is a comment that vanished").toBeDefined();
+-    // The tags are the whole point: `llm-context=exclude` keeps the notice out of a
+-    // run's context, and `quotes=9` is what makes the thread read the `/reviewer`
+-    // inside it as a quotation rather than as a live command.
++    expect(body, "a command nothing will run is one its author has to be told about").toBeDefined();
+     expect(body).toContain("atomaton:llm-context=exclude");
+-    expect(body).toContain("atomaton:quotes=9");
++    // The record, and nothing else: it closes the ask for `askStanding` without
++    // claiming the comment came down.
++    expect(body).toContain("atomaton:supersede=9");
+     expect(body).toContain("@mocha");
+-    expect(body).toContain("/reviewer please look");
++    expect(body).toContain("`/reviewer please look`");
+     expect(body).toContain("A newer command on this issue/PR");
++    expect(body).toContain("stays on the thread");
+     expect(body).toContain("Comment again if you still want that run.");
+-    // No ending: this is machinery speech about a removal, not a turn ending.
++    // Nothing is quoted: the comment is right above the notice, and a copy would show
++    // it twice. So the notice is not a quotation, and no reader is asked to step over
++    // its words.
++    expect(body).not.toContain("atomaton:quotes=");
++    expect(body).not.toContain("<details>");
++    expect(isQuotation(body!)).toBe(false);
++    // No ending: this is machinery speech about a closing, not a turn ending.
+     expect(body).not.toContain("atomaton:ended");
+-    // And the pair above is what makes the notice a QUOTATION: the marker is read from
+-    // the raw body (#304), and the absence of an ending in it is what keeps the whole
+-    // notice from being read as a turn's own record instead (#1192). Both halves are
+-    // this writer's shape, so they are pinned here rather than assumed.
+-    expect(isQuotation(body!)).toBe(true);
+-    // And no supersession record: this was not a replacement (a validation, a closed
+-    // target), so the ask's closing is not this notice's to write (#827).
+-    expect(body).not.toContain("atomaton:supersede");
+   });
+ 
+   /**
+-   * #827: the claim that takes the turn is the one take-down whose reason IS the
+-   * thread's own replacement. It passes the claim's ask and run, and the notice records
+-   * them — so the closed ask reads back as `superseded` instead of being re-derived
+-   * from a comment that is no longer there.
++   * #827: the claim that takes the turn is the one closing the machinery performs and
++   * can name — its notice carries the claim's ask and run, so a reader can tell which
++   * run closed the older ask and which request it closed it in favour of.
+    */
+-  test("the claim that replaced the ask records the replacement on the notice", () => {
+-    const r = takeDown({
++  test("the claim site's record names the claim that replaced the ask", () => {
++    const r = close({
+       rules: [commentRule("/reviewer please look"), threadRule([NEWER]), DELETE_RULE],
+-      supersededBy: { ask: 12, run: 7 },
++      claim: { ask: 12, run: 7 },
+     });
+-    expect(r.outcome).toBe("removed");
++    expect(r.outcome).toBe("left");
++    expect(deleted(r.ghCalls)).toBe(false);
+     const body = notice(r.ghCalls);
+     expect(body).toContain("atomaton:supersede=9 by=12 run=7");
+-    // The record and the quotation coexist: the tag closes the ask, and the block
+-    // still keeps what the person wrote.
++    expect(body).not.toContain("atomaton:quotes=");
++    expect(body).toContain("`/reviewer please look`");
++  });
++
++  /**
++   * The other disposition: a closing the thread will never record on its own — a
++   * validation that concluded without dispatching, a closed target. The comment is the
++   * only copy of what the person asked for, so it is quoted into the notice before it
++   * goes.
++   */
++  test("a caller-established closing removes the command, quoting what its author wrote", () => {
++    const r = close({
++      rules: [commentRule("/reviewer"), threadRule([{ id: 9, body: "/reviewer", user: { type: "User" } }]), DELETE_RULE],
++      reason: "CI concluded success, and nothing was dispatched.",
++    });
++    expect(r.outcome).toBe("removed");
++    expect(deleted(r.ghCalls)).toBe(true);
++    const body = notice(r.ghCalls);
++    // The tags are the whole point: `llm-context=exclude` keeps the notice out of a
++    // run's context, and `quotes=9` is what makes the thread read the `/reviewer`
++    // inside it as a quotation rather than as a live command.
++    expect(body).toContain("atomaton:llm-context=exclude");
+     expect(body).toContain("atomaton:quotes=9");
+-    expect(body).toContain("/reviewer please look");
++    expect(body).toContain("@mocha");
++    expect(body).toContain("/reviewer");
++    expect(body).toContain("CI concluded success, and nothing was dispatched.");
++    // Not a replacement: the ask's closing is not this notice's to record (#827).
++    expect(body).not.toContain("atomaton:supersede=");
++    expect(body).not.toContain("atomaton:ended");
++    expect(isQuotation(body!)).toBe(true);
+   });
+ 
+   test("a claim that appeared since the caller decided keeps the comment", () => {
+     // The race the fresh read exists for: the run that owns this ask took it between
+-    // the caller's decision and the delete. Deleting a claimed request would take the
++    // the caller's decision and the write. Touching a claimed request would take the
+     // thread's record of work that started.
+-    const r = takeDown({
++    const r = close({
+       rules: [
+         commentRule("/reviewer"),
+         threadRule([{ id: 9, body: "/reviewer", user: { type: "User" } }, { id: 11, body: "<!-- atomaton:took=9 run=5 -->", user: { type: "Bot" } }]),
+@@ -152,16 +194,16 @@ describe("takeDownPersonCommand", () => {
+   });
+ 
+   test("a comment that is already gone is a quiet no-op", () => {
+-    // Three sites can reach one ask, so the second arrival finds nothing. It must not
++    // Several sites can reach one ask, so the second arrival finds nothing. It must not
+     // post a second notice about a comment nobody can see.
+-    const r = takeDown({ rules: [], ask: 9 });
++    const r = close({ rules: [], ask: 9 });
+     expect(r.outcome).toBe("gone");
+     expect(notice(r.ghCalls)).toBeUndefined();
+     expect(deleted(r.ghCalls)).toBe(false);
+   });
+ 
+   test("the machinery's own comment is never a candidate", () => {
+-    const r = takeDown({
++    const r = close({
+       rules: [commentRule("<!-- atomaton:dispatch=reviewer -->", "Bot", "github-actions[bot]"), threadRule([NEWER]), DELETE_RULE],
+     });
+     expect(r.outcome).toBe("kept");
+@@ -169,29 +211,28 @@ describe("takeDownPersonCommand", () => {
+   });
+ 
+   test("an ordinary remark with no command in it is never a candidate", () => {
+-    const r = takeDown({ rules: [commentRule("thanks, that looks right"), threadRule([NEWER]), DELETE_RULE] });
++    const r = close({ rules: [commentRule("thanks, that looks right"), threadRule([NEWER]), DELETE_RULE] });
+     expect(r.outcome).toBe("kept");
+     expect(deleted(r.ghCalls)).toBe(false);
+   });
+ 
+   test("a command inside a fenced sample is not a command", () => {
+-    const r = takeDown({ rules: [commentRule("the format is:\n```\n/reviewer\n```"), threadRule([NEWER]), DELETE_RULE] });
++    const r = close({ rules: [commentRule("the format is:\n```\n/reviewer\n```"), threadRule([NEWER]), DELETE_RULE] });
+     expect(r.outcome).toBe("kept");
+     expect(deleted(r.ghCalls)).toBe(false);
+   });
+ 
+-  test("the newest request without a caller's own reason is kept — a run may still come", () => {
+-    const r = takeDown({ rules: [commentRule("/reviewer"), threadRule([{ id: 9, body: "/reviewer", user: { type: "User" } }]), DELETE_RULE] });
++  test("the newest request is kept when a replacement is all that would close it — a run may still come", () => {
++    const r = close({ rules: [commentRule("/reviewer"), threadRule([{ id: 9, body: "/reviewer", user: { type: "User" } }]), DELETE_RULE] });
+     expect(r.outcome).toBe("kept");
+     expect(deleted(r.ghCalls)).toBe(false);
+     expect(r.stderr).toContain("still the newest request");
+   });
+ 
+-  test("a caller that knows nothing will run says so, and takes the newest one down", () => {
+-    // A validation that concluded without dispatching, or a closed target: the fact is
+-    // not on the thread, so the caller supplies it and its sentence is the notice's
+-    // reason.
+-    const r = takeDown({
++  test("a caller that knows nothing will run closes the newest one too", () => {
++    // The fact is not on the thread, so the caller supplies it and its sentence is the
++    // notice's reason.
++    const r = close({
+       rules: [commentRule("/reviewer"), threadRule([{ id: 9, body: "/reviewer", user: { type: "User" } }]), DELETE_RULE],
+       reason: "CI concluded success, and nothing was dispatched.",
+     });
+@@ -202,37 +243,28 @@ describe("takeDownPersonCommand", () => {
+   test("a refused DELETE is told truthfully, and quotes nothing", () => {
+     // The comment is still on the page: quoting it would show it twice, and saying it
+     // was removed would leave the author waiting with the evidence in front of them.
+-    const r = takeDown({
++    const r = close({
+       // The DELETE rule first: the fake is first-match-wins on substrings, and a
+       // `repos/.../comments/9` rule answers a DELETE on that path as well.
+       rules: [{ match: ["api", "--method", "DELETE"], code: 1, stdout: "HTTP 403" }, commentRule("/reviewer"), threadRule([NEWER])],
++      reason: "CI concluded success, and nothing was dispatched.",
+     });
+     expect(r.outcome).toBe("failed");
+     const body = notice(r.ghCalls);
+     expect(body).toContain("could not be removed");
+     expect(body).not.toContain("atomaton:quotes=");
+-  });
+-
+-  test("a refused DELETE records no replacement either — the ask was not closed", () => {
+-    const r = takeDown({
+-      rules: [{ match: ["api", "--method", "DELETE"], code: 1, stdout: "HTTP 403" }, commentRule("/reviewer"), threadRule([NEWER])],
+-      supersededBy: { ask: 12, run: 7 },
+-    });
+-    expect(r.outcome).toBe("failed");
+-    expect(notice(r.ghCalls)).not.toContain("atomaton:supersede=");
++    expect(body).not.toContain("atomaton:supersede=");
+   });
+ 
+   test("an ask a notice already recorded as superseded is kept, and no second notice is posted", () => {
+-    // The record is what makes this decidable after the command itself is gone: the
+-    // ask's closing survives on the notice, so a later site reaching the same ask reads
+-    // `superseded` instead of re-deriving it from a thread the command has left.
++    // The record is what makes this decidable while the command itself is still on the
++    // page: a later site reaching the same ask reads `superseded` and closes nothing.
+     const record = [
+       "<!-- atomaton:llm-context=exclude -->",
+-      "<!-- atomaton:quotes=9 -->",
+-      "<!-- atomaton:supersede=9 by=11 run=5 -->",
+-      "@mocha Your `/reviewer` command will never be run.",
++      "<!-- atomaton:supersede=9 -->",
++      "@mocha Your `/reviewer` command will never be run; the comment carrying it stays on the thread.",
+     ].join("\n");
+-    const r = takeDown({
++    const r = close({
+       rules: [
+         commentRule("/reviewer"),
+         threadRule([
+@@ -241,7 +273,7 @@ describe("takeDownPersonCommand", () => {
+         ]),
+         DELETE_RULE,
+       ],
+-      supersededBy: { ask: 11, run: 5 },
++      claim: { ask: 11, run: 5 },
+     });
+     expect(r.outcome).toBe("kept");
+     expect(deleted(r.ghCalls)).toBe(false);
+@@ -250,13 +282,13 @@ describe("takeDownPersonCommand", () => {
+   });
+ 
+   test("a thread that cannot be read keeps the comment", () => {
+-    const r = takeDown({ rules: [commentRule("/reviewer"), DELETE_RULE] });
++    const r = close({ rules: [commentRule("/reviewer"), DELETE_RULE] });
+     expect(r.outcome).toBe("kept");
+     expect(deleted(r.ghCalls)).toBe(false);
+   });
+ 
+   test("a caller with no repository still reads and posts through the checkout's own", () => {
+-    const r = takeDown({
++    const r = close({
+       repo: false,
+       rules: [
+         { match: ["api", "{owner}/{repo}/issues/comments/9"], stdout: JSON.stringify({ body: "/reviewer", login: "mocha", type: "User" }) },
+@@ -265,6 +297,7 @@ describe("takeDownPersonCommand", () => {
+         { match: ["api", "{owner}/{repo}/issues/7/comments"], stdout: JSON.stringify([NEWER]) },
+         DELETE_RULE,
+       ],
++      reason: "CI concluded success, and nothing was dispatched.",
+     });
+     expect(r.outcome).toBe("removed");
+     expect(r.ghCalls.some((c) => c[0] === "issue" && c[1] === "comment" && !c.includes("--repo"))).toBe(true);
+@@ -323,15 +356,14 @@ describe("takeDownDuringPark", () => {
+     expect(takeDownDuringPark([PARK, guardNotice(2, "mocha"), resumed])).toBeUndefined();
+   });
+ 
+-  /** The #827 sweep's notice: the removed command was replaced by one the machinery took up. */
++  /** The #827 sweep's notice: the command was replaced by one the machinery took up (#1289). */
+   test("a supersede record is a command the machinery took up, not one to re-post", () => {
+     const sweep = entry({
+       id: 14,
+       body: [
+         "<!-- atomaton:llm-context=exclude -->",
+-        "<!-- atomaton:quotes=2 -->",
+         "<!-- atomaton:supersede=2 by=11 run=5 -->",
+-        "@mocha Your `/reviewer` command will never be run.",
++        "@mocha Your `/reviewer` command will never be run; the comment carrying it stays on the thread.",
+       ].join("\n"),
+     });
+     expect(takeDownDuringPark([PARK, sweep])).toBeUndefined();
+diff --git a/src/adapters/github/removed-comment.ts b/src/adapters/github/removed-comment.ts
+index e0541d1b..9fa09ff5 100644
+--- a/src/adapters/github/removed-comment.ts
++++ b/src/adapters/github/removed-comment.ts
+@@ -1,54 +1,45 @@
+ /**
+- * removed-comment.ts — taking a person's command off the thread, and the notice that
+- * says why.
++ * removed-comment.ts — closing a person's command no run will ever act on, and the
++ * notice that says why.
+  *
+- * ## Why the preserved block lives here
++ * ## Two closings, one question
+  *
+- * The words of a removed comment are preserved by two notices — the in-progress
+- * guard's and the stop receipt's — and the block they share lived in an entrypoint's
+- * `lib/`, which is the wrong side of the dependency rule for the third caller. A
+- * refused dispatch lives in `adapters/actions/dispatch.ts`, and adapters may not
+- * reach entrypoints (see `tests/contract/layering.test.ts`). So the block moved here,
+- * where the removal that needs it lives, and the guard and the stop receipt import it
+- * from here as well: one definition of "preserved", which is what it was for.
+- *
+- * ## The take-down
+- *
+- * A person's command the machinery has definitively resolved never to act on comes
+- * down, and its author is told why (#822). The decision that it will never be acted
++ * A person's command the machinery has definitively resolved never to act on is
++ * CLOSED, and its author is told why (#822). The decision that it will never be acted
+  * on is `askStanding`'s (`domain/work/thread.ts`), or the caller's where the caller
+  * knows something the thread does not — a validation that concluded without
+  * dispatching, a target that is closed. This module is everything else: the two I/O
+- * checks that make deleting safe, the delete, and the notice.
++ * checks that make closing safe, what becomes of the comment, and the notice.
++ *
++ * What becomes of the comment follows from what closed it (`Closing`):
++ *
++ *   - a REPLACEMENT leaves it where its author wrote it (#1289). The newer command is
++ *     the thread's live request, and the notice's `atomaton:supersede` record is what
++ *     makes `askStanding` answer `superseded` — so the comment still on the page does
++ *     not read as a request waiting for a turn, and a second site reaching the same ask
++ *     closes nothing.
++ *   - everything else comes down. Its reason is a fact nothing in the thread will
++ *     record, and the notice, quoting what was removed, is the only copy of what the
++ *     person wrote.
++ *
++ * ## The I/O checks
+  *
+- * The I/O checks are not the caller's, because a caller that forgets one deletes the
++ * The I/O checks are not the caller's, because a caller that forgets one closes the
+  * wrong thing:
+  *
+  *   - the author must be a PERSON. Machinery comments are markers, claims and
+- *     endings, and removing one would take the thread's own record of what happened.
++ *     endings, and closing one would take the thread's own record of what happened.
+  *   - the body must carry at least one command line the machinery would read
+  *     (`commandsIn(proseOnly(body))`), so an ordinary remark that happens to be old
+  *     is never mistaken for a request.
+  *
+- * Both are read fresh, immediately before the DELETE, because the thread has moved
++ * Both are read fresh, immediately before the write, because the thread has moved
+  * since the caller looked at it. So is the thread itself: a claim or an answer for
+- * this ask appearing in between silences the removal entirely.
++ * this ask appearing in between silences the closing entirely.
+  *
+  * A comment that is already gone, and a read that fails, are quiet no-ops: the
+  * caller's answer is already "nothing runs for this", and the take-down repeating
+- * itself — three sites can reach one ask — must not post two notices.
+- *
+- * ## The closing record
+- *
+- * The claim that supersedes an older command is the one caller whose reason IS the
+- * thread's own future (#827): it passes `supersededBy`, and the notice then carries
+- * `atomaton:supersede=<ask> by=<ask> run=<run>` — the ask that came down, and the
+- * claim that replaced it. That is what turns "superseded" from a read-time
+- * re-derivation into a record: `askStanding` reads it back as `superseded`, and the
+- * other take-down sites read it too instead of arriving at the same dead ask again.
+- * It is written only when the DELETE landed, by `takenDownNotice` below, because a
+- * record of closing an ask whose comment is still on the page would be a closing that
+- * did not happen.
++ * itself — several sites can reach one ask — must not post two notices.
+  *
+  * ## Why the notice carries the quoted text
+  *
+@@ -57,7 +48,8 @@
+  * every reader of the thread takes it for a quotation rather than as the machinery
+  * speaking — without that tag the quoted `/reviewer` inside the notice is read back
+  * as a live request, which is the whole defect this exists to remove, wearing a
+- * message that claims to fix it.
++ * message that claims to fix it. Nothing is quoted when nothing was removed: a notice
++ * quoting a comment still on the page would show it twice.
+  */
+ import { gh, ghRead } from "./gh.ts";
+ import { commentOn } from "./comments.ts";
+@@ -103,6 +95,12 @@ export function fenceFor(text: string): string {
+  * `llm-context=exclude` and `quotes` tags go: this block is the quotation, not the
+  * notice. The comment's id is not taken here -- the caller writes the tag, because it
+  * is the one that knows whether the comment was actually deleted.
++ *
++ * Here rather than in an entrypoint's `lib/`, which is where it began: the refused
++ * dispatch (`adapters/actions/dispatch.ts`) is an adapter and adapters may not reach
++ * entrypoints (`tests/contract/layering.test.ts`), and the guard and the stop receipt
++ * import it from here beside it. One definition of "preserved", which is what it is
++ * for.
+  */
+ export function preservedCommentBlock(original: string): string[] {
+   const truncated = original.length > MAX_PRESERVED_CHARS;
+@@ -123,9 +121,6 @@ export function preservedCommentBlock(original: string): string[] {
+ /**
+  * The sentence a person reads for each of the two dead standings the thread itself
+  * decided.
+- *
+- * A caller that knows why from something outside the thread passes its own instead —
+- * a verdict's summary, a closed target — and then this is not consulted.
+  */
+ function standingReason(standing: "newer-ask" | "moved-past"): string {
+   return standing === "newer-ask"
+@@ -134,60 +129,74 @@ function standingReason(standing: "newer-ask" | "moved-past"): string {
+ }
+ 
+ /**
+- * The notice that replaces a command the machinery will never run.
++ * The notice that tells a command's author no run will act on it.
+  *
+- * Tags first (audience, then the quotation's id), then the two sentences a person
+- * needs: what happened to their comment and why, and that commenting again is the way
+- * to still get the run. The quoted text follows inside `<details>`, and only when the
+- * comment really was deleted and read back — a notice quoting a comment still on the
+- * page would show it twice, and one presenting a quotation when the text could not be
+- * read would claim a preservation that did not happen.
++ * Tags first (audience, then the quotation's id, then the closing record), then the
++ * two sentences a person needs: what happened to their comment and why, and that
++ * commenting again is the way to still get the run.
++ *
++ * `disposition` is what became of the comment, and it is the only thing that decides
++ * the rest: a removed comment is quoted inside `<details>` and carries `quotes=<id>`,
++ * one left on the page carries neither — a notice quoting a comment still above it
++ * would show it twice, and one presenting a quotation when the text could not be read
++ * would claim a preservation that did not happen.
+  *
+  * `reason` is a sentence, not a clause: the callers that supply one own a sentence
+  * already (`ValidationOutcome.summary`, the closed-target rule), and slicing one into
+  * a subordinate clause is how a notice starts reading like a machine.
+  *
+- * `supersededBy` is the claim that took the turn from this ask. It rides on the notice
+- * only when the DELETE landed, for the reason the whole record exists: the tag says an
+- * ask was closed, and an ask whose command is still on the page was not.
++ * `supersededBy` is present when a replacement is what closed the ask — the
++ * `atomaton:supersede` record it writes is what `askStanding` reads back as
++ * `superseded`, whether or not the comment came down (#1289).
+  */
+ function takenDownNotice(opts: {
+   mention: string;
+   /** The command as the parser named it (`/reviewer`, `!stop`). */
+   command: string;
+   reason: string;
+-  /** Whether the DELETE landed. Failed, the notice says so — the comment is still there. */
+-  deleted: boolean;
+-  /** The body as it was read before the DELETE; quoted only when the delete landed. */
++  /** What became of the comment carrying the command. */
++  disposition: "removed" | "left" | "failed";
++  /** The body as it was read; quoted only when it really came down. */
+   original: string;
+   commentId: number;
+-  /** The claim that replaced this ask, when the removal IS that replacement (#827). */
+-  supersededBy?: { ask: number; run: number };
++  /** The claim that replaced this ask, when a replacement closed it (#827). */
++  supersededBy?: { ask?: number; run?: number };
+ }): string {
+-  const what = opts.deleted
+-    ? `Your \`${opts.command}\` command will never be run, so the comment carrying it was removed.`
+-    : `Your \`${opts.command}\` command will never be run, and the comment carrying it could not be removed.`;
++  const removed = opts.disposition === "removed";
++  const claim = opts.supersededBy;
+   const record =
+-    opts.deleted && opts.supersededBy !== undefined
+-      ? SUPERSEDE_TAG.write({ supersede: opts.commentId, by: opts.supersededBy.ask, run: opts.supersededBy.run })
+-      : undefined;
++    claim === undefined
++      ? []
++      : [
++          claim.ask === undefined || claim.run === undefined
++            ? SUPERSEDE_TAG.write({ supersede: opts.commentId })
++            : SUPERSEDE_TAG.write({ supersede: opts.commentId, by: claim.ask, run: claim.run }),
++        ];
++  const what =
++    opts.disposition === "removed"
++      ? `Your \`${opts.command}\` command will never be run, so the comment carrying it was removed.`
++      : opts.disposition === "failed"
++        ? `Your \`${opts.command}\` command will never be run, and the comment carrying it could not be removed.`
++        : `Your \`${opts.command}\` command will never be run; the comment carrying it stays on the thread.`;
+   const lines = [
+     LLM_CONTEXT_TAG.write("exclude"),
+-    ...(opts.deleted ? [QUOTES_TAG.write(opts.commentId)] : []),
+-    ...(record === undefined ? [] : [record]),
++    ...(removed ? [QUOTES_TAG.write(opts.commentId)] : []),
++    ...record,
+     `${opts.mention}${what}`,
+     opts.reason,
+     "",
+     "Comment again if you still want that run.",
+   ];
+-  if (opts.deleted && opts.original !== "") lines.push("", ...preservedCommentBlock(opts.original));
++  if (removed && opts.original !== "") lines.push("", ...preservedCommentBlock(opts.original));
+   return lines.join("\n");
+ }
+ 
+-/** What a take-down did, for the caller's log line. */
+-export type TakeDownOutcome =
++/** What closing an ask did, for the caller's log line. */
++export type CloseOutcome =
+   /** Deleted, and the author told why. */
+   | "removed"
++  /** Left where its author wrote it, and the author told why (#1289). */
++  | "left"
+   /** Not a person's command, or one the thread still leaves a run for. Nothing touched. */
+   | "kept"
+   /** The comment is not there (any more), or could not be read. Nothing to do. */
+@@ -203,63 +212,71 @@ interface CommentRead {
+ }
+ 
+ /**
+- * Take a person's command off the node, unless the thread or its author says not to.
++ * What closed an ask — and with it what becomes of the comment carrying the command.
++ *
++ * Two kinds, because they are two different facts, and the second one is not the
++ * caller's to soften into the first: only a newer command can close an ask in favour
++ * of itself, and only a caller can know something the thread will never record.
++ */
++export type Closing =
++  /** A newer command on this node is the one the machinery took up (#822, #1289). */
++  | {
++      readonly kind: "replaced";
++      /** The claim that took the turn, where the caller is the one that wrote it. */
++      readonly by?: { readonly ask: number; readonly run: number };
++    }
++  /** The caller established, from what the thread does not carry, that nothing will run it. */
++  | { readonly kind: "never-run"; readonly reason: string };
++
++/**
++ * Close a person's command no run will act on, unless the thread or its author says
++ * not to.
+  *
+  * The callers are the moments the machinery establishes that no run will ever claim
+  * the ask: a validation that concluded without dispatching, a dispatch refused because
+  * the ask is dead, a target that is closed, and a claim proving an older command was
+- * left behind. Each passes the ask it resolved; `reason` is the caller's own sentence
+- * when the reason is something the thread does not carry, and omitted where the
+- * thread's `askStanding` is the whole answer.
++ * left behind. Each passes the ask it resolved and what closed it (`Closing`).
+  *
+  * `repo` may be absent — the runner's own hand-off dispatch does not name one — and
+  * then the reads go through `{owner}/{repo}`, which `gh api` fills in from the
+  * checkout, and the notice is posted without `--repo`, the same way
+  * `dispatch.ts`'s own notices are.
+- *
+- * `supersededBy` is the claim-turn sweep's alone: the claim it just wrote is what
+- * replaced this ask, and the notice records that (see "The closing record"). Every
+- * other caller's reason is not a replacement — a closed target, a verdict that
+- * dispatched nobody — and passes nothing, so those notices carry no record.
+  */
+-export function takeDownPersonCommand(opts: {
++export function closeAsk(opts: {
+   repo?: string;
+   number: number | string;
+-  /** The ask comment id: the comment itself, which is what comes down. */
++  /** The ask comment id: the comment carrying the command. */
+   askId: number;
+-  /** Why nothing will run for it, in the caller's words. Omitted, the thread's standing decides. */
+-  reason?: string;
+-  /** The claim that replaced this ask, when a claim is what closed it (#827). */
+-  supersededBy?: { ask: number; run: number };
++  closing: Closing;
+   log?: (message: string) => void;
+-}): TakeDownOutcome {
++}): CloseOutcome {
+   const log = opts.log ?? ((message: string) => console.error(message));
+   const repo = (opts.repo ?? "").trim();
+   const apiPath = `repos/${repo || "{owner}/{repo}"}`;
+ 
+-  // Read BEFORE the delete: after it, the text is gone, and the author is whose the
+-  // comment is. A 404 is the ordinary case when two of this module's callers reach one
+-  // ask, so it is the quiet arm — not an error.
++  // Read BEFORE anything is written: a removal takes the text with it, and the author
++  // is whose the comment is. A 404 is the ordinary case when two of this module's
++  // callers reach one ask, so it is the quiet arm — not an error.
+   const read = ghRead("api", `${apiPath}/issues/comments/${opts.askId}`, "--jq", "{body: .body, login: .user.login, type: .user.type}");
+   if (read.code !== 0) {
+-    log(`comment #${opts.askId} on #${opts.number} could not be read (${read.stderr || `gh exited ${read.code}`}); nothing removed`);
++    log(`comment #${opts.askId} on #${opts.number} could not be read (${read.stderr || `gh exited ${read.code}`}); nothing closed`);
+     return "gone";
+   }
+   let comment: CommentRead;
+   try {
+     comment = JSON.parse(read.stdout) as CommentRead;
+   } catch {
+-    log(`comment #${opts.askId} on #${opts.number} did not read back as JSON; nothing removed`);
++    log(`comment #${opts.askId} on #${opts.number} did not read back as JSON; nothing closed`);
+     return "gone";
+   }
+   if (actorOfUserType(comment.type) !== "person") {
+-    log(`comment #${opts.askId} on #${opts.number} is the machinery's own; nothing removed`);
++    log(`comment #${opts.askId} on #${opts.number} is the machinery's own; nothing closed`);
+     return "kept";
+   }
+   const original = comment.body ?? "";
+   const commands = commandsIn(proseOnly(original)).map(commandLabel);
+   if (commands.length === 0) {
+-    log(`comment #${opts.askId} on #${opts.number} carries no command the machinery would read; nothing removed`);
++    log(`comment #${opts.askId} on #${opts.number} carries no command the machinery would read; nothing closed`);
+     return "kept";
+   }
+ 
+@@ -273,40 +290,51 @@ export function takeDownPersonCommand(opts: {
+     log(`the thread on #${opts.number} could not be read, so comment #${opts.askId} was kept: ${e}`);
+     return "kept";
+   }
++  // `superseded` returns here too: a notice already records the closing, and a second
++  // one would say the same thing twice.
+   if (standing === "claimed" || standing === "answered" || standing === "superseded") {
+-    log(`comment #${opts.askId} on #${opts.number} has been ${standing}; nothing removed`);
++    log(`comment #${opts.askId} on #${opts.number} has been ${standing}; nothing closed`);
+     return "kept";
+   }
+-  // The two derived dead standings are the ones the thread itself decided; a live
+-  // newest request is only dead when the caller says why, and that sentence is the
+-  // reason. (`superseded` returned above: a notice already records the closing, and a
+-  // second one would say the same thing twice.)
+-  const reason = opts.reason ?? (standing === "newest" ? undefined : standingReason(standing));
+-  if (reason === undefined) {
+-    log(`comment #${opts.askId} on #${opts.number} is still the newest request; nothing removed`);
+-    return "kept";
++  let reason: string;
++  if (opts.closing.kind === "replaced") {
++    // A replacement is the thread's own fact, so only the two derived dead standings
++    // carry it: the newest request has nothing in front of it, and a run may still claim
++    // it.
++    if (standing === "newest") {
++      log(`comment #${opts.askId} on #${opts.number} is still the newest request; nothing closed`);
++      return "kept";
++    }
++    reason = standingReason(standing);
++  } else {
++    reason = opts.closing.reason;
+   }
+ 
+-  const deleted = gh("api", "--method", "DELETE", `${apiPath}/issues/comments/${opts.askId}`).code === 0;
++  const removed =
++    opts.closing.kind === "never-run" &&
++    gh("api", "--method", "DELETE", `${apiPath}/issues/comments/${opts.askId}`).code === 0;
++  const disposition = opts.closing.kind === "replaced" ? "left" : removed ? "removed" : "failed";
+   const notice = takenDownNotice({
+     mention: mentionPrefix(comment.login),
+     command: commands[0]!,
+     reason,
+-    deleted,
++    disposition,
+     original,
+     commentId: opts.askId,
+-    supersededBy: opts.supersededBy,
++    ...(opts.closing.kind === "replaced" ? { supersededBy: opts.closing.by ?? {} } : {}),
+   });
+   if (repo !== "") {
+     if (!commentOn(repo, opts.number, notice)) log(`could not post the take-down notice on #${opts.number}`);
+   } else if (gh("issue", "comment", String(opts.number), "--body", notice).code !== 0) {
+     log(`could not post the take-down notice on #${opts.number}`);
+   }
++  const what =
++    disposition === "removed" ? "was removed" : disposition === "left" ? "was left on the thread" : "could not be removed";
+   log(
+-    `comment #${opts.askId} on #${opts.number} (${commands[0]}) ${deleted ? "was removed" : "could not be removed"}; ` +
++    `comment #${opts.askId} on #${opts.number} (${commands[0]}) ${what}; ` +
+       `its author was told why no run will start from it`,
+   );
+-  return deleted ? "removed" : "failed";
++  return disposition;
+ }
+ 
+ /**
+diff --git a/src/adapters/github/tags.test.ts b/src/adapters/github/tags.test.ts
+index a16aba4d..aa38a10a 100644
+--- a/src/adapters/github/tags.test.ts
++++ b/src/adapters/github/tags.test.ts
+@@ -250,18 +250,27 @@ describe("readProse and hasProse", () => {
+   });
+ 
+   /**
+-   * The record a take-down writes to close an ask a newer claim replaced (#827).
++   * The record a notice writes to close an ask a newer command took the turn from
++   * (#827, #1289).
+    *
+-   * It rides on the notice that quotes the removed command, so it is the one compound
+-   * tag that has to be read off a QUOTATION body — before the thread's readers skip
+-   * quotations. The preserved text is fenced, which is what keeps a tag quoted there
+-   * from being read as the machinery's own record.
++   * The claim sweep knows which claim replaced it; the dispatch that refuses an ask
++   * because a newer command is the live one knows no claim yet, and writes the ask
++   * alone. Both are the same record to `askStanding`.
++   *
++   * It may ride on a notice that quotes a removed command, which is why the thread's
++   * readers collect it before they skip quotations. The preserved text is fenced, which
++   * is what keeps a tag quoted there from being read as the machinery's own record.
+    */
+   test("the supersede record round-trips, and a copy in the preserved text is not read", () => {
+     const body = SUPERSEDE_TAG.write({ supersede: 40, by: 55, run: 7 });
+     expect(body).toBe("<!-- atomaton:supersede=40 by=55 run=7 -->");
+     expect(SUPERSEDE_TAG.read(body)).toEqual({ supersede: 40, by: 55, run: 7 });
+ 
++    // A replacement with no claim to name: the dispatch that refused the ask knows only
++    // that a newer request is the thread's live one (#1289).
++    expect(SUPERSEDE_TAG.write({ supersede: 40 })).toBe("<!-- atomaton:supersede=40 -->");
++    expect(SUPERSEDE_TAG.read("<!-- atomaton:supersede=40 -->")).toEqual({ supersede: 40 });
++
+     const notice = [
+       QUOTES_TAG.write(40),
+       SUPERSEDE_TAG.write({ supersede: 40, by: 55, run: 7 }),
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index c145b1a7..13b56be5 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -310,12 +310,14 @@ export const HANDOVER_TAG = makeCompoundTag<WrappedUpHandover>(
+ );
+ 
+ /**
+- * The record that a take-down CLOSED an ask because a newer claim replaced it (#827).
++ * The record that a notice CLOSED an ask because a newer command took the turn
++ * (#827, #1289).
+  *
+- * `supersede` is the ask comment that came down, `by` is the ask of the claim that
+- * replaced it, and `run` is that claim's run — the same identity `TOOK_TAG` carries,
+- * so a reader can tell which run closed the older ask and which request it closed it
+- * in favour of.
++ * `supersede` is the ask that was closed. `by` and `run` are the claim that replaced
++ * it — the same identity `TOOK_TAG` carries — where a claim is what replaced it: the
++ * claim sweep knows both. The dispatch that refuses an ask because a newer command is
++ * the thread's live request knows neither yet, and writes the ask alone, which is the
++ * whole record `askStanding` reads.
+  *
+  * ## Why this is a write, and why on the notice
+  *
+@@ -323,32 +325,41 @@ export const HANDOVER_TAG = makeCompoundTag<WrappedUpHandover>(
+  * written by the run that owned the ask. An ask a run never took up had no such
+  * writer, so "a newer request took the turn" lived only in the read-time re-derivation
+  * (`askStanding`'s `newer-ask`/`moved-past`) — and a re-derivation cannot tell the
+- * next reader whether anything was ever done about it. The claim that supersedes an
+- * older command is the moment something can be: the run taking the turn removes the
+- * dead command and writes this tag on the notice that replaces it.
++ * next reader whether anything was ever done about it. The notice that tells the
++ * author their command will not be run is where that closing is written down.
+  *
+- * The notice, not a comment of its own: the tag's job is to close an ask whose comment
+- * is being deleted, so it is written only where the DELETE landed (`removed-comment.ts`
+- * pairs the two). A tag on a notice about a comment still on the page would claim a
+- * closing that did not happen, which is the divergence the pairing exists to prevent.
++ * It rides on the notice rather than a comment of its own because the notice is
++ * already the thread's word on this ask: one closing, one comment.
++ *
++ * ## What the record is for now
++ *
++ * The command's comment used to come down with it, so the derivation had nothing left
++ * to read and the record only had to outlive the comment. A REPLACEMENT now leaves the
++ * comment where its author wrote it (#1289), and the record is what keeps it from
++ * reading as a live request: `askStanding` answers `superseded` for it instead of
++ * deriving `newer-ask` from the newer command still on the page, so the next site to
++ * reach the same ask closes nothing and posts nothing.
+  *
+  * Read by `askStanding`, which returns `superseded` for it — before the re-derivation,
+- * because this is a record rather than a guess. It rides on a body that also carries
+- * `QUOTES_TAG` (the preserved text of the removed command), so a reader collecting it
+- * must do so before it skips quotations; the preserved text sits in a fence, so
+- * `readProse` keeps a tag quoted inside it from counting.
++ * because this is a record rather than a guess. A notice of the other kind also
++ * carries `QUOTES_TAG` (the preserved text of the command it removed), so a reader
++ * collecting this must do so before it skips quotations; `readProse` keeps a tag
++ * inside that fence from counting either way.
+  */
+-export const SUPERSEDE_TAG = makeCompoundTag<{ supersede: number; by: number; run: number }>(
++export const SUPERSEDE_TAG = makeCompoundTag<{ supersede: number; by?: number; run?: number }>(
+   "supersede",
+-  String.raw`(\d+) by=(\d+) run=(\d+)`,
++  String.raw`(\d+)(?: by=(\d+) run=(\d+))?`,
+   (match) => {
+     const supersede = match[1];
++    if (supersede === undefined) return undefined;
+     const by = match[2];
+     const run = match[3];
+-    if (supersede === undefined || by === undefined || run === undefined) return undefined;
+-    return { supersede: Number(supersede), by: Number(by), run: Number(run) };
++    return by === undefined || run === undefined
++      ? { supersede: Number(supersede) }
++      : { supersede: Number(supersede), by: Number(by), run: Number(run) };
+   },
+-  ({ supersede, by, run }) => `${supersede} by=${by} run=${run}`,
++  ({ supersede, by, run }) =>
++    by === undefined || run === undefined ? `${supersede}` : `${supersede} by=${by} run=${run}`,
+   ({ supersede }) => `atomaton:supersede=${supersede}`,
+ );
+ 
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index 8d264864..94c617d5 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -131,9 +131,9 @@ export const readers: TurnReaders = {
+     const answers = ENDED_TAG.readProse(body)?.answers;
+     return answers !== undefined && answers > 0 ? answers : undefined;
+   },
+-  // The third record an ask's life leaves (#827): the take-down notice that closed it
+-  // because a newer claim replaced it. Prose-only, like every other tag read here, so
+-  // the removed command preserved inside the notice cannot be taken for a record.
++  // The third record an ask's life leaves (#827, #1289): the notice that closed it
++  // because a newer command took the turn. Prose-only, like every other tag read here,
++  // so a command preserved inside a notice cannot be taken for a record.
+   supersededAsk: (body) => SUPERSEDE_TAG.readProse(body)?.supersede,
+   endingAgent: (body) => AGENT_TAG.readProse(body) ?? "",
+   // A handover that never completed (#847). Not an ending — see `TurnReaders.wrappedUp`
+diff --git a/src/domain/work/thread.test.ts b/src/domain/work/thread.test.ts
+index 058adfcf..d519fb5f 100644
+--- a/src/domain/work/thread.test.ts
++++ b/src/domain/work/thread.test.ts
+@@ -571,7 +571,7 @@ describe("quoted entries", () => {
+       return m ? Number(m[1]) : undefined;
+     },
+     supersededAsk: (body) => {
+-      const m = /atomaton:supersede=(\d+) by=/.exec(body);
++      const m = /atomaton:supersede=(\d+)/.exec(body);
+       return m ? Number(m[1]) : undefined;
+     },
+     endingAgent: (body) => /atomaton:agent=(\S+)/.exec(body)?.[1] ?? "",
+@@ -745,9 +745,9 @@ describe("askStanding", () => {
+     expect(askStanding(thread, readers, A)).toBe("answered");
+   });
+ 
+-  // #827: the claim that takes the turn closes the older command and says so on the
+-  // notice it posts in its place. The closing is a record, not a guess about what the
+-  // thread did afterwards -- which matters because the command it closed is gone.
++  // #827: the site that closes an older command says so on the notice it posts. The
++  // closing is a record, not a guess about what the thread did afterwards -- which is
++  // what lets the comment stay where its author wrote it (#1289) and still read closed.
+   test("a take-down notice's record supersedes the ask it closed", () => {
+     const thread = [at(A, human("/reviewer")), at(102, machine(`SUPERSEDE ${A}`))];
+     expect(askStanding(thread, readers, A)).toBe("superseded");
+diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
+index 0aa9e07e..d054dddb 100644
+--- a/src/domain/work/thread.ts
++++ b/src/domain/work/thread.ts
+@@ -638,8 +638,7 @@ export function askSuperseded(
+ 
+ /**
+  * Whether a request was taken up, answered, or left standing where nobody will claim
+- * it — the question the machinery asks when it takes a person's command off the
+- * thread (#822).
++ * it — the question the machinery asks when it closes a person's command (#822).
+  *
+  * ## The residue this answers
+  *
+@@ -651,19 +650,20 @@ export function askSuperseded(
+  * Every reader then reads it as one: `latestRequest` routes to it, and a
+  * later dispatch refuses itself because an "open" request is in front of it.
+  *
+- * So the comment comes down, and what decides is the thread's own record of what
+- * happened to that ask:
++ * So the ask is closed, and what decides is the thread's own record of what happened to
++ * it. Whether the comment goes with the closing is the closer's (`removed-comment.ts`),
++ * because a newer command taking the turn leaves it where its author wrote it (#1289):
+  *
+  *   - `claimed` — a run said `atomaton:took=<ask>`. It took the request; whatever it
+  *     did next is on the thread, and removing the comment would delete the record of
+  *     work that happened.
+  *   - `answered` — an ending names the ask as the one it answers. Same.
+- *   - `superseded` — the machinery's take-down notice records that a newer claim
+- *     replaced this ask, and the comment carrying it came down (#827). This is a
+- *     WRITE, not the re-derivation below: the claim that took the turn closed the
+- *     older command and said so on the notice. It outranks `newer-ask`/`moved-past`
+- *     for that reason, and loses to `claimed`/`answered` because those name work that
+- *     actually happened to this ask.
++ *   - `superseded` — a notice records that a newer command took the turn from this
++ *     ask (#827, #1289). This is a WRITE, not the re-derivation below: the site that
++ *     closed the ask said so on its notice. It outranks `newer-ask`/`moved-past` for
++ *     that reason — and it is what keeps a comment left on the thread from reading as
++ *     a request still waiting — and loses to `claimed`/`answered` because those name
++ *     work that actually happened to this ask.
+  *   - `newest` — nothing in the thread came after it, so it is still the live
+  *     request and a run may yet claim it. Whether one will is not a fact about the
+  *     thread; a caller that knows otherwise (a validation that concluded without
+diff --git a/src/entrypoints/machinery/claim-turn.test.ts b/src/entrypoints/machinery/claim-turn.test.ts
+index 5ff38999..01fa36ec 100644
+--- a/src/entrypoints/machinery/claim-turn.test.ts
++++ b/src/entrypoints/machinery/claim-turn.test.ts
+@@ -551,20 +551,22 @@ describe("claim-turn.ts sweeps the commands this claim was not for", () => {
+     { match: ["issue", "comment"], stdout: "" },
+   ];
+ 
+-  test("an older command this claim proves nobody will take up is removed, with a notice", () => {
++  test("an older command this claim proves nobody will take up is left, with a notice", () => {
+     const r = run(base([OLDER, claimedMarker]));
+     expect(r.status).toBe(0);
+     expect(r.output).toContain("claimed=true");
+-    const removed = deletes(r.ghCalls);
+-    expect(removed.map((call) => call[call.length - 1])).toEqual(["repos/owner/repo/issues/comments/40"]);
++    // The comment is what the person wrote, and a newer command taking the turn no
++    // longer takes it with them (#1289).
++    expect(deletes(r.ghCalls)).toEqual([]);
+     const posted = notices(r.ghCalls);
+     expect(posted).toHaveLength(1);
+-    expect(posted[0]).toContain("atomaton:quotes=40");
+-    // #827: the closing is written down — the removed ask, and the claim that replaced
+-    // it, so the ask reads back as superseded after its comment is gone.
++    // #827: the closing is written down — the ask, and the claim that replaced it, so
++    // the ask reads back as superseded while its comment is still on the page.
+     expect(posted[0]).toContain("atomaton:supersede=40 by=55 run=7");
+     expect(posted[0]).toContain("@mocha");
+     expect(posted[0]).toContain("A newer command on this issue/PR");
++    // Nothing is quoted: the comment is still above the notice.
++    expect(posted[0]).not.toContain("atomaton:quotes=");
+   });
+ 
+   /**
+@@ -589,8 +591,8 @@ describe("claim-turn.ts sweeps the commands this claim was not for", () => {
+       { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+       { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing([same, claimedMarker]) },
+       { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing([same, claimedMarker]) },
+-      // The take-down's own fresh read of the thread, which a sweep that decided to remove
+-      // the command would make before removing it. Unused by the code this test wants.
++      // The take-down's own fresh read of the thread, which a sweep that decided to close
++      // the command would make before writing anything. Unused by the code this test wants.
+       { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing([same, claimedMarker]) },
+       { match: ["issue", "comment"], stdout: "" },
+     ]);
+diff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts
+index ff06bb37..c9833280 100644
+--- a/src/entrypoints/machinery/claim-turn.ts
++++ b/src/entrypoints/machinery/claim-turn.ts
+@@ -124,7 +124,7 @@ import { DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "..
+ import { listComments, readers } from "../../adapters/github/thread.ts";
+ import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
+ import { commandsIn } from "../../domain/work/comment-command.ts";
+-import { takeDownPersonCommand } from "../../adapters/github/removed-comment.ts";
++import { closeAsk } from "../../adapters/github/removed-comment.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+ 
+@@ -198,13 +198,13 @@ function readComments(repo: string, number: number): { id: number; body: string;
+ }
+ 
+ /**
+- * Take down the older commands this claim proves nobody will act on (#822).
++ * Close the older commands this claim proves nobody will act on (#822).
+  *
+  * A claim is the moment the machinery knows which request the turn went to, and every
+  * person's command OLDER than the ask just claimed is now behind it — a newer request
+  * took the turn, or the thread moved on past it, both `askStanding`'s
+- * (`domain/work/thread.ts`), so the same judgement the other take-down sites use and
+- * not a second one.
++ * (`domain/work/thread.ts`), so the same judgement the other closing sites use and not
++ * a second one.
+  *
+  * This is the site that heals the residue nothing else can see. A validation cancelled
+  * by `cancel-in-progress` — a second command arriving while the first still waited for
+@@ -212,15 +212,16 @@ function readComments(repo: string, number: number): { id: number; body: string;
+  * it was going to dispatch. The claim of the run that DID start is what proves the
+  * older command was left behind.
+  *
+- * The ask being claimed is never touched (the walk stops at it), and the take-down
+- * keeps anything claimed or answered itself, which is what stops a command another run
+- * is working from being deleted under it.
++ * The ask being claimed is never touched (the walk stops at it), and the closing keeps
++ * anything claimed or answered itself, which is what stops a command another run is
++ * working from being closed under it.
+  *
+- * This is also the one site that RECORDS the replacement (#827): it passes the ask it
+- * just claimed and this run's id, and the take-down's notice then carries
+- * `atomaton:supersede=<removed ask> by=<claimed ask> run=<run>`. That tag is how the
+- * closing survives past the comment: `askStanding` reads it back as `superseded`
+- * instead of deriving the same thing from what came after the (now deleted) command.
++ * The comment STAYS where its author wrote it (#1289), and the notice carries the
++ * record instead (#827): `atomaton:supersede=<ask> by=<claimed ask> run=<run>`, with the
++ * ask it just claimed and this run's id. `askStanding` reads that back as `superseded`
++ * rather than deriving `newer-ask` from the newer command still on the page, so the
++ * comment left behind does not read as a request waiting for a turn and the next site to
++ * reach the same ask posts nothing.
+  *
+  * ## The command this run IS the execution of (#1207)
+  *
+@@ -232,7 +233,7 @@ function readComments(repo: string, number: number): { id: number; body: string;
+  * execute; a command can be stranded by a dispatch that never fired, so the run's own
+  * claim has to know it too.
+  */
+-function takeDownOlderCommands(
++function closeOlderCommands(
+   repo: string,
+   number: number,
+   ask: number,
+@@ -252,12 +253,12 @@ function takeDownOlderCommands(
+     // named no agent of its own makes no claim about which command it is.
+     if (agent !== "" && readers.requestedAgent(comment.body) === agent) continue;
+     try {
+-      takeDownPersonCommand({ repo, number, askId: comment.id, supersededBy: { ask, run }, log });
++      closeAsk({ repo, number, askId: comment.id, closing: { kind: "replaced", by: { ask, run } }, log });
+     } catch (e) {
+-      // The claim is the turn's identity and the sweep is housekeeping: a removal that
++      // The claim is the turn's identity and the sweep is housekeeping: a closing that
+       // threw must not cost the run its claim, which would leave a claim no ending ever
+       // closes. Half a sweep is logged and the claim goes ahead.
+-      log(`taking down comment #${comment.id} failed, and the claim goes ahead: ${e}`);
++      log(`closing comment #${comment.id} failed, and the claim goes ahead: ${e}`);
+     }
+   }
+ }
+@@ -408,7 +409,7 @@ async function main(): Promise<void> {
+    * same question, on the path a run takes before it does any work.
+    */
+   const claimHeld = (thread: readonly { id: number; body: string; human: boolean }[]): void => {
+-    takeDownOlderCommands(repo, number, ask, runId, (values.agent ?? "").trim(), thread, (message) =>
++    closeOlderCommands(repo, number, ask, runId, (values.agent ?? "").trim(), thread, (message) =>
+       console.error(`claim-turn: ${message}`),
+     );
+     record(true, ask);
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index 3b1cad2b..f8e624a1 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -156,7 +156,7 @@ import type { RequestClaim, ResolvedRequest, ThreadHold } from "../../domain/wor
+ import type { Comment, ThreadRequest } from "../../adapters/github/thread.ts";
+ import { latestRequestOn, listComments } from "../../adapters/github/thread.ts";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
+-import { takeDownPersonCommand, takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
++import { closeAsk, takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
+ import { findConflictMarkers } from "./lib/conflict-markers.ts";
+ import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
+ import { getWorkflowName } from "../../adapters/runner/config.ts";
+@@ -1446,7 +1446,7 @@ function main(): void {
+   // the meantime. An agent-asked validation names a machinery comment as its ask, and
+   // does not get here at all.
+   if (outcome.next === undefined && isTrue(values["asked-by-person"]) && Number.isInteger(askId) && askId > 0) {
+-    takeDownPersonCommand({ repo, number: values.number ?? "", askId, reason: outcome.summary, log });
++    closeAsk({ repo, number: values.number ?? "", askId, closing: { kind: "never-run", reason: outcome.summary }, log });
+   }
+ 
+   writeStepOutput({
