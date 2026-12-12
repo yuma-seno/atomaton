@@ -96,6 +96,50 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
 }
 
 /**
+ * The open, tracked sub-issues under `parent` that no run was ever started on (#1283).
+ *
+ * A child the parent still means to hand out is not work it can have finished, and the
+ * aggregation gate cannot say so: an unlaunched child is deliberately not counted by
+ * `countOpenSiblings` — the gate has to re-invoke the parent so it CAN launch it — so
+ * "every child is done" and "every launched child is done" are the same answer there.
+ * This is the other half, read at the close (`entrypoints/tools/lib/conclude-issue.ts`):
+ * a parent is not concluded while it holds a child it never started, and the refusal
+ * tells it to launch them and ask again.
+ *
+ * "Launched" is the dispatch record on the child's own thread, the same read the count
+ * makes. A child that reported its completion itself, or whose pull request merged, is
+ * settled however its state reads, and is not named here for the same reason it is not
+ * counted.
+ *
+ * Throws when the children could not be read, like the count: a parent whose children
+ * nobody could look at is not a parent with none, and closing it there would be the
+ * sequencing this read exists to stop.
+ */
+export function unlaunchedSiblings(opts: CountOpenSiblingsOptions): number[] {
+  const label = opts.label || getLabel("sub_issue");
+
+  const links = issueLinks(opts.repo, opts.parent);
+  if (links.unavailable) {
+    throw new Error(
+      `unlaunchedSiblings: could not read the sub-issues of #${opts.parent}: ${links.unavailable}`,
+    );
+  }
+
+  const open = links.children.filter((child) => child.state === "open" && child.labels.includes(label));
+  if (open.length === 0) return [];
+  const reported = reportedChildren(opts.repo, opts.parent);
+
+  return open
+    .filter(
+      (child) =>
+        !reported.has(child.number) &&
+        !mergedPullRequestOf(opts.repo, child.number) &&
+        !wasLaunchedOn(opts.repo, child.number),
+    )
+    .map((child) => child.number);
+}
+
+/**
  * Whether the child's own pull request merged.
  *
  * Read from the child's links rather than from its state, because the two disagree for as

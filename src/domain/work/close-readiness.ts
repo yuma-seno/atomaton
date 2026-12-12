@@ -1,24 +1,55 @@
 /**
  * close-readiness.ts — an issue is not closed as complete while its branch is
- * undelivered (#1156).
+ * undelivered (#1156), or while it holds a child nobody ever started (#1283).
  *
- * #1069 is the shape the rule answers: six children's pull requests merged into
- * `atomaton/issue-1069`, none out of it, and the issue closed as complete with a
- * comment promising the parent the aggregation — while every commit the branch
- * held stayed off main. The read that decides lives in
+ * #1069 is the shape the first rule answers: six children's pull requests merged
+ * into `atomaton/issue-1069`, none out of it, and the issue closed as complete
+ * with a comment promising the parent the aggregation — while every commit the
+ * branch held stayed off main. The read that decides lives in
  * `adapters/github/branch-delivery.ts`, which answers with the names of the
  * branches whose work has landed in no merged pull request aimed at the branch
- * their work merges into; a non-empty answer holds the close, however many
- * other branches delivered. This module is the wording, so the close paths
- * cannot word the refusal differently or forget it.
+ * their work merges into; a non-empty answer holds the close, however many other
+ * branches delivered.
  *
- * Pure: the caller reads the branch and the destination and passes what it read.
+ * The second rule is `unlaunchedChildrenMessage` below: palm #142 accepted its
+ * children's work and concluded while a child it had never started was still
+ * open, and a later run on the concluded parent launched that child (#144), so
+ * the parent had finished before its child began. The read that decides lives in
+ * `adapters/github/sibling-check.ts` (`unlaunchedSiblings`), which answers with
+ * the open tracked children that carry no dispatch record; the close is held
+ * until each has been started or settled.
+ *
+ * This module is the wording, so the close paths cannot word either refusal
+ * differently or forget it.
+ *
+ * Pure: the caller makes the reads and passes what it read.
  */
 import { mentionPrefix } from "./mention.ts";
 
 /** The clause naming where an issue's work has to land. */
 function destinationClause(destination: string): string {
   return `the branch its work merges into (\`${destination}\`)`;
+}
+
+/**
+ * The refusal for a close that would leave a child behind (#1283).
+ *
+ * A tool error like `blockedCloseMessage`, and for the same reason: the agent that
+ * asked is the one caller that can do what it names — `launch_sub_agent` on each of
+ * these — and then ask again. The other way out is the child's own: a sub-issue whose
+ * work is not wanted is closed without a run, and this issue is free again.
+ */
+export function unlaunchedChildrenMessage(issue: number, children: readonly number[]): string {
+  const named = children.map((child) => `#${child}`).join(", ");
+  const plural = children.length > 1;
+  return [
+    `Issue #${issue} is not closed: sub-issue${plural ? "s" : ""} ${named} ${plural ? "are" : "is"} open ` +
+      `and no run was ever started on ${plural ? "them" : "it"}.`,
+    "",
+    `Start every child this issue still means to hand out — launch_sub_agent on ${plural ? "them" : "it"} — ` +
+      `and request this close again once ${plural ? "they have" : "it has"} finished. A sub-issue whose work ` +
+      "is no longer wanted is closed instead, and this issue is free of it.",
+  ].join("\n");
 }
 
 /**
