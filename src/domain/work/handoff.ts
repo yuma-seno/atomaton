@@ -35,6 +35,9 @@
  */
 
 import { addresseeName, type Addressee } from "./addressee.ts";
+import { mentionPrefix } from "./mention.ts";
+import type { RunStatusRead } from "./stale-lock.ts";
+import type { TurnEvent } from "./thread.ts";
 
 export type PostMergeHandoff =
   | { kind: "no-parent" }
@@ -192,5 +195,71 @@ export function rejectionResumeSentence(agent: Addressee, branch: RejectionBranc
   return (
     `\`${name}\` may still be able to carry on, but the pull request's head branch could not be read just now, ` +
     `so the resume path is not confirmed: ${ask}, ${close}.`
+  );
+}
+
+/**
+ * The parent issue's thread as the close notice reads it (#1275).
+ *
+ * `ThreadStanding` satisfies this with no conversion: the fields are the shaping's own.
+ */
+export interface ParkedParentThread {
+  /** False when the thread could not be read; a thread nobody read is not a parked one. */
+  readonly readable: boolean;
+  /** The claim the walk leaves open — the ask no ending has answered, and its run. */
+  readonly openClaim?: { readonly ask: number; readonly run: number };
+  /** The newest turn event, and which one it is. */
+  readonly newestTurnEvent?: { readonly event: TurnEvent };
+}
+
+/**
+ * The ask a close notice answers on the parent issue, or `undefined` when it answers none
+ * (#1275).
+ *
+ * A turn that parked on work under the node left `waiting answers=<ask>`, and that ending
+ * does not close its claim (#208): the guard still reads a comment there as an
+ * interruption and takes down the very command the notice invited. The notice's own
+ * `done answers=<ask>` is what closes the claim, so the person's next command is the next
+ * turn rather than an interruption.
+ *
+ * Three facts have to hold, and each is read rather than inferred:
+ *
+ *   - the thread could be read and holds a claim — an empty, settled or unreadable thread
+ *     has no park for this notice to answer;
+ *   - the newest turn event is that park (`waiting`). A `free`, `chain` or `with-person`
+ *     thread is somebody else's turn, and an ending written there would end it;
+ *   - the run the claim names is OVER. A claim written after the park is a run that took
+ *     the turn over — the aggregation's re-invocation — and it is working; answering it
+ *     would end a turn a run still holds. An unreadable run is not a finished one, so it
+ *     is not answered either.
+ */
+export function parkedClaim(thread: ParkedParentThread, claimRun: RunStatusRead | undefined): number | undefined {
+  if (!thread.readable || thread.openClaim === undefined) return undefined;
+  if (thread.newestTurnEvent?.event !== "waiting") return undefined;
+  if (claimRun === undefined || !claimRun.read || !claimRun.finished) return undefined;
+  return thread.openClaim.ask;
+}
+
+/** What a close notice says, apart from the tags it is posted under. */
+export interface RejectionNoticeText {
+  readonly notify: string;
+  readonly prNumber: string | number;
+  readonly agent: Addressee;
+  readonly branch: RejectionBranch;
+}
+
+/**
+ * The prose of the close notice: who it is for, what happened, and how to resume.
+ *
+ * Apart from the tags because the ending it may carry is conditional (#1275) and the
+ * words are not: the notice says the same thing whether or not the parent's park gave it
+ * a claim to answer.
+ */
+export function rejectionNotice(input: RejectionNoticeText): string {
+  return (
+    `${mentionPrefix(input.notify)}Atomaton: pull request #${input.prNumber} for this issue was closed without merging, ` +
+    "and nobody has decided whether that settles what this issue asked for. The machine closes nothing " +
+    "and starts nothing here. " +
+    rejectionResumeSentence(input.agent, input.branch)
   );
 }

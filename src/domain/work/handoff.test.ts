@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { decidePostMergeHandoff, decideRejectionHandoff, rejectionResumeSentence } from "./handoff.ts";
+import { decidePostMergeHandoff, decideRejectionHandoff, parkedClaim, rejectionNotice, rejectionResumeSentence } from "./handoff.ts";
 import { addressed } from "./testing/addressee.ts";
 
 describe("decidePostMergeHandoff", () => {
@@ -136,5 +136,57 @@ describe("rejectionResumeSentence — the assembled sentences", () => {
   ])("%s ends with the close clause, once", (_kind, sentence) => {
     expect(sentence.endsWith("or close this issue if the close settled it.")).toBe(true);
     expect(sentence.match(/if the close settled it/g)).toHaveLength(1);
+  });
+});
+
+/**
+ * #1275: the notice is addressed to a person, but the parent's turn is only theirs if
+ * the notice ANSWERS the claim the park left open. These are the states the decision is
+ * taken over — the thread's own, and the run's, which the thread cannot answer for.
+ */
+describe("parkedClaim", () => {
+  const parked = {
+    readable: true,
+    openClaim: { ask: 800, run: 42 },
+    newestTurnEvent: { event: "waiting" },
+  } as const;
+  const finished = { read: true, finished: true } as const;
+
+  test("answers the claim a park left open, once its run is over", () => {
+    expect(parkedClaim(parked, finished)).toBe(800);
+  });
+
+  test("a run that took the park over is working, and is not ended by a notice", () => {
+    expect(parkedClaim(parked, { read: true, finished: false })).toBeUndefined();
+  });
+
+  test("an unreadable run is not a finished one", () => {
+    expect(parkedClaim(parked, { read: false, why: "gh exited 1" })).toBeUndefined();
+    expect(parkedClaim(parked, undefined)).toBeUndefined();
+  });
+
+  test("a thread that is not parked is somebody else's turn", () => {
+    expect(parkedClaim({ ...parked, newestTurnEvent: { event: "returned" } }, finished)).toBeUndefined();
+    expect(parkedClaim({ readable: true, openClaim: { ask: 800, run: 42 } }, finished)).toBeUndefined();
+  });
+
+  test("nothing to answer when there is no claim, or no thread", () => {
+    expect(parkedClaim({ readable: true, newestTurnEvent: { event: "waiting" } }, finished)).toBeUndefined();
+    expect(parkedClaim({ readable: false }, finished)).toBeUndefined();
+  });
+});
+
+describe("rejectionNotice", () => {
+  const agent = addressed("engineer");
+  const branch = { read: "present", name: "atomaton/issue-5" } as const;
+
+  test("names the person, the pull request and the resume, and carries no tag of its own", () => {
+    const body = rejectionNotice({ notify: "octocat", prNumber: 12, agent, branch });
+    expect(body).toContain("@octocat Atomaton: pull request #12");
+    expect(body).toContain("closed without merging");
+    expect(body).toContain("(`atomaton/issue-5`) still exists");
+    expect(body).toContain("/engineer");
+    // The ending is the composer's: this text is the same whether or not one is written.
+    expect(body).not.toContain("atomaton:");
   });
 });

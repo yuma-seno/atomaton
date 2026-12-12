@@ -337,6 +337,22 @@ describe("shapedThread", () => {
     expect(resumed.openClaim).toBeUndefined();
   });
 
+  // #1275: the close notice for a rejected pull request answers the parked claim itself.
+  // Without that answer the guard reads the parent as the machinery's and removes the
+  // very command the notice invites, so following the notice resumes nothing.
+  test("a notice answering the park hands the turn over, and the person's next command is kept", () => {
+    const thread = [
+      machine("CLAIM 5 RUN 7"),
+      machine("WAITING ANSWERS 5"),
+      // The close notice: an ending that answers the park, written by no run (`run=0`).
+      machine("ENDED done ANSWERS 5 -- the close notice"),
+    ];
+    const shaped = shapedThread(thread, readers);
+    expect(shaped.holder).toBe("person");
+    expect(shaped.openClaim).toBeUndefined();
+    expect(bodies([...thread, human("/atomaton")])).toEqual([...thread.map((entry) => entry.body), "/atomaton"]);
+  });
+
   // 判断4's exit: nothing else ends a park whose subtree died without aggregating,
   // so the person's stop receipt -- an ending with no run behind it -- is what
   // returns the turn.
