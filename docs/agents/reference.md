@@ -37,6 +37,7 @@ Selects the client, not the vendor:
 | `anthropic` | Anthropic Messages | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` |
 | `github-copilot` | Copilot, over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |
 | `claude-code` | The Claude Code CLI, run in place of an HTTP call | `CLAUDE_CODE_OAUTH_TOKEN` | — no endpoint; the CLI is installed by the runner |
+| `codex` | The OpenAI Codex CLI, run in place of an HTTP call | `CODEX_API_KEY` | — no endpoint; atoma runs `/usr/local/bin/codex`, which the runner does not install |
 
 `claude-code` runs the Claude Code CLI in place of an HTTP call, so it has no
 endpoint of its own: the runner installs the CLI on every run, and each
@@ -50,6 +51,34 @@ older `atoma_version` is the exception: that binary has no such provider. To use
 it, register the secret and name the provider in the definitions — [moving to a
 different provider](tasks/move-to-a-different-provider.md) is those two edits,
 including removing the credential the definitions were using before.
+
+`codex` runs OpenAI's Codex CLI the same way — one `codex exec` process per
+completion, carrying the run's tool servers — so it has no endpoint of its own
+either. Its credential is `CODEX_API_KEY`, the name the CLI's own non-interactive
+documentation gives, and `OPENAI_API_KEY` is **not** it: that key authenticates
+the `openai` provider, and atoma removes it from the CLI's environment so a key
+exported in the run's shell cannot become the account that pays. A run holding
+both credentials is the ambiguity auto-detection refuses, so name the provider
+rather than leaving it to be detected. A definition that selects it may set
+neither `extra_body` nor `extra_headers`: a subprocess has no request body to
+merge into and no header set to add to. The provider arrived in atoma v0.10.0,
+and the binary is **not** installed for you — atoma starts
+`/usr/local/bin/codex`, so put it there or point `ATOMA_CODEX_BIN` at it. A
+repository pinned to an older `atoma_version` has a binary with no such
+provider, and a definition naming it is refused by the core before the run
+starts; the pin this template installs moves on its own schedule, so check
+`atoma_version` in `config.yaml` before relying on it.
+
+Three things follow from who does the work, as they do for `claude-code`:
+
+1. Atoma's in-process tools do not arrive. `load_skill` has no server behind it,
+   so the run names the tools it could not carry in one warning and continues.
+2. Atoma's hook engine is not on this path. `codex` has its own hook mechanism
+   and this provider writes none, so the tools file's lists and scripts do not
+   apply to a run of this provider.
+3. The CLI's own tools cannot be removed by a flag, so every turn runs under
+   `--sandbox read-only`: they may read, and what writes during a run is atoma's
+   tools over MCP.
 
 The two `orcarouter` rows are the shipped default — [get a key from
 OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1).
@@ -141,7 +170,7 @@ Two repository **variables** — not secrets — both for reaching a provider
 somewhere other than its default host:
 
 - `ATOMA_PROVIDER` overrides the `provider` in an agent definition. One of the
-  nine values in the table above, not two.
+  ten values in the table above, not two.
 - `OPENAI_BASE_URL` moves OpenAI's endpoint only. Each provider has its own
   (`OPENROUTER_BASE_URL`, `ANTHROPIC_BASE_URL`, and so on), for the same reason
   each has its own credential. Reaching a provider the table does not list is

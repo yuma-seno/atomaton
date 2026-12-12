@@ -131,6 +131,14 @@ export const RUN_CREDENTIALS: readonly string[] = [
   // here so the routing exists, and a run that names the provider is refused by
   // the core rather than silently tokenless.
   "CLAUDE_CODE_OAUTH_TOKEN",
+  // The codex provider's credential, from atoma v0.10.0: the API key the Codex
+  // CLI reads, and the provider runs that CLI in place of an HTTP call.
+  // `OPENAI_API_KEY` is not it — atoma removes that name from the CLI's own
+  // environment — and the binary is no more this list's business than the
+  // claude-code one above. A binary older than v0.10.0 has no such provider, so a
+  // run naming it there is refused by the core rather than run tokenless; the
+  // name is carried here so the routing exists before the pin catches up.
+  "CODEX_API_KEY",
   "GH_TOKEN",
 ];
 
