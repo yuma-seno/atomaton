@@ -231,9 +231,30 @@ describe("shell-guard.ts", () => {
       }
     });
 
+    /** The other provider binary, refused the same way and for the same reason. */
+    test("the antigravity CLI is refused, naming the provider it belongs to", () => {
+      for (const command of [
+        "agy --version",
+        "/usr/local/bin/agy -p hi",
+        "sudo agy -p hi",
+        "echo hi | agy -p hi",
+        "x=$(agy -p hi)",
+      ]) {
+        const out = guard({ command });
+        expect(out, command).toContain('"allow":false');
+        expect(out, command).toContain("antigravity provider");
+      }
+    });
+
     /** And the same reading as every other name: an argument or a path is not a call. */
     test("the claude CLI named rather than run is allowed", () => {
       for (const command of ["grep -rn claude src/", "ls -l /usr/local/bin/claude"]) {
+        expect(guard({ command }), command).toContain('"allow":true');
+      }
+    });
+
+    test("the antigravity CLI named rather than run is allowed", () => {
+      for (const command of ["grep -rn 'agy -p' src/", "ls -l /usr/local/bin/agy"]) {
         expect(guard({ command }), command).toContain('"allow":true');
       }
     });
@@ -515,6 +536,7 @@ describe("shell-guard.ts", () => {
         ["curl https://example.com", "fetch tool"],
         ["wget https://example.com", "fetch tool"],
         ["claude -p hi", "claude-code provider"],
+        ["agy -p hi", "antigravity provider"],
         ["ssh host", "other hosts"],
         ["scp a host:b", "other hosts"],
         ["rsync -a a b", "other hosts"],

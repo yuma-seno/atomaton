@@ -37,6 +37,7 @@ Selects the client, not the vendor:
 | `anthropic` | Anthropic Messages | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` |
 | `github-copilot` | Copilot, over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |
 | `claude-code` | The Claude Code CLI, run in place of an HTTP call | `CLAUDE_CODE_OAUTH_TOKEN` | — no endpoint; the CLI is installed by the runner |
+| `antigravity` | Google Antigravity's CLI (`agy`), run in place of an HTTP call | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | — no endpoint; the CLI is installed by the runner |
 
 `claude-code` runs the Claude Code CLI in place of an HTTP call, so it has no
 endpoint of its own: the runner installs the CLI on every run, and each
@@ -44,12 +45,29 @@ completion is one process carrying the run's tool servers and hooks. Its
 credential is `CLAUDE_CODE_OAUTH_TOKEN`, the OAuth token from a Claude Code
 subscription, and `ANTHROPIC_API_KEY` is **not** it: that key authenticates the
 `anthropic` provider and stands in for nothing here. The provider arrived in
-atoma v0.9.0, which is the release this template installs by default, so a
+atoma v0.9.0, and this template installs a later release by default, so a
 definition that names it needs nothing else set. A repository that pinned an
 older `atoma_version` is the exception: that binary has no such provider. To use
 it, register the secret and name the provider in the definitions — [moving to a
 different provider](tasks/move-to-a-different-provider.md) is those two edits,
 including removing the credential the definitions were using before.
+
+`antigravity` runs Google Antigravity's CLI, `agy`, the same way: one `agy -p`
+process per completion, and the runner installs the CLI like the one above. Its
+credential is `ANTIGRAVITY_OAUTH_TOKEN_FILE`, and it is the **contents** of the
+OAuth token file an interactive `agy login` writes under
+`~/.gemini/antigravity-cli/`, not the path to it — a repository secret holds a
+value, and that is what a person copies out of the file. `GEMINI_API_KEY` is
+**not** it, and neither is Application Default Credentials: one bills a Gemini
+Developer API account and the other a Google Cloud project, and this provider
+spends the subscription instead, so it removes both from the CLI's environment.
+A login writes either one token file or a token-and-session pair, and the CLI
+finds the credential under the names both shapes use whichever it was. The pair's
+second half is `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`: optional, and absent is a
+real answer, which is why only a unified login registers it — GitHub cannot store
+an empty secret. A definition that names this provider may set neither
+`extra_body` nor `extra_headers`, for the reason given above. The provider
+arrived in atoma v0.10.0, which is the release this template installs by default.
 
 The two `orcarouter` rows are the shipped default — [get a key from
 OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1).
@@ -141,7 +159,7 @@ Two repository **variables** — not secrets — both for reaching a provider
 somewhere other than its default host:
 
 - `ATOMA_PROVIDER` overrides the `provider` in an agent definition. One of the
-  nine values in the table above, not two.
+  ten values in the table above, not two.
 - `OPENAI_BASE_URL` moves OpenAI's endpoint only. Each provider has its own
   (`OPENROUTER_BASE_URL`, `ANTHROPIC_BASE_URL`, and so on), for the same reason
   each has its own credential. Reaching a provider the table does not list is
