@@ -1,0 +1,820 @@
+diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
+index 70c7851d..7241f1b3 100644
+--- a/src/adapters/actions/dispatch.test.ts
++++ b/src/adapters/actions/dispatch.test.ts
+@@ -674,6 +674,8 @@ describe("the refused hand-off (#194)", () => {
+     repo?: string | null;
+     /** Extra environment for the dispatch — `GITHUB_RUN_ID` is the run making the read. */
+     env?: Record<string, string>;
++    /** The agent starting this run; absent for a person's or the machinery's dispatch. */
++    dispatchedBy?: string;
+   }): { outcome: string; stderr: string; ghCalls: string[][]; ops: Record<string, unknown>[] } {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-refusal-"));
+     const opsLog = join(dir, "ops.log");
+@@ -688,6 +690,7 @@ const outcome = dispatchRunner({
+   number: ${opts.target},
+   repo: ${opts.repo === null ? "undefined" : JSON.stringify(opts.repo ?? "owner/repo")},
+   ${opts.withIdentity ? 'refusalEnding: { answers: 900, run: 42 },' : ""}
++  ${opts.dispatchedBy === undefined ? "" : `dispatchedBy: ${JSON.stringify(opts.dispatchedBy)},`}
+ });
+ console.log(outcome);
+ `,
+@@ -975,6 +978,32 @@ console.log(outcome);
+     expect(bodies.join("\n")).not.toContain("never taken up");
+   });
+ 
++  /**
++   * #1283: the marker says WHO started the run, on the same comment as the agent being
++   * started.
++   *
++   * `atomaton:dispatch` names the run being started and nothing more, so before this the
++   * thread could not tell a child its parent launched from one a person started by hand —
++   * and that is the whole difference between work a parent waits for and work somebody
++   * else owns. A dispatch the machinery or a person made carries no such tag, which is
++   * the same answer every marker written before the tag existed gives.
++   */
++  test("the marker records the agent that started the run, and nothing when none did", () => {
++    const markerOf = (dispatchedBy?: string): string => {
++      const { ghCalls } = runHandoff({ target: 400, state: "open", ...(dispatchedBy === undefined ? {} : { dispatchedBy }) });
++      const post = ghCalls.find((call) => call.includes("POST")) ?? [];
++      return post.find((arg) => arg.startsWith("body=")) ?? "";
++    };
++
++    const byAgent = markerOf("atomaton");
++    expect(byAgent, "the run being started is still named").toContain("atomaton:dispatch=reviewer");
++    expect(byAgent, "and the agent that started it").toContain("atomaton:dispatched-by=atomaton");
++    expect(byAgent, "the visible line is unchanged").toContain("`reviewer` starting on this issue");
++
++    const byNobody = markerOf();
++    expect(byNobody, "a person's or the machinery's dispatch names no starter").not.toContain("atomaton:dispatched-by");
++  });
++
+   /**
+    * #1207, end to end: the dispatch AND the claim of the run it starts.
+    *
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 4c839a63..94396bba 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -45,7 +45,7 @@ import {
+ } from "../../adapters/github/thread.ts";
+ import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+ import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
+-import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { DISPATCHED_BY_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, mayStartWorkOn, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
+ import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
+ import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+@@ -522,13 +522,23 @@ function takeDownAsk(d: RunnerDispatch, reason?: string): void {
+  * without it, and what `refuseOutstandingRequest` does next depends on whether the
+  * dispatch has an ask of its own: one that does may still go out, and one that does
+  * not is refused rather than started without a record.
++ *
++ * `dispatchedBy` rides on the same comment (#1283): `atomaton:dispatch` names the agent
++ * being started and says nothing about who started it, so a node whose markers carry no
++ * `atomaton:dispatched-by` is read as person- or machinery-started — see
++ * `DISPATCHED_BY_TAG`. Only a run another agent started gets the tag, which in practice
++ * is every child a parent launched.
+  */
+ function postDispatchMarker(d: RunnerDispatch): string | undefined {
+   const log = d.log ?? ((message: string) => console.error(message));
++  const startedBy = (d.dispatchedBy ?? "").trim();
+   const body = withLLMContext(
+     "exclude",
+-    `${DISPATCH_TAG.write(d.agent)}\n` +
++    [
++      DISPATCH_TAG.write(d.agent),
++      ...(startedBy === "" ? [] : [DISPATCHED_BY_TAG.write(startedBy)]),
+       `Atomaton: \`${d.agent}\` starting on this ${d.type === "pr" ? "pull request" : "issue"}.`,
++    ].join("\n"),
+   );
+   const { code, stdout, stderr } = gh(
+     "api",
+diff --git a/src/adapters/adapters.test.ts b/src/adapters/adapters.test.ts
+index b623b29d..f36d1fc1 100644
+--- a/src/adapters/adapters.test.ts
++++ b/src/adapters/adapters.test.ts
+@@ -71,12 +71,29 @@ describe("sibling-check.ts countOpenSiblings", () => {
+     }),
+   });
+ 
+-  /** A child's thread, with a dispatch marker (launched) or without (not). */
+-  const thread = (number: number, launched: boolean): FakeGhRule => ({
++  /**
++   * A child's thread: dispatched by an agent (`launched`), dispatched by somebody who is
++   * not one (`"by-hand"`), or never dispatched at all (`false`).
++   *
++   * The three are the distinction #1283 rests on — `atomaton:dispatched-by` is written
++   * only by a dispatch another agent made, so a bare marker is a person's or the
++   * machinery's run.
++   */
++  const thread = (number: number, launched: boolean | "by-hand"): FakeGhRule => ({
+     match: ["api", `issues/${number}/comments`],
+-    stdout: launched
+-      ? JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }])
+-      : "[]",
++    stdout:
++      launched === false
++        ? "[]"
++        : JSON.stringify([
++            {
++              id: 1,
++              body:
++                launched === "by-hand"
++                  ? "<!-- atomaton:dispatch=engineer -->"
++                  : "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
++              user: { type: "Bot" },
++            },
++          ]),
+   });
+ 
+   function count(options: string, rules: FakeGhRule[]): string {
+@@ -112,6 +129,23 @@ describe("sibling-check.ts countOpenSiblings", () => {
+     ).toBe("0");
+   });
+ 
++  /**
++   * #1283: work stays with whoever started it. A child a person started by hand is
++   * running on their account — its close does not wake this parent
++   * (`adapters/aggregation.ts` reads the same fact) — so counting it here would hold the
++   * parent's aggregation on a completion that will never come.
++   */
++  test("a sub-issue a person started does not block the count", () => {
++    expect(
++      count(`{ repo: "owner/repo", parent: 5 }`, [
++        links(child(10, "OPEN"), child(11, "OPEN")),
++        thread(10, "by-hand"),
++        thread(11, true),
++        reports(),
++      ]),
++    ).toBe("1");
++  });
++
+   /**
+    * The narrowness is deliberate and predates this change: a sub-issue nobody has
+    * dispatched yet -- a later phase in a dependency-ordered plan -- must not block the
+@@ -238,6 +272,39 @@ describe("sibling-check.ts countOpenSiblings", () => {
+     }
+   });
+ 
++  /**
++   * The reader the two gates above rest on, asked on its own (#1283).
++   *
++   * Three answers, and each one decides something: an agent's launch marker makes the
++   * child the parent's to wait for and to accept, a bare marker says somebody else
++   * started it, and a thread nobody can read throws rather than answering "not ours" —
++   * a read that failed must never be the quiet answer here.
++   */
++  test("wasLaunchedByAgentOn tells an agent's launch from a person's", () => {
++    const launched = (rules: FakeGhRule[]): { status: number | null; out: string; err: string } => {
++      const configDir = makeConfigDir({});
++      const { file, dir } = makeShim(`
++        import { wasLaunchedByAgentOn } from "${importable(join(GITHUB_DIR, "thread.ts"))}";
++        console.log(wasLaunchedByAgentOn("owner/repo", 10));
++      `);
++      try {
++        const r = runWithFakeGh(file, [], { cwd: configDir, rules });
++        return { status: r.status, out: r.stdout.trim(), err: r.stderr };
++      } finally {
++        rmSync(configDir, { recursive: true, force: true });
++        rmSync(dir, { recursive: true, force: true });
++      }
++    };
++
++    expect(launched([thread(10, true)]).out).toBe("true");
++    expect(launched([thread(10, "by-hand")]).out, "a bare marker is somebody else's run").toBe("false");
++    expect(launched([{ match: ["api", "issues/10/comments"], stdout: "[]" }]).out, "never started").toBe("false");
++
++    const failed = launched([{ match: ["api", "issues/10/comments"], code: 1, stdout: "gh: server error" }]);
++    expect(failed.status, "a read that failed is not the answer 'nobody started it'").not.toBe(0);
++    expect(failed.out).toBe("");
++  });
++
+   test("links that could not be read throw rather than counting zero", () => {
+     const configDir = makeConfigDir({});
+     const { file, dir } = makeShim(`
+diff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts
+index 2306e0be..3d44ecf4 100644
+--- a/src/adapters/aggregation.test.ts
++++ b/src/adapters/aggregation.test.ts
+@@ -16,14 +16,43 @@ const LIB_DIR = import.meta.dir;
+  *
+  * `kind` is `DispatchGateResult`'s discriminant, printed by the shim.
+  */
+-function runGate(rules: FakeGhRule[]): { kind: string; ghCalls: string[][]; stderr: string } {
++const CLOSED = 10;
++
++/**
++ * The thread of the child whose completion woke the gate: one an agent started.
++ *
++ * The gate asks who started that child (#1283) before it counts anything, so every
++ * fixture has to answer it — a completion nothing launched does not wake the parent, and
++ * that is the answer a test that means `waiting` or `dispatched` is not asking for.
++ *
++ * FIRST in the list, ahead of the test's own rules, because some of them match broadly
++ * enough to answer this read by accident (`PARENT_IS_OPEN` matches any `api issues…`
++ * call, and its `{state}` object is not a comment list). A test that wants this child's
++ * thread to say something else passes its own `launchRecord`.
++ */
++const launchedByParent: FakeGhRule = {
++  match: ["api", `issues/${CLOSED}/comments`],
++  stdout: JSON.stringify([
++    {
++      id: 1,
++      body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
++      user: { type: "Bot" },
++    },
++  ]),
++};
++
++function runGate(
++  testRules: FakeGhRule[],
++  launchRecord: FakeGhRule[] = [launchedByParent],
++): { kind: string; ghCalls: string[][]; stderr: string } {
++  const rules = [...launchRecord, ...testRules];
+   const configDir = makeConfigDir({});
+   const dir = mkdtempSync(join(tmpdir(), "atomaton-gate-"));
+   const file = join(dir, "shim.ts");
+   writeFileSync(
+     file,
+     `import { dispatchOrchestratorIfReady } from "${importable(join(LIB_DIR, "aggregation.ts"))}";
+-const result = await dispatchOrchestratorIfReady({ repo: "owner/repo", parent: 5, closedNum: 10 });
++const result = await dispatchOrchestratorIfReady({ repo: "owner/repo", parent: 5, closedNum: ${CLOSED} });
+ console.log(result.kind);
+ `,
+   );
+@@ -80,9 +109,18 @@ const subIssues = (...numbers: number[]): FakeGhRule[] => [
+       },
+     }),
+   },
++  // `atomaton:dispatched-by` because only a child an agent started is work the parent
++  // waits for (#1283): a bare dispatch marker is a run a person or the machinery
++  // started, and counting it would hold the parent for work it does not own.
+   ...numbers.map((number): FakeGhRule => ({
+     match: ["api", `issues/${number}/comments`],
+-    stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
++    stdout: JSON.stringify([
++      {
++        id: 1,
++        body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
++        user: { type: "Bot" },
++      },
++    ]),
+   })),
+ ];
+ 
+@@ -1045,6 +1083,47 @@ describe("describeGateResult", () => {
+     expect(unknown, "nothing was written, so nothing retries").toContain("nothing will retry");
+   });
+ 
++  /**
++   * #1283, the shape the supplement names: the parent had concluded, a PERSON started a
++   * run on one of its sub-issues by hand, and that child's close re-invoked the finished
++   * parent for an acceptance it had never asked for.
++   *
++   * The record that tells the two apart is on the child's own thread: an agent's dispatch
++   * marker carries `atomaton:dispatched-by`, and a person's or the machinery's carries
++   * none. Nothing else in the tree says who started what, so this read is the whole of
++   * the distinction — and the answer is the quiet one: no marker written, no dispatch,
++   * nothing a person has to do.
++   */
++  test("a child a person started does not wake the parent", () => {
++    const { kind, ghCalls } = runGate(
++      [...NO_SIBLINGS, PARENT_AGENT, NO_MARKER, AGGREGATION_MARKER_POST, DISPATCH_WORKS, PARENT_IS_OPEN],
++      [
++        {
++          match: ["api", `issues/${CLOSED}/comments`],
++          stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
++        },
++      ],
++    );
++    expect(kind).toBe("not-attributed");
++    expect(dispatched(ghCalls), "the parent is not re-invoked over a run it did not start").toBe(false);
++    expect(wroteMarker(ghCalls), "nothing is claimed either: no completion of this parent was accepted").toBe(false);
++  });
++
++  /**
++   * The same child, but nobody can read who started it. The gate has two ways to be
++   * wrong here and only one of them is recoverable: waking the parent over work it does
++   * not own folds a stranger's completion into its acceptance, while refusing to wake it
++   * can be asked again by a person. So an unreadable launch record is `undetermined`,
++   * with the reason left where a person looks.
++   */
++  test("an unreadable launch record is undetermined, never a silent no", () => {
++    const { kind, ghCalls } = runGate([...NO_SIBLINGS, PARENT_AGENT, NO_MARKER, AGGREGATION_MARKER_POST, DISPATCH_WORKS, PARENT_IS_OPEN], [
++      { match: ["api", `issues/${CLOSED}/comments`], code: 1, stdout: "not found" },
++    ]);
++    expect(kind).toBe("undetermined");
++    expect(dispatched(ghCalls)).toBe(false);
++  });
++
+   /**
+    * `which` is what a reader locates the problem by. A close that reaches the gate
+    * through the sub-issue's own link cannot know the parent's number, so it passes
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index 4e64d508..0dd288f5 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -43,7 +43,7 @@ import { AGGREGATED_TAG, DISPATCH_TAG, STOP_TAG, SUB_RESULT_TAG, withLLMContext
+ import { parentIssueOf } from "./github/parent-issue.ts";
+ import { lastReopenedAt } from "./github/reopened.ts";
+ import { mostRecentAgentOn } from "./github/agent-on-issue.ts";
+-import { readers, threadOrUnreadable } from "./github/thread.ts";
++import { readers, threadOrUnreadable, wasLaunchedByAgentOn } from "./github/thread.ts";
+ import { commentOn, commentOnWithId } from "./github/comments.ts";
+ import { mergeProgressIntoReport, subIssueProgressLine } from "./github/sub-issue-report.ts";
+ import { readThreadStanding } from "../domain/work/thread-standing.ts";
+@@ -141,6 +141,18 @@ export interface DispatchGateOptions {
+ export type DispatchGateResult =
+   /** Not this issue's business: GitHub has it under nothing. */
+   | { kind: "not-tracked" }
++  /**
++   * Not this issue's business either: the child that closed was started by somebody
++   * other than an agent — a person, or another machinery route — so its completion is
++   * not a completion of this parent's plan (#1283).
++   *
++   * Its own answer rather than `not-tracked`, which is about the tree: the child IS
++   * linked under this parent, and this is about who started the work. Its own answer
++   * rather than a silent `waiting`-like no-op because the run log is where a person
++   * finds out why a parent was not woken, and "a person started this one" is a
++   * different sentence from "siblings are still open".
++   */
++  | { kind: "not-attributed" }
+   /** Siblings are still open. `remaining` is how many. */
+   | { kind: "waiting"; remaining: number }
+   /** Another caller reached this completion first. The normal race, and harmless. */
+@@ -219,6 +231,11 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
+   switch (result.kind) {
+     case "not-tracked":
+       return `#${closedNum} is not a tracked sub-issue; nothing to aggregate.`;
++    case "not-attributed":
++      return (
++        `#${closedNum} was not started by an agent, so ${which} is not woken for its completion: ` +
++        `a run a person started by hand is theirs, not ${which}'s. Nothing to do.`
++      );
+     case "waiting":
+       return `${result.remaining} sibling(s) of ${which} still open. No action needed.`;
+     case "already-aggregated":
+@@ -259,6 +276,33 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
+   }
+ }
+ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Promise<DispatchGateResult> {
++  // Only a child an agent started is a completion of this parent's plan (#1283).
++  //
++  // A person can start a run on a sub-issue by hand, and the run they start is theirs:
++  // when it closes, waking the parent here folds it into an acceptance that never asked
++  // for it. palm #142 is the measured case — the parent had concluded, a person then
++  // started #144 by hand, and #144's close re-invoked the finished parent.
++  //
++  // The dispatch marker is where the difference is written: `atomaton:dispatched-by` is
++  // on the marker of every run an agent started, and on no other. A failed read is
++  // `undetermined` rather than "not ours", the same direction the rest of this gate
++  // takes — waking the parent over work it does not own is the defect, and a person can
++  // re-ask when the answer is unknown.
++  let attributed: boolean;
++  try {
++    attributed = wasLaunchedByAgentOn(opts.repo, opts.closedNum);
++  } catch (error) {
++    const why = `could not read the launch record of #${opts.closedNum}: ${(error as Error).message}`;
++    console.error(why);
++    return withNotice(opts, { kind: "undetermined", why });
++  }
++  if (!attributed) {
++    console.error(
++      `#${opts.closedNum} carries no agent's dispatch record, so #${opts.parent} is not woken for its completion`,
++    );
++    return { kind: "not-attributed" };
++  }
++
+   // No exclusion (#1149). The count reads each sibling's own record — its completion
+   // report on this thread, or its merged pull request — so the child whose completion
+   // woke this gate is already counted as done, whichever event said so.
+diff --git a/src/adapters/github/sibling-check.ts b/src/adapters/github/sibling-check.ts
+index cafaf26e..1534a16a 100644
+--- a/src/adapters/github/sibling-check.ts
++++ b/src/adapters/github/sibling-check.ts
+@@ -53,7 +53,7 @@ import { getLabel } from "../../adapters/runner/config.ts";
+ import { childStillWorking } from "../../domain/work/thread-standing.ts";
+ import { issueLinks } from "./issue-links.ts";
+ import { reportedChildren } from "./sub-issue-report.ts";
+-import { wasLaunchedOn } from "./thread.ts";
++import { wasLaunchedByAgentOn, wasLaunchedOn } from "./thread.ts";
+ 
+ export interface CountOpenSiblingsOptions {
+   repo: string;
+@@ -88,7 +88,11 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
+ 
+   return open.filter((child) =>
+     childStillWorking({
+-      launched: wasLaunchedOn(opts.repo, child.number),
++      // Only a child this issue started is one it waits for (#1283). A child a person
++      // started by hand is running on their account: counting it here would hold the
++      // parent's aggregation on work nothing will aggregate, and its close does not wake
++      // the parent (`adapters/aggregation.ts` reads the same fact).
++      launched: wasLaunchedByAgentOn(opts.repo, child.number),
+       reported: reported.has(child.number),
+       merged: mergedPullRequestOf(opts.repo, child.number),
+     }),
+@@ -106,10 +110,10 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
+  * a parent is not concluded while it holds a child it never started, and the refusal
+  * tells it to launch them and ask again.
+  *
+- * "Launched" is the dispatch record on the child's own thread, the same read the count
+- * makes. A child that reported its completion itself, or whose pull request merged, is
+- * settled however its state reads, and is not named here for the same reason it is not
+- * counted.
++ * "Started" is the dispatch record on the child's own thread — any record, not the
++ * count's agent-attributed one (see the filter below). A child that reported its
++ * completion itself, or whose pull request merged, is settled however its state reads,
++ * and is not named here for the same reason it is not counted.
+  *
+  * Throws when the children could not be read, like the count: a parent whose children
+  * nobody could look at is not a parent with none, and closing it there would be the
+@@ -134,6 +138,10 @@ export function unlaunchedSiblings(opts: CountOpenSiblingsOptions): number[] {
+       (child) =>
+         !reported.has(child.number) &&
+         !mergedPullRequestOf(opts.repo, child.number) &&
++        // `wasLaunchedOn`, not `wasLaunchedByAgentOn`: this gate holds the close for a
++        // child NOBODY started. One a person started is not the parent's to wait for
++        // (#1283), but it is also not the parent's still to hand out — it was started,
++        // just not by the parent — so it must not hold the close either.
+         !wasLaunchedOn(opts.repo, child.number),
+     )
+     .map((child) => child.number);
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index c145b1a7..bc889432 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -389,6 +389,24 @@ export const ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
+ /** Slash-command-equivalent dispatch marker on a bot-authored comment. */
+ export const DISPATCH_TAG = stringTag("dispatch", AGENT_NAME_PATTERN);
+ 
++/**
++ * The agent that started the run a dispatch marker records (#1283).
++ *
++ * `atomaton:dispatch` says a run was started here and names the agent being started;
++ * it never said WHO started it, so the thread could not tell a child its parent launched
++ * from one a person started by hand. What manages a child through its parent — the
++ * sibling count that wakes the parent, the park that keeps the parent's turn — reads
++ * the CHILD's thread, so the distinction had to be written there or not exist.
++ *
++ * Written beside the dispatch tag, on the same comment, only when an agent started the
++ * run: `dispatchRunner` carries `dispatchedBy` for a run started by another agent
++ * (`launch_sub_agent` is the path that starts a child), and leaves it empty for a run a
++ * person or the machinery started. A marker with no such tag therefore reads as
++ * person-started, which is also what every marker written before this tag existed reads
++ * as — the cost that rewrite pays, and the reason it is a fact rather than a fallback.
++ */
++export const DISPATCHED_BY_TAG = stringTag("dispatched-by", AGENT_NAME_PATTERN);
++
+ /**
+  * The agent a run's ENDING handed this node to (#1122).
+  *
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index 8d264864..f1a69cf4 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -34,7 +34,7 @@
+  * reader belongs beside the other modules that read a thread, not in either caller.
+  */
+ import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
+-import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG, withoutTags } from "./tags.ts";
++import { AGENT_TAG, DISPATCHED_BY_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG, withoutTags } from "./tags.ts";
+ import { runLivenessOn } from "./run-status.ts";
+ import { openUnderOf } from "./issue-links.ts";
+ import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "../../domain/work/addressee.ts";
+@@ -850,6 +850,35 @@ export function wasLaunchedOn(repo: string, number: string | number): boolean {
+   return wasLaunched(readComments(repo, number).comments, readers);
+ }
+ 
++/**
++ * Whether an AGENT started the run on a node, read from its thread (#1283).
++ *
++ * The narrower half of `wasLaunchedOn`: a dispatch marker says a run was started here,
++ * and `atomaton:dispatched-by` says another agent started it. A bare marker is a person's
++ * `/agent` command, a patrol's re-dispatch, or any other machinery route — none of which
++ * belongs to a parent, even when the node happens to be its child.
++ *
++ * This is the fact that decides management: `countOpenSiblings` counts only a child a
++ * parent started, the park waits on the same children, and the aggregation gate stands
++ * down for a completion nothing launched. palm #142 is the case — a parent concluded, a
++ * person then started #144 by hand, and #144's close re-invoked the finished parent.
++ *
++ * Markers written before this tag existed carry none, so a child started before the
++ * change reads as person-started: an in-flight child's close does not wake its parent,
++ * and a person re-asking (`!resume`, or a comment) is the way back. That is the cost of
++ * having no fallback, taken deliberately — a fallback would make every bare marker
++ * ambiguous again, which is the defect.
++ *
++ * Throws when the thread cannot be read, like every other reader here: a caller deciding
++ * whether a child is a parent's to manage must not read a failed read as "no".
++ */
++export function wasLaunchedByAgentOn(repo: string, number: string | number): boolean {
++  return readComments(repo, number).comments.some(
++    (comment) =>
++      readers.isDispatchMarker(comment.body) && DISPATCHED_BY_TAG.readProse(comment.body) !== undefined,
++  );
++}
++
+ /**
+  * Whether a request for an agent is outstanding on a node, read from its comments.
+  *
+diff --git a/src/domain/work/thread-standing.ts b/src/domain/work/thread-standing.ts
+index f7e92c54..eae389cc 100644
+--- a/src/domain/work/thread-standing.ts
++++ b/src/domain/work/thread-standing.ts
+@@ -238,7 +238,12 @@ export interface SiblingStanding {
+   readonly number: number;
+   /** How the work there stands, in the tree's own vocabulary. */
+   readonly state: NodeState;
+-  /** Whether a run was ever started on this child (`wasLaunchedOn`). */
++  /**
++   * Whether an AGENT started a run on this child (`wasLaunchedByAgentOn`, #1283).
++   *
++   * A run a person started by hand is theirs: the parent does not wait for it, and its
++   * close does not wake the parent. A child nothing started at all is neither.
++   */
+   readonly launched: boolean;
+   /** Whether that child's completion report stands on this node's thread. */
+   readonly reported: boolean;
+@@ -253,10 +258,12 @@ export interface SiblingStanding {
+  * differently: the park's read (`domain/work/turn-standing.ts`, `launchedOpenUnder`) and
+  * the aggregation gate that re-invokes the parent (`adapters/github/sibling-check.ts`).
+  *
+- * A child nobody started is not work in progress — a later phase of a plan sits
++ * A child no agent started is not work in progress — a later phase of a plan sits
+  * unlaunched until the phase before it finishes, and no run and no aggregation
+- * re-invocation is coming for it. A child that posted its completion report, or whose own
+- * pull request merged, is finished whatever its state still says.
++ * re-invocation is coming for it (#1278); a child a person started is running on their
++ * account, and is not the parent's to wait for (#1283). A child that posted its
++ * completion report, or whose own pull request merged, is finished whatever its state
++ * still says.
+  */
+ export function childStillWorking(
+   child: Pick<SiblingStanding, "launched" | "reported" | "merged">,
+diff --git a/src/entrypoints/machinery/aggregate-sub-issues.test.ts b/src/entrypoints/machinery/aggregate-sub-issues.test.ts
+index f5e4b8fa..c17bbd7b 100644
+--- a/src/entrypoints/machinery/aggregate-sub-issues.test.ts
++++ b/src/entrypoints/machinery/aggregate-sub-issues.test.ts
+@@ -47,9 +47,28 @@ describe("aggregate-sub-issues.ts", () => {
+                 },
+               }),
+             },
++            // Who started which child (#1283): the gate asks before it counts anything,
++            // and a completion no agent launched does not wake the parent. #9 is the one
++            // that closed, #1 the sibling still open — both started by an agent here.
++            {
++              match: ["api", "issues/9/comments"],
++              stdout: JSON.stringify([
++                {
++                  id: 1,
++                  body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
++                  user: { type: "Bot" },
++                },
++              ]),
++            },
+             {
+               match: ["api", "issues/1/comments"],
+-              stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
++              stdout: JSON.stringify([
++                {
++                  id: 1,
++                  body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
++                  user: { type: "Bot" },
++                },
++              ]),
+             },
+             // The parent's thread, which the count reads for #1's completion report
+             // (#1149). Nothing has reported there, so #1 is still outstanding.
+@@ -125,9 +144,28 @@ describe("aggregate-sub-issues.ts", () => {
+                 },
+               }),
+             },
++            // Who started which child (#1283): the gate asks before it counts anything,
++            // and a completion no agent launched does not wake the parent. #9 is the one
++            // that closed, #1 the sibling still open — both started by an agent here.
++            {
++              match: ["api", "issues/9/comments"],
++              stdout: JSON.stringify([
++                {
++                  id: 1,
++                  body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
++                  user: { type: "Bot" },
++                },
++              ]),
++            },
+             {
+               match: ["api", "issues/1/comments"],
+-              stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
++              stdout: JSON.stringify([
++                {
++                  id: 1,
++                  body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
++                  user: { type: "Bot" },
++                },
++              ]),
+             },
+           ],
+         },
+diff --git a/src/entrypoints/machinery/decide-turn-ending.test.ts b/src/entrypoints/machinery/decide-turn-ending.test.ts
+index 21e56316..db6b8a4d 100644
+--- a/src/entrypoints/machinery/decide-turn-ending.test.ts
++++ b/src/entrypoints/machinery/decide-turn-ending.test.ts
+@@ -87,8 +87,10 @@ const runListingRefused = { match: ["run", "list", "atomaton-runner.yml"], code:
+  *
+  * Launched matters since #1278: an open child nobody started is not work in progress, so
+  * it does not park, and a fixture meaning "the parent is held" has to say a run was
+- * started on the child. The child threads carry the dispatch marker; the links come from
+- * the one graphql answer this file's fake gives.
++ * started on the child. Since #1283 it has to say an AGENT started it — a bare dispatch
++ * marker is a person's run, and the parent does not wait for that — so the markers carry
++ * `atomaton:dispatched-by`. The links come from the one graphql answer this file's fake
++ * gives.
+  */
+ const childrenOpen = (count: number, launched = true): FakeGhRule[] => [
+   {
+@@ -120,7 +122,9 @@ const childrenOpen = (count: number, launched = true): FakeGhRule[] => [
+       ? JSON.stringify([
+           {
+             id: 950 + index,
+-            body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this node.",
++            body:
++              "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\n" +
++              "<!-- atomaton:dispatched-by=atomaton -->\nAtomaton: `engineer` starting on this node.",
+             created_at: "2024-01-01T00:00:00Z",
+             user: { type: "Bot" },
+           },
+diff --git a/src/entrypoints/machinery/dispatch-if-siblings-done.test.ts b/src/entrypoints/machinery/dispatch-if-siblings-done.test.ts
+index 612dfbce..7e8f4a4b 100644
+--- a/src/entrypoints/machinery/dispatch-if-siblings-done.test.ts
++++ b/src/entrypoints/machinery/dispatch-if-siblings-done.test.ts
+@@ -7,8 +7,20 @@ import { makeConfigDir, runWithFakeGh, scriptPath, type FakeGhRule } from "./tes
+  * in:body` and the tag behind it are gone -- see `adapters/github/parent-issue.ts`.
+  *
+  * "Launched" is read from each child's thread now, not the `atomaton/launched` label,
+- * so every child also needs a comment read answered. These children are launched.
++ * so every child also needs a comment read answered. These children are launched BY AN
++ * AGENT (`atomaton:dispatched-by`): a bare dispatch marker is a run a person started, and
++ * a completion nothing launched does not wake the parent (#1283).
+  */
++const LAUNCHED = (match: string[]): FakeGhRule => ({
++  match,
++  stdout: JSON.stringify([
++    {
++      id: 1,
++      body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
++      user: { type: "Bot" },
++    },
++  ]),
++});
+ const subIssues = (...numbers: number[]): FakeGhRule[] => [
+   {
+     // `notMatch` the child-timeline query (#1196), which is a different GraphQL
+@@ -34,10 +46,7 @@ const subIssues = (...numbers: number[]): FakeGhRule[] => [
+       },
+     }),
+   },
+-  ...numbers.map((number): FakeGhRule => ({
+-    match: ["api", `issues/${number}/comments`],
+-    stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
+-  })),
++  ...numbers.map((number): FakeGhRule => LAUNCHED(["api", `issues/${number}/comments`])),
+ ];
+ 
+ describe("dispatch-if-siblings-done.ts", () => {
+@@ -51,6 +60,10 @@ describe("dispatch-if-siblings-done.ts", () => {
+           cwd: configDir,
+           rules: [
+             ...subIssues(),
++            // #9 is the child whose completion woke this gate, and an agent started it: a
++            // completion nothing launched is `not-attributed`, and no parent is woken over
++            // it (#1283).
++            LAUNCHED(["api", "issues/9/comments"]),
+             // One comment per completion: the aggregation marker IS the dispatch's
+             // marker and ask now, so there is one POST and it carries both tags. Its id
+             // 555 is what the freshness probe looks for, and the thread read below shows
+diff --git a/src/entrypoints/machinery/lib/thread-standing.test.ts b/src/entrypoints/machinery/lib/thread-standing.test.ts
+index 1f499605..8234e4cf 100644
+--- a/src/entrypoints/machinery/lib/thread-standing.test.ts
++++ b/src/entrypoints/machinery/lib/thread-standing.test.ts
+@@ -164,12 +164,26 @@ describe("threadStandingOn", () => {
+     ].join("\n");
+     const rules: Rule[] = [
+       // Per child, because `launched` is a fact of the CHILD's thread: #8 was dispatched
+-      // onto and #9 was not (#1278). Both rules sit before the node's own thread below,
+-      // which the fake would otherwise answer for either child.
++      // onto by an agent and #9 was not (#1278, #1283 — a bare dispatch marker is a run a
++      // person started, which the parent does not wait for). Both rules sit before the
++      // node's own thread below, which the fake would otherwise answer for either child.
+       {
+         match: ["issues/8/comments"],
+         stdout: JSON.stringify([
+-          { id: 2001, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: "2026-12-01T00:00:00Z" },
++          {
++            id: 2001,
++            body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
++            user: { type: "Bot" },
++            created_at: "2026-12-01T00:00:00Z",
++          },
++        ]),
++      },
++      // #10 was started too, but by a PERSON: a bare dispatch marker names the run and no
++      // starter, so the parent does not wait for it (#1283).
++      {
++        match: ["issues/10/comments"],
++        stdout: JSON.stringify([
++          { id: 2002, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: "2026-12-01T00:00:00Z" },
+         ]),
+       },
+       { match: ["issues/9/comments"], stdout: "[]" },
+@@ -193,6 +207,7 @@ describe("threadStandingOn", () => {
+                   nodes: [
+                     { number: 8, title: "still going", state: "OPEN", stateReason: null, labels: { nodes: [] } },
+                     { number: 9, title: "landed", state: "CLOSED", stateReason: "COMPLETED", labels: { nodes: [] } },
++                    { number: 10, title: "somebody else's run", state: "OPEN", stateReason: null, labels: { nodes: [] } },
+                   ],
+                 },
+                 closedByPullRequestsReferences: {
+@@ -227,6 +242,7 @@ describe("threadStandingOn", () => {
+       children: [
+         { number: 8, state: "open", launched: true, reported: false, merged: false },
+         { number: 9, state: "done", launched: false, reported: true, merged: false },
++        { number: 10, state: "open", launched: false, reported: false, merged: false },
+       ],
+       // Beside the children, because a turn parks on either (#1145 review) and a pull
+       // request posts no completion report for the tree to carry.
+diff --git a/src/entrypoints/machinery/lib/thread-standing.ts b/src/entrypoints/machinery/lib/thread-standing.ts
+index f256f87b..c5cf426e 100644
+--- a/src/entrypoints/machinery/lib/thread-standing.ts
++++ b/src/entrypoints/machinery/lib/thread-standing.ts
+@@ -28,10 +28,10 @@
+  *     reads a session;
+  *   - `mergeSignals` — `gatherMergeSignals`, whose failures throw by design and are
+  *     carried as the read's own `read: false` by the canonical read above;
+- *   - `siblings` — `issueLinks` for how the children stand, `wasLaunchedOn` for whether a
+- *     run was ever started on each, `findSubIssueReport` for whether each has posted its
+- *     report here, and `mergedPullRequestOf` for whether its own pull request merged —
+- *     the three facts `childStillWorking` folds (#1278).
++ *   - `siblings` — `issueLinks` for how the children stand, `wasLaunchedByAgentOn` for
++ *     whether an AGENT started a run on each, `findSubIssueReport` for whether each has
++ *     posted its report here, and `mergedPullRequestOf` for whether its own pull request
++ *     merged — the three facts `childStillWorking` folds (#1278, #1283).
+  */
+ import { issueLinks } from "../../../adapters/github/issue-links.ts";
+ import { gatherMergeSignals } from "../../../adapters/github/merge-signals.ts";
+@@ -41,7 +41,7 @@ import { findSubIssueReport } from "../../../adapters/github/sub-issue-report.ts
+ import { mergedPullRequestOf } from "../../../adapters/github/sibling-check.ts";
+ import { readTargetState } from "../../../adapters/github/target-state.ts";
+ import { STOP_TAG } from "../../../adapters/github/tags.ts";
+-import { readers, threadOrUnreadable, wasLaunchedOn } from "../../../adapters/github/thread.ts";
++import { readers, threadOrUnreadable, wasLaunchedByAgentOn } from "../../../adapters/github/thread.ts";
+ import { sessionDir } from "../../../domain/machinery/data-layout.ts";
+ import type { NodeType } from "../../../domain/work/node-type.ts";
+ import type { WatchComment } from "../../../domain/work/run-report.ts";
+@@ -163,8 +163,9 @@ function mergeStandingOn(repo: string, number: number): MergeSignalsRead {
+  *
+  * The three finished-or-not facts are `domain/work/thread-standing.ts`'s
+  * `childStillWorking`, which the aggregation gate asks of the same children
+- * (`adapters/github/sibling-check.ts`): a child nobody started is not work in progress,
+- * and a parent holding on it waits for a turn nothing sends (#1278).
++ * (`adapters/github/sibling-check.ts`): a child no AGENT started is not work in progress
++ * — a later phase waits unlaunched, and a child a person started is running on their
++ * account — so a parent holding on either waits for a turn nothing sends (#1278, #1283).
+  *
+  * `issueLinks` reports a failed read as `unavailable` instead of throwing, which is its
+  * answer and not this one's to invent: it becomes the read's own "could not look", so a
+@@ -184,7 +185,7 @@ function siblingsOn(repo: string, parent: number): SiblingsRead {
+     children: links.children.map((child) => ({
+       number: child.number,
+       state: child.state,
+-      launched: wasLaunchedOn(repo, child.number),
++      launched: wasLaunchedByAgentOn(repo, child.number),
+       reported: findSubIssueReport(repo, parent, child.number) !== undefined,
+       merged: mergedPullRequestOf(repo, child.number),
+     })),
+diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
+index 0256c072..777fb62c 100644
+--- a/src/entrypoints/machinery/post-result-comment.test.ts
++++ b/src/entrypoints/machinery/post-result-comment.test.ts
+@@ -2595,12 +2595,17 @@ describe("post-result-comment.ts on a hard crash", () => {
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
+             { match: ["comments", "POST"], stdout: "42" },
+-            // The child a run was started on: what makes it work under way rather than a
+-            // phase nobody launched (#1278).
++            // The child an AGENT started: what makes it work under way rather than a phase
++            // nobody launched (#1278) — and the `dispatched-by` tag that keeps a run a
++            // person started out of that count (#1283).
+             {
+               match: ["issues/6/comments"],
+               stdout: JSON.stringify([
+-                { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } },
++                {
++                  id: 1,
++                  body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
++                  user: { type: "Bot" },
++                },
+               ]),
+             },
+             {
