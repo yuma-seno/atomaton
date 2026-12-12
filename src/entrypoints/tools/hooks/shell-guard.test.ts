@@ -246,6 +246,24 @@ describe("shell-guard.ts", () => {
       }
     });
 
+    /**
+     * And the one whose binary the runner does not install: a repository that put it
+     * on the run's PATH is exactly the case this rule is for.
+     */
+    test("the codex CLI is refused, naming the provider it belongs to", () => {
+      for (const command of [
+        "codex exec hi",
+        "/usr/local/bin/codex exec hi",
+        "sudo codex exec hi",
+        "echo hi | codex exec hi",
+        "x=$(codex exec hi)",
+      ]) {
+        const out = guard({ command });
+        expect(out, command).toContain('"allow":false');
+        expect(out, command).toContain("codex provider");
+      }
+    });
+
     /** And the same reading as every other name: an argument or a path is not a call. */
     test("the claude CLI named rather than run is allowed", () => {
       for (const command of ["grep -rn claude src/", "ls -l /usr/local/bin/claude"]) {
@@ -255,6 +273,12 @@ describe("shell-guard.ts", () => {
 
     test("the antigravity CLI named rather than run is allowed", () => {
       for (const command of ["grep -rn 'agy -p' src/", "ls -l /usr/local/bin/agy"]) {
+        expect(guard({ command }), command).toContain('"allow":true');
+      }
+    });
+
+    test("the codex CLI named rather than run is allowed", () => {
+      for (const command of ["grep -rn 'codex exec' src/", "ls -l /usr/local/bin/codex"]) {
         expect(guard({ command }), command).toContain('"allow":true');
       }
     });
@@ -537,6 +561,7 @@ describe("shell-guard.ts", () => {
         ["wget https://example.com", "fetch tool"],
         ["claude -p hi", "claude-code provider"],
         ["agy -p hi", "antigravity provider"],
+        ["codex exec hi", "codex provider"],
         ["ssh host", "other hosts"],
         ["scp a host:b", "other hosts"],
         ["rsync -a a b", "other hosts"],

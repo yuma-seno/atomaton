@@ -107,12 +107,16 @@ export const atomatonRunEnv = {
   // is written to (see adapters/runner/ops-log.ts) -- the per-run audit trail the
   // post steps read the merge, the readiness answer and the changes out of.
   ATOMATON_OPS_LOG: `${RUN_DIR_EXPR}/atomaton_ops.log`,
-  // Repository variables, not secrets: which provider to use and which host
-  // to reach. The `_IN` suffix keeps them out of the names Atoma reads until
-  // the script has checked they are non-empty, so an unset variable cannot
-  // defeat provider auto-detection by arriving as an empty string.
+  // Repository variables, not secrets: which provider to use, which host to reach,
+  // and where a provider's CLI binary is. The `_IN` suffix keeps them out of the
+  // names Atoma reads until the script has checked they are non-empty, so an unset
+  // variable cannot defeat provider auto-detection by arriving as an empty string.
   OPENAI_BASE_URL_IN: "${{ vars.OPENAI_BASE_URL }}",
   ATOMA_PROVIDER_IN: "${{ vars.ATOMA_PROVIDER }}",
+  // The codex provider runs `/usr/local/bin/codex` unless this says otherwise, and
+  // nothing installs that binary for it: an adopter that puts it somewhere else has
+  // no other name to say so with.
+  ATOMA_CODEX_BIN_IN: "${{ vars.ATOMA_CODEX_BIN }}",
 };
 
 export const runAgentStep = new TypedOutputsStep(

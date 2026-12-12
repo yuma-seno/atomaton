@@ -66,16 +66,19 @@ describe("buildAgentEnv", () => {
   });
 
   test("the provider settings are promoted from their _IN spell, and only when set", () => {
-    const both = buildAgentEnv(source({ OPENAI_BASE_URL_IN: "https://base.example", ATOMA_PROVIDER_IN: "openrouter" }), { toolCache: "/c", runDir: "/r" });
+    const both = buildAgentEnv(source({ OPENAI_BASE_URL_IN: "https://base.example", ATOMA_PROVIDER_IN: "openrouter", ATOMA_CODEX_BIN_IN: "/opt/codex" }), { toolCache: "/c", runDir: "/r" });
     expect(both, "a set base URL arrives under the name atoma reads").toContain("OPENAI_BASE_URL=https://base.example");
     expect(both).toContain("ATOMA_PROVIDER=openrouter");
+    expect(both, "a CLI path arrives where the provider looks for it").toContain("ATOMA_CODEX_BIN=/opt/codex");
     expect(both.some((entry) => entry.startsWith("OPENAI_BASE_URL_IN=")), "the _IN spell never reaches a server").toBe(false);
 
-    const empty = buildAgentEnv(source({ OPENAI_BASE_URL_IN: "", ATOMA_PROVIDER_IN: undefined }), { toolCache: "/c", runDir: "/r" });
+    const empty = buildAgentEnv(source({ OPENAI_BASE_URL_IN: "", ATOMA_PROVIDER_IN: undefined, ATOMA_CODEX_BIN_IN: "" }), { toolCache: "/c", runDir: "/r" });
     // An empty base URL is not "unset" to atoma — it points every request at
-    // "/chat/completions" — so an empty _IN arrives as no entry at all.
+    // "/chat/completions" — and an empty CLI path names no binary, so an empty _IN
+    // arrives as no entry at all.
     expect(empty.some((entry) => entry.startsWith("OPENAI_BASE_URL="))).toBe(false);
     expect(empty.some((entry) => entry.startsWith("ATOMA_PROVIDER="))).toBe(false);
+    expect(empty.some((entry) => entry.startsWith("ATOMA_CODEX_BIN="))).toBe(false);
   });
 });
 

@@ -352,6 +352,13 @@ npm install -g @anthropic-ai/claude-code
 curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir "\${RUNNER_TEMP}/antigravity-bin"
 sudo install -m 0755 "\${RUNNER_TEMP}/antigravity-bin/agy" /usr/local/bin/agy
 
+# The Codex CLI is deliberately NOT installed here. There is no Codex
+# subscription behind this repository to test an install against, so where the
+# binary comes from is a person's decision at the point they register
+# \`CODEX_API_KEY\`; \`docs/agents/reference.md\` tells them to put it at
+# \`/usr/local/bin/codex\`, or to set the \`ATOMA_CODEX_BIN\` repository variable.
+# \`shell-guard\` refuses it like the two above.
+
 # Put the global bin directory on PATH so those names resolve. Outside the block
 # above because the shipped npm list is empty and this install is not.
 NPM_BIN=$(npm prefix -g)/bin
