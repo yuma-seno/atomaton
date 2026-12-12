@@ -27,7 +27,7 @@ const REPORT = "Nothing needs changing, for these grounds.\n\n- the call the sen
 const PEOPLE = JSON.stringify({ humans: ["alice", "bob"], notify: "alice" });
 const SESSION = JSON.stringify({ messages: [{ role: "assistant", content: BREAKING }] });
 
-type Mode = "ok" | "fail" | "stop" | "stop-silent" | "breaking" | "unreadable";
+type Mode = "ok" | "restate" | "fail" | "stop" | "stop-silent" | "breaking" | "unreadable";
 
 function makeSudo(dir: string): string {
   const bin = join(dir, "bin");
@@ -62,6 +62,12 @@ function makeSudo(dir: string): string {
       "  # A second closing message whose only call-shaped line is one no reader starts:",
       "  # the request on the call's own line (palm #63).",
       '  printf "Done.\\n\\n/engineer issue #63 please implement this.\\n"',
+      "  exit 0",
+      "fi",
+      'if [ "$mode" = "restate" ]; then',
+      "  # A second turn that writes the first turn's report out again, word for word:",
+      "  # what a stalled run delivers when it treats its finished report as unfinished.",
+      '  cat "$FAKE_ECHO_FILE"',
       "  exit 0",
       "fi",
       'echo "Done; nothing left to run."',
@@ -134,6 +140,7 @@ function run(opts: {
       ...(opts.withoutAgent ? {} : { AGENT: "engineer" }),
       ATOMATON_MACHINERY_ROOT: dir,
       FAKE_SUDO_MODE: opts.mode ?? "ok",
+      FAKE_ECHO_FILE: join(runDir, "atomaton_output.txt"),
       PATH: `${bin}:${process.env.PATH ?? ""}`,
     },
   });
@@ -247,6 +254,19 @@ describe("ask-again.ts", () => {
     const r = run({ mode: "ok", reask: "stalled", firstOutput: "" });
     expect(r.status, r.stdout).toBe(0);
     expect(r.output, "no empty report is published above the second message").toBe("Done; nothing left to run.\n");
+  });
+
+  /**
+   * #1297: a run that ended on its finished report was asked to continue and answered
+   * with the same report, and the result comment showed the answer twice -- once as the
+   * report, once as the answer to the re-ask. The report is the deliverable, so it is
+   * published once.
+   */
+  test("a stalled answer that only repeats the report is published once", () => {
+    const r = run({ mode: "restate", reask: "stalled", firstOutput: REPORT });
+    expect(r.status, r.stdout).toBe(0);
+    expect(r.stdout, "a report that calls nothing breaks no rule").toContain("ending_invalid=false");
+    expect(r.output, "the report stands, and the repeat is not published beside it").toBe(REPORT);
   });
 
   test("a machinery failure of the script's own is loud, not a quiet second turn", () => {
