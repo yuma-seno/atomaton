@@ -27939,7 +27939,7 @@
   {
     "path": "sessions/issue-1273/reviewer.json",
     "agent": "reviewer",
-    "messages": 39,
+    "messages": 41,
     "calls": 24,
     "failed": 0,
     "refused": 0,
@@ -27986,6 +27986,17 @@
           }
         },
         "started": "2026-12-12T05:05:44Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-12T05:37:29Z",
+        "ended_because": "completed",
+        "iterations": 1,
+        "loop_recoveries": 0,
+        "messages": 41,
+        "seconds": 7,
+        "server_calls": {},
+        "started": "2026-12-12T05:37:22Z"
       }
     ]
   },
