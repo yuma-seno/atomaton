@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1284: Antigravity プロバイダを使えるようにする\n\natoma に Antigravity プロバイダ（antigravity）が入ったら、atomaton でも使えるようにしてください。Claude Code 対応と同じ形です。atoma 側の形が固まってから着手してください。認証情報の受け渡しとシークレット名は atoma 側の決定に合わせ、決める前に確認を入れてください。",
+      "content": "Issue #1284: Antigravity プロバイダを使えるようにする\n**Labels:** atomaton/waiting-for-person\n\natoma に Antigravity プロバイダ（antigravity）が入ったら、atomaton でも使えるようにしてください。Claude Code 対応と同じ形です。atoma 側の形が固まってから着手してください。認証情報の受け渡しとシークレット名は atoma 側の決定に合わせ、決める前に確認を入れてください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-12T10:24:07Z",
@@ -944,10 +944,46 @@
     {
       "role": "assistant",
       "content": "atoma v0.10.0 の antigravity プロバイダの仕様を確認し、実装計画を固めました。着手前にシークレット名と受け渡し方の確認をしているところです。\n\n<details>\n<summary>確認した atoma 側の仕様</summary>\n\n- プロバイダ名 `antigravity`。`agy` CLI（≥ 1.1.8）を `agy -p` サブプロセスで実行。atoma は `/usr/local/bin/agy` を見る（`ATOMA_ANTIGRAVITY_BIN` で変更可）。\n- 認証情報は **`ANTIGRAVITY_OAUTH_TOKEN_FILE`** — `agy login` が書く OAuth トークンファイルの「中身」をシークレットに保存する（パスではなく内容）。\n- 追加で **`ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`**（unified ログイン形の2つ目）。省略可・空も可。GitHub は空のシークレットを保存できないため、ログイン形によっては登録不要／不可能。\n- `GEMINI_API_KEY`・ADC 系はプロバイダが除去するため渡さない。`provider: antigravity` の定義は `extra_body` / `extra_headers` 不可。\n\n</details>\n\n<details>\n<summary>実装計画（Claude Code 対応 #1221 / PR #1225, #1250 と同じ形）</summary>\n\n1. `RUN_CREDENTIALS`（`src/domain/delivery/declared-secrets.ts:115`）に2変数を追加し、`defaults.yaml` の delegate env 2 か所にも追加。`writeCredentialsStep` は `runCredentialEnv()` で自動追従（`prepare.ts` の手書き6行コメントは要更新）。\n2. リポジトリシークレット名は atoma 変数名そのまま `ANTIGRAVITY_OAUTH_TOKEN_FILE`（+ 必要なら `_SESSION_FILE`）。スロット余裕あり。\n3. runner ステップで公式インストーラ `curl -fsSL https://antigravity.google/cli/install.sh | bash` により `agy` を `/usr/local/bin/agy` に導入。`shell-guard` に `agy` 直接呼び出しの拒否を追加（`claude` と同じ扱い）。\n4. `ATOMA_DEFAULT_VERSION` を v0.9.0 → v0.10.0 に引き上げ、`docs/agents/reference.md` のプロバイダ表と手順を更新。\n5. テスト一式で検証。実機トークンでの起動確認はマージ後のシークレット登録に依存（Claude Code の締め方と同じ）。\n\n</details>\n\n確認したい点は一つだけです: **unified ログイン用の `ANTIGRAVITY_OAUTH_TOKEN_FILE`（セッション側ファイル）を初回からシークレット登録案内に含めるか**。atoma 側では省略可・空も許容なので、ルーティングには最初から入れておき、シークレット登録は通常ログイン形の `ANTIGRAVITY_OAUTH_TOKEN_FILE` だけを案内する、という進め方を推奨します。この進め方でよければそのまま実装（`/engineer` への引き渡し）に入ります。\n\n@yuma-seno 進め方の確認をお願いします。返信がなければ推奨案（ルーティングは2変数とも追加、シークレット登録案内は `ANTIGRAVITY_OAUTH_TOKEN_FILE` のみ）で実装を進めます。",
+      "atoma_metadata": {
+        "agent": "atomaton",
+        "github_comment_id": 7655630904
+      },
       "reasoning_content": "I should end this turn with a mention call to @yuma-seno asking for confirmation. But wait — I have my answer text above; the closing message must be the last message and ends the run. The answer above is already posted? No — the message above is a message that called a tool, so it's not final. My closing message needs to carry the confirmation question. But duplicating the whole plan would be long. The final message is the comment that survives; I should restate concisely.\n\nActually, my previous message already contains the full report and ended with a tool call (list_issues), so it remains in thread? The machinery posts the last message's body as the comment... actually the machinery posts a comment for the run; \"The comment you end on is the only thing you leave.\" Previous messages' bodies are part of the conversation posted? Unclear — safest is to end with a concise closing message carrying the question and the @yuma-seno mention.",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\nその内容でOKです。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-12T17:06:52Z",
+        "event_type": "issue_comment",
+        "id": 7656153972,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "承認をいただきました。実装を `engineer` に引き渡します。\n\n/engineer\n\natoma v0.10.0 の antigravity プロバイダを atomaton から使えるようにする。Claude Code 対応（#1221 / PR #1225, #1250）と同じ形。方針は issue #1284 で確認済み（@yuma-seno 承認）。\n\n<details>\n<summary>スコープ</summary>\n\n1. **認証情報のルーティング**\n   - `src/domain/delivery/declared-secrets.ts:115` の `RUN_CREDENTIALS` に `ANTIGRAVITY_OAUTH_TOKEN_FILE` と `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` を追加（後者は省略可 — 値がなければ run は空のセッションファイルなしで動く、atoma 側仕様）。\n   - `src/entrypoints/tools/defaults.yaml` の delegate env 2 か所（:259, :299 付近）に同じ2名を追加。手書き複製なので漏れると delegate 子 run に渡らない。\n   - `src/workflows/runner/prepare.ts:199` 付近の `writeCredentialsStep` の手書きコメント（「6行対6項目」）を更新。`runCredentialEnv()` は自動追従するはずなのでコード変更の要否を確認。\n2. **agy CLI のインストール** — `src/workflows/atomaton-runner.wac.ts:341` の `npm install -g @anthropic-ai/claude-code` と同じく、runner ステップに `curl -fsSL https://antigravity.google/cli/install.sh | bash` を追加し、`/usr/local/bin/agy` に配置（公式既定は `~/.local/bin/agy`。移動するか `ATOMA_ANTIGRAVITY_BIN` を設定するかは実装で決めてよい。atoma の既定パスは `/usr/local/bin/agy`、CLI 要件 ≥ 1.1.8）。コメントに claude と同じ理由（atoma のプロバイダが実行するもので、run の shell は経路にしない）を書く。\n3. **shell-guard** — `src/entrypoints/tools/hooks/shell-guard.ts:100` と `:107` に `agy` の拒否を追加（`claude` と同じ文言・antigravity プロバイダの帰属）。`shell-guard.test.ts` の `claude` ケースに対応するテストを追加。\n4. **atoma ピン上げ** — `src/workflows/actions/atoma-cli.ts:235` の `ATOMA_DEFAULT_VERSION` を `v0.9.0` → `v0.10.0`。v0.9.0 記載の周辺コメント・`docs/agents/reference.md:47` も更新。\n5. **ドキュメント** — `docs/agents/reference.md` のプロバイダ表に `antigravity` 行（`ANTIGRAVITY_OAUTH_TOKEN_FILE`、エンドポイントなし・runner が CLI を導入）と使い方の節を追加。シークレット登録は `ANTIGRAVITY_OAUTH_TOKEN_FILE` のみを案内（`_SESSION_FILE` は空を保存できないため unified ログイン形の人だけが登録する旨を書く）。`GEMINI_API_KEY` / ADC を渡さないこと、`extra_body` / `extra_headers` 不可（`atoma validate` が拒否）も記載。\n6. **シークレットスロット** — `SECRET_SLOTS = 10` で余裕あり。変更不要の確認のみ。\n\n</details>\n\n<details>\n<summary>受入基準</summary>\n\n- `bun test` 一式が通る（runner / shell-guard / agent-environment 契約テストを含む）。\n- `RUN_CREDENTIALS` 追加により `runCredentialEnv()` と `secretSlotEnv()`、`write-credentials-file.ts` の予約名リストが整合し、関連テストがそれを固定している。\n- agent 定義に `provider: antigravity` と書けば atoma が `agy` を実行する経路が生成される（シークレット登録前なので実機トークンでの起動確認は不可 — 形の検証まで。マージ後にシークレット `ANTIGRAVITY_OAUTH_TOKEN_FILE` の登録を人に依頼するコメントを PR に書くこと）。\n- lint / 型チェックが通る。\n\n</details>\n\n<details>\n<summary>制約</summary>\n\n- PR にシークレットを登録できないので、実機検証は「マージ後に `ANTIGRAVITY_OAUTH_TOKEN_FILE` を登録 → 試験 run」の順。PR 説明にその手順を書くこと。\n- コミット規約はリポジトリの `conventions` スキルに従うこと。\n- 作業ブランチはこの issue のブランチから切ること。\n\n</details>",
+      "reasoning_content": "Approve received. Hand to engineer. Should I load conventions skill? The engineer writes code; my job is dispatch. Just hand over with full scope.",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "Your closing message was not posted, and nothing it named was started or notified.\n\nYour closing message calls 2 things: `/engineer`, `@yuma-seno`. A closing message calls at most one thing:\n\n- one agent, as a line holding nothing but `/name`, taken from the colleagues named in your instructions, with the request on the lines after it;\n- or one person, as a single `@login` mention of somebody who is a collaborator or has taken part in this thread;\n- or nobody, in which case the machinery tells the person this work belongs to.\n\nWrite the closing message again, whole: it is the comment that will be posted. End it by calling one thing, or none. If it still does not make one clear call, the comment is posted with its calls left as text, none of them made, and the machinery notifies the person itself."
+    },
+    {
+      "role": "assistant",
+      "content": "承認をいただきました。実装を `engineer` に引き渡します。\n\n/engineer\n\natoma v0.10.0 の antigravity プロバイダを atomaton から使えるようにする。Claude Code 対応（#1221 / PR #1225, #1250）と同じ形。方針は issue #1284 で確認済み（オーナー承認）。\n\n<details>\n<summary>スコープ</summary>\n\n1. **認証情報のルーティング**\n   - `src/domain/delivery/declared-secrets.ts:115` の `RUN_CREDENTIALS` に `ANTIGRAVITY_OAUTH_TOKEN_FILE` と `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` を追加（後者は省略可 — 値がなければ run はセッションファイルなしで動く、atoma 側仕様）。\n   - `src/entrypoints/tools/defaults.yaml` の delegate env 2 か所（:259, :299 付近）に同じ2名を追加。手書き複製なので漏れると delegate 子 run に渡らない。\n   - `src/workflows/runner/prepare.ts:199` 付近の `writeCredentialsStep` の手書きコメント（「6行対6項目」）を更新。`runCredentialEnv()` は自動追従するはずなのでコード変更の要否を確認。\n2. **agy CLI のインストール** — `src/workflows/atomaton-runner.wac.ts:341` の `npm install -g @anthropic-ai/claude-code` と同じく、runner ステップに `curl -fsSL https://antigravity.google/cli/install.sh | bash` を追加し、`/usr/local/bin/agy` に配置（公式既定は `~/.local/bin/agy`。移動するか `ATOMA_ANTIGRAVITY_BIN` を設定するかは実装で決めてよい。atoma の既定パスは `/usr/local/bin/agy`、CLI 要件 ≥ 1.1.8）。コメントに claude と同じ理由（atoma のプロバイダが実行するもので、run の shell は経路にしない）を書く。\n3. **shell-guard** — `src/entrypoints/tools/hooks/shell-guard.ts:100` と `:107` に `agy` の拒否を追加（`claude` と同じ文言・antigravity プロバイダの帰属）。`shell-guard.test.ts` の `claude` ケースに対応するテストを追加。\n4. **atoma ピン上げ** — `src/workflows/actions/atoma-cli.ts:235` の `ATOMA_DEFAULT_VERSION` を `v0.9.0` → `v0.10.0`。v0.9.0 記載の周辺コメント・`docs/agents/reference.md:47` も更新。\n5. **ドキュメント** — `docs/agents/reference.md` のプロバイダ表に `antigravity` 行（`ANTIGRAVITY_OAUTH_TOKEN_FILE`、エンドポイントなし・runner が CLI を導入）と使い方の節を追加。シークレット登録は `ANTIGRAVITY_OAUTH_TOKEN_FILE` のみを案内（`_SESSION_FILE` は空を保存できないため unified ログイン形の人だけが登録する旨を書く）。`GEMINI_API_KEY` / ADC を渡さないこと、`extra_body` / `extra_headers` 不可（`atoma validate` が拒否）も記載。\n6. **シークレットスロット** — `SECRET_SLOTS = 10` で余裕あり。変更不要の確認のみ。\n\n</details>\n\n<details>\n<summary>受入基準</summary>\n\n- `bun test` 一式が通る（runner / shell-guard / agent-environment 契約テストを含む）。\n- `RUN_CREDENTIALS` 追加により `runCredentialEnv()` と `secretSlotEnv()`、`write-credentials-file.ts` の予約名リストが整合し、関連テストがそれを固定している。\n- agent 定義に `provider: antigravity` と書けば atoma が `agy` を実行する経路が生成される（シークレット登録前なので実機トークンでの起動確認は不可 — 形の検証まで。マージ後にシークレット `ANTIGRAVITY_OAUTH_TOKEN_FILE` の登録を人に依頼するコメントを PR に書くこと）。\n- lint / 型チェックが通る。\n\n</details>\n\n<details>\n<summary>制約</summary>\n\n- PR にシークレットを登録できないので、実機検証は「マージ後に `ANTIGRAVITY_OAUTH_TOKEN_FILE` を登録 → 試験 run」の順。PR 説明にその手順を書くこと。\n- コミット規約はリポジトリの `conventions` スキルに従うこと。\n- 作業ブランチはこの issue のブランチから切ること。\n\n</details>",
+      "reasoning_content": "The mention of @yuma-seno appeared inside text — I quoted it in the details block. Rewrite, calling only /engineer.",
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7655630904,
+        "github_comment_id": 7656195249,
         "agent": "atomaton"
       }
     }
@@ -955,11 +991,11 @@
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "71e7e1348678db61d69bc31966ee09fe8de1d2b0fbe6a43a8065ada21bc7c997",
-      "version": 1,
+      "event_count": 3,
+      "session_number": "1284",
+      "snapshot_hash": "cc0ef07194f7bf6b778d8071277d5480c1fc30a5bcff5830281b5afc2f2d732d",
       "type": "issue",
-      "session_number": "1284"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -992,6 +1028,28 @@
         }
       },
       "started": "2026-12-12T16:26:25Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-12T17:09:09Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 102,
+      "seconds": 24,
+      "server_calls": {},
+      "started": "2026-12-12T17:08:45Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-12T17:09:27Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 104,
+      "seconds": 18,
+      "server_calls": {},
+      "started": "2026-12-12T17:09:09Z"
     }
   ]
 }
