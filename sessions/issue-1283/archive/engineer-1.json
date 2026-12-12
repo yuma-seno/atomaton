@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1283: 親の受け入れ完了後でも未起動の子を起動でき、子完了で親に再集約が走る\n**Labels:** atomaton/in-progress\n\n親の集約と受け入れ完了判定が終わった後でも、親から未起動の子Issueを起動できてしまいます。また、その子が終わると完了済みの親に集約がもう一度走ります。実例は palm #142 と子 #144 です。親を閉じても子は止まらない点は問題ありません。未起動の子が残っている間は親を完了にしない、など、親子の順序が逆にならない形にしてください。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1283",
+        "author": "yuma-seno",
+        "created_at": "2026-12-12T09:58:08Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7649542450,
+        "author": "yuma-seno",
+        "created_at": "2026-12-12T09:58:11Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "この問題を分解しました。これは、Atomaton 配信機械 (`src/`) における 1 つの一貫した欠陥です。親の集約が完了した後でも、親の実行によって未起動の子を起動でき、その後の子の完了が完了済みの親で集約ゲートを再実行してしまいます (palm #142/#144 が実例です)。必要なガードは 2 つあります:\n\n1. **`launch_sub_agent` が順序の逆転を拒否する必要があります。** `src/entrypoints/tools/mcp/atomaton.ts:103` の `handleLaunchSubAgent` は、親が既に集約を完了している場合 (親のスレッド上に `atomaton:aggregated` マーカーが立っている、または親がクローズ済みである)、または親のターンの最後の終了が `done` である場合に、ディスパッチを拒否する必要があります。この拒否は、集約が完了する前に未起動の子を起動するよう親のエージェントに指示する必要があります。既存の参照先: `AGGREGATED_TAG` (`src/adapters/github/tags.ts`)、`readThreadStanding`/`threadOrUnreadable` (`src/domain/work/thread-standing.ts`、`src/adapters/github/thread.ts`)、および親クローズ用の既存の `refused-closed` シェイプ (`src/adapters/aggregation.ts:540`)。\n2. **未起動のオープンなサブイシューが残っている間は、親の完了を保留する必要があります。** `src/entrypoints/tools/lib/conclude-issue.ts:168` にある `concludeIssue` のボット authored パスは、既に配送ゲート (#1156) を持っています。同じパスに 2 番目のゲートを追加してください: `countOpenSiblings` (`src/adapters/github/sibling-check.ts`) が、`wasLaunchedOn` がディスパッチレコードを保持していないオープンなトラック済みサブイシューを報告している場合 (つまり `childStillWorking` が true だが未起動の場合)、#1156 と同じシェイプでクローズを拒否してください — `blockedCloseMessage` に類似した `close-readiness.ts` の新しいワーディングで、「未起動のサブイシューを `launch_sub_agent` で起動してから、再度クローズをリクエストしてください」と指示します。既に起動済みだが実行中のサブイシューは既にゲートを介してクローズをブロックしています (集約は `waiting` を回答します)。このゲートは特に未起動のものを対象としています。\n\nこれら 2 つのゲートにより、ゲートが再起動したときに親が既に完了しているという事後シナリオを除き、順序の逆転が防止されます。既にクローズ済みの親に対する集約ゲートは既に `parent-closed` を回答するため (`src/adapters/aggregation.ts:540`)、事後のパスはカバーされます。既存のテストハーネス (`src/entrypoints/tools/mcp/mcp.test.ts` の `launch_sub_agent` における拒否テスト、および `conclude-issue` の #1156 ブロックテスト) を拡張してください。\n\n/engineer\nこのイシューを実装してください: 未起動の子が親の完了後に起動されるのを防ぎ、未起動のサブイシューがオープンなままである間は親のクローズを保留することで、親子の順序の逆転を防ぎます。\n\n範囲:\n1. `src/entrypoints/tools/mcp/atomaton.ts` の `handleLaunchSubAgent`: ディスパッチする前に、親ノード (この実行のイシュー) のスレッドを読み取ります。`atomaton:aggregated` マーカーが未解決の状態で立っている場合、親イシューがクローズされている場合、または親の最後のターンの終了が `done` である場合、呼び出しを拒否します。拒否メッセージには、集約が完了する前に未起動の子を起動するよう指示します。`src/adapters/github/tags.ts` の `AGGREGATED_TAG`、`src/domain/work/thread-standing.ts` / `src/adapters/github/thread.ts` の `readThreadStanding` / `threadOrUnreadable`、および親クローズ用の `refused-closed` シェイプ (`src/adapters/aggregation.ts:540`) を再利用してください。スレッドの読み取りに失敗した場合は、ディスパッチせずに拒否してください (既存のフェイルクローズの方向に従ってください)。\n2. `src/entrypoints/tools/lib/conclude-issue.ts` の `concludeIssue` (ボット authored パス、#1156 配送ゲートと共に): `countOpenSiblings` がディスパッチレコードを持たないオープンなトラック済みサブイシューを報告している場合 (`wasLaunchedOn`、`childStillWorking`)、#1156 と同じシェイプでクローズをブロックします。`src/domain/work/close-readiness.ts` に新しいワーディング関数を追加し、未起動の子を `launch_sub_agent` で起動してから再度クローズを求めるよう指示します。既に起動済みの実行中のサブイシューは変更しないでください — 既に `waiting` 集約パスを介してゲートが行われています。\n3. テスト: 既存の `launch_sub_agent` 拒否テストを `src/entrypoints/tools/mcp/mcp.test.ts` (例: 行 6426–6551 の周辺) で拡張し、集約マーカーが立っている親、クローズ済みの親、および `done` で終了した親に対する新しい拒否をカバーします。既存の `close-readiness` テスト (`mcp.test.ts:7117` の #1156 ブロックテスト) と並行して、未起動のオープンなサブイシューを持つ親に対する conclude-block テストを追加してください。\n\n制約: `src/**` のみを変更し、`dist/**` は変更しないでください。`package.json` の `version` は変更しないでください。既存のフェイルクローズの方向に従ってください — ゲートが判断できない場合はディスパッチもクローズも行わないでください。未起動のサブイシューは、GitHub のネイティブサブイシューリンクから `countOpenSiblings` が読み取るトラック済み (`atomaton:sub-issue` ラベル) のオープンな子であり、未起動の判定はスレッドディスパッチレコード (`wasLaunchedOn`) から取得されます。ラベルからは取得しないでください。PR をこのイシューのブランチからオープンし、レビュアーを `reviewer` に設定してください。\n\n検証: `bun test` でテストスイート全体を実行してください (少なくとも `mcp.test.ts` と、close-readiness/adapters テスト)。追加した両方の拒否パスに対する新規テストと、既存の正常なディスパッチおよび正常なクローズのパスが影響を受けていないことを確認してください。\n\n\n---\n_Tokens: 1207782 total (1202087 prompt + 5695 completion, 1141952 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/48960546707) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7649614246,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-12T10:03:34Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "2012111e5947670f709baf1a776f35e27a960a0d9a2a277645dd76bd7427bf95",
+      "event_count": 3,
+      "agent": "engineer"
+    }
+  }
+}
