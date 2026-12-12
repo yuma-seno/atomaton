@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1277: 未起動の子を残して ended=waiting で終わると、誰も再呼び出しせずボールが消える\n\npalm #142 で実測しました。集約runが、未起動の子 #144 を残作業として挙げ、別ツリーの #141 のマージを待つとして ended=waiting で終わりました（コメント 7645748898）。#144 はコメント0件で一度も起動されておらず、#141 が終わっても #142 を呼び直す仕組みがないため、誰もボールを持っていない状態になっています。人間あての通知も出ていません。\n\n受け入れは、親が未起動の子を残して ended=waiting で終わる形が表現できないことです。子を起動するか、待ち先の完了で親が再呼び出しされることが保証されるか、人間に通知されるか。直し方の選択は設計判断として委ねます。",
+      "content": "Issue #1277: 未起動の子を残して ended=waiting で終わると、誰も再呼び出しせずボールが消える\n**Labels:** atomaton/in-progress\n\npalm #142 で実測しました。集約runが、未起動の子 #144 を残作業として挙げ、別ツリーの #141 のマージを待つとして ended=waiting で終わりました（コメント 7645748898）。#144 はコメント0件で一度も起動されておらず、#141 が終わっても #142 を呼び直す仕組みがないため、誰もボールを持っていない状態になっています。人間あての通知も出ていません。\n\n受け入れは、親が未起動の子を残して ended=waiting で終わる形が表現できないことです。子を起動するか、待ち先の完了で親が再呼び出しされることが保証されるか、人間に通知されるか。直し方の選択は設計判断として委ねます。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-12T06:09:49Z",
@@ -393,22 +393,77 @@
     {
       "role": "assistant",
       "content": "`/architect`\n\n判断が必要です: 未起動の子を残して ended=waiting（`parked`）で終わった親が、誰にも再呼び出しされず人間にも通知されない状態を、システムのどの層で不可能にするか。#1277 の実測（palm #142 が未起動の子 #144 を残して ended=waiting で終了、#141 のマージ待ちと主張、コメント 7645748898）が発端で、受け入れは「この形の終了が表現できないこと」です。\n\n動かすべき outcome: 親 run が未起動の子を残して終わったとき、(a) 子が起動される、(b) 待ち先の完了で親が確実に再呼び出しされる、(c) 人間に通知される — のいずれかが保証されること。\n\n<select_framework>\n</select_framework>\n\n<details><summary>コード上の根拠（このリポジトリで読んだ箇所）</summary>\n\n- 原因の核は2つの読みの不一致です。`src/domain/work/turn-standing.ts:220` の `openUnderOf` は「起動済みか」を問わず**すべての** open な子を数え、`turn.ts:417` の `workOpenUnder(signals)` が真なら `ended: \"parked\"` を返します。一方 `src/adapters/github/sibling-check.ts:84-90` の `countOpenSiblings`（親を再呼び出しする集約ゲート）は、意図的に**未起動の子を数えません**（`wasLaunchedOn` が偽の 子は除外、86-87行目のコメント「a later phase of a plan sits unlaunched until the phase before it finishes」）。結果: 起動されていない子が openUnder を 1 以上に保ち親を parked にするのに、その子は集約ゲートからは存在しないのと同じ — 誰も親を起こしません。\n- parked の前提がここで崩れています。`turn.ts:403` 以下「A park's premise is that the children are already running and nothing on this node is going to speak for it」。また `src/domain/work/completion-mention.ts:138` は `ended === \"parked\"` を人間への mention から静かに外します — だから「誰もボールを持っていない」状態が無通知で成立します。\n- さらに #142 のケースでは待ち先（#141）が**別ツリー**にあり、その完了でこの親を起こすイベントがシステムに存在しません（「Closes #N」的な待ち先追跡の仕組みは現状ない）。\n- 関連する既存の調整: `stale-lock.ts` の `PARK_COLLECTION_MINUTES` は「誰も集めない park」を解放するが、解放＝人間の追跡ではない。`completion-mention.ts:72-74` は「open な sub-issue について親を起こすものはない」を mention すべき根拠として明記しているが、parked はその前に静かにされる。\n\n</details>\n\n<known-unknowns>\n</known-unknowns>\n\n決めてほしいこと: この修正をどの層で入れるか。私が候補として絞れなかった3つ —\n\n1. **終了語を正す**: `openUnderOf` を `countOpenSiblings` と同じ「起動済みのみ」に揃え、未起動の子だけが残っている親は parked にせず人間に引き戻す（mention が発火する）。最小だが、「未起動の子を持つ親」が正常に終了できなくなる。\n2. **未起動子の自動起動**: 親が parked で終わる時点で未起動の子を起動する、または再呼び出し時に起動する。依存フェーズ設計（sibling-check の前提）と衝突する可能性がある。\n3. **待ち先追跡**: 別ツリーへの待ち（#141 のマージ待ち）を表現できる語と、その完了で親を起こす仕組みを新設。範囲が最も大きい。\n\n直し方の選択は issue で設計判断として委ねられています。決定を書き戻していただければ、私は分解して実装に渡します。",
-      "reasoning_content": "Now I understand the mechanism. The bug: parent run #142 ended \"waiting\" (parked?) with unlaunched child #144 left. countOpenSiblings excludes unlaunched children so the parent would never be re-invoked when #141 (sibling tree?) closes. Wait — #141 is in a different tree; #142 waits for #141's merge? Actually the parent waits on #141 merging, which is outside its subtree, so nothing re-invokes #142.\n\nThe bug: a run ends ended=waiting (parked) with (a) an unlaunched child and (b) a wait target outside its subtree (#141 in another tree). Neither triggers re-invocation. Acceptance: this state must not be expressible — either launch the child, guarantee re-invocation on wait-target completion, or notify a person.\n\nThis is a design decision (\"直し方の選択は設計判断として委ねます\") — the issue says the fix choice is delegated as a design decision. But the acceptance is clear. The three options: launch child / guarantee re-invocation / notify person. Which one is a product decision? The issue says design decision delegated. Hmm — \"直し方の選択は設計判断として委ねます\" — the choice of fix is entrusted as a design decision. That maps to /architect: \"one outcome that would move several parts at once, a choice whose alternatives cannot be told apart here\". Indeed the three alternatives (launch, guarantee re-invocation via wait-target tracking, notify person) cannot be told apart without a second opinion — this touches the ending vocabulary, aggregation gate, notification machinery, across several parts.\n\nPer my role: hand to /architect with the decision needed, purpose, and what I couldn't settle. I've gathered the relevant code grounds:\n\n- turn.ts endingOf: `workOpenUnder` counts ALL open linked children/pullRequests (turn-standing.ts:225) regardless of launched-ness → so openUnder includes unlaunched #144, giving ended=parked (\"waiting\" tag). Parked means \"machinery will collect via aggregation re-invocation\" — but aggregation only re-invokes when countOpenSiblings hits 0 AND... actually when a child closes. Unlaunched child never closes → parent never re-invoked. And completion-mention silences mention for `parked` (line 138). So the ball disappears silently. That's exactly the reported failure: parked ending on a parent whose only open child is unlaunched, and whose wait target is outside its tree.\n\nInteresting: two mechanisms disagree — sibling-check.ts:87 deliberately excludes unlaunched children (\"must not hold the parent back\"), but openUnderOf/turn-standing counts them → parks. The park's premise \"children are already running\" fails when children aren't launched.\n\nGreat material for architect. Write /architect closing message with decision, purpose, grounds in details fold.",
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7646134145,
-        "agent": "atomaton"
+        "agent": "atomaton",
+        "github_comment_id": 7646232275
+      },
+      "reasoning_content": "Now I understand the mechanism. The bug: parent run #142 ended \"waiting\" (parked?) with unlaunched child #144 left. countOpenSiblings excludes unlaunched children so the parent would never be re-invoked when #141 (sibling tree?) closes. Wait — #141 is in a different tree; #142 waits for #141's merge? Actually the parent waits on #141 merging, which is outside its subtree, so nothing re-invokes #142.\n\nThe bug: a run ends ended=waiting (parked) with (a) an unlaunched child and (b) a wait target outside its subtree (#141 in another tree). Neither triggers re-invocation. Acceptance: this state must not be expressible — either launch the child, guarantee re-invocation on wait-target completion, or notify a person.\n\nThis is a design decision (\"直し方の選択は設計判断として委ねます\") — the issue says the fix choice is delegated as a design decision. But the acceptance is clear. The three options: launch child / guarantee re-invocation / notify person. Which one is a product decision? The issue says design decision delegated. Hmm — \"直し方の選択は設計判断として委ねます\" — the choice of fix is entrusted as a design decision. That maps to /architect: \"one outcome that would move several parts at once, a choice whose alternatives cannot be told apart here\". Indeed the three alternatives (launch, guarantee re-invocation via wait-target tracking, notify person) cannot be told apart without a second opinion — this touches the ending vocabulary, aggregation gate, notification machinery, across several parts.\n\nPer my role: hand to /architect with the decision needed, purpose, and what I couldn't settle. I've gathered the relevant code grounds:\n\n- turn.ts endingOf: `workOpenUnder` counts ALL open linked children/pullRequests (turn-standing.ts:225) regardless of launched-ness → so openUnder includes unlaunched #144, giving ended=parked (\"waiting\" tag). Parked means \"machinery will collect via aggregation re-invocation\" — but aggregation only re-invokes when countOpenSiblings hits 0 AND... actually when a child closes. Unlaunched child never closes → parent never re-invoked. And completion-mention silences mention for `parked` (line 138). So the ball disappears silently. That's exactly the reported failure: parked ending on a parent whose only open child is unlaunched, and whose wait target is outside its tree.\n\nInteresting: two mechanisms disagree — sibling-check.ts:87 deliberately excludes unlaunched children (\"must not hold the parent back\"), but openUnderOf/turn-standing counts them → parks. The park's premise \"children are already running\" fails when children aren't launched.\n\nGreat material for architect. Write /architect closing message with decision, purpose, grounds in details fold.",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": " 未起動の子しか残っていない親は、`parked` で終わらせず通常の終了にして人間に mention を出します。選択肢1を絞った形です。起動済みの子が 1 つもなければ park の前提が成り立たないので、`turn.ts` の park 判定が見る「開いている子」の数え方を `countOpenSiblings` と揃えます。コードは `turn.ts:417` と `sibling-check.ts:84-90` の読みだけで、実装や実行はしていません。\n\n## 原因\n\n`turn.ts:403-417` の park は、子がすでに動いていて、集約ゲートが親を呼び直すことを前提にしています。ところが `openUnderOf` は未起動の子も数えます。一方 `countOpenSiblings` は、後続フェーズが未起動のまま待つ設計のため、未起動の子を数えません。そのため #142 では次の状態になりました。\n\n- 未起動の #144 が open として数えられ、親は `parked` になりました。\n- ゲートからは、起動済みで開いている子が 0 件に見えます。\n- `completion-mention.ts` は `parked` を人間への mention から外します。\n- 結果として、誰も親を呼び直さず、誰にも通知されません。\n\n## 決定\n\n1. `parked` にするのは、起動済みで未完の子が 1 つ以上ある場合だけにします。この「起動済みで未完」の判定は `countOpenSiblings` と同じ述語を共有し、2 か所に別々の定義を置きません。\n2. 開いている子が未起動のものだけの親は、`parked` にせず通常の終了にします。`completion-mention` の「open な sub-issue について親を起こすものはない」という根拠が効き、人間に mention が出ます。これで受け入れ条件の (c) が構造的に保証されます。\n3. 子の状態が読めないときは、これまで通り `parked` にします。`turn.ts:414` のコメントのとおり、動いているかもしれない node を誤って解放するほうが取り返しがつかないためです。\n\n## 棄てた選択肢\n\n- 選択肢2（未起動の子の自動起動）は採りません。未起動の子は、前フェーズの完了を待つ依存フェーズであることが多いです。起動順は親 run の判断で、機構が先回りすると `sibling-check` の前提と衝突します。\n- 選択肢3（別ツリーの待ち先追跡）は今回は採りません。#141 のマージで #142 を起こすイベントを新設するには、待ち先を表す語と購読の仕組みが要り、範囲が大きすぎます。#142 のような別ツリー待ちは、人間への mention で足ります。需要が繰り返し出たら別 issue にします。\n\n## 確かめていないこと\n\n- 「起動済みか」を問う `wasLaunchedOn` が、`turn.ts` の純粋なドメイン層から呼べるか、signals に数として渡す形になるかは読んでいません。ドメイン層に GitHub 呼び出しを持ち込まず、signals に `launchedOpenUnder` のような値を足して adapter 側で計算するのが筋だと考えます。\n- 起動済みの子がすべて完了済みで、未起動の子だけが残った親は、これまで park していても集約ゲートで呼び直されていた可能性があります。その場合、人間への mention が 1 件増えます。これは意図した変更です。\n\n## 実装の分解案\n\n1. `launchedOpenUnder` を signals に追加し、`countOpenSiblings` と同じ述語を共有します。\n2. `workOpenUnder` の判定を、起動済みの子の有無に切り替えます。\n3. テストを足します。未起動の子のみ残る場合は parked にならず mention が出ること。起動済みの子が残る場合と、読めない場合は parked のままであること。\n\n/atomaton\n上の分解案を実装用の子 issue に切って `engineer` に渡してください。\n\n\n---\n_Tokens: 45232 total (43331 prompt + 1901 completion, 0 of the prompt cached)_\n_run by [architect](https://github.com/yuma-seno/atomaton/actions/runs/48940600512) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-12T06:17:36Z",
+        "event_type": "issue_comment",
+        "id": 7646181327,
+        "layer": "github-context",
+        "source": "github"
       }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_9cad5e9ebf3f46fbaaca826e",
+          "type": "function",
+          "function": {
+            "name": "create_sub_issue",
+            "arguments": "{\"body\":\"## 目的\\n\\n親 run が未起動の子だけを残して終わったときに `parked` になるため、誰も親を再呼び出しせず人間への通知も出ない（#1277、palm #142 の実測）。設計決定済み: 起動済みで未完の子が 1 つ以上あるときだけ `parked` にし、未起動の子だけが残る親は通常の終了にして人間に mention を出す。\\n\\n## 背景（architect の決定）\\n\\n- 原因: `src/domain/work/turn-standing.ts:220` の `openUnderOf` は起動済みかを問わずすべての open な子を数え、`src/domain/work/turn.ts:417` の `workOpenUnder` が真なら `parked` を返す。一方、親を再呼び出しする集約ゲート `src/adapters/github/sibling-check.ts:84-90` の `countOpenSiblings` は `wasLaunchedOn` で未起動の子を意図的に除外する。結果、未起動の子だけが残る親は parked になるのに誰にも呼ばれない。`src/domain/work/completion-mention.ts:138` は parked を mention 対象から外すため、人間への通知もない。\\n- 決定1: `parked` は起動済みで未完の子が 1 つ以上ある場合だけ。「起動済みで未完」の述語は `countOpenSiblings` と**共有**し、2 か所に別々の定義を置かない。\\n- 決定2: 開いている子が未起動のものだけの親は `parked` にせず通常の終了にする。`completion-mention` の「open な sub-issue について親を起こすものはない」という根拠により人間に mention が出る。\\n- 決定3: 子の状態が読めないときは従来どおり `parked`（`turn.ts:414` のコメントのとおり、動いているかもしれない node の誤解放を避けるため）。\\n- 棄てた選択肢: 未起動子の自動起動（依存フェーズ設計と衝突）、別ツリー待ち先追跡（範囲が大きすぎる。需要が繰り返し出たら別 issue）。\\n\\n## スコープ\\n\\n1. `launchedOpenUnder` を signals（`TurnSignals`、`src/domain/work/turn.ts`）に追加。ドメイン層に GitHub 呼び出しを持ち込まず、adapter 側（`turn-standing.ts` の `openUnderOf` と同じ読み箇所）で `countOpenSiblings` と同じ述語（`wasLaunchedOn`、完了報告、PR マージ済み）を用いて計算する。\\n2. `workOpenUnder`（`turn.ts:483`）の判定を「起動済みの子の有無」に切り替える。`parked` 判定（`turn.ts:417`）と `heldByOpenWork`（`turn-standing.ts:204`）の両方でこの語を使う箇所が整合することを確認。\\n3. 読み取り失敗時は従来どおり `openUnderUnread` → parked を維持。\\n4. テスト:\\n   - 未起動の子のみ残る場合は parked にならず（通常終了）、`shouldMentionOnCompletion` が true になること。\\n   - 起動済みで未完の子が残る場合は parked のまま（mention なし）。\\n   - 子の状態が読めない場合は parked のまま。\\n   - 既存テスト（`src/domain/work/turn.test.ts`、`src/entrypoints/machinery/patrol-turns.test.ts`、`src/domain/work/turn-standing.test.ts`）が新しい語彙で整合すること。\\n\\n## 制約\\n\\n- 「起動済みで未完」の述語は `countOpenSiblings`（`sibling-check.ts`）と共有すること。`wasLaunchedOn`（`src/adapters/github/thread.ts`）、`reportedChildren`、PR マージ済み判定を複製しない。\\n- ドメイン層（`src/domain/work/`）は純粋: GitHub 呼び出しは adapter 側で行い、結果を signals に渡す。\\n- 互換フォールバックは入れない。挙動が変わる箇所（起動済みの子がすべて完了済みで未起動の子だけが残る親は、これまで park でも mention 増になる）は意図した変更で、コメントに書く。\\n\\n## 検証\\n\\n- 既存テストスイート全体が通ること（bun test）。\\n- 上記の新規テストが通ること。\\n\\n## 完了条件（close condition）\\n\\nこの issue のブランチ上のマージ済み PR ヘッドで、(1) 未起動の子のみ残る親が parked ではなく通常終了になり mention が出ること、(2) 起動済み未完の子が残る親は parked のままであること、(3) 読めない場合は parked のままであること、が `src/domain/work/` のテストで検証され、述語が `countOpenSiblings` と共有されていること。engineer が検証結果を報告した時点で atomaton がクローズを判断する。\",\"title\":\"parked 判定を「起動済みで未完の子がいる」場合に限定し、未起動の子だけが残る親は人間に mention する\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Load conventions skill first? It's for making/committing changes; here I'm creating a sub-issue. Maybe load conventions before handing off — it's about making changes. The engineer will handle. I'll create one sub-issue (this is one leaf) and dispatch to engineer.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1278,\"url\":\"https://github.com/yuma-seno/atomaton/issues/1278\",\"parent\":1277}",
+      "tool_call_id": "call_9cad5e9ebf3f46fbaaca826e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_021e888457ad48d99bdd379f",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\": \"engineer\", \"issue\": 1278}]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1278→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_021e888457ad48d99bdd379f"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "f484be6feff4269823df0e8493d317414c5881cc0c6c90f4d605fb395fbc880e",
-      "version": 1,
+      "event_count": 3,
+      "session_number": "1277",
+      "snapshot_hash": "99b81527fc62dc7ec928c6b34d0ad839405e47348f983b17e4f64250dbd786dd",
       "type": "issue",
-      "session_number": "1277"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -435,6 +490,24 @@
         }
       },
       "started": "2026-12-12T06:12:13Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-12T06:20:45Z",
+      "ended_because": "completed",
+      "iterations": 2,
+      "loop_recoveries": 0,
+      "messages": 47,
+      "seconds": 40,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "github": {
+          "create_sub_issue": 1
+        }
+      },
+      "started": "2026-12-12T06:20:05Z"
     }
   ]
 }
