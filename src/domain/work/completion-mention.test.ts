@@ -62,12 +62,12 @@ describe("shouldMentionOnCompletion", () => {
    * machinery contradicting its own tag is what this holds shut.
    */
   test("says nothing when the run parked its turn on work underneath it", () => {
-    const parked = ended({ openUnder: 1 });
+    const parked = ended({ launchedOpenUnder: 1 });
     expect(parked.ended, "the ending a park derives").toBe("parked");
     expect(shouldMentionOnCompletion({ ...base, ending: parked })).toBe(false);
     // A park beats a directive too, and the silence holds either way: whichever shape
     // the thread took, the ball is a child's and nobody is being asked for a turn.
-    expect(shouldMentionOnCompletion({ ...base, ending: ended({ openUnder: 1, directive: addressed("engineer") }) })).toBe(false);
+    expect(shouldMentionOnCompletion({ ...base, ending: ended({ launchedOpenUnder: 1, directive: addressed("engineer") }) })).toBe(false);
   });
 
   /**

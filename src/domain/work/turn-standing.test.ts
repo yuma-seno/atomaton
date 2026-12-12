@@ -20,6 +20,7 @@ import {
   type CheckStanding,
   type MergeSignalsRead,
   type RunLiveness,
+  type SiblingStanding,
   type SiblingsRead,
   type ThreadStanding,
   type ThreadStandingReads,
@@ -28,7 +29,8 @@ import {
 import { addressed } from "./testing/addressee.ts";
 import type { IdentifiedComment, TurnReaders } from "./thread.ts";
 import type { NodeState } from "./work-tree.ts";
-import { armsChecksWait, shouldReleaseGuard } from "./turn.ts";
+import { shouldMentionOnCompletion } from "./completion-mention.ts";
+import { armsChecksWait, shouldReleaseGuard, type TurnEnding } from "./turn.ts";
 import { endingFromStanding, type RunWord } from "./turn-standing.ts";
 
 /** The vocabulary the fold reads, stubbed — the same shape `thread.test.ts` uses. */
@@ -86,14 +88,40 @@ const word = (over: Partial<RunWord> = {}): RunWord => ({
   ...over,
 });
 
+/** Whether the result comment would fetch a person: the question the park's narrowing is about. */
+const mentioned = (ending: TurnEnding, chainContinues: boolean): boolean =>
+  shouldMentionOnCompletion({
+    ending,
+    chainContinues,
+    notify: "octocat",
+    agentCalledHuman: false,
+    isSubIssue: false,
+    issueClosed: false,
+  });
+
 const LIVE: RunLiveness = { source: "run-infrastructure", node: { read: true, live: true } };
 const IDLE: RunLiveness = { source: "run-infrastructure", node: { read: true, live: false } };
 const UNREADABLE: RunLiveness = { source: "run-infrastructure", node: { read: false, why: "refused" } };
 
-const children = (states: readonly NodeState[]): SiblingsRead => ({
+/**
+ * One child, as the tree and this node's thread say it stands (#1278).
+ *
+ * `launched` defaults to true and the two finishing facts to false: a child a run was
+ * started on and which has not finished is what a park is about, so a case that is not
+ * about those three facts does not have to spell them.
+ */
+type ChildFact = Partial<Omit<SiblingStanding, "number" | "state">> & { state?: NodeState };
+
+const children = (...facts: readonly ChildFact[]): SiblingsRead => ({
   source: "issue-tree",
   read: true,
-  children: states.map((state, index) => ({ number: 100 + index, state, reported: false })),
+  children: facts.map((fact, index) => ({
+    number: 100 + index,
+    state: fact.state ?? "open",
+    launched: fact.launched ?? true,
+    reported: fact.reported ?? false,
+    merged: fact.merged ?? false,
+  })),
   pullRequests: [],
 });
 
@@ -133,7 +161,7 @@ const merge = (
 
 describe("endingFromStanding", () => {
   test("a run that did not come back failed, whatever the node says", () => {
-    const ended = endingFromStanding(standing({ siblings: children(["open"]) }), word({ succeeded: false }));
+    const ended = endingFromStanding(standing({ siblings: children({}) }), word({ succeeded: false }));
     expect(ended.ending.ended).toBe("failed");
   });
 
@@ -189,14 +217,14 @@ describe("endingFromStanding", () => {
 
   describe("the park", () => {
     test("work open under the node is the park, and holds the guard", () => {
-      const ended = endingFromStanding(standing({ siblings: children(["open", "done"]) }), word());
+      const ended = endingFromStanding(standing({ siblings: children({ state: "open" }, { state: "done" }) }), word());
       expect(ended.ending.ended).toBe("parked");
       expect(ended.heldByOpenWork).toBe(true);
       expect(shouldReleaseGuard(ended.ending)).toBe(false);
     });
 
     test("nothing open under it is a finish", () => {
-      const ended = endingFromStanding(standing({ siblings: children(["done"]) }), word());
+      const ended = endingFromStanding(standing({ siblings: children({ state: "done" }) }), word());
       expect(ended.ending.ended).toBe("finished");
       expect(ended.heldByOpenWork).toBe(false);
     });
@@ -205,6 +233,46 @@ describe("endingFromStanding", () => {
       const ended = endingFromStanding(standing({ siblings: UNREADABLE_TREE }), word());
       expect(ended.ending.ended).toBe("parked");
       expect(ended.heldByOpenWork).toBe(true);
+    });
+
+    /**
+     * #1277/#1278: a child nobody started is not work in progress.
+     *
+     * A later phase of a plan sits unlaunched until the phase before it finishes, so no run
+     * is coming for it and no aggregation re-invocation fires. The parent parked on it
+     * anyway — held for a turn that could never come, with the completion mention silenced
+     * — and this is the case the narrowing exists for: it ends ordinarily, and the mention
+     * is what reaches a person who can start the unlaunched phase by hand.
+     */
+    test("a child nobody started does not park the parent, and the mention asks a person", () => {
+      const ended = endingFromStanding(standing({ siblings: children({ launched: false }) }), word());
+      expect(ended.ending.ended).toBe("finished");
+      expect(ended.heldByOpenWork).toBe(false);
+      expect(shouldReleaseGuard(ended.ending), "nothing is coming, so the node is free").toBe(true);
+      expect(mentioned(ended.ending, ended.chainContinues)).toBe(true);
+    });
+
+    /** The same parent with a launched child left: work is under way, so it parks and is silent. */
+    test("a launched child that has not finished still parks, and silences the mention", () => {
+      const ended = endingFromStanding(standing({ siblings: children({}, { launched: false }) }), word());
+      expect(ended.ending.ended).toBe("parked");
+      expect(ended.heldByOpenWork).toBe(true);
+      expect(shouldReleaseGuard(ended.ending)).toBe(false);
+      expect(mentioned(ended.ending, ended.chainContinues)).toBe(false);
+    });
+
+    /**
+     * The boundary the change moves: a child that reported is finished however its state
+     * still reads, so a parent whose launched children have all finished and which is left
+     * with only unlaunched ones is NOT parked — it asks a person, where it used to park.
+     */
+    test("launched children that all finished leave only the unlaunched ones, and that is no park", () => {
+      const ended = endingFromStanding(
+        standing({ siblings: children({ reported: true }, { merged: true }, { launched: false }) }),
+        word(),
+      );
+      expect(ended.ending.ended).toBe("finished");
+      expect(mentioned(ended.ending, ended.chainContinues)).toBe(true);
     });
 
     /**
@@ -331,7 +399,7 @@ describe("endingFromStanding", () => {
   });
 
   test("the run's own word outranks the node: a stop with a child running stops", () => {
-    const ended = endingFromStanding(standing({ siblings: children(["open"]) }), word({ endedBecause: "stopped" }));
+    const ended = endingFromStanding(standing({ siblings: children({}) }), word({ endedBecause: "stopped" }));
     expect(ended.ending.ended).toBe("stopped");
     expect(ended.heldByOpenWork, "the tree is still read, for the notice that asks about it").toBe(true);
   });

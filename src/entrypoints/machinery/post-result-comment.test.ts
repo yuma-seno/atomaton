@@ -19,6 +19,7 @@ import {
   openChildren,
   openPullRequests,
   standingOf,
+  unlaunchedChildren,
 } from "./lib/post-result/testing/standing.ts";
 import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
@@ -183,6 +184,26 @@ describe("post-result-comment.ts buildCommentBody", () => {
    * park — `thread.ts`'s `newestWaiting` reads only the newest event — and released the
    * node while a reviewer worked.
    */
+  /**
+   * #1277/#1278: a park is work already UNDER WAY. A child nobody started collects nothing
+   * — no run is coming for it and no aggregation re-invocation fires — so the parent used to
+   * wait in silence for a turn that could never come. It ends ordinarily now, and the
+   * mention is what reaches a person who can start that phase by hand.
+   */
+  test("a parent left with only unlaunched children ends, and mentions a person", () => {
+    const args = {
+      agent: "atomaton",
+      notify: "octocat",
+      standing: standingOf({ siblings: unlaunchedChildren(1) }),
+      runUrl: "http://example.com/run/1",
+      output: "Split the work into two phases. The second waits for the first.",
+    };
+    const body = buildCommentBody(args);
+    expect(body).toContain("<!-- atomaton:ended=done");
+    expect(body).toContain("@octocat");
+    expect(makesCompletionMention(args)).toBe(true);
+  });
+
   test("an open pull request under the node writes `waiting` too, with no child at all", () => {
     const body = buildCommentBody({
       agent: "engineer",
@@ -2574,6 +2595,14 @@ describe("post-result-comment.ts on a hard crash", () => {
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
             { match: ["comments", "POST"], stdout: "42" },
+            // The child a run was started on: what makes it work under way rather than a
+            // phase nobody launched (#1278).
+            {
+              match: ["issues/6/comments"],
+              stdout: JSON.stringify([
+                { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } },
+              ]),
+            },
             {
               match: ["graphql"],
               stdout: JSON.stringify({

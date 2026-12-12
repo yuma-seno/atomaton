@@ -85,6 +85,11 @@ export interface CompletionSignals {
  * as the park's signal reached the writer that puts the tag on. The sentence a person
  * needs about a park is on the child's thread, where the work went.
  *
+ * That premise is what the park's signal was narrowed to (#1278): a parent holding only
+ * children NOBODY STARTED collects nothing and re-invokes nothing, so it no longer parks —
+ * it ends ordinarily and this rule's last line asks a person, which is the one thing that
+ * reaches a phase nobody launched (#1277).
+ *
  * The hand-off is the one of the three that can be contradicted, and the ending is
  * what already knows: a turn that was stopped, spent, or that failed outright
  * carries no `next` at all, so the plan it wrote silences nothing. The other two

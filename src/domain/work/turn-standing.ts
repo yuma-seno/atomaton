@@ -23,7 +23,7 @@
  * | signal | read from |
  * | --- | --- |
  * | `chainContinues` / `…Unread` | the thread asks with nobody claiming it, and the run infrastructure lists a live run for the node |
- * | `openUnder` / `…Unread` | the standing's read of the issue tree |
+ * | `launchedOpenUnder` / `…Unread` | the standing's read of the issue tree, narrowed to children something is already coming for |
  * | `checksNotLanded` / `checksUnread` | the pull request's own record of its head and its required checks |
  * | `merged` | the node's closure — the record a merge leaves |
  *
@@ -44,7 +44,7 @@
  */
 
 import type { Addressee } from "./addressee.ts";
-import type { CheckStanding, MergeStanding, ThreadStanding } from "./thread-standing.ts";
+import { childStillWorking, type CheckStanding, type MergeStanding, type ThreadStanding } from "./thread-standing.ts";
 import { endingOf, workOpenUnder, type TurnEnding } from "./turn.ts";
 
 /**
@@ -206,22 +206,35 @@ export function endingFromStanding(standing: ThreadStanding, word: RunWord): Sta
 }
 
 /**
- * The park's signal, off the standing's own read of the issue tree (#1118).
+ * The park's signal, off the standing's own read of the issue tree (#1118, #1278).
  *
- * The same count the reader this replaces made (`issue-links.ts`'s `openUnderOf`): children
- * AND pull requests. A leaf issue has no children, and the park a `create_pr` leaves is the
- * pull request it opened — counting only children released the node mid-review, and the
- * `done` this turn then wrote cancelled the `waiting` the tool had posted (#1145 review).
+ * The same thing the reader this replaces counted (`issue-links.ts`'s `openUnderOf`) —
+ * children AND pull requests — narrowed to the ones something is already coming for. A
+ * leaf issue has no children, and the park a `create_pr` leaves is the pull request it
+ * opened: counting only children released the node mid-review, and the `done` this turn
+ * then wrote cancelled the `waiting` the tool had posted (#1145 review). So an open pull
+ * request still counts, because `create_pr` dispatched its validation.
+ *
+ * What does NOT count is an open child nobody started: no run is coming for it and no
+ * aggregation re-invocation fires, so it held the node for a turn that could never come.
+ * `childStillWorking` is that predicate, shared with the aggregation gate
+ * (`adapters/github/sibling-check.ts`) so the two cannot answer it differently. This is
+ * the intended change of behaviour (#1277): a parent whose launched children have all
+ * finished, with only unlaunched ones still open, now ends ordinarily and the completion
+ * mention asks a person, where it used to park in silence.
  *
  * A path that did not ask reads "nothing known open", the direction that cannot leave a
  * guard held on a read nobody made. A read that failed is `openUnderUnread` instead, and
  * parks: releasing a node whose subtree may be working is the one error nothing collects.
  */
-function openUnderOf(standing: ThreadStanding): { openUnder?: number; openUnderUnread?: boolean } {
+function openUnderOf(standing: ThreadStanding): { launchedOpenUnder?: number; openUnderUnread?: boolean } {
   if (!standing.readable) return { openUnderUnread: true };
   const siblings = standing.siblings;
   if (siblings === undefined) return {};
   if (!siblings.read) return { openUnderUnread: true };
-  const open = [...siblings.children, ...siblings.pullRequests].filter((linked) => linked.state === "open").length;
-  return { openUnder: open };
+  const pullRequests = siblings.pullRequests.filter((linked) => linked.state === "open").length;
+  const working = siblings.children.filter(
+    (child) => child.state === "open" && childStillWorking(child),
+  ).length;
+  return { launchedOpenUnder: pullRequests + working };
 }
