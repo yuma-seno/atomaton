@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1292: Codex プロバイダを使えるようにする\n\natoma に Codex プロバイダが入りました（atoma #136、PR #137 マージ済み。実機確認待ち）。Claude Code 対応と同じ形で、atomaton 側でもエージェント定義から使えるようにしてください。\n\natoma 側の形が固まってから着手してください（実機確認と atoma リリースの後）。認証情報の受け渡し方とシークレット名は、決める前に確認してください。",
+      "content": "Issue #1292: Codex プロバイダを使えるようにする\n**Labels:** atomaton/waiting-for-person\n\natoma に Codex プロバイダが入りました（atoma #136、PR #137 マージ済み。実機確認待ち）。Claude Code 対応と同じ形で、atomaton 側でもエージェント定義から使えるようにしてください。\n\natoma 側の形が固まってから着手してください（実機確認と atoma リリースの後）。認証情報の受け渡し方とシークレット名は、決める前に確認してください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-12T15:47:42Z",
@@ -347,10 +347,36 @@
     {
       "role": "assistant",
       "content": "着手条件は満たしています（atoma v0.10.0 リリース済み）。実装前に認証情報の受け渡し方とシークレット名の確認が必要という指示に従い、1 点だけ確認させてください。\n\n- **シークレット名は `CODEX_API_KEY` 一択のはずです。** atoma v0.10.0（PR #137）のドキュメントで codex プロバイダの認証情報は `CODEX_API_KEY` と規定されています。`OPENAI_API_KEY` は codex CLI から環境ごと除去されるため流用不可、独自名も atoma が読まないため不可です。受け渡しは claude-code と同じく RUN_CREDENTIALS → run / delegate env の経路を想定しています。\n- 契約されていないため、実シークレットでの検証は不可。実装では `validate` とテストによる形状確認までとし、シークレット登録と実機確認はマージ後にご判断いただきます。\n- ピン上げ（v0.9.0 → v0.10.0）は #1284 側で進行中のため、この Issue には含めず、routing・ドキュメントのみとする方針です。\n\nこの条件（`CODEX_API_KEY`、スコープ: RUN_CREDENTIALS 追加 / delegate env 2 か所 / runner workflow / docs の provider 表、ピン上げ除く）で問題なければ返信ください。返信をもらえれば engineer に実装を渡します。\n\n@yuma-seno",
+      "atoma_metadata": {
+        "agent": "atomaton",
+        "github_comment_id": 7656236411
+      },
       "reasoning_content": "I already ended with the mention and the recommendation. That bash call was pointless but done. The closing message with @yuma-seno is my last content — actually the last message must carry the call. The previous message had the @yuma-seno call. Now this turn... The run likely reads the final message. I should end here without further tools, restating briefly? The closing message containing the mention was the previous assistant message, which ended with a bash call — that call ended the turn but the mention was in it. To be safe, end now with a short message that includes the call.",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\nOKです。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-12T17:15:13Z",
+        "event_type": "issue_comment",
+        "id": 7656283259,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "/engineer\n\nCodex プロバイダ（atoma v0.10.0）を atomaton から使えるようにしてください。シークレット名は `CODEX_API_KEY` で確定済み（atoma PR #137 が規定。`OPENAI_API_KEY` は codex CLI から除去されるため流用不可、独自名も不可）。ピン上げは #1284 側で進行中のためこの Issue には含めないでください。\n\nスコープ（claude-code #1221 / PR #1225 と同じ形）:\n\n1. `src/domain/delivery/declared-secrets.ts` の `RUN_CREDENTIALS` に `CODEX_API_KEY` を追加。claude-code の項目のコメントに倣い、「atoma v0.10.0 から。CLI のバイナリはこのリストの管轄ではない。既定ピンが v0.10.0 未満の間はプロバイダを名指す run はコアに拒否される」旨を書くこと。\n2. `src/entrypoints/tools/defaults.yaml` の delegate env（2 か所、259 行と 299 行付近）に `CODEX_API_KEY: \"${CODEX_API_KEY}\"` を追加。手書き複製のため 1 か所の追加では delegate に渡らない。\n3. runner workflow のシークレット受け渡し: 生成元 `src/workflows/atomaton-runner.wac.ts` 側のシークレット列挙（`atomaton-runner.yml` の 425/433/499/847/1038 行に対応する箇所）に `CODEX_API_KEY` を追加。生成物 `.github/atomaton-runtime/` と `.github/workflows/` は直接編集しないこと。\n4. `docs/agents/reference.md` のプロバイダ表に `codex` 行を追加: | `codex` | OpenAI Codex CLI を HTTP の代わりに実行 | `CODEX_API_KEY` | — エンドポイントなし; CLI は runner がインストール |。その下の説明節に: `OPENAI_API_KEY` は codex では**ない**（atoma が CLI の環境から除去する、両方持つ run はエラー）; `extra_body`/`extra_headers` は指定不可; 制約（in-process ツール `load_skill` が届かない、hooks エンジンがこの経路に載らない、CLI 固有ツールは `--sandbox read-only`）を書くこと。既定ピンが v0.10.0 未満の間は `provider: codex` を名指す定義がコアに拒否される旨（claude-code の節と同じ形）も書くこと。\n\n制約:\n\n- CLI のインストールは runner 側判断の余地があるが、今回は**runner にインストールステップを追加しない**こと（契約がないためバイナリの配布手段が確定していない; シークレット登録時にご本人が決める）。docs には「CLI 本体は atoma がインストールしないので、`/usr/local/bin/codex` に置くか `ATOMA_CODEX_BIN` で示す必要がある」旨を書いてください。\n- 実シークレットでの検証は不可（契約なし）。形状確認まで。\n\n検証:\n\n- `npm test`（declared-secrets、delegate env、runner workflow の既存契約テスト群が通ること）。\n- docs の該当節と claude-code の節の形が揃っていること。",
+      "reasoning_content": "Hand to engineer. Load conventions skill first? It says load before making/committing changes — engineer will do that; but I'm dispatching, not committing. I'll just dispatch.",
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7656236411,
+        "github_comment_id": 7656315173,
         "agent": "atomaton"
       }
     }
@@ -358,11 +384,11 @@
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "ad540021de4661216d07c10abd80124c7cf3d0ba7e3639d7a6134c944b2349dd",
-      "version": 1,
+      "event_count": 3,
+      "session_number": "1292",
+      "snapshot_hash": "df9355c7f48f6d4e4bcd6404c9f3d0eb727fb1b422d4833d39499358ca1a776a",
       "type": "issue",
-      "session_number": "1292"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -394,6 +420,17 @@
         }
       },
       "started": "2026-12-12T17:10:05Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-12T17:17:12Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 38,
+      "seconds": 19,
+      "server_calls": {},
+      "started": "2026-12-12T17:16:53Z"
     }
   ]
 }
