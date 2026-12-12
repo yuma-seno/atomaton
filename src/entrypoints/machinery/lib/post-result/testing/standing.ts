@@ -83,15 +83,39 @@ export const RUN_UNREAD: RunLiveness = {
   node: { read: false, why: "the listing was refused" },
 };
 
-/** `n` children of this node are open — the park's own signal (#1118). */
-export function openChildren(n: number): SiblingsRead {
+/**
+ * `n` children of this node are open, and whether a run was started on each — the park's
+ * own signal (#1118, #1278).
+ *
+ * `launched` is what makes an open child the park: one nobody started is not work in
+ * progress, so a test meaning "the parent is held" has to say a run was started on it.
+ */
+function openChildrenWith(n: number, launched: boolean): SiblingsRead {
   return {
     source: "issue-tree",
     read: true,
-    children: Array.from({ length: n }, (_, index) => ({ number: 100 + index, state: "open", reported: false })),
+    children: Array.from({ length: n }, (_, index) => ({
+      number: 100 + index,
+      state: "open",
+      launched,
+      reported: false,
+      merged: false,
+    })),
     pullRequests: [],
   };
 }
+
+/** `n` children of this node are open, launched and unfinished: the parent is held. */
+export const openChildren = (n: number): SiblingsRead => openChildrenWith(n, true);
+
+/**
+ * `n` children of this node are open and NOBODY started them — a later phase of a plan,
+ * waiting for the phase before it.
+ *
+ * This is the shape a parent used to park on and now hands back from: nothing is coming for
+ * these children, so the completion mention is what reaches a person (#1277).
+ */
+export const unlaunchedChildren = (n: number): SiblingsRead => openChildrenWith(n, false);
 
 /**
  * `n` pull requests open against this node and no children — the shape `create_pr` parks

@@ -108,9 +108,9 @@ export type Ending =
    */
   | "handed-off"
   /**
-   * Destination: the machinery. Why: work is still open UNDER this node — a
-   * sub-issue, or a pull request — so the node is held rather than handed back, and
-   * the collection of that work is what calls the node again.
+   * Destination: the machinery. Why: work is still under way UNDER this node — a child a
+   * run was started on, or a pull request — so the node is held rather than handed back,
+   * and the collection of that work is what calls the node again.
    *
    * Read off the thread's own links (`openUnderOf`), not off what the run did
    * (#1118). It used to mean "the run ended inside a child-starting call", derived
@@ -118,8 +118,11 @@ export type Ending =
    * rather than about the node, and a run that starts something under its node and
    * then names its successor satisfies both. The log then said parked while the
    * thread said hand-off, and the dispatch the run asked for was dropped (#1105).
-   * What makes a node wait is work still open under it — the same fact
+   * What makes a node wait is work still under way beneath it — the same fact
    * `stale-lock.ts`'s `lockVerdict` reads for a thread that says it is waiting.
+   *
+   * "Still under way" is the whole of it (#1278): a child nobody started collects
+   * nothing, so it parks nothing — that parent ends ordinarily and a person is asked.
    *
    * Named apart from `handed-off` because the two hold the node differently: a
    * hand-off moves this node to the next agent, while a park leaves it held by
@@ -267,18 +270,26 @@ export interface TurnSignals {
    */
   chainContinuesUnread?: boolean;
   /**
-   * How many things are open UNDER this node, off the canonical standing's own read of
-   * the issue tree (#1118, #1122).
+   * How many things under this node are already work under way — children a run was
+   * started on that have neither reported nor merged, and pull requests this node opened
+   * (#1278).
    *
    * The park's whole signal. It is read rather than inferred, and read from the same
    * account of the node the guard asks about a `waiting` thread, so the two cannot
-   * describe one node differently.
+   * describe one node differently. A pull request counts because `create_pr` opened it and
+   * dispatched its validation: something is already coming for it.
+   *
+   * An open child NOBODY STARTED is deliberately not counted. A later phase of a plan sits
+   * unlaunched until the phase before it finishes, so nothing collects it — no run is
+   * coming and no aggregation re-invocation fires — and parking on it held the node for a
+   * turn that could not come, silently, with no mention either (#1277's measurement). That
+   * parent ends ordinarily instead, and the completion mention asks a person.
    *
    * Optional, and absent means "nothing known open" — which is the answer for every
    * caller that predates the park concept, and the same answer those runs deserve.
    * A read that FAILED is not this: it is `openUnderUnread` beside it.
    */
-  openUnder?: number;
+  launchedOpenUnder?: number;
   /**
    * The links could not be read, so nobody knows whether work is open under this node.
    *
@@ -472,16 +483,22 @@ export function shouldReleaseGuard(ending: TurnEnding): boolean {
 }
 
 /**
- * Whether work is open UNDER this node, as the thread's links answered it.
+ * Whether work is open UNDER this node that something is already coming for.
  *
  * One derivation, because three readers need the same answer: the park (`endingOf`),
  * the label (`shouldReleaseGuard`, through the ending's `openUnder`), and the chain
  * limit's notice, which must not tell a person to start what a running child will
  * collect (`entrypoints/machinery/decide-turn-ending.ts`). An unreadable read is held
  * too — see `TurnSignals.openUnderUnread` for why that direction and not the other.
+ *
+ * The count is `launchedOpenUnder`, so a child nobody started does not hold the node
+ * (#1278): nothing collects that child, so the parent hands back and the completion
+ * mention asks a person instead of the node waiting in silence (#1277).
  */
-export function workOpenUnder(signals: Pick<TurnSignals, "openUnder" | "openUnderUnread">): boolean {
-  return signals.openUnderUnread === true || (signals.openUnder ?? 0) > 0;
+export function workOpenUnder(
+  signals: Pick<TurnSignals, "launchedOpenUnder" | "openUnderUnread">,
+): boolean {
+  return signals.openUnderUnread === true || (signals.launchedOpenUnder ?? 0) > 0;
 }
 
 /**

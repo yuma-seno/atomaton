@@ -81,30 +81,53 @@ const liveRun = (status: string) => ({
 
 const runListingRefused = { match: ["run", "list", "atomaton-runner.yml"], code: 1, stdout: "boom" };
 
-/** An issue with `open` children — the park's own signal (#1118). */
-const childrenOpen = (count: number): FakeGhRule => ({
-  match: ["graphql"],
-  stdout: JSON.stringify({
-    data: {
-      repository: {
-        issueOrPullRequest: {
-          __typename: "Issue",
-          parent: null,
-          subIssues: {
-            nodes: Array.from({ length: count }, (_, index) => ({
-              number: 100 + index,
-              title: "#",
-              state: "OPEN",
-              labels: { nodes: [] },
-            })),
+/**
+ * An issue with `count` open children, each of them launched — the park's own signal
+ * (#1118).
+ *
+ * Launched matters since #1278: an open child nobody started is not work in progress, so
+ * it does not park, and a fixture meaning "the parent is held" has to say a run was
+ * started on the child. The child threads carry the dispatch marker; the links come from
+ * the one graphql answer this file's fake gives.
+ */
+const childrenOpen = (count: number, launched = true): FakeGhRule[] => [
+  {
+    match: ["graphql"],
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          issueOrPullRequest: {
+            __typename: "Issue",
+            parent: null,
+            subIssues: {
+              nodes: Array.from({ length: count }, (_, index) => ({
+                number: 100 + index,
+                title: "#",
+                state: "OPEN",
+                labels: { nodes: [] },
+              })),
+            },
+            closedByPullRequestsReferences: { nodes: [] },
+            timelineItems: { nodes: [] },
           },
-          closedByPullRequestsReferences: { nodes: [] },
-          timelineItems: { nodes: [] },
         },
       },
-    },
-  }),
-});
+    }),
+  },
+  ...Array.from({ length: count }, (_, index) => ({
+    match: [`repos/owner/repo/issues/${100 + index}/comments`],
+    stdout: launched
+      ? JSON.stringify([
+          {
+            id: 950 + index,
+            body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this node.",
+            created_at: "2024-01-01T00:00:00Z",
+            user: { type: "Bot" },
+          },
+        ])
+      : "[]",
+  })),
+];
 
 const treeRefused: FakeGhRule = { match: ["graphql"], code: 1, stdout: "boom" };
 
@@ -204,9 +227,20 @@ describe("decide-turn-ending.ts", () => {
 
   describe("the park, read off the issue tree", () => {
     test("work open under the node keeps the guard", () => {
-      const r = run(["--outcome", "success", "--reported", "true"], [thread(), childrenOpen(2)]);
+      const r = run(["--outcome", "success", "--reported", "true"], [thread(), ...childrenOpen(2)]);
       expect(r.out.ended).toBe("parked");
       expect(r.out.held_by_open_work).toBe("true");
+    });
+
+    /**
+     * #1277/#1278: an open child nobody started is not work in progress. Nothing collects
+     * it — no run is coming and no aggregation re-invocation fires — so the node is handed
+     * back rather than parked, and the completion mention is what asks a person.
+     */
+    test("an open child nobody started does not park the node", () => {
+      const r = run(["--outcome", "success", "--reported", "true"], [thread(), ...childrenOpen(1, false)]);
+      expect(r.out.ended).toBe("finished");
+      expect(r.out.held_by_open_work).toBe("false");
     });
 
     test("a tree nobody could read parks, and holds the node", () => {
@@ -216,7 +250,7 @@ describe("decide-turn-ending.ts", () => {
     });
 
     test("no children open is not a park", () => {
-      const r = run(["--outcome", "success", "--reported", "true"], [thread(), childrenOpen(0)]);
+      const r = run(["--outcome", "success", "--reported", "true"], [thread(), ...childrenOpen(0)]);
       expect(r.out.ended).toBe("finished");
       expect(r.out.held_by_open_work).toBe("false");
     });
@@ -225,7 +259,7 @@ describe("decide-turn-ending.ts", () => {
     test("a hand-off outranks the park, and the node stays held", () => {
       const r = run(["--outcome", "success", "--reported", "true"], [
         thread(result("handoff", { next: "engineer" })),
-        childrenOpen(1),
+        ...childrenOpen(1),
       ]);
       expect(r.out.ended).toBe("handed-off");
       expect(r.out.dispatch_to).toBe("engineer");

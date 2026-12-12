@@ -153,7 +153,7 @@ describe("threadStandingOn", () => {
     expect(calls.some((call) => call.includes("actions/runs/"))).toBe(false);
   });
 
-  test("the children are read with whether each posted its report here", () => {
+  test("the children are read with whether each was started, reported, and finished", () => {
     const report = [
       "<!-- atomaton:llm-context=include -->",
       "<details><summary>Report</summary>",
@@ -163,6 +163,16 @@ describe("threadStandingOn", () => {
       "done.",
     ].join("\n");
     const rules: Rule[] = [
+      // Per child, because `launched` is a fact of the CHILD's thread: #8 was dispatched
+      // onto and #9 was not (#1278). Both rules sit before the node's own thread below,
+      // which the fake would otherwise answer for either child.
+      {
+        match: ["issues/8/comments"],
+        stdout: JSON.stringify([
+          { id: 2001, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: "2026-12-01T00:00:00Z" },
+        ]),
+      },
+      { match: ["issues/9/comments"], stdout: "[]" },
       {
         match: ["comments"],
         stdout: JSON.stringify([
@@ -215,8 +225,8 @@ describe("threadStandingOn", () => {
       source: "issue-tree",
       read: true,
       children: [
-        { number: 8, state: "open", reported: false },
-        { number: 9, state: "done", reported: true },
+        { number: 8, state: "open", launched: true, reported: false, merged: false },
+        { number: 9, state: "done", launched: false, reported: true, merged: false },
       ],
       // Beside the children, because a turn parks on either (#1145 review) and a pull
       // request posts no completion report for the tree to carry.
