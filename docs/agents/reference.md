@@ -37,6 +37,7 @@ Selects the client, not the vendor:
 | `anthropic` | Anthropic Messages | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` |
 | `github-copilot` | Copilot, over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |
 | `claude-code` | The Claude Code CLI, run in place of an HTTP call | `CLAUDE_CODE_OAUTH_TOKEN` | — no endpoint; the CLI is installed by the runner |
+| `antigravity` | Google Antigravity's CLI (`agy`), run in place of an HTTP call | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | — no endpoint; the CLI is installed by the runner |
 | `codex` | The OpenAI Codex CLI, run in place of an HTTP call | `CODEX_API_KEY` | — no endpoint; atoma runs `/usr/local/bin/codex`, which the runner does not install |
 
 `claude-code` runs the Claude Code CLI in place of an HTTP call, so it has no
@@ -45,12 +46,31 @@ completion is one process carrying the run's tool servers and hooks. Its
 credential is `CLAUDE_CODE_OAUTH_TOKEN`, the OAuth token from a Claude Code
 subscription, and `ANTHROPIC_API_KEY` is **not** it: that key authenticates the
 `anthropic` provider and stands in for nothing here. The provider arrived in
-atoma v0.9.0, which is the release this template installs by default, so a
+atoma v0.9.0, and this template installs a later release by default, so a
 definition that names it needs nothing else set. A repository that pinned an
 older `atoma_version` is the exception: that binary has no such provider. To use
 it, register the secret and name the provider in the definitions — [moving to a
 different provider](tasks/move-to-a-different-provider.md) is those two edits,
-including removing the credential the definitions were using before.
+including removing the credential the definitions were using before. A
+definition that names it may set neither `extra_body` nor `extra_headers`: a
+subprocess has no request body to merge into and no header set to add to.
+
+`antigravity` runs Google Antigravity's CLI, `agy`, the same way: one `agy -p`
+process per completion, and the runner installs the CLI like the one above. Its
+credential is `ANTIGRAVITY_OAUTH_TOKEN_FILE`, and it is the **contents** of the
+OAuth token file an interactive `agy login` writes under
+`~/.gemini/antigravity-cli/`, not the path to it — a repository secret holds a
+value, and that is what a person copies out of the file. `GEMINI_API_KEY` is
+**not** it, and neither is Application Default Credentials: one bills a Gemini
+Developer API account and the other a Google Cloud project, and this provider
+spends the subscription instead, so it removes both from the CLI's environment.
+A login writes either one token file or a token-and-session pair, and the CLI
+finds the credential under the names both shapes use whichever it was. The pair's
+second half is `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`: optional, and absent is a
+real answer, which is why only a unified login registers it — GitHub cannot store
+an empty secret. A definition that names this provider may set neither
+`extra_body` nor `extra_headers`, for the reason given above. The provider
+arrived in atoma v0.10.0, which is the release this template installs by default.
 
 `codex` runs OpenAI's Codex CLI the same way — one `codex exec` process per
 completion, carrying the run's tool servers — so it has no endpoint of its own
@@ -60,14 +80,13 @@ the `openai` provider, and atoma removes it from the CLI's environment so a key
 exported in the run's shell cannot become the account that pays. A run holding
 both credentials is the ambiguity auto-detection refuses, so name the provider
 rather than leaving it to be detected. A definition that selects it may set
-neither `extra_body` nor `extra_headers`: a subprocess has no request body to
-merge into and no header set to add to. The provider arrived in atoma v0.10.0,
-and the binary is **not** installed for you — atoma starts
-`/usr/local/bin/codex`, so put it there, or set the `ATOMA_CODEX_BIN` repository
-variable to where it is. A repository pinned to an older `atoma_version` has a
-binary with no such provider, and a definition naming it is refused by the core
-before the run starts; the pin this template installs moves on its own schedule,
-so check `atoma_version` in `config.yaml` before relying on it.
+neither `extra_body` nor `extra_headers`, for the reason given above. The
+provider arrived in atoma v0.10.0, which is the release this template installs by
+default; a repository that pinned an older `atoma_version` has a binary with no
+such provider, and a definition naming it there is refused by the core before the
+run starts. Unlike the two above, the binary is **not** installed for you — atoma
+starts `/usr/local/bin/codex`, so put it there, or set the `ATOMA_CODEX_BIN`
+repository variable to where it is.
 
 Three things follow from who does the work, as they do for `claude-code`:
 
@@ -170,7 +189,7 @@ Three repository **variables** — not secrets — for choosing a provider and f
 reaching it somewhere other than its default host or binary:
 
 - `ATOMA_PROVIDER` overrides the `provider` in an agent definition. One of the
-  ten values in the table above, not two.
+  eleven values in the table above, not two.
 - `OPENAI_BASE_URL` moves OpenAI's endpoint only. Each provider has its own
   (`OPENROUTER_BASE_URL`, `ANTHROPIC_BASE_URL`, and so on), for the same reason
   each has its own credential. Reaching a provider the table does not list is

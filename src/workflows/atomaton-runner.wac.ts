@@ -340,6 +340,25 @@ fi
 # every agent run needs it, and a provider's binary is the machinery's to install.
 npm install -g @anthropic-ai/claude-code
 
+# The Antigravity CLI (\`agy\`), which atoma's antigravity provider runs, from
+# Google's own installer for the same reason and with the same refusal in
+# \`shell-guard\`.
+#
+# Installed into a directory this step owns and then placed by \`sudo install\`,
+# rather than piped straight into a root shell: the installer is fetched from the
+# network, and what a run needs from it is one binary at the path atoma looks for.
+# Its own default, \`~/.local/bin\`, is the runner user's home -- neither where
+# atoma looks nor readable by the user the agent runs as.
+curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir "\${RUNNER_TEMP}/antigravity-bin"
+sudo install -m 0755 "\${RUNNER_TEMP}/antigravity-bin/agy" /usr/local/bin/agy
+
+# The Codex CLI is deliberately NOT installed here. There is no Codex
+# subscription behind this repository to test an install against, so where the
+# binary comes from is a person's decision at the point they register
+# \`CODEX_API_KEY\`; \`docs/agents/reference.md\` tells them to put it at
+# \`/usr/local/bin/codex\`, or to set the \`ATOMA_CODEX_BIN\` repository variable.
+# \`shell-guard\` refuses it like the two above.
+
 # Put the global bin directory on PATH so those names resolve. Outside the block
 # above because the shipped npm list is empty and this install is not.
 NPM_BIN=$(npm prefix -g)/bin

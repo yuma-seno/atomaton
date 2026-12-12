@@ -131,13 +131,21 @@ export const RUN_CREDENTIALS: readonly string[] = [
   // here so the routing exists, and a run that names the provider is refused by
   // the core rather than silently tokenless.
   "CLAUDE_CODE_OAUTH_TOKEN",
+  // The antigravity provider's credential, and the same kind of thing: the OAuth
+  // token an interactive `agy login` leaves in a file, carried as its *contents*
+  // because a repository secret holds a value rather than a path. The provider
+  // writes it under every name the CLI's two login shapes look for, so one secret
+  // serves both. The second is the other half of the unified shape and may be
+  // absent -- GitHub cannot store an empty secret, which is also why the routing
+  // carries it whether or not a project registers it.
+  "ANTIGRAVITY_OAUTH_TOKEN_FILE",
+  "ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE",
   // The codex provider's credential, from atoma v0.10.0: the API key the Codex
   // CLI reads, and the provider runs that CLI in place of an HTTP call.
   // `OPENAI_API_KEY` is not it — atoma removes that name from the CLI's own
   // environment — and the binary is no more this list's business than the
   // claude-code one above. A binary older than v0.10.0 has no such provider, so a
-  // run naming it there is refused by the core rather than run tokenless; the
-  // name is carried here so the routing exists before the pin catches up.
+  // run naming it there is refused by the core rather than run tokenless.
   "CODEX_API_KEY",
   "GH_TOKEN",
 ];

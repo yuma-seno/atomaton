@@ -221,3 +221,26 @@ describe("the Claude Code CLI the provider starts", () => {
     );
   });
 });
+
+/**
+ * The Antigravity CLI, `agy`, for the same reasons and with a shape of its own.
+ *
+ * It is not npm's, so the step runs Google's installer and then places the one
+ * binary where atoma looks. What the test holds is that placement: the installer's
+ * default directory is the runner user's home, which atoma neither looks at nor can
+ * read as the user it drops to, so an install that skipped the second line would
+ * pass a smoke test and fail every antigravity run.
+ */
+describe("the Antigravity CLI the provider starts", () => {
+  const run = runOf("Install MCP server packages");
+
+  test("every agent run installs it", () => {
+    expect(run, "the provider's binary comes from its own installer").toContain(
+      "https://antigravity.google/cli/install.sh",
+    );
+  });
+
+  test("and it lands at the path atoma runs", () => {
+    expect(run, "atoma's default binary path").toContain("/usr/local/bin/agy");
+  });
+});
