@@ -53,7 +53,7 @@ import { mentionPrefix } from "../../domain/work/mention.ts";
 import type { LockVerdict, StandingAsk } from "../../domain/work/stale-lock.ts";
 import type { RequestClaim } from "../../domain/work/thread.ts";
 import { handoverRecordBody } from "../github/handover-record.ts";
-import { takeDownPersonCommand } from "../github/removed-comment.ts";
+import { closeAsk, type Closing } from "../github/removed-comment.ts";
 
 /**
  * The reusable workflow every agent run enters through.
@@ -465,7 +465,10 @@ function refuseClosedTarget(d: RunnerDispatch, state: TargetState): "refused-clo
   // would sit on the thread looking exactly like a live one, and the next reader —
   // `latestRequest`, a guard, a person — would read it as one. After the
   // refusal notice, so the notice explaining the refusal is the one above it.
-  takeDownAsk(d, "Nothing is started on a closed issue or pull request, so this command was never going to run.");
+  closeAskOf(d, {
+    kind: "never-run",
+    reason: "Nothing is started on a closed issue or pull request, so this command was never going to run.",
+  });
   return "refused-closed";
 }
 
@@ -483,28 +486,28 @@ function askIdOf(d: RunnerDispatch): number | undefined {
 }
 
 /**
- * Take down the person's command this dispatch named as its ask, when it will never be
+ * Close the person's command this dispatch named as its ask, when it will never be
  * acted on (#822).
  *
- * Shared by the two refusals that establish it — a closed target, and an ask the thread
- * has already moved past — so the removal shape is one definition
- * (`adapters/github/removed-comment.ts`) and not two. Every guard lives there: the
- * author must be a person, the body must carry a command, and the thread is read again
- * before the delete. An ask that is a machinery comment — a marker, a hand-off, the
- * `waiting` ending that opened a pull request — is kept by those checks, which is what
- * makes this safe to call on every dispatch's ask.
+ * The two refusals that establish it — a closed target, and an ask a newer command took
+ * the turn from — go through one shape (`adapters/github/removed-comment.ts`), not two.
+ * Every guard lives there: the author must be a person, the body must carry a command,
+ * and the thread is read again before anything is written. An ask that is a machinery
+ * comment — a marker, a hand-off, the `waiting` ending that opened a pull request — is
+ * kept by those checks, which is what makes this safe to call on every dispatch's ask.
  *
- * `reason` is the caller's sentence for a fact the thread does not carry; omitted, the
- * thread's own standing is the reason and only an ask it has moved past comes down.
+ * `closing` is what the refusal established: a closed target removes the command and
+ * quotes it in the notice; a replacement leaves it where its author wrote it, and the
+ * notice's record is what keeps it reading as closed (#1289).
  */
-function takeDownAsk(d: RunnerDispatch, reason?: string): void {
+function closeAskOf(d: RunnerDispatch, closing: Closing): void {
   const askId = askIdOf(d);
   if (askId === undefined) return;
-  takeDownPersonCommand({
+  closeAsk({
     ...(d.repo === undefined ? {} : { repo: d.repo }),
     number: d.number,
     askId,
-    ...(reason === undefined ? {} : { reason }),
+    closing,
     log: d.log ?? ((message: string) => console.error(message)),
   });
 }
@@ -574,14 +577,17 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
  */
 function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
   const log = d.log ?? ((message: string) => console.error(message));
-  const removed = takeDownPersonCommand({
+  const closed = closeAsk({
     ...(d.repo === undefined ? {} : { repo: d.repo }),
     number: d.number,
     askId: ask.ask,
-    reason: "No run exists for this request: it was never taken up, so nothing is coming to execute it.",
+    closing: {
+      kind: "never-run",
+      reason: "No run exists for this request: it was never taken up, so nothing is coming to execute it.",
+    },
     log,
   });
-  if (removed !== "kept") return;
+  if (closed !== "kept") return;
 
   let comments: Comment[];
   try {
@@ -849,10 +855,9 @@ function refuseOutstandingRequest(
     // take-down would tell its author it will never be run, seconds before it is.
     //
     // Nothing is written in its place: the marker above is the newer request, so the
-    // command stops standing on its own (`newestRequest`), and a `supersededBy` record
-    // cannot name a run that does not exist yet. A MACHINERY marker for the same agent
-    // settles as before — the run claims the NEW marker, so the old one really was never
-    // taken up.
+    // command stops standing on its own (`newestRequest`). A MACHINERY marker for the
+    // same agent settles as before — the run claims the NEW marker, so the old one
+    // really was never taken up.
     if (read.standing.human && read.standing.agent === d.agent) {
       log(
         `${d.context}: the request #${read.standing.ask} standing on #${d.number} asks for ${d.agent}, ` +
@@ -954,9 +959,11 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
  *
  * A refused dispatch posts nothing on `superseded`. The exception is a person's command
  * that will never be run — the `newer-open-ask` refusal, and a closed target — where the
- * take-down notice (`adapters/github/removed-comment.ts`) is the one thing posted: what
- * the person holds is a command nobody will act on, and leaving it on the thread is what
- * made a `/reviewer` sit unanswerable after a newer `/engineer` took the turn (#822).
+ * notice (`adapters/github/removed-comment.ts`) is the one thing posted: what the person
+ * holds is a command nobody will act on, and a `/reviewer` left on the thread after a
+ * newer `/engineer` took the turn is a request every later reader takes for a live one
+ * (#822). A replacement leaves the comment where it is and records the closing on that
+ * notice instead (#1289).
  *
  * ## Why the read is probed before it is trusted
  *
@@ -1026,11 +1033,12 @@ function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | un
   );
   // `newer-open-ask` is the one reason that settles the ask's own fate: a newer request
   // took the turn, so nothing will ever be dispatched for this one (#822), and it would
-  // otherwise stay on the thread as a live-looking request. The other reasons are the
-  // thread having done something WITH this ask — a hand-off, a `waiting` park, the
-  // dispatched agent's own verdict — and there the comment is the record of work that
-  // started, which stays.
-  if (why === "newer-open-ask") takeDownAsk(d);
+  // otherwise stay on the thread as a live-looking request. The comment stays where its
+  // author wrote it and the notice's record is what closes the ask (#1289). The other
+  // reasons are the thread having done something WITH this ask — a hand-off, a `waiting`
+  // park, the dispatched agent's own verdict — and there the comment is the record of
+  // work that started, which stays.
+  if (why === "newer-open-ask") closeAskOf(d, { kind: "replaced" });
   return "superseded";
 }
 

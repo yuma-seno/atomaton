@@ -250,17 +250,26 @@ describe("readProse and hasProse", () => {
   });
 
   /**
-   * The record a take-down writes to close an ask a newer claim replaced (#827).
+   * The record a notice writes to close an ask a newer command took the turn from
+   * (#827, #1289).
    *
-   * It rides on the notice that quotes the removed command, so it is the one compound
-   * tag that has to be read off a QUOTATION body — before the thread's readers skip
-   * quotations. The preserved text is fenced, which is what keeps a tag quoted there
-   * from being read as the machinery's own record.
+   * The claim sweep knows which claim replaced it; the dispatch that refuses an ask
+   * because a newer command is the live one knows no claim yet, and writes the ask
+   * alone. Both are the same record to `askStanding`.
+   *
+   * It may ride on a notice that quotes a removed command, which is why the thread's
+   * readers collect it before they skip quotations. The preserved text is fenced, which
+   * is what keeps a tag quoted there from being read as the machinery's own record.
    */
   test("the supersede record round-trips, and a copy in the preserved text is not read", () => {
     const body = SUPERSEDE_TAG.write({ supersede: 40, by: 55, run: 7 });
     expect(body).toBe("<!-- atomaton:supersede=40 by=55 run=7 -->");
     expect(SUPERSEDE_TAG.read(body)).toEqual({ supersede: 40, by: 55, run: 7 });
+
+    // A replacement with no claim to name: the dispatch that refused the ask knows only
+    // that a newer request is the thread's live one (#1289).
+    expect(SUPERSEDE_TAG.write({ supersede: 40 })).toBe("<!-- atomaton:supersede=40 -->");
+    expect(SUPERSEDE_TAG.read("<!-- atomaton:supersede=40 -->")).toEqual({ supersede: 40 });
 
     const notice = [
       QUOTES_TAG.write(40),

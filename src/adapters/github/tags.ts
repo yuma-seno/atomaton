@@ -310,12 +310,14 @@ export const HANDOVER_TAG = makeCompoundTag<WrappedUpHandover>(
 );
 
 /**
- * The record that a take-down CLOSED an ask because a newer claim replaced it (#827).
+ * The record that a notice CLOSED an ask because a newer command took the turn
+ * (#827, #1289).
  *
- * `supersede` is the ask comment that came down, `by` is the ask of the claim that
- * replaced it, and `run` is that claim's run — the same identity `TOOK_TAG` carries,
- * so a reader can tell which run closed the older ask and which request it closed it
- * in favour of.
+ * `supersede` is the ask that was closed. `by` and `run` are the claim that replaced
+ * it — the same identity `TOOK_TAG` carries — where a claim is what replaced it: the
+ * claim sweep knows both. The dispatch that refuses an ask because a newer command is
+ * the thread's live request knows neither yet, and writes the ask alone, which is the
+ * whole record `askStanding` reads.
  *
  * ## Why this is a write, and why on the notice
  *
@@ -323,32 +325,41 @@ export const HANDOVER_TAG = makeCompoundTag<WrappedUpHandover>(
  * written by the run that owned the ask. An ask a run never took up had no such
  * writer, so "a newer request took the turn" lived only in the read-time re-derivation
  * (`askStanding`'s `newer-ask`/`moved-past`) — and a re-derivation cannot tell the
- * next reader whether anything was ever done about it. The claim that supersedes an
- * older command is the moment something can be: the run taking the turn removes the
- * dead command and writes this tag on the notice that replaces it.
+ * next reader whether anything was ever done about it. The notice that tells the
+ * author their command will not be run is where that closing is written down.
  *
- * The notice, not a comment of its own: the tag's job is to close an ask whose comment
- * is being deleted, so it is written only where the DELETE landed (`removed-comment.ts`
- * pairs the two). A tag on a notice about a comment still on the page would claim a
- * closing that did not happen, which is the divergence the pairing exists to prevent.
+ * It rides on the notice rather than a comment of its own because the notice is
+ * already the thread's word on this ask: one closing, one comment.
+ *
+ * ## What the record is for now
+ *
+ * The command's comment used to come down with it, so the derivation had nothing left
+ * to read and the record only had to outlive the comment. A REPLACEMENT now leaves the
+ * comment where its author wrote it (#1289), and the record is what keeps it from
+ * reading as a live request: `askStanding` answers `superseded` for it instead of
+ * deriving `newer-ask` from the newer command still on the page, so the next site to
+ * reach the same ask closes nothing and posts nothing.
  *
  * Read by `askStanding`, which returns `superseded` for it — before the re-derivation,
- * because this is a record rather than a guess. It rides on a body that also carries
- * `QUOTES_TAG` (the preserved text of the removed command), so a reader collecting it
- * must do so before it skips quotations; the preserved text sits in a fence, so
- * `readProse` keeps a tag quoted inside it from counting.
+ * because this is a record rather than a guess. A notice of the other kind also
+ * carries `QUOTES_TAG` (the preserved text of the command it removed), so a reader
+ * collecting this must do so before it skips quotations; `readProse` keeps a tag
+ * inside that fence from counting either way.
  */
-export const SUPERSEDE_TAG = makeCompoundTag<{ supersede: number; by: number; run: number }>(
+export const SUPERSEDE_TAG = makeCompoundTag<{ supersede: number; by?: number; run?: number }>(
   "supersede",
-  String.raw`(\d+) by=(\d+) run=(\d+)`,
+  String.raw`(\d+)(?: by=(\d+) run=(\d+))?`,
   (match) => {
     const supersede = match[1];
+    if (supersede === undefined) return undefined;
     const by = match[2];
     const run = match[3];
-    if (supersede === undefined || by === undefined || run === undefined) return undefined;
-    return { supersede: Number(supersede), by: Number(by), run: Number(run) };
+    return by === undefined || run === undefined
+      ? { supersede: Number(supersede) }
+      : { supersede: Number(supersede), by: Number(by), run: Number(run) };
   },
-  ({ supersede, by, run }) => `${supersede} by=${by} run=${run}`,
+  ({ supersede, by, run }) =>
+    by === undefined || run === undefined ? `${supersede}` : `${supersede} by=${by} run=${run}`,
   ({ supersede }) => `atomaton:supersede=${supersede}`,
 );
 

@@ -571,7 +571,7 @@ describe("quoted entries", () => {
       return m ? Number(m[1]) : undefined;
     },
     supersededAsk: (body) => {
-      const m = /atomaton:supersede=(\d+) by=/.exec(body);
+      const m = /atomaton:supersede=(\d+)/.exec(body);
       return m ? Number(m[1]) : undefined;
     },
     endingAgent: (body) => /atomaton:agent=(\S+)/.exec(body)?.[1] ?? "",
@@ -745,9 +745,9 @@ describe("askStanding", () => {
     expect(askStanding(thread, readers, A)).toBe("answered");
   });
 
-  // #827: the claim that takes the turn closes the older command and says so on the
-  // notice it posts in its place. The closing is a record, not a guess about what the
-  // thread did afterwards -- which matters because the command it closed is gone.
+  // #827: the site that closes an older command says so on the notice it posts. The
+  // closing is a record, not a guess about what the thread did afterwards -- which is
+  // what lets the comment stay where its author wrote it (#1289) and still read closed.
   test("a take-down notice's record supersedes the ask it closed", () => {
     const thread = [at(A, human("/reviewer")), at(102, machine(`SUPERSEDE ${A}`))];
     expect(askStanding(thread, readers, A)).toBe("superseded");

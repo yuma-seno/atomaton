@@ -557,7 +557,7 @@ describe("the dead ask a refusal proves nothing will run (#822)", () => {
       .map((call) => call[call.indexOf("--body") + 1] ?? "")
       .join("\n");
 
-  test("a person's command the newer one superseded is taken down, and its author told", () => {
+  test("a person's command the newer one superseded stays, and its author is told", () => {
     // #822's repro: `/reviewer` at 09:29:58 and `/engineer` at 09:30:13 on one pull
     // request. The validation for the reviewer's ask lands, finds a newer request on
     // the thread, and dispatches nobody — so nothing was ever going to act on it.
@@ -567,7 +567,10 @@ describe("the dead ask a refusal proves nothing will run (#822)", () => {
     // machinery's stands unclaimed — the 09:29:58 `/reviewer`'s own window — is removed
     // by the guard, with a notice. So it is a run that took the turn in between (the
     // claim and its answer below) that leaves a person free to supersede the old ask,
-    // and the take-down is still what the thread needs to be told about.
+    // and the author still has to be told nothing will run it.
+    //
+    // The comment itself stays (#1289): it is what the person wrote, and the notice's
+    // `supersede` record is what keeps it from reading as a live request.
     const comments = [
       COMMAND(1, "reviewer"),
       CLAIM(2, 99, 7),
@@ -581,13 +584,15 @@ describe("the dead ask a refusal proves nothing will run (#822)", () => {
     });
     expect(outcome).toBe("superseded");
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
-    expect(removed(ghCalls)).toBe(true);
+    expect(removed(ghCalls)).toBe(false);
     const body = notice(ghCalls);
     expect(body).toContain("atomaton:llm-context=exclude");
-    expect(body).toContain("atomaton:quotes=1");
+    expect(body).toContain("atomaton:supersede=1");
     expect(body).toContain("@mocha");
     expect(body).toContain("/reviewer");
     expect(body).toContain("A newer command on this issue/PR");
+    // Nothing quoted: the comment is still above the notice.
+    expect(body).not.toContain("atomaton:quotes=");
   });
 
   test("a marker ask is machinery, so nothing is removed", () => {
@@ -913,7 +918,7 @@ console.log(outcome);
   const listing = (...runs: { title: string; status: string; id: number }[]): string =>
     JSON.stringify(runs.map((run) => ({ databaseId: run.id, displayTitle: run.title, status: run.status })));
 
-  /** The read `takeDownPersonCommand` makes of the ask before it deletes it. */
+  /** The read `closeAsk` makes of the ask before it deletes it. */
   const askRead = (id: number, body: string, type: "User" | "Bot"): FakeGhRule => ({
     match: ["api", `issues/comments/${id}`, "--jq"],
     stdout: JSON.stringify({ body, login: "mocha", type }),

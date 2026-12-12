@@ -8,13 +8,18 @@ import { ENDED_TAG, isQuotation, QUOTES_TAG, TOOK_TAG } from "./tags.ts";
 import type { WatchComment } from "../../domain/work/run-report.ts";
 
 /**
- * removed-comment.test.ts — taking a person's command off the thread (#822).
+ * removed-comment.test.ts — closing a person's command no run will act on (#822).
  *
- * What is pinned here is the whole removal, not the pieces: the author and body checks
- * that decide whether the DELETE may happen at all, the fresh thread read that lets a
- * claim appearing in the meantime win, the notice's tags (which are what stop the
- * quoted `/reviewer` inside it being read back as a live request), and the quiet arms —
- * a comment already gone, a failed read, a thread that cannot be read.
+ * What is pinned here is the whole closing, not the pieces: the author and body checks
+ * that decide whether anything may be written at all, the fresh thread read that lets a
+ * claim appearing in the meantime win, what becomes of the comment under each `Closing`,
+ * the notice's tags (which are what stop a quoted `/reviewer` inside it being read back
+ * as a live request), and the quiet arms — a comment already gone, a failed read, a
+ * thread that cannot be read.
+ *
+ * The two dispositions are pinned as two: a REPLACEMENT leaves the comment where its
+ * author wrote it and records the closing on the notice (#1289), and everything else
+ * takes the comment down and quotes it.
  *
  * Run through a subprocess like `dispatch.test.ts`: a test that mutates `gh` in the
  * long-lived bun:test process has produced wrong answers before.
@@ -22,31 +27,41 @@ import type { WatchComment } from "../../domain/work/run-report.ts";
 
 const LIB_DIR = import.meta.dir;
 
-interface TakeDown {
+interface CloseResult {
   status: number | null;
   outcome: string;
   stderr: string;
   ghCalls: string[][];
 }
 
-function takeDown(opts: {
+/**
+ * Close one ask through a subprocess and report what the module did.
+ *
+ * `reason` selects the `never-run` kind — the caller established something the thread
+ * does not carry — and omitting it selects `replaced`, a newer command having taken the
+ * turn (#1289).
+ */
+function close(opts: {
   rules: FakeGhRule[];
   ask?: number;
   reason?: string;
   repo?: boolean;
-  supersededBy?: { ask: number; run: number };
-}): TakeDown {
-  const dir = mkdtempSync(join(tmpdir(), "atomaton-takedown-"));
+  claim?: { ask: number; run: number };
+}): CloseResult {
+  const dir = mkdtempSync(join(tmpdir(), "atomaton-close-"));
   const shim = join(dir, "shim.ts");
+  const closing =
+    opts.reason === undefined
+      ? `{ kind: "replaced"${opts.claim === undefined ? "" : `, by: ${JSON.stringify(opts.claim)}`} }`
+      : `{ kind: "never-run", reason: ${JSON.stringify(opts.reason)} }`;
   writeFileSync(
     shim,
-    `import { takeDownPersonCommand } from "${importable(join(LIB_DIR, "removed-comment.ts"))}";
-const outcome = takeDownPersonCommand({
+    `import { closeAsk } from "${importable(join(LIB_DIR, "removed-comment.ts"))}";
+const outcome = closeAsk({
   ${opts.repo === false ? "" : 'repo: "owner/repo",'}
   number: 7,
   askId: ${opts.ask ?? 9},
-  ${opts.reason === undefined ? "" : `reason: ${JSON.stringify(opts.reason)},`}
-  ${opts.supersededBy === undefined ? "" : `supersededBy: ${JSON.stringify(opts.supersededBy)},`}
+  closing: ${closing},
   log: (message) => console.error(message),
 });
 console.log(outcome);
@@ -83,62 +98,89 @@ const notice = (calls: string[][]): string | undefined =>
 /** A newer command on the same node: the shape #822 was reported in. */
 const NEWER = { id: 12, body: "/engineer", user: { type: "User" } };
 
-describe("takeDownPersonCommand", () => {
-  test("deletes the command and tells its author why, quoting what they wrote", () => {
-    const r = takeDown({
+describe("closeAsk", () => {
+  /**
+   * #1289: the command's comment is what the person wrote, so a newer command taking
+   * the turn no longer takes it with them. The notice stays — it is the error the
+   * author needs — and the `supersede` record on it is what keeps the comment from
+   * reading as a request still waiting.
+   */
+  test("a replacement leaves the command where its author wrote it, and tells them why", () => {
+    const r = close({ rules: [commentRule("/reviewer please look"), threadRule([NEWER]), DELETE_RULE], ask: 9 });
+    expect(r.outcome).toBe("left");
+    expect(deleted(r.ghCalls)).toBe(false);
+    const body = notice(r.ghCalls);
+    expect(body, "a command nothing will run is one its author has to be told about").toBeDefined();
+    expect(body).toContain("atomaton:llm-context=exclude");
+    // The record, and nothing else: it closes the ask for `askStanding` without
+    // claiming the comment came down.
+    expect(body).toContain("atomaton:supersede=9");
+    expect(body).toContain("@mocha");
+    expect(body).toContain("`/reviewer please look`");
+    expect(body).toContain("A newer command on this issue/PR");
+    expect(body).toContain("stays on the thread");
+    expect(body).toContain("Comment again if you still want that run.");
+    // Nothing is quoted: the comment is right above the notice, and a copy would show
+    // it twice. So the notice is not a quotation, and no reader is asked to step over
+    // its words.
+    expect(body).not.toContain("atomaton:quotes=");
+    expect(body).not.toContain("<details>");
+    expect(isQuotation(body!)).toBe(false);
+    // No ending: this is machinery speech about a closing, not a turn ending.
+    expect(body).not.toContain("atomaton:ended");
+  });
+
+  /**
+   * #827: the claim that takes the turn is the one closing the machinery performs and
+   * can name — its notice carries the claim's ask and run, so a reader can tell which
+   * run closed the older ask and which request it closed it in favour of.
+   */
+  test("the claim site's record names the claim that replaced the ask", () => {
+    const r = close({
       rules: [commentRule("/reviewer please look"), threadRule([NEWER]), DELETE_RULE],
-      ask: 9,
+      claim: { ask: 12, run: 7 },
+    });
+    expect(r.outcome).toBe("left");
+    expect(deleted(r.ghCalls)).toBe(false);
+    const body = notice(r.ghCalls);
+    expect(body).toContain("atomaton:supersede=9 by=12 run=7");
+    expect(body).not.toContain("atomaton:quotes=");
+    expect(body).toContain("`/reviewer please look`");
+  });
+
+  /**
+   * The other disposition: a closing the thread will never record on its own — a
+   * validation that concluded without dispatching, a closed target. The comment is the
+   * only copy of what the person asked for, so it is quoted into the notice before it
+   * goes.
+   */
+  test("a caller-established closing removes the command, quoting what its author wrote", () => {
+    const r = close({
+      rules: [commentRule("/reviewer"), threadRule([{ id: 9, body: "/reviewer", user: { type: "User" } }]), DELETE_RULE],
+      reason: "CI concluded success, and nothing was dispatched.",
     });
     expect(r.outcome).toBe("removed");
     expect(deleted(r.ghCalls)).toBe(true);
     const body = notice(r.ghCalls);
-    expect(body, "a removal a person learns nothing about is a comment that vanished").toBeDefined();
     // The tags are the whole point: `llm-context=exclude` keeps the notice out of a
     // run's context, and `quotes=9` is what makes the thread read the `/reviewer`
     // inside it as a quotation rather than as a live command.
     expect(body).toContain("atomaton:llm-context=exclude");
     expect(body).toContain("atomaton:quotes=9");
     expect(body).toContain("@mocha");
-    expect(body).toContain("/reviewer please look");
-    expect(body).toContain("A newer command on this issue/PR");
-    expect(body).toContain("Comment again if you still want that run.");
-    // No ending: this is machinery speech about a removal, not a turn ending.
+    expect(body).toContain("/reviewer");
+    expect(body).toContain("CI concluded success, and nothing was dispatched.");
+    // Not a replacement: the ask's closing is not this notice's to record (#827).
+    expect(body).not.toContain("atomaton:supersede=");
     expect(body).not.toContain("atomaton:ended");
-    // And the pair above is what makes the notice a QUOTATION: the marker is read from
-    // the raw body (#304), and the absence of an ending in it is what keeps the whole
-    // notice from being read as a turn's own record instead (#1192). Both halves are
-    // this writer's shape, so they are pinned here rather than assumed.
     expect(isQuotation(body!)).toBe(true);
-    // And no supersession record: this was not a replacement (a validation, a closed
-    // target), so the ask's closing is not this notice's to write (#827).
-    expect(body).not.toContain("atomaton:supersede");
-  });
-
-  /**
-   * #827: the claim that takes the turn is the one take-down whose reason IS the
-   * thread's own replacement. It passes the claim's ask and run, and the notice records
-   * them — so the closed ask reads back as `superseded` instead of being re-derived
-   * from a comment that is no longer there.
-   */
-  test("the claim that replaced the ask records the replacement on the notice", () => {
-    const r = takeDown({
-      rules: [commentRule("/reviewer please look"), threadRule([NEWER]), DELETE_RULE],
-      supersededBy: { ask: 12, run: 7 },
-    });
-    expect(r.outcome).toBe("removed");
-    const body = notice(r.ghCalls);
-    expect(body).toContain("atomaton:supersede=9 by=12 run=7");
-    // The record and the quotation coexist: the tag closes the ask, and the block
-    // still keeps what the person wrote.
-    expect(body).toContain("atomaton:quotes=9");
-    expect(body).toContain("/reviewer please look");
   });
 
   test("a claim that appeared since the caller decided keeps the comment", () => {
     // The race the fresh read exists for: the run that owns this ask took it between
-    // the caller's decision and the delete. Deleting a claimed request would take the
+    // the caller's decision and the write. Touching a claimed request would take the
     // thread's record of work that started.
-    const r = takeDown({
+    const r = close({
       rules: [
         commentRule("/reviewer"),
         threadRule([{ id: 9, body: "/reviewer", user: { type: "User" } }, { id: 11, body: "<!-- atomaton:took=9 run=5 -->", user: { type: "Bot" } }]),
@@ -152,16 +194,16 @@ describe("takeDownPersonCommand", () => {
   });
 
   test("a comment that is already gone is a quiet no-op", () => {
-    // Three sites can reach one ask, so the second arrival finds nothing. It must not
+    // Several sites can reach one ask, so the second arrival finds nothing. It must not
     // post a second notice about a comment nobody can see.
-    const r = takeDown({ rules: [], ask: 9 });
+    const r = close({ rules: [], ask: 9 });
     expect(r.outcome).toBe("gone");
     expect(notice(r.ghCalls)).toBeUndefined();
     expect(deleted(r.ghCalls)).toBe(false);
   });
 
   test("the machinery's own comment is never a candidate", () => {
-    const r = takeDown({
+    const r = close({
       rules: [commentRule("<!-- atomaton:dispatch=reviewer -->", "Bot", "github-actions[bot]"), threadRule([NEWER]), DELETE_RULE],
     });
     expect(r.outcome).toBe("kept");
@@ -169,29 +211,28 @@ describe("takeDownPersonCommand", () => {
   });
 
   test("an ordinary remark with no command in it is never a candidate", () => {
-    const r = takeDown({ rules: [commentRule("thanks, that looks right"), threadRule([NEWER]), DELETE_RULE] });
+    const r = close({ rules: [commentRule("thanks, that looks right"), threadRule([NEWER]), DELETE_RULE] });
     expect(r.outcome).toBe("kept");
     expect(deleted(r.ghCalls)).toBe(false);
   });
 
   test("a command inside a fenced sample is not a command", () => {
-    const r = takeDown({ rules: [commentRule("the format is:\n```\n/reviewer\n```"), threadRule([NEWER]), DELETE_RULE] });
+    const r = close({ rules: [commentRule("the format is:\n```\n/reviewer\n```"), threadRule([NEWER]), DELETE_RULE] });
     expect(r.outcome).toBe("kept");
     expect(deleted(r.ghCalls)).toBe(false);
   });
 
-  test("the newest request without a caller's own reason is kept — a run may still come", () => {
-    const r = takeDown({ rules: [commentRule("/reviewer"), threadRule([{ id: 9, body: "/reviewer", user: { type: "User" } }]), DELETE_RULE] });
+  test("the newest request is kept when a replacement is all that would close it — a run may still come", () => {
+    const r = close({ rules: [commentRule("/reviewer"), threadRule([{ id: 9, body: "/reviewer", user: { type: "User" } }]), DELETE_RULE] });
     expect(r.outcome).toBe("kept");
     expect(deleted(r.ghCalls)).toBe(false);
     expect(r.stderr).toContain("still the newest request");
   });
 
-  test("a caller that knows nothing will run says so, and takes the newest one down", () => {
-    // A validation that concluded without dispatching, or a closed target: the fact is
-    // not on the thread, so the caller supplies it and its sentence is the notice's
-    // reason.
-    const r = takeDown({
+  test("a caller that knows nothing will run closes the newest one too", () => {
+    // The fact is not on the thread, so the caller supplies it and its sentence is the
+    // notice's reason.
+    const r = close({
       rules: [commentRule("/reviewer"), threadRule([{ id: 9, body: "/reviewer", user: { type: "User" } }]), DELETE_RULE],
       reason: "CI concluded success, and nothing was dispatched.",
     });
@@ -202,37 +243,28 @@ describe("takeDownPersonCommand", () => {
   test("a refused DELETE is told truthfully, and quotes nothing", () => {
     // The comment is still on the page: quoting it would show it twice, and saying it
     // was removed would leave the author waiting with the evidence in front of them.
-    const r = takeDown({
+    const r = close({
       // The DELETE rule first: the fake is first-match-wins on substrings, and a
       // `repos/.../comments/9` rule answers a DELETE on that path as well.
       rules: [{ match: ["api", "--method", "DELETE"], code: 1, stdout: "HTTP 403" }, commentRule("/reviewer"), threadRule([NEWER])],
+      reason: "CI concluded success, and nothing was dispatched.",
     });
     expect(r.outcome).toBe("failed");
     const body = notice(r.ghCalls);
     expect(body).toContain("could not be removed");
     expect(body).not.toContain("atomaton:quotes=");
-  });
-
-  test("a refused DELETE records no replacement either — the ask was not closed", () => {
-    const r = takeDown({
-      rules: [{ match: ["api", "--method", "DELETE"], code: 1, stdout: "HTTP 403" }, commentRule("/reviewer"), threadRule([NEWER])],
-      supersededBy: { ask: 12, run: 7 },
-    });
-    expect(r.outcome).toBe("failed");
-    expect(notice(r.ghCalls)).not.toContain("atomaton:supersede=");
+    expect(body).not.toContain("atomaton:supersede=");
   });
 
   test("an ask a notice already recorded as superseded is kept, and no second notice is posted", () => {
-    // The record is what makes this decidable after the command itself is gone: the
-    // ask's closing survives on the notice, so a later site reaching the same ask reads
-    // `superseded` instead of re-deriving it from a thread the command has left.
+    // The record is what makes this decidable while the command itself is still on the
+    // page: a later site reaching the same ask reads `superseded` and closes nothing.
     const record = [
       "<!-- atomaton:llm-context=exclude -->",
-      "<!-- atomaton:quotes=9 -->",
-      "<!-- atomaton:supersede=9 by=11 run=5 -->",
-      "@mocha Your `/reviewer` command will never be run.",
+      "<!-- atomaton:supersede=9 -->",
+      "@mocha Your `/reviewer` command will never be run; the comment carrying it stays on the thread.",
     ].join("\n");
-    const r = takeDown({
+    const r = close({
       rules: [
         commentRule("/reviewer"),
         threadRule([
@@ -241,7 +273,7 @@ describe("takeDownPersonCommand", () => {
         ]),
         DELETE_RULE,
       ],
-      supersededBy: { ask: 11, run: 5 },
+      claim: { ask: 11, run: 5 },
     });
     expect(r.outcome).toBe("kept");
     expect(deleted(r.ghCalls)).toBe(false);
@@ -250,13 +282,13 @@ describe("takeDownPersonCommand", () => {
   });
 
   test("a thread that cannot be read keeps the comment", () => {
-    const r = takeDown({ rules: [commentRule("/reviewer"), DELETE_RULE] });
+    const r = close({ rules: [commentRule("/reviewer"), DELETE_RULE] });
     expect(r.outcome).toBe("kept");
     expect(deleted(r.ghCalls)).toBe(false);
   });
 
   test("a caller with no repository still reads and posts through the checkout's own", () => {
-    const r = takeDown({
+    const r = close({
       repo: false,
       rules: [
         { match: ["api", "{owner}/{repo}/issues/comments/9"], stdout: JSON.stringify({ body: "/reviewer", login: "mocha", type: "User" }) },
@@ -265,6 +297,7 @@ describe("takeDownPersonCommand", () => {
         { match: ["api", "{owner}/{repo}/issues/7/comments"], stdout: JSON.stringify([NEWER]) },
         DELETE_RULE,
       ],
+      reason: "CI concluded success, and nothing was dispatched.",
     });
     expect(r.outcome).toBe("removed");
     expect(r.ghCalls.some((c) => c[0] === "issue" && c[1] === "comment" && !c.includes("--repo"))).toBe(true);
@@ -323,15 +356,14 @@ describe("takeDownDuringPark", () => {
     expect(takeDownDuringPark([PARK, guardNotice(2, "mocha"), resumed])).toBeUndefined();
   });
 
-  /** The #827 sweep's notice: the removed command was replaced by one the machinery took up. */
+  /** The #827 sweep's notice: the command was replaced by one the machinery took up (#1289). */
   test("a supersede record is a command the machinery took up, not one to re-post", () => {
     const sweep = entry({
       id: 14,
       body: [
         "<!-- atomaton:llm-context=exclude -->",
-        "<!-- atomaton:quotes=2 -->",
         "<!-- atomaton:supersede=2 by=11 run=5 -->",
-        "@mocha Your `/reviewer` command will never be run.",
+        "@mocha Your `/reviewer` command will never be run; the comment carrying it stays on the thread.",
       ].join("\n"),
     });
     expect(takeDownDuringPark([PARK, sweep])).toBeUndefined();

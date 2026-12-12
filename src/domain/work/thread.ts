@@ -638,8 +638,7 @@ export function askSuperseded(
 
 /**
  * Whether a request was taken up, answered, or left standing where nobody will claim
- * it — the question the machinery asks when it takes a person's command off the
- * thread (#822).
+ * it — the question the machinery asks when it closes a person's command (#822).
  *
  * ## The residue this answers
  *
@@ -651,19 +650,20 @@ export function askSuperseded(
  * Every reader then reads it as one: `latestRequest` routes to it, and a
  * later dispatch refuses itself because an "open" request is in front of it.
  *
- * So the comment comes down, and what decides is the thread's own record of what
- * happened to that ask:
+ * So the ask is closed, and what decides is the thread's own record of what happened to
+ * it. Whether the comment goes with the closing is the closer's (`removed-comment.ts`),
+ * because a newer command taking the turn leaves it where its author wrote it (#1289):
  *
  *   - `claimed` — a run said `atomaton:took=<ask>`. It took the request; whatever it
  *     did next is on the thread, and removing the comment would delete the record of
  *     work that happened.
  *   - `answered` — an ending names the ask as the one it answers. Same.
- *   - `superseded` — the machinery's take-down notice records that a newer claim
- *     replaced this ask, and the comment carrying it came down (#827). This is a
- *     WRITE, not the re-derivation below: the claim that took the turn closed the
- *     older command and said so on the notice. It outranks `newer-ask`/`moved-past`
- *     for that reason, and loses to `claimed`/`answered` because those name work that
- *     actually happened to this ask.
+ *   - `superseded` — a notice records that a newer command took the turn from this
+ *     ask (#827, #1289). This is a WRITE, not the re-derivation below: the site that
+ *     closed the ask said so on its notice. It outranks `newer-ask`/`moved-past` for
+ *     that reason — and it is what keeps a comment left on the thread from reading as
+ *     a request still waiting — and loses to `claimed`/`answered` because those name
+ *     work that actually happened to this ask.
  *   - `newest` — nothing in the thread came after it, so it is still the live
  *     request and a run may yet claim it. Whether one will is not a fact about the
  *     thread; a caller that knows otherwise (a validation that concluded without

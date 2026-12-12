@@ -551,20 +551,22 @@ describe("claim-turn.ts sweeps the commands this claim was not for", () => {
     { match: ["issue", "comment"], stdout: "" },
   ];
 
-  test("an older command this claim proves nobody will take up is removed, with a notice", () => {
+  test("an older command this claim proves nobody will take up is left, with a notice", () => {
     const r = run(base([OLDER, claimedMarker]));
     expect(r.status).toBe(0);
     expect(r.output).toContain("claimed=true");
-    const removed = deletes(r.ghCalls);
-    expect(removed.map((call) => call[call.length - 1])).toEqual(["repos/owner/repo/issues/comments/40"]);
+    // The comment is what the person wrote, and a newer command taking the turn no
+    // longer takes it with them (#1289).
+    expect(deletes(r.ghCalls)).toEqual([]);
     const posted = notices(r.ghCalls);
     expect(posted).toHaveLength(1);
-    expect(posted[0]).toContain("atomaton:quotes=40");
-    // #827: the closing is written down — the removed ask, and the claim that replaced
-    // it, so the ask reads back as superseded after its comment is gone.
+    // #827: the closing is written down — the ask, and the claim that replaced it, so
+    // the ask reads back as superseded while its comment is still on the page.
     expect(posted[0]).toContain("atomaton:supersede=40 by=55 run=7");
     expect(posted[0]).toContain("@mocha");
     expect(posted[0]).toContain("A newer command on this issue/PR");
+    // Nothing is quoted: the comment is still above the notice.
+    expect(posted[0]).not.toContain("atomaton:quotes=");
   });
 
   /**
@@ -589,8 +591,8 @@ describe("claim-turn.ts sweeps the commands this claim was not for", () => {
       { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
       { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing([same, claimedMarker]) },
       { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing([same, claimedMarker]) },
-      // The take-down's own fresh read of the thread, which a sweep that decided to remove
-      // the command would make before removing it. Unused by the code this test wants.
+      // The take-down's own fresh read of the thread, which a sweep that decided to close
+      // the command would make before writing anything. Unused by the code this test wants.
       { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing([same, claimedMarker]) },
       { match: ["issue", "comment"], stdout: "" },
     ]);

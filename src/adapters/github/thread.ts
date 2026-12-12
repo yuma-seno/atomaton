@@ -131,9 +131,9 @@ export const readers: TurnReaders = {
     const answers = ENDED_TAG.readProse(body)?.answers;
     return answers !== undefined && answers > 0 ? answers : undefined;
   },
-  // The third record an ask's life leaves (#827): the take-down notice that closed it
-  // because a newer claim replaced it. Prose-only, like every other tag read here, so
-  // the removed command preserved inside the notice cannot be taken for a record.
+  // The third record an ask's life leaves (#827, #1289): the notice that closed it
+  // because a newer command took the turn. Prose-only, like every other tag read here,
+  // so a command preserved inside a notice cannot be taken for a record.
   supersededAsk: (body) => SUPERSEDE_TAG.readProse(body)?.supersede,
   endingAgent: (body) => AGENT_TAG.readProse(body) ?? "",
   // A handover that never completed (#847). Not an ending — see `TurnReaders.wrappedUp`
