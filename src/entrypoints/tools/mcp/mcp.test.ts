@@ -64,6 +64,26 @@ function confirmedComment(number: number, id = 9001): { match: string[]; stdout?
 }
 
 /**
+ * The two reads `launch_sub_agent` makes about its own issue before it dispatches
+ * anything (#1283): whether the parent is still open, and what its thread says.
+ *
+ * Answers "open, and nothing has concluded" — the shape every ordinary launch is
+ * tested against. A test that wants one of these to refuse replaces it.
+ *
+ * List these BEFORE a broader `["api", "issues"]` rule: the state read is
+ * `repos/<owner>/<repo>/issues/<n>` and the thread read is the same path plus
+ * `/comments`, and both needles appear in both paths. The `notMatch` is what keeps the
+ * state rule from answering the thread read with an object no comment list can be made
+ * of.
+ */
+function launchableParent(number: number): { match: string[]; notMatch?: string[]; stdout: string }[] {
+  return [
+    { match: ["api", `issues/${number}`], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
+    { match: ["api", `issues/${number}/comments`], stdout: "[]" },
+  ];
+}
+
+/**
  * The bodies of the comments the server POSTED with `gh api`, which is how a confirmed
  * write goes out: `-f body=<text>`.
  */
@@ -71,6 +91,48 @@ function postedBodies(calls: string[][]): string[] {
   return calls
     .filter((argv) => argv[0] === "api" && argv.includes("POST"))
     .map((argv) => (argv[argv.indexOf("-f") + 1] ?? "").replace(/^body=/, ""));
+}
+
+/**
+ * What `issueLinks` reads for one issue: its sub-issues, and its pull requests (#1283).
+ *
+ * A close asks this now, beside the branch and the destination, because an issue that
+ * still holds an open child nobody started is not complete. The needle is
+ * `number=<n>`, which only `issueLinks` sends — `parentIssueOf`'s query is
+ * `num=<n>`, so a fixture that wants one of them to fail and not the other can still
+ * say so.
+ *
+ * List these BEFORE a bare `["graphql"]` rule: the fake takes the first rule whose
+ * needles all appear in the argv, and both reads are `gh api graphql`.
+ */
+function issueLinksGraphql(
+  number: number,
+  opts: { children?: { number: number; state?: string; labels?: string[] }[] } = {},
+): { match: string[]; stdout: string } {
+  return {
+    match: ["graphql", `number=${number}`],
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          issueOrPullRequest: {
+            __typename: "Issue",
+            parent: null,
+            subIssues: {
+              nodes: (opts.children ?? []).map((child) => ({
+                number: child.number,
+                title: `sub-issue ${child.number}`,
+                state: child.state ?? "OPEN",
+                stateReason: null,
+                labels: { nodes: (child.labels ?? []).map((name) => ({ name })) },
+              })),
+            },
+            closedByPullRequestsReferences: { nodes: [] },
+            timelineItems: { nodes: [] },
+          },
+        },
+      },
+    }),
+  };
 }
 
 /**
@@ -6438,6 +6500,8 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
+            ...launchableParent(3),
             // #7's parent is nothing — a root issue, not a child of #3.
             { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
           ]),
@@ -6481,6 +6545,8 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
+            ...launchableParent(3),
             // #7 is a root issue, so the one task is refused and nothing is dispatched.
             { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
           ]),
@@ -6508,6 +6574,8 @@ describe("mcp/atomaton.ts", () => {
         ...fakeGhSeam(),
         NUMBER: "3",
         FAKE_GH_RESPONSES: JSON.stringify([
+          // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
+          ...launchableParent(3),
           { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 99 } } } } }) },
         ]),
       },
@@ -6531,8 +6599,12 @@ describe("mcp/atomaton.ts", () => {
       {
         ...fakeGhSeam(),
         NUMBER: "3",
-        // No rule for it, so the fake exits 1 and the read does not answer.
-        FAKE_GH_RESPONSES: JSON.stringify([]),
+        // The reads about this run's own issue answer — it is open, and its thread says
+        // nothing concluded — so the read that fails is the CHILD's parent, which is
+        // what this test is about (#1283 moved the parent reads in front of it).
+        FAKE_GH_RESPONSES: JSON.stringify([
+          ...launchableParent(3),
+        ]),
       },
     );
     expect(r.result.isError).toBe(true);
@@ -6555,6 +6627,8 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
+            ...launchableParent(3),
             { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
             { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },
@@ -6568,6 +6642,157 @@ describe("mcp/atomaton.ts", () => {
       expect(r.result.isError).toBe(false);
       const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
       expect(calls.some((c) => c[0] === "workflow" && c[1] === "run")).toBe(true);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
+   * #1283, the parent end of the ordering: a parent that has finished does not start a
+   * child.
+   *
+   * palm #142 accepted its children's work and concluded with an unlaunched child still
+   * open; a later run on that concluded parent launched it (#144), so the child ran
+   * behind the acceptance and its close re-ran the aggregation on a parent that had
+   * nothing left to accept. The child is open and linkable — nothing on it says the
+   * parent is done — so the refusal reads the PARENT.
+   *
+   * Three shapes, and one control: closed, concluded, unreadable, and a concluded one a
+   * person reopened by asking again, which is ordinary work and may decompose.
+   */
+  test("launch_sub_agent refuses when its own issue is closed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-launch-closed-parent-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 60, method: "tools/call",
+          params: { name: "launch_sub_agent", arguments: { tasks: [{ issue: 7, agent: "engineer" }] } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "3",
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["api", "issues/3"], notMatch: ["comments"], stdout: JSON.stringify({ state: "closed", state_reason: "completed" }) },
+            { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
+          ]),
+        },
+      );
+      expect(r.result.isError).toBe(true);
+      expect(r.result.content[0].text).toContain("#3 is closed");
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "workflow" && c[1] === "run"), "nothing was started").toBe(false);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  test("launch_sub_agent refuses after its own issue concluded", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-launch-concluded-parent-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 61, method: "tools/call",
+          params: { name: "launch_sub_agent", arguments: { tasks: [{ issue: 7, agent: "engineer" }] } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "3",
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // Open, but its last turn concluded — and the only thing asked for since is
+            // the aggregation gate waking it to accept, which is the shape #1283 is
+            // about. Listed first: `/issues/3` is a substring of the thread's path.
+            { match: ["api", "issues/3/comments"], stdout: JSON.stringify([
+              { id: 900, body: "<!-- atomaton:ended=done answers=12 run=34 -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
+              { id: 901, body: "<!-- atomaton:aggregated=5 -->\n<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" }, created_at: "2026-01-02T00:00:00Z" },
+            ]) },
+            { match: ["api", "issues/3"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
+            { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
+          ]),
+        },
+      );
+      expect(r.result.isError).toBe(true);
+      expect(r.result.content[0].text).toContain("ended with its work complete");
+      expect(r.result.content[0].text, "it says what to do instead").toContain("before it concludes");
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "workflow" && c[1] === "run"), "nothing was started").toBe(false);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  test("launch_sub_agent still launches when a person asked for a new round after the conclusion", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-launch-reopened-parent-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 62, method: "tools/call",
+          params: { name: "launch_sub_agent", arguments: { tasks: [{ issue: 7, agent: "engineer" }] } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "3",
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // A conclusion, and then a plain dispatch marker — the shape the machinery
+            // writes for a person's own comment, which is a round asked for after it.
+            { match: ["api", "issues/3/comments"], stdout: JSON.stringify([
+              { id: 910, body: "<!-- atomaton:ended=done answers=12 run=34 -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
+              { id: 911, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" }, created_at: "2026-01-02T00:00:00Z" },
+            ]) },
+            { match: ["api", "issues/3"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
+            { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
+            { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
+            { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },
+            { match: ["api", "issues/7", "--jq"], stdout: "" },
+            { match: ["issue", "edit"] },
+            { match: ["workflow", "run"] },
+            // The child's own state, read by the dispatch itself.
+            { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) },
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "workflow" && c[1] === "run")).toBe(true);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  test("launch_sub_agent refuses when its own issue's thread cannot be read", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-launch-unread-thread-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 63, method: "tools/call",
+          params: { name: "launch_sub_agent", arguments: { tasks: [{ issue: 7, agent: "engineer" }] } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "3",
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // No rule for the thread: the read fails, and a parent nobody can look at is
+            // not a parent that has not concluded.
+            { match: ["api", "issues/3"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
+            { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
+          ]),
+        },
+      );
+      expect(r.result.isError).toBe(true);
+      expect(r.result.content[0].text).toContain("Could not read the thread on #3");
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "workflow" && c[1] === "run"), "nothing was started").toBe(false);
     } finally {
       removeTemp(dir);
     }
@@ -6596,6 +6821,8 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_MACHINERY_ROOT: machinery,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
+            ...launchableParent(3),
             // #7 is a genuine child of #3, so the name is the only thing wrong here.
             { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
           ]),
@@ -6645,6 +6872,8 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_MACHINERY_ROOT: machinery,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
+            ...launchableParent(3),
             { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
             { match: ["api", "graphql", "num=8"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
@@ -6782,6 +7011,8 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
+            ...launchableParent(3),
             { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
             { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },
@@ -6836,6 +7067,8 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "5",
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_RESPONSES: JSON.stringify([
+            // No children under it, so the ordering gate (#1283) has nothing to hold.
+            issueLinksGraphql(5),
             // Bot-authored: this tool closes the issue itself rather than asking a person.
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             // The branch gate (#1156): this issue owns no branches, so there is nothing to hold the close on.
@@ -6879,6 +7112,9 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "5",
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_RESPONSES: JSON.stringify([
+            // The ordering gate (#1283) reads the issue's links and finds no children;
+            // it must not be the read that fails, which is the one below.
+            issueLinksGraphql(5),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: "[]" },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
@@ -7115,6 +7351,128 @@ describe("mcp/atomaton.ts", () => {
   });
 
   /**
+   * #1283's close end: a parent does not conclude while it holds an open child that was
+   * never started.
+   *
+   * palm #142 accepted its children's work and concluded with #144 unlaunched open, and
+   * a later run on the concluded parent then launched it — the child ran behind the
+   * acceptance, and its close re-ran the aggregation on a parent with nothing left to
+   * accept. The read is `unlaunchedSiblings`: the aggregation gate cannot be the guard,
+   * because it deliberately does not count a child nobody started (it has to re-invoke
+   * the parent so it CAN start it).
+   *
+   * A child that carries a dispatch record is not this gate's business — that child's
+   * work is under way and its own close is what wakes the parent — so the second half
+   * of this test closes the same issue once the record is there.
+   */
+  test("request_close_issue refuses while a sub-issue it never started is open", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-unlaunched-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 52, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "5",
+          ATOMATON_RUN_DIR: dir,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // #9 is open and tracked, and nothing was ever dispatched onto it.
+            issueLinksGraphql(5, { children: [{ number: 9, labels: ["atomaton/sub-issue"] }] }),
+            issueLinksGraphql(9),
+            { match: ["api", "issues/5/comments"], stdout: "[]" },
+            { match: ["api", "issues/9/comments"], stdout: "[]" },
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            { match: ["matching-refs"], stdout: "[]" },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
+            { match: ["issue", "close"], stdout: "" },
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+          ]),
+        },
+      );
+      expect(r.result.isError, "a blocked close is a refusal to act on, not a failure").toBe(true);
+      expect(r.result.content[0].text).toContain("#9");
+      expect(r.result.content[0].text, "it names the tool that starts the child").toContain("launch_sub_agent");
+      expect(r.result._meta?.session_ends, "the refusal keeps the session open").toBeUndefined();
+
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "nothing was closed").toBe(false);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "comment"), "and nothing was posted").toBe(false);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  test("request_close_issue closes over a sub-issue that was started", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-launched-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 53, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "5",
+          ATOMATON_RUN_DIR: dir,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            issueLinksGraphql(5, { children: [{ number: 9, labels: ["atomaton/sub-issue"] }] }),
+            { match: ["api", "issues/5/comments"], stdout: "[]" },
+            // #9 carries the dispatch record: a run was started on it, so it is not a
+            // child this gate holds the close on.
+            { match: ["api", "issues/9/comments"], stdout: JSON.stringify([
+              { id: 555, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
+            ]) },
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            { match: ["matching-refs"], stdout: "[]" },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
+            { match: ["issue", "close"], stdout: "" },
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      expect(r.result._meta).toEqual({ session_ends: true });
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  test("request_close_issue stops rather than closing when the sub-issues cannot be read", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-unreadable-children-"));
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 54, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "5",
+          ATOMATON_RUN_DIR: dir,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            { match: ["matching-refs"], stdout: "[]" },
+          ]),
+        },
+      );
+      expect(r.result.isError).toBe(true);
+      expect(r.result.content[0].text).toContain("Could not read the sub-issues of issue #5");
+      expect(r.result._meta?.session_ends).toBeUndefined();
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
    * #1156: the branch gate. An issue whose branch holds work no merged pull
    * request has landed is not closed as complete — the close is refused and the
    * refusal says where the work has to go, so the agent can deliver the branch
@@ -7138,6 +7496,9 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            // No child of #1069 is open and unstarted, so the ordering gate (#1283)
+            // passes and the branch gate below is the one that refuses.
+            issueLinksGraphql(1069),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             // The branch exists, and no pull request from it has ever merged: the
             // tip has landed nowhere.
@@ -7191,6 +7552,7 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            issueLinksGraphql(1069),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) },
             { match: ["head=owner:atomaton/issue-1069"], stdout: "[]" },
@@ -7249,6 +7611,7 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            issueLinksGraphql(5),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
             // A root issue aims at the repository's default branch, read from
@@ -7306,6 +7669,7 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            issueLinksGraphql(5),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
@@ -7357,6 +7721,9 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            // The children read answers, so the ordering gate (#1283) passes and the
+            // branch read below is the one that cannot.
+            issueLinksGraphql(5),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
           ]),
         },
@@ -7380,6 +7747,7 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            issueLinksGraphql(5),
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-5", object: { sha: "abc123" } }]) },
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },

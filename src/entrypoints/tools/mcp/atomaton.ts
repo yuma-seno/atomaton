@@ -29,6 +29,7 @@ import { turnCommentBody, turnHeader } from "../../../adapters/github/turn-comme
 import { endingIdentity, runAgent } from "../lib/turn-identity.ts";
 import { postTurnComment, recordEndingComment } from "../../../adapters/github/ending-comment.ts";
 import { concludeIssue, type ConcludeIssueResult } from "../lib/conclude-issue.ts";
+import { launchRefusal } from "../lib/launch-readiness.ts";
 import { describeGateResult, needsAttention } from "../../../adapters/aggregation.ts";
 import { buildMcpTools, defineMcpTool, positiveInt, serveMcpServer, z, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
 import { hardenCredentialHolder } from "../lib/harden.ts";
@@ -126,6 +127,28 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
   // request run away first — so the node is the issue the sub-issues hang under.
   const parentIssue = nodeNumber();
   const notify = (process.env.NOTIFY ?? "").trim();
+  const repo = process.env.GITHUB_REPOSITORY ?? "";
+
+  // A parent that has finished does not start a child (#1283).
+  //
+  // The child is open and linkable, so nothing on it says the parent is done; the
+  // parent's own thread does. Palm #142 accepted its children's work and concluded,
+  // and a later run on it launched an unlaunched child (#144): the child then ran
+  // behind the acceptance, and its close ran the aggregation gate again on a parent
+  // that had nothing left to accept. See `../lib/launch-readiness.ts` for the two
+  // facts that answer it and why an aggregation marker alone is not one of them.
+  //
+  // Checked HERE, before the tasks, because the refusal is about the node this run
+  // sits on rather than about what it was handed. Every read it makes that fails is a
+  // refusal: a dispatch that should not have happened cannot be called back, while one
+  // that was refused can be made again on the next turn.
+  //
+  // Skipped when this run does not know its own number, the same way the parent-link
+  // check below is: an absent node is not a parent that has concluded.
+  if (parentIssue !== undefined) {
+    const refusal = launchRefusal(repo, parentIssue);
+    if (refusal) mcpFail(refusal);
+  }
 
   const dispatched: string[] = [];
   const errors: string[] = [];
@@ -151,7 +174,6 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
   // Skipped entirely when this run does not know its own number: an absent node is
   // not a parent of zero, and refusing every dispatch on a run whose environment is
   // broken would replace a wrong dispatch with no dispatch at all.
-  const repo = process.env.GITHUB_REPOSITORY ?? "";
   const parentNum = parentIssue ?? 0;
   const unrelated: string[] = [];
   const tasks = parentNum === 0 ? validTasks : validTasks.filter(({ issue }) => {

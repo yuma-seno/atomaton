@@ -10,7 +10,9 @@ import { conclusionComment, type CloseAsk } from "../../../domain/work/close-req
 import {
   blockedCloseMessage,
   forceCloseComment,
+  unlaunchedChildrenMessage,
 } from "../../../domain/work/close-readiness.ts";
+import { unlaunchedSiblings } from "../../../adapters/github/sibling-check.ts";
 import { readBranchDelivery } from "../../../adapters/github/branch-delivery.ts";
 import { actorOfIsBot } from "../../../adapters/github/actor.ts";
 import { commentIdFromUrl } from "../../../adapters/github/ending-comment.ts";
@@ -153,6 +155,39 @@ export async function concludeIssue(
     // on this path — a close that already ran the gate answers `already-aggregated`,
     // because the gate's marker is per closed sub-issue.
   } else {
+    // The ordering gate (#1283), before the delivery gate below because it is the
+    // earlier step of the same sequence: what a child delivers cannot be in this
+    // issue's branch until that child has run. A close that lands while an open child
+    // of this issue has no dispatch record is the parent finishing before its child:
+    // palm #142 accepted its children's work with #144 unlaunched, concluded, and a
+    // later run on the concluded parent then launched it, so the child ran behind the
+    // acceptance and its close re-ran the aggregation on a parent with nothing left to
+    // accept. `countOpenSiblings` cannot be the guard here — it must keep ignoring
+    // unlaunched children, or the parent is never re-invoked to launch them — so the
+    // read that names them is `unlaunchedSiblings`, and it throws on a list nobody
+    // could read: closing on a guess about the children is the direction this refuses.
+    //
+    // `force` does not stand down here. It is the agent's judgement that undelivered
+    // work is unwanted, and that judgement is taken below, against the branch. A child
+    // nobody started is not a question about delivery: the way out is to start it, or
+    // to close it if its work is not wanted, and the refusal says both.
+    let unlaunched: number[];
+    try {
+      unlaunched = unlaunchedSiblings({ repo, parent: issue });
+    } catch (error) {
+      throw new Error(
+        `Could not read the sub-issues of issue #${issue}, so this cannot tell whether one of them was ` +
+          `never started: ${(error as Error).message}`,
+      );
+    }
+    if (unlaunched.length > 0) {
+      console.error(`close blocked: issue=#${issue} (never launched: ${unlaunched.join(", ")})`);
+      return {
+        outcome: "blocked",
+        message: unlaunchedChildrenMessage(issue, unlaunched),
+      };
+    }
+
     // The delivery gate (#1156). An issue is closed as complete only when its own
     // branch has been taken in — a merged pull request from it, aimed at the
     // branch its work merges into, has landed its current tip. #1069 closed
