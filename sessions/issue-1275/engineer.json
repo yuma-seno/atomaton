@@ -2955,16 +2955,293 @@
       "role": "tool",
       "content": "{\"number\":1276,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1276\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-a0fcf4103fb6e23f"
+    },
+    {
+      "role": "user",
+      "content": "PR #1276: notify-pr-rejected: answer the parent's parked claim so the resume survives the guard\n**Linked Issue:** #1275\n\n/reviewer\n\nPart of #1275\n## What changed\n\nClosing a pull request without merging posts a notice on its issue telling a person to comment `/<agent>` to resume. When that issue's run had parked on work under it, the park's `waiting` ending kept the claim open (#208), so the guard read the invited command as an interruption and deleted it — the notice's own instruction could not be followed (palm #111).\n\nThe notice now answers the parked claim itself:\n\n- `notify-pr-rejected.ts` reads the issue's thread at the act (`threadStandingOn`) and, when it is parked, reads the run the open claim names (`claimLivenessOn`). `parkedClaim` (`src/domain/work/handoff.ts`) answers only when the newest turn event is the park and that run has finished; anything else — in flight, free, with-person, unreadable, no claim, or a run that took the park over — answers nothing.\n- `rejectionCloseNotice` composes the posted body: with an answer it carries `atomaton:ended=done answers=<ask> run=0`, the hand-back shape `expire-checks-wait` writes (#1265), so the person's next command is a new turn rather than an interruption. Without one it writes no ending at all, so no other turn is ended.\n- The prose moved to `rejectionNotice` in `handoff.ts` unchanged, and `rejectionResumeSentence` is untouched. `.github/atomaton/records/thread-read-inventory.md` records the new reads.\n\n## Verification\n\n- `bun test src/domain/work/handoff.test.ts src/domain/work/thread.test.ts src/entrypoints/machinery/notify-pr-rejected.test.ts` — 112 pass.\n- `bun run typecheck` — clean.\n- `bun test ./src/domain ./src/entrypoints/machinery ./tests/contract` — 3070 pass, 0 fail (includes the layering contract; the new domain imports are domain-internal).\n\nThe domain test shapes the reported thread (`CLAIM`, `WAITING answers=5`, then the notice's `done answers=5`) and pins `holder === \"person\"`, `openClaim === undefined`, and that a following human `/atomaton` is kept. A working claim and every non-parked thread pin the opposite: no ending.\n\n## Not established here\n\nThe script's `main()` is not exercised end to end (it would need a real `git ls-remote` for the branch read); the tag composition and the parked/claim-run judgment are tested as pure functions, and the thread walk over the notice's real tag shape is tested in `thread.test.ts`.\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48934812747)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-12T05:26:52Z",
+        "event_type": "pr_opened",
+        "id": "pr-1276",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "No merge-blocking defect in the change; what keeps it off the default branch is its own record file. `.github/atomaton/records/thread-read-inventory.md` sits under `.github/`, so `check_merge_readiness` reports `governance-change` and the merge is yours. The required `atomaton-check` is green on the head commit, and it is the only blocker reported.\n\nThe mechanism is right in both directions. `threadStandingOn` gives the notice the parent's parked claim, `claimLivenessOn` answers whether the run that claim names has finished, and only when both hold does `rejectionCloseNotice` write `ended=done answers=<ask> run=0`. On the walk that reads it, `src/domain/work/thread.ts:820` closes the claim for any ending other than `waiting` that names the open ask, so `holder` becomes `person` and the invited `/atomaton` comment is a new turn rather than an interruption. `src/domain/work/thread.test.ts:343` pins exactly that walk and the kept follow-up comment, and `handoff.test.ts` pins the four refusals (in-flight run, non-parked thread, unreadable run, no claim). Where nothing is answered the posted body is the same text as today, so no other turn is ended, and `rejectionResumeSentence` is untouched.\n\n<details>\n<summary>What I checked that the diff does not show, and what I could not establish</summary>\n\n- **The read's permission.** The notice now calls `actions/runs/{id}` from the `notify-rejected` job. That job inherits `ATOMATON_WORKFLOW_PERMISSIONS`, which the deployed workflow spells as `actions: write` (`src/workflows/atomaton-pr-closed.wac.ts:415`, `.github/workflows/atomaton-pr-closed.yml:19`), so the liveness read is not going to 403 into a silent no-op.\n- **Nothing removed is orphaned.** `mentionPrefix` and `rejectionResumeSentence` left the machinery script's imports but both are still defined and used in `src/domain/work/handoff.ts`, and `rejectionResumeSentence` keeps its own tests. No YAML key, file or exported symbol was deleted.\n- **The tag spelling is the established one.** `[...turnHeader({ ended: \"done\", audience: \"model\", answers }), prose].join(\"\\n\")` and `withLLMContext(\"include\", prose)` produce the same `llm-context=include` prefix (`src/adapters/github/tags.ts:727`), and the no-answer branch is the pre-change body. `readers.ending` maps `done` to `returned` and `answeredAsk` reads an ask above zero, so the real reader agrees with the test's stub. `endingAgent`'s own doc already describes a machinery `ended=done` with no result tag (`src/domain/work/thread.ts:215-219`), which is this body.\n- **No cycle, no layering break.** `handoff.ts` gains only type imports from `stale-lock.ts` and `thread.ts`, and `thread.ts` imports `handover.ts`, not `handoff.ts`; `domain → work` is allowed by `tests/contract/layering.test.ts`.\n- **Generated trees untouched.** Nothing under `dist/` or `.github/atomaton-runtime/` is in the diff; the record file exists only under `.github/`, with no `src/content` master to keep in step.\n- **Not established:** I did not execute `bun test` or `bun run typecheck` here — this run has no shell — so my confidence rests on reading the code plus the green required check on the head commit. The script's `main()` is still unexercised end to end, as the pull request says, so the first real measurement of the fix is a close in this repository once the next release applies the runtime.\n\nTwo things for the next reader, neither blocking: `parkedClaim` restates `threadHold`'s parked condition (open claim plus newest event `waiting`) instead of calling it, and its comment borrows `threadHold`'s `free`/`chain`/`with-person` vocabulary — the two agree today, but a change to `threadHold` has to sweep this copy. And the `nodeClosed: false` comment (\"the issue's state was read above and decided open\") overstates it when that read failed; the flag's value is unused on this path.\n\n</details>\n\n@yuma-seno — the record-file change needs your merge; the review found nothing else to fix.\n\n\n---\n_Tokens: 2504039 total (2469413 prompt + 34626 completion, 2364504 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48937317172) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-12T05:44:19Z",
+        "event_type": "pr_comment",
+        "id": 7645649628,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/.github/atomaton/records/thread-read-inventory.md b/.github/atomaton/records/thread-read-inventory.md\nindex 3b4d938f5..621022c1d 100644\n--- a/.github/atomaton/records/thread-read-inventory.md\n+++ b/.github/atomaton/records/thread-read-inventory.md\n@@ -59,7 +59,7 @@ same change as this document.\n | Stop request | `request-stop.ts` (:102) | The stop receipt | Standing read at the act |\n | Stop on issue close | `stop-on-close.ts:113` | `stopOnCloseNotice`, `closedTheTreeNotice` | Work tree read at the act before anything is decided |\n | Stop on pull-request close | `stop-on-pr-close.ts:125` | `stopOnPullRequestCloseNotice` | `openClaimStopState` at the act, re-read before the one retry |\n-| Close notice for a rejected pull request | `notify-pr-rejected.ts` (`notify-person` case) | `rejectionResumeSentence` — `src/domain/work/handoff.ts` | Issue state read at the act (`readTargetState`, :96); branch read at the act through `resolvePrHeadBranch` and mapped by what was measured — present / gone (`not-on-origin`) / unreadable — FIXED (#1070): the sentence used to assert \"the branch still exists\" from the origin-agent tag alone |\n+| Close notice for a rejected pull request | `notify-pr-rejected.ts` (`notify-person` case) | `rejectionNotice` with `rejectionResumeSentence` — `src/domain/work/handoff.ts` | Issue state read at the act (`readTargetState`, :142); branch read at the act through `resolvePrHeadBranch` and mapped by what was measured — present / gone (`not-on-origin`) / unreadable — FIXED (#1070): the sentence used to assert \"the branch still exists\" from the origin-agent tag alone. The parent's thread is read at the act (`threadStandingOn`) and, where a park left a claim open, so is that claim's run (`claimLivenessOn`): the notice answers the parked ask, so following it resumes rather than handing the person a command the guard removes (#1275) |\n | Release notice | `notify-new-release.ts` | The release table | Versions and the dry run read at the act; not a thread judgment |\n | Unattended pull requests, loop and stalled continuation | `src/domain/work/unattended-pull-request.ts`, `loop-continuation.ts`, `stalled-continuation.ts` | Prompt-side sentences only | No person-ward write of their own; their callers read the thread at the act (#1067–#1069) |\n \ndiff --git a/src/domain/work/handoff.test.ts b/src/domain/work/handoff.test.ts\nindex b5494bab5..70cca95e8 100644\n--- a/src/domain/work/handoff.test.ts\n+++ b/src/domain/work/handoff.test.ts\n@@ -1,5 +1,5 @@\n import { describe, expect, test } from \"bun:test\";\n-import { decidePostMergeHandoff, decideRejectionHandoff, rejectionResumeSentence } from \"./handoff.ts\";\n+import { decidePostMergeHandoff, decideRejectionHandoff, parkedClaim, rejectionNotice, rejectionResumeSentence } from \"./handoff.ts\";\n import { addressed } from \"./testing/addressee.ts\";\n \n describe(\"decidePostMergeHandoff\", () => {\n@@ -138,3 +138,55 @@ describe(\"rejectionResumeSentence — the assembled sentences\", () => {\n     expect(sentence.match(/if the close settled it/g)).toHaveLength(1);\n   });\n });\n+\n+/**\n+ * #1275: the notice is addressed to a person, but the parent's turn is only theirs if\n+ * the notice ANSWERS the claim the park left open. These are the states the decision is\n+ * taken over — the thread's own, and the run's, which the thread cannot answer for.\n+ */\n+describe(\"parkedClaim\", () => {\n+  const parked = {\n+    readable: true,\n+    openClaim: { ask: 800, run: 42 },\n+    newestTurnEvent: { event: \"waiting\" },\n+  } as const;\n+  const finished = { read: true, finished: true } as const;\n+\n+  test(\"answers the claim a park left open, once its run is over\", () => {\n+    expect(parkedClaim(parked, finished)).toBe(800);\n+  });\n+\n+  test(\"a run that took the park over is working, and is not ended by a notice\", () => {\n+    expect(parkedClaim(parked, { read: true, finished: false })).toBeUndefined();\n+  });\n+\n+  test(\"an unreadable run is not a finished one\", () => {\n+    expect(parkedClaim(parked, { read: false, why: \"gh exited 1\" })).toBeUndefined();\n+    expect(parkedClaim(parked, undefined)).toBeUndefined();\n+  });\n+\n+  test(\"a thread that is not parked is somebody else's turn\", () => {\n+    expect(parkedClaim({ ...parked, newestTurnEvent: { event: \"returned\" } }, finished)).toBeUndefined();\n+    expect(parkedClaim({ readable: true, openClaim: { ask: 800, run: 42 } }, finished)).toBeUndefined();\n+  });\n+\n+  test(\"nothing to answer when there is no claim, or no thread\", () => {\n+    expect(parkedClaim({ readable: true, newestTurnEvent: { event: \"waiting\" } }, finished)).toBeUndefined();\n+    expect(parkedClaim({ readable: false }, finished)).toBeUndefined();\n+  });\n+});\n+\n+describe(\"rejectionNotice\", () => {\n+  const agent = addressed(\"engineer\");\n+  const branch = { read: \"present\", name: \"atomaton/issue-5\" } as const;\n+\n+  test(\"names the person, the pull request and the resume, and carries no tag of its own\", () => {\n+    const body = rejectionNotice({ notify: \"octocat\", prNumber: 12, agent, branch });\n+    expect(body).toContain(\"@octocat Atomaton: pull request #12\");\n+    expect(body).toContain(\"closed without merging\");\n+    expect(body).toContain(\"(`atomaton/issue-5`) still exists\");\n+    expect(body).toContain(\"/engineer\");\n+    // The ending is the composer's: this text is the same whether or not one is written.\n+    expect(body).not.toContain(\"atomaton:\");\n+  });\n+});\ndiff --git a/src/domain/work/handoff.ts b/src/domain/work/handoff.ts\nindex e6f2053db..ad0981c1c 100644\n--- a/src/domain/work/handoff.ts\n+++ b/src/domain/work/handoff.ts\n@@ -35,6 +35,9 @@\n  */\n \n import { addresseeName, type Addressee } from \"./addressee.ts\";\n+import { mentionPrefix } from \"./mention.ts\";\n+import type { RunStatusRead } from \"./stale-lock.ts\";\n+import type { TurnEvent } from \"./thread.ts\";\n \n export type PostMergeHandoff =\n   | { kind: \"no-parent\" }\n@@ -194,3 +197,69 @@ export function rejectionResumeSentence(agent: Addressee, branch: RejectionBranc\n     `so the resume path is not confirmed: ${ask}, ${close}.`\n   );\n }\n+\n+/**\n+ * The parent issue's thread as the close notice reads it (#1275).\n+ *\n+ * `ThreadStanding` satisfies this with no conversion: the fields are the shaping's own.\n+ */\n+export interface ParkedParentThread {\n+  /** False when the thread could not be read; a thread nobody read is not a parked one. */\n+  readonly readable: boolean;\n+  /** The claim the walk leaves open — the ask no ending has answered, and its run. */\n+  readonly openClaim?: { readonly ask: number; readonly run: number };\n+  /** The newest turn event, and which one it is. */\n+  readonly newestTurnEvent?: { readonly event: TurnEvent };\n+}\n+\n+/**\n+ * The ask a close notice answers on the parent issue, or `undefined` when it answers none\n+ * (#1275).\n+ *\n+ * A turn that parked on work under the node left `waiting answers=<ask>`, and that ending\n+ * does not close its claim (#208): the guard still reads a comment there as an\n+ * interruption and takes down the very command the notice invited. The notice's own\n+ * `done answers=<ask>` is what closes the claim, so the person's next command is the next\n+ * turn rather than an interruption.\n+ *\n+ * Three facts have to hold, and each is read rather than inferred:\n+ *\n+ *   - the thread could be read and holds a claim — an empty, settled or unreadable thread\n+ *     has no park for this notice to answer;\n+ *   - the newest turn event is that park (`waiting`). A `free`, `chain` or `with-person`\n+ *     thread is somebody else's turn, and an ending written there would end it;\n+ *   - the run the claim names is OVER. A claim written after the park is a run that took\n+ *     the turn over — the aggregation's re-invocation — and it is working; answering it\n+ *     would end a turn a run still holds. An unreadable run is not a finished one, so it\n+ *     is not answered either.\n+ */\n+export function parkedClaim(thread: ParkedParentThread, claimRun: RunStatusRead | undefined): number | undefined {\n+  if (!thread.readable || thread.openClaim === undefined) return undefined;\n+  if (thread.newestTurnEvent?.event !== \"waiting\") return undefined;\n+  if (claimRun === undefined || !claimRun.read || !claimRun.finished) return undefined;\n+  return thread.openClaim.ask;\n+}\n+\n+/** What a close notice says, apart from the tags it is posted under. */\n+export interface RejectionNoticeText {\n+  readonly notify: string;\n+  readonly prNumber: string | number;\n+  readonly agent: Addressee;\n+  readonly branch: RejectionBranch;\n+}\n+\n+/**\n+ * The prose of the close notice: who it is for, what happened, and how to resume.\n+ *\n+ * Apart from the tags because the ending it may carry is conditional (#1275) and the\n+ * words are not: the notice says the same thing whether or not the parent's park gave it\n+ * a claim to answer.\n+ */\n+export function rejectionNotice(input: RejectionNoticeText): string {\n+  return (\n+    `${mentionPrefix(input.notify)}Atomaton: pull request #${input.prNumber} for this issue was closed without merging, ` +\n+    \"and nobody has decided whether that settles what this issue asked for. The machine closes nothing \" +\n+    \"and starts nothing here. \" +\n+    rejectionResumeSentence(input.agent, input.branch)\n+  );\n+}\ndiff --git a/src/domain/work/thread.test.ts b/src/domain/work/thread.test.ts\nindex cfd3fb2ce..058adfcf1 100644\n--- a/src/domain/work/thread.test.ts\n+++ b/src/domain/work/thread.test.ts\n@@ -337,6 +337,22 @@ describe(\"shapedThread\", () => {\n     expect(resumed.openClaim).toBeUndefined();\n   });\n \n+  // #1275: the close notice for a rejected pull request answers the parked claim itself.\n+  // Without that answer the guard reads the parent as the machinery's and removes the\n+  // very command the notice invites, so following the notice resumes nothing.\n+  test(\"a notice answering the park hands the turn over, and the person's next command is kept\", () => {\n+    const thread = [\n+      machine(\"CLAIM 5 RUN 7\"),\n+      machine(\"WAITING ANSWERS 5\"),\n+      // The close notice: an ending that answers the park, written by no run (`run=0`).\n+      machine(\"ENDED done ANSWERS 5 -- the close notice\"),\n+    ];\n+    const shaped = shapedThread(thread, readers);\n+    expect(shaped.holder).toBe(\"person\");\n+    expect(shaped.openClaim).toBeUndefined();\n+    expect(bodies([...thread, human(\"/atomaton\")])).toEqual([...thread.map((entry) => entry.body), \"/atomaton\"]);\n+  });\n+\n   // 判断4's exit: nothing else ends a park whose subtree died without aggregating,\n   // so the person's stop receipt -- an ending with no run behind it -- is what\n   // returns the turn.\ndiff --git a/src/entrypoints/machinery/notify-pr-rejected.test.ts b/src/entrypoints/machinery/notify-pr-rejected.test.ts\nnew file mode 100644\nindex 000000000..73e45d1dc\n--- /dev/null\n+++ b/src/entrypoints/machinery/notify-pr-rejected.test.ts\n@@ -0,0 +1,40 @@\n+/**\n+ * notify-pr-rejected.test.ts — the close notice that hands a person the parent's turn\n+ * (#1275).\n+ *\n+ * The notice is written on the parent issue, and the guard reads that issue's thread:\n+ * a parent whose run parked on work under it still holds the claim the park left open\n+ * (#208), so a notice that told a person \"comment /<agent>\" over that thread sent them\n+ * to a comment the guard removed. The notice now answers the parked claim, and these\n+ * are the two bodies it can be — with an ending, and without one.\n+ *\n+ * The judgment that decides WHICH (`parkedClaim`) is `domain/work/handoff.test.ts`'s; only\n+ * the composition is here, so these tests hand it the answer instead of reconstructing a\n+ * thread.\n+ */\n+import { describe, expect, test } from \"bun:test\";\n+import { rejectionCloseNotice } from \"./notify-pr-rejected.ts\";\n+import { addressed } from \"../../domain/work/testing/addressee.ts\";\n+\n+const agent = addressed(\"engineer\");\n+const branch = { read: \"present\", name: \"atomaton/issue-5\" } as const;\n+\n+describe(\"rejectionCloseNotice\", () => {\n+  test(\"answering a parked claim writes the ending that hands the turn over\", () => {\n+    const body = rejectionCloseNotice({ notify: \"octocat\", prNumber: 12, agent, branch, answers: 800 });\n+    // The shape `expire-checks-wait.ts` writes for the same hand-back (#1265): `done`,\n+    // the parked ask, and no run behind it.\n+    expect(body).toContain(\"<!-- atomaton:ended=done answers=800 run=0 -->\");\n+    // The notice stays in the model's context, as it always was, and still addresses\n+    // the person it is written for.\n+    expect(body).toContain(\"<!-- atomaton:llm-context=include -->\");\n+    expect(body).toContain(\"@octocat Atomaton: pull request #12\");\n+  });\n+\n+  test(\"nothing to answer means no ending at all\", () => {\n+    const body = rejectionCloseNotice({ notify: \"octocat\", prNumber: 12, agent, branch });\n+    expect(body).not.toContain(\"atomaton:ended\");\n+    expect(body).toContain(\"<!-- atomaton:llm-context=include -->\");\n+    expect(body).toContain(\"@octocat Atomaton: pull request #12\");\n+  });\n+});\ndiff --git a/src/entrypoints/machinery/notify-pr-rejected.ts b/src/entrypoints/machinery/notify-pr-rejected.ts\nindex d717f880b..dfcc7b33f 100644\n--- a/src/entrypoints/machinery/notify-pr-rejected.ts\n+++ b/src/entrypoints/machinery/notify-pr-rejected.ts\n@@ -34,6 +34,18 @@\n  * request) posts nothing too -- there is no agent to name for a pull request\n  * no run of ours opened. `decideRejectionHandoff` holds that branch list.\n  *\n+ * ## The turn the notice hands over (#1275)\n+ *\n+ * A notice that says \"comment /<agent> to carry on\" is giving the parent's turn to a\n+ * person, and the thread has to agree. A parent run that parked on work under it left\n+ * `waiting answers=<ask>`, and a park keeps its claim open (#208) — so the guard still\n+ * read a comment there as an interruption and removed the very command this notice\n+ * invited. The notice therefore ANSWERS the parked claim when there is one\n+ * (`parkedClaim`): its `ended=done` hands the turn over, and the person's next command\n+ * starts the next turn. It answers nothing on a thread that is not parked, or whose claim\n+ * names a run that is still going — an ending there would end somebody else's turn.\n+ * `rejectionCloseNotice` holds the body.\n+ *\n  * ## Who can reach it\n  *\n  * The job's `if:` carries the second half of the gate, and it is the trust\n@@ -67,17 +79,51 @@\n \n import { commentOnDetailed } from \"../../adapters/github/comments.ts\";\n import { ORIGIN_AGENT_TAG, withLLMContext } from \"../../adapters/github/tags.ts\";\n+import { turnHeader } from \"../../adapters/github/turn-comment.ts\";\n+import { claimLivenessOn } from \"../../adapters/github/run-status.ts\";\n import { readTargetState } from \"../../adapters/github/target-state.ts\";\n import { resolveNotify } from \"../../adapters/github/notify.ts\";\n-import { mentionPrefix } from \"../../domain/work/mention.ts\";\n-import { decideRejectionHandoff, rejectionResumeSentence } from \"../../domain/work/handoff.ts\";\n+import {\n+  decideRejectionHandoff,\n+  parkedClaim,\n+  rejectionNotice,\n+  type RejectionBranch,\n+} from \"../../domain/work/handoff.ts\";\n import { resolvePrHeadBranch } from \"./lib/pr-head-branch.ts\";\n+import { threadStandingOn } from \"./lib/thread-standing.ts\";\n import { defineScript } from \"./lib/script-ref.ts\";\n-import { acceptedAddressee } from \"../../domain/work/addressee.ts\";\n+import { acceptedAddressee, type Addressee } from \"../../domain/work/addressee.ts\";\n import { agentResolver } from \"../../adapters/runner/agent-definitions.ts\";\n \n export const ref = defineScript(import.meta.url);\n \n+/** What the close notice is composed from. */\n+export interface RejectionCloseNotice {\n+  readonly notify: string;\n+  readonly prNumber: string | number;\n+  readonly agent: Addressee;\n+  readonly branch: RejectionBranch;\n+  /** The parked claim this notice answers, when the parent's thread has one (#1275). */\n+  readonly answers?: number;\n+}\n+\n+/**\n+ * The close notice as it is posted, tags included.\n+ *\n+ * No ending when there is nothing to answer: the notice is then not a turn comment, and\n+ * an ending written over a thread that is not parked would end a turn that belongs to\n+ * somebody else — a run in flight, the machinery's own request, a chain's next agent.\n+ *\n+ * `llm-context=include` is what this notice has always been posted under — the origin\n+ * agent's next run reads it too — and `turnHeader` spells that as `audience: \"model\"`.\n+ */\n+export function rejectionCloseNotice(input: RejectionCloseNotice): string {\n+  const prose = rejectionNotice(input);\n+  return input.answers === undefined\n+    ? withLLMContext(\"include\", prose)\n+    : [...turnHeader({ ended: \"done\", audience: \"model\", answers: input.answers }), prose].join(\"\\n\");\n+}\n+\n function main(): void {\n   const body = process.env.PR_BODY ?? \"\";\n   const prNumber = (process.env.PR_NUMBER ?? \"\").trim();\n@@ -127,13 +173,25 @@ function main(): void {\n         : head.refusal.kind === \"not-on-origin\"\n         ? ({ read: \"absent\" } as const)\n         : ({ read: \"unreadable\" } as const);\n-      const notice = withLLMContext(\n-        \"include\",\n-        `${mentionPrefix(notify)}Atomaton: pull request #${prNumber} for this issue was closed without merging, ` +\n-        \"and nobody has decided whether that settles what this issue asked for. The machine closes nothing \" +\n-        \"and starts nothing here. \" +\n-        rejectionResumeSentence(handoff.agent, branch),\n-      );\n+      // #1275: the notice hands the parent's turn to a person only when this comment\n+      // ANSWERS the claim the parent's park left open — otherwise the guard reads a\n+      // comment there as an interruption and takes down the command the notice invites.\n+      // Read at the act, like every other handover's judgment, and only on this branch:\n+      // the other outcomes conclude nothing on the parent. `nodeClosed: false` because\n+      // the issue's state was read above and decided open — this read is the thread's.\n+      const standing = threadStandingOn({ repo, number: handoff.parentIssue, nodeClosed: false });\n+      const claimRun =\n+        standing.readable && standing.openClaim !== undefined\n+          ? claimLivenessOn(repo, standing.openClaim.run).claim\n+          : undefined;\n+      const answers = parkedClaim(standing, claimRun);\n+      const notice = rejectionCloseNotice({\n+        notify,\n+        prNumber,\n+        agent: handoff.agent,\n+        branch,\n+        ...(answers === undefined ? {} : { answers }),\n+      });\n       const posted = commentOnDetailed(repo, handoff.parentIssue, notice);\n       if (!posted.ok) {\n         say(`Could not post the close notice on #${handoff.parentIssue}: ${posted.stderr}`);\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-12T05:50:40Z",
+        "event_type": "pr_diff",
+        "id": "pr-1276-diff",
+        "layer": "github-context",
+        "sha": "a0264f68",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-12T05:50:42Z",
+        "event_type": "issue_comment",
+        "id": 7645751168,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8bf81da389f57fce",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1276}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9e0fa62dab7689b8",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\": 1275}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer said no merge-blocking defect, but the merge was blocked by governance because `.github/atomaton/records/thread-read-inventory.md` sits under `.github/`, and needed a person's merge. Then the machinery says \"the pull request for this issue merged\". Let me check the PR/issue state.\n\nI need to verify what merged satisfies the issue. The concern: the record file change caused a governance-change blocker requiring a person. The reviewer mentioned two non-blocking things:\n1. `parkedClaim` restates `threadHold`'s parked condition instead of calling it — a change to threadHold has to sweep this copy.\n2. The `nodeClosed: false` comment overstates when the read failed.\n\nWait — was the PR merged? The machinery message says \"the pull request for this issue merged\". Let me check with get_pr / get_issue to see the state. Possibly the person merged it despite governance, or the reviewer's \"reviewer\" agent... Let me inspect.\n\nAlso I should consider whether the review's non-blocking suggestions should be addressed. The merge happened; \"If the pull request merged, make no further code changes to what merged. Judge what merged against what the issue asked for.\"\n\nSo evaluate acceptance criteria:\n1. Pure test in thread.test.ts using readers: thread with CLAIM, WAITING answers=<n>, then machinery notice comment carrying ending tag → holder person, openClaim undefined, subsequent human `/atomaton` kept. ✅ Added at thread.test.ts (the test asserts holder, openClaim, and kept comment). Note: does it use the real tag shape? The test uses stub readers, `ENDED done ANSWERS 5` and `human(\"/atomaton\")`. The issue said \"thread.test.ts のリーダーを使用した純粋なテスト\" — yes.\n2. notify-pr-rejected machinery-level test / extracted body assembly: when parent has parked claim, body contains `atomaton:ended=done answers=<parked ask>`; when not parked, doesn't. We added `rejectionCloseNotice` test asserting with answers → tag, without → no tag; and `parkedClaim` tests covering parked/not parked/working/unknown. ✅ (The full chain—read thread→compose body—is covered by the two pure functions, not an integration test.)\n3. Display text and rejectionResumeSentence unchanged. ✅ `rejectionNotice` prose is identical; `rejectionResumeSentence` untouched. Test pins the prose.\n\nAlso the earlier question about the governor: the record file change under `.github/` blocked merge; the reviewer reported that and the person merged (apparently). Hmm — did the reviewer's \"reviewer\" role apply merge policy auto but governance required person; then the machinery message says merged. Let me check what state things are in.\n\nAlso: is there anything from the review I must address? Review said \"No merge-blocking defect\". The two notes are non-blocking. Since the PR merged, don't change code. But should I address the `nodeClosed: false` comment accuracy? No code changes to merged work.\n\nHowever, I should double check whether the merge included all of the change — perhaps the person merged it. Let me query.\n\nAlso worth checking: branch base. This issue #1275's PR #1276 targets the parent's branch (if it's a sub-issue of a parent). The message says merged. `request_close_issue` checks branch delivery. Let's call get_pr(1276) and get_issue(1275).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_06e6863d-4969-4eb8-b1be-c0cd81291686",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-12T05:26:52Z\",\"headRefName\":\"atomaton/issue-1275\",\"number\":1276,\"state\":\"MERGED\",\"title\":\"notify-pr-rejected: answer the parent's parked claim so the resume survives the guard\",\"body\":\"/reviewer\\n\\nPart of #1275\\n## What changed\\n\\nClosing a pull request without merging posts a notice on its issue telling a person to comment `/<agent>` to resume. When that issue's run had parked on work under it, the park's `waiting` ending kept the claim open (#208), so the guard read the invited command as an interruption and deleted it — the notice's own instruction could not be followed (palm #111).\\n\\nThe notice now answers the parked claim itself:\\n\\n- `notify-pr-rejected.ts` reads the issue's thread at the act (`threadStandingOn`) and, when it is parked, reads the run the open claim names (`claimLivenessOn`). `parkedClaim` (`src/domain/work/handoff.ts`) answers only when the newest turn event is the park and that run has finished; anything else — in flight, free, with-person, unreadable, no claim, or a run that took the park over — answers nothing.\\n- `rejectionCloseNotice` composes the posted body: with an answer it carries `atomaton:ended=done answers=<ask> run=0`, the hand-back shape `expire-checks-wait` writes (#1265), so the person's next command is a new turn rather than an interruption. Without one it writes no ending at all, so no other turn is ended.\\n- The prose moved to `rejectionNotice` in `handoff.ts` unchanged, and `rejectionResumeSentence` is untouched. `.github/atomaton/records/thread-read-inventory.md` records the new reads.\\n\\n## Verification\\n\\n- `bun test src/domain/work/handoff.test.ts src/domain/work/thread.test.ts src/entrypoints/machinery/notify-pr-rejected.test.ts` — 112 pass.\\n- `bun run typecheck` — clean.\\n- `bun test ./src/domain ./src/entrypoints/machinery ./tests/contract` — 3070 pass, 0 fail (includes the layering contract; the new domain imports are domain-internal).\\n\\nThe domain test shapes the reported thread (`CLAIM`, `WAITING answers=5`, then the notice's `done answers=5`) and pins `holder === \\\"person\\\"`, `openClaim === undefined`, and that a following human `/atomaton` is kept. A working claim and every non-parked thread pin the opposite: no ending.\\n\\n## Not established here\\n\\nThe script's `main()` is not exercised end to end (it would need a real `git ls-remote` for the branch read); the tag composition and the parked/claim-run judgment are tested as pure functions, and the thread walk over the notice's real tag shape is tested in `thread.test.ts`.\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48934812747)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-8bf81da389f57fce"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-12T05:05:40Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zcFpA\",\"name\":\"atomaton/in-progress\",\"description\":\"Issue is being worked on by an Atomaton agent\",\"color\":\"0366d6\"}],\"number\":1275,\"state\":\"OPEN\",\"title\":\"集約PRを閉じた後の再開案内どおりコメントしても、ガードに削除されて再開できない\",\"body\":\"palm #111 で実測しました。集約PRをマージせず閉じると、機械が「/atomaton とコメントすれば再開できる」と通知します（コメント 7644858925）。ところが親Issueは集約runの ended=waiting のまま機械が保持しているため、指示どおりのコメントはガードに削除され、再開できませんでした。直接dispatchで回避しました。\\n\\n通知文面は本人に手番を渡しているのに、スレッド上の保持者は機械のまま、という食い違いです。受け入れは、通知の指示どおりにすれば実際に再開できること（ガードに削除されないこと）です。通知が開いたclaimに答えて手番を渡す形でも、通知後の起動コメントをガードが通す形でも構いません。\",\"total_comments\":7,\"children\":[],\"pull_requests\":[{\"number\":1276,\"title\":\"notify-pr-rejected: answer the parent's parked claim so the resume survives the guard\",\"state\":\"done\"}]}",
+      "tool_call_id": "chatcmpl-tool-9e0fa62dab7689b8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b68dc59f2681d8e3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git log --oneline -5; echo ---; git log --oneline -3 --all -- src/entrypoints/machinery/notify-pr-rejected.test.ts | head; echo ---; grep -n \\\"ended=done answers\\\" -n src/entrypoints/machinery/notify-pr-rejected.test.ts | head\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-98ad683118418046",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git show --stat HEAD | head -20\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "PR #1276 merged into `main` (not a parent branch — so this issue isn't a sub-issue; it's a root issue). The issue is open with `atomaton/in-progress`.\n\nNow I need to judge whether what merged satisfies the issue. I should verify the merged tree contains the change and check the acceptance criteria against the merged head. Let me check the local branch: the run presumably is on the default branch checkout? Let me check git log and whether the merged commit is present.\n\nAlso verify the tests exist at merged state. Let's inspect.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0474e83f-f9c7-4372-95bf-d78b1bcda3a5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"19c02c3 Merge pull request #1276 from yuma-seno/atomaton/issue-1275\\n---\\n19c02c3 Merge pull request #1276 from yuma-seno/atomaton/issue-1275\\n---\\n27:    expect(body).toContain(\\\"<!-- atomaton:ended=done answers=800 run=0 -->\\\");\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":209}",
+      "tool_call_id": "chatcmpl-tool-b68dc59f2681d8e3"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"commit 19c02c3134e28abb96c7ff1b99e37c14f35b72d9\\nAuthor: Yuma Seno <yuma.seno.se@gmail.com>\\nDate:   Sat Dec 12 14:50:30 2026 +0900\\n\\n    Merge pull request #1276 from yuma-seno/atomaton/issue-1275\\n    \\n    notify-pr-rejected: answer the parent's parked claim so the resume survives the guard\\n\\n .gitattributes                                     |    31 +\\n .github/atomaton-release.json                      |   153 +\\n .github/atomaton-runtime/config-declaration.json   |   192 +\\n .../scripts/aggregate-sub-issues.ts                |  3408 +++\\n .github/atomaton-runtime/scripts/ask-again.ts      |   347 +\\n .github/atomaton-runtime/scripts/check-ending.ts   |   470 +\\n .../atomaton-runtime/scripts/check-live-tools.ts   |   392 +\\n .../scripts/check-sub-issue-closure.ts             |   177 +\\n .github/atomaton-runtime/scripts/claim-turn.ts     |  1050 +\\n .github/atomaton-runtime/scripts/decide-reask.ts   |  2800 +++\\n .../atomaton-runtime/scripts/decide-turn-ending.ts |  2585 ++\\n .github/atomaton-runtime/scripts/dispatch-agent.ts |  4090 +++\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":335}",
+      "tool_call_id": "chatcmpl-tool-98ad683118418046"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-931843b9d0ded502",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun test src/domain/work/handoff.test.ts src/domain/work/thread.test.ts src/entrypoints/machinery/notify-pr-rejected.test.ts 2>&1 | tail -5; git status --short\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merge commit is HEAD and includes the change. The big stat is because HEAD is a merge of a branch based on an older commit? Actually it shows all the runtime files added — that's the merge bringing in the branch's tree from a base that lacked them? Whatever; the repo now has the change (the test file exists).\n\nWait — HEAD stat lists `.github/atomaton-runtime/scripts/*` as added. That suggests the merge brought the whole runtime into main for the first time, which matches earlier observation that the previous merge 0659da3 added them... Hmm, confusing but not important.\n\nKey question: does the issue ask for anything beyond what merged? Acceptance: following the notice's instruction resumes (not deleted). The fix is present. But is the *runtime* that actually runs updated? The `.github/atomaton-runtime/scripts/notify-pr-rejected.ts` in the tree — was it regenerated to include the fix? Earlier the runtime was adopted from a release; merging to main does not update the live `.github/atomaton-runtime/`, which arrives on the next release. The reviewer's note said: \"the first real measurement of the fix is a close in this repository once the next release applies the runtime.\"\n\nSo: does the merged PR satisfy the issue? The deliverable is source code (the deliverable adopters receive); the live runtime applies on the next release. The issue's acceptance is a behavioral outcome — following the notice must actually resume. That can only be measured after the release is applied. Is that a reason to keep the issue open? Per the role contract, after a merge I judge whether what merged satisfies the issue. The code change implements the acceptance; the deployment lag is the repo's normal release cycle, not an unmet criterion. Also, this repository is the adopter — the fix affects adopters after release and this repo after update.\n\nHmm, but the acceptance says \"受け入れは、通知の指示どおりにすれば実際に再開できること（ガードに削除されないこと）\" — acceptance is the actual behavior. The implementation has been verified by unit tests at the thread level (guard keeps the comment) and the notice body carries the ending. It is not measured live in the runtime because the runtime isn't updated yet.\n\nIs the issue satisfied? The task asked to fix the mismatch; the merged change does it. I'd say yes, criteria met. The remaining step is release/application, which is not this issue's work.\n\nBut wait — I should double-check the merged code for the two non-blocking review notes, and consider whether one of them is actually a defect that leaves the issue unsatisfied:\n\n1. `parkedClaim` restates `threadHold`'s condition. Duplication; not a behavior defect. Could be filed as a follow-up? Not necessary.\n2. `nodeClosed: false` comment overstates when the read failed. Let me examine: `const state = issueNumber === undefined ? undefined : readTargetState(...)`, `issueAlreadyClosed = state?.known === true && state.state !== \"open\"`. If the read failed (known false), decideRejectionHandoff treats parentAlreadyClosed false → notify-person proceeds, and `nodeClosed: false` claims \"read above and decided open\" which is false — it wasn't read. But the flag is only informational in the returned standing (not used by us). So no behavior impact. It's a comment inaccuracy. Could fix in a follow-up? The reviewer flagged it as non-blocking. Since the code merged, I must not make further code changes to what merged. So leave it.\n\nNow, is there any criterion not met? Let me re-check criterion 2 carefully:\n\n\"notify-pr-rejected の機械レベルのテスト（そのワークフロースクリプト用の既存のテストがあれば、それに合わせてください。それ以外は decideRejectionHandoff から通知本文の組み立てを抽出し、src/domain/work/handoff.test.ts でテストしてください。ドメインモジュールはGitHubなしでテスト可能に保ってください）：親Issueにパークされたクレームがある場合、通知の本文は atomaton:ended=done answers=<parked ask> を含みます。パークされていない場合は含みません。\"\n\nWe added a machinery-level test (`notify-pr-rejected.test.ts`) for the body composition, plus `parkedClaim` tests in handoff.test.ts. The link \"parked claim → body contains tag\" is covered across two pure-function tests, not one end-to-end. Is that \"not met\"? I'd say met in substance: the machinery test proves the body includes the tag when `answers` is given; the domain test proves `answers` is given exactly when parked+finished. The composition itself (main()) isn't executed. The acceptance's intent—the notice body carries the ending—is demonstrably true.\n\nCriterion 3: display text and rejectionResumeSentence unchanged. ✅.\n\nCriterion 1: ✅.\n\nAlso, the issue's headline acceptance: following the notice resumes. The guard's behavior with the new notice is pinned in thread.test.ts. ✅.\n\nOne more check: the guard also needs the notice to be recognized as machinery (not human). It's posted by the bot. Existing behavior. Fine.\n\nSo conclude the issue: `request_close_issue` with a summary that says which criteria are met, and note the release caveat (the live runtime takes the fix at the next release; the first real measurement is a close after that). The tool checks the branch; PR merged into main and the branch's work landed. Should succeed.\n\nWait: the rule says \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". Yes.\n\nBut hold on: is there something about issue #1275 being a root issue whose parent... `Part of #1275` in the PR body and the pull request list shows it. Good.\n\nAlso, should I verify the merged head actually contains all files (e.g., test runs on merged HEAD)? I ran tests before commit; the merge is the same content. Could re-run focused tests on HEAD to be safe? The worktree is at the merge commit; tests exist. Running focused tests would confirm merged state. Let me run the three test files + typecheck quickly on merged HEAD (fast, ~25s). This is a measurement worth having.\n\nAlso check `check_merge_readiness`? Not needed; already merged.\n\nLet me run focused tests on the merged commit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2c41cbe7-3648-4d47-a557-36c7c3ad4e32",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\\n 112 pass\\n 0 fail\\n 159 expect() calls\\nRan 112 tests across 3 files. [33.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":375}",
+      "tool_call_id": "chatcmpl-tool-931843b9d0ded502"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a0c4b1f301258781",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"grep -c \\\"parkedClaim\\\\|rejectionCloseNotice\\\" .github/atomaton-runtime/scripts/notify-pr-rejected.ts 2>/dev/null; grep -n \\\"withLLMContext(\\\" .github/atomaton-runtime/scripts/notify-pr-rejected.ts 2>/dev/null | head -2; grep -n \\\"version\\\" .github/atomaton-release.json | head -3\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Merged HEAD: 112 tests pass, clean worktree.\n\nNow, the issue acceptance is met. Should I close via `request_close_issue`? The role table says yes. Write a summary that states the criteria met, and note the release caveat. The summary is the comment; keep it concise.\n\nBut: should I instead keep the issue open because the live runtime doesn't yet have the fix? The issue's acceptance is \"following the notice actually resumes\". On this repo, the runtime script used by workflows is `.github/atomaton-runtime/scripts/notify-pr-rejected.ts`, which is release-adopted and not updated by merging `src/`. Let me check whether the runtime copy in the merged tree contains the new code (does it have `parkedClaim`?). If it doesn't, then in production today, closing a PR still posts the old notice until the next release is applied. That's expected for deliverable changes (\"Adopters receive the deliverable from a release, not from a merge, so nothing you merge needs to carry it\"). But this repository is also an adopter; its own `.github/` updates on the release. So the fix is not live here yet.\n\nDoes that mean the issue is not satisfied? The issue was presumably filed against observed behavior in another repo (palm #111) or this one. The work item is the deliverable change; release/application is the release process. There may be an existing norm: close deliverable issues after merge, since release applies later. The role contract says judge \"whether what merged satisfies what the issue asked for — not whether it merged\". The code merged satisfies the requirement, and the release pipeline will carry it. I think closing is right.\n\nHmm, but let me double check the runtime copy in the merged tree to see whether it's stale.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_61acc3ab-2b9c-4982-b30a-0c3011cc14d8",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"0\\n305:function withLLMContext(value, body) {\\n908:      const notice = withLLMContext(\\\"include\\\", `${mentionPrefix(notify)}Atomaton: pull request #${prNumber} for this issue was closed without merging, ` + \\\"and nobody has decided whether that settles what this issue asked for. The machine closes nothing \\\" + \\\"and starts nothing here. \\\" + rejectionResumeSentence(handoff.agent, branch));\\n2:  \\\"version\\\": \\\"v0.40.1\\\",\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":204}",
+      "tool_call_id": "chatcmpl-tool-a0c4b1f301258781"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-833c78e74ac368c8",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: the live runtime in `.github/atomaton-runtime/scripts/notify-pr-rejected.ts` is the old bundle (v0.40.1), so the fix is not yet live in this repository until the next release is applied. That's the release cycle, not the issue's work. I should say so plainly in the summary: the acceptance is met in the deliverable's source and tests; the first live measurement waits on the next release being applied.\n\nNow, decide: `request_close_issue` summary. The tool posts the comment and concludes. Include:\n- Which criteria met (1,2,3).\n- The merged head measured: 112 tests pass.\n- Caveat: live runtime still v0.40.1 bundle; fix takes effect when a release ships and is applied to `.github/`, so the first real observation of the behavior is a close after that.\n- The two non-blocking review notes? They're recorded on the PR; no need.\n- Mention that following the notice now passes the guard: pinned in thread.test.ts:343 etc.\n\nWait — the role contract says \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". Also the branch check. Should be fine.\n\nOne consideration: `request_close_issue` may ask the person rather than close, depending on governance. Its description: it checks the branch and refuses while work undelivered. Fine.\n\nCompose the summary in the issue's language — Japanese. The thread is Japanese (issue body Japanese; the agent's earlier comments in Japanese). The report should be in Japanese. The `japanese` skill is available and says \"Load when writing for a person in Japanese — the run's report, ...\". I should load it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ae18f33b-1949-4c24-bff7-ec8ed7a494ea",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトは、報告コメントを会話の返事として書けという — 最初の一文が答えで、長い根拠は `<details>` に畳み、見出しは長くなったときだけ使う。確かめられなかったことは省かず、平文の中に書く。このスキルはその形を崩さずに文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-833c78e74ac368c8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8f24fe867ef09bbb",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"マージされた #1276 は受け入れ基準を満たしています。通知が親Issueのパークしたclaimに自分で答えるので、通知どおりにコメントすればガードは削除せず、次のターンとして扱います。\\n\\n| 受け入れ基準 | 結果 |\\n| --- | --- |\\n| 1. パークしたスレッド＋終了タグ付き通知の純粋テスト | 満たす。`src/domain/work/thread.test.ts:343` で `CLAIM` → `WAITING answers=5` → 通知の `done answers=5` を整形し、`holder === \\\"person\\\"`、`openClaim === undefined`、後続の `/atomaton` が残ることを固定しています |\\n| 2. パーク時は通知本文に `atomaton:ended=done answers=<parked ask>`、非パーク時は含まない | 満たす。`rejectionCloseNotice`（`notify-pr-rejected.test.ts`）が answers あり／なしの2つの本文を固定し、`parkedClaim`（`handoff.test.ts`）がパーク＋claimのrun完了のときだけ ask を返します。in-flight、free、with-person、unreadable、claimなし、パーク後にrunが引き継いで作業中、のいずれでも返しません |\\n| 3. 表示文言と `rejectionResumeSentence` を変えない | 満たす。文言は `rejectionNotice` にそのまま移し、`rejectionResumeSentence` は無変更です。テストでも本文の文面を固定しています |\\n\\nマージ後のHEADで `bun test src/domain/work/handoff.test.ts src/domain/work/thread.test.ts src/entrypoints/machinery/notify-pr-rejected.test.ts` を実行し、112件すべてpassしました。\\n\\nこのリポジトリで実際に走る `.github/atomaton-runtime/scripts/notify-pr-rejected.ts` はまだ v0.40.1 のバンドルのままで、次のリリースが適用されて初めて振る舞いが変わります。実環境で「PRを閉じて通知どおりにコメントする」を実測できるのはその後です。\\n\\nレビューで挙がった非ブロッキングの2点（`parkedClaim` が `threadHold` のパーク判定を書き直していること、`nodeClosed: false` のコメントが読み取り失敗時には言い過ぎになること）は、どちらも振る舞いに影響しません。マージ済みの変更には手を入れていません。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the closing summary in Japanese, concise, first sentence = answer, criteria met, caveat on release, and conclusion. Then `request_close_issue` posts it and ends the session.\n\nContent plan:\n\n- 冒頭: #1276 でマージされた変更は受け入れ基準を満たしています。通知は親Issueのパークしたclaimに自分で答えるので、通知どおりのコメントはガードを通ります。\n- 基準ごと:\n  1. 純粋テスト（thread.test.ts）: CLAIM → WAITING → 通知の done answers=<ask> で holder=person、openClaim なし、後続の `/atomaton` が残る。マージ後のHEADで確認。\n  2. 通知本文: `rejectionCloseNotice` は answers があるとき `atomaton:ended=done answers=<ask> run=0` を含み、ないときは ending を書かない。`parkedClaim` はパーク＋claimのrunが完了のときだけ ask を返し、in-flight/free/with-person/unreadable/claimなし/引き継ぎ中のrunでは返さない。テスト112件pass。\n  3. 表示文言と `rejectionResumeSentence` は変更なし（テストで固定）。\n- ただし: このリポジトリの実際に走る `.github/atomaton-runtime/scripts/notify-pr-rejected.ts` はまだ v0.40.1 の古いバンドルのまま。次のリリースが適用されて初めて実環境で効く。実測（PRを閉じて通知どおりにコメントする）はその後に可能。\n- レビューで挙がった非ブロッキング2点（threadHoldの重複、nodeClosedコメントの言い過ぎ）は記録済み; 修正はしない（マージ済みのため）。\n- 結論: 受け入れ基準は満たしているので閉じます。\n\nShould I mention closing? request_close_issue posts the summary. Keep it short; no headings needed maybe a short list of three criteria. The contract: \"A comment whose deliverable is the judgement itself — ... a verdict on acceptance criteria — is not this: it keeps its criterion-by-criterion table\". So include a table or list of criteria.\n\nUse a small table:\n\n| 基準 | 結果 |\n| 1. スレッドの純粋テスト | 満たす |\n...\n\nThen the release caveat as prose. Good.\n\nThe mention: no need to call the person; the machinery will tell them. No `@yuma-seno` unless handing to them. The tool ends session. Since `request_close_issue` closes/asks, the person gets notified by the machinery. So no mention.\n\nLet me write it. Avoid \"〜します\" for done things; use 満たしています/確認しました/変えていません.\n\nOne check: \"112 pass\" — I ran focused tests at merged HEAD: 112 pass. Good, measured.\n\nAlso mention the criterion 2 mechanics test lives in `notify-pr-rejected.test.ts` (new) and decision in `handoff.test.ts`. The issue's fallback suggested handoff.test.ts; we did both (machinery-level composer test plus domain decision tests). Say so.\n\nNote path:line references. `src/domain/work/thread.test.ts:343` per reviewer. Use that.\n\nWrite the summary.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2b873ec8-7300-4efc-b894-25b2a6b21f9d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1275 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-8f24fe867ef09bbb"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "946b726f0b5f88acbe082f737d5fdd589873b5ea55e123410fa0cca6907d7fff",
-      "version": 1,
+      "event_count": 7,
+      "session_number": "1275",
+      "snapshot_hash": "7e0880979a74a7751e7f4abb35662b4eba527b01720f01de6045382aa89f8c1d",
       "type": "issue",
-      "session_number": "1275"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -2992,6 +3269,28 @@
         }
       },
       "started": "2026-12-12T05:12:32Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-12T05:53:02Z",
+      "ended_because": "completed",
+      "iterations": 6,
+      "loop_recoveries": 0,
+      "messages": 213,
+      "seconds": 40,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_issue": 1,
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 4
+        }
+      },
+      "started": "2026-12-12T05:52:22Z"
     }
   ]
 }
