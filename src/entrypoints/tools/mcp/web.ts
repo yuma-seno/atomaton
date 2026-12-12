@@ -11,7 +11,8 @@
  *
  * Returns a picture as a picture. The core carries image blocks from a tool
  * result now, so a URL that resolves to an image reaches a vision-capable model
- * as something it can look at rather than as base64 in the prose.
+ * as something it can look at rather than as base64 in the prose. An SVG is the
+ * exception: its body is text, so it comes back as the document it is.
  *
  * Bounds the response. A page with no limit can spend an entire context window
  * in one call. What does not fit is not dropped: it is saved in the workspace and
@@ -100,6 +101,27 @@ hardenCredentialHolder(log);
 const USER_AGENT =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
+/**
+ * An SVG document, whatever comes before its root element.
+ *
+ * A drawing tool's export leads with an XML declaration, a generator comment and
+ * often a doctype, so the root element is not the first thing in the bytes.
+ */
+const SVG_DOCUMENT = /^\s*(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>|\s)*<svg[\s>:]/i;
+
+/**
+ * Whether a body announced as an image is an SVG document.
+ *
+ * SVG is the one `image/*` whose body is text, and the one format `sniffMimeType`
+ * cannot name — it knows the four rasters a provider accepts as an image. So it is
+ * read as text rather than refused. Either signal is enough: the declaration,
+ * because what a server meant to send is worth trying to read, and the body,
+ * because a drawing served under the wrong `image/*` label is still an SVG.
+ */
+function isSvg(declared: string, body: string): boolean {
+  return declared.includes("svg") || SVG_DOCUMENT.test(body);
+}
+
 async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult> {
   const started = Date.now();
   log(`fetch ${a.method} ${a.url}${a.raw ? " (raw)" : ""}`);
@@ -131,6 +153,32 @@ async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult>
 
   const declared = (response.headers.get("content-type") ?? "").toLowerCase();
 
+  /** The body as text: Markdown when it is HTML, and a workspace file when it is over budget. */
+  function asText(body: string): McpToolResult {
+    const isHtml = declared.includes("html") || /^\s*<(!doctype|html)\b/i.test(body);
+    const text = a.raw || !isHtml ? body : htmlToMarkdown(body);
+    const over = text.length > MAX_TEXT_CHARS;
+
+    log(
+      `fetch: ${response.status}, ${body.length}B in -> ${text.length} chars out` +
+        `${over ? " (over budget)" : ""}, ${Date.now() - started}ms`,
+    );
+
+    if (!over) return { text };
+
+    // Over the budget the head is returned and the text goes to a file the caller can read, as much
+    // of it as one workspace file holds. The head ends where a line of that file begins, so the
+    // `read` the note names resumes at the next character — nothing dropped between them and nothing
+    // repeated. What the file could not hold is named there too, rather than counted as saved.
+    const saved = saveFetchBody({ url: a.url, method: a.method, body: a.body }, text, MAX_TEXT_CHARS);
+    log(
+      `fetch: saved ${saved.saved} of ${saved.chars} chars to ${saved.saved_to}, ${saved.lines} lines` +
+        `${saved.dropped > 0 ? `, dropped ${saved.dropped} past the file ceiling` : ""}`,
+    );
+
+    return { text: text.slice(0, saved.shown) + fetchBodyNote(saved) };
+  }
+
   // An image comes back as an image. The declared type is checked against the
   // bytes rather than trusted: a URL with no extension says nothing, and a
   // mismatch between what is announced and what is sent is what providers that
@@ -138,46 +186,33 @@ async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult>
   if (declared.startsWith("image/")) {
     const bytes = new Uint8Array(await response.arrayBuffer());
     const mimeType = sniffMimeType(bytes);
-    if (!mimeType) throw new Error(`The response from ${a.url} is not an image format that can be shown.`);
-    const data = Buffer.from(bytes).toString("base64");
-    if (data.length > MAX_IMAGE_BYTES) throw new Error(`The image at ${a.url} is too large to include.`);
-    log(`fetch: image ${mimeType}, ${bytes.length}B, ${Date.now() - started}ms`);
-    return {
-      text: `Image from ${a.url} (${mimeType}).`,
-      images: [{ type: "image", data, mimeType }],
-    };
+    if (mimeType) {
+      const data = Buffer.from(bytes).toString("base64");
+      if (data.length > MAX_IMAGE_BYTES) throw new Error(`The image at ${a.url} is too large to include.`);
+      log(`fetch: image ${mimeType}, ${bytes.length}B, ${Date.now() - started}ms`);
+      return {
+        text: `Image from ${a.url} (${mimeType}).`,
+        images: [{ type: "image", data, mimeType }],
+      };
+    }
+    // Not showable as an image does not mean unreadable — an SVG is text. Refusing it here
+    // took the text path down with it, since that path is below this branch. Anything else
+    // that arrives as an image and sends bytes that are not one is still refused.
+    const body = new TextDecoder().decode(bytes);
+    if (!isSvg(declared, body)) {
+      throw new Error(`The response from ${a.url} is not an image format that can be shown.`);
+    }
+    return asText(body);
   }
 
-  const body = await response.text();
-  const isHtml = declared.includes("html") || /^\s*<(!doctype|html)\b/i.test(body);
-  const text = a.raw || !isHtml ? body : htmlToMarkdown(body);
-  const over = text.length > MAX_TEXT_CHARS;
-
-  log(
-    `fetch: ${response.status}, ${body.length}B in -> ${text.length} chars out` +
-      `${over ? " (over budget)" : ""}, ${Date.now() - started}ms`,
-  );
-
-  if (!over) return { text };
-
-  // Over the budget the head is returned and the text goes to a file the caller can read, as much
-  // of it as one workspace file holds. The head ends where a line of that file begins, so the
-  // `read` the note names resumes at the next character — nothing dropped between them and nothing
-  // repeated. What the file could not hold is named there too, rather than counted as saved.
-  const saved = saveFetchBody({ url: a.url, method: a.method, body: a.body }, text, MAX_TEXT_CHARS);
-  log(
-    `fetch: saved ${saved.saved} of ${saved.chars} chars to ${saved.saved_to}, ${saved.lines} lines` +
-      `${saved.dropped > 0 ? `, dropped ${saved.dropped} past the file ceiling` : ""}`,
-  );
-
-  return { text: text.slice(0, saved.shown) + fetchBodyNote(saved) };
+  return asText(await response.text());
 }
 
 const { tools, dispatch } = buildMcpTools([
   defineMcpTool({
     name: "fetch",
     description:
-      "Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved under the workspace: the result carries its beginning, the file's path, and how much of the response the file holds. A response past the size one workspace file may hold keeps only its front, and the result says how many characters that cost rather than leaving them to be looked for. Read the rest from that path with the read tool, from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.",
+      "Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one; an SVG is returned as text, since its body is text. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved under the workspace: the result carries its beginning, the file's path, and how much of the response the file holds. A response past the size one workspace file may hold keeps only its front, and the result says how many characters that cost rather than leaving them to be looked for. Read the rest from that path with the read tool, from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.",
     schema: FETCH_SCHEMA,
     handler: fetchUrl,
   }),

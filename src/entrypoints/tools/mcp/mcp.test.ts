@@ -8019,12 +8019,12 @@ describe("mcp/web.ts", () => {
     }
   });
 
-  /** Something on a port the OS picks, answering every request with `body`. */
-  function serve(body: string): { url: string; stop: () => void } {
+  /** Something on a port the OS picks, answering every request with `body` as `type`. */
+  function serve(body: string | Uint8Array, type = "application/json"): { url: string; stop: () => void } {
     const server = Bun.serve({
       port: 0,
       hostname: "127.0.0.1",
-      fetch: () => new Response(body, { headers: { "content-type": "application/json" } }),
+      fetch: () => new Response(body, { headers: { "content-type": type } }),
     });
     return { url: `http://127.0.0.1:${server.port}/api/files`, stop: () => void server.stop(true) };
   }
@@ -8123,6 +8123,73 @@ describe("mcp/web.ts", () => {
     } finally {
       site.stop();
       rmSync(fetchBodyPath(request), { force: true });
+    }
+  });
+
+  // palm#136: an SVG is `image/*` by declaration and text by body. The image path claimed it
+  // on the declaration, `sniffMimeType` — which names only the four rasters a provider accepts
+  // as an image — answered nothing, and the throw that followed took the text path with it,
+  // `raw: true` included. What the caller wanted was a document it could read.
+  test("an SVG announced as image/svg+xml comes back as text, raw or not", async () => {
+    const svg =
+      '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      "<!-- a drawing, as a tool exports it -->\n" +
+      '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>';
+    const site = serve(svg, "image/svg+xml");
+    try {
+      for (const raw of [false, true]) {
+        const r = await sendRequest("web.ts", {
+          jsonrpc: "2.0",
+          id: 9,
+          method: "tools/call",
+          params: { name: "fetch", arguments: { url: site.url, raw } },
+        });
+        // The document itself, not Markdown derived from it: SVG is not HTML.
+        expect(r.result.isError, `raw: ${raw}`).toBeFalsy();
+        expect(r.result.content[0].text, `raw: ${raw}`).toBe(svg);
+        expect(r.result.content, `raw: ${raw}`).toHaveLength(1);
+      }
+    } finally {
+      site.stop();
+    }
+  });
+
+  // What the image path is for, and what the fallback above must not trade away: a format
+  // `sniffMimeType` names is still sent as a picture.
+  test("an image the sniffer names is still returned as an image block", async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
+    const site = serve(png, "image/png");
+    try {
+      const r = await sendRequest("web.ts", {
+        jsonrpc: "2.0",
+        id: 10,
+        method: "tools/call",
+        params: { name: "fetch", arguments: { url: site.url } },
+      });
+      expect(r.result.isError).toBeFalsy();
+      expect(r.result.content[0].text).toContain("image/png");
+      expect(r.result.content[1]).toMatchObject({ type: "image", mimeType: "image/png" });
+      expect(r.result.content[1].data).toBe(Buffer.from(png).toString("base64"));
+    } finally {
+      site.stop();
+    }
+  });
+
+  // The mismatch the image path exists to catch, and the case the SVG fallback must leave
+  // alone: an image announced, and bytes that are neither a raster nor an SVG.
+  test("an image/* whose bytes are not an image is still an error", async () => {
+    const site = serve("this is not a JPEG", "image/jpeg");
+    try {
+      const r = await sendRequest("web.ts", {
+        jsonrpc: "2.0",
+        id: 11,
+        method: "tools/call",
+        params: { name: "fetch", arguments: { url: site.url } },
+      });
+      expect(r.result.isError).toBe(true);
+      expect(r.result.content[0].text).toContain("is not an image format that can be shown");
+    } finally {
+      site.stop();
     }
   });
 });
