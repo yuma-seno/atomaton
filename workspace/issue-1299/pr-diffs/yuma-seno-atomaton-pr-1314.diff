@@ -1,0 +1,923 @@
+diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
+index 79b960b2..4c79cfb5 100644
+--- a/src/adapters/actions/dispatch-targets.ts
++++ b/src/adapters/actions/dispatch-targets.ts
+@@ -52,7 +52,7 @@
+  */
+ import { dispatchWorkflow, ghRead } from "../../adapters/github/gh.ts";
+ import { runWaitOptions, waitForDispatchRunNamed, type WorkflowRun } from "../../adapters/github/workflow-runs.ts";
+-import { DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { DISPATCHES_TAG, DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { commentOnWithId } from "../../adapters/github/comments.ts";
+ import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
+ import { dispatchRunner, type DispatchOutcome } from "./dispatch.ts";
+@@ -773,7 +773,13 @@ function dispatchDirective(
+     continuesChain?: boolean;
+   },
+ ): DispatchOutcome {
+-  const body = withLLMContext("include", `${DISPATCH_TAG.write(agent)}\n\n${request.directive}`);
++  // `dispatches=self` (#1299): this comment is both the marker and the request it
++  // dispatches — the caller wrote the directive and hands its id over as the marker, so
++  // there is no older request behind it to consume.
++  const body = withLLMContext(
++    "include",
++    `${DISPATCH_TAG.write(agent)}\n${DISPATCHES_TAG.write({ kind: "self" })}\n\n${request.directive}`,
++  );
+   const markerCommentId = commentOnWithId(repo, number, body);
+   if (markerCommentId === null) {
+     log(`${request.context}: could not post the directive on #${number}, so ${agent} was not started`);
+diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
+index fd3329c8..f59e4667 100644
+--- a/src/adapters/actions/dispatch.test.ts
++++ b/src/adapters/actions/dispatch.test.ts
+@@ -734,6 +734,8 @@ describe("the refused hand-off (#194)", () => {
+     dispatchedBy?: string;
+     /** The ask the caller named — the runner's hand-off names its own result comment (#285). */
+     ask?: number;
++    /** The request the marker records having dispatched (#1299). */
++    fulfils?: number;
+   }): { outcome: string; stderr: string; ghCalls: string[][]; ops: Record<string, unknown>[] } {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-refusal-"));
+     const opsLog = join(dir, "ops.log");
+@@ -750,6 +752,7 @@ const outcome = dispatchRunner({
+   ${opts.withIdentity ? 'refusalEnding: { answers: 900, run: 42 },' : ""}
+   ${opts.dispatchedBy === undefined ? "" : `dispatchedBy: ${JSON.stringify(opts.dispatchedBy)},`}
+   ${opts.ask === undefined ? "" : `ask: ${opts.ask},`}
++  ${opts.fulfils === undefined ? "" : `fulfils: ${opts.fulfils},`}
+ });
+ console.log(outcome);
+ `,
+@@ -1063,6 +1066,24 @@ console.log(outcome);
+     expect(byNobody, "a person's or the machinery's dispatch names no starter").not.toContain("atomaton:dispatched-by");
+   });
+ 
++  /**
++   * #1299: the marker records the request it went out for, so the thread can say that
++   * request was served. The run claims the MARKER and answers the marker, so nothing else
++   * on the thread records it, and an unlinked request read as standing again.
++   */
++  test("the marker records the request the dispatch went out for", () => {
++    const markerOf = (fulfils?: number): string => {
++      const { ghCalls } = runHandoff({ target: 400, state: "open", ...(fulfils === undefined ? {} : { fulfils }) });
++      const post = ghCalls.find((call) => call.includes("POST")) ?? [];
++      return post.find((arg) => arg.startsWith("body=")) ?? "";
++    };
++
++    const linked = markerOf(900);
++    expect(linked, "the request is named on the marker").toContain("atomaton:dispatches=900");
++    expect(linked, "and the run being started is still named").toContain("atomaton:dispatch=reviewer");
++    expect(markerOf(), "a dispatch made for no comment names none").not.toContain("atomaton:dispatches");
++  });
++
+   /**
+    * #1299: the run's ask is the MARKER, whatever ask the caller quoted.
+    *
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 43fb690d..54d4a8de 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -45,7 +45,7 @@ import {
+ } from "../../adapters/github/thread.ts";
+ import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+ import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
+-import { DISPATCHED_BY_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, mayStartWorkOn, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
+ import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
+ import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+@@ -116,7 +116,7 @@ export interface RunnerDispatch {
+    */
+   dispatchedBy?: string;
+   /**
+-   * The request this dispatch fulfils, when it fulfils one (#1230).
++   * The request this dispatch ANSWERS — takes up — when it takes one up (#1230).
+    *
+    * The two halves are the turn's identity: WHO the run will take the turn from, and
+    * HOW the thread carries that request. A comment has an id — a person's command, a
+@@ -202,6 +202,24 @@ export interface RunnerDispatch {
+    * about an aggregation that never happened.
+    */
+   markerCommentId?: number | string;
++  /**
++   * The request this dispatch's marker went out for (#1299), as that comment's id.
++   *
++   * The run a marker starts claims the marker and its ending answers the marker, so the
++   * request that named the agent keeps no record of the run it was served by. This is
++   * where that record is made: `postDispatchMarker` writes it as
++   * `atomaton:dispatches=<id>`, and `latestRequest` reads it as "that request is spent".
++   *
++   * A field of its own, NOT `ask` and not `refusalEnding.answers`: those two name the ask
++   * a run claims and the ask a refusal settles, and a dispatch can carry all three (the
++   * runner's hand-off names its result comment as the ask, the fulfil and the refusal's
++   * answer, while a validation's claim is the same comment as its ask).
++   *
++   * Omitted when the dispatch is made for no comment: a marker derived from the node's
++   * body (`0`) is minted at claim time, and a marker that is itself the request (`self`)
++   * is the caller's own comment — see `DISPATCHES_TAG`.
++   */
++  fulfils?: number;
+   /**
+    * Recognise a standing request as a PEER of this dispatch's own marker (#1196).
+    *
+@@ -540,6 +558,9 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
+     [
+       DISPATCH_TAG.write(d.agent),
+       ...(startedBy === "" ? [] : [DISPATCHED_BY_TAG.write(startedBy)]),
++      // The request this dispatch went out for (#1299), so the thread can say it was
++      // served. Absent when the caller named none, which spends nothing.
++      ...(d.fulfils === undefined ? [] : [DISPATCHES_TAG.write({ kind: "comment", id: d.fulfils })]),
+       `Atomaton: \`${d.agent}\` starting on this ${d.type === "pr" ? "pull request" : "issue"}.`,
+     ].join("\n"),
+   );
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index 0dd288f5..7473b480 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -39,7 +39,7 @@ import { gh } from "./github/gh.ts";
+ import { countOpenSiblings } from "./github/sibling-check.ts";
+ import { dispatchRunner } from "./actions/dispatch.ts";
+ import { resolveNotify } from "./github/notify.ts";
+-import { AGGREGATED_TAG, DISPATCH_TAG, STOP_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
++import { AGGREGATED_TAG, DISPATCHES_TAG, DISPATCH_TAG, STOP_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
+ import { parentIssueOf } from "./github/parent-issue.ts";
+ import { lastReopenedAt } from "./github/reopened.ts";
+ import { mostRecentAgentOn } from "./github/agent-on-issue.ts";
+@@ -470,10 +470,14 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
+     AGGREGATED_TAG.write(opts.closedNum),
+     `Atomaton: All sub-tasks completed (last: #${opts.closedNum}). Re-invoking the parent's agent for aggregation.`,
+   ];
++  // The dispatch tag and the request it serves (#1299). `self`, because this comment is
++  // both: the aggregation is not made for an older request on the parent — the child's
++  // completion is what asks for it, and that lives on the child. Both lines go together,
++  // so `takeBackDispatchTag` below takes the record with the tag.
+   const markerId = commentOnWithId(
+     opts.repo,
+     opts.parent,
+-    [...(agent === "" ? [] : [DISPATCH_TAG.write(agent)]), ...markerLines].join("\n"),
++    [...(agent === "" ? [] : [DISPATCH_TAG.write(agent), DISPATCHES_TAG.write({ kind: "self" })]), ...markerLines].join("\n"),
+   );
+   if (markerId === null) {
+     const why =
+diff --git a/src/adapters/github/tags.test.ts b/src/adapters/github/tags.test.ts
+index aa38a10a..6a05edbf 100644
+--- a/src/adapters/github/tags.test.ts
++++ b/src/adapters/github/tags.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, test } from "bun:test";
+-import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, REPORT_HEAD_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from "./tags.ts";
++import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, REPORT_HEAD_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from "./tags.ts";
+ 
+ /**
+  * These markers carry state between workflow runs through GitHub, so they live in the
+@@ -383,6 +383,37 @@ describe("HOLD_TAG", () => {
+   });
+ });
+ 
++/**
++ * The request a dispatch marker records having dispatched (#1299).
++ *
++ * Three values, and the tag is the one place they are spelled: a comment id, `0` for
++ * the node's body, `self` for a marker that is its own request.
++ */
++describe("DISPATCHES_TAG", () => {
++  test("a request comment is its id, and reads back as one", () => {
++    const body = DISPATCHES_TAG.write({ kind: "comment", id: 4711 });
++    expect(body).toBe("<!-- atomaton:dispatches=4711 -->");
++    expect(DISPATCHES_TAG.readProse(body)).toEqual({ kind: "comment", id: 4711 });
++  });
++
++  test("the node's body is 0, and the marker itself is self", () => {
++    expect(DISPATCHES_TAG.write({ kind: "body" })).toBe("<!-- atomaton:dispatches=0 -->");
++    expect(DISPATCHES_TAG.readProse("<!-- atomaton:dispatches=0 -->")).toEqual({ kind: "body" });
++    expect(DISPATCHES_TAG.write({ kind: "self" })).toBe("<!-- atomaton:dispatches=self -->");
++    expect(DISPATCHES_TAG.readProse("<!-- atomaton:dispatches=self -->")).toEqual({ kind: "self" });
++  });
++
++  test("a fenced sample is documentation, not a dispatch's record", () => {
++    const body = ["```html", DISPATCHES_TAG.write({ kind: "comment", id: 12 }), "```"].join("\n");
++    expect(DISPATCHES_TAG.readProse(body)).toBeUndefined();
++  });
++
++  test("it strips out of the text an agent reads, like every other tag", () => {
++    const body = [DISPATCHES_TAG.write({ kind: "self" }), "Atomaton: `engineer` starting."].join("\n");
++    expect(withoutTags(body)).toBe("Atomaton: `engineer` starting.");
++  });
++});
++
+ /**
+  * The question the tallies ask of a body, which the agent tag alone no longer answers.
+  */
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index 9ef35bb3..edd4785c 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -9,6 +9,7 @@
+  */
+ import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
+ import type { WrappedUpHandover } from "../../domain/work/handover.ts";
++import type { DispatchedRequest } from "../../domain/work/thread.ts";
+ import { LOGIN_PATTERN } from "../../domain/work/mention.ts";
+ import { fenceSegments } from "../../shared/fence.ts";
+ 
+@@ -418,6 +419,37 @@ export const DISPATCH_TAG = stringTag("dispatch", AGENT_NAME_PATTERN);
+  */
+ export const DISPATCHED_BY_TAG = stringTag("dispatched-by", AGENT_NAME_PATTERN);
+ 
++/**
++ * The request a dispatch marker went out for (#1299).
++ *
++ * A marker says "a run was started here"; it did not say WHICH request that run was
++ * started for. The run claims the marker (`atomaton:took=<marker>`) and its ending
++ * answers the marker, so the request that named the agent — a hand-off comment, a
++ * person's command, the node's own body — kept no record of having been served, and
++ * readers inferred it from "a newer marker for the same agent", which was wrong
++ * whenever two requests for one agent stood on one thread.
++ *
++ * Three values, one per way a dispatch is made:
++ *
++ *   - a comment id — the request lives on that comment, OLDER than the marker.
++ *   - `0` — there is no request comment: the node's body asked, and the run minted its
++ *     own marker at claim time (`claim-turn.ts`, #636).
++ *   - `self` — the marker's comment IS the request: the caller wrote the directive and
++ *     handed its id over as the marker (`markerCommentId`), so one comment carries
++ *     both halves.
++ *
++ * Read by `domain/work/thread.ts`'s `latestRequest`, which believes the link only where
++ * the thread bears it out. Absent on every marker written before this field existed:
++ * those spend nothing, and the request they dispatched can read as standing again —
++ * the cost accepted in #1299.
++ */
++export const DISPATCHES_TAG = makeTag<DispatchedRequest>(
++  "dispatches",
++  String.raw`\d+|self`,
++  (raw) => (raw === "self" ? { kind: "self" } : Number(raw) === 0 ? { kind: "body" } : { kind: "comment", id: Number(raw) }),
++  (value) => (value.kind === "self" ? "self" : value.kind === "body" ? "0" : String(value.id)),
++);
++
+ /**
+  * The agent a run's ENDING handed this node to (#1122).
+  *
+diff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts
+index 664c1d13..ff728bdf 100644
+--- a/src/adapters/github/thread.test.ts
++++ b/src/adapters/github/thread.test.ts
+@@ -236,6 +236,39 @@ describe("latestRequestOn", () => {
+     expect(request.hold).toEqual({ kind: "free" });
+   });
+ 
++  /**
++   * #1299, through the real tag: a marker names the request it went out for, and that
++   * request is spent.
++   *
++   * The hand-off is the machinery's result comment, which the shaping keeps and nothing
++   * answers — its successor claims the MARKER — so the link is the only record that the
++   * hand-off was served. Without it the thread routes to the agent of a run that has
++   * already run.
++   */
++  test("a marker's link spends the hand-off it was posted for", () => {
++    const request = latestRequest("", [
++      comment(
++        10,
++        "2026-10-24T09:00:00Z",
++        "Review done.\n\n/engineer\n<!-- atomaton:agent=reviewer -->\n<!-- atomaton:ended=handoff answers=9 run=4 -->",
++      ),
++      comment(
++        11,
++        "2026-10-24T09:00:01Z",
++        "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatches=10 -->\nAtomaton: `engineer` starting.",
++      ),
++      comment(12, "2026-10-24T09:05:00Z", "<!-- atomaton:took=11 run=5 -->"),
++      comment(
++        13,
++        "2026-10-24T09:20:00Z",
++        "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=done answers=11 run=5 -->\nDone.",
++      ),
++    ]) as { newestRequest?: { agent: string; claim?: unknown } };
++
++    // Nothing is standing: the hand-off is served and the marker's run has ended.
++    expect(request.newestRequest).toBeUndefined();
++  });
++
+   // The strict half, and the reason the tolerance is scoped: a person's markdown bullet
+   // was never a command the machinery acted on, so it is not the standing request a
+   // dispatch is routed by — while the request already in the thread is.
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index 8fb08c3d..f29a7ddf 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -34,7 +34,22 @@
+  * reader belongs beside the other modules that read a thread, not in either caller.
+  */
+ import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
+-import { AGENT_TAG, DISPATCHED_BY_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG, withoutTags } from "./tags.ts";
++import {
++  AGENT_TAG,
++  DISPATCHED_BY_TAG,
++  DISPATCHES_TAG,
++  DISPATCH_TAG,
++  ENDED_TAG,
++  HANDOVER_TAG,
++  HOLD_TAG,
++  isQuotation,
++  isResultComment,
++  proseOnly,
++  STOP_TAG,
++  SUPERSEDE_TAG,
++  TOOK_TAG,
++  withoutTags,
++} from "./tags.ts";
+ import { runLivenessOn } from "./run-status.ts";
+ import { openUnderOf } from "./issue-links.ts";
+ import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "../../domain/work/addressee.ts";
+@@ -140,6 +155,11 @@ export const readers: TurnReaders = {
+   // — so it is asked here rather than folded into `ending`: the turn vocabulary stays
+   // the turn's, and the fold gets its own event from this.
+   wrappedUp: (body) => HANDOVER_TAG.readProse(body) !== undefined,
++  // The request a marker records having dispatched (#1299), prose-only like every other
++  // read here: a marker's link is a record, and one quoted in a report is prose about
++  // it. What the walk does with it — existence, order, same agent — is
++  // `domain/work/thread.ts`'s `latestRequest`.
++  dispatches: (body) => DISPATCHES_TAG.readProse(body),
+   // The machinery's own hold on the turn (#965): a validation is running on this node
+   // and its verdict decides what happens next. Prose-only, like every read here, and
+   // deliberately its own reader — see `TurnReaders.isMachineryHold` for why it is not
+diff --git a/src/domain/work/handback.test.ts b/src/domain/work/handback.test.ts
+index 42c97f82..c1d0bcfe 100644
+--- a/src/domain/work/handback.test.ts
++++ b/src/domain/work/handback.test.ts
+@@ -49,6 +49,7 @@ const readers: TurnReaders = {
+   endingAgent: (body) => /BY (\S+)/.exec(body)?.[1] ?? "",
+   wrappedUp: (body) => body.startsWith("WRAPPED"),
+   isMachineryHold: (body) => body.startsWith("HOLD"),
++  dispatches: () => undefined,
+ };
+ 
+ const entry = (id: number, body: string, isHuman = false): IdentifiedComment => ({ id, body, isHuman });
+diff --git a/src/domain/work/reask-decision.test.ts b/src/domain/work/reask-decision.test.ts
+index 0f22449b..95b42936 100644
+--- a/src/domain/work/reask-decision.test.ts
++++ b/src/domain/work/reask-decision.test.ts
+@@ -39,6 +39,7 @@ const readers: TurnReaders = {
+   endingAgent: () => "",
+   wrappedUp: () => false,
+   isMachineryHold: () => false,
++  dispatches: () => undefined,
+ };
+ 
+ /** The claim `claimOf` writes, as the shaping reads it. */
+diff --git a/src/domain/work/thread-standing.test.ts b/src/domain/work/thread-standing.test.ts
+index 9db27128..3dc4c98b 100644
+--- a/src/domain/work/thread-standing.test.ts
++++ b/src/domain/work/thread-standing.test.ts
+@@ -41,6 +41,7 @@ const readers: TurnReaders = {
+   endingAgent: (body) => /BY (\S+)/.exec(body)?.[1] ?? "",
+   wrappedUp: (body) => body.startsWith("WRAPPED"),
+   isMachineryHold: (body) => body.startsWith("HOLD"),
++  dispatches: () => undefined,
+ };
+ 
+ const entry = (id: number, body: string, over: { human?: boolean; quoted?: boolean } = {}): IdentifiedComment => ({
+diff --git a/src/domain/work/thread.test.ts b/src/domain/work/thread.test.ts
+index 297378e4..08018ca0 100644
+--- a/src/domain/work/thread.test.ts
++++ b/src/domain/work/thread.test.ts
+@@ -55,6 +55,13 @@ const readers: TurnReaders = {
+   // `HOLD` simulates the machinery's own hold on the turn (#965): a validation it
+   // started, whose run has taken nothing up yet.
+   isMachineryHold: (body) => body.startsWith("HOLD"),
++  // `FULFILS <id|0|self>` simulates the request a marker records having dispatched
++  // (#1299): a comment id, the node's body, or the marker itself.
++  dispatches: (body) => {
++    const value = /FULFILS (\S+)/.exec(body)?.[1];
++    if (value === undefined) return undefined;
++    return value === "self" ? { kind: "self" } : value === "0" ? { kind: "body" } : { kind: "comment", id: Number(value) };
++  },
+ };
+ 
+ const events = (bodies: string[]) => turnEvents(bodies, readers);
+@@ -496,15 +503,17 @@ describe("latestRequest", () => {
+     ).toEqual({ agent: "engineer", claim: { kind: "body", agent: "engineer" } });
+   });
+ 
+-  // #1299: a hand-off's request is spent by the dispatch marker that goes out for it.
+-  // The run that marker starts claims the MARKER (the non-claim path names the marker as
+-  // the ask), so the hand-off comment itself keeps no record of the run that served it.
+-  // Reading it as still standing dispatched the agent of a run that had already happened
+-  // — the next head's review lost to a second run of the work that had just been done.
+-  test("a hand-off's request is spent by the dispatch marker it was started with", () => {
++  // #1299: the marker records the request it was posted for, and the thread says so.
++  // A hand-off is the case that matters: the run it starts claims the MARKER (the
++  // non-claim path names the marker as the ask), so the hand-off comment keeps no record
++  // of the run that served it. Left standing it named the successor again, and the next
++  // validation dispatched work a run had already done.
++  test("a marker's link spends the hand-off request it was posted for", () => {
+     const command = humanAt("/reviewer");
+-    const handoff = humanAt("/engineer");
+-    const marker = machineAt("DISPATCH engineer");
++    // The hand-off is the result comment the previous run wrote — the machinery's, so the
++    // shaping keeps it, and it is the request the marker's link names.
++    const handoff = machineAt("/engineer");
++    const marker = machineAt(`DISPATCH engineer FULFILS ${handoff.id}`);
+     expect(
+       latestRequest(
+         "",
+@@ -514,6 +523,119 @@ describe("latestRequest", () => {
+     ).toEqual({ agent: "reviewer", claim: { kind: "comment", id: command.id } });
+   });
+ 
++  // The cost the rewrite pays, and the reason it had to be a decision rather than a
++  // bug: every marker written before the field existed carries no link, so the request
++  // it dispatched reads as standing again. Accepted in #1299.
++  test("a marker with no link spends nothing, so the hand-off stands again", () => {
++    const handoff = machineAt("/engineer");
++    const marker = machineAt("DISPATCH engineer");
++    expect(
++      latestRequest(
++        "",
++        [handoff, marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
++        markerReaders,
++      ),
++    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: handoff.id } });
++  });
++
++  // `0` is the node's own body: a run with no ask comment mints its marker at claim time
++  // (#636), so there is no comment to name and the body's `/<agent>` line is the request.
++  test("a marker that dispatched the node's body spends the body's request", () => {
++    const marker = machineAt("DISPATCH engineer FULFILS 0");
++    expect(
++      latestRequest(
++        "/engineer",
++        [marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
++        markerReaders,
++      ),
++    ).toBeUndefined();
++  });
++
++  test("the body's link is checked against the body's own agent", () => {
++    const marker = machineAt("DISPATCH reviewer FULFILS 0");
++    expect(
++      latestRequest(
++        "/engineer",
++        [marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
++        markerReaders,
++      ),
++    ).toEqual({ agent: "engineer", claim: { kind: "body", agent: "engineer" } });
++  });
++
++  // `self` is the marker being its own request: the caller wrote the directive and
++  // handed its id over as the marker. Nothing older was served by it, so an older
++  // request for the same agent is not consumed.
++  test("a marker that dispatched itself spends no older request", () => {
++    const command = humanAt("/engineer");
++    const marker = machineAt("DISPATCH engineer FULFILS self");
++    expect(
++      latestRequest(
++        "",
++        [command, marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
++        markerReaders,
++      ),
++    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: command.id } });
++  });
++
++  /**
++   * The link is believed only where the thread bears it out: the request is older than
++   * the marker and asks for the same agent, and the marker is the machinery's own. An
++   * unusable link is DROPPED — never repaired from the shape of the thread, which is the
++   * inference #1299 removed.
++   */
++  test("a link to a comment newer than the marker is ignored", () => {
++    const marker = machineAt("DISPATCH engineer");
++    const later = machineAt("/engineer");
++    const withLink = { ...marker, body: `${marker.body} FULFILS ${later.id}` };
++    expect(
++      latestRequest("", [withLink, later, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)], markerReaders),
++    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: later.id } });
++  });
++
++  test("a link to a comment asking for another agent is ignored", () => {
++    const command = humanAt("/reviewer");
++    const marker = machineAt(`DISPATCH engineer FULFILS ${command.id}`);
++    expect(
++      latestRequest(
++        "",
++        [command, marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
++        markerReaders,
++      ),
++    ).toEqual({ agent: "reviewer", claim: { kind: "comment", id: command.id } });
++  });
++
++  test("a link to a comment that is not on the thread is ignored", () => {
++    const command = humanAt("/engineer");
++    const marker = machineAt("DISPATCH engineer FULFILS 9999");
++    expect(
++      latestRequest(
++        "",
++        [command, marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
++        markerReaders,
++      ),
++    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: command.id } });
++  });
++
++  test("a link a person's comment carries is not a dispatch record", () => {
++    const handoff = machineAt("/engineer");
++    expect(
++      latestRequest("", [handoff, humanAt(`for the record: FULFILS ${handoff.id}`)], markerReaders),
++    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: handoff.id } });
++  });
++
++  test("a link inside a quotation is not a dispatch record", () => {
++    const handoff = machineAt("/engineer");
++    const marker = machineAt("DISPATCH engineer");
++    const quoted = { ...machineAt(`DISPATCH engineer FULFILS ${handoff.id}`), quoted: true };
++    expect(
++      latestRequest(
++        "",
++        [handoff, quoted, marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
++        markerReaders,
++      ),
++    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: handoff.id } });
++  });
++
+   // A marker a run claimed IN PLACE and never answered is the dead claim `holdHealed`
+   // frees and `claim-turn` retakes: the marker is still the request the next run is
+   // started for — `claim-turn` re-claims the marker it finds the dead line on (#1194,
+@@ -666,6 +788,12 @@ describe("quoted entries", () => {
+     endingAgent: (body) => /atomaton:agent=(\S+)/.exec(body)?.[1] ?? "",
+     wrappedUp: (body) => body.includes("atomaton:handover=wrapped-up"),
+     isMachineryHold: (body) => body.includes("atomaton:hold=validation"),
++    dispatches: (body) => {
++      const m = /atomaton:dispatches=(\S+)/.exec(body);
++      const value = m?.[1];
++      if (value === undefined) return undefined;
++      return value === "self" ? { kind: "self" } : value === "0" ? { kind: "body" } : { kind: "comment", id: Number(value) };
++    },
+   };
+ 
+   // A `/agent` line inside the quoted text must not name the next agent: that would
+diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
+index 6dec49e3..ab535b13 100644
+--- a/src/domain/work/thread.ts
++++ b/src/domain/work/thread.ts
+@@ -217,6 +217,16 @@ export interface TurnReaders {
+    * agent's own — the same reading the failure notice's closure has always had.
+    */
+   endingAgent: (body: string) => string;
++  /**
++   * The request a dispatch marker records having dispatched, or `undefined` when the
++   * body is not a marker or is an older one carrying no link (#1299).
++   *
++   * Read only by `latestRequest`, and only on a marker the MACHINERY wrote: the tag is
++   * the record of a dispatch, and a person's comment that happens to carry one is
++   * prose. What the walk does with the link — see `latestRequest` — is check it
++   * against the thread before believing it.
++   */
++  dispatches: (body: string) => DispatchedRequest | undefined;
+ }
+ 
+ /**
+@@ -537,6 +547,29 @@ export interface LatestRequest {
+   readonly claim: RequestClaim;
+ }
+ 
++/**
++ * The request a dispatch marker records having dispatched (#1299).
++ *
++ * A marker is the record of a dispatch, and the dispatch was made for a REQUEST — the
++ * hand-off comment whose `/agent` line named the successor, a person's command, the
++ * node's own body. The run the marker starts claims the marker, never that request, so
++ * without this record the request itself keeps no evidence of having been served, and
++ * every reader saw it standing (`latestRequest` inferred "spent" from a newer marker
++ * for the same agent, which is what a dedicated field replaces).
++ *
++ * Three values, and the difference between the last two is the point: `body` and
++ * `self` say the dispatch was made for something that is not an older comment, so no
++ * older request is consumed. A marker with NO link is an older thread's, and it
++ * consumes nothing either — the cost of the rewrite, accepted in #1299.
++ */
++export type DispatchedRequest =
++  /** A comment on the thread, older than the marker, asking for the marker's agent. */
++  | { readonly kind: "comment"; readonly id: number }
++  /** The node's own body — a run with no ask comment, which mints its own marker (#636). */
++  | { readonly kind: "body" }
++  /** The marker's own comment: the caller wrote the directive it also dispatches. */
++  | { readonly kind: "self" };
++
+ /** A request whose name a roster has resolved, as a reader hands it on. */
+ export interface ResolvedRequest {
+   readonly agent: Addressee;
+@@ -876,15 +909,20 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read
+  * request at all". Making the two answers one value is what removes that state.
+  *
+  * A request the thread has SPENT is not a standing request (#1299). Two records spend
+- * one, and neither needs a claim:
++ * one:
+  *
+  *   - an ending ANSWERS it — a run took the request up and delivered its turn.
+- *   - a dispatch marker FOR THE SAME AGENT was posted after it. The marker is that
+- *     request's dispatch going out: the run it starts claims the marker, and the ending
+- *     answers the marker, so the request itself keeps no record of its own. Without
+- *     this, every hand-off left a request naming the successor that no run would ever
+- *     quote, and the next validation dispatched that agent again — the second run for
+- *     work a run had already done.
++ *   - a dispatch marker names it as the request it DISPATCHED — `atomaton:dispatches`
++ *     (#1299). The run that marker starts claims the marker and ends answering it, so
++ *     the request itself keeps no record of the run that served it; the marker says so
++ *     on the dispatcher's own word, which is the only place that fact exists. A
++ *     hand-off left standing this way is a successor dispatched twice, the second run
++ *     redoing work the first had already finished.
++ *
++ * The link is believed only where the thread bears it out — see `dispatchedBy` — and a
++ * marker that carries none (every marker written before the field existed) spends
++ * nothing beyond its own answer. That is the accepted cost of dropping the inference
++ * this replaced: the thread says which request a dispatch served, or nobody knows.
+  *
+  * A CLAIM spends nothing: a claim no ending answers is the dead turn `holdHealed` frees
+  * and `claim-turn` retakes, so that request is still what a run must be started for
+@@ -900,33 +938,82 @@ export function latestRequest(
+ ): LatestRequest | undefined {
+   const { comments: kept } = shapedThread(comments, readers);
+   // What the thread has already spent, from the shaped comments: the asks an ending
+-  // answered, and the agents a dispatch marker newer than this point was posted for.
+-  // Machinery writes both records, and the shaping keeps machinery comments, so the
+-  // record of a request is always inside `kept` with it.
++  // answered, and the requests a dispatch marker recorded dispatching. Machinery writes
++  // both records, and the shaping keeps machinery comments, so the record of a request
++  // is always inside `kept` with it.
+   const answered = new Set<number>();
+   for (const entry of kept) {
+     if (entry.quoted) continue;
+     const answer = readers.answeredAsk(entry.body);
+     if (answer !== undefined && answer > 0) answered.add(answer);
+   }
+-  const dispatched = new Set<string>();
++  const dispatched = dispatchedBy(body, kept, readers);
+   for (let index = kept.length - 1; index >= 0; index -= 1) {
+     const entry = kept[index]!;
+     if (entry.quoted) continue;
+     const agent = readers.requestedAgent(entry.body);
+     if (agent === "") continue;
+     if (readers.isDispatchMarker(entry.body)) {
+-      // The marker is itself a request, and spends only when a run answered it. It is
+-      // read before its agent joins `dispatched`: the dispatch is not for itself.
++      // The marker is itself a request, and spends only when a run answered it. What it
++      // dispatched is another request's business (`dispatchedBy`), never its own.
+       if (!answered.has(entry.id)) return { agent, claim: { kind: "comment", id: entry.id } };
+-      dispatched.add(agent);
+       continue;
+     }
+-    if (answered.has(entry.id) || dispatched.has(agent)) continue;
++    if (answered.has(entry.id) || dispatched.comments.has(entry.id)) continue;
+     return { agent, claim: { kind: "comment", id: entry.id } };
+   }
+   const agent = readers.requestedAgent(body);
+-  return agent === "" ? undefined : { agent, claim: { kind: "body", agent } };
++  if (agent === "" || dispatched.body) return undefined;
++  return { agent, claim: { kind: "body", agent } };
++}
++
++/**
++ * The requests the thread's dispatch markers record having dispatched, checked against
++ * the thread itself (#1299).
++ *
++ * A marker's `atomaton:dispatches` is the dispatcher's own claim about which request it
++ * went out for, and a claim about a request is believed only where the thread bears it
++ * out. Three facts, and a link that fails any of them is DROPPED — never repaired from
++ * the shape of the thread, which is the inference this field replaced:
++ *
++ *   - the marker is the machinery's own (a person's comment is prose, and a quotation
++ *     of a marker is the removed author's words), and names an agent;
++ *   - the linked comment is on this thread, OLDER than the marker, and asks for that
++ *     same agent — a dispatch serves the request in front of it, for the agent it
++ *     starts, never a later one or another agent's;
++ *   - for `body`, the node's own body asks for that agent.
++ *
++ * `self` spends nothing here: the marker's own comment is the request it dispatched,
++ * and a marker is spent by the ending that answers it, which the walk already reads.
++ */
++function dispatchedBy(
++  body: string,
++  kept: readonly IdentifiedComment[],
++  readers: TurnReaders,
++): { comments: Set<number>; body: boolean } {
++  const comments = new Set<number>();
++  // The requests in front of the marker being read, as id -> agent. Built in the same
++  // walk, so "older" is the shaped thread's own order rather than a comparison of ids
++  // that a removed comment would break.
++  const before = new Map<number, string>();
++  let spentBody = false;
++  for (const entry of kept) {
++    if (entry.quoted) continue;
++    const agent = readers.requestedAgent(entry.body);
++    // A quotation's tags are the removed author's and a person's marker is not a
++    // dispatch, so neither is read — but both stay in `before` as targets: a person's
++    // command is the request a dispatch most often serves.
++    const link = entry.isHuman ? undefined : readers.dispatches(entry.body);
++    if (link !== undefined && agent !== "") {
++      if (link.kind === "body") {
++        if (readers.requestedAgent(body) === agent) spentBody = true;
++      } else if (link.kind === "comment" && before.get(link.id) === agent) {
++        comments.add(link.id);
++      }
++    }
++    before.set(entry.id, agent);
++  }
++  return { comments, body: spentBody };
+ }
+ 
+ /**
+diff --git a/src/domain/work/turn-labels.test.ts b/src/domain/work/turn-labels.test.ts
+index b1487146..6194d68f 100644
+--- a/src/domain/work/turn-labels.test.ts
++++ b/src/domain/work/turn-labels.test.ts
+@@ -43,6 +43,7 @@ const readers: TurnReaders = {
+   endingAgent: (body) => /BY (\S+)/.exec(body)?.[1] ?? "",
+   wrappedUp: (body) => body.startsWith("WRAPPED"),
+   isMachineryHold: (body) => body.startsWith("HOLD"),
++  dispatches: () => undefined,
+ };
+ 
+ const entry = (id: number, body: string, over: { human?: boolean } = {}): IdentifiedComment => ({
+diff --git a/src/domain/work/turn-standing.test.ts b/src/domain/work/turn-standing.test.ts
+index 1f0fc74c..12c03951 100644
+--- a/src/domain/work/turn-standing.test.ts
++++ b/src/domain/work/turn-standing.test.ts
+@@ -47,6 +47,7 @@ const readers: TurnReaders = {
+   endingAgent: () => "",
+   wrappedUp: () => false,
+   isMachineryHold: (body) => body.startsWith("HOLD"),
++  dispatches: () => undefined,
+ };
+ 
+ const entry = (id: number, body: string, human = false): IdentifiedComment => ({ id, body, isHuman: human });
+diff --git a/src/entrypoints/machinery/claim-turn.test.ts b/src/entrypoints/machinery/claim-turn.test.ts
+index 01fa36ec..53b89e32 100644
+--- a/src/entrypoints/machinery/claim-turn.test.ts
++++ b/src/entrypoints/machinery/claim-turn.test.ts
+@@ -414,9 +414,12 @@ describe("claim-turn.ts with no ask comment (a body-started run mints its ask)",
+     }
+   }
+ 
++  // The body `mintMarker` writes, verbatim: a marker for a run that had no ask comment,
++  // which is why it records the node's BODY as the request it dispatched (#1299).
+   const MINTED = [
+     LLM_CONTEXT_TAG.write("exclude"),
+     DISPATCH_TAG.write("atomaton"),
++    "<!-- atomaton:dispatches=0 -->",
+     "Atomaton: `atomaton` starting on this issue.",
+   ].join("\n");
+   const MINTED_CLAIMED = claimOnMarkerBody(MINTED, { ask: 90, run: 7 });
+diff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts
+index c9833280..0109f024 100644
+--- a/src/entrypoints/machinery/claim-turn.ts
++++ b/src/entrypoints/machinery/claim-turn.ts
+@@ -120,7 +120,7 @@
+ import { parseArgs } from "node:util";
+ import { gh, mustSucceed } from "../../adapters/github/gh.ts";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
+-import { DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
++import { DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
+ import { listComments, readers } from "../../adapters/github/thread.ts";
+ import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
+ import { commandsIn } from "../../domain/work/comment-command.ts";
+@@ -302,18 +302,26 @@ function patchCommentBody(repo: string, commentId: number, body: string): { code
+  * The marker an ask-less run mints for itself (#636), and its comment id.
+  *
+  * The body is the one `postDispatchMarker` writes for a machinery-dispatched run —
+- * audience tag, dispatch tag with the agent, and the visible line — byte for byte,
+- * because every reader treats the two as the same kind of comment: an ask named
+- * `atomaton:dispatch=<agent>` that a run claims at start and answers with its
++ * audience tag, dispatch tag with the agent, the request the dispatch serves, and the
++ * visible line — because every reader treats the two as the same kind of comment: an
++ * ask named `atomaton:dispatch=<agent>` that a run claims at start and answers with its
+  * ending. Only who wrote it differs (the runner itself, at claim time, rather than
+  * the dispatcher), and no reader asks for the author.
+  *
++ * The request it records is the node's BODY (`atomaton:dispatches=0`): an ask-less run
++ * exists because the node was opened with a `/<agent>` line and nothing on the thread
++ * asked for one (#1299). It is not `self` and not a comment id, and the difference is
++ * what tells a later reader that no comment on this thread was served by this dispatch.
++ *
+  * Exits non-zero when GitHub refuses the POST: an ask that was not minted is a run
+  * that cannot claim its turn, the same failure a refused claim is.
+  */
+ export function markerBody(agent: string, type: string): string {
+   const noun = type === "pr" ? "pull request" : "issue";
+-  return withLLMContext("exclude", `${DISPATCH_TAG.write(agent)}\nAtomaton: \`${agent}\` starting on this ${noun}.`);
++  return withLLMContext(
++    "exclude",
++    `${DISPATCH_TAG.write(agent)}\n${DISPATCHES_TAG.write({ kind: "body" })}\nAtomaton: \`${agent}\` starting on this ${noun}.`,
++  );
+ }
+ 
+ async function mintMarker(repo: string, number: number, agent: string, type: string): Promise<number> {
+diff --git a/src/entrypoints/machinery/dispatch-agent.test.ts b/src/entrypoints/machinery/dispatch-agent.test.ts
+index d036d1d7..591bb63c 100644
+--- a/src/entrypoints/machinery/dispatch-agent.test.ts
++++ b/src/entrypoints/machinery/dispatch-agent.test.ts
+@@ -73,6 +73,22 @@ describe("dispatch-agent.ts", () => {
+    * "the node already had an agent asked for it" while no run started. The two paths
+    * must use one repository spelling.
+    */
++  /**
++   * #1299: the marker records the request the dispatch went out for, so the thread can
++   * say that request was served. The run claims the MARKER and answers the marker, so
++   * nothing else on the thread records it.
++   */
++  test("--fulfils names the request on the marker, and an absent one names nothing", () => {
++    const markerOf = (args: string[]): string => {
++      const r = run(args, [...openTarget, { match: ["workflow", "run"] }]);
++      expect(r.status).toBe(0);
++      const post = r.ghCalls.find((call) => call.includes("POST")) ?? [];
++      return post.find((arg) => arg.startsWith("body=")) ?? "";
++    };
++    expect(markerOf([...HANDOFF, "--fulfils", "900"])).toContain("atomaton:dispatches=900");
++    expect(markerOf(HANDOFF)).not.toContain("atomaton:dispatches");
++  });
++
+   test("reads the thread through the placeholder when no --repo is given", () => {
+     const r = run(HANDOFF, [...openTarget, { match: ["workflow", "run"] }]);
+     expect(r.status).toBe(0);
+@@ -283,6 +299,7 @@ describe("dispatch-agent.ts", () => {
+       ["a type that is neither issue nor pr", ["--agent", "reviewer", "--number", "1", "--type", "branch", "--context", "x"]],
+       ["a number that is not one", ["--agent", "reviewer", "--number", "zero", "--type", "pr", "--context", "x"]],
+       ["no context for a person to read", ["--agent", "reviewer", "--number", "1", "--type", "pr"]],
++      ["a --fulfils that is not a comment id", [...HANDOFF, "--fulfils", "the result comment"]],
+     ];
+ 
+     for (const [name, args] of cases) {
+diff --git a/src/entrypoints/machinery/dispatch-agent.ts b/src/entrypoints/machinery/dispatch-agent.ts
+index 3b67cf68..6e9367ae 100644
+--- a/src/entrypoints/machinery/dispatch-agent.ts
++++ b/src/entrypoints/machinery/dispatch-agent.ts
+@@ -113,6 +113,20 @@ export interface DispatchAgentArgs {
+    * is given: the claim lives on its own comment, and that comment is the ask.
+    */
+   ask?: string;
++  /**
++   * The comment this dispatch's marker went out for (#1299).
++   *
++   * The runner's hand-off passes its own result comment — the one carrying the directive
++   * that named the successor — because that comment is the request the successor's run
++   * serves. The run claims the MARKER, not this comment, so without the link the request
++   * stayed on the thread looking unserved, and the next validation dispatched the same
++   * agent again. `postDispatchMarker` writes it as `atomaton:dispatches=<id>`; the field
++   * is its own, not `--ask`, which names what the run's ending answers and what a refusal
++   * settles.
++   *
++   * Omitted when the dispatch is made for no comment on the thread.
++   */
++  fulfils?: string;
+   /**
+    * Whether the verdict this dispatch rides on judged the work `passed` — for
+    * validation, of the verdict its check runs were written from.
+@@ -214,6 +228,7 @@ function main(): void {
+       notify: { type: "string" },
+       repo: { type: "string" },
+       ask: { type: "string" },
++      fulfils: { type: "string" },
+       "run-id": { type: "string" },
+       "claim-kind": { type: "string" },
+       "claim-id": { type: "string" },
+@@ -272,6 +287,17 @@ function main(): void {
+     process.exit(1);
+   }
+ 
++  // The comment this dispatch's marker went out for (#1299). A step output is a
++  // string, and one GitHub did not fill reads as empty: absent is "no request to link",
++  // and anything else has to be a comment id, or the marker would name a request no
++  // thread read can confirm — and the wrong request would read as served.
++  const fulfils = (values.fulfils ?? "").trim();
++  const fulfilsId = Number(fulfils);
++  if (fulfils !== "" && !(Number.isInteger(fulfilsId) && fulfilsId > 0)) {
++    console.error(`::error::dispatch-agent: --fulfils must be the id of the comment this dispatch serves, not '${fulfils}'.`);
++    process.exit(1);
++  }
++
+   // The chain identity this dispatch carries (#194): `--ask` names the ask the
+   // successor was to claim, and `--run-id` names the run that made the promise —
+   // the runner's hand-off names its result comment, validation names the request
+@@ -300,7 +326,7 @@ function main(): void {
+     // nothing for a body, whose run mints a marker at claim time), and a marker dispatch
+     // is content to let the marker it just posted be the ask (#285, #636).
+     ...(claim === undefined
+-      ? { ask: (values.ask ?? "").trim() || undefined }
++      ? { ask: (values.ask ?? "").trim() || undefined, ...(fulfils === "" ? {} : { fulfils: fulfilsId }) }
+       : { claim }),
+     verdictPassed: values["verdict-passed"] === undefined ? undefined : isTrue(values["verdict-passed"]),
+     // The chain identity a hand-off carries (#194): the refusal that ends the chain
+diff --git a/src/workflows/runner/loop.ts b/src/workflows/runner/loop.ts
+index 400f3274..380a0e31 100644
+--- a/src/workflows/runner/loop.ts
++++ b/src/workflows/runner/loop.ts
+@@ -237,6 +237,11 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
+     // answers back. The marker the dispatch also posts stays the ordering check's
+     // instrument; the claim names the directive.
+     ask: postResultCommentStep.outputs.comment_id,
++    // The same comment, as the request this dispatch's MARKER went out for (#1299).
++    // The successor's run claims the marker and its ending answers the marker, so
++    // without this record the hand-off comment kept no trace of having been served and
++    // read as a standing request — a second run for work already done.
++    fulfils: postResultCommentStep.outputs.comment_id,
+     // This run's id, so a REFUSED hand-off can record the settlement honestly (#194):
+     // a closed target or an unconfirmable marker writes
+     // `ended=refused answers=<this ask> run=<this run>`, and a call GitHub refuses
