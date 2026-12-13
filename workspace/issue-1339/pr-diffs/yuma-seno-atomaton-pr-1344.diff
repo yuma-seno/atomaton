@@ -1,0 +1,145 @@
+diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
+index f996e8c09..cef242743 100644
+--- a/src/entrypoints/machinery/request-stop.test.ts
++++ b/src/entrypoints/machinery/request-stop.test.ts
+@@ -231,11 +231,22 @@ describe("parkExit", () => {
+ 
+ describe("parkEndedNotice", () => {
+   test("carries the ending that closes the parked claim", () => {
+-    const notice = parkEndedNotice({ ask: 5, run: 0 });
++    const notice = parkEndedNotice({ ask: 5, run: 0 }, "engineer");
+     expect(notice).toContain(ENDED_TAG.write({ verb: "stopped", answers: 5, run: 0 }));
+     // Out of the model's context, like every notice addressed to a person.
+     expect(notice).toContain(LLM_CONTEXT_TAG.write("exclude"));
++    expect(notice).toContain("Atomaton: stopped. Nothing is running here now. Comment `/engineer` to start it again.");
++  });
++
++  // #1339: the sentence used to say the turn had been parked on a subtree. That is how
++  // a run starting a child leaves the thread, and not how a validation's hold on its
++  // checks does — the same `waiting` ending — so a node with no children was told about
++  // a subtree it never had. The fallback is for a thread that names no agent: a command
++  // this project may not have a definition for starts nothing, so it names none.
++  test("names no command when the thread names no agent", () => {
++    const notice = parkEndedNotice({ ask: 5, run: 0 }, "");
+     expect(notice).toContain("came back to you");
++    expect(notice).not.toContain("Comment `/");
+   });
+ 
+   // The ending is its own comment rather than a line on the receipt: a receipt that
+@@ -243,7 +254,7 @@ describe("parkEndedNotice", () => {
+   // quotation whole — an ending inside one would reach no reader and the park would
+   // stay shut.
+   test("is not a quotation, so the readers see the ending", () => {
+-    expect(parkEndedNotice({ ask: 5, run: 0 })).not.toContain(QUOTES_TAG.marker);
++    expect(parkEndedNotice({ ask: 5, run: 0 }, "engineer")).not.toContain(QUOTES_TAG.marker);
+   });
+ });
+ 
+@@ -539,8 +550,34 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
+     expect(bodies).toHaveLength(2);
+     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
+     expect(HANDOVER_TAG.has(bodies[1] ?? "")).toBe(false);
++    // #1339: the sentence names the agent the parked run was, read off the thread, so the
++    // person is given the command that starts work again rather than told to guess it.
++    expect(bodies[1]).toContain("Atomaton: stopped. Nothing is running here now. Comment `/engineer` to start it again.");
+     expect(r.ghCalls.some((call) => call[0] === "run")).toBe(false);
+   });
++
++  // #1339's fallback, through the flow: a park whose thread names no agent at all — no
++  // `atomaton:agent` on the waiting ending and no dispatch marker on the ask — ends with
++  // the wording that names no command. The park still ends; only the sentence differs.
++  test("a parked node whose thread names no agent gets the wording that names no command", () => {
++    const anonymous = [
++      { id: ASK, body: "please look at this", created_at: minutesAgo(90), user: { type: "Bot" } },
++      CLAIM,
++      {
++        id: 502,
++        body: "<!-- atomaton:ended=waiting answers=500 run=4000 -->\nWaiting on the checks.",
++        created_at: minutesAgo(85),
++        user: { type: "Bot" },
++      },
++    ];
++    const r = stop(anonymous, []);
++    expect(r.status).toBe(0);
++    const bodies = posted(r);
++    expect(bodies).toHaveLength(2);
++    expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
++    expect(bodies[1]).toContain("came back to you");
++    expect(bodies[1]).not.toContain("Comment `/");
++  });
+ });
+ 
+ /**
+diff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts
+index 046713408..ce7140fd0 100644
+--- a/src/entrypoints/machinery/request-stop.ts
++++ b/src/entrypoints/machinery/request-stop.ts
+@@ -103,6 +103,7 @@ import { gh } from "../../adapters/github/gh.ts";
+ import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
+ import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
+ import { openClaimOn } from "../../adapters/github/thread.ts";
++import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
+ import { runLivenessOn, standingAskOn } from "../../adapters/github/node-lock.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+ import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
+@@ -214,18 +215,36 @@ export function parkExit(
+ /**
+  * The comment that ends a park, as the person who stopped it reads it.
+  *
++ * ## Two waits, one sentence (#1339)
++ *
++ * The `waiting` ending this closes has two writers: a run that parks on a child, and
++ * `post-result-comment`'s hold on unfinished checks (#937). "Parked on its subtree" was
++ * true of the first and false of the second — a node with no children was told about a
++ * subtree it never had — so the sentence says what holds for both: the stop ended the
++ * wait, and nothing is running here now.
++ *
++ * `agent` is the command that starts work again, read by `mostRecentAgentOn` — the same
++ * read `/resume` makes to fill in a name a person left out. Empty is a real answer (a
++ * thread that names no agent, or one that could not be read), and it keeps the wording
++ * that names no command: `/<agent>` for a definition this project does not have starts
++ * nothing, so there is no name to guess.
++ *
+  * Its own comment rather than a line on the receipt, because the receipt quotes the
+  * stopped comment when that comment carried more commands — and the thread reads a
+  * quotation as somebody else's words, so an ending inside one would reach no reader
+  * and the park would stay shut. No `quotes` tag here either: this is the machinery
+  * ending the turn, not preserving anybody's words.
+  */
+-export function parkEndedNotice(park: { ask: number; run: number }): string {
++export function parkEndedNotice(park: { ask: number; run: number }, agent: string): string {
++  const wording =
++    agent === ""
++      ? "Atomaton: the turn this node's agent parked on its subtree came back to you — your stop ended the park. " +
++        "Nothing is running on this node. Comment again to start new work."
++      : `Atomaton: stopped. Nothing is running here now. Comment \`/${agent}\` to start it again.`;
+   return [
+     LLM_CONTEXT_TAG.write("exclude"),
+     ENDED_TAG.write({ verb: "stopped", answers: park.ask, run: 0 }),
+-    "Atomaton: the turn this node's agent parked on its subtree came back to you — your stop ended the park. " +
+-      "Nothing is running on this node. Comment again to start new work.",
++    wording,
+   ].join("\n");
+ }
+ 
+@@ -458,6 +477,11 @@ function main(): void {
+     park = undefined;
+   }
+ 
++  // The agent the ending names back (#1339): the same read `/resume` makes to fill in a
++  // name a person left out, and `""` — nothing named one, or the thread could not be read
++  // — is the wording that names no command. Read beside the park, before this run writes.
++  const parkedAgent = park === undefined ? "" : mostRecentAgentOn(repo, Number(number));
++
+   // And the other shape: a request no run ever took up (#987), read through #985's
+   // device so this is not a second judgement about the same thread. Read only when the
+   // park did not answer — a park's claim is the newer fact and ends with its own record,
+@@ -565,7 +589,7 @@ function main(): void {
+     // environment `gh` resolves it from, which is the argv this call has always run with.
+     // See `adapters/github/comments.ts` for why that is left alone rather than given an
+     // optional repo.
+-    const ending = gh("issue", "comment", String(number), "--body", parkEndedNotice(park));
++    const ending = gh("issue", "comment", String(number), "--body", parkEndedNotice(park, parkedAgent));
+     if (ending.code !== 0) {
+       // The ending IS the park's exit: without it the thread still reads parked, and the
+       // labels are left where they are because moving them would say the turn is the
