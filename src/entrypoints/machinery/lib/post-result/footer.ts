@@ -5,6 +5,7 @@
  * comment this file posts, and the comment a session-ending tool posted instead.
  */
 import { gh } from "../../../../adapters/github/gh.ts";
+import { DASHBOARD_BRANCH, DASHBOARD_PATH } from "../../../../domain/machinery/dashboard.ts";
 import { isMerged, type TargetState } from "../../../../domain/work/closed-target.ts";
 import { howItWasCutShort, reachedLimit } from "./ending.ts";
 
@@ -18,10 +19,15 @@ import { howItWasCutShort, reachedLimit } from "./ending.ts";
  * footer is about ONE run, so it goes on the ONE comment that ended that run's
  * turn, whichever of the two that was.
  *
- * The report link is to the branch tip rather than to a commit, because the
- * report is written after this comment is posted — which is what somebody
- * following it wants anyway: the current state, including this run. A permalink
+ * The links are to each page's branch tip rather than to a commit, because both
+ * pages are written after this comment is posted — which is what somebody
+ * following them wants anyway: the current state, including this run. A permalink
  * would show the metrics as they were a moment before.
+ *
+ * The dashboard's branch does not exist until the first run generates it, so the
+ * earliest comments carry a link that 404s for a moment. Hiding it until the branch
+ * appears would be a special case for the first run of one repository, and a link
+ * that is right from every run after it is worth more than that.
  *
  * Omitted rather than guessed when the repository is unknown, because a broken
  * link in every comment is worse than no link at all.
@@ -46,10 +52,11 @@ export function buildFooter(args: {
 }): string {
   const lines: string[] = ["---"];
   if (args.tokenLine !== undefined) lines.push(args.tokenLine);
-  const metrics = args.repo
-    ? ` · [metrics](https://github.com/${args.repo}/blob/atomaton-data/metrics/report.md)`
+  const links = args.repo
+    ? ` · [metrics](https://github.com/${args.repo}/blob/atomaton-data/metrics/report.md)` +
+      ` · [dashboard](https://github.com/${args.repo}/blob/${DASHBOARD_BRANCH}/${DASHBOARD_PATH})`
     : "";
-  lines.push(`_run by [${args.agent}](${args.runUrl})${metrics}_`);
+  lines.push(`_run by [${args.agent}](${args.runUrl})${links}_`);
   // Under the run link and above the notice saying how to continue: this is a fact
   // about the run, the notice is the action, and the action reads last.
   //
