@@ -137,7 +137,7 @@
       <h1>Issue trees</h1>
     </div>
     <div class="bar-meta">
-      Updated 17:16 UTC · run <b>#1906</b><br>
+      Updated 17:17 UTC · run <b>#1123</b><br>
       7 trees · 480 issues · 423 pull requests
     </div>
   </div>
@@ -146,27 +146,37 @@
 <main class="wrap">
   <div class="summary">
     <span class="count all">All <span class="n">480</span></span>
-    <span class="count"><span class="pip" style="background:var(--need)"></span>Needs you <span class="n">2</span></span>
-    <span class="count"><span class="pip" style="background:var(--run)"></span>Running <span class="n">1</span></span>
+    <span class="count"><span class="pip" style="background:var(--need)"></span>Needs you <span class="n">1</span></span>
+    <span class="count"><span class="pip" style="background:var(--run)"></span>Running <span class="n">2</span></span>
     <span class="count"><span class="pip" style="background:var(--open)"></span>Open <span class="n">4</span></span>
     <span class="count"><span class="pip" style="background:#A2AAB6"></span>Done <span class="n">339</span></span>
   </div>
   <p class="lede">One line is one issue and the pull request that delivers it; the bar counts that issue's own sub-issues. Fold a row by clicking it.</p>
 
   <section class="tree">
+      <div class="row root">
+        <span class="caret"></span>
+        <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
+        <span class="issue"><span class="num">#1340</span><span class="ttl">PRスレッドのモデルを理解する</span></span>
+        <span class="prog"></span>
+        <span class="prs"><span class="none">—</span></span>
+        <span class="age">33m</span>
+      </div>
+  </section>
+  <section class="tree">
       <details class="node" open>
         <summary class="row root">
           <span class="caret"></span>
-          <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
+          <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
           <span class="issue"><span class="num">#1325</span><span class="ttl">defaults.yamlをtoolsから1つ上に移し、クローン対象などの既定値も扱えるようにする</span></span>
-          <span class="prog"><span class="meter"><i style="flex:1;background:var(--need-bar)"></i><i style="flex:1;background:var(--done-bar)"></i></span><span class="t">1/2</span></span>
+          <span class="prog"><span class="meter"><i style="flex:1;background:var(--run-bar)"></i><i style="flex:1;background:var(--done-bar)"></i></span><span class="t">1/2</span></span>
           <span class="prs"><span class="none">—</span></span>
           <span class="age">3m</span>
         </summary>
         <div class="children">
           <div class="row">
             <span class="caret"></span>
-            <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
+            <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
             <span class="issue"><span class="num">#1342</span><span class="ttl">Clone awesome-atomaton at agent run start from a defaults-file declaration (failure = warning)</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="none">—</span></span>
@@ -178,20 +188,10 @@
             <span class="issue"><span class="num">#1341</span><span class="ttl">Move defaults.yaml to src/entrypoints/ and restructure it as a general defaults file (tools as one section)</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1346</span>merged</span></span></span>
-            <span class="age">1m</span>
+            <span class="age">2m</span>
           </div>
         </div>
       </details>
-  </section>
-  <section class="tree">
-      <div class="row root">
-        <span class="caret"></span>
-        <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
-        <span class="issue"><span class="num">#1340</span><span class="ttl">PRスレッドのモデルを理解する</span></span>
-        <span class="prog"></span>
-        <span class="prs"><span class="none">—</span></span>
-        <span class="age">32m</span>
-      </div>
   </section>
   <section class="tree">
       <details class="node" open>
@@ -210,7 +210,7 @@
             <span class="issue"><span class="num">#1333</span><span class="ttl">更新PR上で旧planner（jobsのみ出力）と新waveワークフローの組み合わせが動くようにする</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="prs"><span class="pr"><span class="mark">◷</span><span class="n">#1343</span>review</span></span></span>
-            <span class="age">32m</span>
+            <span class="age">33m</span>
           </div>
           <div class="row">
             <span class="caret"></span>
@@ -281,7 +281,7 @@
   </section>
   <div class="fold">
     <span class="tri">▸</span>
-    <span><b>467 done issues</b> folded away · the most recent, <span style="font-family:var(--mono)">#1339</span> stopで待機が終わったときの通知文面を分かりやすくする, 6m ago</span>
+    <span><b>467 done issues</b> folded away · the most recent, <span style="font-family:var(--mono)">#1339</span> stopで待機が終わったときの通知文面を分かりやすくする, 7m ago</span>
   </div>
 
   <footer>
@@ -291,7 +291,7 @@
       <span><i style="background:var(--open)"></i>open</span>
       <span><i style="background:#A2AAB6"></i>done</span>
     </div>
-    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of 17:16 UTC</span>
+    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of 17:17 UTC</span>
   </footer>
 </main>
 </body>
