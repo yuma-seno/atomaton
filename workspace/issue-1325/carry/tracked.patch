@@ -1,0 +1,1504 @@
+diff --git a/.github/atomaton/scripts/check-live-tools.sh b/.github/atomaton/scripts/check-live-tools.sh
+index 2504a70..1b97ae2 100755
+--- a/.github/atomaton/scripts/check-live-tools.sh
++++ b/.github/atomaton/scripts/check-live-tools.sh
+@@ -161,7 +161,8 @@ echo "Building the deliverable ..."
+ bun run synth
+ 
+ MACHINERY="$REPO_ROOT/dist"
+-RUNTIME_TOOLS="$MACHINERY/.github/atomaton-runtime/tools"
++RUNTIME_ROOT="$MACHINERY/.github/atomaton-runtime"
++RUNTIME_TOOLS="$RUNTIME_ROOT/tools"
+ DEFS_DIR="$MACHINERY/.github/atomaton/agent-definitions"
+ 
+ if [ ! -d "$MACHINERY/.github" ]; then
+@@ -195,7 +196,8 @@ rm -rf "$RUN_ROOT"
+ mkdir -p "$RUN_ROOT"
+ cp -r "$MACHINERY" "$RUN_ROOT/atomaton-machinery"
+ MACHINERY="$RUN_ROOT/atomaton-machinery"
+-RUNTIME_TOOLS="$MACHINERY/.github/atomaton-runtime/tools"
++RUNTIME_ROOT="$MACHINERY/.github/atomaton-runtime"
++RUNTIME_TOOLS="$RUNTIME_ROOT/tools"
+ DEFS_DIR="$MACHINERY/.github/atomaton/agent-definitions"
+ 
+ # The libraries, at the sibling the runner installs them to. The runner reads
+@@ -235,7 +237,7 @@ echo "Checking the layout a run has: $MACHINERY"
+ TOOLS="$WORK/tools.yaml"
+ bun run "$MACHINERY/.github/atomaton-runtime/scripts/write-tools-file.ts" \
+   --config "$MACHINERY/.github/atomaton/config.yaml" \
+-  --defaults "$RUNTIME_TOOLS/defaults.yaml" \
++  --defaults "$RUNTIME_ROOT/defaults.yaml" \
+   --out "$TOOLS" \
+   --hook-base "$RUNTIME_TOOLS"
+ 
+diff --git a/docs/tools/how-it-works/delegating-a-piece-of-work.md b/docs/tools/how-it-works/delegating-a-piece-of-work.md
+index 6f51de6..c787cda 100644
+--- a/docs/tools/how-it-works/delegating-a-piece-of-work.md
++++ b/docs/tools/how-it-works/delegating-a-piece-of-work.md
+@@ -89,7 +89,7 @@ other is a server that does not start. `mcp/delegate.ts` checks this at startup
+ names both files when they disagree.
+ 
+ The sub-run's tools file is its own, and is **not** selected out of
+-`tools/defaults.yaml`. That file is the servers every agent run starts with, hooks
++`defaults.yaml`. That file is the servers every agent run starts with, hooks
+ and all, and those hooks describe an agent's run: `files-guard` counts a search
+ streak, and `workspace-guard` reports on a workspace a sub-run is not asked to
+ manage. What a sub-run's `shell` does need is the command guard, with every refusal
+@@ -102,7 +102,7 @@ inherited the parent's file would inherit whatever that file gained next.
+ This is the part worth reading before changing anything here.
+ 
+ The `delegate` server holds the provider keys, because a tool server receives a
+-credential only through its `env:` block in `tools/defaults.yaml`. It hardens
++credential only through its `env:` block in `defaults.yaml`. It hardens
+ itself at startup for that reason — see
+ [what a tool can and cannot be protected from](../boundaries.md).
+ 
+@@ -156,7 +156,7 @@ nothing to say.
+ - **What the delegate is told it is for** — the role prompt in
+   `delegates/<name>/agent.md`.
+ - **The time limit** — `SUB_RUN_MAX_RUNTIME_SECS` in `mcp/delegate.ts`, and the
+-  `request_timeout_secs` beside the entry in `tools/defaults.yaml`.
++  `request_timeout_secs` beside the entry in `defaults.yaml`.
+ 
+ ## Setting the model
+ 
+diff --git a/docs/tools/how-it-works/how-long-a-tool-has.md b/docs/tools/how-it-works/how-long-a-tool-has.md
+index b2c81bd..c45d5d0 100644
+--- a/docs/tools/how-it-works/how-long-a-tool-has.md
++++ b/docs/tools/how-it-works/how-long-a-tool-has.md
+@@ -13,7 +13,7 @@ tools:
+       request_timeout_secs: 600
+ ```
+ 
+-A server Atomaton ships declares it in `.github/atomaton-runtime/tools/defaults.yaml`
++A server Atomaton ships declares it in `.github/atomaton-runtime/defaults.yaml`
+ instead, under the same key and in the same schema. Raising one of those is an
+ override rather than an edit to that file — [let a tool run longer than a
+ minute](../tasks/let-a-tool-run-longer-than-a-minute.md). Either way the value
+diff --git a/docs/tools/how-it-works/the-tools-file.md b/docs/tools/how-it-works/the-tools-file.md
+index 1896a6c..8f33810 100644
+--- a/docs/tools/how-it-works/the-tools-file.md
++++ b/docs/tools/how-it-works/the-tools-file.md
+@@ -7,9 +7,9 @@ directory, and thrown away with the runner. There is none in your repository and
+ you are not meant to have one.
+ 
+ So there is no second list to keep in step, and no file to edit instead of
+-`config.yaml`. The shipped entries the file starts from are readable, in
+-`.github/atomaton-runtime/tools/defaults.yaml`, and the servers those entries run
+-are beside them under `.github/atomaton-runtime/tools/mcp/`.
++`config.yaml`. The shipped entries the file starts from are readable, in the `tools:` section of
++`.github/atomaton-runtime/defaults.yaml`, and the servers those entries run are
++under `.github/atomaton-runtime/tools/mcp/`.
+ 
+ It used to ship, generated once when the deliverable was built, and an adopter
+ then held a config and a file generated from it with nothing on their side able to
+diff --git a/docs/tools/overview.md b/docs/tools/overview.md
+index 3aec969..90704e0 100644
+--- a/docs/tools/overview.md
++++ b/docs/tools/overview.md
+@@ -3,8 +3,8 @@
+ Every run starts with a set of tool servers, and `tools` in `config.yaml` is
+ **additive**: the set is Atomaton's own, and what you write there is added to it.
+ 
+-The shipped servers are not in your config. They ship as data, in
+-`.github/atomaton-runtime/tools/defaults.yaml`, in the same schema as
++The shipped servers are not in your config. They ship as data, in the `tools:`
++section of `.github/atomaton-runtime/defaults.yaml`, in the same schema as
+ `tools.servers`, and that file is there to be **read** — overriding a shipped
+ server means being able to see the entry you are overriding: its `command`, its
+ `args`, what its `env` actually routes. It is not yours to edit, because it is
+diff --git a/docs/tools/reference.md b/docs/tools/reference.md
+index c808c8d..c863b24 100644
+--- a/docs/tools/reference.md
++++ b/docs/tools/reference.md
+@@ -43,7 +43,7 @@ under `agent-definitions/`, which is the namespace a person dispatches from. See
+ [delegating a piece of work](how-it-works/delegating-a-piece-of-work.md).
+ 
+ `delegates.yaml` in that directory is the roster: which server offers which folders.
+-It is under `.github/atomaton/` rather than in `tools/defaults.yaml` because which
++It is under `.github/atomaton/` rather than in `defaults.yaml` because which
+ delegates exist, what they are called and what each runs on is one decision in one
+ place — and a `model:` line is the thing a project most wants to change.
+ 
+diff --git a/src/build-dist.ts b/src/build-dist.ts
+index 5b951e8..d13a526 100644
+--- a/src/build-dist.ts
++++ b/src/build-dist.ts
+@@ -9,8 +9,11 @@
+  *   - `src/entrypoints/machinery/**` (the glue a `*.wac.ts` file's `run:` step invokes)
+  *     -> `dist/.github/atomaton-runtime/scripts/`.
+  *   - `src/entrypoints/tools/**` (the MCP servers and hooks `atoma` starts)
+- *     -> `dist/.github/atomaton-runtime/tools/`, with `defaults.yaml` and
+- *     `packages.json` copied beside them.
++ *     -> `dist/.github/atomaton-runtime/tools/`, with `packages.json` and
++ *     `run_as_untrusted.sh` copied beside them.
++ *   - `src/entrypoints/defaults.yaml` (the defaults, in sections; `tools:` is the
++ *     one the servers come from) -> `dist/.github/atomaton-runtime/defaults.yaml`,
++ *     beside the scripts that read it.
+  *   - `src/content/**` (config, prompt template, agent definitions, skills)
+  *     -> `dist/.github/atomaton/`, copied verbatim -- except the shipped ruleset,
+  *     which is written from `domain/delivery/main-ruleset.ts` so that the context it
+@@ -42,6 +45,7 @@ import { dirname, join } from "node:path";
+ import { fileURLToPath } from "node:url";
+ import {
+   CONFIG_DECLARATION,
++  DEFAULTS_FILE,
+   RELEASE_MANIFEST,
+   SCRIPTS_DIR,
+   sourceOf,
+@@ -191,18 +195,27 @@ function copyStaticAtomatonContent(): void {
+   mkdirSync(distRulesets, { recursive: true });
+   writeFileSync(join(distRulesets, "main.json"), mainRuleset());
+ 
+-  // The runtime's own data, beside the scripts that read it and outside the directory
+-  // an adopter edits. `defaults.yaml` is read by `write-tools-file.ts` at the start of
+-  // every run and by `validate-deliverable.ts` on every pull request; `packages.json`
++  // The runtime's own data, outside the directory an adopter edits. `packages.json`
+   // is what the install step reads. `run_as_untrusted.sh` is the wrapper the generated
+   // tools file names for every server on the untrusted user; it has to be beside the
+-  // servers it starts. None is a copy of anything in `.github/atomaton/`.
++  // servers it starts. Neither is a copy of anything in `.github/atomaton/`.
+   const srcRuntimeTools = from(TOOLS_DIR);
+   const distRuntimeTools = into(TOOLS_DIR);
+   mkdirSync(distRuntimeTools, { recursive: true });
+-  for (const file of ["defaults.yaml", "packages.json", "run_as_untrusted.sh"]) {
++  for (const file of ["packages.json", "run_as_untrusted.sh"]) {
+     cpSync(join(srcRuntimeTools, file), join(distRuntimeTools, file));
+   }
++  // And the defaults file, which is nobody's to edit at runtime and is read by
++  // `write-tools-file.ts` at the start of every run and by `validate-deliverable.ts`
++  // on every pull request.
++  //
++  // It lands at the runtime ROOT rather than in `tools/`, and it is the one path in
++  // `BUILT_FROM` that is a file rather than a tree: the servers and their hooks are
++  // what `entrypoints/tools/` builds, and this file has never been one of them. A
++  // release that moves it without moving this copy ships a tree where every run
++  // starts with no servers.
++  mkdirSync(dirname(into(DEFAULTS_FILE)), { recursive: true });
++  cpSync(from(DEFAULTS_FILE), into(DEFAULTS_FILE));
+   // The delegate's own files: the roster, and each definition's `agent.md` and
+   // `tools.yaml`. Copied rather than bundled, because they are data the server reads
+   // at run time.
+diff --git a/src/content/README.md b/src/content/README.md
+index 5fcf096..6b1b795 100644
+--- a/src/content/README.md
++++ b/src/content/README.md
+@@ -82,7 +82,7 @@ Atomaton runs, replaced wholesale on upgrade.
+ 
+ | Path | What it holds |
+ | --- | --- |
+-| `atomaton-runtime/tools/defaults.yaml` | The tool servers every run starts with, and the hooks that watch all of them. There to be read — it is the entry you override. |
++| `atomaton-runtime/defaults.yaml` | The defaults every run starts with, in sections. Its `tools:` section is the tool servers and the hooks that watch all of them — there to be read, because it is the entry you override. |
+ | `atomaton-runtime/tools/mcp/*.ts` | The tool servers themselves. The file `atoma` is handed is written from `defaults.yaml` plus your `tools.servers` per run, and never lands in either directory. |
+ | `atomaton-runtime/tools/hooks/*.ts` | What inspects a tool call before or after it runs. |
+ | `atomaton-runtime/tools/packages.json` | The packages those shipped servers need. Yours for a server you added go in `tools.packages` in the config. |
+@@ -100,11 +100,11 @@ file.
+ 
+ ## The tool servers a run starts with
+ 
+-Every one of them, and they are not in `config.yaml`. They are in
+-`.github/atomaton-runtime/tools/defaults.yaml`, in the same schema as `tools.servers`
+-in your config, and that file is the one to read when you are about to override
+-one. What it declares is written into the file `atoma` is handed at the start of
+-every run.
++Every one of them, and they are not in `config.yaml`. They are in the `tools:`
++section of `.github/atomaton-runtime/defaults.yaml`, in the same schema as
++`tools.servers` in your config, and that file is the one to read when you are about
++to override one. What it declares is written into the file `atoma` is handed at the
++start of every run.
+ 
+ The table below is what that file declares, and it is a list rather than a count on
+ purpose: the number was written down once and went stale the first time a server was
+diff --git a/src/content/delegates/delegate/tools.yaml b/src/content/delegates/delegate/tools.yaml
+index 591e21c..ad29734 100644
+--- a/src/content/delegates/delegate/tools.yaml
++++ b/src/content/delegates/delegate/tools.yaml
+@@ -1,6 +1,6 @@
+ # The tool servers a delegated sub-run starts with.
+ #
+-# NOT `tools/defaults.yaml`. That file is the servers every agent run starts with,
++# NOT `defaults.yaml`. That file is the servers every agent run starts with,
+ # and this is the surface of a run that is not an agent: no `github`, no `web`, no
+ # `atomaton`, no `delegate`.
+ #
+@@ -27,12 +27,12 @@
+ #
+ # None of that is inherited: this file is the whole surface of a sub-run. It is also
+ # why this is a separate file — a sub-run whose servers were selected out of
+-# `tools/defaults.yaml` would inherit whatever hooks that file gained, and the first
++# `defaults.yaml` would inherit whatever hooks that file gained, and the first
+ # one to gain a rule would reach every delegate.
+ #
+ # ## How it is read
+ #
+-# Same schema as `tools/defaults.yaml`. `mcp/delegate.ts` reads this file, resolves its
++# Same schema as `defaults.yaml`. `mcp/delegate.ts` reads this file, resolves its
+ # hook paths against the tools directory the machinery ships (the file handed to the
+ # sub-run is written into a temp directory, so a path relative to it would point at
+ # nothing), adds the core's output cap from the module that owns it, and hands the
+@@ -40,7 +40,7 @@
+ watch: {}
+ servers:
+   # Every server here is `unprefixed`, for the same reason as every entry in
+-  # `tools/defaults.yaml`: a tool is called by its own name — `read`, `bash` — which
++  # `defaults.yaml`: a tool is called by its own name — `read`, `bash` — which
+   # is what this server's own tool description promises its caller. Without it a tool
+   # arrives as `files__read`, and a caller told "its own `grep`, `glob` and `read`"
+   # would find no tool by those names.
+diff --git a/src/content/delegates/delegate_large/tools.yaml b/src/content/delegates/delegate_large/tools.yaml
+index 591e21c..ad29734 100644
+--- a/src/content/delegates/delegate_large/tools.yaml
++++ b/src/content/delegates/delegate_large/tools.yaml
+@@ -1,6 +1,6 @@
+ # The tool servers a delegated sub-run starts with.
+ #
+-# NOT `tools/defaults.yaml`. That file is the servers every agent run starts with,
++# NOT `defaults.yaml`. That file is the servers every agent run starts with,
+ # and this is the surface of a run that is not an agent: no `github`, no `web`, no
+ # `atomaton`, no `delegate`.
+ #
+@@ -27,12 +27,12 @@
+ #
+ # None of that is inherited: this file is the whole surface of a sub-run. It is also
+ # why this is a separate file — a sub-run whose servers were selected out of
+-# `tools/defaults.yaml` would inherit whatever hooks that file gained, and the first
++# `defaults.yaml` would inherit whatever hooks that file gained, and the first
+ # one to gain a rule would reach every delegate.
+ #
+ # ## How it is read
+ #
+-# Same schema as `tools/defaults.yaml`. `mcp/delegate.ts` reads this file, resolves its
++# Same schema as `defaults.yaml`. `mcp/delegate.ts` reads this file, resolves its
+ # hook paths against the tools directory the machinery ships (the file handed to the
+ # sub-run is written into a temp directory, so a path relative to it would point at
+ # nothing), adds the core's output cap from the module that owns it, and hands the
+@@ -40,7 +40,7 @@
+ watch: {}
+ servers:
+   # Every server here is `unprefixed`, for the same reason as every entry in
+-  # `tools/defaults.yaml`: a tool is called by its own name — `read`, `bash` — which
++  # `defaults.yaml`: a tool is called by its own name — `read`, `bash` — which
+   # is what this server's own tool description promises its caller. Without it a tool
+   # arrives as `files__read`, and a caller told "its own `grep`, `glob` and `read`"
+   # would find no tool by those names.
+diff --git a/src/content/delegates/delegate_readonly/agent.md b/src/content/delegates/delegate_readonly/agent.md
+index ca664cc..9dc978f 100644
+--- a/src/content/delegates/delegate_readonly/agent.md
++++ b/src/content/delegates/delegate_readonly/agent.md
+@@ -21,7 +21,7 @@ mcp_servers:
+   # caller's. The reviewer holds `files_readonly` and nothing that writes; if it
+   # could delegate to a sub-run holding `files`, the read-only promise would be one
+   # tool call away from being false. So the pair is two entries in
+-  # `tools/defaults.yaml` — `delegate` and `delegate_readonly` — and the caller is
++  # `defaults.yaml` — `delegate` and `delegate_readonly` — and the caller is
+   # given the one that matches what it already holds. The server checks that subset
+   # when the delegate is called, so this folder growing a server the caller does not
+   # hold is a refusal rather than a wider sub-run.
+diff --git a/src/content/delegates/delegates.yaml b/src/content/delegates/delegates.yaml
+index 20cf1ac..aecdce7 100644
+--- a/src/content/delegates/delegates.yaml
++++ b/src/content/delegates/delegates.yaml
+@@ -1,6 +1,6 @@
+ # Which delegate each server offers.
+ #
+-# A server in `tools/defaults.yaml` names ONE key here, and that key is the list
++# A server in `defaults.yaml` names ONE key here, and that key is the list
+ # of folders under this directory whose `agent.md` becomes a tool. The key is the
+ # server, not the folder, because a server is what an agent's `mcp_servers` names —
+ # so `delegate` and `delegate_readonly` stay two entries there, and this file says
+diff --git a/src/domain/machinery/effective-tools.ts b/src/domain/machinery/effective-tools.ts
+index 1a738ad..ae642c0 100644
+--- a/src/domain/machinery/effective-tools.ts
++++ b/src/domain/machinery/effective-tools.ts
+@@ -92,7 +92,7 @@ export const CORE_TOOLS: readonly string[] = ["load_skill"];
+ 
+ /** A server whose advertised tools are fixed, and the reason they are. */
+ export interface ExactToolSet {
+-  /** The server as `tools/defaults.yaml` names it. */
++  /** The server as `defaults.yaml` names it. */
+   readonly server: string;
+   /** Every tool it may advertise, and no others. Names as the agent sees them. */
+   readonly tools: readonly string[];
+diff --git a/src/domain/machinery/machinery-layout.ts b/src/domain/machinery/machinery-layout.ts
+index 0bc4acb..acb8142 100644
+--- a/src/domain/machinery/machinery-layout.ts
++++ b/src/domain/machinery/machinery-layout.ts
+@@ -113,7 +113,17 @@ export const SKILLS_DIR = `${USER_ROOT}/skills`;
+ export const TOOLS_DIR = `${RUNTIME_ROOT}/tools`;
+ 
+ /**
+- * The servers a run starts with, and the packages they need, as data.
++ * The defaults every run starts with: one file of sections, each with its own reader.
++ *
++ * `tools:` is the section a run's tools file is written from -- the servers Atomaton
++ * ships, and the file-wide hooks that watch all of them. It sits under a key rather
++ * than at the top level because the file is not only about tools, and a section a
++ * reader does not know is ignored rather than refused: that is what lets a later
++ * release add one without an older file failing to parse.
++ *
++ * Under [`RUNTIME_ROOT`] rather than under [`TOOLS_DIR`], beside the scripts that
++ * read it. It is what Atomaton runs, not a setting a project tunes: a project
++ * overrides an entry in `config.yaml`, and it does not edit this.
+  *
+  * Shipped rather than compiled in. It was a TypeScript constant for one release,
+  * which meant the only way to see what `github`'s `env` actually held was to grep a
+@@ -123,7 +133,7 @@ export const TOOLS_DIR = `${RUNTIME_ROOT}/tools`;
+  * and one merge to understand. A project's entry with the same name overrides this
+  * one field by field; a name that is not here is added.
+  */
+-export const TOOL_DEFAULTS_FILE = `${TOOLS_DIR}/defaults.yaml`;
++export const DEFAULTS_FILE = `${RUNTIME_ROOT}/defaults.yaml`;
+ 
+ /**
+  * The delegate definitions, their tools files, and the roster that names them.
+@@ -140,7 +150,7 @@ export const TOOL_DEFAULTS_FILE = `${TOOLS_DIR}/defaults.yaml`;
+  * `tools.yaml`, so neither is derived from the other's name.
+  *
+  * The roster is under [`USER_ROOT`] with the definitions rather than in
+- * `tools/defaults.yaml`, because which delegates exist and what they run on is one
++ * [`DEFAULTS_FILE`], because which delegates exist and what they run on is one
+  * decision made in one place, and that place is a project's.
+  */
+ export const DELEGATES_DIR = `${USER_ROOT}/delegates`;
+@@ -265,7 +275,7 @@ export const TOOL_USER = "atomaton-tools";
+ export const UNTRUSTED_USER = "atomaton-untrusted";
+ 
+ /**
+- * Which directory under `src/` builds each deployed tree.
++ * Which source under `src/` builds each deployed path.
+  *
+  * The deployed layout above is a published interface: an adopter's tree is replaced
+  * by position, so a path there is one this repository may not move on a whim. The
+@@ -280,6 +290,12 @@ export const UNTRUSTED_USER = "atomaton-untrusted";
+  * `entrypoints/tools/` is what the core starts, and none of those three words appears
+  * in the path it lands at.
+  *
++ * Mostly trees, and one path that is a single file: the defaults file belongs to no
++ * tree the runtime root holds whole — `entrypoints/tools/` builds the servers and
++ * their hooks, and the defaults file sits beside them, one level up. Naming the file
++ * rather than the whole of `entrypoints/` keeps the copy honest: a second file
++ * dropped into that directory is not shipped by having been put there.
++ *
+  * `tests/contract/deployment-contract.test.ts` holds both ends of it to the trees
+  * that exist.
+  */
+@@ -287,6 +303,7 @@ export const BUILT_FROM: ReadonlyArray<readonly [deployed: string, source: strin
+   [USER_ROOT, "content"],
+   [SCRIPTS_DIR, "entrypoints/machinery"],
+   [TOOLS_DIR, "entrypoints/tools"],
++  [DEFAULTS_FILE, "entrypoints/defaults.yaml"],
+ ];
+ 
+ /** Where `deployed` is built from, relative to `src/`. */
+diff --git a/src/domain/machinery/shipped-servers.test.ts b/src/domain/machinery/shipped-servers.test.ts
+index 56049a3..01d9bae 100644
+--- a/src/domain/machinery/shipped-servers.test.ts
++++ b/src/domain/machinery/shipped-servers.test.ts
+@@ -1,6 +1,8 @@
+ import { describe, expect, test } from "bun:test";
+-import { readFileSync } from "node:fs";
+-import { toolDefaults, whatEachIsFor } from "./shipped-servers.ts";
++import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { forgetToolDefaults, toolDefaults, whatEachIsFor } from "./shipped-servers.ts";
+ 
+ /**
+  * The servers left the config an adopter reads, so the pages that list them are now
+@@ -72,3 +74,33 @@ describe("the servers Atomaton ships", () => {
+     }
+   });
+ });
++
++/**
++ * The file declares sections, and this reader is the one for `tools`.
++ *
++ * A reader that took the whole file for its own would refuse a defaults file carrying
++ * a section added by a later release — and the file ships with every release, so that
++ * refusal would land on every run at once. Taking `tools` and passing over the rest is
++ * what lets a section be added without an older reader having to know it exists.
++ */
++describe("the defaults file's other sections", () => {
++  test("a section this release does not read is passed over, not refused", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-defaults-sections-"));
++    const path = join(dir, "defaults.yaml");
++    // A placeholder for the shape a later section has: a list, under a top-level key
++    // that is not `tools`.
++    writeFileSync(
++      path,
++      "tools:\n  servers:\n    shell:\n      command: ['true']\nrepositories:\n  - awesome-atomaton\n",
++    );
++    try {
++      forgetToolDefaults();
++      expect(Object.keys(toolDefaults(path).servers)).toEqual(["shell"]);
++    } finally {
++      // The cache is the module's, not this test's: leaving the fixture in it would
++      // hand every later reader in this process a one-server defaults file.
++      forgetToolDefaults();
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++});
+diff --git a/src/domain/machinery/shipped-servers.ts b/src/domain/machinery/shipped-servers.ts
+index 966ec8e..49cdb76 100644
+--- a/src/domain/machinery/shipped-servers.ts
++++ b/src/domain/machinery/shipped-servers.ts
+@@ -10,9 +10,9 @@
+  * `config.yaml` meant overriding something you could not read. And a TypeScript
+  * object literal is a second spelling of a thing the config already spells in YAML.
+  *
+- * `tools/defaults.yaml` ships instead, in the same schema as `tools.servers`. One
+- * shape to learn, one merge to understand, and the thing you are overriding is in
+- * front of you.
++ * `defaults.yaml` ships instead, in the same schema as `tools.servers`, under the
++ * `tools:` section of a file that declares more than tools. One shape to learn, one
++ * merge to understand, and the thing you are overriding is in front of you.
+  *
+  * # Why it is safe to ship something editable
+  *
+@@ -31,9 +31,9 @@
+  * was chosen for, and the generator strips it exactly as it strips `settings`.
+  */
+ import { readFileSync } from "node:fs";
+-import { basename, dirname, join } from "node:path";
++import { dirname, join } from "node:path";
+ import { fileURLToPath } from "node:url";
+-import { sourceOf, TOOL_DEFAULTS_FILE, TOOLS_DIR } from "./machinery-layout.ts";
++import { DEFAULTS_FILE, sourceOf } from "./machinery-layout.ts";
+ // The shapes live in `tool-server.ts`, which is what broke the cycle these two
+ // modules were in: this one reads the defaults and that one merges them, and each
+ // needed a type the other declared.
+@@ -54,8 +54,8 @@ import type { ToolDefaults } from "./tool-server.ts";
+  * -- and they do not. Bundling flattens `src/domain/` into the script that imports
+  * it, so `import.meta.url` in a deployed tree is the SCRIPT's location, and `..`
+  * from `<runtime>/scripts/` is `<runtime>`, which already ends in `atomaton-runtime`.
+- * The path came out as `atomaton-runtime/atomaton-runtime/tools/defaults.yaml` and every
+- * agent run died on it.
++ * The path came out as `atomaton-runtime/atomaton-runtime/...` and every agent run died
++ * on it.
+  *
+  * So a caller that knows where it is running passes the path, and
+  * `write-tools-file.ts` is given one by the workflow. This default serves the tests
+@@ -70,18 +70,22 @@ function defaultPath(): string {
+   // The rest is `BUILT_FROM` rather than a slice of the deployed constant. Those
+   // agreed for as long as `src/atomaton-runtime/tools/` deployed to
+   // `.github/atomaton-runtime/tools/`, and slicing was how this reached the source
+-  // tree. The source is sorted by layer now — `entrypoints/tools/` — and the two names
+-  // have nothing in common, so the one table that knows both answers it. Still not
+-  // rebuilt from segments: a name broken into `join(..., "tools", ...)` is the one form
+-  // of duplicate a search for the path cannot find.
+-  const belowSrc = sourceOf(TOOLS_DIR).split("/");
+-  return join(dirname(fileURLToPath(import.meta.url)), "..", "..", ...belowSrc, basename(TOOL_DEFAULTS_FILE));
++  // tree. The source is sorted by layer now — `entrypoints/` against
++  // `.github/atomaton-runtime/` — and the two directories have nothing in common, so
++  // the one table that knows both answers it. Still not rebuilt from segments: a name
++  // broken into `join(..., "entrypoints", "defaults.yaml")` is the one form of
++  // duplicate a search for the path cannot find.
++  return join(dirname(fileURLToPath(import.meta.url)), "..", "..", ...sourceOf(DEFAULTS_FILE).split("/"));
+ }
+ 
+ let cached: ToolDefaults | undefined;
+ 
+ /**
+- * The shipped servers and file-wide hooks.
++ * The shipped servers and file-wide hooks: the `tools:` section of the defaults file.
++ *
++ * The other sections that file may carry are somebody else's to read. This one takes
++ * `tools` and nothing else, so a defaults file that declares a section this release
++ * does not know parses and is passed over rather than refused.
+  *
+  * Cached, because the generator asks for them once per server and a run reads the
+  * same file every time. `path` is for the callers that know better — the deployed
+@@ -89,8 +93,8 @@ let cached: ToolDefaults | undefined;
+  */
+ export function toolDefaults(path = defaultPath()): ToolDefaults {
+   if (cached) return cached;
+-  const parsed = Bun.YAML.parse(readFileSync(path, "utf8")) as Partial<ToolDefaults>;
+-  cached = { watch: parsed.watch ?? {}, servers: parsed.servers ?? {} };
++  const parsed = Bun.YAML.parse(readFileSync(path, "utf8")) as { tools?: Partial<ToolDefaults> };
++  cached = { watch: parsed.tools?.watch ?? {}, servers: parsed.tools?.servers ?? {} };
+   return cached;
+ }
+ 
+diff --git a/src/domain/machinery/tool-server.ts b/src/domain/machinery/tool-server.ts
+index 642f6a8..768e48f 100644
+--- a/src/domain/machinery/tool-server.ts
++++ b/src/domain/machinery/tool-server.ts
+@@ -34,7 +34,7 @@ export interface ShippedServer extends ConfiguredServer {
+   description?: string;
+ }
+ 
+-/** Everything `defaults.yaml` declares. */
++/** The `tools:` section of `defaults.yaml` — the servers Atomaton ships, and the hooks. */
+ export interface ToolDefaults {
+   watch: Record<string, string[]>;
+   servers: Record<string, ShippedServer>;
+diff --git a/src/entrypoints/machinery/check-live-tools.ts b/src/entrypoints/machinery/check-live-tools.ts
+index 837547f..18ce9bd 100644
+--- a/src/entrypoints/machinery/check-live-tools.ts
++++ b/src/entrypoints/machinery/check-live-tools.ts
+@@ -74,10 +74,10 @@ import { resolveRoster } from "../../domain/machinery/delegates.ts";
+ import {
+   AGENT_DEFINITIONS_DIR,
+   CONFIG_FILE,
++  DEFAULTS_FILE,
+   DELEGATES_FILE,
+   MACHINERY_ROOT_VAR,
+   SCRIPTS_DIR,
+-  TOOL_DEFAULTS_FILE,
+   TOOLS_DIR,
+ } from "../../domain/machinery/machinery-layout.ts";
+ import { machineryPath, machineryRoot } from "../../adapters/runner/machinery.ts";
+@@ -327,7 +327,7 @@ export async function main(): Promise<void> {
+   const wrote = Bun.spawnSync([
+     "bun", "run", writer,
+     "--config", machineryPath(CONFIG_FILE),
+-    "--defaults", machineryPath(TOOL_DEFAULTS_FILE),
++    "--defaults", machineryPath(DEFAULTS_FILE),
+     "--out", toolsFile,
+     "--hook-base", runtimeTools,
+   ], { stdout: "inherit", stderr: "inherit" });
+@@ -410,7 +410,7 @@ export async function main(): Promise<void> {
+  * Every way the shipped delegate roster is wrong, as sentences naming the file.
+  *
+  * Missing is not one of them. A project that ships no `delegates.yaml` has to have
+- * a `tools/defaults.yaml` without the delegate servers too, which is a coherent
++ * a `defaults.yaml` without the delegate servers too, which is a coherent
+  * choice rather than a fault — so an absent roster is not this phase's business.
+  * An absent roster beside a `--roster` flag is, and that is caught at startup by
+  * `mcp/delegate.ts`, where the server that would offer nothing can say so.
+diff --git a/src/entrypoints/machinery/config-failure-modes.test.ts b/src/entrypoints/machinery/config-failure-modes.test.ts
+index 7a6db19..26abd98 100644
+--- a/src/entrypoints/machinery/config-failure-modes.test.ts
++++ b/src/entrypoints/machinery/config-failure-modes.test.ts
+@@ -218,7 +218,7 @@ describe("write-tools-file.ts", () => {
+   test("a config that parses to nothing writes the shipped tools and exits 0", () => {
+     const { dir, config } = withConfig("");
+     try {
+-      writeFileSync(join(dir, "defaults.yaml"), "servers:\n  shell:\n    command: ['true']\n");
++      writeFileSync(join(dir, "defaults.yaml"), "tools:\n  servers:\n    shell:\n      command: ['true']\n");
+       const r = toolsRun(config, dir);
+       expect(r.status, r.stderr).toBe(0);
+       expect(r.stderr).not.toContain("::error::");
+diff --git a/src/entrypoints/machinery/validate-deliverable.ts b/src/entrypoints/machinery/validate-deliverable.ts
+index ac0703f..849d807 100644
+--- a/src/entrypoints/machinery/validate-deliverable.ts
++++ b/src/entrypoints/machinery/validate-deliverable.ts
+@@ -169,10 +169,10 @@ function validateAgentDefinition(atoma: string, agentDef: string, toolsFile: str
+  * Write the tools file this tree's config describes, and return its path.
+  *
+  * Both halves come from the tree under review: the project's own `tools.servers`
+- * from `.github/atomaton/config.yaml`, and the shipped servers from
+- * `.github/atomaton-runtime/tools/defaults.yaml`. The hook base is that same runtime
+- * directory, so the paths the core then checks for existence point at the scripts
+- * this pull request would deploy — which is the thing being validated.
++ * from `.github/atomaton/config.yaml`, and the shipped servers from the `tools:`
++ * section of `.github/atomaton-runtime/defaults.yaml`. The hook base is the runtime's
++ * `tools/` directory, so the paths the core then checks for existence point at the
++ * scripts this pull request would deploy — which is the thing being validated.
+  *
+  * Spelled out rather than taken from `domain/machinery/machinery-layout.ts`, like every other
+  * path in this file and for the reason its header gives: these describe the tree
+@@ -180,7 +180,8 @@ function validateAgentDefinition(atoma: string, agentDef: string, toolsFile: str
+  */
+ function writeToolsFileFor(root: string): string {
+   const atomaDir = join(root, ".github", "atomaton");
+-  const runtimeTools = join(root, ".github", "atomaton-runtime", "tools");
++  const runtime = join(root, ".github", "atomaton-runtime");
++  const runtimeTools = join(runtime, "tools");
+ 
+   const config = readConfigFile(join(atomaDir, "config.yaml"));
+   if (config.status !== "read") {
+@@ -197,7 +198,7 @@ function writeToolsFileFor(root: string): string {
+   writeFileSync(
+     out,
+     Bun.YAML.stringify(
+-      toolsFileFrom(tools, runtimeTools, join(runtimeTools, "defaults.yaml")),
++      toolsFileFrom(tools, runtimeTools, join(runtime, "defaults.yaml")),
+       null,
+       2,
+     ),
+diff --git a/src/entrypoints/machinery/write-tools-file.ts b/src/entrypoints/machinery/write-tools-file.ts
+index 47bf10e..25ef04a 100644
+--- a/src/entrypoints/machinery/write-tools-file.ts
++++ b/src/entrypoints/machinery/write-tools-file.ts
+@@ -52,7 +52,7 @@ export interface WriteToolsFileArgs {
+   config: string;
+   out: string;
+   "hook-base": string;
+-  /** The shipped `tools/defaults.yaml`. Passed rather than derived -- see
++  /** The shipped `defaults.yaml`. Passed rather than derived -- see
+    * `domain/machinery/shipped-servers.ts` for the layout the derivation got wrong. */
+   defaults: string;
+ }
+diff --git a/src/entrypoints/tools/defaults.yaml b/src/entrypoints/tools/defaults.yaml
+deleted file mode 100644
+index a783a7c..0000000
+--- a/src/entrypoints/tools/defaults.yaml
++++ /dev/null
+@@ -1,330 +0,0 @@
+-# The tool servers every run starts with, and the hooks that watch all of them.
+-#
+-# Not yours to edit: this file is replaced wholesale on upgrade, and removing a
+-# server takes a capability from every agent that names it. It is here to be READ —
+-# so that overriding one in .github/atomaton/config.yaml means seeing what you are
+-# overriding.
+-#
+-# Same schema as `tools.servers` there. A name you write with the same spelling
+-# overrides this entry field by field; a name that is not here is added.
+-# `description` is this project's own and never reaches the core.
+-
+-watch:
+-  after_tool:
+-    - ./hooks/workspace-guard.ts
+-  # #12: the session that is about to be compacted is archived to atomaton-data
+-  # first. atoma runs the file-wide `before_compaction` hooks before it replaces
+-  # the session with its compacted form (summary + recent turns), so the turns the
+-  # summary replaces land on the data branch. Fail-open by contract: a hook that
+-  # cannot archive does not stop the compaction, which cannot be refused anyway --
+-  # the window is already full.
+-  before_compaction:
+-    - ./hooks/archive-before-compaction.ts
+-servers:
+-  # Every server here is `unprefixed`, so a tool is called by its own name -- `read`,
+-  # `bash`, `create_pr` -- rather than by `server__name`. Those are the names every
+-  # mature harness uses and the ones a model has seen most, and a name it has seen is
+-  # a call it makes correctly on the first try.
+-  #
+-  # It is a setting rather than the only behaviour because a second server could then
+-  # claim a name the first already has, and the core refuses two that do. Naming a
+-  # tool is therefore also what decides which server a call reaches, which is why the
+-  # pairs below that share an implementation -- `atomaton` with `atomaton_env`, the
+-  # four delegate entries -- are still separate entries: each names a different set of
+-  # tools, and no agent is given two servers that claim one.
+-  #
+-  # A `tool_allowlist` or `tool_denylist` is written with these same bare names. The
+-  # list sits inside one server's entry, so a pattern naming that server would be the
+-  # entry repeating a label atoma assembles afterwards.
+-  #
+-  # `files` and `files_readonly` replace `@modelcontextprotocol/server-filesystem`,
+-  # which has no line range and no content search: measured over two runs, 37 of 63
+-  # shell calls were `sed -n A,Bp` and `grep -rn`, rebuilding both by hand. See
+-  # `tools/mcp/files.ts` for what was evaluated before writing one.
+-  #
+-  # `--mode` is not optional and has no default: one program serves both entries, and
+-  # the mode is what decides whether `edit` and `write` exist at all. The server
+-  # refuses to start without it rather than picking one, because the entry that starts
+-  # it is the only thing that knows which of the two it is meant to be.
+-  files:
+-    description: Reads, searches and changes files in the work tree.
+-    unprefixed: true
+-    command: bun
+-    args:
+-      - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
+-      - --mode
+-      - readwrite
+-    env:
+-      {}
+-    hooks:
+-      # Counts `grep`, `glob` and `list` towards the same search streak `shell-guard`
+-      # keeps, and refuses past the same limit. Without it, giving the agents a real
+-      # search tool would have opened an uncounted path around a rule that already
+-      # exists -- the same act, through a better door.
+-      before_tool: ./hooks/files-guard.ts
+-      after_tool: ./hooks/note-file-opened.ts
+-  files_readonly:
+-    description: "Reads and searches files and changes nothing, for agents that must not write."
+-    unprefixed: true
+-    command: bun
+-    args:
+-      - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
+-      # The mode is the whole of what makes this entry read-only: the same program,
+-      # started so that `edit` and `write` are neither advertised nor performed. It
+-      # used to be a `tool_allowlist` here, and that is the arrangement this replaces --
+-      # a list is a statement about the registry, kept in step with the program by
+-      # whoever edits either, and one line written wrong left a server described as
+-      # changing nothing that could change a file, with nothing reporting it.
+-      #
+-      # A `tool_allowlist` on a project's own `files_readonly` override still narrows
+-      # this further; it composes on top of the mode rather than replacing it.
+-      #
+-      # Atomaton's own release checks what this server offers against the live one as
+-      # well: `.github/atomaton/scripts/publish-release.sh` asks these servers what they
+-      # advertise and holds them to it before publishing. That is Atomaton's release, not
+-      # this repository's -- `deploy` ships empty, so nothing here runs it for you unless
+-      # you wire it. Whichever release runs it, it runs after a merge and never on a pull
+-      # request: starting a pull request's declared servers is not something a check that
+-      # reads its configuration as data may do.
+-      - --mode
+-      - readonly
+-    env:
+-      {}
+-    hooks:
+-      before_tool: ./hooks/files-guard.ts
+-      after_tool: ./hooks/note-file-opened.ts
+-  shell:
+-    description: "Runs one foreground command. Guarded, and holds no credentials of its own."
+-    unprefixed: true
+-    command: bun
+-    args:
+-      - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/shell.ts"
+-    env:
+-      {}
+-    request_timeout_secs: 3600
+-    hooks:
+-      before_tool: ./hooks/shell-guard.ts
+-  github:
+-    description: "Issues, pull requests, comments, and every Git mutation."
+-    unprefixed: true
+-    command: bun
+-    args:
+-      - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/github.ts"
+-    env:
+-      GH_TOKEN: "${GH_TOKEN}"
+-    hooks:
+-      {}
+-  # Somebody ELSE's repository, read and never written. A second entry rather than two
+-  # more tools on `github` because that server's subject is this repository: `REPO` is
+-  # resolved once for every tool on it, most of them mutate, and a slug argument would
+-  # make "which repository" a property of the call instead of of the server.
+-  #
+-  # It declares `GH_TOKEN`, the credential the runner already holds for `github`, and
+-  # spends it on reads: `lib/github-public/read.ts` composes its own argvs and refuses
+-  # any that could carry `-X`, `-f` or an input body, and the conversation comes from
+-  # `adapters/github/thread.ts`'s `listComments`, whose `--paginate` is the only flag
+-  # this server runs anywhere. That is what "read-only" means here — not a permission
+-  # on the token, which is the run's own and carries whatever the run carries, but the
+-  # absence of a call that could write.
+-  github_public:
+-    description: "Another repository's issues and pull requests: `search_public_issues` finds one by keyword, `read_public_thread` reads a thread whole — body, comments, and a pull request's reviews. Read-only by construction: this is the server to reach for when the repository is not the one this run is working on."
+-    unprefixed: true
+-    command: bun
+-    args:
+-      - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/github-public.ts"
+-    env:
+-      GH_TOKEN: "${GH_TOKEN}"
+-    hooks:
+-      {}
+-  web:
+-    description: "Fetches a URL. Searching the web is a skill, not a tool."
+-    unprefixed: true
+-    command: bun
+-    args:
+-      - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/web.ts"
+-    env:
+-      {}
+-    hooks:
+-      {}
+-  search:
+-    description: "Ranked search over this repository's issues and code."
+-    unprefixed: true
+-    command: bun
+-    args:
+-      - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/search.ts"
+-    env:
+-      GH_TOKEN: "${GH_TOKEN}"
+-    request_timeout_secs: 300
+-    hooks:
+-      {}
+-    settings:
+-      reranker_model: onnx-community/bge-reranker-v2-m3-ONNX
+-  atomaton:
+-    description: "Atomaton's own operations: sub-issues, handoffs, stopping a run."
+-    unprefixed: true
+-    command: bun
+-    args:
+-      - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/atomaton.ts"
+-    env:
+-      GH_TOKEN: "${GH_TOKEN}"
+-    hooks:
+-      {}
+-  # Where a file a person attached to an issue comes in, and where one a run
+-  # produces goes out. Neither can run through the shell: `curl` and `wget` are
+-  # routed away from it, and every mutating `git` subcommand is refused. So
+-  # `fetch_attachment` GETs the attachment URL and writes the bytes under `/tmp`,
+-  # and `publish_draft` builds a commit out of objects and pushes one raw refspec
+-  # onto an orphan branch.
+-  #
+-  # Added as its own server rather than a tool on `github`: a published document
+-  # leaves the reviewed tree, and an agent that does that should have to name the
+-  # server it does it with.
+-  #
+-  # Neither tool spends the run's token, so this entry declares no credential.
+-  # `fetch_attachment` reads anonymously; `publish_draft` runs `git` in this
+-  # process, which inherits the checkout's own `.git/config` -- where
+-  # `actions/checkout` left the credential. The server also reads `AGENT` (for the
+-  # commit identity), which the runner passes to it already.
+-  #
+-  # There is deliberately no tool here that uploads to GitHub's own attachment
+-  # store. Measured: the token a run holds -- an Actions installation token -- can
+-  # read and write the repository, and `uploads.github.com` answers 404 to every
+-  # POST from it. An upload tool would therefore be offered and always fail, so a
+-  # file a run produces reaches a person by being published to a branch.
+-  attachments:
+-    description: "The two directions a file moves, neither of which the shell can do. `fetch_attachment` saves a file a person attached under /tmp, so a document can be opened and edited — and then published — instead of being pasted into the conversation; it reads only GitHub's two attachment hosts and sends no credential. `publish_draft` puts drafts on an orphan branch and returns a blob URL for each — plus, for an image, a raw URL and the `![alt](raw_url)` markdown that a comment renders in place. It is the whole delivery path for a file a run produces: GitHub's own upload endpoint refuses the token a run holds, so nothing is uploaded."
+-    unprefixed: true
+-    command: bun
+-    args:
+-      - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/attachments.ts"
+-    env:
+-      {}
+-    # Above the server's own 120-second abort, so a call that never answers is
+-    # reported BY the server rather than cut off here. At the 60-second default the
+-    # `tools/call` is discarded while the server keeps working and nobody is waiting
+-    # for the answer. The same shape as `delegate`'s 660 over its sub-run's
+-    # 600-second limit.
+-    #
+-    # Every tool is served by the same value. `fetch_attachment` moves up to 25MB
+-    # over the network, which is the transfer this headroom is for; `publish_draft`
+-    # runs a handful of `git` commands (two `ls-remote`s, a `fetch`, a `push`),
+-    # which is seconds on a repository of any ordinary size -- and unlike a
+-    # transfer a push is safe to be cut off, because it either happened or did not
+-    # and the answer is in the ref.
+-    request_timeout_secs: 180
+-    hooks:
+-      {}
+-  atomaton_env:
+-    description: "Rebuilding the run's environment, and concluding the run's own issue."
+-    unprefixed: true
+-    command: bun
+-    args:
+-      - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/atomaton.ts"
+-    env:
+-      GH_TOKEN: "${GH_TOKEN}"
+-    hooks:
+-      # The same program as `atomaton`, with one tool withheld -- so an engineer can
+-      # rebuild its environment and conclude its own issue, and cannot dispatch an
+-      # agent. `launch_sub_agent` is what the core's own `duplicate_tool` check would
+-      # otherwise see this server claim a second time.
+-      tool_allowlist:
+-        - reload_environment
+-        - request_close_issue
+-  # The one server that starts another `atoma`. It holds the provider keys because
+-  # a tool server receives a credential only through its `env:` block, and it hands
+-  # them to the sub-run through `--credentials-file` rather than the environment --
+-  # see `mcp/delegate.ts` for why that distinction is the whole of the arrangement.
+-  #
+-  # `GH_TOKEN` is deliberately absent: the sub-run is given `files` and `shell` and
+-  # no `github`, so a token it cannot use is a token that can only leak.
+-  #
+-  # `ATOMA_PROVIDER` is deliberately absent too, and for the opposite reason: it is
+-  # not a credential, so it is inherited rather than stripped, and writing it here
+-  # would expand it against the credentials (where it is not) to an empty string and
+-  # overwrite the inherited value.
+-  delegate:
+-    description: "Runs one small piece of work in a sub-run and returns what it found. Offers the writing pair, from `delegates.yaml`: the free one and the one that takes a task the free tier refused."
+-    unprefixed: true
+-    command: bun
+-    args:
+-      - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/delegate.ts"
+-      # The roster key, which is this server's own name. `delegates.yaml` says which
+-      # folders it offers, so which delegates exist and which model each runs on are
+-      # one decision in one file, under `.github/atomaton/` where an upgrade does not
+-      # reach it.
+-      - --roster
+-      - delegate
+-      # Layout-relative, NOT root-prefixed. `delegate.ts` resolves this with
+-      # `machineryPath()`, which is the one place that reads
+-      # `ATOMATON_MACHINERY_ROOT`; prefixing it here as well produced
+-      # `<root>/<root>/.github/...` and the server refused to start. The script
+-      # path above is the opposite case -- nothing resolves it but the shell, so
+-      # it carries the root itself.
+-      - --delegates-dir
+-      - ".github/atomaton/delegates"
+-    env:
+-      OPENAI_API_KEY: "${OPENAI_API_KEY}"
+-      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY}"
+-      ORCAROUTER_API_KEY: "${ORCAROUTER_API_KEY}"
+-      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY}"
+-      ATOMA_COPILOT_TOKEN: "${ATOMA_COPILOT_TOKEN}"
+-      CLAUDE_CODE_OAUTH_TOKEN: "${CLAUDE_CODE_OAUTH_TOKEN}"
+-      ANTIGRAVITY_OAUTH_TOKEN_FILE: "${ANTIGRAVITY_OAUTH_TOKEN_FILE}"
+-      ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE: "${ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE}"
+-      CODEX_API_KEY: "${CODEX_API_KEY}"
+-    # Above the sub-run's own ten-minute limit, so the sub-run stops itself and
+-    # reports why rather than being killed mid-inference with nothing to say.
+-    request_timeout_secs: 660
+-    hooks: {}
+-  # The same program, with a sub-run that cannot write. It exists so that an agent
+-  # holding `files_readonly` — the reviewer — cannot reach a writing server by
+-  # delegating to one: a sub-run's servers must be a subset of its caller's. That is
+-  # checked when a delegate is called, against the caller's own definition and the
+-  # files this roster would hand the sub-run; see `handleDelegateRun` in
+-  # `mcp/delegate.ts`.
+-  #
+-  # `files_readonly` and no `shell`, because a shell is a way to write.
+-  #
+-  # One program, started twice: the entry above offers the writing half of the
+-  # roster and this one the read-only half. What tells them apart is the roster key,
+-  # not the program.
+-  #
+-  # Two servers rather than one offering all four, and that is the point of the
+-  # split: an agent given the writing delegate can reach a write through it, so an
+-  # agent that must not write must not be given it. Which definitions a server
+-  # offers IS the confinement.
+-  delegate_readonly:
+-    description: "Runs one small piece of reading or searching in a sub-run and returns what it found, changing nothing. Offers the read-only pair, from `delegates.yaml`."
+-    unprefixed: true
+-    command: bun
+-    args:
+-      - run
+-      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/delegate.ts"
+-      - --roster
+-      - delegate_readonly
+-      # Layout-relative, for the same reason as `delegate` above.
+-      - --delegates-dir
+-      - ".github/atomaton/delegates"
+-    env:
+-      OPENAI_API_KEY: "${OPENAI_API_KEY}"
+-      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY}"
+-      ORCAROUTER_API_KEY: "${ORCAROUTER_API_KEY}"
+-      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY}"
+-      ATOMA_COPILOT_TOKEN: "${ATOMA_COPILOT_TOKEN}"
+-      CLAUDE_CODE_OAUTH_TOKEN: "${CLAUDE_CODE_OAUTH_TOKEN}"
+-      ANTIGRAVITY_OAUTH_TOKEN_FILE: "${ANTIGRAVITY_OAUTH_TOKEN_FILE}"
+-      ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE: "${ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE}"
+-      CODEX_API_KEY: "${CODEX_API_KEY}"
+-    request_timeout_secs: 660
+-    hooks: {}
+diff --git a/src/entrypoints/tools/hooks/shell-guard.ts b/src/entrypoints/tools/hooks/shell-guard.ts
+index 912928e..8447c06 100755
+--- a/src/entrypoints/tools/hooks/shell-guard.ts
++++ b/src/entrypoints/tools/hooks/shell-guard.ts
+@@ -92,7 +92,7 @@ const OTHER_HOSTS: Record<string, string> = {
+  * binary is here for atoma's provider of the same shape -- `claude-code`,
+  * `antigravity` and `codex` -- and a run's shell is not a route to it. Like `gh`
+  * they are not load bearing for safety: the `shell` server declares an empty `env:`
+- * in `tools/defaults.yaml`, so one that walked past this rule has no credential of
++ * in `defaults.yaml`, so one that walked past this rule has no credential of
+  * its own to authenticate with, and those providers hold theirs inside atoma. What
+  * the rule saves is the iterations an agent would spend learning that.
+  */
+diff --git a/src/entrypoints/tools/mcp/delegate.ts b/src/entrypoints/tools/mcp/delegate.ts
+index 0cfb74a..d7a42e2 100644
+--- a/src/entrypoints/tools/mcp/delegate.ts
++++ b/src/entrypoints/tools/mcp/delegate.ts
+@@ -31,7 +31,7 @@
+  * ## The credentials, which are the hard part
+  *
+  * This process holds the provider keys, because a tool server receives a
+- * credential only through its `env:` block in `tools/defaults.yaml`. It hardens
++ * credential only through its `env:` block in `defaults.yaml`. It hardens
+  * itself at startup for that reason — see `../lib/harden.ts`.
+  *
+  * The sub-run is handed the keys through `--credentials-file`, NOT through the
+@@ -346,7 +346,7 @@ const DELEGATES_ROOT = values["delegates-dir"]
+  * Which of them this server offers.
+  *
+  * Required, and there is no default. A default would be a name, and this program is
+- * two servers in `tools/defaults.yaml` — a writing one and a read-only one — so
++ * two servers in `defaults.yaml` — a writing one and a read-only one — so
+  * which roster entry is wanted is the whole of what tells them apart. Guessing wrong
+  * starts a server with the wrong reach.
+  */
+@@ -354,7 +354,7 @@ const ROSTER_KEY = values["roster"] ?? "";
+ if (!ROSTER_KEY) {
+   console.error(
+     "[atomaton-delegate] no --roster given. Pass the roster key this server should offer, " +
+-      "which is its own name in `tools/defaults.yaml`: `delegate` offers the writing folders " +
++      "which is its own name in `defaults.yaml`: `delegate` offers the writing folders " +
+       "and `delegate_readonly` the read-only ones. There is no default, because which entry is " +
+       "wanted is what tells the two apart.",
+   );
+@@ -401,7 +401,7 @@ if (problems.length > 0) {
+  *
+  * Empty is fatal here where an unlisted FOLDER is not: the roster deliberately does
+  * not care about folders nobody offers, but a server that was started with a key
+- * this project does not declare is a `tools/defaults.yaml` that disagrees with
++ * this project does not declare is a `defaults.yaml` that disagrees with
+  * `delegates.yaml`, and a server with no tools starts and offers nothing.
+  */
+ const MINE = defs.filter((def) => def.server === ROSTER_KEY);
+@@ -409,7 +409,7 @@ if (MINE.length === 0) {
+   console.error(
+     `[atomaton-delegate] the roster declares no folders under \`${ROSTER_KEY}\`, so this server ` +
+       `would offer no tools. Declared: ${[...new Set(defs.map((d) => d.server))].join(", ") || "(nothing)"}. ` +
+-      "Add the entry to delegates.yaml, or take the server out of tools/defaults.yaml.",
++      "Add the entry to delegates.yaml, or take the server out of defaults.yaml.",
+   );
+   process.exit(2);
+ }
+@@ -585,7 +585,7 @@ async function handleDelegateRun(def: ResolvedDelegate, args: z.infer<typeof DEL
+     // The tools file, read at startup from `delegates/` and handed to the sub-run
+     // as it is.
+     //
+-    // It is NOT selected out of `tools/defaults.yaml`. That file is the servers
++    // It is NOT selected out of `defaults.yaml`. That file is the servers
+     // every agent run starts with, hooks and all, and a sub-run that inherited
+     // them would inherit the next routing rule added there — `shell-guard` sends
+     // `gh` to `github`, which a delegate does not have, so the first such rule
+diff --git a/src/entrypoints/tools/mcp/files.ts b/src/entrypoints/tools/mcp/files.ts
+index e8c4f54..81d0afc 100644
+--- a/src/entrypoints/tools/mcp/files.ts
++++ b/src/entrypoints/tools/mcp/files.ts
+@@ -29,7 +29,7 @@
+  *
+  * `--mode readwrite` offers all six; `--mode readonly` offers `read`, `grep`, `glob`
+  * and `list`, and refuses `edit` and `write` in the handler as well as leaving them
+- * out of the list. `files` and `files_readonly` in `tools/defaults.yaml` are this one
++ * out of the list. `files` and `files_readonly` in `defaults.yaml` are this one
+  * program in those two modes.
+  *
+  * It used to be a `tool_allowlist` on the read-only entry, and the mode replaces it
+diff --git a/src/entrypoints/tools/mcp/github-public.ts b/src/entrypoints/tools/mcp/github-public.ts
+index bfd68a2..59b1d0f 100644
+--- a/src/entrypoints/tools/mcp/github-public.ts
++++ b/src/entrypoints/tools/mcp/github-public.ts
+@@ -20,7 +20,7 @@
+  *
+  * `GH_TOKEN`, which the runner already holds for the github server — an Actions
+  * installation token. It is passed in by this server's `env:` block in
+- * `tools/defaults.yaml`, which is how a tool server receives a credential, and it
++ * `defaults.yaml`, which is how a tool server receives a credential, and it
+  * reaches nothing else: `hardenCredentialHolder` below is what makes this process
+  * unreadable to its peers before a tool is registered.
+  *
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index eca9e41..d957302 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -8102,7 +8102,7 @@ describe("mcp/delegate.ts", () => {
+ 
+   test("refuses to start when the roster names no folders for this server", async () => {
+     // A real roster whose key is absent, rather than an empty one: the failure this
+-    // guards is a `tools/defaults.yaml` that disagrees with `delegates.yaml` about
++    // guards is a `defaults.yaml` that disagrees with `delegates.yaml` about
+     // which servers exist, and an absent roster would be a different fault. The
+     // other key's list is empty so nothing else has to exist on disk.
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-delegate-roster-"));
+@@ -8184,7 +8184,7 @@ describe("mcp/delegate.ts", () => {
+    * run works in, and in this checkout only after the build.
+    */
+   test("the read-only delegate's sub-run is given files_readonly, both ways the path resolves", async () => {
+-    // Layout-relative, which is what `tools/defaults.yaml` passes. `machineryPath`
++    // Layout-relative, which is what `defaults.yaml` passes. `machineryPath`
+     // resolves it against ATOMATON_MACHINERY_ROOT, and with that unset the cwd is the
+     // job's own checkout — which is exactly the case a `bun test` run is in.
+     const relative = await startServer(["--roster", "delegate_readonly", "--delegates-dir", ROSTER_DIR]);
+diff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts
+index 58058bb..b31b697 100644
+--- a/src/workflows/atomaton-runner.test.ts
++++ b/src/workflows/atomaton-runner.test.ts
+@@ -244,3 +244,51 @@ describe("the Antigravity CLI the provider starts", () => {
+     expect(run, "atoma's default binary path").toContain("/usr/local/bin/agy");
+   });
+ });
++
++/**
++ * The repositories `defaults.yaml` declares, and where the step that fetches them sits.
++ *
++ * The list itself is deliberately absent from the workflow: the step is handed the
++ * defaults file from the machinery tree, so a repository is added by editing YAML and
++ * a pull request cannot choose what its own run clones. That is what is held here —
++ * the step names the file and the directory, and no repository. What the file
++ * declares is `domain/machinery/declared-repositories.test.ts`, and that a failed
++ * fetch exits 0 with a warning is `entrypoints/machinery/clone-declared-repositories.test.ts`.
++ */
++describe("the repositories a run clones before the agent starts", () => {
++  const STEP = "Clone declared repositories";
++
++  test("the step runs the clone script from the machinery tree", () => {
++    expect(runOf(STEP)).toContain(".github/atomaton-runtime/scripts/clone-declared-repositories.ts");
++  });
++
++  test("it reads the list from the machinery tree, not from this job's checkout", () => {
++    // The same trust rule as `environment.setup_commands`: a pull request must not be
++    // able to point the fetch at a repository of its choosing.
++    expect(runOf(STEP)).toContain(
++      '--defaults "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/defaults.yaml"',
++    );
++  });
++
++  test("no repository is written into the workflow, so the file is the only place one is added", () => {
++    expect(runOf(STEP)).not.toContain("awesome-atomaton");
++    expect(runOf(STEP)).not.toContain("github.com/");
++  });
++
++  test("the clone root is outside the work tree, so nothing the agent does commits a clone", () => {
++    expect(runOf(STEP)).toContain('--dest "${RUNNER_TEMP}/atomaton-repositories"');
++  });
++
++  test("it sits after environment setup and before the agent's own turn", () => {
++    const names = runnerSteps().map((step) => step.name);
++    const at = names.indexOf(STEP);
++    expect(at, `no step named "${STEP}"`).toBeGreaterThan(-1);
++    expect(at, "the project's environment is set up first").toBeGreaterThan(
++      names.indexOf("Run configured environment setup"),
++    );
++    expect(at, "the clone completes before the git identity the turn uses").toBeLessThan(
++      names.indexOf("Configure git identity"),
++    );
++    expect(at, "and before the agent starts").toBeLessThan(names.indexOf("Run agent"));
++  });
++});
+diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
+index 3a52849..9ec34aa 100644
+--- a/src/workflows/atomaton-runner.wac.ts
++++ b/src/workflows/atomaton-runner.wac.ts
+@@ -12,7 +12,7 @@ import {
+   UNTRUSTED_USER,
+ } from "../domain/machinery/machinery-layout.ts";
+ import { defineCallableWorkflow } from "./actions/reusable-workflow.ts";
+-import { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
++import { EXPORTED_MACHINERY, machineryPath, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
+ import { SetupBunAction } from "./actions/third-party.ts";
+ import { CacheAction } from "./actions/cache.ts";
+ import { environmentSetupStep } from "./actions/environment-setup.ts";
+@@ -25,6 +25,7 @@ import { ref as saveWorkspaceRef } from "../entrypoints/machinery/save-workspace
+ import { ref as writeMetricsReportRef } from "../entrypoints/machinery/write-metrics-report.ts";
+ import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
+ import { ref as mergeToolPackagesRef } from "../entrypoints/machinery/merge-tool-packages.ts";
++import { ref as cloneDeclaredRepositoriesRef } from "../entrypoints/machinery/clone-declared-repositories.ts";
+ import { NODE_TYPES } from "../domain/work/node-type.ts";
+ import { SESSION_MODES } from "../domain/work/comment-command.ts";
+ import { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep } from "./runner/branch.ts";
+@@ -58,7 +59,9 @@ import {
+ } from "./runner/loop.ts";
+ import {
+   CREDENTIALS_DIR,
++  DEFAULTS_PATH,
+   MACHINERY,
++  REPOSITORIES_DIR,
+   RUN_DIR,
+   TOOL_CACHE,
+   TOOL_CACHE_INPUT,
+@@ -488,6 +491,24 @@ fi
+   // when it is absent is a whole runner: see the module comment.
+   providerCredentialCheckStep(EXPORTED_MACHINERY),
+   environmentSetupStep(EXPORTED_MACHINERY),
++  // The repositories `defaults.yaml` declares, cloned before the agent starts.
++  //
++  // The list is read from the MACHINERY tree and not from this job's checkout --
++  // the same trust rule as `environment.setup_commands`, and here it is what stops a
++  // pull request from pointing the fetch at a repository it chose. The clone root is
++  // outside the work tree (`runner/paths.ts`), so nothing the agent does commits it.
++  //
++  // The step never fails: `::warning::` and exit 0 is the script's contract, because
++  // a repository a run wanted to consult is not worth the run. See
++  // `clone-declared-repositories.ts`.
++  new TypedOutputsStep({
++    name: "Clone declared repositories",
++    shell: "bash",
++    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, cloneDeclaredRepositoriesRef, {
++      defaults: machineryPath(EXPORTED_MACHINERY, DEFAULTS_PATH),
++      dest: REPOSITORIES_DIR,
++    })}\n`,
++  }),
+   new TypedOutputsStep({
+     name: "Configure git identity",
+     shell: "bash",
+diff --git a/src/workflows/runner/paths.ts b/src/workflows/runner/paths.ts
+index d4f3d61..9bee5fc 100644
+--- a/src/workflows/runner/paths.ts
++++ b/src/workflows/runner/paths.ts
+@@ -9,11 +9,11 @@
+ 
+ import {
+   AGENT_DEFINITIONS_DIR,
++  DEFAULTS_FILE,
+   MACHINERY_ROOT_VAR,
+   PROMPT_TEMPLATE as PROMPT_TEMPLATE_FILE,
+   SKILLS_DIR as SKILLS_DIRECTORY,
+   TOOLS_DIR,
+-  TOOL_DEFAULTS_FILE,
+   TOOL_HOOKS_DIR as TOOL_HOOKS_DIRECTORY,
+ } from "../../domain/machinery/machinery-layout.ts";
+ import { WORKSPACE_PATH } from "../../domain/work/workspace.ts";
+@@ -35,7 +35,7 @@ export const AGENT_DEF_DIR = AGENT_DEFINITIONS_DIR;
+ const PROMPT_TEMPLATE = PROMPT_TEMPLATE_FILE;
+ const SKILLS_DIR = SKILLS_DIRECTORY;
+ export const TOOLS_DIR_PATH = TOOLS_DIR;
+-export const TOOL_DEFAULTS_PATH = TOOL_DEFAULTS_FILE;
++export const DEFAULTS_PATH = DEFAULTS_FILE;
+ 
+ /**
+  * Where that user's caches go.
+@@ -99,6 +99,21 @@ export const RUN_DIR = "\${RUNNER_TEMP}/atomaton-run";
+  */
+ export const RUN_DIR_EXPR = "${{ runner.temp }}/atomaton-run";
+ 
++/**
++ * Where the declared repositories are cloned: the `repositories:` section of the
++ * defaults file, fetched by `entrypoints/machinery/clone-declared-repositories.ts`.
++ *
++ * Outside the work tree for the reason everything here is -- a clone is what a run
++ * reads, not what it delivers, and one inside the checkout would be committed by the
++ * first `git add -A`. `RUNNER_TEMP` rather than `$HOME`, which is the runner's and
++ * not writable; see `TOOL_CACHE` above for the run that cost.
++ *
++ * Not one of the `files` server's roots -- those are the work tree and the
++ * workspace -- so a run reaches a clone through `shell`, by absolute path.
++ */
++const REPOSITORIES_NAME = "atomaton-repositories";
++export const REPOSITORIES_DIR = `\${RUNNER_TEMP}/${REPOSITORIES_NAME}`;
++
+ /**
+  * The file `atoma run --stop-file` watches, and `watch-for-stop.ts` creates.
+  *
+diff --git a/src/workflows/runner/run-agent.ts b/src/workflows/runner/run-agent.ts
+index 1a26c74..3537b22 100644
+--- a/src/workflows/runner/run-agent.ts
++++ b/src/workflows/runner/run-agent.ts
+@@ -20,7 +20,7 @@ import {
+   STOP_FILE,
+   TOOLS_DIR_PATH,
+   TOOL_CACHE,
+-  TOOL_DEFAULTS_PATH,
++  DEFAULTS_PATH,
+ } from "./paths.ts";
+ import { notifyStep } from "./preflight.ts";
+ import { MIN_AGENT_BUDGET_SECS, claimTurnStep, deadlineStep, hasTurn } from "./prepare.ts";
+@@ -188,7 +188,7 @@ export GITHUB_RUN_ID NUMBER NOTIFY TYPE ATOMATON_OPS_LOG ATOMATON_DISPATCHED_BY
+ # from \`atoma_failed\` staying unset.
+ ${scriptCommandWithArgs(EXPORTED_MACHINERY, writeToolsFileRef, {
+   config: `${MACHINERY}/${CONFIG_FILE_PATH}`,
+-  defaults: `${MACHINERY}/${TOOL_DEFAULTS_PATH}`,
++  defaults: `${MACHINERY}/${DEFAULTS_PATH}`,
+   out: `${RUN_DIR}/tools.yaml`,
+   "hook-base": `${MACHINERY}/${TOOLS_DIR_PATH}`,
+ })} || { echo "::error::could not write the tools file from the machinery config; atoma never started"; exit 1; }
+diff --git a/tests/contract/agent-definitions.test.ts b/tests/contract/agent-definitions.test.ts
+index 7ceeb97..76c25be 100644
+--- a/tests/contract/agent-definitions.test.ts
++++ b/tests/contract/agent-definitions.test.ts
+@@ -113,7 +113,7 @@ describe("agent definitions", () => {
+  * A shipped server nobody names is a capability the release carries and no run ever
+  * starts.
+  *
+- * `attachments` was added to `tools/defaults.yaml` with a test file of its own and
++ * `attachments` was added to `defaults.yaml` with a test file of its own and
+  * named by no definition, so its tools were uncallable and the work the server
+  * exists for could not be done at all. Nothing reported it, and that is the shape:
+  * `atoma` starts only the servers a definition's `mcp_servers` names, so an
+diff --git a/tests/contract/attachments-fetch.test.ts b/tests/contract/attachments-fetch.test.ts
+index 909b7ae..0160e43 100644
+--- a/tests/contract/attachments-fetch.test.ts
++++ b/tests/contract/attachments-fetch.test.ts
+@@ -212,10 +212,10 @@ describe("fetch_attachment's redirect and ceiling", () => {
+  */
+ describe("the network call gets to time out before atoma gives up on it", () => {
+   test("the shipped entry allows longer than the server's own abort", () => {
+-    const defaults = Bun.YAML.parse(readFileSync("src/entrypoints/tools/defaults.yaml", "utf8")) as {
+-      servers?: Record<string, { request_timeout_secs?: number }>;
++    const defaults = Bun.YAML.parse(readFileSync("src/entrypoints/defaults.yaml", "utf8")) as {
++      tools?: { servers?: Record<string, { request_timeout_secs?: number }> };
+     };
+-    const allowed = defaults.servers?.attachments?.request_timeout_secs;
++    const allowed = defaults.tools?.servers?.attachments?.request_timeout_secs;
+     expect(allowed, "the attachments entry declares no request_timeout_secs, so atoma's 60-second default applies").toBeDefined();
+     expect(
+       allowed! * 1000,
+diff --git a/tests/contract/config-parse-sites.test.ts b/tests/contract/config-parse-sites.test.ts
+index e643f36..f74a880 100644
+--- a/tests/contract/config-parse-sites.test.ts
++++ b/tests/contract/config-parse-sites.test.ts
+@@ -37,7 +37,8 @@ const SRC = join(process.cwd(), "src");
+  */
+ const PARSES_YAML: Readonly<Record<string, string>> = {
+   "adapters/runner/config.ts": "config.yaml, through the boundary every other reader goes through",
+-  "domain/machinery/shipped-servers.ts": "the shipped tools/defaults.yaml",
++  "domain/machinery/shipped-servers.ts": "the shipped defaults.yaml",
++  "domain/machinery/declared-repositories.ts": "the `repositories:` section of the shipped defaults.yaml",
+   "domain/machinery/delegates.ts": "the delegates roster, and the tools file it resolves against",
+   "entrypoints/machinery/check-live-tools.ts": "the generated tools file",
+   "entrypoints/tools/mcp/delegate.ts": "the generated tools file",
+diff --git a/tests/contract/delegate-live-tools.test.ts b/tests/contract/delegate-live-tools.test.ts
+index 79c94f9..fe00b8a 100644
+--- a/tests/contract/delegate-live-tools.test.ts
++++ b/tests/contract/delegate-live-tools.test.ts
+@@ -5,7 +5,7 @@
+  * ## Why a live server, when two static tests already read the files
+  *
+  * `atoma validate --with-live-tools` resolves every agent definition against the
+- * tools file written for that run, out of `tools/defaults.yaml` and the project's
++ * tools file written for that run, out of `defaults.yaml` and the project's
+  * config. The delegate folders' own tools files are invisible to it, and so is the
+  * question they rest on: does the program a delegate names still offer the tools the
+  * promise table says it does? A tool renamed or dropped inside `mcp/files.ts` leaves
+diff --git a/tests/contract/deployment-contract.test.ts b/tests/contract/deployment-contract.test.ts
+index ba07d82..dd0741a 100644
+--- a/tests/contract/deployment-contract.test.ts
++++ b/tests/contract/deployment-contract.test.ts
+@@ -18,11 +18,16 @@
+  * switching tools.yaml to a binary that only that file installs.
+  */
+ import { describe, expect, test } from "bun:test";
+-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
++import { spawnSync } from "node:child_process";
++import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
++import { tmpdir } from "node:os";
+ import { join, relative } from "node:path";
++import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
+ import {
+   CONFIG_DECLARATION,
++  DEFAULTS_FILE,
+   RELEASE_MANIFEST,
++  SCRIPTS_DIR,
+   sourceOf,
+   TOOLS_DIR,
+   USER_ROOT,
+@@ -33,6 +38,7 @@ import {
+ // itself reads, and this file is about the two of them agreeing.
+ const ATOMA_SRC = join(process.cwd(), "src", sourceOf(USER_ROOT));
+ const RUNTIME_TOOLS = join(process.cwd(), "src", sourceOf(TOOLS_DIR));
++const DEFAULTS_SRC = join(process.cwd(), "src", sourceOf(DEFAULTS_FILE));
+ const BUILD_DIST = join(process.cwd(), "src/build-dist.ts");
+ 
+ /** Filenames in build-dist.ts's verbatim-copy list. */
+@@ -154,10 +160,10 @@ describe("deployment contract", () => {
+     // From the shipped defaults, which is where a server's `command` lives now. A
+     // project's own servers are not checked here: this is about what the deliverable
+     // promises to install for the servers IT ships.
+-    const defaults = Bun.YAML.parse(readFileSync(join(RUNTIME_TOOLS, "defaults.yaml"), "utf8")) as {
+-      servers?: Record<string, { command?: unknown }>;
++    const defaults = Bun.YAML.parse(readFileSync(DEFAULTS_SRC, "utf8")) as {
++      tools?: { servers?: Record<string, { command?: unknown }> };
+     };
+-    const commands = Object.values(defaults.servers ?? {})
++    const commands = Object.values(defaults.tools?.servers ?? {})
+       .map((server) => server.command)
+       .filter((command): command is string => typeof command === "string");
+     const external = [...new Set(commands.filter((c) => c !== "bun" && c !== "npx"))];
+@@ -299,3 +305,67 @@ describe("the machinery layout is declared once", () => {
+     expect(existsSync(join(process.cwd(), "dist/.github/atomaton-runtime/tools/run_as_untrusted.sh"))).toBe(true);
+   });
+ });
++
++/**
++ * The defaults file, at the path a run reads it in a deployed tree.
++ *
++ * It sat in `tools/` and was reached from `shipped-servers.ts` by walking up from the
++ * module — which, in a bundled script, is the SCRIPT's directory, so the walk doubled
++ * the runtime root and every agent run died on `atomaton-runtime/atomaton-runtime/...`.
++ * The fix was to have the caller pass the path. This is the other half of it: the
++ * release ships the file at the path the caller passes. Neither half is worth
++ * anything alone, and the two live in different files, which is why the check is here
++ * rather than beside the reader.
++ */
++describe("the defaults file in a deployed tree", () => {
++  const dist = join(process.cwd(), "dist");
++  const distDefaults = join(dist, DEFAULTS_FILE);
++
++  test("it ships at the path the runner names, and nowhere else", () => {
++    expect(existsSync(distDefaults), `${DEFAULTS_FILE} is not in the release`).toBe(true);
++
++    const manifest = JSON.parse(readFileSync(join(dist, RELEASE_MANIFEST), "utf8")) as { files: string[] };
++    expect(manifest.files, "the archive lists a path it does not carry").toContain(DEFAULTS_FILE);
++
++    // The old position, which a build copying both would leave in the archive: a
++    // second file an adopter would find and read as configuration, describing the
++    // servers of whichever release wrote it last.
++    expect(
++      existsSync(join(dist, TOOLS_DIR, "defaults.yaml")),
++      "the defaults ship in tools/ as well, so there are two files a reader can find",
++    ).toBe(false);
++  });
++
++  test("the bundled writer resolves it from an unrelated directory", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-deployed-defaults-"));
++    try {
++      const out = join(dir, "tools.yaml");
++      // The call the deployed runner makes: the writer from the released scripts, and
++      // `--defaults` resolved against the machinery root rather than derived from
++      // wherever the bundle happens to sit.
++      const run = spawnSync(
++        "bun",
++        [
++          "run",
++          join(dist, SCRIPTS_DIR, "write-tools-file.ts"),
++          "--config",
++          join(dist, USER_ROOT, "config.yaml"),
++          "--defaults",
++          distDefaults,
++          "--out",
++          out,
++          "--hook-base",
++          join(dist, TOOLS_DIR),
++        ],
++        { encoding: "utf8", cwd: dir, env: hermeticEnv() },
++      );
++      expect(run.status, run.stderr).toBe(0);
++
++      const written = Bun.YAML.parse(readFileSync(out, "utf8")) as Record<string, unknown>;
++      expect(Object.keys(written), "the servers every run starts with are missing").toContain("files");
++      expect(written.hooks, "the file-wide hooks did not come from the tools section").toBeDefined();
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++});
+diff --git a/tests/contract/exact-tool-sets.test.ts b/tests/contract/exact-tool-sets.test.ts
+index c319b62..b1612dd 100644
+--- a/tests/contract/exact-tool-sets.test.ts
++++ b/tests/contract/exact-tool-sets.test.ts
+@@ -40,7 +40,7 @@ interface ShippedServer {
+   hooks?: { tool_allowlist?: string[] };
+ }
+ 
+-const DEFAULTS = "src/entrypoints/tools/defaults.yaml";
++const DEFAULTS = "src/entrypoints/defaults.yaml";
+ const CHECK = "src/entrypoints/machinery/check-live-tools.ts";
+ 
+ /** The value that follows `--mode` in an entry's `args`, or undefined. */
+@@ -59,9 +59,9 @@ function withoutMode(server: ShippedServer | undefined): string[] {
+ 
+ const servers = (
+   Bun.YAML.parse(readFileSync(DEFAULTS, "utf8").replaceAll("\r\n", "\n")) as {
+-    servers?: Record<string, ShippedServer>;
++    tools?: { servers?: Record<string, ShippedServer> };
+   }
+-).servers ?? {};
++).tools?.servers ?? {};
+ 
+ describe("the read-only server", () => {
+   /**
+diff --git a/tests/contract/live-tools-check.test.ts b/tests/contract/live-tools-check.test.ts
+index 3d5020f..82bf651 100644
+--- a/tests/contract/live-tools-check.test.ts
++++ b/tests/contract/live-tools-check.test.ts
+@@ -161,7 +161,7 @@ describe("where it is wired", () => {
+    * reader believes they have.
+    */
+   test("what ships does not promise the reader a check only Atomaton's release runs", () => {
+-    const shipped = body("src/entrypoints/tools/defaults.yaml");
++    const shipped = body("src/entrypoints/defaults.yaml");
+     expect(
+       shipped.includes("before a release ships"),
+       "a shipped file must not say the reader's release checks this: theirs ships with " +
+diff --git a/tests/contract/skill-catalog.test.ts b/tests/contract/skill-catalog.test.ts
+index 3df747c..b5b0022 100644
+--- a/tests/contract/skill-catalog.test.ts
++++ b/tests/contract/skill-catalog.test.ts
+@@ -97,7 +97,7 @@ describe("skill catalog", () => {
+   /**
+    * A skill names its tools the way a run reaches them, and that means bare.
+    *
+-   * Every server in `tools/defaults.yaml` sets `unprefixed: true`, so a tool is
++   * Every server in `defaults.yaml` sets `unprefixed: true`, so a tool is
+    * registered under its own name — `publish_draft`, `create_pr`, `bash` — and
+    * `server__tool` names nothing. This is not a style rule: a skill that says
+    * `attachments__publish_draft` tells an agent to call a tool that does not
+diff --git a/tests/e2e/run-agent.e2e.test.ts b/tests/e2e/run-agent.e2e.test.ts
+index 27e4599..97a2675 100644
+--- a/tests/e2e/run-agent.e2e.test.ts
++++ b/tests/e2e/run-agent.e2e.test.ts
+@@ -71,7 +71,7 @@ You are a test agent.
+         `shell:
+   # Every shipped server sets this, so the tool is called bash rather than
+   # shell__bash. A tools file written here by hand does not inherit it from
+-  # tools/defaults.yaml -- the tests name the servers themselves.
++  # defaults.yaml -- the tests name the servers themselves.
+   unprefixed: true
+   command: bun
+   args: ["run", "${posixPath(SHELL_MCP_SCRIPT)}"]
