@@ -11,18 +11,18 @@
  * stays in the result, the file sits where `read` and `grep` reach it, and the rest costs one
  * call when it is wanted. Same shape as `get_pr_diff`'s saved diff (Issue #923).
  *
- * ## The file is the response itself
+ * ## The file is the text itself
  *
- * The file holds the response's own characters from its first, and no line break is added
- * anywhere (#1300). A response the file holds whole is byte-for-byte the response, so a value
- * copied out of it is the value; one the file only partly holds is its prefix, up to the
- * marker saying how much is missing.
+ * The file holds the text `fetch` is about to return, from its first character, and no line
+ * break is added anywhere (#1300). That text is the response for everything but a converted
+ * HTML page, so a value copied out of the file is the value `fetch` would have returned; a
+ * text the file only partly holds is its prefix, up to the marker saying how much is missing.
  *
- * The file used to be broken every `FETCH_BODY_LINE_WIDTH` characters, so that no line was
- * wider than a `read` could afford. `read` now splits a line wider than its own budget into
- * character windows and continues inside one at `path:N@col` (#1060), which is the case the
- * wrap existed for — so the wrap bought nothing and cost the file its equality with the
- * response, silently: a number in a one-line SVG came out with a line break inside it.
+ * The file used to be broken into short lines, so that no line was wider than a `read` could
+ * afford. `read` now splits a line wider than its own budget into character windows and
+ * continues inside one at `path:N@col` (#1060), which is the case the wrap existed for — so
+ * the wrap bought nothing and cost the file its equality with the text, silently: a number in
+ * a one-line SVG came out with a line break inside it.
  *
  * ## Where the file goes
  *
@@ -81,11 +81,12 @@ export interface SavedFetchBody {
   /** Characters of the response the result shows: the head's length, and the index the rest starts at. */
   shown: number;
   /**
-   * Where the file continues the response, written the way `read` takes it after the path's
-   * colon: `"12"` for a line, `"12@345"` for the 345th character of line 12. Both forms are
-   * `read`'s own (`mcp/files.ts`'s `rangeInPath`), and the result quotes it as it stands.
+   * Where the file continues the text, written the way `read` takes it after the path's colon:
+   * `"12"` for a line, `"12@345"` for the 345th character of line 12. Both forms are `read`'s
+   * own (`mcp/files.ts`'s `rangeInPath`), and the result quotes it as it stands. Null when the
+   * head already reaches the end of what the file holds, where a `read` would open nothing.
    */
-  continue_at: string;
+  continue_at: string | null;
   /** Characters of the response the file does not hold, past the workspace's ceiling. */
   dropped: number;
 }
@@ -134,11 +135,11 @@ function droppedMarker(dropped: number): string {
 }
 
 /**
- * Where in the file the response resumes after `shown` characters of it, in `read`'s notation.
+ * Where in the file the text resumes after `shown` characters of it, in `read`'s notation.
  *
  * `"N"` when character `shown` begins a line of the file, `"N@col"` when it is part-way into
- * one — the form `read` needs for a response written as a single long line, which is the shape
- * a minified listing and an exported SVG both arrive in.
+ * one — the form `read` needs for a text written as a single long line, which is the shape a
+ * minified listing and an exported SVG both arrive in.
  */
 function continuePosition(text: string, shown: number): string {
   let line = 1;
@@ -155,17 +156,18 @@ function continuePosition(text: string, shown: number): string {
 /**
  * Save `text` as this request's file, and say what the result may show and where the rest is.
  *
- * The file is the response's own prefix, and `saved` is how long that prefix is: every count
- * returned is in characters of the RESPONSE, which here are the file's first `saved` characters
- * too — no break is inserted, so there is nothing to be out by (#1300).
+ * The file is the text's own prefix, and `saved` is how long that prefix is: every count returned
+ * is in characters of the TEXT, which here are the file's first `saved` characters too — no break
+ * is inserted, so there is nothing to be out by (#1300).
  *
  * `shown` is the head the result carries, cut at the budget rather than at a line start: a
- * budget's worth of body for the reader, and `continue_at` names the character after it exactly,
+ * budget's worth of text for the reader, and `continue_at` names the character after it exactly,
  * so reading from there repeats nothing and skips nothing. That is what `read`'s `:N@col` form
  * is for; a cut moved back to a line start would show less and still need it.
  *
  * `continue_at` is inside the file whatever `dropped` says, because the head is a tool result,
- * far below the file's ceiling.
+ * far below the file's ceiling — and it is null only when the head reaches the end of what the
+ * file holds, where a `read` from it would open nothing.
  *
  * No fallback to the text when the write fails: a caller handed the text after being told the
  * result is a path is the failure this file exists to end. The error names the path and the
@@ -196,9 +198,14 @@ export function saveFetchBody(
     throw new Error(`the response from ${request.url} could not be saved to ${saved_to}: ${(error as Error).message}`);
   }
 
-  // The head can never reach past what the file holds, so the position it names is in the body
-  // rather than in the marker.
-  const shown = endAt(text, Math.min(budget, saved));
+  // The head can never reach past what the file holds, so the position it names is on the text
+  // rather than on the marker.
+  let shown = endAt(text, Math.min(budget, saved));
+  // A cut that lands just before a line break would name a column one past the end of its line
+  // — character 8,001 of an 8,000-character line is the break itself, not a position in the text
+  // — and `read` refuses that. Taking the break into the head, one character over the budget and
+  // only where the file holds it, leaves the position at a line start.
+  if (shown < saved && text.charCodeAt(shown) === 10) shown += 1;
 
   const fileLines = file.split("\n");
   if (fileLines.length > 0 && fileLines[fileLines.length - 1] === "") fileLines.pop();
@@ -209,7 +216,7 @@ export function saveFetchBody(
     saved,
     lines: fileLines.length,
     shown,
-    continue_at: continuePosition(text, shown),
+    continue_at: shown < saved ? continuePosition(text, shown) : null,
     dropped,
   };
 }
@@ -224,15 +231,18 @@ export function saveFetchBody(
  * reported as a response that did not have one. The second sentence also says a re-fetch does not
  * help: the same URL writes the same front to the same path.
  *
- * That the file is the response's own characters is said either way: it is what makes a value
- * taken out of the file the value, and no longer something a reader has to find out by joining
- * lines back together.
+ * That the file is the text as it stands is said either way: it is what makes a value taken out
+ * of the file the value, and no longer something a reader has to find out by joining lines back
+ * together. It is said of the text the write was given, not of the response — a converted HTML
+ * page is Markdown by the time it is saved, and the note must not claim otherwise.
  */
 export function fetchBodyNote(saved: SavedFetchBody): string {
   const where =
-    `continue with read(path: "${saved.saved_to}:${saved.continue_at}"), ` +
-    `or read from near the end of the file when the end is what you want.`;
-  const own = "The file is the response's own text, with no line breaks added.";
+    saved.continue_at === null
+      ? "the file holds nothing of it past the result above."
+      : `continue with read(path: "${saved.saved_to}:${saved.continue_at}"), ` +
+        `or read from near the end of the file when the end is what you want.`;
+  const own = "The file is this text's own characters: no line break was inserted.";
   const head = `\n\n[Showing the first ${saved.shown} of ${saved.chars} characters. `;
   const counted = `${saved.lines} line${saved.lines === 1 ? "" : "s"}`;
   if (saved.dropped === 0) {

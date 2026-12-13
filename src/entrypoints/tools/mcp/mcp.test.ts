@@ -8488,7 +8488,51 @@ describe("mcp/web.ts", () => {
       expect(position).toBe(`1@${shown + 1}`);
       // And the result says what the file is, so a reader does not have to work out whether the
       // characters it holds are the response's own.
-      expect(text).toContain("The file is the response's own text, with no line breaks added.");
+      expect(text).toContain("The file is this text's own characters: no line break was inserted.");
+    } finally {
+      site.stop();
+      rmSync(fetchBodyPath(request), { force: true });
+    }
+  }, 30_000);
+
+  // The cut lands exactly on a line break, which no column can address: `read` refuses
+  // `file:1@8001` where line 1 is 8,000 characters long. The position named has to be one `read`
+  // accepts, checked by asking `read` rather than by arithmetic.
+  test("a cut that lands on a line break names a position read accepts", async () => {
+    const body = `${"a".repeat(8_000)}\n${"b".repeat(2_000)}`;
+    const site = serve(body);
+    const request = { url: site.url, method: "GET" };
+    try {
+      const r = await sendRequest("web.ts", {
+        jsonrpc: "2.0",
+        id: 11,
+        method: "tools/call",
+        params: { name: "fetch", arguments: { url: site.url } },
+      });
+      const text: string = r.result.content[0].text;
+      expect(r.result.isError).toBeFalsy();
+
+      const { path, position } = savedIn(text);
+      expect(readFileSync(path, "utf8")).toBe(body);
+      expect(position).toBe("2");
+
+      const back = await sendRequest(
+        "files.ts",
+        {
+          jsonrpc: "2.0",
+          id: 12,
+          method: "tools/call",
+          params: { name: "read", arguments: { path: `${path}:${position}` } },
+        },
+        {},
+        process.cwd(),
+        ["--mode", "readonly"],
+      );
+      expect(back.result.isError).toBeFalsy();
+      const read = String(back.result.content[0].text);
+      const rest = read.slice(read.indexOf("\t") + 1);
+      // The head ended with the break, and the read of line 2 is the text after it.
+      expect(rest.startsWith("b".repeat(500))).toBe(true);
     } finally {
       site.stop();
       rmSync(fetchBodyPath(request), { force: true });
