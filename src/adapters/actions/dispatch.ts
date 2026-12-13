@@ -45,7 +45,7 @@ import {
 } from "../../adapters/github/thread.ts";
 import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
-import { DISPATCHED_BY_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, mayStartWorkOn, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
@@ -116,7 +116,7 @@ export interface RunnerDispatch {
    */
   dispatchedBy?: string;
   /**
-   * The request this dispatch fulfils, when it fulfils one (#1230).
+   * The request this dispatch ANSWERS — takes up — when it takes one up (#1230).
    *
    * The two halves are the turn's identity: WHO the run will take the turn from, and
    * HOW the thread carries that request. A comment has an id — a person's command, a
@@ -202,6 +202,24 @@ export interface RunnerDispatch {
    * about an aggregation that never happened.
    */
   markerCommentId?: number | string;
+  /**
+   * The request this dispatch's marker went out for (#1299), as that comment's id.
+   *
+   * The run a marker starts claims the marker and its ending answers the marker, so the
+   * request that named the agent keeps no record of the run it was served by. This is
+   * where that record is made: `postDispatchMarker` writes it as
+   * `atomaton:dispatches=<id>`, and `latestRequest` reads it as "that request is spent".
+   *
+   * A field of its own, NOT `ask` and not `refusalEnding.answers`: those two name the ask
+   * a run claims and the ask a refusal settles, and a dispatch can carry all three (the
+   * runner's hand-off names its result comment as the ask, the fulfil and the refusal's
+   * answer, while a validation's claim is the same comment as its ask).
+   *
+   * Omitted when the dispatch is made for no comment: a marker derived from the node's
+   * body (`0`) is minted at claim time, and a marker that is itself the request (`self`)
+   * is the caller's own comment — see `DISPATCHES_TAG`.
+   */
+  fulfils?: number;
   /**
    * Recognise a standing request as a PEER of this dispatch's own marker (#1196).
    *
@@ -540,6 +558,9 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
     [
       DISPATCH_TAG.write(d.agent),
       ...(startedBy === "" ? [] : [DISPATCHED_BY_TAG.write(startedBy)]),
+      // The request this dispatch went out for (#1299), so the thread can say it was
+      // served. Absent when the caller named none, which spends nothing.
+      ...(d.fulfils === undefined ? [] : [DISPATCHES_TAG.write({ kind: "comment", id: d.fulfils })]),
       `Atomaton: \`${d.agent}\` starting on this ${d.type === "pr" ? "pull request" : "issue"}.`,
     ].join("\n"),
   );

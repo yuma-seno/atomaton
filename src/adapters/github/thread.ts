@@ -34,7 +34,22 @@
  * reader belongs beside the other modules that read a thread, not in either caller.
  */
 import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
-import { AGENT_TAG, DISPATCHED_BY_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG, withoutTags } from "./tags.ts";
+import {
+  AGENT_TAG,
+  DISPATCHED_BY_TAG,
+  DISPATCHES_TAG,
+  DISPATCH_TAG,
+  ENDED_TAG,
+  HANDOVER_TAG,
+  HOLD_TAG,
+  isQuotation,
+  isResultComment,
+  proseOnly,
+  STOP_TAG,
+  SUPERSEDE_TAG,
+  TOOK_TAG,
+  withoutTags,
+} from "./tags.ts";
 import { runLivenessOn } from "./run-status.ts";
 import { openUnderOf } from "./issue-links.ts";
 import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "../../domain/work/addressee.ts";
@@ -140,6 +155,11 @@ export const readers: TurnReaders = {
   // — so it is asked here rather than folded into `ending`: the turn vocabulary stays
   // the turn's, and the fold gets its own event from this.
   wrappedUp: (body) => HANDOVER_TAG.readProse(body) !== undefined,
+  // The request a marker records having dispatched (#1299), prose-only like every other
+  // read here: a marker's link is a record, and one quoted in a report is prose about
+  // it. What the walk does with it — existence, order, same agent — is
+  // `domain/work/thread.ts`'s `latestRequest`.
+  dispatches: (body) => DISPATCHES_TAG.readProse(body),
   // The machinery's own hold on the turn (#965): a validation is running on this node
   // and its verdict decides what happens next. Prose-only, like every read here, and
   // deliberately its own reader — see `TurnReaders.isMachineryHold` for why it is not

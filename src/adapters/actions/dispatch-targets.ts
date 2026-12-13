@@ -52,7 +52,7 @@
  */
 import { dispatchWorkflow, ghRead } from "../../adapters/github/gh.ts";
 import { runWaitOptions, waitForDispatchRunNamed, type WorkflowRun } from "../../adapters/github/workflow-runs.ts";
-import { DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { DISPATCHES_TAG, DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { commentOnWithId } from "../../adapters/github/comments.ts";
 import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
 import { dispatchRunner, type DispatchOutcome } from "./dispatch.ts";
@@ -773,7 +773,13 @@ function dispatchDirective(
     continuesChain?: boolean;
   },
 ): DispatchOutcome {
-  const body = withLLMContext("include", `${DISPATCH_TAG.write(agent)}\n\n${request.directive}`);
+  // `dispatches=self` (#1299): this comment is both the marker and the request it
+  // dispatches — the caller wrote the directive and hands its id over as the marker, so
+  // there is no older request behind it to consume.
+  const body = withLLMContext(
+    "include",
+    `${DISPATCH_TAG.write(agent)}\n${DISPATCHES_TAG.write({ kind: "self" })}\n\n${request.directive}`,
+  );
   const markerCommentId = commentOnWithId(repo, number, body);
   if (markerCommentId === null) {
     log(`${request.context}: could not post the directive on #${number}, so ${agent} was not started`);

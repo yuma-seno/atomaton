@@ -237,6 +237,11 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
     // answers back. The marker the dispatch also posts stays the ordering check's
     // instrument; the claim names the directive.
     ask: postResultCommentStep.outputs.comment_id,
+    // The same comment, as the request this dispatch's MARKER went out for (#1299).
+    // The successor's run claims the marker and its ending answers the marker, so
+    // without this record the hand-off comment kept no trace of having been served and
+    // read as a standing request — a second run for work already done.
+    fulfils: postResultCommentStep.outputs.comment_id,
     // This run's id, so a REFUSED hand-off can record the settlement honestly (#194):
     // a closed target or an unconfirmable marker writes
     // `ended=refused answers=<this ask> run=<this run>`, and a call GitHub refuses

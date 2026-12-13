@@ -43,6 +43,7 @@ const readers: TurnReaders = {
   endingAgent: (body) => /BY (\S+)/.exec(body)?.[1] ?? "",
   wrappedUp: (body) => body.startsWith("WRAPPED"),
   isMachineryHold: (body) => body.startsWith("HOLD"),
+  dispatches: () => undefined,
 };
 
 const entry = (id: number, body: string, over: { human?: boolean } = {}): IdentifiedComment => ({

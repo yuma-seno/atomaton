@@ -120,7 +120,7 @@
 import { parseArgs } from "node:util";
 import { gh, mustSucceed } from "../../adapters/github/gh.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
-import { DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
+import { DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
 import { listComments, readers } from "../../adapters/github/thread.ts";
 import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
 import { commandsIn } from "../../domain/work/comment-command.ts";
@@ -302,18 +302,26 @@ function patchCommentBody(repo: string, commentId: number, body: string): { code
  * The marker an ask-less run mints for itself (#636), and its comment id.
  *
  * The body is the one `postDispatchMarker` writes for a machinery-dispatched run —
- * audience tag, dispatch tag with the agent, and the visible line — byte for byte,
- * because every reader treats the two as the same kind of comment: an ask named
- * `atomaton:dispatch=<agent>` that a run claims at start and answers with its
+ * audience tag, dispatch tag with the agent, the request the dispatch serves, and the
+ * visible line — because every reader treats the two as the same kind of comment: an
+ * ask named `atomaton:dispatch=<agent>` that a run claims at start and answers with its
  * ending. Only who wrote it differs (the runner itself, at claim time, rather than
  * the dispatcher), and no reader asks for the author.
+ *
+ * The request it records is the node's BODY (`atomaton:dispatches=0`): an ask-less run
+ * exists because the node was opened with a `/<agent>` line and nothing on the thread
+ * asked for one (#1299). It is not `self` and not a comment id, and the difference is
+ * what tells a later reader that no comment on this thread was served by this dispatch.
  *
  * Exits non-zero when GitHub refuses the POST: an ask that was not minted is a run
  * that cannot claim its turn, the same failure a refused claim is.
  */
 export function markerBody(agent: string, type: string): string {
   const noun = type === "pr" ? "pull request" : "issue";
-  return withLLMContext("exclude", `${DISPATCH_TAG.write(agent)}\nAtomaton: \`${agent}\` starting on this ${noun}.`);
+  return withLLMContext(
+    "exclude",
+    `${DISPATCH_TAG.write(agent)}\n${DISPATCHES_TAG.write({ kind: "body" })}\nAtomaton: \`${agent}\` starting on this ${noun}.`,
+  );
 }
 
 async function mintMarker(repo: string, number: number, agent: string, type: string): Promise<number> {

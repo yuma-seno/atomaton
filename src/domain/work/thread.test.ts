@@ -55,6 +55,13 @@ const readers: TurnReaders = {
   // `HOLD` simulates the machinery's own hold on the turn (#965): a validation it
   // started, whose run has taken nothing up yet.
   isMachineryHold: (body) => body.startsWith("HOLD"),
+  // `FULFILS <id|0|self>` simulates the request a marker records having dispatched
+  // (#1299): a comment id, the node's body, or the marker itself.
+  dispatches: (body) => {
+    const value = /FULFILS (\S+)/.exec(body)?.[1];
+    if (value === undefined) return undefined;
+    return value === "self" ? { kind: "self" } : value === "0" ? { kind: "body" } : { kind: "comment", id: Number(value) };
+  },
 };
 
 const events = (bodies: string[]) => turnEvents(bodies, readers);
@@ -496,15 +503,17 @@ describe("latestRequest", () => {
     ).toEqual({ agent: "engineer", claim: { kind: "body", agent: "engineer" } });
   });
 
-  // #1299: a hand-off's request is spent by the dispatch marker that goes out for it.
-  // The run that marker starts claims the MARKER (the non-claim path names the marker as
-  // the ask), so the hand-off comment itself keeps no record of the run that served it.
-  // Reading it as still standing dispatched the agent of a run that had already happened
-  // — the next head's review lost to a second run of the work that had just been done.
-  test("a hand-off's request is spent by the dispatch marker it was started with", () => {
+  // #1299: the marker records the request it was posted for, and the thread says so.
+  // A hand-off is the case that matters: the run it starts claims the MARKER (the
+  // non-claim path names the marker as the ask), so the hand-off comment keeps no record
+  // of the run that served it. Left standing it named the successor again, and the next
+  // validation dispatched work a run had already done.
+  test("a marker's link spends the hand-off request it was posted for", () => {
     const command = humanAt("/reviewer");
-    const handoff = humanAt("/engineer");
-    const marker = machineAt("DISPATCH engineer");
+    // The hand-off is the result comment the previous run wrote — the machinery's, so the
+    // shaping keeps it, and it is the request the marker's link names.
+    const handoff = machineAt("/engineer");
+    const marker = machineAt(`DISPATCH engineer FULFILS ${handoff.id}`);
     expect(
       latestRequest(
         "",
@@ -512,6 +521,119 @@ describe("latestRequest", () => {
         markerReaders,
       ),
     ).toEqual({ agent: "reviewer", claim: { kind: "comment", id: command.id } });
+  });
+
+  // The cost the rewrite pays, and the reason it had to be a decision rather than a
+  // bug: every marker written before the field existed carries no link, so the request
+  // it dispatched reads as standing again. Accepted in #1299.
+  test("a marker with no link spends nothing, so the hand-off stands again", () => {
+    const handoff = machineAt("/engineer");
+    const marker = machineAt("DISPATCH engineer");
+    expect(
+      latestRequest(
+        "",
+        [handoff, marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
+        markerReaders,
+      ),
+    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: handoff.id } });
+  });
+
+  // `0` is the node's own body: a run with no ask comment mints its marker at claim time
+  // (#636), so there is no comment to name and the body's `/<agent>` line is the request.
+  test("a marker that dispatched the node's body spends the body's request", () => {
+    const marker = machineAt("DISPATCH engineer FULFILS 0");
+    expect(
+      latestRequest(
+        "/engineer",
+        [marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
+        markerReaders,
+      ),
+    ).toBeUndefined();
+  });
+
+  test("the body's link is checked against the body's own agent", () => {
+    const marker = machineAt("DISPATCH reviewer FULFILS 0");
+    expect(
+      latestRequest(
+        "/engineer",
+        [marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
+        markerReaders,
+      ),
+    ).toEqual({ agent: "engineer", claim: { kind: "body", agent: "engineer" } });
+  });
+
+  // `self` is the marker being its own request: the caller wrote the directive and
+  // handed its id over as the marker. Nothing older was served by it, so an older
+  // request for the same agent is not consumed.
+  test("a marker that dispatched itself spends no older request", () => {
+    const command = humanAt("/engineer");
+    const marker = machineAt("DISPATCH engineer FULFILS self");
+    expect(
+      latestRequest(
+        "",
+        [command, marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
+        markerReaders,
+      ),
+    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: command.id } });
+  });
+
+  /**
+   * The link is believed only where the thread bears it out: the request is older than
+   * the marker and asks for the same agent, and the marker is the machinery's own. An
+   * unusable link is DROPPED — never repaired from the shape of the thread, which is the
+   * inference #1299 removed.
+   */
+  test("a link to a comment newer than the marker is ignored", () => {
+    const marker = machineAt("DISPATCH engineer");
+    const later = machineAt("/engineer");
+    const withLink = { ...marker, body: `${marker.body} FULFILS ${later.id}` };
+    expect(
+      latestRequest("", [withLink, later, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)], markerReaders),
+    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: later.id } });
+  });
+
+  test("a link to a comment asking for another agent is ignored", () => {
+    const command = humanAt("/reviewer");
+    const marker = machineAt(`DISPATCH engineer FULFILS ${command.id}`);
+    expect(
+      latestRequest(
+        "",
+        [command, marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
+        markerReaders,
+      ),
+    ).toEqual({ agent: "reviewer", claim: { kind: "comment", id: command.id } });
+  });
+
+  test("a link to a comment that is not on the thread is ignored", () => {
+    const command = humanAt("/engineer");
+    const marker = machineAt("DISPATCH engineer FULFILS 9999");
+    expect(
+      latestRequest(
+        "",
+        [command, marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
+        markerReaders,
+      ),
+    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: command.id } });
+  });
+
+  test("a link a person's comment carries is not a dispatch record", () => {
+    const handoff = machineAt("/engineer");
+    expect(
+      latestRequest("", [handoff, humanAt(`for the record: FULFILS ${handoff.id}`)], markerReaders),
+    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: handoff.id } });
+  });
+
+  test("a link inside a quotation is not a dispatch record", () => {
+    const handoff = machineAt("/engineer");
+    const marker = machineAt("DISPATCH engineer");
+    const quoted = { ...machineAt(`DISPATCH engineer FULFILS ${handoff.id}`), quoted: true };
+    expect(
+      latestRequest(
+        "",
+        [handoff, quoted, marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
+        markerReaders,
+      ),
+    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: handoff.id } });
   });
 
   // A marker a run claimed IN PLACE and never answered is the dead claim `holdHealed`
@@ -666,6 +788,12 @@ describe("quoted entries", () => {
     endingAgent: (body) => /atomaton:agent=(\S+)/.exec(body)?.[1] ?? "",
     wrappedUp: (body) => body.includes("atomaton:handover=wrapped-up"),
     isMachineryHold: (body) => body.includes("atomaton:hold=validation"),
+    dispatches: (body) => {
+      const m = /atomaton:dispatches=(\S+)/.exec(body);
+      const value = m?.[1];
+      if (value === undefined) return undefined;
+      return value === "self" ? { kind: "self" } : value === "0" ? { kind: "body" } : { kind: "comment", id: Number(value) };
+    },
   };
 
   // A `/agent` line inside the quoted text must not name the next agent: that would
