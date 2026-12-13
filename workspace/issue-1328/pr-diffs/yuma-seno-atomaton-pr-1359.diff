@@ -883,16 +883,91 @@ index 057ecfe50..3a950ad5c 100644
        if: condition,
        "runs-on": "${{ fromJSON(matrix.runs_on) }}" as unknown as string,
        "timeout-minutes": "${{ fromJSON(matrix.timeout_minutes) }}" as unknown as number,
+diff --git a/src/workflows/actions/script-call.test.ts b/src/workflows/actions/script-call.test.ts
+new file mode 100644
+index 000000000..c5f69b322
+--- /dev/null
++++ b/src/workflows/actions/script-call.test.ts
+@@ -0,0 +1,54 @@
++/**
++ * script-call.test.ts — where a folded script invocation is allowed to break.
++ *
++ * A `run:` step calls a deployed script with named flags, and a command with enough
++ * arguments is folded with `\` continuations so that no generated line grows past the
++ * bound `tests/contract/generated-workflow-line-length.test.ts` holds. Where the fold
++ * lands is the whole subject here.
++ *
++ * A `\` continuation is legal anywhere between words — bash joins the lines before it
++ * reads them — so a break between `--defaults` and its path would still RUN. It is wrong
++ * anyway: a reviewer of the generated workflow has to reassemble an argument that is one
++ * thing, and `atomaton-runner.test.ts` reads that pair as one string because for the step
++ * it verifies, it is one string. The break belongs between arguments.
++ *
++ * The clone script is used as the vehicle because its two flags ARE the pair this went
++ * wrong on (#1328's merge: main's step, this branch's folding), and because its `Args`
++ * interface gives the values a type.
++ */
++import { describe, expect, test } from "bun:test";
++import { ref as cloneDeclaredRepositoriesRef } from "../../entrypoints/machinery/clone-declared-repositories.ts";
++import { EXPORTED_MACHINERY, scriptCommandWithArgs, scriptFile } from "./script-call.ts";
++
++/** Long enough that the two arguments cannot share a line however the fold chooses. */
++const LONG = "x".repeat(150);
++const ARGS = { defaults: `/defaults/${LONG}.yaml`, dest: `/repositories/${LONG}` };
++
++function folded(): string {
++  return scriptCommandWithArgs(EXPORTED_MACHINERY, cloneDeclaredRepositoriesRef, ARGS);
++}
++
++describe("an invocation too long for one generated line", () => {
++  test("is folded, so no line reaches the length the contract forbids", () => {
++    const lines = folded().split("\n");
++    expect(lines.length, "these arguments cannot fit on one line").toBeGreaterThan(1);
++    // 300 is `generated-workflow-line-length.test.ts`'s bound; this module folds at 240.
++    for (const line of lines) expect(line.length).toBeLessThanOrEqual(300);
++  });
++
++  test("breaks between arguments, never between a flag and the value it names", () => {
++    for (const line of folded().split("\n")) {
++      expect(line, "a flag left dangling at the end of a line").not.toMatch(/--[a-z-]+ \\$/);
++    }
++  });
++
++  /**
++   * The other half of "the break is only formatting": joined back up, the text is the
++   * command the script is meant to receive, in the order the args object gives.
++   */
++  test("and un-folds to exactly that command", () => {
++    const unfolded = folded().replace(/ \\\n\s*/g, " ");
++    const script = scriptFile(EXPORTED_MACHINERY, cloneDeclaredRepositoriesRef);
++    expect(unfolded).toBe(`bun run ${script} --defaults "${ARGS.defaults}" --dest "${ARGS.dest}"`);
++  });
++});
 diff --git a/src/workflows/actions/script-call.ts b/src/workflows/actions/script-call.ts
-index 5bc6054d3..8e342b7b6 100644
+index 5bc6054d3..63ab32f10 100644
 --- a/src/workflows/actions/script-call.ts
 +++ b/src/workflows/actions/script-call.ts
-@@ -126,5 +126,39 @@ export function scriptCommandWithArgs<TArgs extends object>(
+@@ -126,5 +126,55 @@ export function scriptCommandWithArgs<TArgs extends object>(
    args: TArgs,
  ): string {
    const argv = toArgv(args as Record<string, string | number | boolean | undefined>);
 -  return `${scriptCommand(tree, { runtimePath: ref.runtimePath })} ${argv.join(" ")}`;
-+  return foldCommand([scriptCommand(tree, { runtimePath: ref.runtimePath }), ...argv]);
++  return foldCommand([scriptCommand(tree, { runtimePath: ref.runtimePath }), ...flagValueUnits(argv)]);
++}
++
++/**
++ * `argv` as the units a fold may not break: one `--flag "value"` per named argument.
++ *
++ * `toArgv` writes a flag and its value as two entries of one pair, so a fold between
++ * them is legal shell -- `\` joins the lines before bash reads them -- and still the
++ * wrong break to take: a reader of the generated workflow has to reassemble the
++ * argument, and `atomaton-runner.test.ts` reads `--defaults "<path>"` as one thing
++ * because that is what it is. The fold lands between arguments instead.
++ */
++function flagValueUnits(argv: readonly string[]): string[] {
++  const units: string[] = [];
++  for (let index = 0; index < argv.length; index += 2) units.push(`${argv[index]} ${argv[index + 1]}`);
++  return units;
 +}
 +
 +/**
@@ -908,21 +983,22 @@ index 5bc6054d3..8e342b7b6 100644
 +const COMMAND_COLUMNS = 240;
 +
 +/**
-+ * `words` as shell, folded with `\` continuations so that no line exceeds
++ * `units` as shell, folded with `\` continuations so that no line exceeds
 + * [`COMMAND_COLUMNS`].
 + *
-+ * Only between words: a break inside a quoted value would change what the shell reads,
-+ * so a word longer than the limit stays long. No word these functions emit is near it.
++ * Only between units: a break inside a quoted value would change what the shell reads,
++ * and a break between a flag and its value is a pair a reader has to reassemble, so a
++ * unit longer than the limit stays long. No unit these functions emit is near it.
 + */
-+function foldCommand(words: readonly string[]): string {
++function foldCommand(units: readonly string[]): string {
 +  const lines: string[] = [];
 +  let line = "";
-+  for (const word of words) {
-+    if (line !== "" && line.length + 1 + word.length > COMMAND_COLUMNS) {
++  for (const unit of units) {
++    if (line !== "" && line.length + 1 + unit.length > COMMAND_COLUMNS) {
 +      lines.push(`${line} \\`);
-+      line = `  ${word}`;
++      line = `  ${unit}`;
 +    } else {
-+      line = line === "" ? word : `${line} ${word}`;
++      line = line === "" ? unit : `${line} ${unit}`;
 +    }
 +  }
 +  lines.push(line);
@@ -1743,7 +1819,7 @@ index 18629f738..69d2f0bab 100644
          // repository with five hundred tags would otherwise be a five-hundred
          // element argv. See the script.
 diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
-index 3a5284935..1b5454376 100644
+index 9ec34aa48..59a5ca325 100644
 --- a/src/workflows/atomaton-runner.wac.ts
 +++ b/src/workflows/atomaton-runner.wac.ts
 @@ -25,6 +25,8 @@ import { ref as saveWorkspaceRef } from "../entrypoints/machinery/save-workspace
@@ -1752,10 +1828,10 @@ index 3a5284935..1b5454376 100644
  import { ref as mergeToolPackagesRef } from "../entrypoints/machinery/merge-tool-packages.ts";
 +import { ref as checkoutIssueBranchRef } from "../entrypoints/machinery/checkout-issue-branch.ts";
 +import { ref as checkoutPrBranchRef } from "../entrypoints/machinery/checkout-pr-branch.ts";
+ import { ref as cloneDeclaredRepositoriesRef } from "../entrypoints/machinery/clone-declared-repositories.ts";
  import { NODE_TYPES } from "../domain/work/node-type.ts";
  import { SESSION_MODES } from "../domain/work/comment-command.ts";
- import { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep } from "./runner/branch.ts";
-@@ -215,15 +217,10 @@ echo "this run's files: ${RUN_DIR}"
+@@ -218,15 +220,10 @@ echo "this run's files: ${RUN_DIR}"
      // is what `create_pr` reads as the head branch, and naming the base there
      // would open a pull request from the base onto itself. With it unset, the
      // branch `commit_and_push` creates is read back from HEAD.
@@ -1775,7 +1851,7 @@ index 3a5284935..1b5454376 100644
    }),
    // ── The branch a `pr` run pushes to ─────────────────────────────────────────
    //
-@@ -251,36 +248,10 @@ git checkout -B "\${BRANCH_NAME}" "refs/remotes/origin/\${BRANCH_NAME}"
+@@ -254,36 +251,10 @@ git checkout -B "\${BRANCH_NAME}" "refs/remotes/origin/\${BRANCH_NAME}"
      // `actions/checkout` already persisted into the local git config. The `gh`
      // read that names the branch is the step above.
      env: { BRANCH_NAME: resolvePrBranchStep.outputs.branch },
@@ -1842,7 +1918,7 @@ index 60c47fe54..950b51c51 100644
    ENDING_INVALID=$(printf '%s' "$ASK_RESULT" | sed -n 's/^ending_invalid=//p')
  fi
 diff --git a/src/workflows/runner/run-agent.ts b/src/workflows/runner/run-agent.ts
-index 1a26c74a9..fc7eb0735 100644
+index 3537b2228..6a62b845d 100644
 --- a/src/workflows/runner/run-agent.ts
 +++ b/src/workflows/runner/run-agent.ts
 @@ -186,12 +186,15 @@ export GITHUB_RUN_ID NUMBER NOTIFY TYPE ATOMATON_OPS_LOG ATOMATON_DISPATCHED_BY
@@ -1852,7 +1928,7 @@ index 1a26c74a9..fc7eb0735 100644
 -${scriptCommandWithArgs(EXPORTED_MACHINERY, writeToolsFileRef, {
 +if ! ${scriptCommandWithArgs(EXPORTED_MACHINERY, writeToolsFileRef, {
    config: `${MACHINERY}/${CONFIG_FILE_PATH}`,
-   defaults: `${MACHINERY}/${TOOL_DEFAULTS_PATH}`,
+   defaults: `${MACHINERY}/${DEFAULTS_PATH}`,
    out: `${RUN_DIR}/tools.yaml`,
    "hook-base": `${MACHINERY}/${TOOLS_DIR_PATH}`,
 -})} || { echo "::error::could not write the tools file from the machinery config; atoma never started"; exit 1; }
