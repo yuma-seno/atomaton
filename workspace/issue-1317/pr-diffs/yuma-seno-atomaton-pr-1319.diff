@@ -27,7 +27,7 @@ index 4c77d15c6..f3f39ab79 100644
  A push nothing claimed deploys nothing and stays green, so tagging and pushing
  for other reasons costs you a few seconds and no red run.
 diff --git a/docs/pipeline/reference.md b/docs/pipeline/reference.md
-index b3c129d94..8984789d8 100644
+index b3c129d94..f515ffbf1 100644
 --- a/docs/pipeline/reference.md
 +++ b/docs/pipeline/reference.md
 @@ -14,6 +14,8 @@ picks its own runner and a failure names itself.
@@ -39,7 +39,7 @@ index b3c129d94..8984789d8 100644
    commands:                  # in order, stopping at the first failure
      - ./scripts/check-env-names.sh
  ```
-@@ -145,6 +147,68 @@ each one a name and a failure of its own.
+@@ -145,6 +147,117 @@ each one a name and a failure of its own.
  This applies to the jobs that run **your** commands. The agent's own run
  [stays on Linux](../tools/boundaries.md#why-the-agents-own-run-is-linux).
  
@@ -98,12 +98,61 @@ index b3c129d94..8984789d8 100644
 +to be one number for the whole list, which was wrong for both a two-minute lint and a
 +forty-minute platform build.
 +
-+The two are checked against what waits for them. A validation waits for the whole
-+check plan, and a tag dispatch waits for the whole deployment run, so each one's wait
-+is derived from the entries it waits for rather than written as a constant — and a
-+plan whose waves add up to more than a waiting job can last (six hours is GitHub's
-+ceiling for one job) is refused where it is written, because a wait that gives up
-+first reports a failure nobody caused.
++The 360 is the key's own range. What a plan can actually use is lower, because
++something waits for all of it: a validation waits for the whole check plan and a tag
++dispatch waits for the whole deployment run, and each wait is derived from the entries
++it waits for rather than written as a constant. A wait lasts at most 330 minutes —
++six hours is GitHub's ceiling for one job, and the rest is the waiter's own steps — and
++it is spent as each wave's slowest entry plus 15 minutes of queue per wave. So one
++wave can hold an entry of up to 315 minutes, two waves of 30 minutes each leave 240
++minutes of entry time between them, and a plan that does not fit is refused where it is
++written rather than waited for and reported as a failure nobody caused.
++
++## Migrating a repository to waves
++
++Nothing here is needed to keep a repository working: an entry with no `wave` is in wave
++1, and a list that names no waves runs exactly as it did. The one thing to know before
++taking the upgrade is that a repository that **relied on the old order** now depends on
++the waves it does not have.
++
++**Order the two steps.** An older Atomaton refuses `wave` at validation time as an
++unknown key, so `wave` cannot go into a repository's `config.yaml` before the release
++reaches its default branch. Applying the release first is safe for a list that never
++needed an order and is a behaviour change for one that did.
++
++**So write the waves in the change that takes the upgrade.** Before, every deployment in
++a list ran one at a time in declared order and the first failure stopped the rest.
++After, everything in wave 1 runs at once. A list whose order was load-bearing — a
++prepare step, three platform builds, a publish — has to say so in the same change:
++
++```yaml
++  on_tag:
++    - name: release-prepare
++      tags: ["v*"]
++      commands: ["./scripts/release.sh prepare"]
++    - name: release-linux
++      wave: 2
++      tags: ["v*"]
++      commands: ["./scripts/release.sh linux"]
++    - name: release-macos
++      wave: 2
++      tags: ["v*"]
++      commands: ["./scripts/release.sh macos"]
++    - name: release-windows
++      wave: 2
++      tags: ["v*"]
++      commands: ["./scripts/release.sh windows"]
++    - name: release-publish
++      wave: 3
++      tags: ["v*"]
++      commands: ["./scripts/release.sh publish"]
++```
++
++Atomaton's own repository is the worked example: its release pipeline is
++`release-prepare` → `release-linux` / `release-macos` / `release-windows` →
++`release-publish`, so those three waves have to arrive with the release that introduces
++them, not after it. A list of one entry, or of entries that never read each other's
++output, needs no change at all — they were serial for no reason and are now parallel.
 +
  ## `checks.your_workflow`
  
@@ -127,6 +176,24 @@ index b97d3271e..15084e7f9 100644
  
  ## The tag your deployment makes does not start this by itself
  
+diff --git a/docs/work/how-it-works/how-a-run-ends.md b/docs/work/how-it-works/how-a-run-ends.md
+index 7c09a033e..9963efcfd 100644
+--- a/docs/work/how-it-works/how-a-run-ends.md
++++ b/docs/work/how-it-works/how-a-run-ends.md
+@@ -371,8 +371,11 @@ runs from the saved session.
+ **Why a comment does not resume a pre-claim death.** An ask that no claim, no answer
+ and no settlement covers is the machinery's, not a person's: the guard removes a
+ person's comment under it and suppresses the dispatch, until the ask is past the
+-grace — fifty minutes — when it reads as stranded and a comment starts a run like any
+-other. A death that did leave a settlement, which is the ordinary pre-claim failure
++grace when it reads as stranded and a comment starts a run like any other. That grace
++is the validation's own wait derived from the checks the project declared — the
++default check's thirty minutes, plus the queue in front of it, plus what the
++validation does around the wait — so a project that raised a `timeout_minutes` waits
++longer before the ask is called stranded. A death that did leave a settlement, which is the ordinary pre-claim failure
+ reported from inside the run or from the watch, has already put the ball with a
+ person, and a comment there starts a run at once. The patrol re-dispatches the same
+ ask once the grace has passed, without anybody asking.
 diff --git a/src/adapters/github/node-lock.ts b/src/adapters/github/node-lock.ts
 index 8e53aafe0..8a40a85de 100644
 --- a/src/adapters/github/node-lock.ts
@@ -192,14 +259,14 @@ index cfe2c10fb..ca0c6ae3e 100644
  export const RUN_WAIT_ATTEMPTS_VAR = "ATOMATON_RUN_WAIT_ATTEMPTS";
  export const RUN_WAIT_INTERVAL_MS_VAR = "ATOMATON_RUN_WAIT_INTERVAL_MS";
 diff --git a/src/adapters/runner/config.ts b/src/adapters/runner/config.ts
-index c66b258ad..db292ef35 100644
+index c66b258ad..84311d3e5 100644
 --- a/src/adapters/runner/config.ts
 +++ b/src/adapters/runner/config.ts
 @@ -9,6 +9,7 @@
  import { readFileSync } from "node:fs";
  import { DEFAULT_GOVERNED_PATHS } from "../../domain/delivery/merge-readiness.ts";
  import { resolveChecks } from "../../domain/delivery/check-jobs.ts";
-+import { DEFAULT_CHECK_TIMEOUT_MINUTES, WAIT_MARGIN_MINUTES, waitFor, waitMinutes } from "../../domain/delivery/wave-plan.ts";
++import { DEFAULT_CHECK_WAIT_MINUTES, WAIT_MARGIN_MINUTES, waitFor } from "../../domain/delivery/wave-plan.ts";
  import { type DeclaredJobsResolution, resolveDeclaredJobs } from "../../domain/delivery/declared-jobs.ts";
  import { configProblems, isRecord } from "../../domain/delivery/deliverable-integrity.ts";
  import { resolveMergeGates, type MergeGatesResolution } from "../../domain/delivery/merge-gates.ts";
@@ -225,7 +292,7 @@ index c66b258ad..db292ef35 100644
 +  try {
 +    return waitFor(getChecks().jobs);
 +  } catch {
-+    return waitMinutes(DEFAULT_CHECK_TIMEOUT_MINUTES);
++    return DEFAULT_CHECK_WAIT_MINUTES;
 +  }
 +}
 +
@@ -245,7 +312,7 @@ index c66b258ad..db292ef35 100644
   * This project's whole `deploy` section, unvalidated.
   *
 diff --git a/src/content/config.yaml b/src/content/config.yaml
-index b93611552..f1e22894c 100644
+index b93611552..c8bd73374 100644
 --- a/src/content/config.yaml
 +++ b/src/content/config.yaml
 @@ -33,6 +33,17 @@ checks:
@@ -266,7 +333,7 @@ index b93611552..f1e22894c 100644
    # `secrets` is optional, and it decides which tree the commands run in.
    #
    # Naming none runs them in the pull request's tree, with no secret slots in the job
-@@ -60,8 +71,13 @@ checks:
+@@ -60,8 +71,18 @@ checks:
  # `your_workflow` instead. Both is a configuration error.
  #
  # Every entry is a name, the commands that ship it, and — like a check — its own
@@ -279,6 +346,11 @@ index b93611552..f1e22894c 100644
 +# does NOT cancel its siblings: they are different deployments, and half a wave
 +# shipped is the state this is arranged to avoid. Wave 1 is the default, so a list
 +# that never mentions waves is one wave and everything in it runs together.
++#
++# That is a change from declared order, which is what these lists used to run in.
++# When this release arrives, a list whose order was load-bearing has to say so with
++# `wave` in the same change — see docs/pipeline/reference.md, "Migrating a
++# repository to waves".
  deploy:
    # Ships when a change lands on a branch. `branches` is how you say which; leave it
    # out and it means the default branch.
@@ -530,10 +602,10 @@ index e8f22d819..ea0d77e5c 100644
 +  });
 +});
 diff --git a/src/domain/delivery/declared-jobs.ts b/src/domain/delivery/declared-jobs.ts
-index 7aee3e818..0e23cfb8d 100644
+index 7aee3e818..256f59a94 100644
 --- a/src/domain/delivery/declared-jobs.ts
 +++ b/src/domain/delivery/declared-jobs.ts
-@@ -32,12 +32,29 @@
+@@ -32,12 +32,27 @@
   * — so everything else stays a typo — and the reader that turns them into fields.
   * `domain/delivery/deploy-jobs.ts` is the one caller that has any.
   *
@@ -556,14 +628,12 @@ index 7aee3e818..0e23cfb8d 100644
 +  MAX_TIMEOUT_MINUTES,
 +  WAVE_LIMIT,
 +  waveGapProblem,
-+  waveMinutes,
-+  wavePlan,
 +  waitProblem,
 +} from "./wave-plan.ts";
  
  /** One named piece of work, as configuration declares it. */
  export interface DeclaredJob {
-@@ -52,6 +69,21 @@ export interface DeclaredJob {
+@@ -52,6 +67,21 @@ export interface DeclaredJob {
     * empty is the ordinary answer.
     */
    readonly secrets: readonly string[];
@@ -585,7 +655,7 @@ index 7aee3e818..0e23cfb8d 100644
  }
  
  /** The keys one list owns beyond the shared ones, and how to read them. */
-@@ -77,6 +109,15 @@ export interface DeclaredJobsRules<Extra extends object = Record<never, never>>
+@@ -77,6 +107,15 @@ export interface DeclaredJobsRules<Extra extends object = Record<never, never>>
     * owns each one.
     */
    readonly secrets: ReadonlySet<string>;
@@ -601,7 +671,7 @@ index 7aee3e818..0e23cfb8d 100644
    /** Present only for a list with keys of its own. */
    readonly extra?: ExtraKeys<Extra>;
    /**
-@@ -105,7 +146,17 @@ const NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+@@ -105,7 +144,17 @@ const NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
   * judges an entry's keys by that release's set, and this list is what a version's own
   * declaration starts from.
   */
@@ -620,7 +690,7 @@ index 7aee3e818..0e23cfb8d 100644
  
  function isRecord(value: unknown): value is Record<string, unknown> {
    return typeof value === "object" && value !== null && !Array.isArray(value);
-@@ -174,16 +225,64 @@ export function resolveDeclaredJobs<Extra extends object = Record<never, never>>
+@@ -174,16 +223,64 @@ export function resolveDeclaredJobs<Extra extends object = Record<never, never>>
      const extra = rules.extra ? rules.extra.read(entry, where, problems) : ({} as Extra);
      if (extra === null) return;
  
@@ -654,7 +724,7 @@ index 7aee3e818..0e23cfb8d 100644
 +  if (jobs.length > 0) {
 +    const gap = waveGapProblem(jobs.map((job) => job.wave));
 +    if (gap !== "") problems.push(`${rules.where} ${gap}`);
-+    const wait = waitProblem(waveMinutes(wavePlan(jobs)));
++    const wait = waitProblem(jobs);
 +    if (wait !== "") problems.push(`${rules.where}: ${wait}`);
 +  }
 +
@@ -752,10 +822,10 @@ index eb653a9c4..ccab00922 100644
        // the two arms an event can choose.
 diff --git a/src/domain/delivery/wave-plan.test.ts b/src/domain/delivery/wave-plan.test.ts
 new file mode 100644
-index 000000000..416ea754a
+index 000000000..651f80d14
 --- /dev/null
 +++ b/src/domain/delivery/wave-plan.test.ts
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,115 @@
 +/**
 + * The waves a list runs in, and what a job waiting on them must allow.
 + *
@@ -765,6 +835,7 @@ index 000000000..416ea754a
 +import { describe, expect, test } from "bun:test";
 +import {
 +  DEFAULT_CHECK_TIMEOUT_MINUTES,
++  DEFAULT_CHECK_WAIT_MINUTES,
 +  MAX_TIMEOUT_MINUTES,
 +  WAVE_LIMIT,
 +  WAVE_QUEUE_MINUTES,
@@ -813,9 +884,16 @@ index 000000000..416ea754a
 +    expect(waveMinutes(plan)).toBe(45);
 +  });
 +
-+  test("the wait is the plan plus the queue in front of it", () => {
-+    expect(waitMinutes(0)).toBe(WAVE_QUEUE_MINUTES);
++  /**
++   * A queue allowance per wave, not one for the plan: each wave is a fresh set of jobs
++   * and each may wait for a runner. A plan with no wave still has the planning job in
++   * front of the answer, so it is not zero either.
++   */
++  test("the wait is the plan plus a queue allowance for each wave", () => {
++    expect(waitFor([])).toBe(WAVE_QUEUE_MINUTES);
 +    expect(waitFor([entry("a", 1)])).toBe(DEFAULT_CHECK_TIMEOUT_MINUTES + WAVE_QUEUE_MINUTES);
++    expect(waitFor([entry("a", 1), entry("b", 2)])).toBe(2 * (DEFAULT_CHECK_TIMEOUT_MINUTES + WAVE_QUEUE_MINUTES));
++    expect(DEFAULT_CHECK_WAIT_MINUTES).toBe(waitFor([entry("a", 1)]));
 +  });
 +
 +  /** The platform's ceiling is not raised by asking for a longer wait. */
@@ -829,9 +907,12 @@ index 000000000..416ea754a
 +   * timeout can fix it.
 +   */
 +  test("a plan a waiting job cannot cover is a problem, and it says which way out", () => {
-+    expect(waitProblem(WAIT_CEILING_MINUTES - WAVE_QUEUE_MINUTES)).toBe("");
-+    const problem = waitProblem(WAIT_CEILING_MINUTES);
-+    expect(problem).toContain("GitHub stops a job at six hours");
++    // One wave can hold an entry of up to the ceiling less its own queue allowance, and
++    // two waves have to share it with two allowances.
++    expect(waitProblem([entry("a", 1, WAIT_CEILING_MINUTES - WAVE_QUEUE_MINUTES)])).toBe("");
++    expect(waitProblem([entry("a", 1, WAIT_CEILING_MINUTES)])).toContain("GitHub stops a job at six hours");
++    const problem = waitProblem([entry("a", 1, 200), entry("b", 2, 200)]);
++    expect(problem).toContain("queue for each of the 2 wave(s)");
 +    expect(problem).toContain("the same wave");
 +  });
 +});
@@ -862,10 +943,10 @@ index 000000000..416ea754a
 +});
 diff --git a/src/domain/delivery/wave-plan.ts b/src/domain/delivery/wave-plan.ts
 new file mode 100644
-index 000000000..3a2f83089
+index 000000000..83194fe8e
 --- /dev/null
 +++ b/src/domain/delivery/wave-plan.ts
-@@ -0,0 +1,177 @@
+@@ -0,0 +1,208 @@
 +/**
 + * wave-plan.ts — the batches one declared list runs in, and what a job waiting on them
 + * has to allow.
@@ -926,6 +1007,11 @@ index 000000000..3a2f83089
 + * ceiling on run 46879864483. And a dispatched run does its own planning before the
 + * job that matters starts. Fifteen is what `dispatch-new-tags` already allowed over a
 + * sixty-minute deployment, and it is what this keeps for both sides.
++ *
++ * Counted once PER WAVE, because a wave is a fresh set of jobs and each one may queue:
++ * five waves of one thirty-minute entry are one hundred and fifty minutes of work plus
++ * five queues, not one. The measurement is a single sample, so fifteen per wave is
++ * deliberately generous against the four minutes it saw.
 + */
 +export const WAVE_QUEUE_MINUTES = 15;
 +
@@ -996,32 +1082,58 @@ index 000000000..3a2f83089
 +  return total;
 +}
 +
-+/** What a job waiting on this plan must allow, in minutes. */
++/** A number of minutes, held to what one job can last. */
 +export function waitMinutes(totalMinutes: number): number {
-+  return Math.min(totalMinutes + WAVE_QUEUE_MINUTES, WAIT_CEILING_MINUTES);
++  return Math.min(totalMinutes, WAIT_CEILING_MINUTES);
++}
++
++/**
++ * What these waves cost a job waiting on them, before the ceiling.
++ *
++ * Each wave lasts as long as its slowest entry, and each one may wait for a runner before
++ * it starts — hence a queue allowance per wave and not one for the plan. `at least one`
++ * because a plan with no wave still has the planning job and the workflow's own work in
++ * front of the answer, and a wait of nothing reports "no conclusion" on every run.
++ */
++export function planMinutes(waves: ReadonlyArray<ReadonlyArray<{ readonly timeoutMinutes: number }>>): number {
++  return waveMinutes(waves) + WAVE_QUEUE_MINUTES * Math.max(waves.length, 1);
 +}
 +
 +/** The wait for one list, as the job that waits on it reads it. */
 +export function waitFor(entries: readonly PlannedEntry[]): number {
-+  return waitMinutes(waveMinutes(wavePlan(entries)));
++  return waitMinutes(planMinutes(wavePlan(entries)));
 +}
 +
 +/**
-+ * Why `totalMinutes` of declared work cannot be waited for, or "" when it can.
++ * The wait a project that never raised a `timeout_minutes` needs: one default check, one
++ * wave. What an unreadable configuration answers, and the number a validation's hold on
++ * a node is measured from (`domain/work/stale-lock.ts`).
++ */
++export const DEFAULT_CHECK_WAIT_MINUTES = DEFAULT_CHECK_TIMEOUT_MINUTES + WAVE_QUEUE_MINUTES;
++
++/** The same for a deployment list: one default deployment, one wave. */
++export const DEFAULT_DEPLOY_WAIT_MINUTES = DEFAULT_DEPLOY_TIMEOUT_MINUTES + WAVE_QUEUE_MINUTES;
++
++/**
++ * Why this plan cannot be waited for, or "" when it can.
 + *
 + * Reported rather than clamped where the caller can act on it: a wait that gives up
 + * before the jobs it waits for writes a failing verdict for a check nobody has seen the
 + * answer to, and the project that raised the timeout is the only thing that can fix it.
 + */
-+export function waitProblem(totalMinutes: number): string {
-+  if (totalMinutes + WAVE_QUEUE_MINUTES <= WAIT_CEILING_MINUTES) return "";
++export function waitProblem(entries: readonly PlannedEntry[]): string {
++  const waves = wavePlan(entries);
++  const work = waveMinutes(waves);
++  const total = planMinutes(waves);
++  if (total <= WAIT_CEILING_MINUTES) return "";
 +  return (
-+    `the entries add up to ${totalMinutes} minute(s) of ` +
-+    `\`timeout_minutes\` one wave after another, and a job waiting on them cannot last ` +
-+    `longer than ${WAIT_CEILING_MINUTES}: GitHub stops a job at six hours, so a wait past ` +
-+    `that is killed with no answer written and the run reports a failure that no entry ` +
-+    `caused. Lower the timeouts, or move some entries into the same wave so they run at ` +
-+    `the same time.`
++    `the entries add up to ${work} minute(s) of ` +
++    `\`timeout_minutes\` one wave after another, plus ${WAVE_QUEUE_MINUTES} minute(s) of ` +
++    `queue for each of the ${Math.max(waves.length, 1)} wave(s), and a job waiting on ` +
++    `them cannot last longer than ${WAIT_CEILING_MINUTES}: GitHub stops a job at six ` +
++    `hours, so a wait past that is killed with no answer written and the run reports a ` +
++    `failure that no entry caused. Lower the timeouts, or move some entries into the ` +
++    `same wave so they run at the same time.`
 +  );
 +}
 +
@@ -1044,15 +1156,15 @@ index 000000000..3a2f83089
 +  );
 +}
 diff --git a/src/domain/work/stale-lock.test.ts b/src/domain/work/stale-lock.test.ts
-index 1afafb973..3d7c77dcc 100644
+index 1afafb973..9e57ce993 100644
 --- a/src/domain/work/stale-lock.test.ts
 +++ b/src/domain/work/stale-lock.test.ts
 @@ -1,3 +1,4 @@
-+import { DEFAULT_CHECK_TIMEOUT_MINUTES, WAIT_MARGIN_MINUTES, waitMinutes } from "../delivery/wave-plan.ts";
++import { DEFAULT_CHECK_WAIT_MINUTES, WAIT_MARGIN_MINUTES } from "../delivery/wave-plan.ts";
  import { describe, expect, test } from "bun:test";
  import {
    ASK_RUN_GRACE_MINUTES,
-@@ -227,9 +228,21 @@ describe("a validation's hold is given its own grace (#937, #965)", () => {
+@@ -227,9 +228,19 @@ describe("a validation's hold is given its own grace (#937, #965)", () => {
        nowMs: NOW,
      });
  
@@ -1063,9 +1175,7 @@ index 1afafb973..3d7c77dcc 100644
 +   * steps take.
 +   */
 +  test("the default grace is what a project that never raised a timeout produces", () => {
-+    expect(AWAITING_CHECKS_GRACE_MINUTES).toBe(
-+      waitMinutes(DEFAULT_CHECK_TIMEOUT_MINUTES) + WAIT_MARGIN_MINUTES,
-+    );
++    expect(AWAITING_CHECKS_GRACE_MINUTES).toBe(DEFAULT_CHECK_WAIT_MINUTES + WAIT_MARGIN_MINUTES);
 +  });
 +
    test("the grace covers the validation's own wait, not the aggregation's", () => {
@@ -2313,7 +2423,7 @@ index dc24294ca..6887267fb 100644
 -}).addJobs([planChecksJob, checksJob, credentialledChecksJob, toolsJob, checkResultJob]);
 +}).addJobs([planChecksJob, ...waveJobs, toolsJob, checkResultJob]);
 diff --git a/src/workflows/atomaton-deploy.wac.ts b/src/workflows/atomaton-deploy.wac.ts
-index a01361a7c..509af1950 100644
+index a01361a7c..18629f738 100644
 --- a/src/workflows/atomaton-deploy.wac.ts
 +++ b/src/workflows/atomaton-deploy.wac.ts
 @@ -1,7 +1,14 @@
@@ -2328,7 +2438,7 @@ index a01361a7c..509af1950 100644
 +  RUN_DECLARED_COMMANDS,
 +  type WavePrerequisite,
 +} from "./actions/declared-job.ts";
-+import { WAVE_SLOTS, waveOutput } from "../domain/delivery/wave-plan.ts";
++import { DEFAULT_DEPLOY_WAIT_MINUTES, WAVE_SLOTS, waveOutput } from "../domain/delivery/wave-plan.ts";
  import { WORKTREE_MACHINERY, scriptCommandWithArgs, scriptFile } from "./actions/script-call.ts";
  import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
  import { renameSecretSlots } from "./actions/secret-slots.ts";
@@ -2411,19 +2521,45 @@ index a01361a7c..509af1950 100644
      },
    },
    [
-@@ -121,6 +167,11 @@ const planJob = new DefinedJob<{ jobs: string; tags_before: string }>(
+@@ -121,6 +167,10 @@ const planJob = new DefinedJob<{ jobs: string; tags_before: string }>(
          ATOMATON_DEPLOY_TARGET_INPUT: "${{ inputs.target }}",
          ATOMATON_DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
          ATOMATON_REPO: "${{ github.repository }}",
-+        // The script's own poll budget, from the same number the job's ceiling is: a
-+        // budget written here would stop asking while the deployment was still running,
-+        // and `adapters/github/workflow-runs.ts` would report a wait that gave up as an
-+        // unreadable run. One read every ten seconds.
-+        ATOMATON_RUN_WAIT_ATTEMPTS: `\${{ fromJSON(needs.${PLAN_JOB}.outputs.wait_minutes) * 6 }}`,
++        // No poll budget here: this step is what WRITES `wait_minutes`, and a job with no
++        // `needs` has no `needs.plan-deploy` to read — the expression would resolve to
++        // the empty string and `fromJSON` would fail before the planner ever ran. The
++        // budget belongs to the step that waits, below.
          // The two ends of what a push delivered. A tag can become deployable without
          // any event naming it -- tag a commit on a branch, merge the branch, and the
          // tag now points inside the protected branch -- and `before...after` is
-@@ -190,31 +241,12 @@ const runStep = new TypedOutputsStep({
+@@ -140,15 +190,22 @@ const planJob = new DefinedJob<{ jobs: string; tags_before: string }>(
+       // workflow file comes from the branch while this checkout comes from the default
+       // branch.
+       //
+-      // `[]` is what it publishes, because there is nothing it can plan. The warning
+-      // is what keeps that from being silent: "no entry wanted this ref" and "the
+-      // question could not be asked" look identical afterwards, and only one of them
++      // `[]` is what it publishes, because there is nothing it can plan — for EVERY wave
++      // slot, not one list: an output left unwritten is an empty string, and the wave
++      // jobs read `!= '[]'` as "there is something to run", so a missing slot would run a
++      // matrix over `fromJSON('')` and fail the run this path exists to keep green. The
++      // warning is what keeps the skip from being silent: "no entry wanted this ref" and
++      // "the question could not be asked" look identical afterwards, and only one of them
+       // is a repository that deploys nothing here.
+       run: [
+         `PLANNER=${scriptFile(WORKTREE_MACHINERY, planDeployRef)}`,
+         'if [ ! -f "$PLANNER" ]; then',
+         '  echo "::warning::$PLANNER is not on the default branch yet, so nothing could be planned and nothing was deployed. This is expected once, on the upgrade that adds it."',
+-        `  echo "jobs=[]" >> "\$GITHUB_OUTPUT"`,
++        ...WAVE_SLOTS.map((slot) => `  echo "${deployOutput(slot)}=[]" >> "\$GITHUB_OUTPUT"`),
++        // Read by the tag dispatch's `timeout-minutes` even when that job is skipped, so it
++        // cannot be left out. A default project's wait: nothing was planned, so there is
++        // nothing to derive it from, and nothing to wait for either.
++        `  echo "wait_minutes=${DEFAULT_DEPLOY_WAIT_MINUTES}" >> "\$GITHUB_OUTPUT"`,
+         "  exit 0",
+         "fi",
+         scriptCommandWithArgs(WORKTREE_MACHINERY, planDeployRef, {
+@@ -190,31 +247,12 @@ const runStep = new TypedOutputsStep({
    run: renameSecretSlots() + "\n" + RUN_DECLARED_COMMANDS,
  });
  
@@ -2461,7 +2597,7 @@ index a01361a7c..509af1950 100644
      // Each entry says which tree it operates on, because they can differ within one
      // run: a merge that makes a tag reachable deploys both that branch's entries and
      // that tag's, and the tag's commands must see the TAG. Empty means the ref that
-@@ -226,8 +258,77 @@ const deployJob = matrixJob(
+@@ -226,8 +264,77 @@ const deployJob = matrixJob(
      new SetupBunAction({ name: "Setup Bun" }),
      environmentSetupStep(WORKTREE_MACHINERY),
      runStep,
@@ -2541,7 +2677,7 @@ index a01361a7c..509af1950 100644
  
  /**
   * Start a deploy run for each tag the deployments above created, and wait for it.
-@@ -243,28 +344,32 @@ const deployJob = matrixJob(
+@@ -243,28 +350,32 @@ const deployJob = matrixJob(
   * It also waits for the dispatched run to finish, because a dispatch is not a
   * deployment. Without the wait this job went green as soon as GitHub accepted the
   * request, and the release it was supposed to publish did not exist yet; whatever
@@ -2586,7 +2722,7 @@ index a01361a7c..509af1950 100644
      // The one job here that may start a workflow, and it runs nothing a project
      // wrote. `contents: read` is for the checkout that brings the script.
      permissions: { contents: "read", actions: "write" },
-@@ -278,6 +383,11 @@ const dispatchNewTagsJob = new DefinedJob(
+@@ -278,6 +389,11 @@ const dispatchNewTagsJob = new DefinedJob(
        env: {
          GH_TOKEN: "${{ github.token }}",
          ATOMATON_REPO: "${{ github.repository }}",
@@ -2598,7 +2734,7 @@ index a01361a7c..509af1950 100644
          // Read from here rather than passed as an argument: it is a list, and a
          // repository with five hundred tags would otherwise be a five-hundred
          // element argv. See the script.
-@@ -350,4 +460,4 @@ export const atomatonDeploy = new Workflow("atomaton-deploy", {
+@@ -350,4 +466,4 @@ export const atomatonDeploy = new Workflow("atomaton-deploy", {
    // merge deploy of an unrelated branch is a wait nobody chose.
    concurrency: { group: "atomaton-deploy-${{ inputs.ref || github.ref }}", "cancel-in-progress": false },
    permissions: { contents: "read" },
@@ -2712,7 +2848,7 @@ index c9eb022aa..5eed7b7c7 100644
  interface WorkflowDocument {
    jobs?: Record<string, { steps?: { name?: string; run?: string }[] }>;
 diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
-index 1d6196986..ea24ab79a 100644
+index 1d6196986..068369bc5 100644
 --- a/tests/contract/generated-workflows.test.ts
 +++ b/tests/contract/generated-workflows.test.ts
 @@ -15,6 +15,13 @@ import { buildAgentEnv } from "../../src/entrypoints/machinery/lib/agent-env.ts"
@@ -2836,15 +2972,15 @@ index 1d6196986..ea24ab79a 100644
    /**
 -   * Deployments run one at a time, in declared order, and stop at the first failure.
 +   * The waves keep the order, and a failure stops the run at the wave boundary.
-+   *
-+   * That is what one job running a bash loop provided, and the two things a matrix
-+   * takes away by default: an order, and a stop. The order is the `needs` chain between
-+   * the wave jobs, and the stop is that each wave's condition requires the one before it
-+   * to have succeeded — while a wave that was not selected is `[]` and passes through.
     *
 -   * That is what the single job provided by running them in a bash loop, and the one
 -   * thing a matrix takes away by default: two deployments racing, or the rest of an
 -   * estate shipped after one of them broke.
++   * That is what one job running a bash loop provided, and the two things a matrix
++   * takes away by default: an order, and a stop. The order is the `needs` chain between
++   * the wave jobs, and the stop is that each wave's condition requires the one before it
++   * to have succeeded — while a wave that was not selected is `[]` and passes through.
++   *
 +   * `fail-fast: false` is the deliberate opposite of the loop: a failure inside a wave
 +   * must not cancel the entries beside it, because they are different deployments.
     */
@@ -3095,6 +3231,54 @@ index 1d6196986..ea24ab79a 100644
  });
  
  /**
+@@ -2350,3 +2476,47 @@ describe("a person's pull request reaches the checks without its own files being
+     expect(argument(handOff, "--ask"), "no comment asked for this run, so none may be taken down").toBeUndefined();
+   });
+ });
++
++/**
++ * The one run this workflow must keep green with nothing planned: an upgrade.
++ *
++ * A default branch that predates `plan-deploy.ts` is what the pull request carrying it
++ * meets, and the step answers with a warning and empty matrices rather than a failure.
++ * Every wave job decides whether to run from those matrices, and an output the step did
++ * not write is not `[]` — it is the empty string, which is not equal to `[]` and is what
++ * `fromJSON` throws on. So the step owes all five slots, and it owed them silently:
++ * nothing here caught the old `jobs=[]` name, and the check side already had this test.
++ */
++describe("the deploy upgrade path publishes a slot per wave", () => {
++  test("with no plan-deploy.ts, every wave is published empty and the run stays green", () => {
++    const body = executed(
++      step(
++        stepsIn("atomaton-deploy.yml", "plan-deploy"),
++        "Read `deploy` and select what this run is for",
++      ),
++    );
++    const root = mkdtempSync(join(tmpdir(), "deploy-upgrade-"));
++    const outputPath = join(root, "github_output");
++    writeFileSync(outputPath, "");
++    try {
++      const r = spawnSync("bash", ["-e", "-o", "pipefail", "-c", body], {
++        cwd: root,
++        encoding: "utf8",
++        env: { ...hermeticEnv(), GITHUB_OUTPUT: outputPath },
++      });
++      expect(r.status, "an upgrade must not fail the run it is the reason for").toBe(0);
++      expect(r.stdout, "and says why nothing deployed").toContain("::warning::");
++
++      const published = outputsOf(outputPath);
++      for (const slot of [1, 2, 3, 4, 5]) {
++        expect(published[waveOutput(slot)], `wave ${slot} must be published as empty`).toBe("[]");
++      }
++      expect(published.jobs, "the old single-list output is read by nothing now").toBeUndefined();
++      // Read by `dispatch-new-tags`' `timeout-minutes`, which GitHub evaluates even for a
++      // job its condition skips — so an empty value here fails a job that should not run.
++      expect(Number(published.wait_minutes), "the wait has a value even with nothing planned").toBeGreaterThan(0);
++    } finally {
++      rmSync(root, { recursive: true, force: true });
++    }
++  });
++});
 diff --git a/tests/contract/reserved-names.test.ts b/tests/contract/reserved-names.test.ts
 index 91bae9151..3aab28a6e 100644
 --- a/tests/contract/reserved-names.test.ts
