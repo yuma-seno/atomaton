@@ -137,7 +137,7 @@
       <h1>Issue trees</h1>
     </div>
     <div class="bar-meta">
-      Updated 17:12 UTC · run <b>#1908</b><br>
+      Updated 17:15 UTC · run <b>#1909</b><br>
       7 trees · 480 issues · 423 pull requests
     </div>
   </div>
@@ -154,24 +154,14 @@
   <p class="lede">One line is one issue and the pull request that delivers it; the bar counts that issue's own sub-issues. Fold a row by clicking it.</p>
 
   <section class="tree">
-      <div class="row root">
-        <span class="caret"></span>
-        <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
-        <span class="issue"><span class="num">#1340</span><span class="ttl">PRスレッドのモデルを理解する</span></span>
-        <span class="prog"></span>
-        <span class="prs"><span class="none">—</span></span>
-        <span class="age">29m</span>
-      </div>
-  </section>
-  <section class="tree">
       <details class="node" open>
         <summary class="row root">
           <span class="caret"></span>
           <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
           <span class="issue"><span class="num">#1325</span><span class="ttl">defaults.yamlをtoolsから1つ上に移し、クローン対象などの既定値も扱えるようにする</span></span>
-          <span class="prog"><span class="meter"><i style="flex:1;background:var(--need-bar)"></i><i style="flex:1;background:var(--run-bar)"></i></span><span class="t">0/2</span></span>
+          <span class="prog"><span class="meter"><i style="flex:1;background:var(--need-bar)"></i><i style="flex:1;background:var(--done-bar)"></i></span><span class="t">1/2</span></span>
           <span class="prs"><span class="none">—</span></span>
-          <span class="age">42m</span>
+          <span class="age">2m</span>
         </summary>
         <div class="children">
           <div class="row">
@@ -180,11 +170,11 @@
             <span class="issue"><span class="num">#1342</span><span class="ttl">Clone awesome-atomaton at agent run start from a defaults-file declaration (failure = warning)</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="none">—</span></span>
-            <span class="age">12m</span>
+            <span class="age">15m</span>
           </div>
-          <div class="row">
+          <div class="row done">
             <span class="caret"></span>
-            <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+            <span class="state done"><span class="pip" style="background:#A2AAB6"></span>done</span>
             <span class="issue"><span class="num">#1341</span><span class="ttl">Move defaults.yaml to src/entrypoints/ and restructure it as a general defaults file (tools as one section)</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1346</span>merged</span></span></span>
@@ -194,6 +184,16 @@
       </details>
   </section>
   <section class="tree">
+      <div class="row root">
+        <span class="caret"></span>
+        <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
+        <span class="issue"><span class="num">#1340</span><span class="ttl">PRスレッドのモデルを理解する</span></span>
+        <span class="prog"></span>
+        <span class="prs"><span class="none">—</span></span>
+        <span class="age">31m</span>
+      </div>
+  </section>
+  <section class="tree">
       <details class="node" open>
         <summary class="row root">
           <span class="caret"></span>
@@ -201,7 +201,7 @@
           <span class="issue"><span class="num">#1328</span><span class="ttl">v0.42.0取り込み後、atomaton-deployワークフローがジョブなしで失敗する</span></span>
           <span class="prog"><span class="meter"><i style="flex:1;background:var(--run-bar)"></i><i style="flex:1;background:var(--open-bar)"></i><i style="flex:2;background:var(--done-bar)"></i></span><span class="t">2/4</span></span>
           <span class="prs"><span class="none">—</span></span>
-          <span class="age">58m</span>
+          <span class="age">1h</span>
         </summary>
         <div class="children">
           <div class="row">
@@ -210,7 +210,7 @@
             <span class="issue"><span class="num">#1333</span><span class="ttl">更新PR上で旧planner（jobsのみ出力）と新waveワークフローの組み合わせが動くようにする</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="prs"><span class="pr"><span class="mark">◷</span><span class="n">#1343</span>review</span></span></span>
-            <span class="age">29m</span>
+            <span class="age">31m</span>
           </div>
           <div class="row">
             <span class="caret"></span>
@@ -226,7 +226,7 @@
             <span class="issue"><span class="num">#1330</span><span class="ttl">v0.42.0リリース資産の500文字折り返し混入の根因を特定して修正する</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1337</span>merged</span></span></span>
-            <span class="age">57m</span>
+            <span class="age">59m</span>
           </div>
           <div class="row done">
             <span class="caret"></span>
@@ -234,7 +234,7 @@
             <span class="issue"><span class="num">#1331</span><span class="ttl">生成ワークフロー・リリース資産の破損（500文字折り返し等）をCIで検出する検査を入れる</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1334</span>merged</span></span></span>
-            <span class="age">1h</span>
+            <span class="age">2h</span>
           </div>
         </div>
       </details>
@@ -281,7 +281,7 @@
   </section>
   <div class="fold">
     <span class="tri">▸</span>
-    <span><b>467 done issues</b> folded away · the most recent, <span style="font-family:var(--mono)">#1339</span> stopで待機が終わったときの通知文面を分かりやすくする, 3m ago</span>
+    <span><b>467 done issues</b> folded away · the most recent, <span style="font-family:var(--mono)">#1339</span> stopで待機が終わったときの通知文面を分かりやすくする, 5m ago</span>
   </div>
 
   <footer>
@@ -291,7 +291,7 @@
       <span><i style="background:var(--open)"></i>open</span>
       <span><i style="background:#A2AAB6"></i>done</span>
     </div>
-    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of 17:12 UTC</span>
+    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of 17:15 UTC</span>
   </footer>
 </main>
 </body>
