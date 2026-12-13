@@ -1,0 +1,169 @@
+diff --git a/src/entrypoints/tools/hooks/shell-guard.test.ts b/src/entrypoints/tools/hooks/shell-guard.test.ts
+index 916925968..546ffa3c0 100644
+--- a/src/entrypoints/tools/hooks/shell-guard.test.ts
++++ b/src/entrypoints/tools/hooks/shell-guard.test.ts
+@@ -308,6 +308,9 @@ describe("shell-guard.ts", () => {
+         "x=$(curl -s https://example.com)",
+         "sha=$(curl -s https://example.com | jq -r .sha)",
+         "x=`curl -s https://example.com`",
++        // A shell string is re-read with its separators: the second command in it runs.
++        'bash -c "cd /tmp && curl -s https://example.com"',
++        "sh -c 'cd /tmp; gh pr list'",
+       ]) {
+         expect(guard({ command }), command).toContain('"allow":false');
+       }
+@@ -339,6 +342,60 @@ describe("shell-guard.ts", () => {
+       expect(guard({ command: 'echo "$(curl -s https://example.com)"' })).toContain('"allow":false');
+     });
+ 
++    /**
++     * #1351: a pattern is not a command line. `grep -rn "a|curl b" src/` was refused as
++     * though the pipe in the pattern ran curl, and every other spelling of a quoted
++     * separator -- single quotes, a replacement expression's `\|`, a `;`, a `&` -- was the
++     * same false refusal.
++     */
++    test("a separator inside quotes is a pattern, not another command", () => {
++      for (const command of [
++        'grep -rn "a|curl b" src/',
++        "grep -rn 'a|curl b' src/",
++        'grep -rn "a\\|curl b" src/',
++        'grep -rn "one; curl b" src/',
++        "grep -rn 'one & curl b' src/",
++        // A newline inside quotes is part of the argument, not another command.
++        'echo "line one\ncurl is not run"',
++        'echo "use fetch, not curl"',
++      ]) {
++        expect(guard({ command }), command).toContain('"allow":true');
++      }
++    });
++
++    /**
++     * The other half, and the reason the split exists at all: a separator the shell does act
++     * on still starts another command. A fix that stopped splitting would be worse than the
++     * false refusal it removed.
++     */
++    test("a separator outside quotes still starts another command", () => {
++      for (const command of [
++        "echo hi | curl -s https://example.com",
++        "echo hi; git push origin main",
++        "echo hi && git commit -m x",
++        "echo hi & git push origin main",
++        "echo hi\ncurl -s https://example.com",
++        'echo "done" | curl -s https://example.com',
++        // `\"` is a literal quote, not the start of a quoted span: the pipe is real.
++        'echo \\"a | curl b\\"',
++      ]) {
++        expect(guard({ command }), command).toContain('"allow":false');
++      }
++    });
++
++    /**
++     * A line with an unbalanced quote is not one the shell would run, so it keeps the
++     * reading it had before this rule rather than swallowing the rest into one segment.
++     */
++    test("an unbalanced quote is read the way it was before", () => {
++      expect(guard({ command: 'grep -rn "a|curl b src/' })).toContain('"allow":false');
++    });
++
++    /** The third spelling of a separator the shell does not act on: escaped, outside quotes. */
++    test("an escaped separator outside quotes is not a command split", () => {
++      expect(guard({ command: "echo a\\|curl b" })).toContain('"allow":true');
++    });
++
+     /**
+      * A heredoc body is data; a command after one is a command. Both halves are one
+      * reading of the same text, and the body matters here because newlines now separate
+diff --git a/src/entrypoints/tools/hooks/shell-guard.ts b/src/entrypoints/tools/hooks/shell-guard.ts
+index 8447c0614..71edd5237 100755
+--- a/src/entrypoints/tools/hooks/shell-guard.ts
++++ b/src/entrypoints/tools/hooks/shell-guard.ts
+@@ -138,7 +138,8 @@ const RESERVED_WORDS = new Set([
+ ]);
+ 
+ /**
+- * Where the shell starts another command: `&&`, `||`, a pipe, a `;`, a `&`, or a newline.
++ * Where the shell starts another command: `&&`, `||`, a pipe, a `;`, a `&`, or a newline --
++ * but only when the shell is not quoting it.
+  *
+  * Both rules that have to find a program read the command through this and then read
+  * substitutions out of the same stripped text, so the mutating-git rule and the routing
+@@ -149,11 +150,79 @@ const RESERVED_WORDS = new Set([
+  * the line above it and never as a program -- and a background `&` hid whatever it
+  * separated the same way. Both are separators the shell acts on, which is the whole test
+  * for what belongs in this class.
++ *
++ * Quoting is the other half of that test, and it was missing (#1351): `grep -rn "a|curl b"
++ * src/` was refused as though it ran `curl`, because the pipe inside the pattern split the
++ * line. The shell does not act on a separator it is quoting, so neither does this.
++ *
++ * The segments keep the command's own characters, quoted separators included, rather than
++ * blanking them out. That is not tidiness: `bash -c "cd /tmp && curl ..."` is one segment
++ * here, and `invokedPrograms` re-reads the text after `-c` -- where the `&&` has to still be,
++ * or the curl inside the shell string is read as an argument of `cd` and runs unrefused.
+  */
+ function segmentsOf(text: string): string[] {
+-  return text.split(/\s*(?:&&|\|\||[;|&\n])\s*/);
++  const segments: string[] = [];
++  let start = 0;
++  let quote: '"' | "'" | null = null;
++  let openAt = -1;
++  for (let index = 0; index < text.length; index += 1) {
++    const char = text[index]!;
++    if (quote === null) {
++      if (char === '"' || char === "'") {
++        quote = char;
++        openAt = index;
++        continue;
++      }
++      if (char === "\\") {
++        index += 1;
++        continue;
++      }
++      const width = separatorWidth(text, index);
++      if (width === 0) continue;
++      segments.push(text.slice(start, index));
++      index += width - 1;
++      start = index + 1;
++      continue;
++    }
++    if (char === quote) {
++      quote = null;
++      continue;
++    }
++    if (quote === '"' && char === "\\" && DOUBLE_QUOTED_ESCAPABLE.has(text[index + 1] ?? "")) {
++      index += 1;
++    }
++  }
++  if (quote === null) {
++    segments.push(text.slice(start));
++  } else {
++    // An unbalanced quote is not a command line this can read, so from the stray quote on it
++    // splits the way it did before this rule. What comes before the quote keeps the shell's
++    // reading, and the segment holding it joins the first piece so no character is lost.
++    const [head = "", ...rest] = text.slice(openAt).split(ANY_SEPARATOR);
++    segments.push(text.slice(start, openAt) + head, ...rest);
++  }
++  return segments.map((segment) => segment.trim());
++}
++
++/**
++ * What a backslash escapes inside double quotes. Before any other character it is a literal
++ * backslash, which is why `"a\d+"` keeps its pattern.
++ */
++const DOUBLE_QUOTED_ESCAPABLE = new Set(["$", "`", '"', "\\", "\n"]);
++
++/** How many characters the separator at `index` takes, or 0 when the shell reads none there. */
++function separatorWidth(text: string, index: number): number {
++  const char = text[index];
++  if (char === "&" || char === "|") return text[index + 1] === char ? 2 : 1;
++  return char === ";" || char === "\n" ? 1 : 0;
+ }
+ 
++/**
++ * The split this function did before it understood quoting, kept for the one reading that
++ * still applies it: everything after a quote that never closes.
++ */
++const ANY_SEPARATOR = /\s*(?:&&|\|\||[;|&\n])\s*/;
++
+ /** A heredoc's `<<`, its optional `-`, and the word that ends its body. */
+ const HEREDOC = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/g;
