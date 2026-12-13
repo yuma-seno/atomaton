@@ -138,7 +138,8 @@ const RESERVED_WORDS = new Set([
 ]);
 
 /**
- * Where the shell starts another command: `&&`, `||`, a pipe, a `;`, a `&`, or a newline.
+ * Where the shell starts another command: `&&`, `||`, a pipe, a `;`, a `&`, or a newline --
+ * but only when the shell is not quoting it.
  *
  * Both rules that have to find a program read the command through this and then read
  * substitutions out of the same stripped text, so the mutating-git rule and the routing
@@ -149,10 +150,78 @@ const RESERVED_WORDS = new Set([
  * the line above it and never as a program -- and a background `&` hid whatever it
  * separated the same way. Both are separators the shell acts on, which is the whole test
  * for what belongs in this class.
+ *
+ * Quoting is the other half of that test, and it was missing (#1351): `grep -rn "a|curl b"
+ * src/` was refused as though it ran `curl`, because the pipe inside the pattern split the
+ * line. The shell does not act on a separator it is quoting, so neither does this.
+ *
+ * The segments keep the command's own characters, quoted separators included, rather than
+ * blanking them out. That is not tidiness: `bash -c "cd /tmp && curl ..."` is one segment
+ * here, and `invokedPrograms` re-reads the text after `-c` -- where the `&&` has to still be,
+ * or the curl inside the shell string is read as an argument of `cd` and runs unrefused.
  */
 function segmentsOf(text: string): string[] {
-  return text.split(/\s*(?:&&|\|\||[;|&\n])\s*/);
+  const segments: string[] = [];
+  let start = 0;
+  let quote: '"' | "'" | null = null;
+  let openAt = -1;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index]!;
+    if (quote === null) {
+      if (char === '"' || char === "'") {
+        quote = char;
+        openAt = index;
+        continue;
+      }
+      if (char === "\\") {
+        index += 1;
+        continue;
+      }
+      const width = separatorWidth(text, index);
+      if (width === 0) continue;
+      segments.push(text.slice(start, index));
+      index += width - 1;
+      start = index + 1;
+      continue;
+    }
+    if (char === quote) {
+      quote = null;
+      continue;
+    }
+    if (quote === '"' && char === "\\" && DOUBLE_QUOTED_ESCAPABLE.has(text[index + 1] ?? "")) {
+      index += 1;
+    }
+  }
+  if (quote === null) {
+    segments.push(text.slice(start));
+  } else {
+    // An unbalanced quote is not a command line this can read, so from the stray quote on it
+    // splits the way it did before this rule. What comes before the quote keeps the shell's
+    // reading, and the segment holding it joins the first piece so no character is lost.
+    const [head = "", ...rest] = text.slice(openAt).split(ANY_SEPARATOR);
+    segments.push(text.slice(start, openAt) + head, ...rest);
+  }
+  return segments.map((segment) => segment.trim());
 }
+
+/**
+ * What a backslash escapes inside double quotes. Before any other character it is a literal
+ * backslash, which is why `"a\d+"` keeps its pattern.
+ */
+const DOUBLE_QUOTED_ESCAPABLE = new Set(["$", "`", '"', "\\", "\n"]);
+
+/** How many characters the separator at `index` takes, or 0 when the shell reads none there. */
+function separatorWidth(text: string, index: number): number {
+  const char = text[index];
+  if (char === "&" || char === "|") return text[index + 1] === char ? 2 : 1;
+  return char === ";" || char === "\n" ? 1 : 0;
+}
+
+/**
+ * The split this function did before it understood quoting, kept for the one reading that
+ * still applies it: everything after a quote that never closes.
+ */
+const ANY_SEPARATOR = /\s*(?:&&|\|\||[;|&\n])\s*/;
 
 /** A heredoc's `<<`, its optional `-`, and the word that ends its body. */
 const HEREDOC = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/g;
