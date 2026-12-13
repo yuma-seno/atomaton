@@ -1,0 +1,8 @@
+jobs=[{"name":"release","runs_on":"[\"ubuntu-latest\"]","commands":["./release.sh"],"secrets":[]},{"name":"staging","runs_on":"[\"ubuntu-latest\"]","commands":["./stage.sh"],"secrets":["STAGING_TOKEN"]}]
+tags_before=
+w1=[{"name":"release","runs_on":"[\"ubuntu-latest\"]","commands":["./release.sh"],"secrets":[],"timeout_minutes":60},{"name":"staging","runs_on":"[\"ubuntu-latest\"]","commands":["./stage.sh"],"secrets":["STAGING_TOKEN"],"timeout_minutes":60}]
+w2=[]
+w3=[]
+w4=[]
+w5=[]
+wait_minutes=75

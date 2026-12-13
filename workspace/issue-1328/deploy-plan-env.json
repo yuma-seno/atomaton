@@ -1,0 +1,10 @@
+{
+  "ATOMATON_DEPLOY_REF": "${{ inputs.ref || github.ref }}",
+  "ATOMATON_DEPLOY_TRIGGER": "${{ inputs.trigger }}",
+  "ATOMATON_DEPLOY_TARGET_INPUT": "${{ inputs.target }}",
+  "ATOMATON_DEFAULT_BRANCH": "${{ github.event.repository.default_branch }}",
+  "ATOMATON_REPO": "${{ github.repository }}",
+  "ATOMATON_PUSH_BEFORE": "${{ inputs.push_before }}",
+  "ATOMATON_PUSH_AFTER": "${{ inputs.push_after }}",
+  "GH_TOKEN": "${{ github.token }}"
+}

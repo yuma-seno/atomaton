@@ -1,0 +1,4 @@
+#!/bin/bash
+echo "jobs=$JOBS_OUT" >> "$GITHUB_OUTPUT"
+echo "tags_before=" >> "$GITHUB_OUTPUT"
+echo "(old planner ran: $*)" >&2

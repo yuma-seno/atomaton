@@ -1,0 +1,3 @@
+#!/bin/bash
+echo "jobs=$JOBS_OUT" >> "$GITHUB_OUTPUT"
+echo "(old planner ran: $*)" >&2
