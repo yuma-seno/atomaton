@@ -10200,6 +10200,35 @@ describe("mcp/github-public.ts", () => {
     }
   });
 
+  /**
+   * `to` alone is the window ENDING there, which is `get_issue_comments`' contract and
+   * what this tool's description promises. It read `1..to` instead for a while: the
+   * default `from` of 1 filled in an argument `selectCommentRange` needs absent to
+   * compute the window, so `{to: 40}` answered 40 comments on a long thread where the
+   * other tool answers 5. Nothing failed — a caller just got a different answer from the
+   * tool whose description says the answers are the same.
+   */
+  test("`to` alone reads the window ending at that comment, not the thread from 1", async () => {
+    const { dir, log } = fakeDir();
+    try {
+      const page = Array.from({ length: 42 }, (_, i) => ({ body: `reply ${i + 1}`, created_at: "2023-01-02T00:00:00Z", user: { login: "a" } }));
+      const response = await call(
+        "read_public_thread",
+        { repo: "microsoft/TypeScript", number: 56912, to: 40 },
+        envFor(dir, log, [
+          { match: ["repos/microsoft/TypeScript/issues/56912/comments"], stdout: JSON.stringify(page) },
+          { match: ["repos/microsoft/TypeScript/issues/56912"], stdout: JSON.stringify({ ...ISSUE, comments: 42 }) },
+        ]),
+      );
+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+      const answer = JSON.parse(response.result.content[0].text);
+      expect(answer.showing).toBe("comment(s) 36-40 of 42; pass from/to to read the rest");
+      expect(answer.comments.map((c: { index: number }) => c.index)).toEqual([36, 37, 38, 39, 40]);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
   test("a long comment carries the offset that reads the rest", async () => {
     const { dir, log } = fakeDir();
     try {

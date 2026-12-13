@@ -11,10 +11,12 @@ can read is a credential the agent can read and send anywhere. It ships with
 — which is what makes "the tool holds the secret, the agent does not" true rather
 than aspirational.
 
-That is also why four of the shipped servers declare the run's GitHub token
-rather than inheriting it. `github`, `search`, `atomaton` and `atomaton_env`
-reach GitHub's API; the declaration on each is what keeps the same token out of
-`shell`.
+That is also why five of the shipped servers declare the run's GitHub token
+rather than inheriting it. `github`, `github_public`, `search`, `atomaton` and
+`atomaton_env` reach GitHub's API; the declaration on each is what keeps the same
+token out of `shell`. `github_public` reads OTHER repositories with it, and the
+declaration is the whole of how it gets one — the read-only half is the code, not
+a narrower token (see [the tool reference](../reference.md)).
 
 `attachments` is the one that reaches GitHub without it, and deliberately: of its
 two tools, `fetch_attachment` reads an attachment URL anonymously, and

@@ -156,9 +156,14 @@ export function readPublicThread(a: z.infer<typeof READ_PUBLIC_THREAD_SCHEMA>): 
 
   const all = listComments(repo, number);
   const total = all.length;
-  // `from` alone is that one comment, exactly as on `get_issue_comments`; neither named
-  // is the beginning of the thread.
-  const from = a.from ?? 1;
+  // The three cases are `get_issue_comments`': `from` alone is that one comment, `to`
+  // alone is the window ENDING there, neither is the beginning of the thread.
+  //
+  // `from` stays undefined when only `to` was named, because the window is what
+  // `selectCommentRange` computes from an absent `from`. Filling in 1 made `{to: 40}`
+  // read comments 1-40, where the same call on `get_issue_comments` reads 36-40 — and
+  // the description here says the window.
+  const from = a.from ?? (a.to === undefined ? 1 : undefined);
   const to = a.to ?? (a.from === undefined ? COMMENTS_SHOWN : a.from);
   const range = selectCommentRange(total, from, to);
 
