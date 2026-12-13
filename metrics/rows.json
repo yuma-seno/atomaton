@@ -30491,8 +30491,8 @@
   {
     "path": "sessions/issue-1299/reviewer.json",
     "agent": "reviewer",
-    "messages": 94,
-    "calls": 51,
+    "messages": 105,
+    "calls": 53,
     "failed": 0,
     "refused": 0,
     "skills": [
@@ -30501,7 +30501,7 @@
     "reported": true,
     "tools": {
       "read": 17,
-      "grep": 16,
+      "grep": 18,
       "get_issue": 3,
       "get_issue_comments": 8,
       "fetch": 2,
@@ -30579,6 +30579,21 @@
           }
         },
         "started": "2026-12-13T06:51:10Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-13T07:03:45Z",
+        "ended_because": "completed",
+        "iterations": 2,
+        "loop_recoveries": 0,
+        "messages": 105,
+        "seconds": 108,
+        "server_calls": {
+          "files_readonly": {
+            "grep": 2
+          }
+        },
+        "started": "2026-12-13T07:01:57Z"
       }
     ]
   },
