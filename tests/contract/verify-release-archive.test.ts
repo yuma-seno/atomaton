@@ -295,6 +295,25 @@ describe("the script publish-release.sh runs", () => {
   });
 
   /**
+   * The layer below the bytes: the archive IS what the build holds, every path agrees,
+   * and a workflow in it is still one GitHub refuses at load. Publishing that is not a
+   * finding an adopter can act on — the file arrives, and the run it starts is failed
+   * with zero jobs and nothing naming the line — so the release is what has to stop.
+   */
+  test.skipIf(NO_ZIP)("exits 1 with an annotation naming a workflow GitHub cannot parse", () => {
+    const r = release({
+      "workflows/atomaton-deploy.yml":
+        "jobs:\n  a:\n    timeout-minutes: ${{ fromJSON(needs.plan.outputs.wait_minutes) * 6 }}\n",
+    });
+    const fail = cli(r);
+    expect(fail.status).toBe(1);
+    expect(fail.stdout).toContain(
+      "::error::.github/workflows/atomaton-deploy.yml:3: `*` at column 44 is not a GitHub Actions operator " +
+        "in `fromJSON(needs.plan.outputs.wait_minutes) * 6`",
+    );
+  });
+
+  /**
    * Where it is wired, which is the half a passing unit test does not prove: the check
    * has to run after the archive exists and before the release does, or the failure can
    * withhold nothing.
