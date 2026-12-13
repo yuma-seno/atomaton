@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1318: 検証のholdコメントが結果コメントを取り下げさせ、検証実行中なのに期限切れ通知が出る\n**Labels:** atomaton/in-progress\n\n検証が正常に起動・実行中なのに「the validation that would have waited on them could not be started」という期限切れ通知が出ます。実例はPR #1316のコメント7670314801です。同じ形が最近頻繁に起きています。\n\n確認した流れはこうです。engineerがpushするとツールが検証をdispatchし、検証がスレッドにhold=validationコメントを書きます。engineerのrunが終わって結果コメントを書こうとすると、スレッドの最新ターンイベントが自分のものより新しい（=holdコメント）と判定して結果コメントを取り下げます。結果コメントが無いため、チェック待ちを張るステップがASK空で失敗し、expire-checks-waitがnot-armedの期限切れ通知を出します。実際には検証は起動していて走っていました。検証のdispatchはツール・handoff・armの複数経路から出て、concurrencyのcancel-in-progressで互いをキャンセルし合ってもいます（実例では3回起動）。\n\n直し方の方向として考えているのは次の形です。\n\nholdは保持者を機械にする記録ですが、開いているclaimのターンを追い越すイベントではありません。claimの後に書かれたholdは、そのclaimのターンの中で機械が検証を張った記録です。自分のrunを起動したdispatchマーカーを踏み越える既存の扱いと対称に、holdにも対象headやaskといったidentityを持たせて、自分のターンに紐づくholdだけを踏み越える形が綺麗だと思います。holdのみでclaimが無い場合にguardが人のコメントを取り下げる現行の挙動（#965）は維持してください。\n\n検証のdispatchは、同じhead・同じaskに対して冪等にしてください。複数経路から出ること自体より、互いをキャンセルし合うことが問題です。\n\n期限切れ通知は、待ちが本当に張られておらず検証も走っていないときだけ出してください。生存確認の対象に検証runも含めることと、結果コメントが取り下げられた場合は期限切れ通知を出さないことを明記します。\n\n完了条件として、次のスレッド形状のテストが揃うことをお願いします。claim→hold→結果コメントが取り下げられずに投稿されること。holdのみ（claimなし）ではguardが人のコメントを取り下げること。同じheadへの検証dispatchが重複しない、またはキャンセルし合わないこと。検証実行中は期限切れ通知が出ないこと。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1318",
+        "author": "yuma-seno",
+        "created_at": "2026-12-13T10:21:53Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7670472031,
+        "author": "yuma-seno",
+        "created_at": "2026-12-13T10:21:56Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "この問題は仕様が完全に決まっています。原因の流れ、修正のアプローチ（handback.ts:303 の `ownStartMarker` と対称的な hold identity）、#965 の動作を維持すること、および4つの thread-shape テストの完了条件がすべて issue のスレッドに記載されています。コード上の根拠を確認しました:\n\n- `src/domain/work/handback.ts:208-289` — rule 6 は anchor word の後にある新しい turn event に対して stand down します。そして `ownStartMarker` は明示的に hold を別の turn の word として扱っています（`handback.ts:321` は machinery hold に遭遇すると `undefined` を返します）。push を検証し、engineer の run が終了するツールによって hold が投稿されると、run 自身の result comment は rule 6 によって stand down されます。\n- HOLD マーカーは `src/adapters/github/tags.ts:525`（現時点では identity を含まない prose 文字列）で書かれ、3つの dispatch パスから投稿されます: `src/entrypoints/tools/mcp/lib/github/pr-write.ts:479`、`pr-read.ts:289`、`git.ts:283`。\n- 期限切れの通知は `src/entrypoints/machinery/expire-checks-wait.ts:203` にあり、このモジュールには `waitAnchor` の 記録も含まれています。\n\nこれは単一の一貫した PR として進めるべきタスクです（hold identity の変更は guard と expiry の両方が読み取る共有語彙に影響を与えるため、それらを分割して並行して作業を進めると、インターフェースの調整コストが大きくなりすぎます）。`/engineer` に渡します:\n\n/engineer\nPR #1316 (comment 7670314801) で報告されたバグを修正してください。machine validation hold comment が run 自身の result comment を stand down させ、その結果、`expire-checks-wait` が not-armed expiry notice を発行します。これは validation が実際には実行中である場合でも発生します。\n\nスコープ（3つの修正、1つのPR）:\n\n1. **Hold identity。** validation hold は、それが属する turn のイベントを上書きするものではありません。それが属する turn に identity を付与してください: `src/adapters/github/tags.ts:525` の `HOLD_TAG` は、issue で指定された head sha や ask id などの identity を保持する必要があります。その後、`src/domain/work/handback.ts` の `ownStartMarker`（303行目、特に machinery hold で回答を拒否する 321 行目）を拡張して、hold をパススルーするようにしてください。その際、hold の identity を handover の anchor に紐付けてください — dispatch marker と同じ対称的な扱い方です。この handover の turn に紐付いていない hold は、依然として stand down します。**維持事項:** #965 の動作を維持してください。claim が存在せず hold のみがある場合、`commentWouldBeRemoved` (`src/adapters/github/thread.ts:590`) は依然として人のコメントを削除する必要があります。\n\n2. **Idempotent validation dispatch。** 同じ head + 同じ ask に対する検証 dispatch は、出どころがどこであれ（tool: `pr-write.ts:479` / `git.ts:283`、handoff、arm）、既存の validation を再利用する必要があります。複数の dispatch が `cancel-in-progress` を介してお互いをキャンセルしてはなりません。\n\n3. **Expiry liveness。** `src/entrypoints/machinery/expire-checks-wait.ts` — not-armed 通知は、wait が実際にアームされておらず、validation も実行されていない場合のみ投稿してください。生存確認の対象に validation run 自身を含めてください。result comment が stand down された場合、expiry notice を投稿しないでください。\n\n受け入れ基準（これら4つの thread-shape テストはすべて、既存のスレッド形状テスト、例えば `src/adapters/github/thread.test.ts`、`src/domain/work/handover.test.ts` と並んで存在する必要があります）:\n- claim → hold → result comment: result comment は stand down されず、投稿されます。\n- hold のみ、claim なし: guard は人のコメントを削除します（#965 の回帰テスト）。\n- 同じ head への検証 dispatch が重複せず、お互いをキャンセルしない。\n- validation の実行中は not-armed expiry notice が発行されない。\n\n検証: 既存のスレッドおよび handover スイートに加えて新しいテストがパスすること。ターゲットのファイルの推測ではなく、issue の thread に記載されている #1316 の実例に基づいて正確な stand-down パスをトレースしてください。\n\n\n---\n_Tokens: 464090 total (461531 prompt + 2559 completion, 419520 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/49097800303) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7670516535,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T10:25:14Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "d4e7cf0c307237d403319fc36f69f9413a19475fba515bbad918d8570c861699",
+      "event_count": 3,
+      "agent": "engineer"
+    }
+  }
+}
