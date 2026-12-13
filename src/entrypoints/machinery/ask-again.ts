@@ -17,11 +17,10 @@
  *
  * Everything that has to happen after the note went in: the launch, the closing
  * check on the second message (a second message is a closing message too, whoever
- * asked for it), what a person's stop during the ask means, the restore that keeps
- * the first turn's ending when the second attempt dies without one, and what a
- * stalled run's second message is published as -- beside the first rather than in
- * place of it, and dropped when it only says the first again. The decision itself
- * stays in `decide-reask.ts`, so "two turns, no more" is held in one file.
+ * asked for it), what a person's stop during the ask means, and the restore that
+ * keeps the first turn's ending when the second attempt dies without one. The
+ * decision itself stays in `decide-reask.ts`, so "two turns, no more" is held in
+ * one file.
  *
  * Prints `exit_code=` and `ending_invalid=` to stdout. The caller's step writes both
  * into its outputs, and the ending classification reads them there.
@@ -32,7 +31,6 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.ts";
 import { NOT_ONE_CALL } from "../../domain/work/ending-calls.ts";
-import { stalledReport } from "../../domain/work/stalled-continuation.ts";
 import { machineryRoot } from "../../adapters/runner/machinery.ts";
 import { buildAgentEnv } from "./lib/agent-env.ts";
 import { launchAtoma } from "./lib/atoma-launch.ts";
@@ -142,28 +140,15 @@ async function main(): Promise<void> {
 
   if (secondExit === 0 && existsSync(outputAgain) && readFileSync(outputAgain, "utf8").length > 0) {
     const again = readFileSync(outputAgain, "utf8");
-    // A stalled answer stands beside the first message instead of in its place: the
-    // machinery asked again because it could not tell a finished report from a
-    // sentence announcing the next step, and it cannot tell that about the second
-    // message either. Replacing loses the report when the first message was the whole
-    // answer and the second only pointed back at it -- which is what #1111 was, the
-    // thread left holding the pointer -- and keeping only the first loses it when the
-    // first was the announcement. Only keeping both loses neither. The one exception
-    // is a second message that says the first again, which publishes the same answer
-    // twice, so `stalledReport` drops the copy. The other two reasons do replace:
-    // there the first message is a broken ending or a fragment of one, and publishing
-    // it again would publish the fault rather than the answer.
-    if (reask === "stalled") {
-      const first = existsSync(output) ? readFileSync(output, "utf8") : "";
-      writeFileSync(output, stalledReport(first, again));
-    } else {
-      writeFileSync(output, again);
-    }
+    // The second turn's message replaces the first. Both reasons that ask for a turn
+    // are a fault in the first message — an ending that called two things or a line no
+    // reader could start, and a turn the loop guard abandoned — so publishing the first
+    // beside the second would publish the fault rather than the answer.
+    writeFileSync(output, again);
     rmSync(outputAgain, { force: true });
-    // The exit code published below is the second turn's: `ending` and `stalled`
-    // arrive at 0 already, so nothing changes for them, while a loop abort's own exit
-    // would describe the run by the turn that was abandoned rather than by the one
-    // whose report is being published.
+    // The exit code published below is the second turn's: `ending` arrives at 0 already,
+    // while a loop abort's own exit would describe the run by the turn that was
+    // abandoned rather than by the one whose report is being published.
     exitCode = "0";
     // The second message is a closing message too, whichever reason asked for
     // it, so it gets the same check. It is not asked again: one extra turn is
@@ -186,8 +171,7 @@ async function main(): Promise<void> {
   } else {
     // The second attempt failed or was cut off without the person asking. The
     // first run's ending is the one this run actually had, so put the session
-    // back as it was. An ending that broke the rule keeps its calls refused; a
-    // stalled run's own message stands.
+    // back as it was. An ending that broke the rule keeps its calls refused.
     copyFileSync(sessionBefore, session);
     if (reask === "ending") endingInvalid = true;
     rmSync(outputAgain, { force: true });

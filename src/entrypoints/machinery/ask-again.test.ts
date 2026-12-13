@@ -22,12 +22,12 @@ import { hermeticEnv, scriptPath } from "./testing/harness.ts";
 
 /** The breaking ending the first turn left: two calls, which `check-ending` refuses. */
 const BREAKING = "Done.\n\n/engineer\n\n@alice, your call.";
-/** A first message that is a finished report rather than an announcement: what a stalled run legitimately ends on. */
+/** A first message that is a finished report, which is what a stop during the ask must not take away. */
 const REPORT = "Nothing needs changing, for these grounds.\n\n- the call the sentence announced has no work behind it\n- the tree is as it should be";
 const PEOPLE = JSON.stringify({ humans: ["alice", "bob"], notify: "alice" });
 const SESSION = JSON.stringify({ messages: [{ role: "assistant", content: BREAKING }] });
 
-type Mode = "ok" | "restate" | "fail" | "stop" | "stop-silent" | "breaking" | "unreadable";
+type Mode = "ok" | "fail" | "stop" | "stop-silent" | "breaking" | "unreadable";
 
 function makeSudo(dir: string): string {
   const bin = join(dir, "bin");
@@ -62,12 +62,6 @@ function makeSudo(dir: string): string {
       "  # A second closing message whose only call-shaped line is one no reader starts:",
       "  # the request on the call's own line (palm #63).",
       '  printf "Done.\\n\\n/engineer issue #63 please implement this.\\n"',
-      "  exit 0",
-      "fi",
-      'if [ "$mode" = "restate" ]; then',
-      "  # A second turn that writes the first turn's report out again, word for word:",
-      "  # what a stalled run delivers when it treats its finished report as unfinished.",
-      '  cat "$FAKE_ECHO_FILE"',
       "  exit 0",
       "fi",
       'echo "Done; nothing left to run."',
@@ -140,7 +134,6 @@ function run(opts: {
       ...(opts.withoutAgent ? {} : { AGENT: "engineer" }),
       ATOMATON_MACHINERY_ROOT: dir,
       FAKE_SUDO_MODE: opts.mode ?? "ok",
-      FAKE_ECHO_FILE: join(runDir, "atomaton_output.txt"),
       PATH: `${bin}:${process.env.PATH ?? ""}`,
     },
   });
@@ -224,49 +217,6 @@ describe("ask-again.ts", () => {
     expect(r.stdout, "and the rule-breaking calls stay refused").toContain("ending_invalid=true");
     expect(r.messages, "the session is back as atoma wrote it").toEqual(["assistant"]);
     expect(r.output, "and so is the first turn's report").toContain(BREAKING);
-  });
-
-  test("a stalled run's own message stands when the second attempt dies", () => {
-    const r = run({ mode: "fail", reask: "stalled" });
-    expect(r.status, r.stdout).toBe(0);
-    expect(r.stdout, "no rule was broken, so nothing is refused").toContain("ending_invalid=false");
-    expect(r.output).toContain(BREAKING);
-    expect(r.messages).toEqual(["assistant"]);
-  });
-
-  test("a stalled answer is published beside the first report, not in its place", () => {
-    // The machinery asked again because it could not tell a finished report from an
-    // announcement, and it cannot tell that about the second message either. So the
-    // first message stands and the second follows it: replacing left #1111's thread
-    // holding the pointer ("the report above is the answer") with no report above it.
-    const r = run({ mode: "ok", reask: "stalled", firstOutput: REPORT });
-    expect(r.status, r.stdout).toBe(0);
-    expect(r.stdout).toContain("exit_code=0");
-    expect(r.stdout, "neither message calls anything, so nothing is refused").toContain("ending_invalid=false");
-    expect(r.output, "the first turn's report is the deliverable and it stands").toContain(REPORT);
-    expect(r.output, "and the second message is there too").toContain("Done; nothing left to run.");
-    expect(r.output.indexOf(REPORT), "the report first, the closing message after it").toBeLessThan(
-      r.output.indexOf("Done; nothing left to run."),
-    );
-  });
-
-  test("a stalled turn that left nothing in the output takes the second message alone", () => {
-    const r = run({ mode: "ok", reask: "stalled", firstOutput: "" });
-    expect(r.status, r.stdout).toBe(0);
-    expect(r.output, "no empty report is published above the second message").toBe("Done; nothing left to run.\n");
-  });
-
-  /**
-   * #1297: a run that ended on its finished report was asked to continue and answered
-   * with the same report, and the result comment showed the answer twice -- once as the
-   * report, once as the answer to the re-ask. The report is the deliverable, so it is
-   * published once.
-   */
-  test("a stalled answer that only repeats the report is published once", () => {
-    const r = run({ mode: "restate", reask: "stalled", firstOutput: REPORT });
-    expect(r.status, r.stdout).toBe(0);
-    expect(r.stdout, "a report that calls nothing breaks no rule").toContain("ending_invalid=false");
-    expect(r.output, "the report stands, and the repeat is not published beside it").toBe(REPORT);
   });
 
   test("a machinery failure of the script's own is loud, not a quiet second turn", () => {

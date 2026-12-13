@@ -32,7 +32,6 @@ const reads = (over: Partial<RunRecordReads> = {}): RunRecordReads => ({
   humans: ["alice"],
   exitCode: "0",
   run: "4242",
-  changed: false,
   ...over,
 });
 
@@ -108,8 +107,4 @@ describe("readRunRecord", () => {
     expect(record.calls.agents).toEqual([]);
   });
 
-  test("changed is the runner's own answer, passed through", () => {
-    expect(readRunRecord(reads({ changed: true })).changed).toBe(true);
-    expect(readRunRecord(reads()).changed).toBe(false);
-  });
 });

@@ -5,11 +5,10 @@
  *
  * `thread-standing.ts` answers "whose the turn is, and what the thread says now". It
  * cannot answer "how did this run end": `ended_because`, whether the closing turn
- * called a tool, the loop guard's verdict, what the closing message called, and
- * whether anything was changed are written by the run itself — into the session it
- * saved, the message it ended on, the ops log it wrote — and none of that is on the
- * thread. Two interfaces with no field in common is what keeps them from being
- * mistaken for each other when one decision is handed both.
+ * called a tool, the loop guard's verdict, and what the closing message called are
+ * written by the run itself — into the session it saved and the message it ended on —
+ * and none of that is on the thread. Two interfaces with no field in common is what
+ * keeps them from being mistaken for each other when one decision is handed both.
  *
  * ## Why a value rather than the files
  *
@@ -23,13 +22,10 @@
  * a file is the outer layer's job: the domain may not import `node:fs` (see
  * `tests/contract/layering.test.ts`), and this module is pure.
  *
- * ## The one fact that is passed in
- *
- * `changed` is `changedSoFar`'s answer over the ops log, passed instead of re-derived:
- * the rule — a commit, a pull request, a merge, or a clean `merge_base_into_branch` is
- * progress — belongs to the runner's own progress reader, and a second spelling of it
- * here would be a chain stopping or continuing on a slightly different grep. See
- * `entrypoints/machinery/lib/agent-env.ts`.
+ * Whether the run changed anything used to be one of these facts, because the stalled
+ * re-ask refused a run that had already committed. That re-ask is gone (#1297) and the
+ * fact went with it: `summarize-run.ts` answers it for the no-progress guard, which is
+ * the reader that acts on it.
  */
 import { endingCalls, type EndingCalls } from "./ending-calls.ts";
 import type { AddresseeResolver } from "./addressee.ts";
@@ -66,15 +62,12 @@ export interface RunRecord {
   readonly lastTurnCalledTools: boolean;
   /** The loop guard's verdict, when it is what stopped this run. */
   readonly loopAbort: LoopAbort | undefined;
-  /** Whether the ops log recorded a commit, a pull request, a merge or a clean base merge. */
-  readonly changed: boolean;
   /** What the closing message called, in prose order. */
   readonly calls: EndingCalls;
 }
 
 /**
- * How the record gets its facts: three files the run left, the run's identity, and the
- * one fact the runner has already answered.
+ * How the record gets its facts: three files the run left and the run's identity.
  *
  * The session arrives as the text of `session.json` rather than as a parsed value, so
  * "a session that did not parse" is decided in one place (`parseSession`) and the
@@ -93,8 +86,6 @@ export interface RunRecordReads {
   readonly exitCode: string;
   /** This run's id, from `github.run_id`. */
   readonly run: string;
-  /** `changedSoFar`'s answer over the run's ops log. */
-  readonly changed: boolean;
 }
 
 /** The record, read from what the run left. */
@@ -106,7 +97,6 @@ export function readRunRecord(reads: RunRecordReads): RunRecord {
     endedBecause: endedBecauseFromSession(session),
     lastTurnCalledTools: lastTurnCalledTools(session),
     loopAbort: loopAbortFromSession(session),
-    changed: reads.changed,
     calls: endingCalls(reads.closingMessage, { resolveAgent: reads.resolveAgent, humans: reads.humans }),
   };
 }

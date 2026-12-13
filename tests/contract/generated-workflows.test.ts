@@ -1136,9 +1136,8 @@ describe("generated workflows", () => {
    * would fail.
    */
   test("every op the runner treats as progress is one something actually writes", () => {
-    // The progress grep lives in `changedSoFar` (`lib/agent-env.ts`), which the re-ask
-    // decision and the run summary both call, so it is the one place the names are
-    // spelled.
+    // The progress grep lives in `changedSoFar` (`lib/agent-env.ts`), which the run
+    // summary calls, so it is the one place the names are spelled.
     const lib = readFileSync("src/entrypoints/machinery/lib/agent-env.ts", "utf8");
     const grep = lib.split("\n").find((line) => line.includes('"op":"(commit_and_push'));
     expect(grep, "the runner must read what the run changed out of the ops log").toBeDefined();
@@ -1168,10 +1167,14 @@ describe("generated workflows", () => {
       'logOp("merge_base_into_branch"',
     );
 
-    for (const consumer of ["decide-reask.ts", "summarize-run.ts"]) {
-      const source = readFileSync(join("src/entrypoints/machinery", consumer), "utf8");
-      expect(source, `${consumer} must read progress through changedSoFar`).toContain("changedSoFar(");
-    }
+    // The run summary is the reader that acts on it: its `changed` output becomes the
+    // result comment's tag, which `manage-dispatch-loop.ts` counts towards the
+    // no-progress limit. The re-ask decision read it too until #1297 removed the
+    // stalled re-ask, and the record's `changed` fact went with it.
+    expect(
+      readFileSync("src/entrypoints/machinery/summarize-run.ts", "utf8"),
+      "the run summary must read progress through changedSoFar",
+    ).toContain("changedSoFar(");
   });
 
   /** A script run before the repository is checked out runs from whatever was there. */

@@ -7,9 +7,9 @@
  *
  * `domain/work/loop-continuation.ts` decides what is said, from the verdict atoma
  * recorded in the session; this puts it where the next turn will read it, as a user
- * turn — the same shape `inject-stalled-continuation.ts` writes and for the same
- * reason: atoma continues from the session when no prompt is given, so the run sees
- * the calls it made and the note after them, then carries on by the documented path.
+ * turn — the same shape `inject-ending-rejection.ts` writes and for the same reason:
+ * atoma continues from the session when no prompt is given, so the run sees the calls
+ * it made and the note after them, then carries on by the documented path.
  *
  * The verdict is read here rather than passed as arguments because the session is
  * where it lives and the run is already going to be read from it. A session with no

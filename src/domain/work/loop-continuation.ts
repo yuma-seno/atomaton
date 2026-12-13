@@ -40,13 +40,11 @@
  *
  * # Why there is no `changed` test
  *
- * `stalled-continuation.ts` refuses to ask a run that already committed, because a
- * run that did something has no announced step to recover. Here the opposite is the
- * ordinary shape: the run pushes or opens its pull request and then loops while
- * re-reading a file before the report, and the extra turn is what turns that into a
- * comment a person can read. A run that handed the work on is not reachable here
- * either — the guard fires on a tool call, and a message that calls somebody called
- * no tool.
+ * The ordinary shape is the opposite one: the run pushes or opens its pull request and
+ * then loops while re-reading a file before the report, and the extra turn is what
+ * turns that into a comment a person can read. A run that handed the work on is not
+ * reachable here either — the guard fires on a tool call, and a message that calls
+ * somebody called no tool.
  *
  * # The session written by an older binary
  *

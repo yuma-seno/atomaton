@@ -1,11 +1,10 @@
 /**
  * reask-decision.test.ts — the one function that decides the one second turn (#1161).
  *
- * Three inputs are pinned here and nothing else: the thread as it stands, the record
- * the run left, and the precedence between the reasons. Each reason's own rule is
- * `stalled-continuation.ts`'s, `loop-continuation.ts`'s and `ending-calls.ts`'s, and is
- * tested there — what this file holds is that the right one is reached, in the right
- * order, and that neither input can decide the turn alone.
+ * Two inputs are pinned here and nothing else: the thread as it stands and the record
+ * the run left. Each reason's own rule is `loop-continuation.ts`'s or
+ * `ending-calls.ts`'s, and is tested there — what this file holds is that the right one
+ * is reached and that neither input can decide the turn alone.
  *
  * The thread is built through `readThreadStanding` rather than by hand, the way every
  * caller gets one: what the judgement reads is the folded answer, not a shape a test
@@ -59,22 +58,27 @@ function standingOf(thread: readonly IdentifiedComment[] | undefined, over: { no
   });
 }
 
-const STALLED_MESSAGE = "I will now read the file:";
+const ON_A_SENTENCE = "I will now read the file:";
 const resolveAgent = resolver(() => ["engineer", "reviewer"]);
 
 const reads = (over: Partial<RunRecordReads> = {}): RunRecordReads => ({
-  session: JSON.stringify({ messages: [{ role: "assistant", content: STALLED_MESSAGE }], atoma_runs: [{ ended_because: "completed" }] }),
-  closingMessage: STALLED_MESSAGE,
+  session: JSON.stringify({ messages: [{ role: "assistant", content: ON_A_SENTENCE }], atoma_runs: [{ ended_because: "completed" }] }),
+  closingMessage: ON_A_SENTENCE,
   resolveAgent,
   humans: [],
   exitCode: "0",
   run: RUN,
-  changed: false,
   ...over,
 });
 
-/** A run whose own record says "ask me again": `completed`, no tool call, nothing changed, nobody called. */
-const stalledRecord = (over: Partial<RunRecordReads> = {}) => readRunRecord(reads(over));
+/**
+ * A run whose own record says "ask me again": a closing message that calls two things.
+ *
+ * The record with nothing to repair is the fixture above — a run that ended on a
+ * sentence having changed nothing, which is the shape #1297 stopped asking about.
+ */
+const brokenEnding = (over: Partial<RunRecordReads> = {}) =>
+  readRunRecord(reads({ closingMessage: "Done.\n\n/engineer\n\n/reviewer", ...over }));
 
 /** The verdict a loop abort leaves, as the session records it. */
 const LOOP_SESSION = JSON.stringify({
@@ -88,63 +92,58 @@ const LOOP_SESSION = JSON.stringify({
 });
 
 describe("decideReask", () => {
-  test("a stalled run holding its claim on an open node is asked, once", () => {
-    expect(decideReask({ standing: standingOf(claim(RUN)), record: stalledRecord() })).toBe("stalled");
+  /**
+   * The policy change #1297 asks for: a run that ended on a sentence having changed
+   * nothing is no longer asked again. It is the same four facts as a finished report,
+   * so the turn cannot be aimed at the one without paying for it on the other.
+   */
+  test("a run that ended on a sentence is not asked, whatever its claim", () => {
+    expect(decideReask({ standing: standingOf(claim(RUN)), record: readRunRecord(reads()) })).toBe("");
   });
 
-  test("a broken ending outranks the stalled shape", () => {
-    const record = stalledRecord({ closingMessage: "Done.\n\n/engineer\n\n/reviewer" });
-    expect(decideReask({ standing: standingOf(claim(RUN)), record })).toBe("ending");
+  test("a broken ending is asked for", () => {
+    expect(decideReask({ standing: standingOf(claim(RUN)), record: brokenEnding() })).toBe("ending");
   });
 
   test("the loop guard's verdict asks for one more turn, whatever the exit code was", () => {
-    const record = stalledRecord({ session: LOOP_SESSION, closingMessage: "", exitCode: "1" });
+    const record = brokenEnding({ session: LOOP_SESSION, closingMessage: "", exitCode: "1" });
     expect(decideReask({ standing: standingOf(claim(RUN)), record })).toBe("loop");
   });
 
   describe("the thread's half", () => {
     test("a thread nobody could read asks nothing", () => {
-      expect(decideReask({ standing: standingOf(undefined), record: stalledRecord() })).toBe("");
+      expect(decideReask({ standing: standingOf(undefined), record: brokenEnding() })).toBe("");
     });
 
     test("a claim another run took asks nothing", () => {
-      expect(decideReask({ standing: standingOf(claim("999")), record: stalledRecord() })).toBe("");
+      expect(decideReask({ standing: standingOf(claim("999")), record: brokenEnding() })).toBe("");
     });
 
     test("a closed node asks nothing", () => {
-      expect(decideReask({ standing: standingOf(claim(RUN), { nodeClosed: true }), record: stalledRecord() })).toBe("");
+      expect(decideReask({ standing: standingOf(claim(RUN), { nodeClosed: true }), record: brokenEnding() })).toBe("");
     });
 
-    test("a thread with no claim open asks nothing, however stalled the run was", () => {
-      expect(decideReask({ standing: standingOf([]), record: stalledRecord() })).toBe("");
+    test("a thread with no claim open asks nothing, however broken the ending", () => {
+      expect(decideReask({ standing: standingOf([]), record: brokenEnding() })).toBe("");
     });
 
     test("the loop guard's verdict is refused by the same gate", () => {
-      const record = stalledRecord({ session: LOOP_SESSION, closingMessage: "", exitCode: "1" });
+      const record = brokenEnding({ session: LOOP_SESSION, closingMessage: "", exitCode: "1" });
       expect(decideReask({ standing: standingOf(claim("999")), record })).toBe("");
     });
   });
 
   describe("the record's half", () => {
     test("a run that was stopped or cut off is not asked to finish its sentence", () => {
-      const record = stalledRecord({
-        session: JSON.stringify({ messages: [{ role: "assistant", content: STALLED_MESSAGE }], atoma_runs: [{ ended_because: "stopped" }] }),
+      const record = brokenEnding({
+        session: JSON.stringify({ messages: [{ role: "assistant", content: ON_A_SENTENCE }], atoma_runs: [{ ended_because: "stopped" }] }),
         exitCode: "2",
       });
       expect(decideReask({ standing: standingOf(claim(RUN)), record })).toBe("");
     });
 
-    test("a run that changed something has no announced step to recover", () => {
-      expect(decideReask({ standing: standingOf(claim(RUN)), record: stalledRecord({ changed: true }) })).toBe("");
-    });
-
-    test("a run that called somebody has handed the work on", () => {
-      const record = stalledRecord({ closingMessage: `${STALLED_MESSAGE}\n\n/reviewer` });
-      expect(decideReask({ standing: standingOf(claim(RUN)), record })).toBe("");
-    });
-
     test("a loop abort with no verdict has nothing to tell the run", () => {
-      const record = stalledRecord({
+      const record = brokenEnding({
         session: JSON.stringify({ messages: [{ role: "assistant", content: "Nothing here." }], atoma_runs: [{ ended_because: "failed" }] }),
         closingMessage: "Nothing here.",
         exitCode: "1",
@@ -160,12 +159,12 @@ describe("decideReask", () => {
     test("a run a person stopped is not asked to finish its sentence", () => {
       // Measured on #1175: the stop takes no turn, so the claim stays open and the ball
       // still reads as this run's. The record alone would ask again.
-      expect(decideReask({ standing: standingOf([...claim(RUN), STOP]), record: stalledRecord() })).toBe("");
+      expect(decideReask({ standing: standingOf([...claim(RUN), STOP]), record: brokenEnding() })).toBe("");
     });
 
     test("a run that claimed the turn after the stop is asked as before", () => {
       // The stop is older than the claim: that run started after it and never saw it.
-      expect(decideReask({ standing: standingOf([STOP, ...claim(RUN)]), record: stalledRecord() })).toBe("stalled");
+      expect(decideReask({ standing: standingOf([STOP, ...claim(RUN)]), record: brokenEnding() })).toBe("ending");
     });
   });
 });

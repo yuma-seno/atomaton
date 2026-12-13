@@ -14,10 +14,10 @@
  * HOME stays the runner's so the toolchain resolves. It is not writable by
  * either tool user, and the caches are redirected by `buildAgentEnv`.
  *
- * Both invocations of atoma in a run — the first turn, and the second turn a
- * stalled run is offered — come through `launchAtoma`, so they cannot drift: the
- * argv, the environment, and the redirections are one function. The caller owns
- * the files (`--out`, `--logs`) and the budget; this owns the exec.
+ * Both invocations of atoma in a run — the first turn, and the second turn a run may
+ * be offered — come through `launchAtoma`, so they cannot drift: the argv, the
+ * environment, and the redirections are one function. The caller owns the files
+ * (`--out`, `--logs`) and the budget; this owns the exec.
  *
  * ## Why the wait is bounded, and why the output is streamed
  *
