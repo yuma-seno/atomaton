@@ -10,15 +10,13 @@
  *
  * ## The decision is `decideReask`'s, and this is its two inputs
  *
- * `domain/work/reask-decision.ts` answers `"" | "ending" | "stalled" | "loop"` from the
- * thread as it stands (`ThreadStanding`) and the record this run left (`RunRecord`).
- * This script makes the reads both need, in the order the judgement needs them: the
- * record off the three files the turn left, the standing off GitHub, then the decision.
+ * `domain/work/reask-decision.ts` answers `"" | "ending" | "loop"` from the thread as it
+ * stands (`ThreadStanding`) and the record this run left (`RunRecord`). This script
+ * makes the reads both need, in the order the judgement needs them: the record off the
+ * files the turn left, the standing off GitHub, then the decision.
  *
- * The stalled question used to be a spawned process (`should-continue-stalled.ts`,
- * reading `session.json` a second time) and the ending question a second one
- * (`check-ending.ts`), so one run's ending was parsed twice before anything was
- * decided. Both are values here.
+ * The ending question used to be a spawned process (`check-ending.ts`), so one run's
+ * ending was parsed twice before anything was decided. It is a value here.
  *
  * ## Why the step that runs this holds a token
  *
@@ -63,7 +61,7 @@ import { decideReask } from "../../domain/work/reask-decision.ts";
 import { readRunRecord } from "../../domain/work/run-record.ts";
 import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.ts";
 import { machineryRoot } from "../../adapters/runner/machinery.ts";
-import { agentBudget, changedSoFar } from "./lib/agent-env.ts";
+import { agentBudget } from "./lib/agent-env.ts";
 import { readCalleesFile } from "./lib/callees.ts";
 import { requireFlags } from "./lib/flags.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -128,7 +126,6 @@ function main(): void {
     humans: readCalleesFile(peopleFile).humans,
     exitCode,
     run: values.run!,
-    changed: changedSoFar(join(runDir, "atomaton_ops.log")),
   });
   const standing = threadStandingOn({ repo: values.repo!, number: values.node! });
 
@@ -144,19 +141,16 @@ function main(): void {
       // No time for a second turn. An ending that made no one clear call -- two
       // calls, or a call-shaped line no reader would start -- is posted with its calls
       // left as text, and the result comment says so -- see post-result-comment.ts's
-      // --ending-invalid. A stalled run simply keeps the message it ended on, and a
-      // loop abort keeps the ending and the verdict the session already holds, which
-      // is what names the repeated call in its comment.
+      // --ending-invalid. A loop abort keeps the ending and the verdict the session
+      // already holds, which is what names the repeated call in its comment.
       if (reask === "ending") {
         console.error(`::warning::the closing message ${NOT_ONE_CALL}, and there is no time left to ask again; nothing it calls will be started`);
         endingInvalid = true;
-      } else if (reask === "loop") {
+      } else {
         // The loop guard's verdict stays in the session, which is where
         // post-result-comment.ts reads it: a run that gets no second turn still
         // names the call that repeated in its comment.
         console.error("::warning::the loop guard stopped this run and there is no time left to ask again");
-      } else {
-        console.error("::warning::the run stopped on a sentence having changed nothing, and there is no time left to ask again");
       }
       reask = "";
     } else {
@@ -171,12 +165,9 @@ function main(): void {
         // puts its words in the session.
         writeFileSync(problemFile, endingCallProblem(record.calls) ?? "");
         sibling("inject-ending-rejection.ts", ["--session", session, "--problem-file", problemFile]);
-      } else if (reask === "loop") {
+      } else {
         console.error("::warning::the loop guard stopped this run; asking for one more turn");
         sibling("inject-loop-continuation.ts", ["--session", session]);
-      } else {
-        console.error("::warning::the run stopped on a sentence having changed nothing; asking for it again");
-        sibling("inject-stalled-continuation.ts", ["--session", session]);
       }
       injected = true;
     }

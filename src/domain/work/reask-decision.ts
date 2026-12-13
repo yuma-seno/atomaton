@@ -4,12 +4,10 @@
  *
  * ## One function, two kinds of fact
  *
- * The three failures that look alike from outside — a closing message that calls more
- * than one thing, a run that stopped on a sentence having changed nothing, and a run
- * the loop guard stopped — were decided in three places: `check-ending.ts` for the
- * first, `should-continue-stalled.ts` (a spawned process, reading the session a second
- * time) for the second, and an inline read of the session's verdict for the third. Here
- * they are one ordered decision over two inputs the caller cannot confuse:
+ * The two failures that look alike from outside — a closing message that calls more
+ * than one thing, and a run the loop guard stopped — were decided in two places:
+ * `check-ending.ts` for the first, and an inline read of the session's verdict for the
+ * second. Here they are one ordered decision over two inputs the caller cannot confuse:
  *
  *   - `ThreadStanding` — whose the turn is, now. The thread's facts.
  *   - `RunRecord` — how this run ended. The run's own record, `source: "run-record"`.
@@ -27,9 +25,15 @@
  * nothing: this is a machine deciding to run the model again, and one that cannot tell
  * whether the work was already stopped should not.
  *
- * The predicates themselves are reused, not restated: `shouldAskToContinue` for the
- * stalled shape and `loopAbortFromSession` (via `RunRecord`) for the guard's verdict.
- * The rules and the reasons behind each condition live in those modules.
+ * A run that ended on a sentence having changed nothing is not asked again (#1297).
+ * It wears the same shape as a finished report — the sentence introducing what it did
+ * next and the report that is the whole answer are the same four facts — so a second
+ * turn aimed at the one is paid for on the other. It answers `""` here like any other
+ * run with nothing to repair.
+ *
+ * The loop guard's predicate is reused, not restated: `loopAbortFromSession` (via
+ * `RunRecord`). The rules and the reasons behind its conditions live in
+ * `loop-continuation.ts`.
  *
  * ## What changed about a stop
  *
@@ -52,9 +56,8 @@
  * hear from again. This decision is what reacts in that window, and it reacts only for the
  * run that has just ended.
  */
-import { callCount, endingCallProblem } from "./ending-calls.ts";
+import { endingCallProblem } from "./ending-calls.ts";
 import type { RunRecord } from "./run-record.ts";
-import { shouldAskToContinue } from "./stalled-continuation.ts";
 import type { ThreadStanding } from "./thread-standing.ts";
 
 /**
@@ -64,7 +67,7 @@ import type { ThreadStanding } from "./thread-standing.ts";
  * `inject-*` puts a different message in the session for each, and the comment a run
  * with no time left publishes says a different thing about each.
  */
-export type ReaskReason = "" | "ending" | "stalled" | "loop";
+export type ReaskReason = "" | "ending" | "loop";
 
 /** What the decision reads: the thread as it stands, and the record this run left. */
 export interface ReaskSubject {
@@ -73,26 +76,18 @@ export interface ReaskSubject {
 }
 
 /**
- * Whether this run should be asked once more, and for which of the three reasons.
+ * Whether this run should be asked once more, and for which of the two reasons.
  *
- * Order is the judgement and stays as it was: a broken ending outranks a stalled one
- * (the message must be written again anyway, and its calls are refused until it is),
- * and neither is reachable for a run that did not exit 0 — a run that failed or was
- * stopped was cut off, and the loop guard's verdict is the one abort that is still
- * worth a turn.
+ * A run that exited 0 is asked only when its closing message broke the one-call rule:
+ * the message has to be written again anyway, and its calls are refused until it is.
+ * Nothing else about a finished run asks for a turn — see the header. A run that failed
+ * or was stopped was cut off, and the loop guard's verdict is the one abort that is
+ * still worth a turn.
  */
 export function decideReask({ standing, record }: ReaskSubject): ReaskReason {
   if (!thisRunHoldsTheTurn(standing, record.run)) return "";
   if (record.exitCode === "0") {
-    if (endingCallProblem(record.calls) !== undefined) return "ending";
-    return shouldAskToContinue({
-      endedBecause: record.endedBecause,
-      lastTurnCalledTools: record.lastTurnCalledTools,
-      changed: record.changed,
-      calledSomeone: callCount(record.calls) > 0,
-    })
-      ? "stalled"
-      : "";
+    return endingCallProblem(record.calls) !== undefined ? "ending" : "";
   }
   return record.loopAbort === undefined ? "" : "loop";
 }

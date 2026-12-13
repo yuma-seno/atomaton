@@ -44,14 +44,15 @@ const PEOPLE = JSON.stringify({ humans: ["alice", "bob"], notify: "alice" });
 const SESSION = JSON.stringify({ messages: [{ role: "assistant", content: BREAKING }] });
 
 /**
- * A run that stopped on the sentence that announced its next step: `completed`, no
- * tool call in the last turn, nothing changed, and nobody named — the four facts
- * `domain/work/stalled-continuation.ts` reads. The ending word lives in the session,
- * which is where `read-run-ending.ts` reads it from.
+ * A run that stopped on the sentence that announced its next step: `completed`, no tool
+ * call in the last turn, nothing changed, and nobody named. It used to be one of the
+ * shapes a second turn was asked for; since #1297 it is a run that simply ends, and the
+ * cases below hold that. The ending word lives in the session, which is where
+ * `read-run-ending.ts` reads it from.
  */
-const STALLED_TEXT = "I will now read the file:";
-const STALLED = JSON.stringify({
-  messages: [{ role: "assistant", content: STALLED_TEXT }],
+const ON_A_SENTENCE_TEXT = "I will now read the file:";
+const ON_A_SENTENCE = JSON.stringify({
+  messages: [{ role: "assistant", content: ON_A_SENTENCE_TEXT }],
   atoma_runs: [{ ended_because: "completed" }],
 });
 
@@ -230,7 +231,7 @@ describe("decide-reask.ts", () => {
   test("and nor is a run the person stopped", () => {
     // atoma exits 2 for a stop, and the first turn was cut off mid-sentence: asking it
     // to finish the sentence would be asking it to ignore the person who said stop.
-    const r = run({ exitCode: "2", session: STALLED, output: STALLED_TEXT });
+    const r = run({ exitCode: "2", session: ON_A_SENTENCE, output: ON_A_SENTENCE_TEXT });
     expect(r.status, r.log).toBe(0);
     expect(r.outputs.reask).toBe("");
     expect(r.outputs.exit_code).toBe("2");
@@ -263,12 +264,18 @@ describe("decide-reask.ts", () => {
     expect(r.keptSession, "the first ending is kept to restore from if the second turn dies").toBe(true);
   });
 
-  test("a stalled run is continued the same way", () => {
-    const r = run({ exitCode: "0", session: STALLED, output: STALLED_TEXT });
+  /**
+   * #1297: a run that ended on the sentence announcing its next step is not asked again.
+   * The shape cannot be told from a finished report, so the turn aimed at the one was
+   * paid for on the other. It ends where it stood.
+   */
+  test("a run that stopped on a sentence is not asked any more", () => {
+    const r = run({ exitCode: "0", session: ON_A_SENTENCE, output: ON_A_SENTENCE_TEXT });
     expect(r.status, r.log).toBe(0);
-    expect(r.outputs.reask).toBe("stalled");
-    expect(r.messages, "the note is a user turn in the session").toEqual(["assistant", "user"]);
-    expect(r.keptSession).toBe(true);
+    expect(r.outputs.reask, "no reason was found, so none is handed on").toBe("");
+    expect(r.outputs.reask_budget, "and no turn was given a budget").toBe("0");
+    expect(r.messages, "nothing is put in the session").toEqual(["assistant"]);
+    expect(r.keptSession, "and nothing is kept to restore from").toBe(false);
   });
 
   test("a run the loop guard stopped is asked for one more turn", () => {
@@ -320,15 +327,15 @@ describe("decide-reask.ts", () => {
 
   /**
    * The thread's half of the judgement (#1161). Each of these is a run whose own record
-   * says "ask me again" — a stalled shape, which the case above pins as asked — and a
-   * thread that says this run is not the one to ask.
+   * says "ask me again" — the loop guard's abort, which the case above pins as asked —
+   * and a thread that says this run is not the one to ask.
    */
   describe("the thread decides whether this run may be asked at all", () => {
-    const stalled = { exitCode: "0", session: STALLED, output: STALLED_TEXT };
+    const loop = { exitCode: "1", session: LOOP };
 
     test("a thread nobody can read asks nothing", () => {
       const r = run({
-        ...stalled,
+        ...loop,
         thread: [{ match: ["--paginate", "/comments"], code: 1 }, nodeState("open")],
       });
       expect(r.status, r.log).toBe(0);
@@ -338,14 +345,14 @@ describe("decide-reask.ts", () => {
     });
 
     test("a claim another run took asks nothing", () => {
-      const r = run({ ...stalled, thread: [claimOf("999"), nodeState("open")] });
+      const r = run({ ...loop, thread: [claimOf("999"), nodeState("open")] });
       expect(r.status, r.log).toBe(0);
       expect(r.outputs.reask).toBe("");
       expect(r.messages).toEqual(["assistant"]);
     });
 
     test("a closed node asks nothing", () => {
-      const r = run({ ...stalled, thread: [claimOf(RUN), nodeState("closed")] });
+      const r = run({ ...loop, thread: [claimOf(RUN), nodeState("closed")] });
       expect(r.status, r.log).toBe(0);
       expect(r.outputs.reask).toBe("");
       expect(r.messages).toEqual(["assistant"]);
