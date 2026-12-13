@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1348: 検証の緑判定後に手番が静止する（dispatch も人への返却も起きない）不具合の原因特定と修正\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1347\n\n**Sub-issue of:** #1347（親の内容：検証が終わっても次手番が起動せず、手番が機械のまま静止する。PR #1343 と atoma の PR #175 で発生）\n\n## 現象\n\nPR #1343 のスレッドで:\n\n1. reviewer が engineer に修正を依頼（`/engineer` コメント、スレッド上のリクエスト）。\n2. engineer が `commit_and_push` で push し、CI 検証待ちで手番を終えた（`waiting` / awaiting-checks の hold がスレッドに立つ）。\n3. その間に yuma-seno が `/reviewer` とコメント → **guard が削除**（「machinery is holding the turn for the checks a validation is waiting on」。削除通知は PR #1343 のコメントとして残っている）。\n4. 検証が**緑で**完了したのに reviewer が起動せず、`waiting-for-person` ラベルも付かず、手番が機械のまま静止。「検証が終わったら次手番を起動するか手番を人に返すか、どちらか」が保証されていない。\n\n## これまでに調べた経路（調査の出発点）\n\n- 判定: `src/domain/work/pr-validation.ts:386-493` `decideValidationOutcome`。dispatch は hold が `free`/`parked` かつ解決できるリクエストがあるときだけ。`handsToPerson`（同 518-521）は `passed` かつ `next === undefined` かつ `free`/`parked` のとき true。\n- hold の計算: `src/domain/work/thread.ts:1098` `threadHold`（openClaim + 最新イベント）。`waiting` の ending でも claim は生きる（#208）→ `parked`。heal は `src/adapters/github/thread.ts:1254` `holdHealed` → `src/domain/work/stale-lock.ts:426` `lockVerdict`（awaiting-checks には猶予 `awaitingChecksGraceMinutes`）。\n- 人の `/reviewer` コメントは guard（`src/entrypoints/machinery/guard-comment-during-run.ts`）に削除されたため、検証時の `reviewerRequest` はそのコメントからは復元されない。スレッドに残るのは engineer への（済んだ）依頼と awaiting-checks hold。\n- ワークフロー側: dispatch ステップと「Move the turn labels」ステップは互いの補集合（`tests/contract/generated-workflows.test.ts:791-843`）。`hand_to_person` が true でもラベルステップの条件が満たされない経路がないか要確認。\n\n## 疑っている経路（仮説、検証が必要）\n\n緑判定時、hold が `parked` なら `handsToPerson` は true になり静止しないはず。静止が起きるのは (a) hold が `in-flight` / `chain` / `unreadable` と読まれた（lockVerdict が `hold`/`undetermined` を返した）、(b) `hand_to_person` は true だったがラベル移動ステップが動かなかった、(c) reviewerRequest が「済んだ engineer の依頼」として解決され、どこかで握り潰された、のいずれか。実スレッド（PR #1343 と atoma PR #175）の実際のコメント列・ラベル・check run を読んで、どの分岐で静止したかを確定すること。\n\n## すること\n\n1. PR #1343 と atoma PR #175 のスレッドを実データで再構成し、検証 run の時点で `threadHold` が何を返すか（コメントの種別・時刻・claim・waiting ending の有無）を確定する。\n2. 静止を再現するテストを書く（赤で開始）。期待: 緑の検証判定の後、**必ず**「次の agent の dispatch」または `atomaton/waiting-for-person` へのラベル移動のどちらかが起きる。どちらでもない状態（`in-progress` のまま何も起きない）は不具合。\n3. 原因の分岐を直す。guard による人のリクエスト削除が原因の一部である場合（turn を hold している間の削除が後続の routing を詰まらせる）、削除の条件か、削除されたリクエストの復元か、hold の読み方か、どれを直すかはテストが決める。\n4. `bun run typecheck` / `bun run synth` / `bun test` を通す。\n\n## 受け入れ基準（観測可能）\n\n- 緑判定の後も手番が静止するケースを再現するテストが、修正後に通る。\n- PR #1343 と同じコメント列（engineer push → awaiting-checks hold → 人の `/reviewer` 削除 → 緑判定）で、判定の結果が dispatch または waiting-for-person のどちらかになることを単体テストが示す。\n- `bun test` 全緑。\n\n## 完了条件（close 条件）\n\n修正を含む PR が本 issue の親ブランチへマージされ、上記受け入れ基準を満たしたことがマージヘッドで確認できたとき。\n\n## 制約\n\n- `.github/atomaton-runtime/` と `.github/workflows/` は生成物。修正は `.wac.ts` などの生成元と `src/` に対して行う。\n- 判定の意味論は `src/domain/work/pr-validation.ts` のモジュールコメントの「 Machinery starts an agent only where a CALL is waiting 」の原則に従う。緑で dispatch しないこと自体は正しい。悪いのは、その後に手番が誰にも渡らない分岐が存在すること。\n- atoma 側（PR #175）は同じ machinery の別リポジトリへの適用なので、本リポジトリの修正で解決するはず。atoma 側の実データも証拠として使ってよい。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1348",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T17:42:45Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "0a11e38643831ba96660c20413656892fc1582f72de4687171a56e2ecd2858b2",
+      "event_count": 1,
+      "agent": "atomaton"
+    }
+  }
+}
