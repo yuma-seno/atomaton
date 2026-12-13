@@ -437,6 +437,58 @@ describe("latestRequest", () => {
       claim: { kind: "body", agent: "engineer" },
     });
   });
+
+  // The stub above reads a request off `/agent` prose only; a real dispatch marker
+  // carries the name in its tag and IS a request (`requestedAgent` reads both). These
+  // tests are about markers, so they read the marker name locally.
+  const markerReaders: TurnReaders = {
+    ...readers,
+    requestedAgent: (body) => {
+      const m = /^DISPATCH (\S+)/.exec(body);
+      return m ? m[1]! : readers.requestedAgent(body);
+    },
+  };
+
+  // #1299: a dispatch marker a run already took up is not a standing request. The
+  // marker's run claimed it and answered it; reading it as the newest call made a
+  // validation dispatch the marker's agent over, while the dispatch that verified
+  // the same marker refused itself (`run-coming` on the unclaimed twin shape) —
+  // nobody started and the hold came down. The scan falls past it to the older
+  // request that is still standing.
+  test("a dispatch marker a run claimed and answered does not name the next agent", () => {
+    const command = humanAt("/reviewer");
+    const marker = { id: 8, body: "DISPATCH engineer", isHuman: false };
+    expect(
+      latestRequest(
+        "",
+        [command, marker, machineAt("CLAIM 8 RUN 3"), machineAt("RESULT done ANSWERS 8")],
+        markerReaders,
+      ),
+    ).toEqual({ agent: "reviewer", claim: { kind: "comment", id: command.id } });
+  });
+
+  // The marker itself is the ask (`CLAIM 8` names the marker's id), so the same
+  // consumption record is what the scan reads — and a marker whose run has not
+  // claimed it yet is untouched: a run is on its way for it.
+  test("an unclaimed dispatch marker still stands", () => {
+    const marker = { id: 8, body: "DISPATCH engineer", isHuman: false };
+    expect(latestRequest("", [marker], markerReaders)).toEqual({
+      agent: "engineer",
+      claim: { kind: "comment", id: 8 },
+    });
+  });
+
+  // Nothing older is standing either, so the consumed marker leaves the thread with
+  // no request at all — the answer that starts nobody, rather than a dead ask.
+  test("a consumed dispatch marker with no older request falls to the body", () => {
+    expect(
+      latestRequest(
+        "/engineer",
+        [{ id: 7, body: "DISPATCH reviewer", isHuman: false }, machineAt("CLAIM 7 RUN 2"), machineAt("RESULT done ANSWERS 7")],
+        markerReaders,
+      ),
+    ).toEqual({ agent: "engineer", claim: { kind: "body", agent: "engineer" } });
+  });
 });
 
 /**
