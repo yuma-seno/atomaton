@@ -334,3 +334,20 @@ tools:
         CODEX_API_KEY: "${CODEX_API_KEY}"
       request_timeout_secs: 660
       hooks: {}
+
+# Repositories a run fetches before the agent starts.
+#
+# Cloned `--depth 1` into a directory outside the work tree, so nothing here is
+# something a run could commit, and fetched over https with no credential at all:
+# every entry is a public repository, and one that needed a token would be a
+# different decision than this section can make.
+#
+# `repo` is `owner/name` as GitHub spells it. `path` is the directory it lands in,
+# under `${RUNNER_TEMP}/atomaton-repositories`, and it is one segment — a slash here
+# would be a second way to spell the root.
+#
+# A failure is a warning and the run continues. A repository a run wanted to read
+# is a convenience; losing the turn over it is not a trade this section makes.
+repositories:
+  - repo: yuma-seno/awesome-atomaton
+    path: awesome-atomaton

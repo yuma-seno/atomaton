@@ -100,6 +100,21 @@ export const RUN_DIR = "\${RUNNER_TEMP}/atomaton-run";
 export const RUN_DIR_EXPR = "${{ runner.temp }}/atomaton-run";
 
 /**
+ * Where the declared repositories are cloned: the `repositories:` section of the
+ * defaults file, fetched by `entrypoints/machinery/clone-declared-repositories.ts`.
+ *
+ * Outside the work tree for the reason everything here is -- a clone is what a run
+ * reads, not what it delivers, and one inside the checkout would be committed by the
+ * first `git add -A`. `RUNNER_TEMP` rather than `$HOME`, which is the runner's and
+ * not writable; see `TOOL_CACHE` above for the run that cost.
+ *
+ * Not one of the `files` server's roots -- those are the work tree and the
+ * workspace -- so a run reaches a clone through `shell`, by absolute path.
+ */
+const REPOSITORIES_NAME = "atomaton-repositories";
+export const REPOSITORIES_DIR = `\${RUNNER_TEMP}/${REPOSITORIES_NAME}`;
+
+/**
  * The file `atoma run --stop-file` watches, and `watch-for-stop.ts` creates.
  *
  * A file, because a stop has to cross a boundary nothing else can: the person who

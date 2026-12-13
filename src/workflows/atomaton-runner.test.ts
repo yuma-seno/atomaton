@@ -244,3 +244,51 @@ describe("the Antigravity CLI the provider starts", () => {
     expect(run, "atoma's default binary path").toContain("/usr/local/bin/agy");
   });
 });
+
+/**
+ * The repositories `defaults.yaml` declares, and where the step that fetches them sits.
+ *
+ * The list itself is deliberately absent from the workflow: the step is handed the
+ * defaults file from the machinery tree, so a repository is added by editing YAML and
+ * a pull request cannot choose what its own run clones. That is what is held here —
+ * the step names the file and the directory, and no repository. What the file
+ * declares is `domain/machinery/declared-repositories.test.ts`, and that a failed
+ * fetch exits 0 with a warning is `entrypoints/machinery/clone-declared-repositories.test.ts`.
+ */
+describe("the repositories a run clones before the agent starts", () => {
+  const STEP = "Clone declared repositories";
+
+  test("the step runs the clone script from the machinery tree", () => {
+    expect(runOf(STEP)).toContain(".github/atomaton-runtime/scripts/clone-declared-repositories.ts");
+  });
+
+  test("it reads the list from the machinery tree, not from this job's checkout", () => {
+    // The same trust rule as `environment.setup_commands`: a pull request must not be
+    // able to point the fetch at a repository of its choosing.
+    expect(runOf(STEP)).toContain(
+      '--defaults "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/defaults.yaml"',
+    );
+  });
+
+  test("no repository is written into the workflow, so the file is the only place one is added", () => {
+    expect(runOf(STEP)).not.toContain("awesome-atomaton");
+    expect(runOf(STEP)).not.toContain("github.com/");
+  });
+
+  test("the clone root is outside the work tree, so nothing the agent does commits a clone", () => {
+    expect(runOf(STEP)).toContain('--dest "${RUNNER_TEMP}/atomaton-repositories"');
+  });
+
+  test("it sits after environment setup and before the agent's own turn", () => {
+    const names = runnerSteps().map((step) => step.name);
+    const at = names.indexOf(STEP);
+    expect(at, `no step named "${STEP}"`).toBeGreaterThan(-1);
+    expect(at, "the project's environment is set up first").toBeGreaterThan(
+      names.indexOf("Run configured environment setup"),
+    );
+    expect(at, "the clone completes before the git identity the turn uses").toBeLessThan(
+      names.indexOf("Configure git identity"),
+    );
+    expect(at, "and before the agent starts").toBeLessThan(names.indexOf("Run agent"));
+  });
+});
