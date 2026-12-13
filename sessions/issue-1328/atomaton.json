@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1328: v0.42.0取り込み後、atomaton-deployワークフローがジョブなしで失敗する\n**Labels:** atomaton/waiting-for-person\n\nv0.42.0の取り込みブランチ（atomaton/update-v0.42.0）へのpushで、atomaton-deployワークフローのrunがジョブを1つも作らずにfailureになります。全リポジトリで起きています。\n\nwave対応で生成されたデプロイワークフローの形に問題がある疑いがあります。原因を特定して直してください。",
+      "content": "Issue #1328: v0.42.0取り込み後、atomaton-deployワークフローがジョブなしで失敗する\n**Labels:** atomaton/in-progress\n\nv0.42.0の取り込みブランチ（atomaton/update-v0.42.0）へのpushで、atomaton-deployワークフローのrunがジョブを1つも作らずにfailureになります。全リポジトリで起きています。\n\nwave対応で生成されたデプロイワークフローの形に問題がある疑いがあります。原因を特定して直してください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-13T14:03:11Z",
@@ -4279,25 +4279,215 @@
           }
         }
       ],
-      "reasoning_content": "Dependencies: #1330 (root cause) informs #1331 partially but #1331 can be built independent (detection checks). #1332 and #1333 both touch workflows; #1332's line-length reduction and #1333's fallback both land in src/workflows — #1333 should probably come after or can be parallel-ish, but they touch the same files (atomaton-check/deploy wac). To be safe, launch #1330 and #1331 in parallel now; #1332 and #1333 depend on each other's edits (same wac files) — sequence: #1333 first (it fixes the update-PR blocker), then #1332 (refactor + line length). Actually #1332 reduces lines that #1333 might fold into conditions... #1333 adds fallback steps which could create new long lines — #1332's 300-char acceptance would catch. Better: launch 1330 + 1331 now, and 1333 now too (independent files? both modify src/workflows/atomaton-check.wac.ts and atomaton-deploy.wac.ts). Conflict risk. I'll launch 1330, 1331 now, and hold 1332/1333 — but 1332 (script extraction) changes the same files as 1333. Launch 1333 now, 1332 after. Actually all four eventually merge into this branch sequentially. Launch 1330, 1331, 1333 together; 1332 after 1333 lands.\n\nWait — do sub-branches conflict? Each sub-issue branches from parent and merges back; siblings see siblings' work as it lands. Sequential merging avoids conflicts but parallel sub-branches cut from same point may conflict. Guidance: launch independent children together; dependent pending. 1332 and 1333 both edit atomaton-check.wac.ts — treat as dependent: 1333 first, then 1332. Launch 1330, 1331, 1333.",
-      "finish_reason": "tool_calls",
       "atoma_metadata": {
-        "github_comment_id": 7674657942,
-        "agent": "atomaton"
-      }
+        "agent": "atomaton",
+        "github_comment_id": 7674657942
+      },
+      "reasoning_content": "Dependencies: #1330 (root cause) informs #1331 partially but #1331 can be built independent (detection checks). #1332 and #1333 both touch workflows; #1332's line-length reduction and #1333's fallback both land in src/workflows — #1333 should probably come after or can be parallel-ish, but they touch the same files (atomaton-check/deploy wac). To be safe, launch #1330 and #1331 in parallel now; #1332 and #1333 depend on each other's edits (same wac files) — sequence: #1333 first (it fixes the update-PR blocker), then #1332 (refactor + line length). Actually #1332 reduces lines that #1333 might fold into conditions... #1333 adds fallback steps which could create new long lines — #1332's 300-char acceptance would catch. Better: launch 1330 + 1331 now, and 1333 now too (independent files? both modify src/workflows/atomaton-check.wac.ts and atomaton-deploy.wac.ts). Conflict risk. I'll launch 1330, 1331 now, and hold 1332/1333 — but 1332 (script extraction) changes the same files as 1333. Launch 1333 now, 1332 after. Actually all four eventually merge into this branch sequentially. Launch 1330, 1331, 1333 together; 1332 after 1333 lands.\n\nWait — do sub-branches conflict? Each sub-issue branches from parent and merges back; siblings see siblings' work as it lands. Sequential merging avoids conflicts but parallel sub-branches cut from same point may conflict. Guidance: launch independent children together; dependent pending. 1332 and 1333 both edit atomaton-check.wac.ts — treat as dependent: 1333 first, then 1332. Launch 1330, 1331, 1333.",
+      "finish_reason": "tool_calls"
     },
     {
       "role": "tool",
       "content": "{\"dispatched\":[\"#1330→atomaton\",\"#1331→atomaton\",\"#1333→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_d26a7feb58004e738b014ab3"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1331**\n\n3層の検査がすべてマージ後のヘッドに入り、#1331 の完了条件を満たしています。マージ先 `atomaton/issue-1328` のヘッド be9b546 の tree は、`bun test` を緑で通した検証ツリーと同じ tree SHA（c0ff8bc）です。マージ後に走らせたテストの対象と、ここで確認したヘッドの中身は同じバイトです。\n\n検査は次の3つで、どれも壊れた入力を与えると落ちることをテスト自身が示しています。\n\n1. `tests/contract/generated-workflow-syntax.test.ts` が `dist/.github/workflows/*.yml` を全件 js-yaml でパースします。破損フィクスチャ（500文字折り返し）は、折る前は通ることと折った後は落ちることを同じ呼び出しで確かめています。実際の `atomaton-deploy.yml` を500文字で折ると、この検査がファイル名を挙げて落ちました。\n2. `tests/contract/synth-determinism.test.ts` が使い捨てのツリーで `bun run synth` を2回実行し、`dist/` をバイト比較します。`build-dist.ts` に `Date.now()` を書かせると `built-at.txt` を名指しして落ちました。比較関数自体にも、片方にしかないファイルとバイト違いを検出するテストがあります。\n3. `src/verify-release-archive.ts` がアーカイブの各エントリを `dist/` のバイトと比較し、`publish-release.sh` が `--dist dist` を渡すので不一致なら publish が失敗します。バイト比較を外すと、新しく足した3つのテストだけが落ちました。実物でも、`dist/` を zip したものは exit 0 で無出力、`atomaton-deploy.yml` を折ったコピーを zip したものは exit 1 で `::error::.github/workflows/atomaton-deploy.yml in the archive is not the bytes the build holds (archive 22285 B, build 22284 B)` を返しました。\n\n変更されたファイルは7件（`publish-release.sh`、`src/verify-release-archive.ts`、`tests/contract` の4件、`types/js-yaml.d.ts`）で、`package.json` の `version` には触れていません。`bun run typecheck` は通り、`bun test` は 4173 pass / 6 skip / 0 fail でした。\n\n確かめていないことが2つ残ります。2回のビルドは同じ環境で走るため、bun のバージョンやOSによって変わるビルドは見えません（#1328 に残る問い）。パーサーは js-yaml なので、go-yaml だけが拒否する入力は検出できません。あわせて、層1が見るのは `dist/` だけで、更新機構が `.github/workflows/` へ書き込むときの破損は層3が publish の段で止める担当です。\n\nLinked pull requests:\n- #1334 Detect broken generated workflows and release assets in CI (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T15:43:22Z",
+        "event_type": "issue_comment",
+        "id": 7675247988,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1330**\n\n根因を特定し、修正をPR #1337としてmergeしました。\n\n**根因(確定)。** 「500文字折り返し」は実在しませんでした。GitHubのfailed run #1213のannotationが直接の原因を示しています: `Invalid workflow file: .github/workflows/atomaton-deploy.yml (Line: 493, Col: 39): Unexpected symbol: '*'` — 生成ワークフローが `ATOMATON_RUN_WAIT_ATTEMPTS: ${{ fromJSON(...wait_minutes) * 6 }}` という式を出していましたが、GitHub Actionsの式言語には算術演算子がなく、この1行がワークフローファイル全体を構文エラーにします。構文エラーのworkflowはジョブ0件でrunがfailureになる — #1328の症状と正確に一致します。yq/go-yaml・PyYAMLはどちらもこのYAMLを受け付けるため、以前のYAMLレベルの検証では見えませんでした。\n\n**証拠。** 更新ブランチfc98384のツリーとmainのツリーをblob SHAで全比較した結果、config.yamlを除いてバイト一致 — 折り返しはどのgit blobにも存在せず、リリースzipも更新機構も無関係でした。バンドルスクリプトに見える「500文字ちょうどの行」はsrc/の手書きの文字列連結で、ローカルの`bun run synth`出力とも一致します。以前の「折り返し」報告はGitHubのannotation・diff表示の見え方に由来すると判断します。\n\n**修正(merge済み)。** ポール予算を`wait_attempts`として`wait_minutes`と同じ場所(domain/delivery/wave-plan.tsの`waitAttempts()`、1読み/10秒×6)で算出し、plan-deployが独自outputとして公開(何も計画されないフォールバック経路も含む)。ワークフロー側は`fromJSON`だけで読む。src/**のみ変更、`version`は不変、`lineWidth: -1`は不変 — 制約どおり。契約テストが新しいoutput宣言と消費側を固定。\n\n**検証。** `bun run synth` 2回でdistバイト一致(決定論確認)、`bun run typecheck`合格、`bun run test` 4161 pass / 0 fail。\n\n**残ること(本Issue外)。** (1) このリポジトリのliveな`.github/workflows/atomaton-deploy.yml`とv0.42.0を取り込んだadoptorは`* 6`のまま壊れています — v0.42.1のReleaseが固定済みジェネレータを届けるまで直りません(#1328のリリース手順で実施)。(2) reviewer指摘の非ブロッキング項目: アップグレードフォールバック経路の`wait_attempts`行がテストでpinされていない(tests/contract/generated-workflows.test.ts:2556)。アサーション1行で閉じる後追い修正です。\n\nLinked pull requests:\n- #1337 Fix deploy workflow: GitHub expressions have no arithmetic — publish wait poll budget as a plan output (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T16:14:49Z",
+        "event_type": "issue_comment",
+        "id": 7675737244,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1333**\n\n完了条件を満たしています。#1333 の作業は PR #1343 として親ブランチ `atomaton/issue-1328` にマージされ、そのマージコミット `37115b9` が現在の親ブランチの先端です。マージされたヘッドは `1263b06` で、このコミットの必須チェック `atomaton-check` は success です。このチェックは `scan-secrets`、`typecheck`、`synth`、`bun run test`（全テスト）を実行します（`.github/atomaton/config.yaml` の `verify` ジョブ）ので、マージされたヘッドでテストが緑であることは CI 上で測れています。\n\n要件ごとの状況です。\n\n- 旧plannerの検出と詰め直し: `src/workflows/actions/wave-fallback.ts` を追加し、plan ステップの末尾で `$GITHUB_OUTPUT` を読みました。wave スロットの出力が無ければ旧 `jobs` を取り出し、wave 1 に詰め直します（`timeout_minutes` は deploy 60 / check 30 で補完、残りスロットは `[]`、deploy は `wait_minutes`/`wait_attempts` も書く）。詰め直しを選び degrade にしなかった理由はヘルパーのヘッダーに書いてあります。\n- check の split: `w1_uncredentialled` / `w1_credentialled` への振り分けを、v0.41 の split ステップと同じ `jq` フィルタで、旧planner を検出したときだけ実行します（`src/workflows/atomaton-check.wac.ts`）。\n- degrade の接続: 詰め直せない場合（`jobs` が無い、または配列でない）は全スロット `[]` と `degraded=` を書き、既存の verdict がその値を数えます。\n- 新形式では無変更: probe が存在すれば何も書きません。テスト「a planner that writes the wave outputs is left exactly as it answered」が担保しています。\n- 制約: `package.json` の `version` は触っていません。変更は 5 ファイルで、`src/workflows/**` と `src/entrypoints/machinery/**` の外は、issue 自身が検証項目で求めた contract テスト `tests/contract/generated-workflows.test.ts` だけです。\n\n完了条件そのものは `tests/contract/generated-workflows.test.ts` が証明しています。生成済みの plan ステップ本体を、v0.41 形式（`jobs` のみ、`timeout_minutes` 無し）で答える stub に対して実行し、`deploy-w1` の `if: needs.plan-deploy.outputs.w1 != '[]'` と `fromJSON(needs.plan-deploy.outputs.w1)` の matrix、詰め直された entry の `timeout_minutes: 60`、check 側の secrets 有無による振り分けを検査しています。単体側は `src/workflows/actions/wave-fallback.test.ts` の 6 ケースで、secrets 混在の入力を含みます。\n\nissue の文面から二点、意図的にずらしました。フォールバックは「plan ステップの後の別ステップ」ではなく同じステップの末尾に置いています。別ステップにすると全 job output を `steps.x.outputs || steps.plan.outputs` に書き換える必要があり、出力配線を動かさないほうが安全だと判断しました。単体テストは `plan-deploy.ts` / `plan-checks.ts` の既存テストではなく新しいヘルパーのテストに置いています。対象のスクリプトは無変更で、詰め直しはステップのシェルの挙動だからです。\n\n測れていないことが二つあります。実ランナー（checkout、`secrets`、`needs` 解決）はシミュレートしておらず、テストが見ているのは `$GITHUB_OUTPUT` の中身と終了コードです。実際の更新PRで緑になるかは、v0.42.1 を適用する PR の deploy/check が最終確認になります。\n\nLinked pull requests:\n- #1343 Repack a pre-wave planner's list into wave slots so an update run can deploy (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T18:23:19Z",
+        "event_type": "issue_comment",
+        "id": 7677738603,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1333). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T18:23:23Z",
+        "event_type": "issue_comment",
+        "id": 7677739667,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_9b7bf827b57c4f63b6d96fcc",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git log --oneline -8 origin/atomaton/issue-1328 2>/dev/null || git log --oneline -8 atomaton/issue-1328 2>/dev/null; git status --short | head; git branch --show-current\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"37115b98 Merge pull request #1343 from yuma-seno/atomaton/issue-1333\\n1263b06f Say what a repacked deploy list really does\\nbe22ab98 Repack a pre-wave planner's list so an update run can deploy\\n19be185b Merge pull request #1337 from yuma-seno/atomaton/issue-1330\\na81cea39 deploy workflow: publish the tag-wait poll budget as a plan output\\nbe9b546c Merge pull request #1334 from yuma-seno/atomaton/issue-1331\\n901f664a Add CI checks for the damage the v0.42.0 asset shipped\\n6925b1e9 Merge pull request #1327 from yuma-seno/atomaton/update-v0.42.0\\natomaton/issue-1328\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":320}",
+      "tool_call_id": "call_9b7bf827b57c4f63b6d96fcc"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_4bc7256e69cc4674b5635ce8",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git log --oneline -3; echo ---; bun run synth 2>&1 | tail -2; bun run typecheck 2>&1 | tail -2; echo ---; grep -n \\\"version\\\" package.json | head -2\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"37115b98 Merge pull request #1343 from yuma-seno/atomaton/issue-1333\\n1263b06f Say what a repacked deploy list really does\\nbe22ab98 Repack a pre-wave planner's list so an update run can deploy\\n---\\nbuild-dist: wrote .github/atomaton-runtime/config-declaration.json for v0.42.0\\nbuild-dist: wrote .github/atomaton-release.json for v0.42.0 (148 files)\\n$ tsc --noEmit\\n---\\n5:  \\\"version\\\": \\\"0.42.0\\\",\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":6684}",
+      "tool_call_id": "call_4bc7256e69cc4674b5635ce8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_a7f06203b3774ad49092e21b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git status --short | head -5; echo ---; bun test ./tests/contract/generated-workflow-syntax.test.ts ./tests/contract/synth-determinism.test.ts ./src/workflows/actions/wave-fallback.test.ts 2>&1 | tail -4; echo ---; awk 'length($0)>300 {c++} END {print \\\"lines>300 in dist workflows:\\\", c+0}' dist/.github/workflows/*.yml | head -5\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"---\\n 10 pass\\n 0 fail\\n 48 expect() calls\\nRan 10 tests across 3 files. [1421.00ms]\\n---\\nlines>300 in dist workflows: 28\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1589}",
+      "tool_call_id": "call_a7f06203b3774ad49092e21b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_6f91fc7037d74e2ea126ffd9",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"# #1332 (script-ification, 300-char goal) has not run yet — it was the dependent child I left pending. 28 long lines remain.\\n# Check whether run: blocks still hold long logic; the long lines include expressions. Check max line and where.\\nfor f in dist/.github/workflows/*.yml; do awk -v f=\\\"$f\\\" 'length($0)>m{m=length($0)} END{if(m>300) print f, m}' \\\"$f\\\"; done\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"dist/.github/workflows/atomaton-check.yml 355\\ndist/.github/workflows/atomaton-deploy.yml 518\\ndist/.github/workflows/atomaton-runner.yml 1139\\ndist/.github/workflows/atomaton-validate-pr.yml 466\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":176}",
+      "tool_call_id": "call_6f91fc7037d74e2ea126ffd9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_87be8d631a314b52819b1c22",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"# Deploy still 518? The deploy 518-line was the dispatch-new-tags if: — #1333 didn't touch that. #1330 moved *6 to an output, so wait_attempts line changed. Check what the 518 line is now.\\nawk 'length($0)==518 {print NR\\\": \\\"substr($0,1,120)}' dist/.github/workflows/atomaton-deploy.yml | head -3; grep -n \\\"wait_attempts\\\" dist/.github/workflows/atomaton-deploy.yml | head -3\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"496:     if: (always() && !cancelled()) && ((((((needs.plan-deploy.outputs.tags_before != '') && ((needs.deploy-w1.result == \\n62:      wait_attempts: ${{ steps.plan.outputs.wait_attempts }}\\n94:            echo \\\"wait_attempts=450\\\" >> \\\"$GITHUB_OUTPUT\\\"\\n109:              echo \\\"wait_attempts=450\\\" >> \\\"$PLAN_OUTPUT\\\"\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":162}",
+      "tool_call_id": "call_87be8d631a314b52819b1c22"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_700607da6b1d4f229e2460ed",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":1332}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-13T15:04:47Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"}],\"number\":1332,\"state\":\"OPEN\",\"title\":\"ワークフローの長いrunコマンドをランタイムスクリプトファイルに起こし、長行をなくす\",\"body\":\"## 背景\\n\\nIssue #1328 で指摘：ワークフローの `run:` 内コマンドが長大化すると、YAMLとしての長行が破損（v0.42.0の500文字折り返し）の温床になり、読みやすさも落とす。リポジトリの既存方針は「ワークフローは固定の殻、中身はスクリプト」（`src/workflows/atomaton-deploy.wac.ts` 冒頭のコメント、`src/workflows/actions/script-call.ts`）なので、この方向に整理する。\\n\\n## 仕事\\n\\n生成ワークフロー（`src/workflows/*.wac.ts`）の `run:` ブロックのうち、実質的にスクリプトになっている長いものを `.github/atomaton-runtime/scripts/`（実体は `src/entrypoints/machinery/`）のスクリプトファイルに起こす。対象と基準：\\n\\n- **起こす**：`atomaton-check.wac.ts` の verdict 報告ステップ、`atomaton-runner.wac.ts` の入力検証・ターン処理ステップ等、複数行のロジックを持つ `run:`。\\n- **起こさない**：1〜3行の呼び出し（`bun run \\\".../xxx.ts\\\" --args` は既にスクリプト呼び出しなのでそのまま）、`script-arrival.ts` が生成する存在確認シェル（これは生成ロジックの一部）、環境変数のexportだけのブロック。\\n- **条件式について**：`atomaton-deploy.wac.ts` の `dispatch-new-tags` の `if:`（518文字、今回破損した行）はコマンドではなく式なので、ファイルに起こせない。代わりに式自体を短くする（例：waveごとの成功条件を `needs.*.result` の列挙から、plan が出力する1つの集約出力に置き換える等）。出力の追加は `plan-deploy.ts`（`src/entrypoints/machinery/plan-deploy.ts`）と `publishWaves`（`src/entrypoints/machinery/lib/publish-matrix.ts`）側で行う。生成後の各行が **300文字以内** に収まることを目標にする。\\n\\n## 制約とインタフェース\\n\\n- スクリプトの追加は `src/entrypoints/machinery/` に置き、`build-dist.ts` のバンドル対象に自動で入る（entrypoints配下の規約に従う）。`.github/atomaton-release.json` はビルドで再生成されるので手編集しない。\\n- ワークフローからスクリプトを呼ぶ形は `scriptCommandWithArgs` / `scriptFile`（`src/workflows/actions/script-call.ts`）と `scriptArrivalRun`（`src/workflows/actions/script-arrival.ts`）の既存経路を使う。\\n- スクリプトの入出力は `GITHUB_OUTPUT` と環境変数で行う（既存の `step-output.ts`、`writeStepOutput` を使う）。\\n- `package.json` の `version` は編集しない。\\n- 動作を変えないリファクタリングであること。セマンティクスを変える変更（条件式の集約化）は、挙動が同一になることを既存テストで確認する。\\n\\n## 検証\\n\\n- `bun run typecheck`、`bun test`、`bun run synth` が通ること。\\n- `tests/contract/script-refs.test.ts`、`tests/contract/workflow-sources.test.ts`、`tests/contract/runner-layout.test.ts` が通ること。\\n- 生成後の `dist/.github/workflows/*.yml` の全行が300文字以内であることをテストで担保する（#1329 の検査と重複してもよい、このリファクタの受け入れ条件として）。\\n\\n## 完了条件（close condition）\\n\\n`src/workflows/` の `run:` ブロックからロジックがスクリプトに移され、生成後のすべてのワークフローYAMLの行長が300文字以内であること。マージされたPRのヘッドの dist（`bun run synth` で再生成）で確認する。\\n\",\"total_comments\":0,\"parent\":{\"number\":1328,\"title\":\"v0.42.0取り込み後、atomaton-deployワークフローがジョブなしで失敗する\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[]}",
+      "tool_call_id": "call_700607da6b1d4f229e2460ed"
+    },
+    {
+      "role": "assistant",
+      "content": "#1332（スクリプト化リファクタ）が残っています。依存が解消されたので起動します。",
+      "tool_calls": [
+        {
+          "id": "call_19abc6f79f9b4e7ba4bebc5b",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\": \"atomaton\", \"issue\": 1332}]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls",
+      "atoma_metadata": {
+        "github_comment_id": 7677782476,
+        "agent": "atomaton"
+      }
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1332→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_19abc6f79f9b4e7ba4bebc5b"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 3,
+      "event_count": 7,
       "session_number": "1328",
-      "snapshot_hash": "c86b06e26561aa67093e03bd8e4bfe4abd5913c666a28c94829e186814be5fcc",
+      "snapshot_hash": "774b567be8d03bc5929031043f9358be4084a4c7fa3db0d711a9c99f93906022",
       "type": "issue",
       "version": 1
     }
@@ -4350,6 +4540,27 @@
         }
       },
       "started": "2026-12-13T15:02:38Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T18:26:10Z",
+      "ended_because": "completed",
+      "iterations": 7,
+      "loop_recoveries": 0,
+      "messages": 464,
+      "seconds": 60,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "github": {
+          "get_issue": 1
+        },
+        "shell": {
+          "bash": 5
+        }
+      },
+      "started": "2026-12-13T18:25:10Z"
     }
   ]
 }
