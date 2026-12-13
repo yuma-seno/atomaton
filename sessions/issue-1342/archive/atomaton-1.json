@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1342: Clone awesome-atomaton at agent run start from a defaults-file declaration (failure = warning)\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1325\n\n**Sub-issue of:** #1325\n**Parent branch:** `atomaton/issue-1325`\n\n# Declare awesome-atomaton as a clone-at-run-start repository and fetch it in the runner workflow\n\n## What\n\nTwo pieces, building on the restructured defaults file from #1341:\n\n1. **Declaration.** Add a defaults section to the (now top-level) defaults file declaring repositories to clone before an agent run: `awesome-atomaton` into a fixed path **outside the working tree** (e.g. under `${RUNNER_TEMP}/...` — `$HOME` is not writable on these runners, see `TOOL_CACHE` precedent in `src/workflows/runner/paths.ts`). Shape is ours to pick; a small array of `{ repo, path }` (or `owner/name` + `path`) items fits the \"array-typed sections\" the file now supports. Ship the entry for `awesome-atomaton` (owner `yuma-seno`, repo `awesome-atomaton` — verify the actual repo name/slug on GitHub before hardcoding).\n\n2. **Fetch step.** In the runner workflow, at the start of the agent run (before `Run agent`; the natural home is near or inside the machinery/setup region of `atomaton-runner.wac.ts` / `run-agent.ts` — a new step or a script under `src/entrypoints/machinery/` following `run-environment-setup.ts`'s pattern), clone each declared repo if not already present. **Failure must not stop the run**: emit a `::warning::` and continue. Use a git clone with a shallow/`--depth 1` fetch to keep it cheap.\n\n## Scope\n\n- Reader for the new section (mirrors `shipped-servers.ts` reading the tools section — keep it a separate small reader; do not overload `toolDefaults()`).\n- New machinery script + step wiring in the runner workflow generator, with the step reading the declaration from the machinery tree (default branch), same trust rule as `environment.setup_commands`.\n- The clone target path must be outside the work tree and consistent across steps in the job (consider whether to export it as an env var alongside `MACHINERY`).\n- Tests: a contract test covering the declaration parsing and a test that the clone step's failure path emits a warning and exits 0 (the step's bash can be asserted at the generator level — see `atomaton-runner.test.ts` for how workflow text is asserted).\n\n## Constraints\n\n- No credentials may enter this step — a public clone needs none; if the repo is private, that is a blocker to name in the parent, not to solve with a token here.\n- The step must never touch `GITHUB_TOKEN`-dependent auth unless the reader of this issue finds it unavoidable and says so in the report.\n- Generated workflows: edit the `.wac.ts` source, never the YAML under `.github/workflows/`.\n\n## Acceptance criteria\n\n- `bun run typecheck && bun run synth && bun run test` pass.\n- The generated runner workflow text contains a clone step for `awesome-atomaton` whose failure path is `::warning::` + continue (visible in the step text or its script).\n- `atomaton-runner.test.ts` (or a sibling contract test) asserts both: the clone is declared-driven, and failure does not abort the job.\n\n## Close condition\n\nClosed when the pull request delivering this merges into `atomaton/issue-1325` and CI (verify) is green on its head — verified by the parent run reading the merged PR.",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1342",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T16:29:40Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "069aaae92217903a29b0d6fb453869c0b73ae0efaefa319baa3e7ee5fc57382d",
+      "event_count": 1,
+      "agent": "atomaton"
+    }
+  }
+}
