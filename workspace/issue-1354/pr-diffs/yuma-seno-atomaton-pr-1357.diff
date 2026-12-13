@@ -1,0 +1,299 @@
+diff --git a/src/adapters/github/issue-index.test.ts b/src/adapters/github/issue-index.test.ts
+index 43b5d0457..6513b4572 100644
+--- a/src/adapters/github/issue-index.test.ts
++++ b/src/adapters/github/issue-index.test.ts
+@@ -133,3 +133,59 @@ describe("an issue whose comments cannot be read", () => {
+     expect(eight).toEqual(storedIssue(8, ["eight's old comment"]));
+   });
+ });
++
++/**
++ * The published file is read by strict JSON parsers (`jq`, Python), which refuse a
++ * lone surrogate half: JSON.stringify writes one as a bare `\udXXX` escape. Every
++ * string stored here is cut at a fixed length, so a cut landing between the halves
++ * of a pair would strand one — the writer's job, not only the tokenizer's.
++ */
++describe("a body or comment cut at the limit", () => {
++  // One code unit short of the limit, so the emoji's high half sits at the cut.
++  const longBody = "a".repeat(5999) + "🎉" + "b";
++  const longComment = "a".repeat(2999) + "🎉";
++
++  test("the stored body never ends between the halves of a pair", () => {
++    const refreshed = inChild<IndexedIssue[]>(
++      [{ match: [LISTING], stdout: JSON.stringify([{ ...apiIssue(7), body: longBody }]) },
++       { match: ["repos/o/r/issues/7/comments"], stdout: "[]" }],
++      `
++        const { fetchIssues } = await import(${JSON.stringify(INDEX)});
++        process.stdout.write(JSON.stringify(fetchIssues("o/r", "2026-09-01T00:00:00Z")));
++      `,
++    );
++    expect(refreshed[0]?.body.length).toBeLessThanOrEqual(6000);
++    expect(refreshed[0]?.body.endsWith("🎉")).toBe(false);
++    for (const ch of refreshed[0]?.body ?? "") {
++      const unit = ch.codePointAt(0)!;
++      expect(unit < 0xd800 || unit > 0xdfff, "stored body holds a lone surrogate").toBe(true);
++    }
++  });
++
++  test("a stored comment never holds a lone surrogate, through a full build", () => {
++    const built = inChild<{ issues: IndexedIssue[] }>(
++      [
++        { match: [LISTING], stdout: JSON.stringify([apiIssue(7)]) },
++        { match: ["repos/o/r/issues/comments?per_page=100"], stdout: JSON.stringify([{ body: longComment, issue_url: "https://api.github.com/repos/o/r/issues/7" }]) },
++      ],
++      `
++        const { withDerived, fetchIssues } = await import(${JSON.stringify(INDEX)});
++        const index = withDerived({
++          version: 0,
++          updatedThrough: "2026-09-06T00:00:00Z",
++          issues: fetchIssues("o/r"),
++        });
++        process.stdout.write(JSON.stringify(index));
++      `,
++    );
++    const comment = built.issues[0]?.comments[0] ?? "";
++    expect(comment.length).toBeLessThanOrEqual(3000);
++    for (const ch of comment) {
++      const unit = ch.codePointAt(0)!;
++      expect(unit < 0xd800 || unit > 0xdfff, "stored comment holds a lone surrogate").toBe(true);
++    }
++    // And the published form parses under a strict reader: JSON.parse accepts lone
++    // surrogate escapes, so the string itself is what has to be checked.
++    expect(JSON.stringify(built).includes("\\ud83c") || JSON.stringify(built).includes("\\udc00")).toBe(false);
++  });
++});
+diff --git a/src/adapters/github/issue-index.ts b/src/adapters/github/issue-index.ts
+index 80ec6ce9e..65de65b76 100644
+--- a/src/adapters/github/issue-index.ts
++++ b/src/adapters/github/issue-index.ts
+@@ -17,6 +17,7 @@
+ import { ghPaginated } from "./gh.ts";
+ import { commentBodies } from "./thread.ts";
+ import { buildIndex, splitBody, type Bm25Index, type Chunk } from "../../shared/bm25.ts";
++import { safeEnd } from "../../shared/safe-end.ts";
+ 
+ /**
+  * The branch the index lives on, which is its own and holds one commit.
+@@ -58,8 +59,15 @@ export const INDEX_PATH = "issue-index.json";
+  * would ever fetch them again — the stored `updated_at` matches GitHub's, so
+  * neither the `?since=` cursor nor the sweep sees them as stale. Bumping the
+  * version is what rebuilds them.
++ *
++ * Version 4 forces the same rebuild after the tokenizer and the chunker stopped
++ * cutting surrogate pairs in half (bm25.ts). An index built before that fix can
++ * hold tokens and passages with lone surrogate halves, which JSON.stringify
++ * writes as bare `\udXXX` escapes that strict parsers — jq, Python — refuse on
++ * the published file. Rebuilding re-reads every issue and comment once, which is
++ * the cost that makes the file readable to everyone the branch publishes it for.
+  */
+-export const INDEX_VERSION = 3;
++export const INDEX_VERSION = 4;
+ 
+ export interface IssueIndex {
+   version: number;
+@@ -184,7 +192,7 @@ export function fetchIssues(repo: string, since?: string): IndexedIssue[] {
+     fresh.push({
+       number: issue.number,
+       title: issue.title,
+-      body: (issue.body ?? "").slice(0, MAX_BODY),
++      body: (issue.body ?? "").slice(0, safeEnd(issue.body ?? "", MAX_BODY)),
+       state: issue.state,
+       updatedAt: issue.updated_at,
+       comments: comments ?? [],
+@@ -201,7 +209,7 @@ function allComments(repo: string): Map<number, string[]> {
+     const number = Number(comment.issue_url.split("/").pop());
+     if (!Number.isInteger(number) || !comment.body) continue;
+     const list = byIssue.get(number) ?? [];
+-    if (list.length < MAX_COMMENTS_PER_ISSUE) list.push(comment.body.slice(0, MAX_COMMENT));
++    if (list.length < MAX_COMMENTS_PER_ISSUE) list.push(comment.body.slice(0, safeEnd(comment.body, MAX_COMMENT)));
+     byIssue.set(number, list);
+   }
+   return byIssue;
+@@ -226,7 +234,7 @@ function commentsOf(repo: string, issue: number): string[] | null {
+     return commentBodies(repo, issue)
+       .filter((body) => body)
+       .slice(0, MAX_COMMENTS_PER_ISSUE)
+-      .map((body) => body.slice(0, MAX_COMMENT));
++      .map((body) => body.slice(0, safeEnd(body, MAX_COMMENT)));
+   } catch (error) {
+     log(`WARN could not read #${issue}'s comments: ${(error as Error).message}`);
+     return null;
+@@ -272,7 +280,7 @@ function fetchIssueBodies(repo: string): IndexedIssue[] {
+     .map((issue) => ({
+       number: issue.number,
+       title: issue.title,
+-      body: (issue.body ?? "").slice(0, MAX_BODY),
++      body: (issue.body ?? "").slice(0, safeEnd(issue.body ?? "", MAX_BODY)),
+       state: issue.state,
+       updatedAt: issue.updated_at,
+       comments: [],
+diff --git a/src/entrypoints/tools/mcp/lib/fetch-body.ts b/src/entrypoints/tools/mcp/lib/fetch-body.ts
+index 76f0c3d28..5cecb22cf 100644
+--- a/src/entrypoints/tools/mcp/lib/fetch-body.ts
++++ b/src/entrypoints/tools/mcp/lib/fetch-body.ts
+@@ -42,6 +42,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
+ import { WORKSPACE_PATH } from "../../../../domain/work/workspace.ts";
+ import { MAX_FILE_BYTES } from "../../../../domain/work/workspace-size.ts";
+ import { TOOL_OUTPUT_BUDGET } from "../../../../shared/tool-output.ts";
++import { safeEnd } from "../../../../shared/safe-end.ts";
+ 
+ /** The directory the bodies are saved in, under the one path an agent can read them from. */
+ export const FETCH_BODY_DIR = `${WORKSPACE_PATH}/fetch`;
+@@ -91,18 +92,12 @@ export interface SavedFetchBody {
+   dropped: number;
+ }
+ 
+-/** Whether a UTF-16 code unit is the first half of a surrogate pair. */
+-function isHighSurrogate(code: number): boolean {
+-  return code >= 0xd800 && code <= 0xdbff;
+-}
+-
+ /**
+  * How many of `text`'s first characters end at or before `count`, never between the halves of a
+  * pair: half an emoji is not text any reader can put back together.
+  */
+ function endAt(text: string, count: number): number {
+-  if (count >= text.length) return text.length;
+-  return count > 0 && isHighSurrogate(text.charCodeAt(count - 1)) ? count - 1 : count;
++  return safeEnd(text, count);
+ }
+ 
+ /** The file one request's body is saved to, under the workspace. */
+diff --git a/src/shared/bm25.test.ts b/src/shared/bm25.test.ts
+index c4686e11f..3b3ee0de7 100644
+--- a/src/shared/bm25.test.ts
++++ b/src/shared/bm25.test.ts
+@@ -38,6 +38,19 @@ describe("splitBody", () => {
+       expect(parts.every((p) => p.length <= 700)).toBe(true);
+     });
+ 
++    // A chunk boundary that lands between the halves of a surrogate pair would
++    // strand a lone half, which JSON.stringify writes as a bare \udXXX escape
++    // that jq and Python refuse on the published index.
++    test("does not cut a surrogate pair in half", () => {
++      const parts = splitBody("x".repeat(699) + "🎉" + "y".repeat(100));
++      for (const part of parts) {
++        for (const ch of part) {
++          const unit = ch.codePointAt(0)!;
++          expect(unit < 0xd800 || unit > 0xdfff, `chunk holds a lone surrogate`).toBe(true);
++        }
++      }
++    });
++
+     // The property that matters. A section with no heading and no blank line
+     // inside it is ordinary in a long issue, and everything past the first chunk
+     // was absent from the index entirely -- so a search for a phrase near the end
+@@ -72,6 +85,22 @@ describe("tokenize", () => {
+   test("ignores punctuation and case", () => {
+     expect(tokenize("A-B")).toEqual(tokenize("a b"));
+   });
++
++  // JSON.stringify writes a lone surrogate half as a bare \udXXX escape, which
++  // strict parsers (jq, Python) refuse -- and the index is published for exactly
++  // those readers. Every token must therefore be whole code points.
++  test("never produces a lone surrogate, because the index must survive jq", () => {
++    const tokens = tokenize("emoji 🎉 here and 🇯🇵 too");
++    // The emoji rides with the characters either side of it, since the space
++    // around it is stripped before the bigram walk.
++    expect(tokens).toContain("i🎉");
++    for (const token of tokens) {
++      for (const ch of token) {
++        const unit = ch.codePointAt(0)!;
++        expect(unit < 0xd800 || unit > 0xdfff, `${JSON.stringify(token)} holds a lone surrogate`).toBe(true);
++      }
++    }
++  });
+ });
+ 
+ describe("score", () => {
+diff --git a/src/shared/bm25.ts b/src/shared/bm25.ts
+index 44eda0c96..215c93454 100644
+--- a/src/shared/bm25.ts
++++ b/src/shared/bm25.ts
+@@ -139,8 +139,20 @@ function trimmed(piece: Passage): Passage {
+ function cutToWidth(piece: Passage, limit: number): Passage[] {
+   if (piece.text.length <= limit) return [piece];
+   const chunks: Passage[] = [];
+-  for (let at = 0; at < piece.text.length; at += limit) {
+-    chunks.push(trimmed({ text: piece.text.slice(at, at + limit), start: piece.start + at }));
++  // Cut at code-point boundaries: a slice that splits a surrogate pair leaves a
++  // lone half, which JSON.stringify writes out as a bare `\udXXX` escape that
++  // strict JSON parsers refuse on the published index.
++  for (let at = 0; at < piece.text.length; ) {
++    let end = at + limit;
++    if (end < piece.text.length) {
++      const last = piece.text.charCodeAt(end - 1);
++      if (last >= 0xd800 && last <= 0xdbff) end -= 1;
++    }
++    // Guard against `limit === 1` meeting a surrogate pair, which would
++    // otherwise loop forever on an empty chunk.
++    if (end <= at) end = at + (piece.text.codePointAt(at)! > 0xffff ? 2 : 1);
++    chunks.push(trimmed({ text: piece.text.slice(at, end), start: piece.start + at }));
++    at = end;
+   }
+   return chunks;
+ }
+@@ -172,7 +184,20 @@ export function lineAt(text: string, offset: number): number {
+ export function tokenize(text: string): string[] {
+   const compact = text.toLowerCase().replace(/[\s、。（）()：:,.\n\r\t`*#|[\]{}<>/\\"'-]+/g, "");
+   const tokens: string[] = [];
+-  for (let i = 0; i < compact.length - 1; i++) tokens.push(compact.slice(i, i + 2));
++  // Advance by one code point, not one code unit: an emoji's surrogate pair is
++  // two code units, and a slice that cuts between the halves produces a lone
++  // surrogate, which JSON.stringify writes out as a bare `\udXXX` escape that
++  // strict JSON parsers (`jq`, Python) refuse -- and the index is published for
++  // exactly those readers.
++  for (let i = 0; i < compact.length; ) {
++    const step = compact.codePointAt(i)! > 0xffff ? 2 : 1;
++    const next = i + step;
++    if (next >= compact.length) break;
++    let second = next + 1;
++    if (compact.charCodeAt(second) >= 0xdc00 && compact.charCodeAt(second) <= 0xdfff) second += 1;
++    tokens.push(compact.slice(i, second));
++    i = next;
++  }
+   for (const identifier of text.toLowerCase().match(/[a-z_][a-z0-9_]{2,}/g) ?? []) tokens.push(identifier);
+   return tokens;
+ }
+diff --git a/src/shared/safe-end.test.ts b/src/shared/safe-end.test.ts
+new file mode 100644
+index 000000000..0194e8035
+--- /dev/null
++++ b/src/shared/safe-end.test.ts
+@@ -0,0 +1,19 @@
++import { describe, expect, test } from "bun:test";
++import { safeEnd } from "./safe-end.ts";
++
++describe("safeEnd", () => {
++  test("passes a string that ends whole through unchanged", () => {
++    expect(safeEnd("abc🎉def", 8)).toBe(8);
++    expect(safeEnd("abc", 5)).toBe(3);
++  });
++
++  test("steps back one code unit when the cut lands between the halves of a pair", () => {
++    // The high half sits at index 3; cutting at 4 would strand it.
++    expect(safeEnd("abc🎉def", 4)).toBe(3);
++  });
++
++  test("does not step back for a low half or non-surrogate text", () => {
++    expect(safeEnd("ab\ude4acd", 3)).toBe(3);
++    expect(safeEnd("abcd", 3)).toBe(3);
++  });
++});
+diff --git a/src/shared/safe-end.ts b/src/shared/safe-end.ts
+new file mode 100644
+index 000000000..b8babd405
+--- /dev/null
++++ b/src/shared/safe-end.ts
+@@ -0,0 +1,11 @@
++/**
++ * How many of `text`'s first characters end at or before `count`, never between the halves of a
++ * surrogate pair: half an emoji is not text any reader can put back together, and a string cut
++ * between the halves reaches JSON.stringify, which writes the lone half out as a bare `\udXXX`
++ * escape that strict JSON parsers (`jq`, Python) refuse.
++ */
++export function safeEnd(text: string, count: number): number {
++  if (count >= text.length) return text.length;
++  const last = text.charCodeAt(count - 1);
++  return count > 0 && last >= 0xd800 && last <= 0xdbff ? count - 1 : count;
++}
