@@ -885,10 +885,13 @@ function refuseOutstandingRequest(
     // command, so the run starting here IS the run that command waits for — and a
     // take-down would tell its author it will never be run, seconds before it is.
     //
-    // Nothing is written in its place: the marker above is the newer request, so the
-    // command stops standing on its own (`newestRequest`). A MACHINERY marker for the
-    // same agent settles as before — the run claims the NEW marker, so the old one
-    // really was never taken up.
+    // Nothing is written in its place. `newestRequest` no longer returns the command —
+    // the marker above is the newer request — but that is the ORDERING read, not the
+    // general one: `latestRequest` still sees the command until something records having
+    // served it. The caller dispatching FOR that command therefore passes its id as
+    // `fulfils` (#1299), which writes `atomaton:dispatches=<ask>` on the marker. A
+    // MACHINERY marker for the same agent settles as before — the run claims the NEW
+    // marker, so the old one really was never taken up.
     if (read.standing.human && read.standing.agent === d.agent) {
       log(
         `${d.context}: the request #${read.standing.ask} standing on #${d.number} asks for ${d.agent}, ` +

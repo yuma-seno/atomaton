@@ -577,6 +577,22 @@ describe("latestRequest", () => {
     ).toEqual({ agent: "engineer", claim: { kind: "comment", id: command.id } });
   });
 
+  // The patrol's shape (#986/#1207): a person's command nothing took up, the marker the
+  // pass dispatched for it, and that run's claim and ending. The command is a person's
+  // comment and is the target the link names; without the link it would stand again and
+  // the next validation would start the agent the patrol already started.
+  test("a marker that dispatched a person's command spends it", () => {
+    const command = humanAt("/engineer");
+    const marker = machineAt(`DISPATCH engineer FULFILS ${command.id}`);
+    expect(
+      latestRequest(
+        "",
+        [command, marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
+        markerReaders,
+      ),
+    ).toBeUndefined();
+  });
+
   /**
    * The link is believed only where the thread bears it out: the request is older than
    * the marker and asks for the same agent, and the marker is the machinery's own. An
