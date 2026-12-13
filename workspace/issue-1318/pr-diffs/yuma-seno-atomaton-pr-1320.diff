@@ -1,5 +1,5 @@
 diff --git a/src/adapters/actions/dispatch-targets.test.ts b/src/adapters/actions/dispatch-targets.test.ts
-index d3f033ee4..9fbd85e58 100644
+index d3f033ee4..312c5237a 100644
 --- a/src/adapters/actions/dispatch-targets.test.ts
 +++ b/src/adapters/actions/dispatch-targets.test.ts
 @@ -14,6 +14,9 @@
@@ -12,7 +12,7 @@ index d3f033ee4..9fbd85e58 100644
  import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
  import { ciDispatchArgs } from "./dispatch-targets.ts";
  import {
-@@ -169,3 +172,95 @@ describe("ciDispatchArgs' refusals", () => {
+@@ -169,3 +172,115 @@ describe("ciDispatchArgs' refusals", () => {
      expect(form.form === "refused" ? form.reason : "").toContain("no branch was given");
    });
  });
@@ -31,18 +31,20 @@ index d3f033ee4..9fbd85e58 100644
 + */
 +describe("dispatchPrValidation, one validation per head", () => {
 +  const HOLD_AT = "2026-10-24T09:00:00Z";
-+  /** The hold a dispatch path posts before it starts anything, naming the head. */
-+  const hold = (head: string, createdAt = HOLD_AT): FakeGhRule => ({
++  /** The holds on the pull request, oldest first, as `--paginate` hands the thread over. */
++  const holds = (...marks: { head: string; at?: string }[]): FakeGhRule => ({
 +    match: ["api", "repos/o/r/issues/7/comments"],
-+    stdout: JSON.stringify([
-+      {
-+        id: 900,
-+        body: `<!-- atomaton:hold=validation head=${head} ask=12 run=34 -->\nAtomaton: CI is running.`,
-+        created_at: createdAt,
++    stdout: JSON.stringify(
++      marks.map((mark, index) => ({
++        id: 900 + index,
++        body: `<!-- atomaton:hold=validation head=${mark.head} ask=12 run=34 -->\nAtomaton: CI is running.`,
++        created_at: mark.at ?? HOLD_AT,
 +        user: { type: "Bot" },
-+      },
-+    ]),
++      })),
++    ),
 +  });
++  /** One hold: what a dispatch path posts before it starts anything, naming the head. */
++  const hold = (head: string, at = HOLD_AT): FakeGhRule => holds({ head, at });
 +  /** A validation run for the pull request that has not finished, created at `at`. */
 +  const validating = (at: string): FakeGhRule => ({
 +    match: ["run", "list", "atomaton-validate-pr.yml"],
@@ -107,9 +109,27 @@ index d3f033ee4..9fbd85e58 100644
 +    const answer = once({}, [hold(SHA), validating("2026-10-24T09:00:05Z")]);
 +    expect(answer.calls).toHaveLength(1);
 +  });
++
++  /**
++   * The reuse's own hold (#1320's review). A path that reuses a validation still posts a
++   * hold, because "a validation is on its way" is true either way — and that hold is
++   * newer than the run it is reusing. Anchored on the newest hold, the head's second
++   * announcement made the live run look older than the head, and the next dispatch started
++   * a run that cancelled it: the cancellation this rule exists to prevent, caused by the
++   * rule itself. The earliest hold naming the head is the anchor, and a later one cannot
++   * move it.
++   */
++  test("a second hold for the same head does not make the live run look older than it", () => {
++    const answer = once({ head: SHA }, [
++      holds({ head: SHA, at: "2026-10-24T09:00:00Z" }, { head: SHA, at: "2026-10-24T09:00:10Z" }),
++      validating("2026-10-24T09:00:05Z"),
++    ]);
++    expect(answer.dispatched).toBe(true);
++    expect(answer.calls).toEqual([]);
++  });
 +});
 diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
-index 79b960b2e..57f039ca8 100644
+index 4c79cfb53..6e886022b 100644
 --- a/src/adapters/actions/dispatch-targets.ts
 +++ b/src/adapters/actions/dispatch-targets.ts
 @@ -51,8 +51,10 @@
@@ -119,8 +139,8 @@ index 79b960b2e..57f039ca8 100644
 +import { askingRunId, liveValidationRun } from "../../adapters/github/run-status.ts";
 +import { listComments, type Comment } from "../../adapters/github/thread.ts";
  import { runWaitOptions, waitForDispatchRunNamed, type WorkflowRun } from "../../adapters/github/workflow-runs.ts";
--import { DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
-+import { DISPATCH_TAG, HOLD_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+-import { DISPATCHES_TAG, DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { DISPATCH_TAG, DISPATCHES_TAG, HOLD_TAG, withLLMContext } from "../../adapters/github/tags.ts";
  import { commentOnWithId } from "../../adapters/github/comments.ts";
  import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
  import { dispatchRunner, type DispatchOutcome } from "./dispatch.ts";
@@ -168,7 +188,7 @@ index 79b960b2e..57f039ca8 100644
    return dispatchWorkflow(
      `dispatchPrValidation: validating PR #${prNumber}`,
      PR_VALIDATION_WORKFLOW,
-@@ -143,6 +175,54 @@ export function dispatchPrValidation(
+@@ -143,6 +175,64 @@ export function dispatchPrValidation(
    );
  }
  
@@ -178,31 +198,40 @@ index 79b960b2e..57f039ca8 100644
 + * Two facts, both read rather than remembered, because this answer decides whether a
 + * dispatch starts anything at all:
 + *
-+ *   - the newest machinery hold on the pull request — every path that starts a validation
-+ *     posts one, and it names the head it is for (`adapters/github/tags.ts`'s `HOLD_TAG`);
++ *   - a machinery hold on the pull request that names this head — every path that starts a
++ *     validation posts one, and it names the head it is for (`adapters/github/tags.ts`'s
++ *     `HOLD_TAG`);
 + *   - a validation run for this pull request that has not finished, and when GitHub
 + *     created it (`adapters/github/run-status.ts`'s `liveValidationRun`).
 + *
 + * The run must have been created AFTER that hold was written. A hold written now cannot
 + * vouch for a run started before it: that run is validating an older head, and a push
 + * that moved the head is exactly the case where the old validation should be cancelled
-+ * and a new one started. Anything this cannot read — an unreadable thread, a hold with no
-+ * head, an unreadable listing, a time GitHub did not answer — is NOT "already validating":
-+ * the cost of a spare run is a cancellation, and the cost of a wrongly skipped one is a
-+ * commit nothing validates.
++ * and a new one started. Anything this cannot read — an unreadable thread, no hold naming
++ * this head, an unreadable listing, a time GitHub did not answer — is NOT "already
++ * validating": the cost of a spare run is a cancellation, and the cost of a wrongly
++ * skipped one is a commit nothing validates.
++ *
++ * The EARLIEST hold naming the head, not the newest. A path that reuses a validation still
++ * posts its own hold (`pr-read.ts` and `pr-write.ts` write one under `if (dispatched)`,
++ * and a reuse answers `true`), and that hold is newer than the run it is reusing. Anchored
++ * on the newest, the reuse's own hold would make the live run look older than the head's
++ * announcement, and the next dispatch would start the run that cancels it — the very
++ * cancellation this rule exists to stop. The earliest hold is the one that first said
++ * "this head is being validated", and no later hold can move it.
 + */
 +function validationAlreadyRunning(repo: string, prNumber: number, head: string): boolean {
-+  const hold = newestHoldOn(repo, prNumber);
-+  if (hold === undefined || hold.head === "" || hold.head !== head) return false;
++  const holdAt = holdAnnouncing(repo, prNumber, head);
++  if (holdAt === undefined) return false;
 +  const live = liveValidationRun(repo, prNumber, askingRunId());
 +  if (!live.read || !live.live) return false;
-+  const holdAt = Date.parse(hold.createdAt);
++  const announcedAt = Date.parse(holdAt);
 +  const runAt = Date.parse(live.createdAt);
-+  return Number.isFinite(holdAt) && Number.isFinite(runAt) && runAt > holdAt;
++  return Number.isFinite(announcedAt) && Number.isFinite(runAt) && runAt > announcedAt;
 +}
 +
-+/** The newest machinery hold on a pull request, and when it was written — or `undefined`. */
-+function newestHoldOn(repo: string, prNumber: number): { head: string; createdAt: string } | undefined {
++/** When the earliest hold naming `head` was written, or `undefined` if no hold names it. */
++function holdAnnouncing(repo: string, prNumber: number, head: string): string | undefined {
 +  let comments: readonly Comment[];
 +  try {
 +    comments = listComments(repo, prNumber);
@@ -212,10 +241,11 @@ index 79b960b2e..57f039ca8 100644
 +    // it had before this rule existed.
 +    return undefined;
 +  }
-+  for (let index = comments.length - 1; index >= 0; index -= 1) {
-+    const comment = comments[index];
-+    if (comment === undefined || !HOLD_TAG.hasProse(comment.body ?? "")) continue;
-+    return { head: HOLD_TAG.readProse(comment.body ?? "")?.head ?? "", createdAt: comment.created_at ?? "" };
++  for (const comment of comments) {
++    const body = comment.body ?? "";
++    if (!HOLD_TAG.hasProse(body)) continue;
++    if (HOLD_TAG.readProse(body)?.head !== head) continue;
++    return comment.created_at ?? "";
 +  }
 +  return undefined;
 +}
@@ -224,10 +254,10 @@ index 79b960b2e..57f039ca8 100644
   * After a pull request merges, re-invoke the agent that created it on the linked
   * sub-issue, instead of silently closing that sub-issue here.
 diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
-index fd3329c86..8a6613e21 100644
+index f59e46675..9875ce8dd 100644
 --- a/src/adapters/actions/dispatch.test.ts
 +++ b/src/adapters/actions/dispatch.test.ts
-@@ -964,11 +964,17 @@ console.log(outcome);
+@@ -967,11 +967,17 @@ console.log(outcome);
     */
    const ago = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
  
@@ -247,7 +277,7 @@ index fd3329c86..8a6613e21 100644
    ];
  
    /** One `gh run list` answer, as `--json` prints it — see `node-lock.test.ts`. */
-@@ -1276,7 +1282,7 @@ console.log(outcome);
+@@ -1297,7 +1303,7 @@ console.log(outcome);
      expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
      // The judgement's own read, against a repository `gh` can resolve — not the placeholder.
      const listCalls = ghCalls.filter((call) => call[0] === "run" && call[1] === "list");
@@ -455,7 +485,7 @@ index a18ef0e88..5742922d7 100644
  
  /**
 diff --git a/src/adapters/github/tags.test.ts b/src/adapters/github/tags.test.ts
-index aa38a10a4..74aa6f382 100644
+index 6a05edbf1..a6d537dee 100644
 --- a/src/adapters/github/tags.test.ts
 +++ b/src/adapters/github/tags.test.ts
 @@ -352,20 +352,36 @@ describe("HANDOVER_TAG", () => {
@@ -509,10 +539,10 @@ index aa38a10a4..74aa6f382 100644
      expect(AGENT_TAG.readProse(body)).toBeUndefined();
      expect(isResultComment(body)).toBe(false);
 diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
-index 9ef35bb3d..08baf66ce 100644
+index edd4785c4..554232750 100644
 --- a/src/adapters/github/tags.ts
 +++ b/src/adapters/github/tags.ts
-@@ -490,6 +490,21 @@ export const AGGREGATED_TAG = numericTag("aggregated");
+@@ -522,6 +522,21 @@ export const AGGREGATED_TAG = numericTag("aggregated");
  /** Progress marker: which sub-issue's completion a progress comment reports on. Write-only (nothing parses it back); written as plain `N`. */
  export const SUB_RESULT_TAG = numericTag("sub-result");
  
@@ -534,7 +564,7 @@ index 9ef35bb3d..08baf66ce 100644
  /**
   * The machinery holds this node's turn for a validation it started (#965).
   *
-@@ -521,8 +536,56 @@ export const SUB_RESULT_TAG = numericTag("sub-result");
+@@ -553,8 +568,56 @@ export const SUB_RESULT_TAG = numericTag("sub-result");
   *
   * The other end of its life is `validate-pull-request.ts`: a verdict that dispatches
   * nobody deletes the unclaimed hold markers, because nothing is coming to take them.
@@ -593,10 +623,10 @@ index 9ef35bb3d..08baf66ce 100644
  /**
   * The notice saying a pull request edits `.github/workflows/`, and so that those edits
 diff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts
-index 664c1d13b..5d5d26a9c 100644
+index ff728bdfc..9bdfd6a8a 100644
 --- a/src/adapters/github/thread.test.ts
 +++ b/src/adapters/github/thread.test.ts
-@@ -662,3 +662,58 @@ describe("the park a thread leaves, read by position (#1210)", () => {
+@@ -695,3 +695,58 @@ describe("the park a thread leaves, read by position (#1210)", () => {
      expect(answers.parkedOn).toBe(false);
    });
  });
@@ -656,10 +686,10 @@ index 664c1d13b..5d5d26a9c 100644
 +  });
 +});
 diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
-index 8fb08c3db..b4b48dfea 100644
+index 09e751117..1d4019554 100644
 --- a/src/adapters/github/thread.ts
 +++ b/src/adapters/github/thread.ts
-@@ -145,6 +145,15 @@ export const readers: TurnReaders = {
+@@ -166,6 +166,15 @@ export const readers: TurnReaders = {
    // deliberately its own reader — see `TurnReaders.isMachineryHold` for why it is not
    // folded into the two questions a dispatch asks.
    isMachineryHold: (body) => HOLD_TAG.hasProse(body),
@@ -676,7 +706,7 @@ index 8fb08c3db..b4b48dfea 100644
  
  /**
 diff --git a/src/domain/work/handback.test.ts b/src/domain/work/handback.test.ts
-index 42c97f825..d7a8c76ed 100644
+index c1d0bcfe9..2938962b0 100644
 --- a/src/domain/work/handback.test.ts
 +++ b/src/domain/work/handback.test.ts
 @@ -49,6 +49,10 @@ const readers: TurnReaders = {
@@ -687,10 +717,10 @@ index 42c97f825..d7a8c76ed 100644
 +    const m = /^HOLD ask=(\d+) run=(\d+)/.exec(body);
 +    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;
 +  },
+   dispatches: () => undefined,
  };
  
- const entry = (id: number, body: string, isHuman = false): IdentifiedComment => ({ id, body, isHuman });
-@@ -261,6 +265,84 @@ describe("handbackStands", () => {
+@@ -262,6 +266,84 @@ describe("handbackStands", () => {
      });
    });
  
@@ -890,7 +920,7 @@ index 3f8bd07de..76f9355ac 100644
        if (claim !== undefined && marker !== undefined) claimed += 1;
        continue;
 diff --git a/src/domain/work/reask-decision.test.ts b/src/domain/work/reask-decision.test.ts
-index 0f22449b6..b4c6986f7 100644
+index 95b429362..ff7514a37 100644
 --- a/src/domain/work/reask-decision.test.ts
 +++ b/src/domain/work/reask-decision.test.ts
 @@ -39,6 +39,7 @@ const readers: TurnReaders = {
@@ -898,11 +928,11 @@ index 0f22449b6..b4c6986f7 100644
    wrappedUp: () => false,
    isMachineryHold: () => false,
 +  machineryHold: () => undefined,
+   dispatches: () => undefined,
  };
  
- /** The claim `claimOf` writes, as the shaping reads it. */
 diff --git a/src/domain/work/thread-standing.test.ts b/src/domain/work/thread-standing.test.ts
-index 9db27128d..baa19fd43 100644
+index 3dc4c98b2..fc30317c0 100644
 --- a/src/domain/work/thread-standing.test.ts
 +++ b/src/domain/work/thread-standing.test.ts
 @@ -41,6 +41,10 @@ const readers: TurnReaders = {
@@ -913,34 +943,36 @@ index 9db27128d..baa19fd43 100644
 +    const m = /^HOLD ask=(\d+) run=(\d+)/.exec(body);
 +    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;
 +  },
+   dispatches: () => undefined,
  };
  
- const entry = (id: number, body: string, over: { human?: boolean; quoted?: boolean } = {}): IdentifiedComment => ({
 diff --git a/src/domain/work/thread.test.ts b/src/domain/work/thread.test.ts
-index 297378e49..0c94de320 100644
+index 1c54b17f2..725c339e1 100644
 --- a/src/domain/work/thread.test.ts
 +++ b/src/domain/work/thread.test.ts
-@@ -55,6 +55,10 @@ const readers: TurnReaders = {
+@@ -55,6 +55,12 @@ const readers: TurnReaders = {
    // `HOLD` simulates the machinery's own hold on the turn (#965): a validation it
    // started, whose run has taken nothing up yet.
    isMachineryHold: (body) => body.startsWith("HOLD"),
++  // `HOLD ask=<id> RUN <run>` simulates this run's own hold on the turn (#1318): the
++  // marker the machinery's own validation dispatch writes from inside the run.
 +  machineryHold: (body) => {
 +    const m = /^HOLD ask=(\d+) run=(\d+)/.exec(body);
 +    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;
 +  },
- };
- 
- const events = (bodies: string[]) => turnEvents(bodies, readers);
-@@ -666,6 +670,7 @@ describe("quoted entries", () => {
+   // `FULFILS <id|0|self>` simulates the request a marker records having dispatched
+   // (#1299): a comment id, the node's body, or the marker itself.
+   dispatches: (body) => {
+@@ -842,6 +848,7 @@ describe("quoted entries", () => {
      endingAgent: (body) => /atomaton:agent=(\S+)/.exec(body)?.[1] ?? "",
      wrappedUp: (body) => body.includes("atomaton:handover=wrapped-up"),
      isMachineryHold: (body) => body.includes("atomaton:hold=validation"),
 +    machineryHold: () => undefined,
-   };
- 
-   // A `/agent` line inside the quoted text must not name the next agent: that would
+     dispatches: (body) => {
+       const m = /atomaton:dispatches=(\S+)/.exec(body);
+       const value = m?.[1];
 diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
-index 6dec49e3c..12a60e5ed 100644
+index 551bddb32..1f10100be 100644
 --- a/src/domain/work/thread.ts
 +++ b/src/domain/work/thread.ts
 @@ -183,6 +183,21 @@ export interface TurnReaders {
@@ -966,7 +998,7 @@ index 6dec49e3c..12a60e5ed 100644
     * The ask id a body's ending answers, when it answers one (#285).
     *
 diff --git a/src/domain/work/turn-labels.test.ts b/src/domain/work/turn-labels.test.ts
-index b14871461..dc2a504d3 100644
+index 6194d68fe..9792591e7 100644
 --- a/src/domain/work/turn-labels.test.ts
 +++ b/src/domain/work/turn-labels.test.ts
 @@ -43,6 +43,10 @@ const readers: TurnReaders = {
@@ -977,11 +1009,11 @@ index b14871461..dc2a504d3 100644
 +    const m = /^HOLD ask=(\d+) run=(\d+)/.exec(body);
 +    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;
 +  },
+   dispatches: () => undefined,
  };
  
- const entry = (id: number, body: string, over: { human?: boolean } = {}): IdentifiedComment => ({
 diff --git a/src/domain/work/turn-standing.test.ts b/src/domain/work/turn-standing.test.ts
-index 1f0fc74c8..fe07b591f 100644
+index 12c03951e..d9f7253b3 100644
 --- a/src/domain/work/turn-standing.test.ts
 +++ b/src/domain/work/turn-standing.test.ts
 @@ -47,6 +47,10 @@ const readers: TurnReaders = {
@@ -992,9 +1024,9 @@ index 1f0fc74c8..fe07b591f 100644
 +    const m = /^HOLD ask=(\d+) run=(\d+)/.exec(body);
 +    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;
 +  },
+   dispatches: () => undefined,
  };
  
- const entry = (id: number, body: string, human = false): IdentifiedComment => ({ id, body, isHuman: human });
 diff --git a/src/entrypoints/machinery/expire-checks-wait.test.ts b/src/entrypoints/machinery/expire-checks-wait.test.ts
 index 70fecddc1..83d3a714a 100644
 --- a/src/entrypoints/machinery/expire-checks-wait.test.ts
@@ -1062,7 +1094,7 @@ index 819e6b2fb..d87e72ff5 100644
      why === "no-conclusion"
        ? "Nothing here is waiting on CI any more, and no agent run is going or queued to start"
 diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
-index 37e8eee4f..07cad81d9 100644
+index aee4c78ba..258b0af42 100644
 --- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
 +++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
 @@ -117,15 +117,17 @@ const listing = (...runs: { title: string; status: string; id: number }[]): stri
@@ -1086,6 +1118,22 @@ index 37e8eee4f..07cad81d9 100644
  ];
  
  /** The exact `--body` of the notice the guard posted, or "" when it posted none. */
+diff --git a/src/entrypoints/machinery/lib/handoff-validation.ts b/src/entrypoints/machinery/lib/handoff-validation.ts
+index bb66d554d..e4dce3e96 100644
+--- a/src/entrypoints/machinery/lib/handoff-validation.ts
++++ b/src/entrypoints/machinery/lib/handoff-validation.ts
+@@ -255,7 +255,10 @@ function ensure(kind: NodeType, repoArg: string, number: string): void {
+     return;
+   }
+ 
+-  if (dispatchPrValidation(repo, Number(number), head.branch)) {
++  // `headSha`, not just the branch: this runs at the END of the run whose tool may have
++  // dispatched a validation for that same commit, and a second dispatch would cancel the
++  // run already going in the workflow's `concurrency` group (#1318).
++  if (dispatchPrValidation(repo, Number(number), head.branch, { head: headSha })) {
+     log(`dispatched validation for #${number} at the handoff, so the required check reaches ${headSha.slice(0, 7)}`);
+   }
+ }
 diff --git a/src/entrypoints/machinery/lib/thread-standing.test.ts b/src/entrypoints/machinery/lib/thread-standing.test.ts
 index 8234e4cf2..85e204a13 100644
 --- a/src/entrypoints/machinery/lib/thread-standing.test.ts
@@ -1106,7 +1154,7 @@ index 8234e4cf2..85e204a13 100644
  
    test("a claim naming no run is unknown, not a read of run 0", () => {
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index 99b861354..47f6393cd 100644
+index b21bbb251..91dd5b72c 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
 @@ -57,9 +57,10 @@
@@ -1225,7 +1273,7 @@ index dfabcc8db..70b4eab76 100644
  /**
   * The links of a node nobody stubbed: an issue with no sub-issues and no parent.
 diff --git a/src/entrypoints/tools/mcp/lib/github/git.ts b/src/entrypoints/tools/mcp/lib/github/git.ts
-index c46923cc8..418c03343 100644
+index c46923cc8..76480b205 100644
 --- a/src/entrypoints/tools/mcp/lib/github/git.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/git.ts
 @@ -24,6 +24,7 @@ import { isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts"
@@ -1236,27 +1284,25 @@ index c46923cc8..418c03343 100644
  
  /**
   * The first line of git's own record of the merge in progress, or "".
-@@ -270,17 +271,27 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
+@@ -270,17 +271,25 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
        // validations for one command race on the command.
        let pushAsk: string | undefined;
        let pushBody: string | undefined;
 +      let pushHold: string | undefined;
-+      let pushHead = "";
        if (pr) {
 -        const sha = gitRun("rev-parse", "--short", "HEAD");
 +        const sha = gitRun("rev-parse", "HEAD");
          const head = sha.code === 0 ? sha.stdout.trim() : "";
-+        pushHead = head;
          // The hold (#965): while the validation this comment dispatches is running,
          // nothing has claimed anything ON the pull request — the run it starts claims
          // this comment — so without this the pull request's thread reads as a person's
          // and a comment there is kept for a run that is already going. See
          // `adapters/github/tags.ts`'s `HOLD_TAG`.
 +        //
-+        // It carries the head this push is validating and this run's own #285 identity
-+        // (#1318): the head is what makes a later dispatch for the same commit reuse
-+        // this validation instead of starting one that cancels it, and the identity is
-+        // what keeps the hold from standing this run's own result comment down.
++        // It names the head this push is validating and this run's own #285 identity
++        // (#1318): the head is what a later dispatch for the same commit recognises the
++        // validation by, and the identity is what keeps the hold from standing this run's
++        // own result comment down.
 +        const run = endingIdentity();
 +        pushHold = HOLD_TAG.write({ ...(head === "" ? {} : { head }), ask: run.answers, run: run.run });
          pushBody = withLLMContext(
@@ -1266,16 +1312,17 @@ index c46923cc8..418c03343 100644
          );
          const posted = gh(
            "api", `repos/${REPO}/issues/${pr.number}/comments`, "--method", "POST",
-@@ -325,7 +336,7 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
+@@ -325,6 +334,9 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
          // for, and the agent hand-off this push was starting comes back with it — for a
          // pull request whose thread names somebody. A body that names nobody still needs
          // the person, which is what the warning below says.
--        if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk })) {
-+        if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk, head: pushHead })) {
++        // No `head`: this dispatch is the first word about the commit it just pushed, so
++        // there is nothing an earlier run could be validating for it — the hold above is
++        // newer than any run that exists. See `dispatchPrValidation`'s `head`.
+         if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk })) {
            // The hold comes off with the dispatch that never happened (#965): the marker
            // says the machinery holds this pull request for a validation, and there is
-           // none. Left standing it would be the newest turn event for good, and the
-@@ -333,9 +344,9 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
+@@ -333,9 +345,9 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
            // nobody started. The comment itself stays, unmarked: the warning below names
            // it, because while its marker stands the readiness recovery stands down.
            // No comment, no hold standing — the POST failed — so nothing to clear.
@@ -1287,6 +1334,19 @@ index c46923cc8..418c03343 100644
            ).code === 0;
            report(
              "warning",
+diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
+index e8a00a38e..ee82f4d84 100644
+--- a/src/entrypoints/tools/mcp/lib/github/merge.ts
++++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
+@@ -64,7 +64,7 @@ export async function mergePr(): Promise<string> {
+     // ruleset reads is behind it.
+     const dispatched =
+       (readiness.needsCiDispatch || readiness.needsValidationDispatch) && headRefName
+-        ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false })
++        ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false, head: refs.headRefOid })
+         : false;
+     return JSON.stringify({
+       merged: false,
 diff --git a/src/entrypoints/tools/mcp/lib/github/pr-read.ts b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
 index 1a3cb7ebc..1ae134324 100644
 --- a/src/entrypoints/tools/mcp/lib/github/pr-read.ts
@@ -1389,10 +1449,10 @@ index e2ba5df56..abd867ce9 100644
          expect(body).toContain("atomaton:llm-context=exclude");
        } finally {
 diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
-index 8ea5afd4c..39fcef238 100644
+index 0f699c332..032c2b3f3 100644
 --- a/src/workflows/atomaton-validate-pr.wac.ts
 +++ b/src/workflows/atomaton-validate-pr.wac.ts
-@@ -184,6 +184,16 @@ const validateStep = new TypedOutputsStep(
+@@ -185,6 +185,16 @@ const validateStep = new TypedOutputsStep(
  
  export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
    name: "Atomaton Validate PR",
@@ -1410,10 +1470,10 @@ index 8ea5afd4c..39fcef238 100644
    // `WorkflowDispatchInput.default` type is a json-schema-to-typescript quirk.
    // Structurally this is valid `workflow_dispatch` YAML.
 diff --git a/src/workflows/runner/loop.ts b/src/workflows/runner/loop.ts
-index 400f32747..0598f505e 100644
+index 380a0e315..55de56f3a 100644
 --- a/src/workflows/runner/loop.ts
 +++ b/src/workflows/runner/loop.ts
-@@ -282,7 +282,11 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
+@@ -287,7 +287,11 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
  export const armChecksWaitStep = new TypedOutputsStep({
    name: "Arm the wait for the required checks",
    id: "arm-checks-wait",
@@ -1426,7 +1486,7 @@ index 400f32747..0598f505e 100644
    shell: "bash",
    env: {
      GH_TOKEN: "${{ github.token }}",
-@@ -331,6 +335,12 @@ ${scriptCommandWithArgs(EXPORTED_MACHINERY, dispatchPrValidationRef, {
+@@ -336,6 +340,12 @@ ${scriptCommandWithArgs(EXPORTED_MACHINERY, dispatchPrValidationRef, {
   * result comment — the comment carrying the `waiting` ending — and it is what the
   * expiry re-reads the thread against before it says the turn is a person's (#961): a
   * wait that went stale behind a newer dispatch or claim stands down instead.
@@ -1458,10 +1518,10 @@ index accec101d..60c47fe54 100644
  
  /**
 diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
-index 1d6196986..9aeaccf06 100644
+index 068369bc5..0fd9abf38 100644
 --- a/tests/contract/generated-workflows.test.ts
 +++ b/tests/contract/generated-workflows.test.ts
-@@ -688,6 +688,42 @@ describe("generated workflows", () => {
+@@ -697,6 +697,42 @@ describe("generated workflows", () => {
      );
    });
  
