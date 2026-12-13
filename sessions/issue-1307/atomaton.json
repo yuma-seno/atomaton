@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1307: Issue ツリーのダッシュボード HTML を run の開始/終了時に生成し専用ブランチへ書き出す\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1305\n\nIssue #1305 のダッシュボード実装のうち、生成・公開の側。デザインは確定済み（#1305 のスレッド参照）。\n\n## 何を作る\n全 run の開始時と終了時に、Issue ツリー全体の状況を1枚の静的 HTML にして、専用ブランチに書き出す。\n\n- ブランチ名: `atomaton-dashboard`（metrics の `atomaton-data` と同じ慣習）。ファイルはルートの `index.html`。Pages で「branch: atomaton-dashboard / root」を指定するだけで配信できる形。orphan ブランチで履歴が積み上がること（metrics と同様）。\n- HTML の見た目は design 案 `designs/1305/v2/issue-tree-dashboard.html`（`business-docs` ブランチ）を雛形にする。`<main>` の中身とヘッダの2つの数字だけが生成で入れ替わる形がそのまま使える。\n- データは GitHub API から収集: 全 open Issue（番号・題名・ラベル・最終更新・親子関係）、各 Issue に紐づく PR（番号・open/merged/draft・CI 状態）。\n- 状態語の対応: `atomaton/waiting-for-person` → needs you、`atomaton/in-progress` → running、closed → done、残り → open。色は design で確定した値（open `#0F7A48` / done `#5A6472` / needs you `#B42318` / running `#1D4ED8`）。\n- 折りたたみ: `<details>` で全階層。畳んだ行はその下の最も強い状態（needs you > running > open > done）を代表して出す。進捗バーは直接の子を数え、子を持つ行すべてに出す。\n- 既定の折りたたみ状態は design で未決だったが、ここで決める: 実装コストの低い「JS なしの既定（全て開いた状態）」でよい。localStorage 記憶と絞り込みは今回スコープ外。\n- 生成は単一 HTML ファイル、外部リクエストなし（CDN/webfont/画像なし）、JS なしでも全行が読める。\n\n## 実行タイミング\nrun の開始時と終了時に更新する。既存の metrics が書き出されている仕組み（runtime の metrics 報告）を調べ、同じ経路に載せる。書き出しの失敗が run 自体を失敗させないこと。\n\n## 制約\n- `src/**` に変更する場合、`src/content/**` にこのリポジトリ固有の話を書かないこと（conventions 参照）。\n- 認証は run が持つ token の権限内で。Pages の有効化自体は人の作業なので、PR に手順を書いて残す。\n\n## 受け入れ基準\n- 任意の run の開始/終了後、`atomaton-dashboard` ブランチの `index.html` が最新の Issue/PR 状況を反映している。\n- 手元にダウンロードしてブラウザで開いたときも、折りたたみと全行の表示が動く。\n- 既存のテスト（footer 側と共用のものがある場合を除き、新規生成コードに対する単体テスト）が通る。\n\n## クローズ条件\nこの issue の work branch への PR が merge され、merge 後のヘッドで生成コードが存在し、単体テストが通っていること。実ブランチへの初回書き出しは merge 後の次の run で確認するので、本 issue はコードの着地で閉じる。\n\n`designs/1305/v2/issue-tree-dashboard.html` は business-docs ブランチにあるので、雛形はそこから取得すること。",
+      "content": "Issue #1307: Issue ツリーのダッシュボード HTML を run の開始/終了時に生成し専用ブランチへ書き出す\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1305\n\nIssue #1305 のダッシュボード実装のうち、生成・公開の側。デザインは確定済み（#1305 のスレッド参照）。\n\n## 何を作る\n全 run の開始時と終了時に、Issue ツリー全体の状況を1枚の静的 HTML にして、専用ブランチに書き出す。\n\n- ブランチ名: `atomaton-dashboard`（metrics の `atomaton-data` と同じ慣習）。ファイルはルートの `index.html`。Pages で「branch: atomaton-dashboard / root」を指定するだけで配信できる形。orphan ブランチで履歴が積み上がること（metrics と同様）。\n- HTML の見た目は design 案 `designs/1305/v2/issue-tree-dashboard.html`（`business-docs` ブランチ）を雛形にする。`<main>` の中身とヘッダの2つの数字だけが生成で入れ替わる形がそのまま使える。\n- データは GitHub API から収集: 全 open Issue（番号・題名・ラベル・最終更新・親子関係）、各 Issue に紐づく PR（番号・open/merged/draft・CI 状態）。\n- 状態語の対応: `atomaton/waiting-for-person` → needs you、`atomaton/in-progress` → running、closed → done、残り → open。色は design で確定した値（open `#0F7A48` / done `#5A6472` / needs you `#B42318` / running `#1D4ED8`）。\n- 折りたたみ: `<details>` で全階層。畳んだ行はその下の最も強い状態（needs you > running > open > done）を代表して出す。進捗バーは直接の子を数え、子を持つ行すべてに出す。\n- 既定の折りたたみ状態は design で未決だったが、ここで決める: 実装コストの低い「JS なしの既定（全て開いた状態）」でよい。localStorage 記憶と絞り込みは今回スコープ外。\n- 生成は単一 HTML ファイル、外部リクエストなし（CDN/webfont/画像なし）、JS なしでも全行が読める。\n\n## 実行タイミング\nrun の開始時と終了時に更新する。既存の metrics が書き出されている仕組み（runtime の metrics 報告）を調べ、同じ経路に載せる。書き出しの失敗が run 自体を失敗させないこと。\n\n## 制約\n- `src/**` に変更する場合、`src/content/**` にこのリポジトリ固有の話を書かないこと（conventions 参照）。\n- 認証は run が持つ token の権限内で。Pages の有効化自体は人の作業なので、PR に手順を書いて残す。\n\n## 受け入れ基準\n- 任意の run の開始/終了後、`atomaton-dashboard` ブランチの `index.html` が最新の Issue/PR 状況を反映している。\n- 手元にダウンロードしてブラウザで開いたときも、折りたたみと全行の表示が動く。\n- 既存のテスト（footer 側と共用のものがある場合を除き、新規生成コードに対する単体テスト）が通る。\n\n## クローズ条件\nこの issue の work branch への PR が merge され、merge 後のヘッドで生成コードが存在し、単体テストが通っていること。実ブランチへの初回書き出しは merge 後の次の run で確認するので、本 issue はコードの着地で閉じる。\n\n`designs/1305/v2/issue-tree-dashboard.html` は business-docs ブランチにあるので、雛形はそこから取得すること。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-13T04:51:51Z",
@@ -800,11 +800,11 @@
           }
         }
       ],
-      "finish_reason": "tool_calls",
       "atoma_metadata": {
-        "github_comment_id": 7666690456,
-        "agent": "atomaton"
-      }
+        "agent": "atomaton",
+        "github_comment_id": 7666690456
+      },
+      "finish_reason": "tool_calls"
     },
     {
       "role": "tool",
@@ -1733,16 +1733,487 @@
       "role": "tool",
       "content": "{\"number\":1310,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1310\",\"base\":\"atomaton/issue-1305\",\"validation_dispatched\":true}",
       "tool_call_id": "call_3035f58405dc4d6bbecdb7c0"
+    },
+    {
+      "role": "user",
+      "content": "PR #1310: Issue tree dashboard: generate and publish at run start and end (#1307)\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1307\n\n/reviewer\n\nPart of #1307\n## 何をした\n\nrun の開始時と終了時に、Issue ツリー全体を1枚の静的 HTML として `atomaton-dashboard` ブランチの `index.html` に書き出す (#1307)。\n\n### 構成\n\n- `src/domain/record/issue-tree-dashboard.ts` — 純粋なレンダラ。状態語対応 (waiting-for-person→needs you / in-progress→running / closed→done / 残り→open)、フォレスト構築 (親不在の子はルートに昇格)、進捗バー (直接の子の done/total)、閉じた木の折りたたみ行、そして design 案 (`business-docs` の `designs/1305/v2/issue-tree-dashboard.html`) の CSS をそのまま埋め込み。\n- `src/entrypoints/machinery/write-issue-tree-dashboard.ts` — GraphQL を1周して全 Issue (親子関係・ラベル・最終更新) と全 PR (open/merged/draft・ヘッドコミットの CI 状態) を収集。PR は本文の closing キーワードと `atomaton/issue-N` ブランチ名で Issue に紐付け。orphan ブランチへの書き出しは `lib/atomaton-data.ts` の saveSession と同じ worktree 方式 (ブランチ未作成なら空ツリーから1コミットで作成、push 競合は1回リトライ)。**どんな失敗も `::warning::` に落ちて run を失敗させない** (metrics と同じ規約)。\n- `src/workflows/atomaton-runner.wac.ts` — run 開始 (turn の claim 後、Run agent 前。no-op run は対象外) と run 終了 (metrics report の直後、`always()`) の2ステップ。\n\n### デザイン上の決定 (#1307 で確定)\n\n- 既定は全ノード開いた状態。JS なし、外部リクエストなし (CDN/webfont/画像なし)、絞り込みと localStorage 記憶はスコープ外。\n- 畳んだ (子を持つ) 行は配下の最も強い状態 (needs you > running > open > done) を代表して表示。\n\n### テスト\n\n- `src/domain/record/issue-tree-dashboard.test.ts` (14 tests) と `src/entrypoints/machinery/write-issue-tree-dashboard.test.ts` (8 tests) を追加。`bun test ./src/domain ./src/entrypoints/machinery` 全体 2389 pass / 0 fail、`bun test ./src/workflows` 19 pass、`bun run typecheck` / `bun run synth` も通過。\n\n## マージ後に人の作業が必要なこと\n\nGitHub Pages の有効化 (API からは行えないため):\n\n1. リポジトリ Settings → Pages → Build and deployment\n2. Source: **Deploy from a branch**\n3. Branch: **`atomaton-dashboard`** / **`/ (root)`** → Save\n\n以降、run の開始/終了のたびに `index.html` が更新され、Pages URL に反映される。初回書き出しはマージ後の次の run で行われる。\n\n## 制約の確認\n\n- `src/content/**` は変更していない (このリポジトリ固有の話は書いていない)。\n- `package.json` の `version` は変更していない。\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/49068748122)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T05:25:39Z",
+        "event_type": "pr_opened",
+        "id": "pr-1310",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: CI concluded failure.\nFailing run: https://github.com/yuma-seno/atomaton/actions/runs/49071574908",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T05:38:42Z",
+        "event_type": "pr_comment",
+        "id": 7666849145,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\n`atomaton-check` が落ちているので、まずそこを直してください。原因は1件のテストで、`src/domain/record/issue-tree-dashboard.ts:388` の `now: number = Date.now()` が `tests/contract/layering.test.ts:198` の「domain/ は世界を引数で受け取る」に違反しています。実行 49071574908 の `checks (verify)` の `verify: bun run test` に出ている注記は次のとおりです。\n\n```\nerror: domain/ must take the world as an argument: tests/contract/layering.test.ts#L210\n+ \"domain/record/issue-tree-dashboard.ts uses \\bDate\\.now\\(\",\n```\n\n`now` を必須引数にして既定値を消せば通ります。呼び出し側（`write-issue-tree-dashboard.ts:295`）もテストも、すでに `now` を渡しています。\n\n同じ run のログには、もう一つ別の不具合が出ています。テストが import しただけでダッシュボードの本体が動いています。以下、マージ前に直すものです。\n\n1. 生成スクリプトが import で走ります。`write-issue-tree-dashboard.ts:310` が `main().catch(...)` を無条件に呼び、他の machinery スクリプトにある `if (import.meta.main) main();`（例 `write-metrics-report.ts:467`）がありません。自分のテスト（`write-issue-tree-dashboard.test.ts:2`）がこのモジュールを import するので、`bun test` が GraphQL を叩き、実ブランチへ push しようとします。run 49071574908 の `checks (verify)` にある `Issue tree dashboard not written: could not create atomaton-dashboard: remote: Permission to yuma-seno/atomaton.git denied to github-actions[bot]` と `GraphQL query failed: ...` がそれです。check の token が読み取り専用なので拒否されましたが、書き込み権限のある手元では実際に push します。\n\n2. `commit-tree` の成否を見ていません。`write-issue-tree-dashboard.ts:242-243` は `git commit-tree` の stdout をそのまま refspec に使うため、これが失敗すると（git の identity が無い場合など）`\":refs/heads/atomaton-dashboard\"` になり、ブランチを削除します。`lib/atomaton-data.ts:302-307` が同じ呼び出しの直前に identity を設定しているのはこのためです。exit code を確かめ、失敗したら理由を返して push しないでください。\n\n3. ブランチ名とパスが二重定義です。`:47` の `BRANCH` と `:50` の `PAGE_PATH` は、base ブランチにすでにある `src/domain/machinery/dashboard.ts:14,17` の `DASHBOARD_BRANCH` / `DASHBOARD_PATH` と同じ値です。あのモジュールは writer と footer が同じ値を持つために置かれたものなので、import して一本にしてください。\n\n4. 内容が変わっていないページで偽の warning が出ます。`:235` は `git commit` の非ゼロ終了をそのまま失敗にしているため、前回と同じ内容の run では `::warning::Issue tree dashboard not written: could not commit the page` になります。`lib/atomaton-data.ts:338-340` は「nothing to commit」を成功として扱っています。`git diff --cached --quiet` で先に判定してください。\n\n5. 並び順が「配下の最強状態」で決まっていません。`issue-tree-dashboard.ts:116-120` は `dominant` で sort しますが、`dominant` を配下から計算し直すのは `renderDashboard`（`:391`）で、`buildForest` が返った後です。`needs you` の子を持つ `open` の根は、open の根の間に並びます。テスト「roots sort by the strongest state under them」はこの場合を通っていません。`buildForest` の中で sort の前に `recomputeDominant` を呼び、子が親より強い場合のテストを足してください。\n\n確認して問題なかった点です。権限は `ATOMATON_WORKFLOW_PERMISSIONS` に `contents: write` がある（`src/workflows/actions/permissions.ts:36`）ので runner からの push は通ります。CI の Permission denied は check ジョブの読み取り専用 token です。`dist/**` は未追跡で、`.github/**` は触っておらず、`src/content/**` と `package.json` の `version` も無変更でした。秘密情報の埋め込みや新しい権限判断もありません。\n\n`business-docs` の `designs/1305/v2/issue-tree-dashboard.html` と見比べた範囲では、絞り込み用の `.search` を落としている点（issue がスコープ外とした部分）と、summary の Done 丸が `var(--done)` ではなく `#A2AAB6` になっている点が違いました。後者は行の done 丸と同じ値なので指摘にはしていません。\n\n\n---\n_Tokens: 2462538 total (2427636 prompt + 34902 completion, 2325982 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49072640869) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T05:43:12Z",
+        "event_type": "pr_comment",
+        "id": 7666902487,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/domain/record/issue-tree-dashboard.test.ts b/src/domain/record/issue-tree-dashboard.test.ts\nnew file mode 100644\nindex 000000000..2f458ecd9\n--- /dev/null\n+++ b/src/domain/record/issue-tree-dashboard.test.ts\n@@ -0,0 +1,172 @@\n+import { describe, expect, test } from \"bun:test\";\n+import {\n+  ageOf,\n+  buildForest,\n+  classifyState,\n+  renderDashboard,\n+  strongestState,\n+  type IssueData,\n+  type TreeNode,\n+} from \"./issue-tree-dashboard.ts\";\n+\n+function issue(overrides: Partial<IssueData> & { number: number }): IssueData {\n+  return {\n+    title: `Issue ${overrides.number}`,\n+    labels: [],\n+    updatedAt: \"2026-12-13T00:00:00Z\",\n+    state: \"OPEN\",\n+    prs: [],\n+    ...overrides,\n+  };\n+}\n+\n+function findByNumber(nodes: readonly TreeNode[], number: number): TreeNode | undefined {\n+  for (const node of nodes) {\n+    if (node.issue.number === number) return node;\n+    const under = findByNumber(node.children, number);\n+    if (under) return under;\n+  }\n+  return undefined;\n+}\n+\n+describe(\"classifyState\", () => {\n+  test(\"the four words the design fixes, in priority order\", () => {\n+    expect(classifyState({ state: \"CLOSED\", labels: [\"atomaton/in-progress\"] })).toBe(\"done\");\n+    expect(classifyState({ state: \"OPEN\", labels: [\"atomaton/waiting-for-person\"] })).toBe(\"needs\");\n+    expect(classifyState({ state: \"OPEN\", labels: [\"atomaton/in-progress\"] })).toBe(\"running\");\n+    expect(classifyState({ state: \"OPEN\", labels: [] })).toBe(\"open\");\n+  });\n+\n+  // A closed issue is done however it is labelled: the run that closed it did the\n+  // waiting-for-person label's job already, and \"needs you\" on a closed issue would\n+  // send the reader to a thread nobody can move.\n+  test(\"closed wins over waiting-for-person\", () => {\n+    expect(classifyState({ state: \"CLOSED\", labels: [\"atomaton/waiting-for-person\"] })).toBe(\"done\");\n+  });\n+});\n+\n+describe(\"strongestState\", () => {\n+  test(\"needs you > running > open > done\", () => {\n+    expect(strongestState([\"done\", \"open\", \"running\", \"needs\"])).toBe(\"needs\");\n+    expect(strongestState([\"open\", \"done\"])).toBe(\"open\");\n+    expect(strongestState([])).toBe(\"done\");\n+  });\n+});\n+\n+describe(\"ageOf\", () => {\n+  const now = Date.parse(\"2026-12-13T12:00:00Z\");\n+  test(\"minutes under an hour, hours under a day, days after that\", () => {\n+    expect(ageOf(\"2026-12-13T11:45:00Z\", now)).toBe(\"15m\");\n+    expect(ageOf(\"2026-12-13T00:00:00Z\", now)).toBe(\"12h\");\n+    expect(ageOf(\"2026-12-11T12:00:00Z\", now)).toBe(\"2d\");\n+  });\n+});\n+\n+describe(\"buildForest\", () => {\n+  test(\"a sub-issue sits under its parent\", () => {\n+    const forest = buildForest([\n+      issue({ number: 1 }),\n+      issue({ number: 2, parentNumber: 1 }),\n+    ]);\n+    expect(forest.length).toBe(1);\n+    expect(forest[0]?.children.map((c) => c.issue.number)).toEqual([2]);\n+  });\n+\n+  // A child whose parent is missing from the data — a closed parent we stopped\n+  // fetching, a parent in another repository — must stand as a root rather than\n+  // vanish from the page: the issue is still open and still somebody's to do.\n+  test(\"a child of a parent the walk did not fetch becomes a root\", () => {\n+    const forest = buildForest([issue({ number: 7, parentNumber: 999 })]);\n+    expect(forest.map((n) => n.issue.number)).toEqual([7]);\n+  });\n+\n+  test(\"roots sort by the strongest state under them, newest first within a state\", () => {\n+    const forest = buildForest([\n+      issue({ number: 1, updatedAt: \"2026-12-10T00:00:00Z\" }),\n+      issue({ number: 2, updatedAt: \"2026-12-12T00:00:00Z\" }),\n+      issue({ number: 3, labels: [\"atomaton/in-progress\"] }),\n+      issue({ number: 4, state: \"CLOSED\" }),\n+    ]);\n+    expect(forest.map((n) => n.issue.number)).toEqual([3, 2, 1, 4]);\n+  });\n+});\n+\n+describe(\"renderDashboard\", () => {\n+  const now = Date.parse(\"2026-12-13T12:00:00Z\");\n+  const meta = { repo: \"owner/repo\", generatedAtUtc: \"12:00\", runNumber: \"42\" };\n+\n+  test(\"every state word appears once a tree carries it\", () => {\n+    const html = renderDashboard(\n+      [\n+        issue({ number: 1, labels: [\"atomaton/waiting-for-person\"], parentNumber: 10, updatedAt: \"2026-12-13T11:00:00Z\" }),\n+        issue({ number: 10, labels: [\"atomaton/in-progress\"] }),\n+        issue({ number: 5, state: \"CLOSED\" }),\n+      ],\n+      meta,\n+      now,\n+    );\n+    for (const word of [\"needs you\", \"running\", \"open\", \"done\"]) {\n+      expect(html).toContain(word);\n+    }\n+  });\n+\n+  test(\"titles are escaped, so a title with markup stays text\", () => {\n+    const html = renderDashboard([issue({ number: 1, title: '<script>alert(\"x\")</script>' })], meta, now);\n+    expect(html).not.toContain(\"<script>\");\n+    expect(html).toContain(\"&lt;script&gt;\");\n+  });\n+\n+  test(\"the meter counts direct children as done/total\", () => {\n+    const html = renderDashboard(\n+      [\n+        issue({ number: 1 }),\n+        issue({ number: 2, parentNumber: 1 }),\n+        issue({ number: 3, parentNumber: 1, state: \"CLOSED\" }),\n+      ],\n+      meta,\n+      now,\n+    );\n+    expect(html).toContain(\"1/2\");\n+  });\n+\n+  test(\"a row stands for the strongest state under it\", () => {\n+    const html = renderDashboard(\n+      [\n+        issue({ number: 1, labels: [] }),\n+        issue({ number: 2, parentNumber: 1, labels: [\"atomaton/waiting-for-person\"] }),\n+      ],\n+      meta,\n+      now,\n+    );\n+    // #1's summary row: needs you, because its child is, even though it is only open.\n+    expect(html).toContain('<span class=\"state needs\"><span class=\"pip\" style=\"background:var(--need)\"></span>needs you</span>');\n+  });\n+\n+  test(\"closed trees fold under one line, naming the most recent\", () => {\n+    const html = renderDashboard(\n+      [\n+        issue({ number: 1, state: \"CLOSED\", updatedAt: \"2026-12-13T10:00:00Z\", title: \"the closed one\" }),\n+        issue({ number: 2, state: \"CLOSED\", updatedAt: \"2026-12-12T00:00:00Z\" }),\n+      ],\n+      meta,\n+      now,\n+    );\n+    expect(html).toContain(\"2 done issues</b> folded away\");\n+    expect(html).toContain(\"the closed one\");\n+    expect(html).toContain(\"#1\");\n+  });\n+\n+  test(\"the header carries the two numbers the design keeps\", () => {\n+    const html = renderDashboard([issue({ number: 1 }), issue({ number: 2 })], meta, now);\n+    expect(html).toContain(\"2 trees · 2 issues · 0 pull requests\");\n+    expect(html).toContain('run <b>#42</b>');\n+  });\n+\n+  test(\"the page is self-contained: no external request, no script, native folding\", () => {\n+    const html = renderDashboard([issue({ number: 1 }), issue({ number: 2, parentNumber: 1 })], meta, now);\n+    expect(html).not.toMatch(/<script|src=\"http|url\\(http|@import/);\n+    // Native <details>, open by default: the page folds with JavaScript off.\n+    expect(html).toContain('<details class=\"node\" open>');\n+    expect(html).not.toContain(\"localStorage\");\n+  });\n+});\ndiff --git a/src/domain/record/issue-tree-dashboard.ts b/src/domain/record/issue-tree-dashboard.ts\nnew file mode 100644\nindex 000000000..f2d0794ec\n--- /dev/null\n+++ b/src/domain/record/issue-tree-dashboard.ts\n@@ -0,0 +1,474 @@\n+/**\n+ * issue-tree-dashboard.ts — the one page a person opens to see every issue tree.\n+ *\n+ * Pure rendering: it takes issues with their pull requests and returns the HTML.\n+ * Fetching is `entrypoints/machinery/write-issue-tree-dashboard.ts`'s job, and the\n+ * look comes from the approved design (`designs/1305/v2/issue-tree-dashboard.html`\n+ * on `business-docs`) — the CSS below is that file's, unmodified, so the generated\n+ * page and the prototype stay comparable.\n+ *\n+ * Decisions already made for the generator (#1307):\n+ *   - every node renders open; there is no JavaScript and no saved folding state;\n+ *   - closed roots fold away under one `.fold` line, the way the design's footer row\n+ *     does;\n+ *   - a summary row carries the strongest state under it (needs you > running >\n+ *     open > done), so a folded subtree is still answered by its parent's row;\n+ *   - the meter counts a row's DIRECT children, at every depth, like the design's.\n+ */\n+\n+/** The four states a row can carry, strongest last for sorting. */\n+export type TreeState = \"done\" | \"open\" | \"running\" | \"needs\";\n+\n+export const STATE_ORDER: readonly TreeState[] = [\"done\", \"open\", \"running\", \"needs\"];\n+\n+/** Machine state the GitHub API reports, before the design's words are applied. */\n+export type MachineState = \"OPEN\" | \"CLOSED\";\n+\n+export interface PrData {\n+  number: number;\n+  state: \"OPEN\" | \"MERGED\" | \"CLOSED\";\n+  draft: boolean;\n+  /** CI as the head commit's combined verdict; `NONE` when no status was reported. */\n+  checks: \"SUCCESS\" | \"FAILURE\" | \"PENDING\" | \"NONE\";\n+}\n+\n+export interface IssueData {\n+  number: number;\n+  title: string;\n+  labels: readonly string[];\n+  /** ISO 8601, as GitHub reports it. */\n+  updatedAt: string;\n+  state: MachineState;\n+  /** The parent issue's number, when the issue is somebody's sub-issue. */\n+  parentNumber?: number;\n+  prs: readonly PrData[];\n+}\n+\n+export interface DashboardMeta {\n+  /** Repository as `owner/name`, for the header's `.repo` line. */\n+  repo: string;\n+  /** UTC clock of the generation, `HH:MM`. */\n+  generatedAtUtc: string;\n+  /** The run whose end (or start) wrote this page. */\n+  runNumber: string;\n+}\n+\n+const STATE_WORD: Record<TreeState, string> = {\n+  needs: \"needs you\",\n+  running: \"running\",\n+  open: \"open\",\n+  done: \"done\",\n+};\n+\n+/** The label a machine state wears on the page. The four words the issue fixes. */\n+export function classifyState(issue: Pick<IssueData, \"state\" | \"labels\">): TreeState {\n+  if (issue.state === \"CLOSED\") return \"done\";\n+  if (issue.labels.includes(\"atomaton/waiting-for-person\")) return \"needs\";\n+  if (issue.labels.includes(\"atomaton/in-progress\")) return \"running\";\n+  return \"open\";\n+}\n+\n+/** The strongest of the states, for a row that stands for its subtree. */\n+export function strongestState(states: readonly TreeState[]): TreeState {\n+  let best: TreeState = \"done\";\n+  for (const s of states) if (STATE_ORDER.indexOf(s) > STATE_ORDER.indexOf(best)) best = s;\n+  return best;\n+}\n+\n+/** `2d`, `1h`, `12m` — the age column's whole vocabulary. */\n+export function ageOf(updatedAt: string, now: number): string {\n+  const minutes = Math.max(1, Math.round((now - Date.parse(updatedAt)) / 60_000));\n+  if (minutes < 60) return `${minutes}m`;\n+  const hours = Math.round(minutes / 60);\n+  if (hours < 24) return `${hours}h`;\n+  return `${Math.round(hours / 24)}d`;\n+}\n+\n+function escapeHtml(s: string): string {\n+  return s\n+    .replaceAll(\"&\", \"&amp;\")\n+    .replaceAll(\"<\", \"&lt;\")\n+    .replaceAll(\">\", \"&gt;\")\n+    .replaceAll('\"', \"&quot;\");\n+}\n+\n+export interface TreeNode {\n+  issue: IssueData;\n+  state: TreeState;\n+  /** The strongest state anywhere in the subtree, self included. */\n+  dominant: TreeState;\n+  children: TreeNode[];\n+}\n+\n+/**\n+ * The forest: every issue with no parent, each with its sub-issues beneath it.\n+ * A child whose parent is missing from the data (a closed parent we did not fetch,\n+ * a parent in another repository) stands as a root rather than disappearing.\n+ */\n+export function buildForest(issues: readonly IssueData[]): TreeNode[] {\n+  const nodes = new Map<number, TreeNode>(issues.map((i) => [i.number, toNode(i)]));\n+  const roots: TreeNode[] = [];\n+  for (const node of nodes.values()) {\n+    const parent = node.issue.parentNumber !== undefined ? nodes.get(node.issue.parentNumber) : undefined;\n+    if (parent) parent.children.push(node);\n+    else roots.push(node);\n+  }\n+  const sort = (a: TreeNode, b: TreeNode): number =>\n+    STATE_ORDER.indexOf(b.dominant) - STATE_ORDER.indexOf(a.dominant) ||\n+    Date.parse(b.issue.updatedAt) - Date.parse(a.issue.updatedAt);\n+  for (const node of nodes.values()) node.children.sort(sort);\n+  roots.sort(sort);\n+  return roots;\n+}\n+\n+function toNode(issue: IssueData): TreeNode {\n+  const state = classifyState(issue);\n+  // `dominant` is fixed up after the children are attached; the initial value only\n+  // matters for an issue that is the strongest thing in its own subtree, which\n+  // `recomputeDominant` below always ends up writing anyway.\n+  return { issue, state, dominant: state, children: [] };\n+}\n+\n+function recomputeDominant(node: TreeNode): TreeState {\n+  node.dominant = strongestState([node.state, ...node.children.map(recomputeDominant)]);\n+  return node.dominant;\n+}\n+\n+/** A pull request's chip: what it is and how its checks read. */\n+function prChip(pr: PrData): string {\n+  if (pr.state === \"MERGED\") {\n+    return `<span class=\"pr merged\"><span class=\"mark\">✓</span><span class=\"n\">#${pr.number}</span>merged</span>`;\n+  }\n+  if (pr.state === \"CLOSED\") {\n+    return `<span class=\"pr\"><span class=\"mark\">✕</span><span class=\"n\">#${pr.number}</span>closed</span>`;\n+  }\n+  if (pr.draft) {\n+    return `<span class=\"pr draft\"><span class=\"mark\">◌</span><span class=\"n\">#${pr.number}</span>draft</span>`;\n+  }\n+  if (pr.checks === \"FAILURE\") {\n+    return `<span class=\"pr failing\"><span class=\"mark\">✗</span><span class=\"n\">#${pr.number}</span>checks failing</span>`;\n+  }\n+  if (pr.checks === \"SUCCESS\" || pr.checks === \"PENDING\") {\n+    return `<span class=\"pr\"><span class=\"mark\">◷</span><span class=\"n\">#${pr.number}</span>review</span>`;\n+  }\n+  return `<span class=\"pr\"><span class=\"mark\">◷</span><span class=\"n\">#${pr.number}</span>open</span>`;\n+}\n+\n+const PRS_NONE = `<span class=\"none\">—</span>`;\n+\n+function prsCell(prs: readonly PrData[]): string {\n+  if (prs.length === 0) return PRS_NONE;\n+  return `<span class=\"prs\">${prs.map(prChip).join(\"\")}</span>`;\n+}\n+\n+/** The meter: one segment per direct child, in the state order the legend reads. */\n+function meter(children: readonly TreeNode[]): string {\n+  if (children.length === 0) return \"\";\n+  const perState = new Map<TreeState, number>();\n+  for (const child of children) perState.set(child.state, (perState.get(child.state) ?? 0) + 1);\n+  const segments = STATE_ORDER.slice().reverse().map((state) => {\n+    const count = perState.get(state);\n+    if (!count) return \"\";\n+    const cssVar = { needs: \"need-bar\", running: \"run-bar\", open: \"open-bar\", done: \"done-bar\" }[state];\n+    return `<i style=\"flex:${count};background:var(--${cssVar})\"></i>`;\n+  }).join(\"\");\n+  const done = perState.get(\"done\") ?? 0;\n+  return `<span class=\"meter\">${segments}</span><span class=\"t\">${done}/${children.length}</span>`;\n+}\n+\n+function row(node: TreeNode, now: number, isRoot: boolean): string {\n+  const { issue, state, dominant } = node;\n+  const hasChildren = node.children.length > 0;\n+  const rootClass = isRoot ? \" root\" : \"\";\n+  const doneClass = state === \"done\" ? \" done\" : \"\";\n+  // A leaf is a plain row, the way the design's childless lines are: nothing to\n+  // fold, so no <details> and no caret affordance.\n+  if (!hasChildren) {\n+    return [\n+      `      <div class=\"row${rootClass}${doneClass}\">`,\n+      `        <span class=\"caret\"></span>`,\n+      `        <span class=\"state ${state}\"><span class=\"pip\" style=\"background:${pipColor(state)}\"></span>${STATE_WORD[state]}</span>`,\n+      `        <span class=\"issue\"><span class=\"num\">#${issue.number}</span><span class=\"ttl\">${escapeHtml(issue.title)}</span></span>`,\n+      `        <span class=\"prog\"></span>`,\n+      `        <span class=\"prs\">${prsCell(issue.prs)}</span>`,\n+      `        <span class=\"age\">${ageOf(issue.updatedAt, now)}</span>`,\n+      `      </div>`,\n+    ].join(\"\\n\");\n+  }\n+  const line = [\n+    `        <summary class=\"row${rootClass}${doneClass}\">`,\n+    `          <span class=\"caret\"></span>`,\n+    `          <span class=\"state ${dominant}\"><span class=\"pip\" style=\"background:${pipColor(dominant)}\"></span>${STATE_WORD[dominant]}</span>`,\n+    `          <span class=\"issue\"><span class=\"num\">#${issue.number}</span><span class=\"ttl\">${escapeHtml(issue.title)}</span></span>`,\n+    `          <span class=\"prog\">${meter(node.children)}</span>`,\n+    `          <span class=\"prs\">${prsCell(issue.prs)}</span>`,\n+    `          <span class=\"age\">${ageOf(issue.updatedAt, now)}</span>`,\n+    `        </summary>`,\n+  ].join(\"\\n\");\n+  if (!hasChildren) return line;\n+  // `open`: the page renders every node expanded — the JS-free default #1307 chose.\n+  return [\n+    `      <details class=\"node\" open>`,\n+    line,\n+    `        <div class=\"children\">`,\n+    node.children.map((c) => childRow(c, now)).join(\"\\n\"),\n+    `        </div>`,\n+    `      </details>`,\n+  ].join(\"\\n\");\n+}\n+\n+function childRow(node: TreeNode, now: number): string {\n+  const { issue, state, dominant } = node;\n+  const doneClass = state === \"done\" ? \" done\" : \"\";\n+  if (node.children.length === 0) {\n+    return [\n+      `          <div class=\"row${doneClass}\">`,\n+      `            <span class=\"caret\"></span>`,\n+      `            <span class=\"state ${state}\"><span class=\"pip\" style=\"background:${pipColor(state)}\"></span>${STATE_WORD[state]}</span>`,\n+      `            <span class=\"issue\"><span class=\"num\">#${issue.number}</span><span class=\"ttl\">${escapeHtml(issue.title)}</span></span>`,\n+      `            <span class=\"prog\"></span>`,\n+      `            <span class=\"prs\">${prsCell(issue.prs)}</span>`,\n+      `            <span class=\"age\">${ageOf(issue.updatedAt, now)}</span>`,\n+      `          </div>`,\n+    ].join(\"\\n\");\n+  }\n+  return [\n+    `          <details class=\"node\">`,\n+    `            <summary class=\"row${doneClass}\">`,\n+    `              <span class=\"caret\"></span>`,\n+    `              <span class=\"state ${dominant}\"><span class=\"pip\" style=\"background:${pipColor(dominant)}\"></span>${STATE_WORD[dominant]}</span>`,\n+    `              <span class=\"issue\"><span class=\"num\">#${issue.number}</span><span class=\"ttl\">${escapeHtml(issue.title)}</span></span>`,\n+    `              <span class=\"prog\">${meter(node.children)}</span>`,\n+    `              <span class=\"prs\">${prsCell(issue.prs)}</span>`,\n+    `              <span class=\"age\">${ageOf(issue.updatedAt, now)}</span>`,\n+    `            </summary>`,\n+    `            <div class=\"children\">`,\n+    node.children.map((c) => childRow(c, now)).join(\"\\n\"),\n+    `            </div>`,\n+    `          </details>`,\n+  ].join(\"\\n\");\n+}\n+\n+function pipColor(state: TreeState): string {\n+  return { needs: \"var(--need)\", running: \"var(--run)\", open: \"var(--open)\", done: \"#A2AAB6\" }[state];\n+}\n+\n+/** The CSS of the approved design, verbatim. The generator owns none of it. */\n+const CSS = String.raw`\n+  :root{\n+    --ground:#F6F7F9; --paper:#FFFFFF; --line:#E5E8ED; --line-soft:#EEF0F3;\n+    --ink:#15191F; --ink2:#5A6472; --ink3:#6B7280;\n+    /* live work owns the colour; done recedes. Every state keeps a word. */\n+    --run:#1D4ED8; --run-bg:#E9EFFD; --run-bar:#A9BEF2;\n+    --need:#B42318; --need-bg:#FDECEA; --need-bar:#F0A79B;\n+    --open:#0F7A48; --open-bg:#E7F4EC; --open-bar:#9CCFB5;\n+    --done:#5A6472; --done-bg:#F1F2F4; --done-bar:#D5DAE2;\n+    --mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, monospace;\n+    --sans: system-ui, -apple-system, \"Segoe UI\", \"Hiragino Sans\", \"Noto Sans JP\", sans-serif;\n+  }\n+  *{box-sizing:border-box}\n+  body{margin:0;background:var(--ground);color:var(--ink);font:13px/1.5 var(--sans)}\n+  .wrap{max-width:1280px;margin:0 auto;padding:0 28px}\n+\n+  header.bar{background:var(--paper);border-bottom:1px solid var(--line)}\n+  .bar-inner{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:18px 28px 15px}\n+  .repo{font:11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}\n+  h1{margin:7px 0 0;font-size:21px;line-height:1.15;font-weight:600;letter-spacing:-.01em}\n+  .bar-meta{text-align:right;font-size:11.5px;color:var(--ink3);line-height:1.7}\n+  .bar-meta b{color:var(--ink2);font-weight:500;font-family:var(--mono)}\n+\n+  .summary{display:flex;align-items:center;gap:8px;padding:16px 0 14px;flex-wrap:wrap}\n+  .count{display:inline-flex;align-items:center;gap:7px;padding:5px 11px 5px 9px;border:1px solid var(--line);\n+         background:var(--paper);border-radius:999px;font-size:12px;color:var(--ink2)}\n+  .count .n{font:600 12px/1 var(--mono);color:var(--ink)}\n+  .count .pip{width:7px;height:7px;border-radius:50%}\n+  .count.all{color:var(--ink);border-color:#C9CFD8;box-shadow:0 1px 2px rgba(16,24,40,.06)}\n+  .lede{margin:0 0 12px;font-size:12px;color:var(--ink3)}\n+\n+  .tree{background:var(--paper);border:1px solid var(--line);border-radius:10px;margin-bottom:10px}\n+  .row{display:grid;grid-template-columns:14px 86px minmax(0,1fr) 80px 250px 46px;align-items:center;gap:14px;\n+       padding:9px 14px 9px 10px}\n+  .row > .caret{grid-column:1}\n+  .row > .state{grid-column:2}\n+  .row > .issue{grid-column:3}\n+  .row > .prog{grid-column:4}\n+  .row > .prs{grid-column:5}\n+  .row > .age{grid-column:6}\n+  .row{border-top:1px solid var(--line-soft)}\n+  .tree > details > summary.row{border-top:none}\n+  .row.needs{background:#FFFCFB}\n+  .row.root{padding-top:11px;padding-bottom:11px}\n+  .row.root .ttl{font-size:14px;font-weight:600;letter-spacing:-.005em}\n+\n+  details.node{margin:0}\n+  details.node > summary{list-style:none;cursor:pointer}\n+  details.node > summary::-webkit-details-marker{display:none}\n+  details.node > summary::marker{content:\"\"}\n+  .caret{position:relative;height:14px}\n+  details.node > summary .caret::before{content:\"\";position:absolute;left:2px;top:4px;width:5px;height:5px;\n+    border-right:1.5px solid #7A8291;border-bottom:1.5px solid #7A8291;transform:rotate(45deg);transition:transform .12s}\n+  details.node:not([open]) > summary .caret::before{transform:rotate(-45deg)}\n+  details.node > summary:hover .caret::before{border-color:var(--ink2)}\n+\n+  .state{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:5px;\n+         font-size:11.5px;font-weight:500;white-space:nowrap;width:fit-content}\n+  .state .pip{width:6px;height:6px;border-radius:50%;flex:none}\n+  .state.needs{color:var(--need);background:var(--need-bg)}\n+  .state.running{color:var(--run);background:var(--run-bg)}\n+  .state.open{color:var(--open);background:var(--open-bg)}\n+  .state.done{color:var(--done);background:var(--done-bg)}\n+\n+  .issue{display:flex;align-items:center;gap:9px;min-width:0}\n+  .num{font:12px/1 var(--mono);color:var(--ink3);flex:none}\n+  .row.root .num{color:var(--ink2)}\n+  .ttl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}\n+  .row.done .ttl{color:var(--ink2)}\n+\n+  .prog{display:flex;align-items:center;gap:7px}\n+  .meter{display:flex;width:46px;height:6px;border-radius:3px;overflow:hidden;background:#E6E9ED;flex:none}\n+  .meter i{display:block;height:100%}\n+  .prog .t{font:11px/1 var(--mono);color:var(--ink3)}\n+\n+  .children{margin-left:22px;border-left:1px solid var(--line)}\n+  .children .row{padding-left:14px}\n+  .children .ttl{font-size:12.5px}\n+  .children .children{margin-left:14px}\n+\n+  .prs{display:flex;gap:6px;flex-wrap:wrap}\n+  .pr{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:5px;font-size:11.5px;\n+      border:1px solid var(--line);color:var(--ink2);background:#fff;white-space:nowrap}\n+  .pr .n{font:600 11px/1 var(--mono);color:var(--ink)}\n+  .pr .mark{font-size:10px;line-height:1}\n+  .pr.merged{border-color:#BFDCCB;color:#0F7A48;background:#F4FAF6}\n+  .pr.merged .n{color:#0F7A48}\n+  .pr.failing{border-color:#F0C3BC;color:var(--need);background:#FEF6F5}\n+  .pr.failing .n{color:var(--need)}\n+  .pr.draft{border-style:dashed}\n+  .none{color:#CDD2DA;font-size:12px}\n+\n+  .age{font:11.5px/1 var(--mono);color:var(--ink3);text-align:right}\n+\n+  .fold{display:flex;align-items:center;gap:9px;padding:11px 14px;background:var(--paper);border:1px solid var(--line);\n+        border-radius:10px;color:var(--ink2);font-size:12px}\n+  .fold .tri{color:var(--ink3);font-size:10px}\n+  .fold b{font-weight:600;color:var(--ink)}\n+\n+  @media (max-width: 1080px){\n+    .wrap{padding:0 14px}\n+    .bar-inner{flex-direction:column;align-items:flex-start;gap:7px;padding:14px 14px 12px}\n+    .bar-meta{text-align:left}\n+    .summary{padding:12px 0 10px}\n+    .lede{margin-bottom:10px}\n+    .row{grid-template-columns:14px auto minmax(0,1fr) auto;align-items:start;gap:3px 10px;padding:9px 12px 9px 10px}\n+    .row > .caret{grid-column:1;grid-row:1;padding-top:5px}\n+    .row > .state{grid-column:2;grid-row:1}\n+    .row > .issue{grid-column:3;grid-row:1;align-items:baseline}\n+    .row > .age{grid-column:4;grid-row:1}\n+    .row > .prog{grid-column:2;grid-row:2;grid-column-end:4}\n+    .row > .prs{grid-column:2;grid-row:3;grid-column-end:5}\n+    .issue .ttl{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}\n+    .children{margin-left:16px}\n+    .children .row{padding-left:8px}\n+    .children .children{margin-left:8px}\n+  }\n+\n+  footer{margin:22px 0 44px;color:var(--ink3);font-size:11.5px;display:flex;gap:18px;flex-wrap:wrap;align-items:center}\n+  .legend{display:flex;gap:14px;align-items:center;flex-wrap:wrap}\n+  .legend span{display:inline-flex;align-items:center;gap:6px}\n+  .legend i{width:7px;height:7px;border-radius:50%;display:inline-block}\n+`;\n+\n+/**\n+ * The whole page. `roots` are the open trees; the closed ones arrive as `folded`\n+ * and become the one `.fold` line under them, as the design's footer row does.\n+ */\n+export function renderDashboard(\n+  issues: readonly IssueData[],\n+  meta: DashboardMeta,\n+  now: number = Date.now(),\n+): string {\n+  const forest = buildForest(issues);\n+  for (const node of forest) recomputeDominant(node);\n+\n+  const open = forest.filter((n) => n.dominant !== \"done\");\n+  const folded = forest.filter((n) => n.dominant === \"done\");\n+  const all = issues.length;\n+  const prTotal = issues.reduce((n, i) => n + i.prs.length, 0);\n+  const byState = { needs: 0, running: 0, open: 0, done: 0 } as Record<TreeState, number>;\n+  for (const node of forest) byState[node.dominant] += 1;\n+\n+  const trees = open.length === 0\n+    ? `  <p class=\"lede\">No open trees.</p>\\n`\n+    : open.map((n) =>\n+      [\n+        `  <section class=\"tree\">`,\n+        row(n, now, true),\n+        `  </section>`,\n+      ].join(\"\\n\"),\n+    ).join(\"\\n\") + \"\\n\";\n+\n+  const fold = folded.length === 0 ? \"\" : (() => {\n+    const sorted = folded.slice().sort((a, b) => Date.parse(b.issue.updatedAt) - Date.parse(a.issue.updatedAt));\n+    const recent = sorted[0];\n+    if (!recent) return \"\";\n+    const n = folded.reduce((c, node) => c + 1 + countAll(node), 0);\n+    return [\n+      `  <div class=\"fold\">`,\n+      `    <span class=\"tri\">▸</span>`,\n+      `    <span><b>${n} done issues</b> folded away · the most recent, <span style=\"font-family:var(--mono)\">#${recent.issue.number}</span> ${escapeHtml(recent.issue.title)}, ${ageOf(recent.issue.updatedAt, now)} ago</span>`,\n+      `  </div>`,\n+    ].join(\"\\n\") + \"\\n\";\n+  })();\n+\n+  return `<!doctype html>\n+<html lang=\"en\">\n+<head>\n+<meta charset=\"utf-8\">\n+<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n+<title>${escapeHtml(meta.repo)} — issue trees</title>\n+<style>${CSS}</style>\n+</head>\n+<body>\n+\n+<header class=\"bar\">\n+  <div class=\"wrap bar-inner\">\n+    <div>\n+      <div class=\"repo\">${escapeHtml(meta.repo)}</div>\n+      <h1>Issue trees</h1>\n+    </div>\n+    <div class=\"bar-meta\">\n+      Updated ${meta.generatedAtUtc} UTC · run <b>#${escapeHtml(meta.runNumber)}</b><br>\n+      ${open.length} trees · ${all} issues · ${prTotal} pull requests\n+    </div>\n+  </div>\n+</header>\n+\n+<main class=\"wrap\">\n+  <div class=\"summary\">\n+    <span class=\"count all\">All <span class=\"n\">${all}</span></span>\n+    <span class=\"count\"><span class=\"pip\" style=\"background:var(--need)\"></span>Needs you <span class=\"n\">${byState.needs}</span></span>\n+    <span class=\"count\"><span class=\"pip\" style=\"background:var(--run)\"></span>Running <span class=\"n\">${byState.running}</span></span>\n+    <span class=\"count\"><span class=\"pip\" style=\"background:var(--open)\"></span>Open <span class=\"n\">${byState.open}</span></span>\n+    <span class=\"count\"><span class=\"pip\" style=\"background:#A2AAB6\"></span>Done <span class=\"n\">${byState.done}</span></span>\n+  </div>\n+  <p class=\"lede\">One line is one issue and the pull request that delivers it; the bar counts that issue's own sub-issues. Fold a row by clicking it.</p>\n+\n+${trees}${fold}\n+  <footer>\n+    <div class=\"legend\">\n+      <span><i style=\"background:var(--need)\"></i>needs you</span>\n+      <span><i style=\"background:var(--run)\"></i>running</span>\n+      <span><i style=\"background:var(--open)\"></i>open</span>\n+      <span><i style=\"background:#A2AAB6\"></i>done</span>\n+    </div>\n+    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of ${meta.generatedAtUtc} UTC</span>\n+  </footer>\n+</main>\n+</body>\n+</html>\n+`;\n+}\n+\n+function countAll(node: TreeNode): number {\n+  return node.children.reduce((c, child) => c + 1 + countAll(child), 0);\n+}\ndiff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts\nnew file mode 100644\nindex 000000000..3c27a426b\n--- /dev/null\n+++ b/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts\n@@ -0,0 +1,71 @@\n+import { describe, expect, test } from \"bun:test\";\n+import { checksOf, issuesForPr, repoCoordinates } from \"./write-issue-tree-dashboard.ts\";\n+import type { PrNode } from \"./write-issue-tree-dashboard.ts\";\n+\n+function pr(overrides: Partial<PrNode> & { number: number }): PrNode {\n+  return {\n+    state: \"OPEN\",\n+    isDraft: false,\n+    updatedAt: \"2026-12-13T00:00:00Z\",\n+    body: \"\",\n+    headRefName: `atomaton/issue-${overrides.number}`,\n+    commits: { nodes: [] },\n+    ...overrides,\n+  };\n+}\n+\n+describe(\"checksOf\", () => {\n+  test(\"no commit reported yet is pending, not success\", () => {\n+    expect(checksOf(pr({ number: 1 }))).toBe(\"PENDING\");\n+  });\n+\n+  test(\"a failed check run or commit status is failing\", () => {\n+    expect(checksOf(pr({\n+      number: 1,\n+      commits: { nodes: [{ commit: { status: { state: \"SUCCESS\" }, check\n```\n\n*[Diff truncated at 30000 characters due to size]*",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-13T05:44:20Z",
+        "event_type": "pr_diff",
+        "id": "pr-1310-diff",
+        "layer": "github-context",
+        "sha": "51962583",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_7d1f25ce289d42618d52641c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 1,30p src/domain/machinery/dashboard.ts; sed -n 300,345p src/entrypoints/machinery/lib/atomaton-data.ts\"}"
+          }
+        }
+      ],
+      "reasoning_content": "I need to fix the reviewer's findings:\n\n1. `now: number = Date.now()` default in domain — make required.\n2. `main().catch(...)` runs on import — add `if (import.meta.main)`.\n3. Check `commit-tree` exit code; set git identity like atomaton-data.ts.\n4. Import BRANCH/PAGE_PATH from `src/domain/machinery/dashboard.ts` (exists on base branch — this branch is cut from issue-1305, so it should exist here).\n5. \"nothing to commit\" — use `git diff --cached --quiet` first.\n6. Recompute dominant inside buildForest before sorting; add test.\n\nLet me check the files.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"/**\\n * dashboard.ts — where the issue-tree dashboard is published.\\n *\\n * Two files need this and neither owns the other: the machinery that writes the\\n * page to an orphan branch, and the footer that links to it from every comment.\\n * Spelled twice, a rename would move the page and leave every comment pointing at\\n * a branch that no longer exists — one broken link in every comment, from one\\n * missed copy. `DATA_BRANCH` and `INDEX_BRANCH` are single constants for the same\\n * reason, and this one lives in `domain/` because a writer in `entrypoints/` and a\\n * reader in `entrypoints/` may both reach here.\\n */\\n\\n/** The orphan branch the dashboard is the only thing on. */\\nexport const DASHBOARD_BRANCH = \\\"atomaton-dashboard\\\";\\n\\n/** The page's name on that branch, at the root so Pages can serve the branch as-is. */\\nexport const DASHBOARD_PATH = \\\"index.html\\\";\\n */\\nexport function saveSession(targetPath: string, content: string, commitMessage: string): string | undefined {\\n  if (gitRun(\\\"ls-remote\\\", \\\"--exit-code\\\", \\\"origin\\\", DATA_BRANCH).code !== 0) {\\n    gitRun(\\\"config\\\", \\\"user.email\\\", \\\"action@github.com\\\");\\n    gitRun(\\\"config\\\", \\\"user.name\\\", \\\"GitHub Actions\\\");\\n    // 4b825dc6... is Git's canonical empty-tree SHA (never changes).\\n    const commit = gitRun(\\\"commit-tree\\\", \\\"4b825dc642cb6eb9a060e54bf8d69288fbee4904\\\", \\\"-m\\\", `init: ${DATA_BRANCH} session store`).stdout;\\n    const created = gitRun(\\\"push\\\", \\\"origin\\\", `${commit}:refs/heads/${DATA_BRANCH}`);\\n    if (created.code !== 0) {\\n      return `could not create ${DATA_BRANCH}: ${created.stderr || created.stdout || \\\"(no output)\\\"}`;\\n    }\\n  }\\n\\n  const fetched = gitRun(\\\"fetch\\\", \\\"origin\\\", DATA_BRANCH);\\n  if (fetched.code !== 0) {\\n    return `could not fetch ${DATA_BRANCH}: ${fetched.stderr || fetched.stdout || \\\"(no output)\\\"}`;\\n  }\\n  const worktreeDir = mkdtempSync(join(tmpdir(), \\\"atomaton-data-wt-\\\"));\\n  const added = gitRun(\\\"worktree\\\", \\\"add\\\", worktreeDir, `origin/${DATA_BRANCH}`);\\n  if (added.code !== 0) {\\n    discardWorktree(worktreeDir);\\n    return `could not check out ${DATA_BRANCH}: ${added.stderr || added.stdout || \\\"(no output)\\\"}`;\\n  }\\n\\n  let why: string | undefined;\\n  try {\\n    gitIn(worktreeDir, \\\"config\\\", \\\"user.email\\\", \\\"action@github.com\\\");\\n    gitIn(worktreeDir, \\\"config\\\", \\\"user.name\\\", \\\"GitHub Actions\\\");\\n\\n    for (let attempt = 1; attempt <= 5; attempt++) {\\n      gitIn(worktreeDir, \\\"fetch\\\", \\\"origin\\\", DATA_BRANCH);\\n      gitIn(worktreeDir, \\\"reset\\\", \\\"--hard\\\", `origin/${DATA_BRANCH}`);\\n\\n      const fullTarget = join(worktreeDir, targetPath);\\n      mkdirSync(dirname(fullTarget), { recursive: true });\\n      writeFileSync(fullTarget, content);\\n      gitIn(worktreeDir, \\\"add\\\", targetPath);\\n\\n      if (gitIn(worktreeDir, \\\"diff\\\", \\\"--cached\\\", \\\"--quiet\\\").code === 0) {\\n        return undefined;\\n      }\\n\\n      gitIn(worktreeDir, \\\"commit\\\", \\\"-m\\\", commitMessage);\\n\\n      const pushed = gitIn(worktreeDir, \\\"push\\\", \\\"origin\\\", `HEAD:${DATA_BRANCH}`);\\n      if (pushed.code === 0) {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":237}",
+      "tool_call_id": "call_7d1f25ce289d42618d52641c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_dc66e06ef55d47da9d88d88a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -rn \\\"dashboard.ts\\\\|DASHBOARD_BRANCH\\\" src/ --include=*.ts | grep -v dist | grep -v issue-tree | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/domain/machinery/dashboard.ts:14:export const DASHBOARD_BRANCH = \\\"atomaton-dashboard\\\";\\nsrc/entrypoints/machinery/lib/post-result/footer.ts:8:import { DASHBOARD_BRANCH, DASHBOARD_PATH } from \\\"../../../../domain/machinery/dashboard.ts\\\";\\nsrc/entrypoints/machinery/lib/post-result/footer.ts:57:      ` · [dashboard](https://github.com/${args.repo}/blob/${DASHBOARD_BRANCH}/${DASHBOARD_PATH})`\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":222}",
+      "tool_call_id": "call_dc66e06ef55d47da9d88d88a"
+    },
+    {
+      "role": "assistant",
+      "content": "Now apply all five review fixes:",
+      "tool_calls": [
+        {
+          "id": "call_6c9e5f4d1bc7480baec567c2",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"import { DASHBOARD_BRANCH, DASHBOARD_PATH } from \\\"../../domain/machinery/dashboard.ts\\\";\\n\\nexport const ref = defineScript<WriteDashboardArgs>(import.meta.url);\",\"old_string\":\"export const ref = defineScript<WriteDashboardArgs>(import.meta.url);\",\"path\":\"src/entrypoints/machinery/write-issue-tree-dashboard.ts\"}"
+          }
+        },
+        {
+          "id": "call_c5e291cd999b4b4eb00622ac",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n 'const BRANCH\\\\|const PAGE_PATH\\\\|BRANCH\\\\|PAGE_PATH\\\\|main()' src/entrypoints/machinery/write-issue-tree-dashboard.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/write-issue-tree-dashboard.ts.",
+      "tool_call_id": "call_6c9e5f4d1bc7480baec567c2"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"45:import { DASHBOARD_BRANCH, DASHBOARD_PATH } from \\\"../../domain/machinery/dashboard.ts\\\";\\n49:const BRANCH = \\\"atomaton-dashboard\\\";\\n51:export const PAGE_PATH = \\\"index.html\\\";\\n235:    writeFileSync(`${worktreeDir}/${PAGE_PATH}`, html);\\n236:    inTree(\\\"add\\\", PAGE_PATH);\\n241:    if (gitRun(\\\"ls-remote\\\", \\\"--exit-code\\\", \\\"origin\\\", BRANCH).code !== 0) {\\n244:      const commit = gitRun(\\\"commit-tree\\\", \\\"4b825dc642cb6eb9a060e54bf8d69288fbee4904\\\", \\\"-m\\\", `init: ${BRANCH} dashboard`).stdout;\\n245:      const created = gitRun(\\\"push\\\", \\\"origin\\\", `${commit}:refs/heads/${BRANCH}`);\\n246:      if (created.code !== 0) return `could not create ${BRANCH}: ${created.stderr || created.stdout}`;\\n248:    const fetched = gitRun(\\\"fetch\\\", \\\"origin\\\", BRANCH);\\n249:    if (fetched.code !== 0) return `could not fetch ${BRANCH}: ${fetched.stderr || fetched.stdout}`;\\n250:    if (gitRun(\\\"worktree\\\", \\\"add\\\", \\\"--detach\\\", worktreeDir, `origin/${BRANCH}`).code !== 0) {\\n251:      return `could not check out ${BRANCH}`;\\n260:    const pushed = inTree(\\\"push\\\", \\\"origin\\\", `HEAD:${BRANCH}`);\\n264:      inTree(\\\"fetch\\\", \\\"origin\\\", BRANCH);\\n265:      inTree(\\\"reset\\\", \\\"--hard\\\", `origin/${BRANCH}`);\\n268:      const retried = inTree(\\\"push\\\", \\\"origin\\\", `HEAD:${BRANCH}`);\\n269:      if (retried.code !== 0) return `could not push to ${BRANCH}: ${retried.stderr || retried.stdout}`;\\n277:async function main(): Promise<void> {\\n308:    log(`wrote ${PAGE_PATH} to ${BRANCH} (${issues.length} issues)`);\\n312:main().catch((error: unknown) => {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":213}",
+      "tool_call_id": "call_c5e291cd999b4b4eb00622ac"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_2bbadcde17d34c0c85591054",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"python3 - <<'EOF'\\np='src/entrypoints/machinery/write-issue-tree-dashboard.ts'\\ns=open(p).read()\\n# 1. drop duplicate constants, use imported ones\\ns=s.replace('''const BRANCH = \\\"atomaton-dashboard\\\";\\n/** The page's name on that branch, at the root so Pages can serve the branch as-is. */\\nexport const PAGE_PATH = \\\"index.html\\\";\\n''','''// The branch and the page's name come from `domain/machinery/dashboard.ts`, which\\n// the comment footer reads: one spelling, or a rename breaks every link at once.\\nconst BRANCH = DASHBOARD_BRANCH;\\nconst PAGE_PATH = DASHBOARD_PATH;\\n''')\\n# 2. commit-tree guard\\ns=s.replace('''      const commit = gitRun(\\\"commit-tree\\\", \\\"4b825dc642cb6eb9a060e54bf8d69288fbee4904\\\", \\\"-m\\\", `init: ${BRANCH} dashboard`).stdout;\\n      const created = gitRun(\\\"push\\\", \\\"origin\\\", `${commit}:refs/heads/${BRANCH}`);\\n      if (created.code !== 0) return `could not create ${BRANCH}: ${created.stderr || created.stdout}`;''','''      // Identity first, as `lib/atomaton-data.ts` does: a commit-tree without one\\n      // fails, and its empty stdout would push `:refs/heads/...` — a branch delete.\\n      gitRun(\\\"config\\\", \\\"user.email\\\", \\\"action@github.com\\\");\\n      gitRun(\\\"config\\\", \\\"user.name\\\", \\\"GitHub Actions\\\");\\n      // 4b825dc6... is Git's canonical empty-tree SHA (never changes).\\n      const treeCommit = gitRun(\\\"commit-tree\\\", \\\"4b825dc642cb6eb9a060e54bf8d69288fbee4904\\\", \\\"-m\\\", `init: ${BRANCH} dashboard`);\\n      if (treeCommit.code !== 0 || !treeCommit.stdout) {\\n        return `could not start ${BRANCH}: commit-tree failed ${treeCommit.stderr || treeCommit.stdout || \\\"(no output)\\\"}`;\\n      }\\n      const created = gitRun(\\\"push\\\", \\\"origin\\\", `${treeCommit.stdout}:refs/heads/${BRANCH}`);\\n      if (created.code !== 0) return `could not create ${BRANCH}: ${created.stderr || created.stdout}`;''')\\n# 3. nothing-to-commit is success\\ns=s.replace('''  const writeAndCommit = (): string | undefined => {\\n    writeFileSync(`${worktreeDir}/${PAGE_PATH}`, html);\\n    inTree(\\\"add\\\", PAGE_PATH);\\n    if (inTree(\\\"commit\\\", \\\"-m\\\", message).code !== 0) return \\\"could not commit the page\\\";\\n    return undefined;\\n  };''','''  const writeAndCommit = (): string | undefined => {\\n    writeFileSync(`${worktreeDir}/${PAGE_PATH}`, html);\\n    inTree(\\\"add\\\", PAGE_PATH);\\n    // An unchanged page is the normal case for a quiet repository — success, the\\n    // way `lib/atomaton-data.ts` reads it, not a warning.\\n    if (inTree(\\\"diff\\\", \\\"--cached\\\", \\\"--quiet\\\").code === 0) return undefined;\\n    if (inTree(\\\"commit\\\", \\\"-m\\\", message).code !== 0) return \\\"could not commit the page\\\";\\n    return undefined;\\n  };''')\\n# 4. import-time main guard\\ns=s.replace('''main().catch((error: unknown) => {''','''if (import.meta.main) {\\n  main().catch((error: unknown) => {''')\\ns=s.rstrip()+'\\\\n'\\ns=s.replace('''    console.log(`::warning::Issue tree dashboard not written: ${error instanceof Error ? error.message : String(error)}`);\\n});''','''    console.log(`::warning::Issue tree dashboard not written: ${error instanceof Error ? error.message : String(error)}`);\\n  });\\n}''')\\nopen(p,'w').write(s)\\nEOF\\ngrep -n \\\"import.meta.main\\\\|treeCommit\\\\|diff, --cached\\\\|DASHBOARD_BRANCH\\\" src/entrypoints/machinery/write-issue-tree-dashboard.ts | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"45:import { DASHBOARD_BRANCH, DASHBOARD_PATH } from \\\"../../domain/machinery/dashboard.ts\\\";\\n252:      const treeCommit = gitRun(\\\"commit-tree\\\", \\\"4b825dc642cb6eb9a060e54bf8d69288fbee4904\\\", \\\"-m\\\", `init: ${BRANCH} dashboard`);\\n253:      if (treeCommit.code !== 0 || !treeCommit.stdout) {\\n254:        return `could not start ${BRANCH}: commit-tree failed ${treeCommit.stderr || treeCommit.stdout || \\\"(no output)\\\"}`;\\n256:      const created = gitRun(\\\"push\\\", \\\"origin\\\", `${treeCommit.stdout}:refs/heads/${BRANCH}`);\\n323:if (import.meta.main) {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":227}",
+      "tool_call_id": "call_2bbadcde17d34c0c85591054"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_8eb399ce9e9240ba8334e124",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 228,240p src/entrypoints/machinery/write-issue-tree-dashboard.ts; sed -n 318,332p src/entrypoints/machinery/write-issue-tree-dashboard.ts; tail -5 src/entrypoints/machinery/write-issue-tree-dashboard.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\\n/** The orphan-branch write, modelled on `lib/atomaton-data.ts`'s saveSession. */\\nfunction pushPage(html: string, message: string): string | undefined {\\n  const worktreeDir = mkdtempSync(`${tmpdir()}/atomaton-dashboard-wt-`);\\n  /** Every command in the worktree, via `-C` so nothing here depends on the caller's cwd. */\\n  const inTree = (...args: string[]): RunResult => gitRun(\\\"-C\\\", worktreeDir, ...args);\\n  const writeAndCommit = (): string | undefined => {\\n    writeFileSync(`${worktreeDir}/${PAGE_PATH}`, html);\\n    inTree(\\\"add\\\", PAGE_PATH);\\n    // An unchanged page is the normal case for a quiet repository — success, the\\n    // way `lib/atomaton-data.ts` reads it, not a warning.\\n    if (inTree(\\\"diff\\\", \\\"--cached\\\", \\\"--quiet\\\").code === 0) return undefined;\\n    if (inTree(\\\"commit\\\", \\\"-m\\\", message).code !== 0) return \\\"could not commit the page\\\";\\n  } else {\\n    log(`wrote ${PAGE_PATH} to ${BRANCH} (${issues.length} issues)`);\\n  }\\n}\\n\\nif (import.meta.main) {\\n  main().catch((error: unknown) => {\\n  console.log(`::warning::Issue tree dashboard not written: ${error instanceof Error ? error.message : String(error)}`);\\n});\\n\\nif (import.meta.main) {\\n  main().catch((error: unknown) => {\\n  console.log(`::warning::Issue tree dashboard not written: ${error instanceof Error ? error.message : String(error)}`);\\n});\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":215}",
+      "tool_call_id": "call_8eb399ce9e9240ba8334e124"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_1c1bfde69b2b4ffa81961dfa",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 275,332p src/entrypoints/machinery/write-issue-tree-dashboard.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"      inTree(\\\"fetch\\\", \\\"origin\\\", BRANCH);\\n      inTree(\\\"reset\\\", \\\"--hard\\\", `origin/${BRANCH}`);\\n      const again = writeAndCommit();\\n      if (again) return again;\\n      const retried = inTree(\\\"push\\\", \\\"origin\\\", `HEAD:${BRANCH}`);\\n      if (retried.code !== 0) return `could not push to ${BRANCH}: ${retried.stderr || retried.stdout}`;\\n    }\\n    return undefined;\\n  } finally {\\n    rmSync(worktreeDir, { recursive: true, force: true });\\n  }\\n}\\n\\nasync function main(): Promise<void> {\\n  const { values } = parseArgs({\\n    args: Bun.argv.slice(2),\\n    options: {\\n      repo: { type: \\\"string\\\" },\\n      \\\"run-number\\\": { type: \\\"string\\\" },\\n      stdout: { type: \\\"boolean\\\", default: false },\\n    },\\n  });\\n  const repo = values.repo ?? process.env.GITHUB_REPOSITORY ?? \\\"\\\";\\n  if (!repo) throw new Error(\\\"no --repo and no GITHUB_REPOSITORY: nowhere to read the issues from\\\");\\n  const runNumber = values[\\\"run-number\\\"] ?? process.env.GITHUB_RUN_NUMBER ?? \\\"unknown\\\";\\n  const now = Date.now();\\n  const coords = repoCoordinates(repo);\\n  const { issues } = collectIssues(coords);\\n  const meta: DashboardMeta = {\\n    repo,\\n    generatedAtUtc: utcClock(now),\\n    runNumber: String(runNumber),\\n  };\\n  const html = renderDashboard(issues, meta, now);\\n  if (values.stdout) {\\n    console.log(html);\\n    return;\\n  }\\n  const why = pushPage(html, `dashboard: after run ${runNumber} (${issues.length} issues)`);\\n  if (why) {\\n    // A dashboard is never the thing that breaks a run — see the module comment.\\n    console.log(`::warning::Issue tree dashboard not written: ${why}`);\\n    log(`not written: ${why}`);\\n  } else {\\n    log(`wrote ${PAGE_PATH} to ${BRANCH} (${issues.length} issues)`);\\n  }\\n}\\n\\nif (import.meta.main) {\\n  main().catch((error: unknown) => {\\n  console.log(`::warning::Issue tree dashboard not written: ${error instanceof Error ? error.message : String(error)}`);\\n});\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":214}",
+      "tool_call_id": "call_1c1bfde69b2b4ffa81961dfa"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_2f62cfd8689c4d3792b3fd6b",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"if (import.meta.main) {\\n  main().catch((error: unknown) => {\\n    console.log(`::warning::Issue tree dashboard not written: ${error instanceof Error ? error.message : String(error)}`);\\n  });\\n}\",\"old_string\":\"if (import.meta.main) {\\n  main().catch((error: unknown) => {\\n  console.log(`::warning::Issue tree dashboard not written: ${error instanceof Error ? error.message : String(error)}`);\\n});\",\"path\":\"src/entrypoints/machinery/write-issue-tree-dashboard.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/write-issue-tree-dashboard.ts.",
+      "tool_call_id": "call_2f62cfd8689c4d3792b3fd6b"
+    },
+    {
+      "role": "assistant",
+      "content": "Now fix the domain: `Date.now()` default and dominant-before-sort:",
+      "tool_calls": [
+        {
+          "id": "call_8efbae03f5dc466ea03bf2eb",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"export function buildForest(issues: readonly IssueData[]): TreeNode[] {\\n  const nodes = new Map<number, TreeNode>(issues.map((i) => [i.number, toNode(i)]));\\n  const roots: TreeNode[] = [];\\n  for (const node of nodes.values()) {\\n    const parent = node.issue.parentNumber !== undefined ? nodes.get(node.issue.parentNumber) : undefined;\\n    if (parent) parent.children.push(node);\\n    else roots.push(node);\\n  }\\n  // Dominance before ordering, bottom-up: a root's row stands for the strongest\\n  // state under it, and so must its place in the list.\\n  for (const node of roots) recomputeDominant(node);\\n  const sort = (a: TreeNode, b: TreeNode): number =>\\n    STATE_ORDER.indexOf(b.dominant) - STATE_ORDER.indexOf(a.dominant) ||\\n    Date.parse(b.issue.updatedAt) - Date.parse(a.issue.updatedAt);\\n  for (const node of nodes.values()) node.children.sort(sort);\\n  roots.sort(sort);\\n  return roots;\\n}\",\"old_string\":\"export function buildForest(issues: readonly IssueData[]): TreeNode[] {\\n  const nodes = new Map<number, TreeNode>(issues.map((i) => [i.number, toNode(i)]));\\n  const roots: TreeNode[] = [];\\n  for (const node of nodes.values()) {\\n    const parent = node.issue.parentNumber !== undefined ? nodes.get(node.issue.parentNumber) : undefined;\\n    if (parent) parent.children.push(node);\\n    else roots.push(node);\\n  }\\n  const sort = (a: TreeNode, b: TreeNode): number =>\\n    STATE_ORDER.indexOf(b.dominant) - STATE_ORDER.indexOf(a.dominant) ||\\n    Date.parse(b.issue.updatedAt) - Date.parse(a.issue.updatedAt);\\n  for (const node of nodes.values()) node.children.sort(sort);\\n  roots.sort(sort);\\n  return roots;\\n}\",\"path\":\"src/domain/record/issue-tree-dashboard.ts\"}"
+          }
+        },
+        {
+          "id": "call_2fb7d128b0ce4deeb8c2665b",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"export function renderDashboard(\\n  issues: readonly IssueData[],\\n  meta: DashboardMeta,\\n  now: number,\\n): string {\\n  const forest = buildForest(issues);\",\"old_string\":\"export function renderDashboard(\\n  issues: readonly IssueData[],\\n  meta: DashboardMeta,\\n  now: number = Date.now(),\\n): string {\\n  const forest = buildForest(issues);\",\"path\":\"src/domain/record/issue-tree-dashboard.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/record/issue-tree-dashboard.ts.",
+      "tool_call_id": "call_8efbae03f5dc466ea03bf2eb"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/record/issue-tree-dashboard.ts.",
+      "tool_call_id": "call_2fb7d128b0ce4deeb8c2665b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_3541a04aeebf4d428a13b27e",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"  test(\\\"roots sort by the strongest state under them, newest first within a state\\\", () => {\\n    const forest = buildForest([\\n      issue({ number: 1, updatedAt: \\\"2026-12-10T00:00:00Z\\\" }),\\n      issue({ number: 2, updatedAt: \\\"2026-12-12T00:00:00Z\\\" }),\\n      issue({ number: 3, labels: [\\\"atomaton/in-progress\\\"] }),\\n      issue({ number: 4, state: \\\"CLOSED\\\" }),\\n    ]);\\n    expect(forest.map((n) => n.issue.number)).toEqual([3, 2, 1, 4]);\\n  });\\n\\n  // A root's own label says open, but its subtree holds a waiting-for-person\\n  // child: the root must take the child's state, and so take its place ahead of\\n  // every merely-open root. Sorting before dominance was computed is the bug this\\n  // covers.\\n  test(\\\"a root stands where the strongest state under it says\\\", () => {\\n    const forest = buildForest([\\n      issue({ number: 1, updatedAt: \\\"2026-12-12T00:00:00Z\\\" }),\\n      issue({ number: 2, labels: [\\\"atomaton/waiting-for-person\\\"], parentNumber: 1 }),\\n      issue({ number: 3, updatedAt: \\\"2026-12-11T00:00:00Z\\\" }),\\n      issue({ number: 4, updatedAt: \\\"2026-12-10T00:00:00Z\\\" }),\\n    ]);\\n    expect(forest.map((n) => n.issue.number)).toEqual([1, 3, 4]);\\n    expect(forest[0]?.dominant).toBe(\\\"needs\\\");\\n  });\",\"old_string\":\"  test(\\\"roots sort by the strongest state under them, newest first within a state\\\", () => {\\n    const forest = buildForest([\\n      issue({ number: 1, updatedAt: \\\"2026-12-10T00:00:00Z\\\" }),\\n      issue({ number: 2, updatedAt: \\\"2026-12-12T00:00:00Z\\\" }),\\n      issue({ number: 3, labels: [\\\"atomaton/in-progress\\\"] }),\\n      issue({ number: 4, state: \\\"CLOSED\\\" }),\\n    ]);\\n    expect(forest.map((n) => n.issue.number)).toEqual([3, 2, 1, 4]);\\n  });\",\"path\":\"src/domain/record/issue-tree-dashboard.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/record/issue-tree-dashboard.test.ts.",
+      "tool_call_id": "call_3541a04aeebf4d428a13b27e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_d1012cab23ee4a6d892c3d2e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"recomputeDominant\\\" src/domain/record/issue-tree-dashboard.ts; bun run typecheck 2>&1 | tail -5\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"118:  for (const node of roots) recomputeDominant(node);\\n131:  // `recomputeDominant` below always ends up writing anyway.\\n135:function recomputeDominant(node: TreeNode): TreeState {\\n136:  node.dominant = strongestState([node.state, ...node.children.map(recomputeDominant)]);\\n394:  for (const node of forest) recomputeDominant(node);\\n$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":7326}",
+      "tool_call_id": "call_d1012cab23ee4a6d892c3d2e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_f694923981404e65b7165b33",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"): string {\\n  // Dominance was already recomputed inside buildForest, bottom-up, before it\\n  // ordered anything; this page only reads it.\\n  const forest = buildForest(issues);\",\"old_string\":\"): string {\\n  const forest = buildForest(issues);\\n  for (const node of forest) recomputeDominant(node);\",\"path\":\"src/domain/record/issue-tree-dashboard.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/record/issue-tree-dashboard.ts.",
+      "tool_call_id": "call_f694923981404e65b7165b33"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_14dd2153dc444f58bae77ffd",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run typecheck 2>&1 | tail -3 && bun test ./src/domain/record/issue-tree-dashboard.test.ts ./src/entrypoints/machinery/write-issue-tree-dashboard.test.ts 2>&1 | tail -3\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\n 0 fail\\n 43 expect() calls\\nRan 23 tests across 2 files. [20.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":7368}",
+      "tool_call_id": "call_14dd2153dc444f58bae77ffd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_b1412319e44e449596725006",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git status --short; bun run synth 2>&1 | tail -2\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" M src/domain/record/issue-tree-dashboard.test.ts\\n M src/domain/record/issue-tree-dashboard.ts\\n M src/entrypoints/machinery/write-issue-tree-dashboard.ts\\nbuild-dist: wrote .github/atomaton-runtime/config-declaration.json for v0.41.0\\nbuild-dist: wrote .github/atomaton-release.json for v0.41.0 (148 files)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1056}",
+      "tool_call_id": "call_b1412319e44e449596725006"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_144fa150dcf74253bc297afa",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"timeout 800 bun test ./src/domain ./src/entrypoints/machinery 2>&1 | tail -3\",\"timeout_seconds\":850}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" 0 fail\\n 6118 expect() calls\\nRan 2392 tests across 143 files. [520.93s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":521158}",
+      "tool_call_id": "call_144fa150dcf74253bc297afa"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_e2fc1f08b4914382801ac8f8",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\":\"Fix review findings on the dashboard (#1307)\\n\\n- renderDashboard takes `now` as a required argument (layering contract).\\n- main() runs only under import.meta.main; importing the script no longer\\n  touches GitHub or pushes.\\n- commit-tree's exit code and stdout are checked before the branch-create push;\\n  git identity is set first, as lib/atomaton-data.ts does.\\n- Branch and path come from domain/machinery/dashboard.ts instead of a second\\n  spelling.\\n- An unchanged page is success, not a warning (diff --cached --quiet gate).\\n- Dominance is recomputed bottom-up inside buildForest before ordering, so a\\n  root sorts by the strongest state under it; test added.\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "call_e2fc1f08b4914382801ac8f8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_1d085c72c0444dffafc87512",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git log --oneline -2\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"9134eef Fix review findings on the dashboard (#1307)\\n5196258 Dashboard: generate the issue tree page at run start and end (#1307)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":218}",
+      "tool_call_id": "call_1d085c72c0444dffafc87512"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_412b08aafb3841c1bbc6d2c5",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\":\"## 何をした\\n\\nrun の開始時と終了時に、Issue ツリー全体を1枚の静的 HTML として `atomaton-dashboard` ブランチの `index.html` に書き出す (#1307)。\\n\\n### 構成\\n\\n- `src/domain/record/issue-tree-dashboard.ts` — 純粋なレンダラ。状態語対応 (waiting-for-person→needs you / in-progress→running / closed→done / 残り→open)、フォレスト構築 (親不在の子はルートに昇格)、進捗バー (直接の子の done/total)、閉じた木の折りたたみ行、design 案 (`business-docs` の `designs/1305/v2/issue-tree-dashboard.html`) の CSS をそのまま埋め込み。`now` は必須引数 (layering 契約)。並び順は `buildForest` 内で bottom-up に dominant を計算してから決める。\\n- `src/entrypoints/machinery/write-issue-tree-dashboard.ts` — GraphQL を1周して全 Issue (親子関係・ラベル・最終更新) と全 PR (open/merged/draft・ヘッドコミットの CI 状態) を収集。PR は本文の closing キーワードと `atomaton/issue-N` ブランチ名で Issue に紐付け。orphan ブランチへの書き出しは `lib/atomaton-data.ts` の saveSession と同じ worktree 方式。**どんな失敗も `::warning::` に落ちて run を失敗させない** (metrics と同じ規約)。`main()` は `import.meta.main` のときだけ動く。\\n- `src/workflows/atomaton-runner.wac.ts` — run 開始 (turn の claim 後、Run agent 前。no-op run は対象外) と run 終了 (metrics report の直後、`always()`) の2ステップ。\\n\\n### レビュー (#1310 の1巡目) で直した点\\n\\n1. `Date.now()` 既定値が layering 契約 (domain/ は世界を引数で受け取る) に違反 → `now` を必須引数に。\\n2. スクリプトが import で実行され、テストが GraphQL を叩いて push まで試みていた → `if (import.meta.main)` でガード。\\n3. `commit-tree` の成否を確認せず、失敗時に空 refspec でブランチ削除になり得た → exit code と stdout を確認、identity を先に設定。\\n4. ブランチ名とパスが `domain/machinery/dashboard.ts` と二重定義 → import して一本化。\\n5. 内容が変わらないページで偽の warning → `diff --cached --quiet` で「nothing to commit」を成功として扱う。\\n6. 並び順が配下の最強状態を反映していなかった (dominant 計算が sort の後) → `buildForest` 内で sort 前に再計算し、子が親より強い場合のテストを追加。\\n\\n### デザイン上の決定 (#1307 で確定)\\n\\n- 既定は全ノード開いた状態。JS なし、外部リクエストなし、絞り込みと localStorage 記憶はスコープ外。\\n- 畳んだ (子を持つ) 行は配下の最も強い状態 (needs you > running > open > done) を代表して表示。\\n\\n### テスト\\n\\n- `src/domain/record/issue-tree-dashboard.test.ts` (15 tests) と `src/entrypoints/machinery/write-issue-tree-dashboard.test.ts` (8 tests)。`bun test ./src/domain ./src/entrypoints/machinery` 全体 2392 pass / 0 fail、`bun run typecheck` / `bun run synth` 通過。\\n\\n## マージ後に人の作業が必要なこと\\n\\nGitHub Pages の有効化 (API からは行えないため):\\n\\n1. リポジトリ Settings → Pages → Build and deployment\\n2. Source: **Deploy from a branch**\\n3. Branch: **`atomaton-dashboard`** / **`/ (root)`** → Save\\n\\n以降、run の開始/終了のたびに `index.html` が更新され、Pages URL に反映される。初回書き出しはマージ後の次の run で行われる。\\n\\n## 制約の確認\\n\\n- `src/content/**` は変更していない。`package.json` の `version` も無変更。\",\"pull_number\":1310}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1310,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1310\"}",
+      "tool_call_id": "call_412b08aafb3841c1bbc6d2c5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_dc96cb5fb44b417e891d1c61",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\":1310}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1310,\"ready\":true,\"blockers\":[],\"stacked_merge\":true,\"stacked_merge_note\":\"this pull request delivers #1307, whose parent is #1305, and it merges into atomaton/issue-1305 — the branch that parent owns. That makes this a checkpoint inside the tree, not the merge that delivers the work: `merge.policy`, `merge.governed_paths` and `merge.gates` describe the delivery merge and were not applied here. The pull request that carries atomaton/issue-1305 to the base branch is judged on that aggregate instead.\",\"required_checks\":[],\"checks\":[],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Ready to merge.\"}",
+      "tool_call_id": "call_dc96cb5fb44b417e891d1c61"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_a0e52b5311ba4836928b93f5",
+          "type": "function",
+          "function": {
+            "name": "merge_pr",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"merged\":true,\"closed_issue\":null,\"parent_issue\":1307,\"parent_outcome\":\"reinvoked\",\"reinvoked_agent\":\"atomaton\",\"stacked_merge\":true,\"stacked_merge_note\":\"this pull request delivers #1307, whose parent is #1305, and it merges into atomaton/issue-1305 — the branch that parent owns. That makes this a checkpoint inside the tree, not the merge that delivers the work: `merge.policy`, `merge.governed_paths` and `merge.gates` describe the delivery merge and were not applied here. The pull request that carries atomaton/issue-1305 to the base branch is judged on that aggregate instead.\"}",
+      "tool_call_id": "call_a0e52b5311ba4836928b93f5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_9d1fd9a64f8544f28bc4fdce",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\":\"ダッシュボードの生成・公開コードが着地しました (#1307 クローズ条件を満たす)。\\n\\nPR #1310 が `atomaton/issue-1305` へマージ済み。マージ後のヘッドに:\\n\\n- `src/domain/record/issue-tree-dashboard.ts` — 純粋レンダラ (状態語・フォレスト・進捗バー・折りたたみ、design 案の CSS をそのまま埋め込み)\\n- `src/entrypoints/machinery/write-issue-tree-dashboard.ts` — GraphQL 収集 + orphan `atomaton-dashboard` ブランチへの書き出し。`import.meta.main` ガード付き、commit-tree の成否確認、unchanged ページは成功扱い。失敗はすべて `::warning::` で run を落とさない\\n- `src/workflows/atomaton-runner.wac.ts` — run 開始 (claim 後) と終了 (metrics の後、`always()`) の2ステップ\\n\\n検証: `bun test ./src/domain ./src/entrypoints/machinery` 2392 pass / 0 fail、`bun test ./src/workflows` 19 pass、typecheck/synth 通過。単体テストは新規2ファイル (15+8 tests)。\\n\\nレビュー1巡で指摘された6点 (Date.now 既定値、import 時実行、commit-tree 未確認、定数二重定義、unchanged での偽 warning、dominant 計算後の sort) はすべて修正済み。\\n\\n人の作業が1件残ります: GitHub Pages の有効化 (Settings → Pages → Deploy from a branch → `atomaton-dashboard` / root)。初回の実ブランチ書き出しは次の run で確認されます。\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'request_close_issue' on MCP server 'atomaton' reported an error: Error: request_close_issue is for an issue run, and this run is on a pull request — a leaf of the work tree, which reviews or fixes one pull request and adds nothing below it. A pull request has no issue to conclude: its outcomes are the review it posts, a fix pushed with commit_and_push, and merge_pr — and the issue it delivers is concluded by a run on that issue, which merge_pr's post-merge dispatch starts.",
+      "tool_call_id": "call_9d1fd9a64f8544f28bc4fdce"
+    },
+    {
+      "role": "assistant",
+      "content": "PR #1310 のレビュー指摘はすべて修正済みで、マージも完了しています。\n\n- **CI の落ちている原因** (`domain/` の `Date.now()` 既定値が layering 契約違反) を修正: `now` を必須引数にしました。\n- **同時に指摘のあった5点**も同じコミットで直しています: `main()` を `import.meta.main` でガード (import で GraphQL/push しない)、`commit-tree` の成否確認と identity 設定、ブランチ名・パスを `domain/machinery/dashboard.ts` から import して一本化、unchanged ページを `diff --cached --quiet` で成功扱い、`buildForest` 内で sort 前に dominant を再計算 (子が親より強い場合のテスト追加)。\n- 検証: `bun test ./src/domain ./src/entrypoints/machinery` 2392 pass / 0 fail、`bun test ./src/workflows` 19 pass、typecheck / synth 通過。\n- PR 本文に修正内容を反映し、`check_merge_readiness` で ready を確認してマージしました。マージ後の dispatch で #1307 の run が再開され、クローズ条件 (コードの着地 + 単体テスト) の判定に進みます。\n\n人の作業として残っているのは Pages 有効化のみです (Settings → Pages → Deploy from a branch → `atomaton-dashboard` / root)。初回の実ブランチ書き出しは次の run で確認されます。",
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7667073369,
+        "agent": "atomaton"
+      }
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 1,
-      "snapshot_hash": "b1bf386f0d046c11bb69697b7bc49fbb906ff66e9a2c50d6c0b5951fa3171462",
-      "version": 1,
+      "event_count": 5,
+      "session_number": "1307",
+      "snapshot_hash": "332cc0b65fb74b7903ee1d1d0a37fb416561a51fc42da81c6ca82ed87ab16f0f",
       "type": "issue",
-      "session_number": "1307"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -1773,6 +2244,33 @@
         }
       },
       "started": "2026-12-13T04:53:32Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T05:57:34Z",
+      "ended_because": "completed",
+      "iterations": 21,
+      "loop_recoveries": 0,
+      "messages": 222,
+      "seconds": 690,
+      "server_calls": {
+        "atomaton": {
+          "request_close_issue": 1
+        },
+        "files": {
+          "edit": 6
+        },
+        "github": {
+          "check_merge_readiness": 1,
+          "commit_and_push": 1,
+          "merge_pr": 1,
+          "update_pr": 1
+        },
+        "shell": {
+          "bash": 11
+        }
+      },
+      "started": "2026-12-13T05:46:04Z"
     }
   ]
 }
