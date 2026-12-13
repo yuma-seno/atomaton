@@ -3,8 +3,8 @@
 Every run starts with a set of tool servers, and `tools` in `config.yaml` is
 **additive**: the set is Atomaton's own, and what you write there is added to it.
 
-The shipped servers are not in your config. They ship as data, in
-`.github/atomaton-runtime/tools/defaults.yaml`, in the same schema as
+The shipped servers are not in your config. They ship as data, in the `tools:`
+section of `.github/atomaton-runtime/defaults.yaml`, in the same schema as
 `tools.servers`, and that file is there to be **read** — overriding a shipped
 server means being able to see the entry you are overriding: its `command`, its
 `args`, what its `env` actually routes. It is not yours to edit, because it is

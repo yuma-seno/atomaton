@@ -5,7 +5,7 @@
  * ## Why a live server, when two static tests already read the files
  *
  * `atoma validate --with-live-tools` resolves every agent definition against the
- * tools file written for that run, out of `tools/defaults.yaml` and the project's
+ * tools file written for that run, out of `defaults.yaml` and the project's
  * config. The delegate folders' own tools files are invisible to it, and so is the
  * question they rest on: does the program a delegate names still offer the tools the
  * promise table says it does? A tool renamed or dropped inside `mcp/files.ts` leaves

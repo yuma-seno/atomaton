@@ -92,7 +92,7 @@ const OTHER_HOSTS: Record<string, string> = {
  * binary is here for atoma's provider of the same shape -- `claude-code`,
  * `antigravity` and `codex` -- and a run's shell is not a route to it. Like `gh`
  * they are not load bearing for safety: the `shell` server declares an empty `env:`
- * in `tools/defaults.yaml`, so one that walked past this rule has no credential of
+ * in `defaults.yaml`, so one that walked past this rule has no credential of
  * its own to authenticate with, and those providers hold theirs inside atoma. What
  * the rule saves is the iterations an agent would spend learning that.
  */

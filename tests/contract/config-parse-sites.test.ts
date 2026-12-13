@@ -37,7 +37,7 @@ const SRC = join(process.cwd(), "src");
  */
 const PARSES_YAML: Readonly<Record<string, string>> = {
   "adapters/runner/config.ts": "config.yaml, through the boundary every other reader goes through",
-  "domain/machinery/shipped-servers.ts": "the shipped tools/defaults.yaml",
+  "domain/machinery/shipped-servers.ts": "the shipped defaults.yaml",
   "domain/machinery/delegates.ts": "the delegates roster, and the tools file it resolves against",
   "entrypoints/machinery/check-live-tools.ts": "the generated tools file",
   "entrypoints/tools/mcp/delegate.ts": "the generated tools file",

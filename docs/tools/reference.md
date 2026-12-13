@@ -43,7 +43,7 @@ under `agent-definitions/`, which is the namespace a person dispatches from. See
 [delegating a piece of work](how-it-works/delegating-a-piece-of-work.md).
 
 `delegates.yaml` in that directory is the roster: which server offers which folders.
-It is under `.github/atomaton/` rather than in `tools/defaults.yaml` because which
+It is under `.github/atomaton/` rather than in `defaults.yaml` because which
 delegates exist, what they are called and what each runs on is one decision in one
 place — and a `model:` line is the thing a project most wants to change.
 

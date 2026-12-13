@@ -97,7 +97,7 @@ describe("skill catalog", () => {
   /**
    * A skill names its tools the way a run reaches them, and that means bare.
    *
-   * Every server in `tools/defaults.yaml` sets `unprefixed: true`, so a tool is
+   * Every server in `defaults.yaml` sets `unprefixed: true`, so a tool is
    * registered under its own name — `publish_draft`, `create_pr`, `bash` — and
    * `server__tool` names nothing. This is not a style rule: a skill that says
    * `attachments__publish_draft` tells an agent to call a tool that does not

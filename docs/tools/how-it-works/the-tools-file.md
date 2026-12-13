@@ -7,9 +7,9 @@ directory, and thrown away with the runner. There is none in your repository and
 you are not meant to have one.
 
 So there is no second list to keep in step, and no file to edit instead of
-`config.yaml`. The shipped entries the file starts from are readable, in
-`.github/atomaton-runtime/tools/defaults.yaml`, and the servers those entries run
-are beside them under `.github/atomaton-runtime/tools/mcp/`.
+`config.yaml`. The shipped entries the file starts from are readable, in the `tools:` section of
+`.github/atomaton-runtime/defaults.yaml`, and the servers those entries run are
+under `.github/atomaton-runtime/tools/mcp/`.
 
 It used to ship, generated once when the deliverable was built, and an adopter
 then held a config and a file generated from it with nothing on their side able to

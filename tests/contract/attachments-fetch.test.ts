@@ -212,10 +212,10 @@ describe("fetch_attachment's redirect and ceiling", () => {
  */
 describe("the network call gets to time out before atoma gives up on it", () => {
   test("the shipped entry allows longer than the server's own abort", () => {
-    const defaults = Bun.YAML.parse(readFileSync("src/entrypoints/tools/defaults.yaml", "utf8")) as {
-      servers?: Record<string, { request_timeout_secs?: number }>;
+    const defaults = Bun.YAML.parse(readFileSync("src/entrypoints/defaults.yaml", "utf8")) as {
+      tools?: { servers?: Record<string, { request_timeout_secs?: number }> };
     };
-    const allowed = defaults.servers?.attachments?.request_timeout_secs;
+    const allowed = defaults.tools?.servers?.attachments?.request_timeout_secs;
     expect(allowed, "the attachments entry declares no request_timeout_secs, so atoma's 60-second default applies").toBeDefined();
     expect(
       allowed! * 1000,

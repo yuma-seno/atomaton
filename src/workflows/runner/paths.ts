@@ -9,11 +9,11 @@
 
 import {
   AGENT_DEFINITIONS_DIR,
+  DEFAULTS_FILE,
   MACHINERY_ROOT_VAR,
   PROMPT_TEMPLATE as PROMPT_TEMPLATE_FILE,
   SKILLS_DIR as SKILLS_DIRECTORY,
   TOOLS_DIR,
-  TOOL_DEFAULTS_FILE,
   TOOL_HOOKS_DIR as TOOL_HOOKS_DIRECTORY,
 } from "../../domain/machinery/machinery-layout.ts";
 import { WORKSPACE_PATH } from "../../domain/work/workspace.ts";
@@ -35,7 +35,7 @@ export const AGENT_DEF_DIR = AGENT_DEFINITIONS_DIR;
 const PROMPT_TEMPLATE = PROMPT_TEMPLATE_FILE;
 const SKILLS_DIR = SKILLS_DIRECTORY;
 export const TOOLS_DIR_PATH = TOOLS_DIR;
-export const TOOL_DEFAULTS_PATH = TOOL_DEFAULTS_FILE;
+export const DEFAULTS_PATH = DEFAULTS_FILE;
 
 /**
  * Where that user's caches go.
