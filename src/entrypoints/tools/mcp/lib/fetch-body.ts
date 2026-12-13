@@ -42,6 +42,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { WORKSPACE_PATH } from "../../../../domain/work/workspace.ts";
 import { MAX_FILE_BYTES } from "../../../../domain/work/workspace-size.ts";
 import { TOOL_OUTPUT_BUDGET } from "../../../../shared/tool-output.ts";
+import { safeEnd } from "../../../../shared/safe-end.ts";
 
 /** The directory the bodies are saved in, under the one path an agent can read them from. */
 export const FETCH_BODY_DIR = `${WORKSPACE_PATH}/fetch`;
@@ -91,18 +92,12 @@ export interface SavedFetchBody {
   dropped: number;
 }
 
-/** Whether a UTF-16 code unit is the first half of a surrogate pair. */
-function isHighSurrogate(code: number): boolean {
-  return code >= 0xd800 && code <= 0xdbff;
-}
-
 /**
  * How many of `text`'s first characters end at or before `count`, never between the halves of a
  * pair: half an emoji is not text any reader can put back together.
  */
 function endAt(text: string, count: number): number {
-  if (count >= text.length) return text.length;
-  return count > 0 && isHighSurrogate(text.charCodeAt(count - 1)) ? count - 1 : count;
+  return safeEnd(text, count);
 }
 
 /** The file one request's body is saved to, under the workspace. */

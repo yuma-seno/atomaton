@@ -17,6 +17,7 @@
 import { ghPaginated } from "./gh.ts";
 import { commentBodies } from "./thread.ts";
 import { buildIndex, splitBody, type Bm25Index, type Chunk } from "../../shared/bm25.ts";
+import { safeEnd } from "../../shared/safe-end.ts";
 
 /**
  * The branch the index lives on, which is its own and holds one commit.
@@ -191,7 +192,7 @@ export function fetchIssues(repo: string, since?: string): IndexedIssue[] {
     fresh.push({
       number: issue.number,
       title: issue.title,
-      body: (issue.body ?? "").slice(0, MAX_BODY),
+      body: (issue.body ?? "").slice(0, safeEnd(issue.body ?? "", MAX_BODY)),
       state: issue.state,
       updatedAt: issue.updated_at,
       comments: comments ?? [],
@@ -208,7 +209,7 @@ function allComments(repo: string): Map<number, string[]> {
     const number = Number(comment.issue_url.split("/").pop());
     if (!Number.isInteger(number) || !comment.body) continue;
     const list = byIssue.get(number) ?? [];
-    if (list.length < MAX_COMMENTS_PER_ISSUE) list.push(comment.body.slice(0, MAX_COMMENT));
+    if (list.length < MAX_COMMENTS_PER_ISSUE) list.push(comment.body.slice(0, safeEnd(comment.body, MAX_COMMENT)));
     byIssue.set(number, list);
   }
   return byIssue;
@@ -233,7 +234,7 @@ function commentsOf(repo: string, issue: number): string[] | null {
     return commentBodies(repo, issue)
       .filter((body) => body)
       .slice(0, MAX_COMMENTS_PER_ISSUE)
-      .map((body) => body.slice(0, MAX_COMMENT));
+      .map((body) => body.slice(0, safeEnd(body, MAX_COMMENT)));
   } catch (error) {
     log(`WARN could not read #${issue}'s comments: ${(error as Error).message}`);
     return null;
@@ -279,7 +280,7 @@ function fetchIssueBodies(repo: string): IndexedIssue[] {
     .map((issue) => ({
       number: issue.number,
       title: issue.title,
-      body: (issue.body ?? "").slice(0, MAX_BODY),
+      body: (issue.body ?? "").slice(0, safeEnd(issue.body ?? "", MAX_BODY)),
       state: issue.state,
       updatedAt: issue.updated_at,
       comments: [],

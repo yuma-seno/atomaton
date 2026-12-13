@@ -133,3 +133,59 @@ describe("an issue whose comments cannot be read", () => {
     expect(eight).toEqual(storedIssue(8, ["eight's old comment"]));
   });
 });
+
+/**
+ * The published file is read by strict JSON parsers (`jq`, Python), which refuse a
+ * lone surrogate half: JSON.stringify writes one as a bare `\udXXX` escape. Every
+ * string stored here is cut at a fixed length, so a cut landing between the halves
+ * of a pair would strand one — the writer's job, not only the tokenizer's.
+ */
+describe("a body or comment cut at the limit", () => {
+  // One code unit short of the limit, so the emoji's high half sits at the cut.
+  const longBody = "a".repeat(5999) + "🎉" + "b";
+  const longComment = "a".repeat(2999) + "🎉";
+
+  test("the stored body never ends between the halves of a pair", () => {
+    const refreshed = inChild<IndexedIssue[]>(
+      [{ match: [LISTING], stdout: JSON.stringify([{ ...apiIssue(7), body: longBody }]) },
+       { match: ["repos/o/r/issues/7/comments"], stdout: "[]" }],
+      `
+        const { fetchIssues } = await import(${JSON.stringify(INDEX)});
+        process.stdout.write(JSON.stringify(fetchIssues("o/r", "2026-09-01T00:00:00Z")));
+      `,
+    );
+    expect(refreshed[0]?.body.length).toBeLessThanOrEqual(6000);
+    expect(refreshed[0]?.body.endsWith("🎉")).toBe(false);
+    for (const ch of refreshed[0]?.body ?? "") {
+      const unit = ch.codePointAt(0)!;
+      expect(unit < 0xd800 || unit > 0xdfff, "stored body holds a lone surrogate").toBe(true);
+    }
+  });
+
+  test("a stored comment never holds a lone surrogate, through a full build", () => {
+    const built = inChild<{ issues: IndexedIssue[] }>(
+      [
+        { match: [LISTING], stdout: JSON.stringify([apiIssue(7)]) },
+        { match: ["repos/o/r/issues/comments?per_page=100"], stdout: JSON.stringify([{ body: longComment, issue_url: "https://api.github.com/repos/o/r/issues/7" }]) },
+      ],
+      `
+        const { withDerived, fetchIssues } = await import(${JSON.stringify(INDEX)});
+        const index = withDerived({
+          version: 0,
+          updatedThrough: "2026-09-06T00:00:00Z",
+          issues: fetchIssues("o/r"),
+        });
+        process.stdout.write(JSON.stringify(index));
+      `,
+    );
+    const comment = built.issues[0]?.comments[0] ?? "";
+    expect(comment.length).toBeLessThanOrEqual(3000);
+    for (const ch of comment) {
+      const unit = ch.codePointAt(0)!;
+      expect(unit < 0xd800 || unit > 0xdfff, "stored comment holds a lone surrogate").toBe(true);
+    }
+    // And the published form parses under a strict reader: JSON.parse accepts lone
+    // surrogate escapes, so the string itself is what has to be checked.
+    expect(JSON.stringify(built).includes("\\ud83c") || JSON.stringify(built).includes("\\udc00")).toBe(false);
+  });
+});
