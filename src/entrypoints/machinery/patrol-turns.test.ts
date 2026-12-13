@@ -268,6 +268,18 @@ function dispatched(calls: readonly (readonly string[])[]): string | undefined {
   return call === undefined ? undefined : call.join(" ");
 }
 
+/**
+ * The dispatch markers the pass POSTED, as bodies — `commentOnWithId`'s wire shape
+ * (`-f body=...`), which is not the `gh issue comment` one `posted` reads.
+ */
+function markersPosted(calls: readonly (readonly string[])[]): string[] {
+  return calls.flatMap((call) => {
+    if (!call.join(" ").includes("/comments") || !call.includes("POST")) return [];
+    const raw = call.find((arg) => arg.startsWith("body=")) ?? "";
+    return [raw.slice("body=".length)];
+  });
+}
+
 /** Every dispatch the pass made, in order — a pass that starts one turn must show one. */
 function dispatches(calls: readonly (readonly string[])[]): string[] {
   return calls.filter((call) => call[0] === "workflow").map((call) => call.join(" "));
@@ -393,6 +405,24 @@ describe("patrol-turns.ts", () => {
     const dispatchAt = r.ghCalls.findIndex((call) => call[0] === "workflow");
     expect(recordAt).toBeGreaterThan(dispatchAt);
     expect(r.stderr).not.toContain("could not record");
+
+    // #1299: the marker records the ask this pass re-dispatched FOR. The run it starts
+    // claims the MARKER and its ending answers the marker, so the ask — which `release`
+    // said nothing would ever take up — is spent by nothing else, and without this line
+    // it stands for ever and the next validation starts the same agent again.
+    const [markerBody = ""] = markersPosted(r.ghCalls);
+    expect(markerBody).toContain("atomaton:dispatch=reviewer");
+    expect(markerBody, "the request this dispatch serves, on the marker").toContain("atomaton:dispatches=900");
+  });
+
+  // The #1207 arm, where the request is a person's command `refuseOutstandingRequest`
+  // deliberately left on the thread: the same line is what stops it standing afterwards.
+  test("a person's command the pass re-dispatches is named on the marker too", () => {
+    const r = run(PASS, rulesForNodes([{ number: 5, comments: [comment(900, "/engineer", 6, "MEMBER")] }]));
+    expect(r.status).toBe(0);
+    expect(dispatched(r.ghCalls), "the command's own agent is started").toBeDefined();
+    const [markerBody = ""] = markersPosted(r.ghCalls);
+    expect(markerBody).toContain("atomaton:dispatches=900");
   });
 
   /**

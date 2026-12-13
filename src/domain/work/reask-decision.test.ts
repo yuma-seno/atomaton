@@ -39,6 +39,7 @@ const readers: TurnReaders = {
   endingAgent: () => "",
   wrappedUp: () => false,
   isMachineryHold: () => false,
+  dispatches: () => undefined,
 };
 
 /** The claim `claimOf` writes, as the shaping reads it. */

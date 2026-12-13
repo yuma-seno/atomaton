@@ -217,6 +217,16 @@ export interface TurnReaders {
    * agent's own — the same reading the failure notice's closure has always had.
    */
   endingAgent: (body: string) => string;
+  /**
+   * The request a dispatch marker records having dispatched, or `undefined` when the
+   * body is not a marker or is an older one carrying no link (#1299).
+   *
+   * Read only by `latestRequest`, and only on a marker the MACHINERY wrote: the tag is
+   * the record of a dispatch, and a person's comment that happens to carry one is
+   * prose. What the walk does with the link — see `latestRequest` — is check it
+   * against the thread before believing it.
+   */
+  dispatches: (body: string) => DispatchedRequest | undefined;
 }
 
 /**
@@ -536,6 +546,29 @@ export interface LatestRequest {
   readonly agent: string;
   readonly claim: RequestClaim;
 }
+
+/**
+ * The request a dispatch marker records having dispatched (#1299).
+ *
+ * A marker is the record of a dispatch, and the dispatch was made for a REQUEST — the
+ * hand-off comment whose `/agent` line named the successor, a person's command, the
+ * node's own body. The run the marker starts claims the marker, never that request, so
+ * without this record the request itself keeps no evidence of having been served, and
+ * every reader saw it standing (`latestRequest` inferred "spent" from a newer marker
+ * for the same agent, which is what a dedicated field replaces).
+ *
+ * Three values, and the difference between the last two is the point: `body` and
+ * `self` say the dispatch was made for something that is not an older comment, so no
+ * older request is consumed. A marker with NO link is an older thread's, and it
+ * consumes nothing either — the cost of the rewrite, accepted in #1299.
+ */
+export type DispatchedRequest =
+  /** A comment on the thread, older than the marker, asking for the marker's agent. */
+  | { readonly kind: "comment"; readonly id: number }
+  /** The node's own body — a run with no ask comment, which mints its own marker (#636). */
+  | { readonly kind: "body" }
+  /** The marker's own comment: the caller wrote the directive it also dispatches. */
+  | { readonly kind: "self" };
 
 /** A request whose name a roster has resolved, as a reader hands it on. */
 export interface ResolvedRequest {
@@ -876,15 +909,20 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read
  * request at all". Making the two answers one value is what removes that state.
  *
  * A request the thread has SPENT is not a standing request (#1299). Two records spend
- * one, and neither needs a claim:
+ * one:
  *
  *   - an ending ANSWERS it — a run took the request up and delivered its turn.
- *   - a dispatch marker FOR THE SAME AGENT was posted after it. The marker is that
- *     request's dispatch going out: the run it starts claims the marker, and the ending
- *     answers the marker, so the request itself keeps no record of its own. Without
- *     this, every hand-off left a request naming the successor that no run would ever
- *     quote, and the next validation dispatched that agent again — the second run for
- *     work a run had already done.
+ *   - a dispatch marker names it as the request it DISPATCHED — `atomaton:dispatches`
+ *     (#1299). The run that marker starts claims the marker and ends answering it, so
+ *     the request itself keeps no record of the run that served it; the marker says so
+ *     on the dispatcher's own word, which is the only place that fact exists. A
+ *     hand-off left standing this way is a successor dispatched twice, the second run
+ *     redoing work the first had already finished.
+ *
+ * The link is believed only where the thread bears it out — see `dispatchedBy` — and a
+ * marker that carries none (every marker written before the field existed) spends
+ * nothing beyond its own answer. That is the accepted cost of dropping the inference
+ * this replaced: the thread says which request a dispatch served, or nobody knows.
  *
  * A CLAIM spends nothing: a claim no ending answers is the dead turn `holdHealed` frees
  * and `claim-turn` retakes, so that request is still what a run must be started for
@@ -900,33 +938,86 @@ export function latestRequest(
 ): LatestRequest | undefined {
   const { comments: kept } = shapedThread(comments, readers);
   // What the thread has already spent, from the shaped comments: the asks an ending
-  // answered, and the agents a dispatch marker newer than this point was posted for.
-  // Machinery writes both records, and the shaping keeps machinery comments, so the
-  // record of a request is always inside `kept` with it.
+  // answered, and the requests a dispatch marker recorded dispatching. Machinery writes
+  // both records, and the shaping keeps machinery comments, so the record of a request
+  // is always inside `kept` with it.
   const answered = new Set<number>();
   for (const entry of kept) {
     if (entry.quoted) continue;
     const answer = readers.answeredAsk(entry.body);
     if (answer !== undefined && answer > 0) answered.add(answer);
   }
-  const dispatched = new Set<string>();
+  const dispatched = dispatchedBy(body, kept, readers);
   for (let index = kept.length - 1; index >= 0; index -= 1) {
     const entry = kept[index]!;
     if (entry.quoted) continue;
     const agent = readers.requestedAgent(entry.body);
     if (agent === "") continue;
-    if (readers.isDispatchMarker(entry.body)) {
-      // The marker is itself a request, and spends only when a run answered it. It is
-      // read before its agent joins `dispatched`: the dispatch is not for itself.
-      if (!answered.has(entry.id)) return { agent, claim: { kind: "comment", id: entry.id } };
-      dispatched.add(agent);
-      continue;
-    }
-    if (answered.has(entry.id) || dispatched.has(agent)) continue;
+    // A request is spent by the ending that answers it, or by a later marker that records
+    // having dispatched it (#1299). A dispatch marker is a request like any other here,
+    // and that second record is what spends it: a dead claim is settled with a
+    // `wrapped-up` record and never with `answers`, so only the link can say the patrol's
+    // pass served it (#986/#1207) — without it the old marker stood again once that
+    // pass's run ended, and a parked verdict started its agent a second time for one ask.
+    if (answered.has(entry.id) || dispatched.comments.has(entry.id)) continue;
     return { agent, claim: { kind: "comment", id: entry.id } };
   }
   const agent = readers.requestedAgent(body);
-  return agent === "" ? undefined : { agent, claim: { kind: "body", agent } };
+  if (agent === "" || dispatched.body) return undefined;
+  return { agent, claim: { kind: "body", agent } };
+}
+
+/**
+ * The requests the thread's dispatch markers record having dispatched, checked against
+ * the thread itself (#1299).
+ *
+ * A marker's `atomaton:dispatches` is the dispatcher's own claim about which request it
+ * went out for, and a claim about a request is believed only where the thread bears it
+ * out. Three facts, and a link that fails any of them is DROPPED — never repaired from
+ * the shape of the thread, which is the inference this field replaced:
+ *
+ *   - the comment IS a dispatch marker the machinery wrote — a person's prose, a result
+ *     comment, a hand-over record and a quotation all carry tags without being a
+ *     dispatch — and it names an agent;
+ *   - the linked comment is on this thread, OLDER than the marker, and asks for that
+ *     same agent — a dispatch serves the request in front of it, for the agent it
+ *     starts, never a later one or another agent's;
+ *   - for `body`, the node's own body asks for that agent.
+ *
+ * `self` spends nothing here: the marker's own comment is the request it dispatched,
+ * and a marker is spent by the ending that answers it, which the walk already reads.
+ */
+function dispatchedBy(
+  body: string,
+  kept: readonly IdentifiedComment[],
+  readers: TurnReaders,
+): { comments: Set<number>; body: boolean } {
+  const comments = new Set<number>();
+  // The requests in front of the marker being read, as id -> agent. Built in the same
+  // walk, so "older" is the shaped thread's own order rather than a comparison of ids
+  // that a removed comment would break.
+  const before = new Map<number, string>();
+  let spentBody = false;
+  for (const entry of kept) {
+    if (entry.quoted) continue;
+    const agent = readers.requestedAgent(entry.body);
+    // The link is a DISPATCH record, so only a dispatch marker carries one: a person's
+    // comment is prose, a result comment or a hand-over record that quotes the tag is
+    // reporting on it, and reading either as a record spends a request the thread still
+    // holds. Both stay in `before` as targets — a person's command is the request a
+    // dispatch most often serves.
+    const link =
+      entry.isHuman || !readers.isDispatchMarker(entry.body) ? undefined : readers.dispatches(entry.body);
+    if (link !== undefined && agent !== "") {
+      if (link.kind === "body") {
+        if (readers.requestedAgent(body) === agent) spentBody = true;
+      } else if (link.kind === "comment" && before.get(link.id) === agent) {
+        comments.add(link.id);
+      }
+    }
+    before.set(entry.id, agent);
+  }
+  return { comments, body: spentBody };
 }
 
 /**

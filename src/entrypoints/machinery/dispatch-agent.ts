@@ -114,6 +114,20 @@ export interface DispatchAgentArgs {
    */
   ask?: string;
   /**
+   * The comment this dispatch's marker went out for (#1299).
+   *
+   * The runner's hand-off passes its own result comment — the one carrying the directive
+   * that named the successor — because that comment is the request the successor's run
+   * serves. The run claims the MARKER, not this comment, so without the link the request
+   * stayed on the thread looking unserved, and the next validation dispatched the same
+   * agent again. `postDispatchMarker` writes it as `atomaton:dispatches=<id>`; the field
+   * is its own, not `--ask`, which names what the run's ending answers and what a refusal
+   * settles.
+   *
+   * Omitted when the dispatch is made for no comment on the thread.
+   */
+  fulfils?: string;
+  /**
    * Whether the verdict this dispatch rides on judged the work `passed` — for
    * validation, of the verdict its check runs were written from.
    *
@@ -214,6 +228,7 @@ function main(): void {
       notify: { type: "string" },
       repo: { type: "string" },
       ask: { type: "string" },
+      fulfils: { type: "string" },
       "run-id": { type: "string" },
       "claim-kind": { type: "string" },
       "claim-id": { type: "string" },
@@ -272,6 +287,17 @@ function main(): void {
     process.exit(1);
   }
 
+  // The comment this dispatch's marker went out for (#1299). A step output is a
+  // string, and one GitHub did not fill reads as empty: absent is "no request to link",
+  // and anything else has to be a comment id, or the marker would name a request no
+  // thread read can confirm — and the wrong request would read as served.
+  const fulfils = (values.fulfils ?? "").trim();
+  const fulfilsId = Number(fulfils);
+  if (fulfils !== "" && !(Number.isInteger(fulfilsId) && fulfilsId > 0)) {
+    console.error(`::error::dispatch-agent: --fulfils must be the id of the comment this dispatch serves, not '${fulfils}'.`);
+    process.exit(1);
+  }
+
   // The chain identity this dispatch carries (#194): `--ask` names the ask the
   // successor was to claim, and `--run-id` names the run that made the promise —
   // the runner's hand-off names its result comment, validation names the request
@@ -300,7 +326,7 @@ function main(): void {
     // nothing for a body, whose run mints a marker at claim time), and a marker dispatch
     // is content to let the marker it just posted be the ask (#285, #636).
     ...(claim === undefined
-      ? { ask: (values.ask ?? "").trim() || undefined }
+      ? { ask: (values.ask ?? "").trim() || undefined, ...(fulfils === "" ? {} : { fulfils: fulfilsId }) }
       : { claim }),
     verdictPassed: values["verdict-passed"] === undefined ? undefined : isTrue(values["verdict-passed"]),
     // The chain identity a hand-off carries (#194): the refusal that ends the chain

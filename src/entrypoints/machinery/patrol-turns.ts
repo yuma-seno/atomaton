@@ -461,6 +461,14 @@ function patrolNode(repo: string, node: OpenNode): Verdict {
     number,
     repo,
     notify: resolveNotify(repo, number),
+    // The ask this pass is re-dispatching FOR (#1299), recorded on the marker it posts.
+    // The request is still on the thread by construction — that is what `release` means:
+    // a person's command this dispatch's run is the execution of (left in place above),
+    // or a dead request `settleDeadAsk` writes a receipt for rather than an answer. The
+    // run claims the MARKER and its ending answers the marker, so without this the ask
+    // stands for ever and the next validation dispatches the same agent again, for work
+    // this run already did.
+    fulfils: ask,
   });
 
   // `dispatched` is the attempt the record is for. `unconfirmed` and `failed` are

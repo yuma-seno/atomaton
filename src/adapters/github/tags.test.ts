@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, REPORT_HEAD_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from "./tags.ts";
+import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, REPORT_HEAD_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from "./tags.ts";
 
 /**
  * These markers carry state between workflow runs through GitHub, so they live in the
@@ -380,6 +380,37 @@ describe("HOLD_TAG", () => {
     expect(DISPATCH_TAG.readProse(body)).toBeUndefined();
     expect(AGENT_TAG.readProse(body)).toBeUndefined();
     expect(isResultComment(body)).toBe(false);
+  });
+});
+
+/**
+ * The request a dispatch marker records having dispatched (#1299).
+ *
+ * Three values, and the tag is the one place they are spelled: a comment id, `0` for
+ * the node's body, `self` for a marker that is its own request.
+ */
+describe("DISPATCHES_TAG", () => {
+  test("a request comment is its id, and reads back as one", () => {
+    const body = DISPATCHES_TAG.write({ kind: "comment", id: 4711 });
+    expect(body).toBe("<!-- atomaton:dispatches=4711 -->");
+    expect(DISPATCHES_TAG.readProse(body)).toEqual({ kind: "comment", id: 4711 });
+  });
+
+  test("the node's body is 0, and the marker itself is self", () => {
+    expect(DISPATCHES_TAG.write({ kind: "body" })).toBe("<!-- atomaton:dispatches=0 -->");
+    expect(DISPATCHES_TAG.readProse("<!-- atomaton:dispatches=0 -->")).toEqual({ kind: "body" });
+    expect(DISPATCHES_TAG.write({ kind: "self" })).toBe("<!-- atomaton:dispatches=self -->");
+    expect(DISPATCHES_TAG.readProse("<!-- atomaton:dispatches=self -->")).toEqual({ kind: "self" });
+  });
+
+  test("a fenced sample is documentation, not a dispatch's record", () => {
+    const body = ["```html", DISPATCHES_TAG.write({ kind: "comment", id: 12 }), "```"].join("\n");
+    expect(DISPATCHES_TAG.readProse(body)).toBeUndefined();
+  });
+
+  test("it strips out of the text an agent reads, like every other tag", () => {
+    const body = [DISPATCHES_TAG.write({ kind: "self" }), "Atomaton: `engineer` starting."].join("\n");
+    expect(withoutTags(body)).toBe("Atomaton: `engineer` starting.");
   });
 });
 
