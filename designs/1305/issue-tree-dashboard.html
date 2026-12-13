@@ -1,0 +1,295 @@
+<!doctype html>
+<!--
+  issue-tree-dashboard.html — a design prototype, not the generator.
+
+  Every issue, pull request and number below is sample data. The real page is
+  written by Atomaton at the end of a run; only the <main> content and the two
+  numbers in the header change, so this file IS the template the generator fills.
+
+  Design constraints this file holds:
+    - one static file, no external request of any kind (no CDN, no web font, no
+      image): it has to open from Pages and from a downloaded file alike;
+    - every row is in the DOM. Filtering and folding are progressive enhancement,
+      so the page answers its question with JavaScript switched off;
+    - state is carried by a word and a colour, never by colour alone.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>atomaton — issue trees</title>
+<style>
+  :root{
+    --ground:#F6F7F9; --paper:#FFFFFF; --line:#E5E8ED; --line-soft:#EEF0F3;
+    --ink:#15191F; --ink2:#5A6472; --ink3:#6B7280;
+    --run:#1D4ED8; --run-bg:#E9EFFD; --run-bar:#A9BEF2;
+    --need:#B42318; --need-bg:#FDECEA; --need-bar:#F0A79B;
+    --open:#475467; --open-bg:#F0F1F4; --open-bar:#D5DAE2;
+    --done:#0F7A48; --done-bg:#E7F4EC; --done-bar:#9CCFB5;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);font:13px/1.5 var(--sans)}
+  .wrap{max-width:1280px;margin:0 auto;padding:0 28px}
+
+  /* ---------- header ---------- */
+  header.bar{background:var(--paper);border-bottom:1px solid var(--line)}
+  .bar-inner{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:18px 28px 15px}
+  .repo{font:11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+  h1{margin:7px 0 0;font-size:21px;line-height:1.15;font-weight:600;letter-spacing:-.01em}
+  .bar-meta{text-align:right;font-size:11.5px;color:var(--ink3);line-height:1.7}
+  .bar-meta b{color:var(--ink2);font-weight:500;font-family:var(--mono)}
+
+  /* ---------- filters ---------- */
+  .summary{display:flex;align-items:center;gap:8px;padding:16px 0 14px;flex-wrap:wrap}
+  .count{display:inline-flex;align-items:center;gap:7px;padding:5px 11px 5px 9px;border:1px solid var(--line);
+         background:var(--paper);border-radius:999px;font-size:12px;color:var(--ink2);cursor:pointer}
+  .count .n{font:600 12px/1 var(--mono);color:var(--ink)}
+  .count .pip{width:7px;height:7px;border-radius:50%}
+  .count.all{color:var(--ink);border-color:#C9CFD8;box-shadow:0 1px 2px rgba(16,24,40,.06)}
+  .search{margin-left:auto;display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--paper);
+          border-radius:7px;padding:6px 10px;color:var(--ink3);font-size:12px;min-width:230px}
+  .search kbd{font:11px/1 var(--mono);border:1px solid var(--line);border-radius:4px;padding:2px 4px;color:var(--ink3)}
+  .lede{margin:0 0 12px;font-size:12px;color:var(--ink3)}
+
+  /* ---------- a tree ---------- */
+  .tree{background:var(--paper);border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+  .row{display:grid;grid-template-columns:86px minmax(0,1fr) 80px 250px 46px;align-items:center;gap:14px;
+       padding:9px 14px 9px 14px}
+  .row > .state{grid-column:1}
+  .row > .issue{grid-column:2}
+  .row > .prog{grid-column:3}
+  .row > .prs{grid-column:4}
+  .row > .age{grid-column:5}
+  .row + .row{border-top:1px solid var(--line-soft)}
+  .row.needs{background:#FFFCFB}
+  .row.root{padding-top:11px;padding-bottom:11px;border-top:none}
+  .row.root .ttl{font-size:14px;font-weight:600;letter-spacing:-.005em}
+
+  .state{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:5px;
+         font-size:11.5px;font-weight:500;white-space:nowrap;width:fit-content}
+  .state .pip{width:6px;height:6px;border-radius:50%;flex:none}
+  .state.needs{color:var(--need);background:var(--need-bg)}
+  .state.running{color:var(--run);background:var(--run-bg)}
+  .state.open{color:var(--open);background:var(--open-bg)}
+  .state.done{color:var(--done);background:var(--done-bg)}
+
+  .issue{display:flex;align-items:center;gap:9px;min-width:0}
+  .num{font:12px/1 var(--mono);color:var(--ink3);flex:none}
+  .row.root .num{color:var(--ink2)}
+  .ttl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+  /* the shape of a tree before any row is read: how much of it is settled, and what is left */
+  .prog{display:flex;align-items:center;gap:7px}
+  .meter{display:flex;width:46px;height:6px;border-radius:3px;overflow:hidden;background:var(--open-bar);flex:none}
+  .meter i{display:block;height:100%}
+  .prog .t{font:11px/1 var(--mono);color:var(--ink3)}
+
+  .children{margin-left:26px;border-left:1px solid var(--line);padding-left:0}
+  .children .row{padding-left:14px}
+  .children .ttl{font-size:12.5px}
+  .children .num{color:#A7AEBA}
+  .children .children{margin-left:14px}
+
+  .prs{display:flex;gap:6px;flex-wrap:wrap}
+  .pr{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:5px;font-size:11.5px;
+      border:1px solid var(--line);color:var(--ink2);background:#fff;white-space:nowrap}
+  .pr .n{font:600 11px/1 var(--mono);color:var(--ink)}
+  .pr .mark{font-size:10px;line-height:1}
+  .pr.merged{border-color:#BFDCCB;color:#0F7A48;background:#F4FAF6}
+  .pr.merged .n{color:#0F7A48}
+  .pr.failing{border-color:#F0C3BC;color:var(--need);background:#FEF6F5}
+  .pr.failing .n{color:var(--need)}
+  .pr.draft{border-style:dashed}
+  .none{color:#CDD2DA;font-size:12px}
+
+  .age{font:11.5px/1 var(--mono);color:var(--ink3);text-align:right}
+
+  /* ---------- folded settled ---------- */
+  .fold{display:flex;align-items:center;gap:9px;padding:11px 14px;background:var(--paper);border:1px solid var(--line);
+        border-radius:10px;color:var(--ink2);font-size:12px;cursor:pointer}
+  .fold .tri{color:var(--ink3);font-size:10px}
+  .fold b{font-weight:600;color:var(--ink)}
+
+
+  /* ---------- narrow: the row keeps its one-line promise by folding ---------- */
+  @media (max-width: 1080px){
+    .wrap{padding:0 14px}
+    .bar-inner{flex-direction:column;align-items:flex-start;gap:7px;padding:14px 14px 12px}
+    .bar-meta{text-align:left}
+    .summary{padding:12px 0 10px}
+    .search{margin-left:0;min-width:0;width:100%;order:9}
+    .lede{margin-bottom:10px}
+    .row{grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:3px 10px;padding:9px 12px 9px}
+    .row > .state{grid-column:1;grid-row:1}
+    .row > .issue{grid-column:2;grid-row:1}
+    .row > .age{grid-column:3;grid-row:1}
+    .row > .prog{grid-column:2;grid-row:2;margin-top:2px}
+    .row > .prs{grid-column:2 / -1;grid-row:3;margin-top:3px;padding-bottom:1px}
+    .prs .none{display:none}
+    .issue{align-items:baseline}
+    .issue .ttl{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+    .children{margin-left:14px}
+    .children .children{margin-left:10px}
+  }
+
+  footer{margin:22px 0 44px;color:var(--ink3);font-size:11.5px;display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+  .legend{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .legend i{width:7px;height:7px;border-radius:50%;display:inline-block}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap bar-inner">
+    <div>
+      <div class="repo">yuma-seno / atomaton</div>
+      <h1>Issue trees</h1>
+    </div>
+    <div class="bar-meta">
+      Updated 04:31 UTC · after run <b>#1247</b><br>
+      38 trees · 176 issues · 62 pull requests
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="summary">
+    <span class="count all">All <span class="n">38</span></span>
+    <span class="count"><span class="pip" style="background:var(--need)"></span>Needs you <span class="n">3</span></span>
+    <span class="count"><span class="pip" style="background:var(--run)"></span>Running <span class="n">4</span></span>
+    <span class="count"><span class="pip" style="background:#C4CAD3"></span>Open <span class="n">9</span></span>
+    <span class="count"><span class="pip" style="background:var(--done)"></span>Settled <span class="n">31</span></span>
+    <span class="search">Filter titles and numbers <kbd>/</kbd></span>
+  </div>
+  <p class="lede">Sorted by what needs you. One line is one issue and the pull request that delivers it; the bar is the tree's sub-issues, settled first.</p>
+
+  <section class="tree">
+    <div class="row root needs">
+      <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
+      <span class="issue"><span class="num">#1240</span><span class="ttl">Memory: a store for what the agents learn about .github</span></span>
+      <span class="prog"><span class="meter"><i style="flex:1;background:var(--done-bar)"></i><i style="flex:1;background:var(--need-bar)"></i><i style="flex:1;background:var(--open-bar)"></i></span><span class="t">1/3</span></span>
+      <span class="prs"><span class="none">—</span></span>
+      <span class="age">2d</span>
+    </div>
+    <div class="children">
+      <div class="row done">
+        <span class="state done"><span class="pip" style="background:var(--done)"></span>settled</span>
+        <span class="issue"><span class="num">#1241</span><span class="ttl">Decide what may be written and when</span></span>
+        <span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1252</span>merged</span></span>
+        <span class="age">2d</span>
+      </div>
+      <div class="row needs">
+        <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
+        <span class="issue"><span class="num">#1242</span><span class="ttl">Recall the memory before the first turn</span></span>
+        <span class="prs"><span class="pr failing"><span class="mark">✗</span><span class="n">#1261</span>checks failing</span></span>
+        <span class="age">2d</span>
+      </div>
+      <div class="row open">
+        <span class="state open"><span class="pip" style="background:#98A0AC"></span>open</span>
+        <span class="issue"><span class="num">#1243</span><span class="ttl">Prune what has gone stale</span></span>
+        <span class="prs"><span class="none">—</span></span>
+        <span class="age">5d</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="tree">
+    <div class="row root running">
+      <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+      <span class="issue"><span class="num">#1305</span><span class="ttl">A status dashboard: one page for every tree</span></span>
+      <span class="prog"><span class="meter"><i style="flex:1;background:var(--run-bar)"></i><i style="flex:2;background:var(--open-bar)"></i></span><span class="t">0/3</span></span>
+      <span class="prs"><span class="none">—</span></span>
+      <span class="age">12m</span>
+    </div>
+    <div class="children">
+      <div class="row running">
+        <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+        <span class="issue"><span class="num">#1306</span><span class="ttl">Design the layout</span></span>
+        <span class="prs"><span class="none">—</span></span>
+        <span class="age">12m</span>
+      </div>
+      <div class="row open">
+        <span class="state open"><span class="pip" style="background:#98A0AC"></span>open</span>
+        <span class="issue"><span class="num">#1307</span><span class="ttl">Write the page at the end of every run</span></span>
+        <span class="prs"><span class="none">—</span></span>
+        <span class="age">1h</span>
+      </div>
+      <div class="row open">
+        <span class="state open"><span class="pip" style="background:#98A0AC"></span>open</span>
+        <span class="issue"><span class="num">#1308</span><span class="ttl">Serve it from Pages</span></span>
+        <span class="prs"><span class="none">—</span></span>
+        <span class="age">1h</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="tree">
+    <div class="row root running">
+      <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+      <span class="issue"><span class="num">#1290</span><span class="ttl">Attach a file to a comment</span></span>
+      <span class="prog"><span class="meter"><i style="flex:1;background:var(--done-bar)"></i></span><span class="t">1/1</span></span>
+      <span class="prs"><span class="pr"><span class="mark">◷</span><span class="n">#1301</span>review</span></span>
+      <span class="age">40m</span>
+    </div>
+    <div class="children">
+      <div class="row done">
+        <span class="state done"><span class="pip" style="background:var(--done)"></span>settled</span>
+        <span class="issue"><span class="num">#1291</span><span class="ttl">Refuse a file over 25 MB instead of truncating it</span></span>
+        <span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1299</span>merged</span></span>
+        <span class="age">55m</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="tree">
+    <div class="row root open">
+      <span class="state open"><span class="pip" style="background:#98A0AC"></span>open</span>
+      <span class="issue"><span class="num">#1275</span><span class="ttl">Split tools/mcp/github.ts by tool family</span></span>
+      <span class="prog"><span class="meter"><i style="flex:2;background:var(--open-bar)"></i></span><span class="t">0/2</span></span>
+      <span class="prs"><span class="none">—</span></span>
+      <span class="age">3d</span>
+    </div>
+    <div class="children">
+      <div class="row open">
+        <span class="state open"><span class="pip" style="background:#98A0AC"></span>open</span>
+        <span class="issue"><span class="num">#1276</span><span class="ttl">Pull the issue and pull-request readers out</span></span>
+        <span class="prs"><span class="none">—</span></span>
+        <span class="age">3d</span>
+      </div>
+      <div class="children">
+        <div class="row open">
+          <span class="state open"><span class="pip" style="background:#98A0AC"></span>open</span>
+          <span class="issue"><span class="num">#1278</span><span class="ttl">Keep the tool names unchanged, so no agent has to relearn them</span></span>
+          <span class="prs"><span class="none">—</span></span>
+          <span class="age">3d</span>
+        </div>
+      </div>
+      <div class="row open">
+        <span class="state open"><span class="pip" style="background:#98A0AC"></span>open</span>
+        <span class="issue"><span class="num">#1277</span><span class="ttl">Split the remaining servers</span></span>
+        <span class="prs"><span class="pr draft"><span class="mark">◌</span><span class="n">#1280</span>draft</span></span>
+        <span class="age">2d</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="fold">
+    <span class="tri">▸</span>
+    <span><b>31 settled trees</b> folded away · the most recent, <span style="font-family:var(--mono)">#1263</span> Metrics report on atomaton-data, closed 3h ago</span>
+  </div>
+
+  <footer>
+    <div class="legend">
+      <span><i style="background:var(--need)"></i>needs you</span>
+      <span><i style="background:var(--run)"></i>running</span>
+      <span><i style="background:#98A0AC"></i>open</span>
+      <span><i style="background:var(--done)"></i>settled</span>
+    </div>
+    <span>Generated by Atomaton at the end of every run · issues and pull requests as of 04:31 UTC</span>
+  </footer>
+</main>
+</body>
+</html>
