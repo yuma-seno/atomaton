@@ -145,9 +145,12 @@ const MESSAGE_COLUMNS = 180;
  *
  * The messages these carry are paragraphs — the deploy one explains what a repacked flat
  * plan changes about ordering — and one of them reached 355 characters, past the bound a
- * tool that round-trips a workflow folds at (#1328). Adjacent quoted strings are one word
- * to the shell, so folding costs the message nothing: `"wave 1 " \` together with
- * `  "and then"` prints `wave 1 and then`.
+ * tool that round-trips a workflow folds at (#1328).
+ *
+ * The fold is `echo "…" "…"`: adjacent quoted strings are one ARGUMENT each, and `echo`
+ * puts exactly one space between arguments — which is the space the word boundary had.
+ * No chunk carries a trailing space of its own, because that is a second separator on top
+ * of the one echo writes, and the message then prints with two spaces at every fold.
  */
 function warning(text: string): string {
   const parts: string[] = [];
@@ -161,8 +164,7 @@ function warning(text: string): string {
     }
   }
   parts.push(part);
-  const chunks = parts.map((chunk, index) => `${chunk}${index === parts.length - 1 ? "" : " "}`);
-  return chunks
+  return parts
     .map((chunk, index) => `${index === 0 ? "echo " : "  "}"${index === 0 ? "::warning::" : ""}${chunk}"`)
     .join(" \\\n");
 }

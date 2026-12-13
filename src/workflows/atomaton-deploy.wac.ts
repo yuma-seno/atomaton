@@ -420,9 +420,10 @@ function deployWavesSucceeded(): JobCondition {
  * nothing to watch for — no `on_tag` entry, nothing deploying, or a run that was
  * itself started by a tag and so must not start another.
  *
- * Skipped too when any wave did not finish. `deployWavesSucceeded` is the whole of that
- * condition, and it is per wave rather than per job: a tag from a run that did not
- * finish is not one to build on.
+ * Skipped too when any wave did not finish — `deployWavesSucceeded` is the whole of that
+ * condition, and it reads `!failure()`, which covers every wave before this job rather
+ * than a named one: a tag from a run that did not finish is not one to build on, and a
+ * wave the chain stopped behind a failure is behind a failure this sees.
  */
 const dispatchNewTagsJob = new DefinedJob(
   DISPATCH_TAGS_JOB,

@@ -22,7 +22,8 @@
  * a shell counter, in the one job whose verdict a ruleset reads. Every branch of it was
  * reachable only by running a whole workflow: the waves it judges are jobs, and the
  * env it reads can only be produced by them. As a script it is a function of its
- * environment, so `check-verdict.test.ts` can say what each state means.
+ * environment, so `tests/contract/generated-workflows.test.ts` can say what each state
+ * means — ordinary, degraded, planned-and-skipped, and empty.
  *
  * Nothing is written to `$GITHUB_OUTPUT`: the answer is this process's exit status,
  * which is how a step reports failure. The two directions are exact — 0 for a pass, 1

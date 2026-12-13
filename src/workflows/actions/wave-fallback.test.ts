@@ -135,6 +135,40 @@ describe("a planner older than the wave outputs", () => {
   });
 });
 
+/**
+ * A `::warning::` long enough to fold, and printed as one.
+ *
+ * The fold is `echo "…" "…"`, and `echo` writes one space between arguments — so a chunk
+ * that carried a trailing space as well printed two at every fold. Both real messages
+ * (the deploy repack and the check one) are past `MESSAGE_COLUMNS`, so that was the text a
+ * person saw on the one upgrade where the fallback runs. Asserted byte for byte: a
+ * `toContain` of the prefix passes whatever the fold does to the rest of it.
+ */
+describe("a warning long enough to be folded", () => {
+  const LONG =
+    "the planner on the default branch predates the wave outputs, and its one list was repacked as wave 1, " +
+    "so every deployment in it now runs at the same time in an order GitHub picks rather than one after " +
+    "another, and one failing does not stop the others";
+
+  test("is longer than one emitted line would allow", () => {
+    expect(LONG.length).toBeGreaterThan(180);
+  });
+
+  test("prints as the message it was given, with no space added at a fold", () => {
+    const result = run({ ...DEPLOY, repacked: LONG }, [`jobs=${JSON.stringify([LEGACY_ENTRY])}`]);
+
+    expect(result.exitCode, "the warning is not a failure").toBe(0);
+    expect(result.stdout.trim(), "one `::warning::`, byte for byte").toBe(`::warning::${LONG}`);
+  });
+
+  test("and the same along the path where there was no list to repack", () => {
+    const result = run({ ...CHECK, unrepackable: LONG }, []);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.trim()).toBe(`::warning::${LONG}`);
+  });
+});
+
 describe("a planner that writes the wave outputs", () => {
   test("is left exactly as it answered, probe and all", () => {
     const published = ["w1=[{\"name\":\"release\"}]", "w2=[]", "wait_minutes=20"];
