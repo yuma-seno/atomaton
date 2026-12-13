@@ -65,11 +65,11 @@
           }
         }
       ],
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7678164904,
-        "agent": "engineer"
-      }
+        "agent": "engineer",
+        "github_comment_id": 7678164904
+      },
+      "finish_reason": "stop"
     },
     {
       "role": "tool",
@@ -1978,16 +1978,504 @@
       "role": "tool",
       "content": "{\"number\":1352,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1352\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-b4bcee8e9852a532"
+    },
+    {
+      "role": "user",
+      "content": "PR #1352: Add a reference-repos skill and point the prompt at it\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1326\n\n/reviewer\n\nPart of #1326\nAdds the `reference-repos` skill and one paragraph in the prompt template that\nnames it, so a run that needs a prior implementation, a worked example or another\nproject's decision has a route instead of rediscovering one.\n\n## What changed\n\n**`src/content/skills/research/reference-repos/SKILL.md`** — the skill, in three\nroutes:\n\n- **Code**: `fetch` a raw file at `raw.githubusercontent.com` (a tag or commit as\n  the ref, when the claim will be written down); fetch the directory page to find\n  a path; `git clone --depth 1` into `/tmp` to read a repository whole. It says\n  plainly that `search_remote_code` cannot see another repository.\n- **Discussion**: `search_public_issues`, then `read_public_thread`.\n- **A project built with Atomaton**: find it in `awesome-atomaton` (already cloned\n  into the runner's temp directory by `clone-declared-repositories.ts`), check the\n  branch with `git ls-remote`, then `git clone --depth 1 --branch atomaton-index`,\n  and query `issue-index.json` with a `bun -e` one-liner.\n\n**`src/content/prompt-template.md`** — one paragraph in the Skills section: load\n`reference-repos` when the answer may live in another repository, and\n`awesome-atomaton` lists the projects whose issue history can be searched. It is\nexplicit that this is not a per-run read; the catalog's own descriptions stay the\nplace that says when each skill applies.\n\n**`src/content/README.md`** — a row in the shipped skill table, which\n`tests/contract/skill-catalog.test.ts` requires for every skill that ships.\n\n## What it records that was measured, not assumed\n\nEach of these was run in this session against the `atomaton-index` branch of this\nrepository, which the skill's own text was then executed from verbatim:\n\n- `git clone --depth 1 --branch atomaton-index` → 35,225,543 bytes, 2.3 s.\n- The file is **one line** (`wc -l` reports 0), so a plain `grep` prints the whole\n  index; every match reports line 1.\n- **`jq` refuses the file**: `jq: parse error: Invalid \\uXXXX\\uXXXX surrogate pair\n  escape at line 1, column 23073574`. The cause is in the stored search index —\n  a `bm25` key holding a lone `\"\\ud83c\"`, a token cut mid-emoji — so the skill\n  parses with `bun` instead, which reads it (version 3, 540 issues).\n- The skill's query block, extracted from the committed file and run as written:\n  `55 of 540 issues match` in 0.51 s.\n- `git ls-remote <url> atomaton-index` prints one line when the branch exists and\n  nothing when it does not (exit 0).\n- Fetching a GitHub directory page returns the file and folder names with a page of\n  navigation around them; fetching an issue page returns the thread the same way,\n  which is why the skill points at the tools.\n- A shallow clone's history is absent, so `git log`/`git blame` answer nothing in it.\n\n## Verification\n\n- `bun run synth` and `bun run typecheck` pass; the skill reaches\n  `dist/.github/atomaton/skills/research/reference-repos/SKILL.md` (the `skills/`\n  directory is copied wholesale, so no copy-list entry is needed).\n- `bun run test` — **4202 pass, 0 fail** (266 files). That run was before three\n  wording-only edits to the skill's prose; after them I re-ran every suite that\n  reads the changed files — `skill-catalog`, `deployment-contract`,\n  `agent-prompts`, `merge-gate-targets`, `verify-release-archive`, `base-edit` and\n  `mcp.test` — 336 pass, 0 fail.\n\n## Scope\n\n`src/content/**` only, so the change ships to adopters on the next release and this\nrepository's live `.github/atomaton/skills/` picks it up with that release rather\nthan on merge. Nothing in `src/content/**` names this repository's build, and the\n`awesome-atomaton` and `atomaton-index` facts hold for any adopter's copy.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49147554011)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T18:49:34Z",
+        "event_type": "pr_opened",
+        "id": "pr-1352",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\nThree things in the new skill are wrong for the tree it ships into; the rest of the PR holds and needs no change. Fix these three and the PR is mergeable — CI is green and `check_merge_readiness` reports ready on the current head.\n\n1. **`src/content/skills/research/reference-repos/SKILL.md:101` and `:117` — a shipped skill states this repository's index size as if it were the reader's.** \"a plain `grep` prints the whole index back at you — 35 MB of it, for the one this repository publishes\", and \"Measured against the index this repository publishes — 35 MB, 540 issues\". In an adopter's copy of that file, \"this repository\" is the adopting repository, whose index has a different size and a different issue count, so both sentences assert something false in every adopter's tree — which is what `src/content/**` may not do. The count is stale here too: 540 was one moment's number and the next issue makes it wrong. Required: keep the two properties (single line, so a plain `grep` returns the whole file; strict parsers refuse it) and attribute the measurement to a project instead of to \"this repository\" — \"one 540-issue project's index measured 35 MB\" — or drop the numbers.\n\n2. **`SKILL.md:65-67` — \"One clone and one query cover every discussion that project ever had\" is false: the index holds issues only.** `src/adapters/github/issue-index.ts:164` filters out every issue carrying `pull_request`, deliberately (`:145-148`). Pull-request conversation — where a project's decisions get argued, and where this repository's own rationale lives — is in no `atomaton-index`. A run following the skill for \"why did they choose X\" gets `0 of N issues match` and can read that as absence, which is exactly the mistake the sibling `web-search` skill's \"Do not read a refusal as 'the answer does not exist'\" section exists to prevent. Required: say the index holds issues only, that pull-request threads are not in it, and name the route for those (`search_public_issues`/`read_public_thread`, or the pull request's own page).\n\n3. **`SKILL.md:56-60`, `:85-86`, `:123` — the discussion route is unavailable to five of the six shipped agents.** The skill gives `search_public_issues`/`read_public_thread` as *the* way to read a discussion, and the prompt paragraph this PR adds (`src/content/prompt-template.md:225-232`) routes every agent to the skill. `github_public` is named in exactly one definition, `src/content/agent-definitions/engineer.md:31`; `atomaton.md:44-61`, `reviewer.md:30-46`, `architect.md`, `auditor.md` and `designer.md` do not name it, and a server nobody names is never started (`engineer.md:29-31`). All six get the same skill catalog (`--skills-dir` is passed for every run, `src/entrypoints/machinery/lib/atoma-launch.ts:129`), so an `atomaton` run — the agent most likely to be sent looking at another project — follows the skill into two tools it does not have. Required: one short branch naming the fallback for a run without `github_public`: the issue or pull request page comes back through `fetch`, and the `atomaton-index` route covers issues.\n\nNot a blocker for this PR, and no edit asked for here: the `jq` paragraph documents a defect rather than a property of the format. `src/shared/bm25.ts:175` builds bigrams with `slice(i, i + 2)` over UTF-16 code units, so an emoji in any indexed issue becomes a lone-surrogate token that `JSON.stringify` writes as a bare `\\ud83c`; `src/shared/bm25.ts:143` can cut one at a chunk boundary too. Every project with an emoji in its issues therefore publishes an index strict parsers refuse. Filed as #1354 so it does not survive only as a comment in this thread — the skill's \"parse it with `bun`\" advice is correct until that lands and can stay.\n\n<details><summary>What I checked, and what I could not run</summary>\n\nRead against the source, not taken from the PR body: `src/adapters/github/issue-index.ts` (branch, path, `version` 3, the 6000/3000/40 truncations, the pull-request filter), `src/shared/bm25.ts` (`tokenize`, `cutToWidth`), `src/entrypoints/machinery/clone-declared-repositories.ts` and `src/entrypoints/defaults.yaml:338-353` (the `awesome-atomaton` pre-clone and `${RUNNER_TEMP}/atomaton-repositories/<path>`, so the path in step 1 is right), `src/entrypoints/tools/hooks/shell-guard.ts` (`clone` and `ls-remote` are not in `MUTATING_GIT_COMMANDS`, so the skill's `git` commands are not refused; `gh` and `curl` are), `src/build-dist.ts:185` (`skills/` is copied by directory, so no copy-list entry is needed), all six `src/content/agent-definitions/*.md` for `mcp_servers`, and `tests/contract/skill-catalog.test.ts` (name equals directory, description under 1024 characters, README membership — all satisfied by the diff).\n\nNot established here: I re-ran none of the shell fragments — a reviewer run holds no `shell`. The 35 MB / 540-issue / 0.5 s / `jq` numbers are the engineer's measurements, and I have treated them as reported rather than reproduced. Nothing in them contradicts the code I read.\n</details>\n\n\n---\n_Tokens: 1690062 total (1661445 prompt + 28617 completion, 1590501 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49150460360) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/yuma-seno/atomaton/blob/atomaton-dashboard/index.html)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T19:05:53Z",
+        "event_type": "pr_comment",
+        "id": 7678424468,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/content/README.md b/src/content/README.md\nindex 6b1b795ec..9952fbe0e 100644\n--- a/src/content/README.md\n+++ b/src/content/README.md\n@@ -63,6 +63,7 @@ themselves.\n | `japanese` | `writing/` | Writing for a person in Japanese — the report, a question, a pull request body. |\n | `on-demand-audit` | `security/` | Asked to run a security audit, or dispatching one — the procedure both ends follow. |\n | `pipeline-setup` | `delivery/` | `checks` is empty, a pull request comes back with no required check, or nothing deploys on merge. |\n+| `reference-repos` | `research/` | The answer may live in another repository — a prior implementation, a worked example, or the discussion that decided it. |\n | `secrets-in-a-check` | `engineering/` | A check you were asked for needs a real credential to mean anything. |\n | `vector-design` | `design/` | A run makes a mark as vector art — a logo, an icon, a mascot, an illustration — written by hand and rendered to be looked at. |\n | `visual-design` | `design/` | A run designs visual work for a product or a document: the brief, judging candidates, and what a handover names. |\ndiff --git a/src/content/prompt-template.md b/src/content/prompt-template.md\nindex 0d74d9020..1898f16b2 100644\n--- a/src/content/prompt-template.md\n+++ b/src/content/prompt-template.md\n@@ -222,6 +222,15 @@ Writing for a person — a report, a question, a handoff — in a language the c\n has a writing skill for? Load it first, and write in the thread's language: the\n skill shapes the sentences.\n \n+**An answer that may live in another repository.** A reference implementation, a\n+worked example, or how a neighbouring project made the same decision is sometimes\n+what a question needs, and this repository will not hold it. Load `reference-repos`\n+for that work: it says how to read another project's code, how to find the\n+discussion behind it, and how to search the issue history an Atomaton-built project\n+publishes — `awesome-atomaton` lists the projects that have one. Load it when the\n+work reaches a question of that kind, not on every run; the catalog below is where\n+every skill says when it applies.\n+\n {{AVAILABLE_SKILLS}}\n \n # What this run already reports for you\ndiff --git a/src/content/skills/research/reference-repos/SKILL.md b/src/content/skills/research/reference-repos/SKILL.md\nnew file mode 100644\nindex 000000000..2cf7b164d\n--- /dev/null\n+++ b/src/content/skills/research/reference-repos/SKILL.md\n@@ -0,0 +1,134 @@\n+---\n+name: reference-repos\n+description: Load when what the work needs may live in another repository — a prior implementation, a worked example, or how another project made the same decision — and this repository does not hold it. Says how to read another project's code, how to find its issue and pull request discussion, and how to search the issue index an Atomaton-built project publishes on its atomaton-index branch.\n+---\n+\n+# Reading another repository\n+\n+## What is worth going outward for\n+\n+Three kinds of thing, and they cost very different amounts:\n+\n+- **A decision** — why another project abandoned the obvious approach. This is the\n+  most valuable of the three, because code cannot tell you what was ruled out, and\n+  it is the one no amount of reading the code recovers.\n+- **A worked example** — a configuration, an API shape, a test that shows the\n+  behaviour wanted. One file, one call.\n+- **A landscape** — which projects to look at at all, when you cannot name one.\n+\n+Most questions want the first or the second. Decide which before choosing a route.\n+\n+## Code from another repository\n+\n+A file whose path you know is one `fetch` from `raw.githubusercontent.com`:\n+\n+```text\n+fetch(url: \"https://raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>\")\n+```\n+\n+Name a tag or a commit as `<ref>` rather than a branch when what you learn will be\n+written down: a branch moves, and the claim stops being checkable.\n+\n+For a path you do not know yet, fetch the directory page —\n+`https://github.com/<owner>/<repo>/tree/<ref>/<path>` — which comes back as a list\n+of file and folder names wrapped in a page of navigation. Read the names from it\n+and `fetch` the raw file itself; the page is for finding the path, not for reading\n+the code.\n+\n+To read a repository as a whole — grep it, follow a call from one file into\n+another — clone it shallow, outside the work tree:\n+\n+```bash\n+git clone --depth 1 https://github.com/<owner>/<repo>.git /tmp/ref-<name>\n+```\n+\n+`--depth 1` is what keeps it cheap, and a public repository needs no credentials.\n+The history is not in a shallow clone, so `git log` and `git blame` answer nothing\n+there; deepen it (`--depth 50`, or `--branch <tag>`) only when the history is the\n+thing you need.\n+\n+**`search_remote_code` cannot see another repository.** It searches the one this\n+run is working on, so an empty answer is a statement about this repository and\n+nothing at all about theirs.\n+\n+## A discussion in another repository\n+\n+`search_public_issues` searches somebody else's issues and pull requests by\n+keyword, and `read_public_thread` reads the one you picked — the opening body and\n+the conversation, with a pull request's reviews as well. Search, pick, read: that\n+is the whole route. An issue's HTML page does come back through `fetch`, wrapped in\n+a page of navigation; the tool returns the thread and nothing else.\n+\n+## A project built with Atomaton\n+\n+A repository built with Atomaton publishes its issue history as one JSON file on a\n+branch of its own, `atomaton-index` — every issue's number, title, body, state and\n+comments. One clone and one query cover every discussion that project ever had,\n+which no search API does for you at that price.\n+\n+1. **Find the projects.** [awesome-atomaton](https://github.com/yuma-seno/awesome-atomaton)\n+   lists public repositories built this way, each with a line on what it is. The\n+   runner clones it before a run starts, into `atomaton-repositories/awesome-atomaton`\n+   under its temporary directory, so look there before cloning anything. When it is\n+   not there:\n+\n+   ```bash\n+   git clone --depth 1 https://github.com/yuma-seno/awesome-atomaton.git /tmp/awesome-atomaton\n+   ```\n+2. **Check the branch exists.** A repository not built with Atomaton has no index,\n+   and asking costs one call:\n+\n+   ```bash\n+   git ls-remote https://github.com/<owner>/<repo>.git atomaton-index\n+   ```\n+\n+   One line of output means yes; no output means no, and `search_public_issues`\n+   above is the route instead.\n+3. **Clone that branch alone.** The index is the branch's only commit, so a depth\n+   of one is the whole of it:\n+\n+   ```bash\n+   git clone --depth 1 --branch atomaton-index https://github.com/<owner>/<repo>.git /tmp/ref-index\n+   ```\n+\n+4. **Query it.** The file is `/tmp/ref-index/issue-index.json`, shaped\n+   `{\"issues\": [{\"number\", \"title\", \"body\", \"state\", \"updatedAt\", \"comments\": [...]}]}`,\n+   with further fields that belong to the stored search index rather than to a\n+   reader.\n+\n+   **Two properties of that file cost a run each if met blind.** It is written as\n+   a single line, so every match is on line 1 and a plain `grep` prints the whole\n+   index back at you — 35 MB of it, for the one this repository publishes. And\n+   `jq` refuses it: the stored search index holds tokens cut mid-emoji, so a lone\n+   `\"\\ud83c\"` sits in it as a whole key, and a strict parser stops with\n+   `Invalid \\uXXXX\\uXXXX surrogate pair escape`. Parse it with the runtime this\n+   repository already runs on:\n+\n+   ```bash\n+   bun -e '\n+   const dir = process.argv[1], pattern = new RegExp(process.argv[2], \"i\");\n+   const { issues } = await Bun.file(`${dir}/issue-index.json`).json();\n+   const hits = issues.filter((i) => pattern.test([i.title, i.body, ...i.comments].join(\"\\n\")));\n+   for (const i of hits) console.log(`#${i.number} [${i.state}] ${i.title} (${i.comments.length} comments)`);\n+   console.log(`${hits.length} of ${issues.length} issues match`);\n+   ' /tmp/ref-index \"backoff|retry\"\n+   ```\n+\n+   Measured against the index this repository publishes — 35 MB, 540 issues — that\n+   query answers in about half a second.\n+\n+5. **Read the thread you picked.** The index is cut down: an issue body stops at\n+   6000 characters, a comment at 3000, and a long conversation keeps its first 40\n+   comments. So it tells you which thread holds the answer and never what the\n+   answer is. Read that one with `read_public_thread`.\n+\n+## What you carry back\n+\n+- **Say where it came from** — `owner/repo` and the ref you read. A claim read out\n+  of another project is worth less than one read out of this repository, and the\n+  person reading the report needs to know which they have.\n+- **The code shows what; the thread shows why.** When a project has both, the\n+  thread is the one that stops the next person undoing it.\n+- **Read it, do not paste it.** What comes back is the approach — the interface,\n+  the sequence, the trade-off. Another project's licence and its conventions are\n+  not this project's, and code that ends up here is written here.\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-13T19:07:26Z",
+        "event_type": "pr_diff",
+        "id": "pr-1352-diff",
+        "layer": "github-context",
+        "sha": "01f1d473",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a8026efd35a2dbf0",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 140,175p src/adapters/github/issue-index.ts; echo \\\"=== definitions naming github_public:\\\"; grep -rn \\\"github_public\\\" src/content/agent-definitions/*.md | head\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8c7f3028673c7974",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"search_public_issues\\\\|pull_request\\\" src/entrypoints/tools/mcp/lib/github-public/search-issues.ts | head -20\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer asks for three fixes. Let me address each, verify against source, edit, validate, commit, update PR body.\n\n1. Remove \"this repository\" attribution for size/count. Reword to attribute to a project: e.g. \"one 540-issue index measured 35 MB\". Keep properties.\n\n2. The index holds issues only; pull-request threads are not in it. Verify by reading issue-index.ts lines ~140-170. Then add a note in the Atomaton section: index = issues only; PR threads excluded deliberately; use `search_public_issues`/`read_public_thread` (which do include PRs) or the PR page; and a \"0 of N issues match\" is not absence.\n\n3. Runs without `github_public` (fallback): the page comes back through `fetch`, and the atomaton-index route covers issues. Verify the agent definitions claim myself — check which definitions name github_public.\n\nAlso reviewer noted jq paragraph documents a defect (#1354) — no edit needed, but maybe I should soften wording? They said \"can stay\". Fine.\n\nLet me verify facts 2 and 3 in source.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_00776055-5865-45e3-8a22-decd481b1f88",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"}\\n\\n/**\\n * Fetch issues and their comments, optionally only what changed.\\n *\\n * Pull requests are excluded. GitHub returns them from the issues endpoint and\\n * they are real work with real discussion, but their bodies are largely\\n * generated summaries of the issue they close — indexing both puts two entries\\n * in front of a reader for one piece of work.\\n *\\n * The comments are read two different ways on purpose, because the endpoint\\n * that is right for a full build is wrong for a refresh. `/issues/comments`\\n * returns every comment in the repository in one paginated sweep, which is the\\n * only affordable way to build from nothing; but with `?since=` it returns just\\n * the comments that changed, and an issue that gained its fifth comment comes\\n * back holding only that one. Storing that as the issue's comments deletes the\\n * other four — silently, and a little more on every refresh. So a refresh\\n * re-reads the whole conversation of each issue it touches, one request each.\\n * Deltas are a handful of issues, and this is the difference between comment\\n * positions that mean something and an index that decays.\\n */\\nexport function fetchIssues(repo: string, since?: string): IndexedIssue[] {\\n  const sinceParam = since ? `&since=${encodeURIComponent(since)}` : \\\"\\\";\\n  const raw = ghJsonPaged<ApiIssue>(`repos/${repo}/issues?state=all&per_page=100${sinceParam}`);\\n  const issues = raw.filter((issue) => issue.pull_request === undefined);\\n  if (issues.length === 0) return [];\\n\\n  const byIssue = since\\n    ? new Map(issues.map((issue) => [issue.number, commentsOf(repo, issue.number)]))\\n    : allComments(repo);\\n\\n  const fresh: IndexedIssue[] = [];\\n  for (const issue of issues) {\\n    const comments = byIssue.get(issue.number);\\n    // A conversation that could not be read is not an empty one. Answering `[]` here\\n    // replaced the comments the index already had for this issue with nothing, and the\\n=== definitions naming github_public:\\nsrc/content/agent-definitions/engineer.md:31:  - github_public\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":158}",
+      "tool_call_id": "chatcmpl-tool-a8026efd35a2dbf0"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"2: * search-issues.ts — `search_public_issues`: another repository's issues and pull\\n6: * — a result says which it is by carrying a `pull_request` object. That is the fact\\n23:  \\\"\\\\\\\"pull_request\\\\\\\", because the two share one number space and a thread is read differently depending on which \\\" +\\n58:    pull_request?: unknown;\\n80:    kind: item.pull_request === undefined ? \\\"issue\\\" : \\\"pull_request\\\",\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":150}",
+      "tool_call_id": "chatcmpl-tool-8c7f3028673c7974"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8c76d59ca26af885",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://github.com/yuma-seno/atomaton/pull/1350\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed both:\n- `fetchIssues` filters out pull requests → index is issues only.\n- `github_public` is named only in `engineer.md` among shipped definitions.\n\nWait — but the skill ships to adopters, whose definitions may differ (they get the same shipped set initially). The reviewer's point stands: a run of `atomaton` (or others) has no `github_public`. My skill says \"`search_public_issues` ... `read_public_thread` ... Search, pick, read: that is the whole route.\" Need a branch: if those tools are not among yours (the server is named per agent), the fallback is `fetch` on the issue/PR page, and `atomaton-index` for issues.\n\nLet me now edit the skill:\n\n**Fix 1** — lines ~99-104 and ~116-117:\n\nNew text:\n\"   **Two properties of that file cost a run each if met blind.** It is written as\n   a single line, so every match is on line 1 and a plain `grep` prints the whole\n   index back at you — tens of megabytes for a project of a few hundred issues.\n   And `jq` refuses it: ...\"\n\nAnd the measured sentence: \"One project's index, 540 issues, measured 35 MB, and the query above answered in about half a second.\" — attribute to a project, not \"this repository\". Say: \"Measured on one 540-issue index: 35 MB, and the query above answered in half a second.\"\n\n**Fix 2** — the Atomaton section intro:\n\"A repository built with Atomaton publishes its issue history as one JSON file on a branch of its own, `atomaton-index` — every issue's number, title, body, state and comments. **Issues only:** pull requests are left out of it on purpose (their bodies are mostly generated summaries of the issue they close), so pull-request conversation is in no index. One clone and one query cover every *issue* discussion that project ever had.\"\n\nAnd add a caution: \"A query that returns `0 of N issues match` is not evidence that nobody discussed it — search the pull requests before concluding that.\"\n\n**Fix 3** — the discussion section:\n\"`search_public_issues` searches somebody else's issues and pull requests by keyword, and `read_public_thread` reads the one you picked... Search, pick, read: that is the whole route. **If those two are not among your tools** — each agent's definition names the servers it gets, and not every one names `github_public` — the same thread is one `fetch` of its page away: `https://github.com/<owner>/<repo>/issues/<number>`, or `/pull/<number>`; the body and conversation come back with a page of navigation around them. Issues are also in the `atomaton-index` below, which needs no server at all.\"\n\nThen step 5's \"Read that one with `read_public_thread`\" → \"Read that one with `read_public_thread` if you have it, or `fetch` its page.\"\n\nAlso check: does the reviewer's claim \"an issue's HTML page comes back through fetch\" match my measurement? Yes, I fetched issue 1342 and got body + comments (with nav). But PR page? Not measured. I should be careful: I haven't measured `/pull/N` page rendering. Either measure it or phrase as \"an issue or pull request page\". Let me measure a PR page fetch quickly (PR #1352 or #1350) to confirm thread content appears. Do it.\n\nAlso consider the truncation/`.comments` field: issues-only means `comments` are issue comments.\n\nLet me also double check the \"the runner clones it before a run starts\" claim — reviewer said the path in step 1 is right. Good.\n\nNow measure PR page fetch.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_dddc5799-7efa-461a-b49e-e1f74e64839c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[Skip to content](#start-of-content)\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n-\n-\n-\n-\n-\n-\n\n## Navigation Menu\n\n[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatomaton%2Fpull%2F1350)\n\n[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatomaton%2Fpull%2F1350)\n\n[Sign up](/signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E%2Fvoltron%2Fpull_requests_fragments%2Fpull_request_layout&source=header-repo&source_repo=yuma-seno%2Fatomaton)Appearance settings\n\n You signed in with another tab or window. Reload to refresh your session.\n You signed out in another tab or window. Reload to refresh your session.\n You switched accounts on another tab or window. Reload to refresh your session.\n\n Dismiss alert\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n-\n\n## Repository navigation\n\n# Defaults file becomes the general defaults declaration, with clone-at-run-start repositories - #1350\n\n#1350\n\nMerged\n\n[yuma-seno](/yuma-seno) merged 4 commits into[main](/yuma-seno/atomaton/tree/main)yuma-seno/atomaton:mainfrom [atomaton/issue-1325](/yuma-seno/atomaton/tree/atomaton/issue-1325)yuma-seno/atomaton:atomaton/issue-1325Copy head branch name\n\nDec 13, 2026\n\nMerged\n\n## [Defaults file becomes the general defaults declaration, with clone-at-run-start repositories](#top)#1350\n\n[yuma-seno](/yuma-seno) merged 4 commits into[main](/yuma-seno/atomaton/tree/main)yuma-seno/atomaton:mainfrom [atomaton/issue-1325](/yuma-seno/atomaton/tree/atomaton/issue-1325)yuma-seno/atomaton:atomaton/issue-1325Copy head branch name\n\n## Conversation\n\n###\n\n [image: @github-actions]\n\n **\n [github-actions](/apps/github-actions)\n Bot\n\n **\n\n commented\n\n [Dec 13, 2026](#issue-6984442727)\n\n Copy link\n\n Copy Markdown\n\n Contributor\n\n /reviewer\n\nPart of [#1325](https://github.com/yuma-seno/atomaton/issues/1325)\n\nPart of [#1325](https://github.com/yuma-seno/atomaton/issues/1325).\n\nDelivers the issue in two merged child PRs:\n\n- **[Make defaults.yaml the general defaults file, at the runtime root #1346](https://github.com/yuma-seno/atomaton/pull/1346)** — `tools/defaults.yaml` moved up to `src/entrypoints/defaults.yaml` (deployed at `.github/atomaton-runtime/defaults.yaml`) and restructured as the general defaults-declaration file: tool servers and file-wide hooks now live under its `tools:` section, other top-level sections (including array-typed ones) parse cleanly and are passed over untouched by the tools reader. Override/merge semantics unchanged; deployed-tree resolution is held by `tests/contract/deployment-contract.test.ts`.\n\n- **[Clone the repositories defaults.yaml declares before an agent starts #1349](https://github.com/yuma-seno/atomaton/pull/1349)** — a `repositories:` section in the defaults file declares repos to clone before an agent run; the generated runner workflow gains a \"Clone declared repositories\" step between environment setup and git identity, running `clone-declared-repositories.ts` with `--defaults` and `--dest \"${RUNNER_TEMP}/atomaton-repositories\"` (fixed path outside the work tree). It ships `yuma-seno/awesome-atomaton`, clones `--depth 1` over https with no credential, and every failure path is a `::warning::` with exit 0 — a failed clone never stops the run. The list is read from the machinery tree, so a pull request cannot redirect its own run's clones.\n\n## CI (`verify`: scan-secrets, typecheck, synth, test) is green on the branch head per the children's runs.\n\n*Opened by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/49144202786)*\n\n [actions-user](/actions-user)\n\nand others\n added 4 commits\n [December 13, 2026 16:54](#commits-pushed-d27f779)\n\n `\n [Move the tool servers file to the runtime root as the general default…](/yuma-seno/atomaton/pull/1350/commits/d27f779e0784d988623cfb4a136141b16ea15c43)\n `\n\n `\n [d27f779](/yuma-seno/atomaton/pull/1350/commits/d27f779e0784d988623cfb4a136141b16ea15c43)\n `\n\n```\n…s file\n\n`defaults.yaml` declares more than tools now — a later section lists the\nrepositories a run clones — so its top-level keys are sections, and `tools:`\nholds the servers and the file-wide hooks that used to be the whole file.\n\nIt moves from `tools/` up to the runtime root, beside the scripts that read\nit. `tools/` is what `BUILT_FROM` builds for `entrypoints/tools/`, and this\nfile was never one of them: giving it its own entry mapping the one source\nfile to the one deployed file is what `build-dist.ts` copies, and what\n`defaultPath()` derives from, instead of slicing a directory name that no\nlonger matches the source tree.\n\n`toolDefaults()` now reads the `tools` section and passes over the rest, so\na defaults file carrying a section this release does not know parses rather\nthan being refused — which is what lets that section be added without every\nolder reader having to learn it first.\n\n`DEFAULTS_FILE`/`DEFAULTS_PATH` replace `TOOL_DEFAULTS_FILE`/\n`TOOL_DEFAULTS_PATH`: the constant names the file it holds, and the file is\nno longer only about tools.\n```\n\n `\n [Merge pull request](/yuma-seno/atomaton/pull/1350/commits/f2eb921898721966ebb9d4392dd76c3734d9ecb2) [#1346](https://github.com/yuma-seno/atomaton/pull/1346) [from yuma-seno/atomaton/issue-1341](/yuma-seno/atomaton/pull/1350/commits/f2eb921898721966ebb9d4392dd76c3734d9ecb2)\n `\n\n `\n [f2eb921](/yuma-seno/atomaton/pull/1350/commits/f2eb921898721966ebb9d4392dd76c3734d9ecb2)\n `\n\n```\nMake defaults.yaml the general defaults file, at the runtime root\n```\n\n `\n [Clone the repositories defaults.yaml declares before an agent starts](/yuma-seno/atomaton/pull/1350/commits/35aeb21da30098a9d10b10acc2df6c5b576b7f33)\n `\n\n `\n [35aeb21](/yuma-seno/atomaton/pull/1350/commits/35aeb21da30098a9d10b10acc2df6c5b576b7f33)\n `\n\n```\n`defaults.yaml` gains a `repositories:` section — a list of `{ repo, path }` — and\nthe runner fetches it as the last step before the agent's own turn. The shipped\nentry is `yuma-seno/awesome-atomaton`, into `${RUNNER_TEMP}/atomaton-repositories`,\noutside the work tree so nothing a run does can commit a clone.\n\nThe list is read from the machinery tree and not from the job's checkout, the same\ntrust rule as `environment.setup_commands`: a pull request must not be able to\npoint the fetch at a repository of its choosing. The fetch is a plain https\n`git clone --depth 1` with no credential, and `GIT_TERMINAL_PROMPT=0` so a\nrepository that is not public fails at once rather than waiting on a prompt.\n\nA failure is a `::warning::` and exit 0. A repository a run wanted to consult is a\nconvenience; losing the turn over it is not a trade the section makes. An absent\nsection — the deployed file until a release carries this — clones nothing rather\nthan reporting a problem.\n```\n\n `\n [Merge pull request](/yuma-seno/atomaton/pull/1350/commits/84483c29750f021ac305d2496236d97e7460c47a) [#1349](https://github.com/yuma-seno/atomaton/pull/1349) [from yuma-seno/atomaton/issue-1342](/yuma-seno/atomaton/pull/1350/commits/84483c29750f021ac305d2496236d97e7460c47a)\n `\n\n `\n [84483c2](/yuma-seno/atomaton/pull/1350/commits/84483c29750f021ac305d2496236d97e7460c47a)\n `\n\n```\nClone the repositories defaults.yaml declares before an agent starts\n```\n\n[github-actions](/apps/github-actions)\nBot\n\n mentioned this pull request\n [Dec 13, 2026](#ref-issue-6981368923)\n\n [defaults.yamlをtoolsから1つ上に移し、クローン対象などの既定値も扱えるようにする #1325](/yuma-seno/atomaton/issues/1325)\n\n Closed\n\n###\n\n **\n [github-actions](/apps/github-actions)\n Bot\n\n **\n\n commented\n\n [Dec 13, 2026](#issuecomment-7677432414)\n\n Copy link\n\n Copy Markdown\n\n Contributor\n\n Author\n\nAtomaton: CI is running on this pull request; the result routes what happens next.\n\n###\n\n **\n [github-actions](/apps/github-actions)\n Bot\n\n **\n\n commented\n\n [Dec 13, 2026](#issuecomment-7677656955)\n\n •\n\n edited\n\n Loading\n\n### Uh oh!\n\n There was an error while loading. Please reload this page.\n\n Copy link\n\n Copy Markdown\n\n Contributor\n\n Author\n\nAtomaton: `reviewer` starting on this pull request.\n\n[github-actions](/apps/github-actions)\nBot\n\n added\n the [atomaton/in-progress](/yu\n\n[Showing the first 8000 of 15797 characters. The whole response is saved at /tmp/atomaton-workspace/fetch/github.com-yuma-seno-atomaton-pull-1350-81a9f3f756c3.txt, 412 lines: continue with read(path: \"/tmp/atomaton-workspace/fetch/github.com-yuma-seno-atomaton-pull-1350-81a9f3f756c3.txt:279@32\"), or read from near the end of the file when the end is what you want. The file is this text's own characters: no line break was inserted.]",
+      "tool_call_id": "chatcmpl-tool-8c76d59ca26af885"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b96d40fd096b5f66",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"## A discussion in another repository\\n\\n`search_public_issues` searches somebody else's issues and pull requests by\\nkeyword, and `read_public_thread` reads the one you picked — the opening body and\\nthe conversation, with a pull request's reviews as well. Search, pick, read: that\\nis the whole route.\\n\\n**Not every agent has those two.** A server is started only where the agent's own\\ndefinition names it, and `github_public` is not named everywhere. Without it the\\nsame thread is one `fetch` of its page away —\\n`https://github.com/<owner>/<repo>/issues/<number>`, or `/pull/<number>` — which\\nreturns the body and the conversation with a page of navigation around it. An\\nissue is also in the `atomaton-index` below, which needs no server at all; a pull\\nrequest's thread is not.\\n\\n## A project built with Atomaton\\n\\nA repository built with Atomaton publishes its issue history as one JSON file on a\\nbranch of its own, `atomaton-index` — every issue's number, title, body, state and\\ncomments. **Issues only:** pull requests are left out, because their bodies are\\nlargely the generated summary of the issue they close, so a pull request's\\nconversation is in no index. One clone and one query cover every *issue*\\ndiscussion that project ever had, which no search API does for you at that price.\\n\\nA query that comes back `0 of N issues match` is therefore not evidence that\\nnobody discussed it. Search the pull requests before concluding that.\\n\", \"old_string\": \"## A discussion in another repository\\n\\n`search_public_issues` searches somebody else's issues and pull requests by\\nkeyword, and `read_public_thread` reads the one you picked — the opening body and\\nthe conversation, with a pull request's reviews as well. Search, pick, read: that\\nis the whole route. An issue's HTML page does come back through `fetch`, wrapped in\\na page of navigation; the tool returns the thread and nothing else.\\n\\n## A project built with Atomaton\\n\\nA repository built with Atomaton publishes its issue history as one JSON file on a\\nbranch of its own, `atomaton-index` — every issue's number, title, body, state and\\ncomments. One clone and one query cover every discussion that project ever had,\\nwhich no search API does for you at that price.\\n\", \"path\": \"src/content/skills/research/reference-repos/SKILL.md\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: a pull request page fetched through `fetch` returns the body and conversation (with navigation around it). Good — I can state that as measured for both `/issues/N` and `/pull/N`.\n\nNow apply the three edits. Let me carefully rewrite the affected sections.\n\nCurrent relevant text lines 54-122. I'll edit:\n\nA) Discussion section (fix 3):\n\n```\n## A discussion in another repository\n\n`search_public_issues` searches somebody else's issues and pull requests by\nkeyword, and `read_public_thread` reads the one you picked — the opening body and\nthe conversation, with a pull request's reviews as well. Search, pick, read: that\nis the whole route.\n\n**Not every agent has those two.** A server is started only where the agent's own\ndefinition names it, and `github_public` is one of them. Without it, the same thread\nis one `fetch` of its page away — `https://github.com/<owner>/<repo>/issues/<number>`\nor `/pull/<number>` — which returns the body and the conversation with a page of\nnavigation around it. Issues are also in the `atomaton-index` below, which needs no\nserver at all; pull-request threads are not.\n```\n\nB) Atomaton intro (fix 2):\n\n```\n## A project built with Atomaton\n\nA repository built with Atomaton publishes its issue history as one JSON file on a\nbranch of its own, `atomaton-index` — every issue's number, title, body, state and\ncomments. **Issues only:** pull requests are left out, because their bodies are\nlargely the generated summary of the issue they close, so a pull request's\nconversation is in no index. One clone and one query cover every *issue* discussion\nthat project ever had, which no search API does for you at that price.\n\nA query that comes back `0 of N issues match` is therefore not evidence that nobody\ndiscussed it. Search the pull requests before concluding that.\n```\n\nC) The two \"this repository publishes\" claims (fix 1):\n\n\"...prints the whole index back at you — tens of megabytes, for a project of a few hundred issues.\"\n\nand\n\n\"Measured on one project's index of 540 issues: 35 MB, and the query above answered in about half a second.\"\n\nD) Step 5 ending: \"Read that one with `read_public_thread`.\" → \"Read that one with `read_public_thread` if your tools include it, or `fetch` its page.\"\n\nE) Step 4's \"Parse it with the runtime this repository already runs on\" — \"this repository\" here means the adopter's own; bun is the runtime. Reword: \"Parse it with `bun`, which is already on the runner:\" Hmm — is bun guaranteed for adopters? The shipped machinery runs on bun (runner installs bun). Yes. Say: \"Parse it with `bun`, which the runner already has:\".\n\nAlso the description frontmatter says \"how to find its issue and pull request discussion\" — fine and now consistent.\n\nLet me apply edits.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_64c31e19-4c47-4322-aa39-b63e58a5ce3c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/skills/research/reference-repos/SKILL.md.",
+      "tool_call_id": "chatcmpl-tool-b96d40fd096b5f66"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a4de984e5dd067f8",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"   **Two properties of that file cost a run each if met blind.** It is written as\\n   a single line, so every match is on line 1 and a plain `grep` prints the whole\\n   index back at you — tens of megabytes, for a project of a few hundred issues.\\n   And `jq` refuses it: the stored search index holds tokens cut mid-emoji, so a\\n   lone `\\\"\\\\ud83c\\\"` sits in it as a whole key, and a strict parser stops with\\n   `Invalid \\\\uXXXX\\\\uXXXX surrogate pair escape`. Parse it with `bun`, which the\\n   runner already has:\\n\", \"old_string\": \"   **Two properties of that file cost a run each if met blind.** It is written as\\n   a single line, so every match is on line 1 and a plain `grep` prints the whole\\n   index back at you — 35 MB of it, for the one this repository publishes. And\\n   `jq` refuses it: the stored search index holds tokens cut mid-emoji, so a lone\\n   `\\\"\\\\ud83c\\\"` sits in it as a whole key, and a strict parser stops with\\n   `Invalid \\\\uXXXX\\\\uXXXX surrogate pair escape`. Parse it with the runtime this\\n   repository already runs on:\\n\", \"path\": \"src/content/skills/research/reference-repos/SKILL.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/skills/research/reference-repos/SKILL.md.",
+      "tool_call_id": "chatcmpl-tool-a4de984e5dd067f8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b6751a6f26103126",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"   Measured on one project's index of 540 issues: 35 MB, and the query above\\n   answered in about half a second.\\n\\n5. **Read the thread you picked.** The index is cut down: an issue body stops at\\n   6000 characters, a comment at 3000, and a long conversation keeps its first 40\\n   comments. So it tells you which thread holds the answer and never what the\\n   answer is. Read that one with `read_public_thread` if your tools include it, or\\n   `fetch` its page.\\n\", \"old_string\": \"   Measured against the index this repository publishes — 35 MB, 540 issues — that\\n   query answers in about half a second.\\n\\n5. **Read the thread you picked.** The index is cut down: an issue body stops at\\n   6000 characters, a comment at 3000, and a long conversation keeps its first 40\\n   comments. So it tells you which thread holds the answer and never what the\\n   answer is. Read that one with `read_public_thread`.\\n\", \"path\": \"src/content/skills/research/reference-repos/SKILL.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/skills/research/reference-repos/SKILL.md.",
+      "tool_call_id": "chatcmpl-tool-b6751a6f26103126"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9e099da116934196",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"this repository\\\\|search_public_issues\\\" src/content/skills/research/reference-repos/SKILL.md\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now check for any other \"this repository\" phrasing in the skill that reads wrong in an adopter's tree:\n\n- \"**`search_remote_code` cannot see another repository.** It searches the one this run is working on\" — fine (means the adopting repo).\n- \"A claim read out of another project is worth less than one read out of this repository\" — fine.\n- step 2's \"One line of output means yes; no output means no, and `search_public_issues` above is the route instead.\" — now that the fallback exists, add \"(or `fetch` its page)\". Let me adjust: \"and the routes above are what is left instead.\"\n\nAlso check: \"the runner clones it before a run starts\" — fine.\n\nAlso should I remove double-blank line? Fine.\n\nLet me grep \"this repository\" in the file and fix step 2.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_be9a76ac-3039-43c5-943f-2e13d56e436b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"3:description: Load when what the work needs may live in another repository — a prior implementation, a worked example, or how another project made the same decision — and this repository does not hold it. Says how to read another project's code, how to find its issue and pull request discussion, and how to search the issue index an Atomaton-built project publishes on its atomaton-index branch.\\n51:run is working on, so an empty answer is a statement about this repository and\\n56:`search_public_issues` searches somebody else's issues and pull requests by\\n97:   One line of output means yes; no output means no, and `search_public_issues`\\n141:  of another project is worth less than one read out of this repository, and the\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":146}",
+      "tool_call_id": "chatcmpl-tool-9e099da116934196"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bb83c1a00f0f48f2",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"   One line of output means yes; no output means no, and the routes above are what\\n   is left — `search_public_issues` if you have it, or the pull request pages.\\n\", \"old_string\": \"   One line of output means yes; no output means no, and `search_public_issues`\\n   above is the route instead.\\n\", \"path\": \"src/content/skills/research/reference-repos/SKILL.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/skills/research/reference-repos/SKILL.md.",
+      "tool_call_id": "chatcmpl-tool-bb83c1a00f0f48f2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ab49f61510240028",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/content/skills/research/reference-repos/SKILL.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/content/skills/research/reference-repos/SKILL.md lines 1-147 of 147\n\n1\t---\n2\tname: reference-repos\n3\tdescription: Load when what the work needs may live in another repository — a prior implementation, a worked example, or how another project made the same decision — and this repository does not hold it. Says how to read another project's code, how to find its issue and pull request discussion, and how to search the issue index an Atomaton-built project publishes on its atomaton-index branch.\n4\t---\n5\t\n6\t# Reading another repository\n7\t\n8\t## What is worth going outward for\n9\t\n10\tThree kinds of thing, and they cost very different amounts:\n11\t\n12\t- **A decision** — why another project abandoned the obvious approach. This is the\n13\t  most valuable of the three, because code cannot tell you what was ruled out, and\n14\t  it is the one no amount of reading the code recovers.\n15\t- **A worked example** — a configuration, an API shape, a test that shows the\n16\t  behaviour wanted. One file, one call.\n17\t- **A landscape** — which projects to look at at all, when you cannot name one.\n18\t\n19\tMost questions want the first or the second. Decide which before choosing a route.\n20\t\n21\t## Code from another repository\n22\t\n23\tA file whose path you know is one `fetch` from `raw.githubusercontent.com`:\n24\t\n25\t```text\n26\tfetch(url: \"https://raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>\")\n27\t```\n28\t\n29\tName a tag or a commit as `<ref>` rather than a branch when what you learn will be\n30\twritten down: a branch moves, and the claim stops being checkable.\n31\t\n32\tFor a path you do not know yet, fetch the directory page —\n33\t`https://github.com/<owner>/<repo>/tree/<ref>/<path>` — which comes back as a list\n34\tof file and folder names wrapped in a page of navigation. Read the names from it\n35\tand `fetch` the raw file itself; the page is for finding the path, not for reading\n36\tthe code.\n37\t\n38\tTo read a repository as a whole — grep it, follow a call from one file into\n39\tanother — clone it shallow, outside the work tree:\n40\t\n41\t```bash\n42\tgit clone --depth 1 https://github.com/<owner>/<repo>.git /tmp/ref-<name>\n43\t```\n44\t\n45\t`--depth 1` is what keeps it cheap, and a public repository needs no credentials.\n46\tThe history is not in a shallow clone, so `git log` and `git blame` answer nothing\n47\tthere; deepen it (`--depth 50`, or `--branch <tag>`) only when the history is the\n48\tthing you need.\n49\t\n50\t**`search_remote_code` cannot see another repository.** It searches the one this\n51\trun is working on, so an empty answer is a statement about this repository and\n52\tnothing at all about theirs.\n53\t\n54\t## A discussion in another repository\n55\t\n56\t`search_public_issues` searches somebody else's issues and pull requests by\n57\tkeyword, and `read_public_thread` reads the one you picked — the opening body and\n58\tthe conversation, with a pull request's reviews as well. Search, pick, read: that\n59\tis the whole route.\n60\t\n61\t**Not every agent has those two.** A server is started only where the agent's own\n62\tdefinition names it, and `github_public` is not named everywhere. Without it the\n63\tsame thread is one `fetch` of its page away —\n64\t`https://github.com/<owner>/<repo>/issues/<number>`, or `/pull/<number>` — which\n65\treturns the body and the conversation with a page of navigation around it. An\n66\tissue is also in the `atomaton-index` below, which needs no server at all; a pull\n67\trequest's thread is not.\n68\t\n69\t## A project built with Atomaton\n70\t\n71\tA repository built with Atomaton publishes its issue history as one JSON file on a\n72\tbranch of its own, `atomaton-index` — every issue's number, title, body, state and\n73\tcomments. **Issues only:** pull requests are left out, because their bodies are\n74\tlargely the generated summary of the issue they close, so a pull request's\n75\tconversation is in no index. One clone and one query cover every *issue*\n76\tdiscussion that project ever had, which no search API does for you at that price.\n77\t\n78\tA query that comes back `0 of N issues match` is therefore not evidence that\n79\tnobody discussed it. Search the pull requests before concluding that.\n80\t\n81\t1. **Find the projects.** [awesome-atomaton](https://github.com/yuma-seno/awesome-atomaton)\n82\t   lists public repositories built this way, each with a line on what it is. The\n83\t   runner clones it before a run starts, into `atomaton-repositories/awesome-atomaton`\n84\t   under its temporary directory, so look there before cloning anything. When it is\n85\t   not there:\n86\t\n87\t   ```bash\n88\t   git clone --depth 1 https://github.com/yuma-seno/awesome-atomaton.git /tmp/awesome-atomaton\n89\t   ```\n90\t2. **Check the branch exists.** A repository not built with Atomaton has no index,\n91\t   and asking costs one call:\n92\t\n93\t   ```bash\n94\t   git ls-remote https://github.com/<owner>/<repo>.git atomaton-index\n95\t   ```\n96\t\n97\t   One line of output means yes; no output means no, and the routes above are what\n98\t   is left — `search_public_issues` if you have it, or the pull request pages.\n99\t3. **Clone that branch alone.** The index is the branch's only commit, so a depth\n100\t   of one is the whole of it:\n101\t\n102\t   ```bash\n103\t   git clone --depth 1 --branch atomaton-index https://github.com/<owner>/<repo>.git /tmp/ref-index\n104\t   ```\n105\t\n106\t4. **Query it.** The file is `/tmp/ref-index/issue-index.json`, shaped\n107\t   `{\"issues\": [{\"number\", \"title\", \"body\", \"state\", \"updatedAt\", \"comments\": [...]}]}`,\n108\t   with further fields that belong to the stored search index rather than to a\n109\t   reader.\n110\t\n111\t   **Two properties of that file cost a run each if met blind.** It is written as\n112\t   a single line, so every match is on line 1 and a plain `grep` prints the whole\n113\t   index back at you — tens of megabytes, for a project of a few hundred issues.\n114\t   And `jq` refuses it: the stored search index holds tokens cut mid-emoji, so a\n115\t   lone `\"\\ud83c\"` sits in it as a whole key, and a strict parser stops with\n116\t   `Invalid \\uXXXX\\uXXXX surrogate pair escape`. Parse it with `bun`, which the\n117\t   runner already has:\n118\t\n119\t   ```bash\n120\t   bun -e '\n121\t   const dir = process.argv[1], pattern = new RegExp(process.argv[2], \"i\");\n122\t   const { issues } = await Bun.file(`${dir}/issue-index.json`).json();\n123\t   const hits = issues.filter((i) => pattern.test([i.title, i.body, ...i.comments].join(\"\\n\")));\n124\t   for (const i of hits) console.log(`#${i.number} [${i.state}] ${i.title} (${i.comments.length} comments)`);\n125\t   console.log(`${hits.length} of ${issues.length} issues match`);\n126\t   ' /tmp/ref-index \"backoff|retry\"\n127\t   ```\n128\t\n129\t   Measured on one project's index of 540 issues: 35 MB, and the query above\n130\t   answered in about half a second.\n131\t\n132\t5. **Read the thread you picked.** The index is cut down: an issue body stops at\n133\t   6000 characters, a comment at 3000, and a long conversation keeps its first 40\n134\t   comments. So it tells you which thread holds the answer and never what the\n135\t   answer is. Read that one with `read_public_thread` if your tools include it, or\n136\t   `fetch` its page.\n137\t\n138\t## What you carry back\n139\t\n140\t- **Say where it came from** — `owner/repo` and the ref you read. A claim read out\n141\t  of another project is worth less than one read out of this repository, and the\n142\t  person reading the report needs to know which they have.\n143\t- **The code shows what; the thread shows why.** When a project has both, the\n144\t  thread is the one that stops the next person undoing it.\n145\t- **Read it, do not paste it.** What comes back is the approach — the interface,\n146\t  the sequence, the trade-off. Another project's licence and its conventions are\n147\t  not this project's, and code that ends up here is written here.",
+      "tool_call_id": "chatcmpl-tool-ab49f61510240028"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bdb66cb11b6c64d1",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"   ```bash\\n   git clone --depth 1 https://github.com/yuma-seno/awesome-atomaton.git /tmp/awesome-atomaton\\n   ```\\n\\n2. **Check the branch exists.** A repository not built with Atomaton has no index,\\n\", \"old_string\": \"   ```bash\\n   git clone --depth 1 https://github.com/yuma-seno/awesome-atomaton.git /tmp/awesome-atomaton\\n   ```\\n2. **Check the branch exists.** A repository not built with Atomaton has no index,\\n\", \"path\": \"src/content/skills/research/reference-repos/SKILL.md\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8b6f594e2b713e5a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /tmp && awk 'index($0,\\\"bun -e \\\\x27\\\")>0 {p=1} p{print} p && index($0,\\\"/tmp/ref-index \\\\\\\"backoff\\\")>0 {exit}' /home/runner/work/atomaton/atomaton/src/content/skills/research/reference-repos/SKILL.md | sed 's/^   //' > /tmp/recipe2.sh && diff /tmp/recipe.sh /tmp/recipe2.sh && echo \\\"identical to the block already run\\\" && bash /tmp/recipe2.sh | tail -2\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Looks good. One more consistency: the description says \"how to find its issue and pull request discussion\" ✓.\n\nLine 113 \"tens of megabytes, for a project of a few hundred issues\" — accurate generalization from 35 MB / 540.\n\nLine 129 \"Measured on one project's index of 540 issues: 35 MB\" — attributed to a project, not \"this repository\" ✓.\n\nNow: reviewer fix 2 also implied the \"0 of N\" caution — added.\n\nEmpty line before \"2.\" — markdown list numbering after a fence: line 89 fence closes, then line 90 \"2.\" immediately. GitHub renders an ordered list continuing only if numbering is sequential; the \"2.\" right after a fence without blank line could be swallowed into the code block? No, fences close properly. But markdown lazy continuation: a list item followed directly by \"2.\" at column 0 — it's a new list item ✓. However, without a blank line after the fence, CommonMark may treat \"2.\" as part of the preceding list item's paragraph? Actually the fence is inside item 1, so closing it and then a line at column 0 starting with \"2.\" begins a new item in the same list — that works. Still, safer to add a blank line before \"2.\" for consistency with the other steps. Let me add blank lines before \"2.\" and \"3.\".\n\nAlso I could double check that the clone + query still run (unchanged code block). The recipe unchanged except preceding text; still fine. But I re-extract and run again to be able to say the file's block works after edits (it's identical text but let's verify).\n\nThen run synth + tests, commit, update PR body describing the change, then... wait: after updating the PR, what's the next holder? The reviewer asked for changes; my role says: inspect, address findings, validate, commit, and update the same pull request. Then presumably end with `/reviewer`? The PR body carries the reviewer line; the machinery dispatches validation on push? The instructions: \"If a review requests changes, inspect the current pull request and address only concrete findings, then validate, commit, and update the same pull request.\" Then who gets the ball? The machinery dispatches validation on commit/push? Let's see: commit_and_push then update_pr. Then likely I should end with `/reviewer` to re-review, since the PR's next holder is the reviewer. The docs say the reviewer line is kept by update_pr. Hmm — does pushing trigger validation automatically? For create_pr it dispatched validation. For subsequent pushes, the machinery probably dispatches. I'll end with `/reviewer` naming the request, which is the safe explicit handoff (one call only).\n\nWait — but if the machinery already dispatches validation which then dispatches the reviewer, my `/reviewer` line would be a second dispatch? The rule: the closing message may call one thing. In the earlier turn (initial), after create_pr, validation_dispatched=true ended the session. For a re-entry after review changes, the usual pattern is commit+push then update_pr, then end with `/reviewer` (the PR's next holder) — that is the documented way to hand it back. I'll do that.\n\nLet me make the blank-line edit, run validations, extract+run the recipe once more.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_40421b47-197d-4650-a9cc-de27080fb735",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/skills/research/reference-repos/SKILL.md.",
+      "tool_call_id": "chatcmpl-tool-bdb66cb11b6c64d1"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":2,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\",\"stderr\":\"diff: /tmp/recipe.sh: No such file or directory\\n\",\"output_truncated\":false,\"execution_time_ms\":201}",
+      "tool_call_id": "chatcmpl-tool-8b6f594e2b713e5a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bc0e08b85ef968ae",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /tmp && ls /tmp/ref-index >/dev/null 2>&1 || git clone --depth 1 --branch atomaton-index https://github.com/yuma-seno/atomaton.git /tmp/ref-index 2>&1 | tail -1; cat /tmp/recipe2.sh; echo \\\"=== run:\\\"; bash /tmp/recipe2.sh | tail -3\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "/tmp/recipe.sh gone (cleared between turns). Run recipe2 directly against the fresh clone — but /tmp/ref-index may also be gone. Re-clone then run, to prove the documented steps end-to-end after the edits.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f175710b-e751-4823-9ea1-7cbf9923475d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"Cloning into '/tmp/ref-index'...\\nbun -e '\\nconst dir = process.argv[1], pattern = new RegExp(process.argv[2], \\\"i\\\");\\nconst { issues } = await Bun.file(`${dir}/issue-index.json`).json();\\nconst hits = issues.filter((i) => pattern.test([i.title, i.body, ...i.comments].join(\\\"\\\\n\\\")));\\nfor (const i of hits) console.log(`#${i.number} [${i.state}] ${i.title} (${i.comments.length} comments)`);\\nconsole.log(`${hits.length} of ${issues.length} issues match`);\\n' /tmp/ref-index \\\"backoff|retry\\\"\\n=== run:\\n#7 [closed] Parent aggregation can be lost: the marker is written before the dispatch, and a failed dispatch is not retried (1 comments)\\n#3 [closed] リポジトリを日本語で説明する(デリバリーテンプレートと Atoma コア) (5 comments)\\n55 of 543 issues match\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":2835}",
+      "tool_call_id": "chatcmpl-tool-bc0e08b85ef968ae"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bbd8460e04931bbb",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run synth >/dev/null 2>&1 && bun run typecheck 2>&1 | tail -2 && bun test ./tests/contract/skill-catalog.test.ts ./tests/contract/deployment-contract.test.ts ./tests/contract/external-claims.test.ts 2>&1 | tail -4 && git status --short\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Works, and note the index now has 543 issues (was 540) — confirming the reviewer's point that the count is stale. My text no longer states a count for the reader's own project, only \"one project's index of 540 issues\" as an attributed measurement. Good — and I can even mention in the report that it grew from 540 to 543 between runs, which supports dropping the number.\n\nNow run synth + typecheck + skill-catalog/deployment-contract tests, then commit and update PR.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_5f5cd8df-d7e7-40e8-9182-fc7b60f7269b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\n 25 pass\\n 0 fail\\n 308 expect() calls\\nRan 25 tests across 3 files. [26.00ms]\\n M src/content/skills/research/reference-repos/SKILL.md\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":4616}",
+      "tool_call_id": "chatcmpl-tool-bbd8460e04931bbb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ae7aae4f0011eebf",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"Correct three claims the reference-repos skill makes about the tree it ships to\\n\\nThe file lands in an adopter's repository, where \\\"the index this repository\\npublishes\\\" is their index and not the 35 MB / 540-issue one measured here. The\\nsizes are now attributed to a project measured rather than to the reader's own,\\nwhich also stops a count going stale — it read 543 two runs after it read 540.\\n\\nThe index holds issues only: `fetchIssues` filters out anything carrying\\n`pull_request`, so a pull request's conversation — where the decisions get\\nargued — is in none of it. The skill said one query covered every discussion,\\nwhich makes `0 of N issues match` read as absence.\\n\\nAnd `github_public` is named in one shipped agent definition, while the skill\\ncatalog reaches all six: a run without it was being sent to two tools it does\\nnot have, with no route to the thread it was looking for. The fallback is the\\npage through `fetch`, measured on both an issue and a pull request.\\n\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-ae7aae4f0011eebf"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b21c74e9b3548e97",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"Adds the `reference-repos` skill and one paragraph in the prompt template that\\nnames it, so a run that needs a prior implementation, a worked example or another\\nproject's decision has a route instead of rediscovering one.\\n\\n## What changed\\n\\n**`src/content/skills/research/reference-repos/SKILL.md`** — the skill, in three\\nroutes:\\n\\n- **Code**: `fetch` a raw file at `raw.githubusercontent.com` (a tag or commit as\\n  the ref, when the claim will be written down); fetch the directory page to find\\n  a path; `git clone --depth 1` into `/tmp` to read a repository whole. It says\\n  plainly that `search_remote_code` cannot see another repository.\\n- **Discussion**: `search_public_issues`, then `read_public_thread` — and, for a\\n  run whose agent definition does not name `github_public`, the same thread\\n  through `fetch` of its issue or pull request page.\\n- **A project built with Atomaton**: find it in `awesome-atomaton` (already cloned\\n  into the runner's temp directory by `clone-declared-repositories.ts`), check the\\n  branch with `git ls-remote`, then `git clone --depth 1 --branch atomaton-index`,\\n  and query `issue-index.json` with a `bun -e` one-liner. The section says what the\\n  index is not: issues only, no pull requests, so `0 of N issues match` is not\\n  evidence that nobody discussed it.\\n\\n**`src/content/prompt-template.md`** — one paragraph in the Skills section: load\\n`reference-repos` when the answer may live in another repository, and\\n`awesome-atomaton` lists the projects whose issue history can be searched. It is\\nexplicit that this is not a per-run read; the catalog's own descriptions stay the\\nplace that says when each skill applies.\\n\\n**`src/content/README.md`** — a row in the shipped skill table, which\\n`tests/contract/skill-catalog.test.ts` requires for every skill that ships.\\n\\n## The review round\\n\\nThree findings, all correct against the source, all fixed in the second commit:\\n\\n1. **A shipped skill stated this repository's index size as the reader's.** The\\n   strings \\\"35 MB of it, for the one this repository publishes\\\" and \\\"the index this\\n   repository publishes — 35 MB, 540 issues\\\" are false in an adopter's tree. The\\n   properties stay and the numbers are now attributed to a project measured: \\\"tens\\n   of megabytes, for a project of a few hundred issues\\\", and \\\"measured on one\\n   project's index of 540 issues\\\". The count is gone from anywhere a reader would\\n   take as their own — it read **543** on the re-run two runs after it read 540.\\n2. **The index holds issues only.** `src/adapters/github/issue-index.ts:164`\\n   filters out every issue carrying `pull_request`, deliberately, at `:145-148`.\\n   The skill now says so and names the routes for pull request conversation.\\n3. **`github_public` is named in one shipped definition** (`engineer.md:31`) while\\n   the catalog reaches all six. The discussion section now branches on that and\\n   gives the `fetch`-the-page fallback, measured on both an issue\\n   (`/issues/1342`) and a pull request (`/pull/1350`).\\n\\nThe `jq` paragraph is unchanged, as the review asked. It documents the defect\\nfiled as #1354 rather than a property of the format, and the `bun` advice is\\ncorrect until that lands.\\n\\n## What it records that was measured, not assumed\\n\\nRun against the `atomaton-index` branch of this repository, and the skill's own\\ntext was then executed from the file rather than retyped:\\n\\n- `git clone --depth 1 --branch atomaton-index` → 35,225,543 bytes, 2.3 s.\\n- The file is **one line** (`wc -l` reports 0), so a plain `grep` prints the whole\\n  index; every match reports line 1.\\n- **`jq` refuses the file**: `jq: parse error: Invalid \\\\uXXXX\\\\uXXXX surrogate pair\\n  escape at line 1, column 23073574`. The cause is in the stored search index — a\\n  `bm25` key holding a lone `\\\"\\\\ud83c\\\"`, a token cut mid-emoji — so the skill parses\\n  with `bun`, which reads it (version 3).\\n- The skill's query block, extracted from the committed file and run as written:\\n  `55 of 543 issues match` in about half a second.\\n- `git ls-remote <url> atomaton-index` prints one line when the branch exists and\\n  nothing when it does not (exit 0).\\n- A GitHub directory page fetches as file and folder names wrapped in navigation;\\n  so do an issue page and a pull request page — which is why the skill routes a run\\n  without `github_public` to `fetch` and prefers the tools where they exist.\\n- A shallow clone's history is absent, so `git log`/`git blame` answer nothing in it.\\n\\n## Verification\\n\\n- `bun run synth` and `bun run typecheck` pass; the skill reaches\\n  `dist/.github/atomaton/skills/research/reference-repos/SKILL.md` (the `skills/`\\n  directory is copied wholesale, so no copy-list entry is needed).\\n- `bun run test` — **4202 pass, 0 fail** (266 files) on the first commit. The\\n  second commit changes only the skill's prose; after it I re-ran every suite that\\n  reads the touched files — `skill-catalog`, `deployment-contract`,\\n  `external-claims` — 25 pass, 0 fail, plus `bun run synth` and `typecheck`.\\n\\n## Scope\\n\\n`src/content/**` only, so the change ships to adopters on the next release and this\\nrepository's live `.github/atomaton/skills/` picks it up with that release rather\\nthan on merge. Nothing in `src/content/**` names this repository's build.\\n\", \"pull_number\": 1352}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now update the PR body to describe the change as it now stands, then hand back to the reviewer.\n\nBody: keep the structure but updated with the corrections. Include what was fixed and the verification. Mention 543 vs 540 as evidence.\n\nThen end message with `/reviewer` and the request on the following lines.\n\nActually — should update_pr mention \"Closes #\"? No closing keyword allowed. Fine.\n\nLet me write the new body.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d997cd09-8506-41ee-8e25-1b078d694b4d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1352,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1352\"}",
+      "tool_call_id": "chatcmpl-tool-b21c74e9b3548e97"
+    },
+    {
+      "role": "assistant",
+      "content": "All three review findings are fixed in `2cf7b164d`'s successor commit, pushed to PR #1352:\n\n1. **The index's size and count no longer claim to be the reader's.** \"35 MB of it, for the one this repository publishes\" became \"tens of megabytes, for a project of a few hundred issues\", and the measurement is attributed — \"measured on one project's index of 540 issues\". The count was the weaker half of that sentence anyway: the same index read **543** issues on this run, two runs after it read 540, so any number a reader takes as their own is stale the moment they check it.\n2. **The skill now says the index is issues only.** `fetchIssues` filters out anything carrying `pull_request` (`src/adapters/github/issue-index.ts:164`, deliberate at `:145-148`), so the claim that one query covered every discussion was false. The section names the omission and adds the guard the sibling `web-search` skill makes in its own words: `0 of N issues match` is not evidence that nobody discussed it.\n3. **The discussion route branches on `github_public`.** Since the server is named in one shipped definition (`engineer.md:31`) and the catalog reaches all six agents, a run without it gets the fallback: `fetch` of `https://github.com/<owner>/<repo>/issues/<number>` or `/pull/<number>`. I measured both — the body and conversation come back, wrapped in navigation.\n\nThe `jq` paragraph is untouched, as asked; #1354 carries the defect rather than this thread.\n\nValidation on the second commit: `bun run synth` and `bun run typecheck` pass, `skill-catalog`, `deployment-contract` and `external-claims` give 25 pass / 0 fail, and the query block extracted from the committed file and run as written answered `55 of 543 issues match` — after a fresh `--depth 1 --branch atomaton-index` clone. The full `bun run test` (4202 pass, 0 fail) was on the first commit; the second changes only prose, which is why I re-ran the suites that read it rather than the whole tree.\n\n/revieer\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a1c929b8ac5dfabb",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"Adds the `reference-repos` skill and one paragraph in the prompt template that\\nnames it, so a run that needs a prior implementation, a worked example or another\\nproject's decision has a route instead of rediscovering one.\\n\\n## What changed\\n\\n**`src/content/skills/research/reference-repos/SKILL.md`** — the skill, in three\\nroutes:\\n\\n- **Code**: `fetch` a raw file at `raw.githubusercontent.com` (a tag or commit as\\n  the ref, when the claim will be written down); fetch the directory page to find\\n  a path; `git clone --depth 1` into `/tmp` to read a repository whole. It says\\n  plainly that `search_remote_code` cannot see another repository.\\n- **Discussion**: `search_public_issues`, then `read_public_thread` — and, for a\\n  run whose agent definition does not name `github_public`, the same thread\\n  through `fetch` of its issue or pull request page.\\n- **A project built with Atomaton**: find it in `awesome-atomaton` (already cloned\\n  into the runner's temp directory by `clone-declared-repositories.ts`), check the\\n  branch with `git ls-remote`, then `git clone --depth 1 --branch atomaton-index`,\\n  and query `issue-index.json` with a `bun -e` one-liner. The section says what the\\n  index is not: issues only, no pull requests, so `0 of N issues match` is not\\n  evidence that nobody discussed it.\\n\\n**`src/content/prompt-template.md`** — one paragraph in the Skills section: load\\n`reference-repos` when the answer may live in another repository, and\\n`awesome-atomaton` lists the projects whose issue history can be searched. It is\\nexplicit that this is not a per-run read; the catalog's own descriptions stay the\\nplace that says when each skill applies.\\n\\n**`src/content/README.md`** — a row in the shipped skill table, which\\n`tests/contract/skill-catalog.test.ts` requires for every skill that ships.\\n\\n## The review round\\n\\nThree findings, all correct against the source, all fixed in the second commit:\\n\\n1. **A shipped skill stated this repository's index size as the reader's.** The\\n   strings \\\"35 MB of it, for the one this repository publishes\\\" and \\\"the index this\\n   repository publishes — 35 MB, 540 issues\\\" are false in an adopter's tree. The\\n   properties stay and the numbers are now attributed to a project measured: \\\"tens\\n   of megabytes, for a project of a few hundred issues\\\", and \\\"measured on one\\n   project's index of 540 issues\\\". The count is gone from anywhere a reader would\\n   take as their own — it read **543** on the re-run two runs after it read 540.\\n2. **The index holds issues only.** `src/adapters/github/issue-index.ts:164`\\n   filters out every issue carrying `pull_request`, deliberately, at `:145-148`.\\n   The skill now says so and names the routes for pull request conversation.\\n3. **`github_public` is named in one shipped definition** (`engineer.md:31`) while\\n   the catalog reaches all six. The discussion section now branches on that and\\n   gives the `fetch`-the-page fallback, measured on both an issue\\n   (`/issues/1342`) and a pull request (`/pull/1350`).\\n\\nThe `jq` paragraph is unchanged, as the review asked. It documents the defect\\nfiled as #1354 rather than a property of the format, and the `bun` advice is\\ncorrect until that lands.\\n\\n## What it records that was measured, not assumed\\n\\nRun against the `atomaton-index` branch of this repository, and the skill's own\\ntext was then executed from the file rather than retyped:\\n\\n- `git clone --depth 1 --branch atomaton-index` → 35,225,543 bytes, 2.3 s.\\n- The file is **one line** (`wc -l` reports 0), so a plain `grep` prints the whole\\n  index; every match reports line 1.\\n- **`jq` refuses the file**: `jq: parse error: Invalid \\\\uXXXX\\\\uXXXX surrogate pair\\n  escape at line 1, column 23073574`. The cause is in the stored search index — a\\n  `bm25` key holding a lone `\\\"\\\\ud83c\\\"`, a token cut mid-emoji — so the skill parses\\n  with `bun`, which reads it (version 3).\\n- The skill's query block, extracted from the committed file and run as written:\\n  `55 of 543 issues match` in about half a second.\\n- `git ls-remote <url> atomaton-index` prints one line when the branch exists and\\n  nothing when it does not (exit 0).\\n- A GitHub directory page fetches as file and folder names wrapped in navigation;\\n  so do an issue page and a pull request page — which is why the skill routes a run\\n  without `github_public` to `fetch` and prefers the tools where they exist.\\n- A shallow clone's history is absent, so `git log`/`git blame` answer nothing in it.\\n\\n## Verification\\n\\n- `bun run synth` and `bun run typecheck` pass; the skill reaches\\n  `dist/.github/atomaton/skills/research/reference-repos/SKILL.md` (the `skills/`\\n  directory is copied wholesale, so no copy-list entry is needed).\\n- `bun run test` — **4202 pass, 0 fail** (266 files) on the first commit. The\\n  second commit changes only the skill's prose; after it I re-ran every suite that\\n  reads the touched files — `skill-catalog`, `deployment-contract`,\\n  `external-claims` — 25 pass, 0 fail, plus `bun run synth` and `typecheck`.\\n\\n## Scope\\n\\n`src/content/**` only, so the change ships to adopters on the next release and this\\nrepository's live `.github/atomaton/skills/` picks it up with that release rather\\nthan on merge. Nothing in `src/content/**` names this repository's build.\\n\", \"pull_number\": 1352}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1352,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1352\"}",
+      "tool_call_id": "chatcmpl-tool-a1c929b8ac5dfabb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-988de1f20ea2cd95",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -2 && git status -sb | head -2\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "I mistyped `/revieer` in my previous message — that was my closing message?! Wait, the previous turn's message ended with `/revieer` which is a malformed call. But then I made another tool call (update_pr) in this turn. Hmm — the message before the update_pr call contained text plus a malformed call line. Since it also had tool calls, the run continued.\n\nNow I need to end properly. But careful: the malformed `/revieer` is text in a prior message; the machinery only looks at the final message. My final message now must contain exactly one call: `/reviewer` with the request.\n\nAlso note update_pr has now been called twice with the same body (second was redundant — the first already replaced it). That's harmless but wasteful; no need to mention.\n\nNow write the final message: report of the round, then the `/reviewer` line with the request on the following lines.\n\nWait: does the final message need to be the report AND the call? Yes — the body becomes the comment, and the call line dispatches. But the comment will be posted as my report... Actually the report body and the call line coexist: the call line is stripped? The instructions say the last message's text becomes the comment body and ends with the call. So write report then `/reviewer` line plus request lines after.\n\nBut careful: the request lines after `/reviewer` would appear in the comment too — fine, that's how the earlier reviewer message looked.\n\nLet me write it: report of what the review findings resulted in, then:\n\n/reviewer\n\nRe-review PR #1352 at head <sha>. Three findings from your review are addressed ... details.\n\nLet me get the head sha.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d47bd104-757f-45a3-8c31-63f9ba167cbd",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"347c951 Correct three claims the reference-repos skill makes about the tree it ships to\\n01f1d47 Add a reference-repos skill and point the prompt at it\\n## atomaton/issue-1326...origin/atomaton/issue-1326\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":150}",
+      "tool_call_id": "chatcmpl-tool-988de1f20ea2cd95"
+    },
+    {
+      "role": "assistant",
+      "content": "All three findings are fixed on `347c951`, pushed to #1352, with the PR body rewritten to describe the skill as it now stands.\n\n1. **No shipped sentence claims this repository's index size any more.** \"35 MB of it, for the one this repository publishes\" became \"tens of megabytes, for a project of a few hundred issues\", and the measurement is attributed: \"measured on one project's index of 540 issues\". The count was the weaker half of that sentence regardless — the same index read **543** issues on this run, two runs after it read 540, so any number a reader takes as their own is stale by the time they check it.\n2. **The skill now says the index is issues only.** `fetchIssues` drops anything carrying `pull_request` (`src/adapters/github/issue-index.ts:164`, deliberate at `:145-148`), so \"one query covers every discussion\" was false. The section names the omission and adds the guard the sibling `web-search` skill makes in its own words: `0 of N issues match` is not evidence that nobody discussed it.\n3. **The discussion route branches on `github_public`.** Named in one shipped definition (`engineer.md:31`) while the catalog reaches all six, it left a run without it holding two tool names it cannot call. The fallback is `fetch` of `https://github.com/<owner>/<repo>/issues/<number>` or `/pull/<number>`, both measured here: the body and conversation come back, wrapped in navigation.\n\nThe `jq` paragraph is untouched, as you asked; #1354 carries the defect rather than this thread.\n\nValidation on `347c951`: `bun run synth` and `bun run typecheck` pass, `skill-catalog` + `deployment-contract` + `external-claims` give 25 pass / 0 fail, and the query block extracted from the committed file ran as written after a fresh clone — `55 of 543 issues match` in about half a second. The full `bun run test` (4202 pass, 0 fail) was on the first commit; the second changes prose only, which is why I re-ran the suites that read it.\n\nWhat I did not do: re-run the whole suite on the second commit, and exercise `search_public_issues`/`read_public_thread` — `github_public` is in this repository's shipped defaults but not in the config this run executes, so the fallback branch is the one I could measure and the tools are described from their source rather than from a call.\n\n/reviewer\n\nRe-review #1352 at `347c951`. The three findings from your review are addressed: the size/count attribution, issues-only with the pull-request routes named, and the `github_public` fallback. The `jq` paragraph is unchanged. Check that the corrected sentences hold for an adopter's tree and that the new fallback does not send a run with the tools anywhere worse than the tools themselves.",
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7678497467,
+        "agent": "engineer"
+      }
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "865bb02818b3257ab95cc8c1a52dbd821f484059efff24c30e25a0d37f938e3a",
-      "version": 1,
+      "event_count": 6,
+      "session_number": "1326",
+      "snapshot_hash": "62ebb1a2d7723874ff52ea466ea0c0d5af6a067492ce28ab5e223785c403c138",
       "type": "issue",
-      "session_number": "1326"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -2018,6 +2506,32 @@
         }
       },
       "started": "2026-12-13T18:35:13Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T19:10:17Z",
+      "ended_because": "completed",
+      "iterations": 16,
+      "loop_recoveries": 0,
+      "messages": 170,
+      "seconds": 65,
+      "server_calls": {
+        "files": {
+          "edit": 5,
+          "read": 1
+        },
+        "github": {
+          "commit_and_push": 1,
+          "update_pr": 2
+        },
+        "shell": {
+          "bash": 7
+        },
+        "web": {
+          "fetch": 1
+        }
+      },
+      "started": "2026-12-13T19:09:12Z"
     }
   ]
 }
