@@ -15,7 +15,8 @@ such a call left on the thread is the ending: the footer is appended onto it, so
 the run still has exactly one.
 
 The footer is the record of a run that reported — the run's link, its token count,
-its metrics link — and it goes on those two comments and no others. The failure
+its metrics link, and the dashboard link — and it goes on those two comments and
+no others. The failure
 notice below is a turn-ending comment without one: it links the run's log itself,
 and a run that failed mid-turn has no token tally worth recording.
 

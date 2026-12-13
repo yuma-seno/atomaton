@@ -852,15 +852,6 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   // Both dashboard steps never fail the job: the script turns every failure of its
   // own into a `::warning::`, because a dashboard that breaks the run it reports on
   // is a dashboard nobody asked for (#1307).
-  new TypedOutputsStep({
-    name: "Write the issue tree dashboard (run end)",
-    if: "always()",
-    shell: "bash",
-    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
-    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, writeIssueTreeDashboardRef, {
-      "run-number": "${{ github.run_number }}",
-    })}\n`,
-  }),
   dirtyStep,
   configFindingsStep,
   new TypedOutputsStep({
@@ -934,6 +925,18 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   turnEndingStep,
   removeLabelStep,
   stripClosedLabelsStep,
+  // The run-end dashboard write sits AFTER the labels settle: waiting-for-person
+  // is applied above this line, so a run handed to a person leaves the page
+  // reading "needs you", not a stale "running" until the next run (#1307).
+  new TypedOutputsStep({
+    name: "Write the issue tree dashboard (run end)",
+    if: "always()",
+    shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, writeIssueTreeDashboardRef, {
+      "run-number": "${{ github.run_number }}",
+    })}\n`,
+  }),
   dispatchNextAgentStep,
   armChecksWaitStep,
   expireChecksWaitStep,

@@ -236,7 +236,7 @@ function childRow(node: TreeNode, now: number): string {
     ].join("\n");
   }
   return [
-    `          <details class="node">`,
+      `<details class="node" open>`,
     `            <summary class="row${doneClass}">`,
     `              <span class="caret"></span>`,
     `              <span class="state ${dominant}"><span class="pip" style="background:${pipColor(dominant)}"></span>${STATE_WORD[dominant]}</span>`,
