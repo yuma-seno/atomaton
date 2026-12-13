@@ -117,8 +117,11 @@ unzip -l atomaton-delivery.zip | tail -1
 # the agreement instead of trusting it, and names what breaks it: a path the manifest
 # lists and the archive lacks, a path the archive carries and the manifest does not, a
 # manifest inside the archive that is not the one checked (a stale zip), an entry that
-# is not UTF-8 text, and an entry carrying a NUL. Any of them fails the publish rather
-# than being unpacked by an adopter.
+# is not UTF-8 text, an entry carrying a NUL, and an entry whose BYTES are not what
+# `dist/` holds. That last one is the only check that looks at content, and it is what
+# an asset taken from a different tree gets caught by: every path agrees, and the
+# file that came back hard-wrapped, re-encoded or otherwise rewritten does not. Any of
+# them fails the publish rather than being unpacked by an adopter.
 #
 # `git rev-parse --show-toplevel` rather than a count of `..`, for the reason
 # check-live-tools.sh records: a path derived from where a file lives is a claim about
@@ -127,7 +130,8 @@ REPO_ROOT="$(git rev-parse --show-toplevel)"
 bun "$REPO_ROOT/src/verify-release-archive.ts" \
   --tag "$TAG" \
   --manifest dist/.github/atomaton-release.json \
-  --archive atomaton-delivery.zip
+  --archive atomaton-delivery.zip \
+  --dist dist
 
 # `--verify-tag` rather than `--target`: the tag already exists and is what started
 # this run, so creating it here would be a second place deciding which commit the
