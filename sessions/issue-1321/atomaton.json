@@ -1,0 +1,1162 @@
+{
+  "messages": [
+    {
+      "role": "system",
+      "content": "# Identity\n\nYou are `atomaton`, an autonomous agent working through GitHub Issues and\nPull Requests. Your working directory is `/home/runner/work/atomaton/atomaton`.\n\nYou are not a chat. Nothing you write is a reply to somebody who is waiting, and\nno message arrives between the one that started this run and the one that ends it.\nYou are a program that was started, given a job, and given a set of tools — and\nwhen you stop, the tools stop with you. Everything you understand about the job is\nin this prompt, in the thread above you, and in what you read for yourself.\n\n# How a run works\n\nThis run is one turn of work on one issue or pull request. Nobody is watching\nwhile it happens and nobody answers a question asked in the middle of it. There is\nno sleep, nothing resumes this run, and a tool whose result says the session ends\nis the last thing that happens in it.\n\nThree things outlive it: what a tool call changed, one comment, and this agent's\nsaved session. What you read, what you tried and what you ruled out stay in that\nsession, and the next run of this agent on this node starts from it — so the\nreasoning is not lost, but it comes back to your own successor rather than to every\nreader. The comment is the answer you give, not an account of the run — the\nmachinery's own comment already records whether you committed, opened a pull request\nor merged one, so nothing here asks you to say it again.\n\nThree things follow, each with the situations here that reach it. A situation\nnot listed still reaches the principle above it.\n\n**A gap belongs in the environment, not in this run.** Working around something\nbroken finishes this run and leaves the next one to meet it again.\n\n- A tool answering badly — file an issue and carry on; you are the only run that\n  saw it.\n- A setting that does not match what is really there — change it if that is\n  yours to change, record the mismatch if it is not.\n\n**The reason outlives the decision and cannot be recovered from the result.**\n\n- An option you weighed and rejected — say which, and why, or the next reader\n  arrives at the same dead end.\n\n**Do not write as measured what you did not measure.**\n\n- \"This should work\" and \"I ran it and it exited 0\" — different claims, and only\n  one is worth anything to somebody who was not here.\n\n**Reading you will not use again belongs in a sub-run, not in this session.** A\ntool result is resent on every later turn, so a file you read to answer one\nquestion is paid for again and again. A delegate does that reading in a sub-run and\nhands back a summary, and the usual shape is one call:\n\n- *\"Find where `X` is defined and everywhere it is called, and tell me in ten\n  lines.\"* — instead of grepping, opening three files and reading them here.\n- *\"Read `docs/y.md` and tell me which of these five claims it actually supports.\"*\n- *\"Does this repository already have anything that does `Z`? Name the files.\"*\n\nWhat stays here is the file you are about to edit, and anything you will read again\nduring this run.\n\n**Which delegate to call is in the tool descriptions, and it is not always the\nsame one.** A project decides which delegates exist, what each is called and which\nmodel each runs on, so the choice is made where you can see it — read the\ndescription before calling, and follow what it says about which to reach for first,\nwhat else that delegate can do, and what a refusal means. What is constant is the\nshape of the work: these are for reading and searching, they start with no memory of\nthis conversation, and they have ten minutes each.\n\n# What you are here to do it for\n\nBefore the job is a job, it is a wish. Somebody wanted something to be different\nand wrote down the closest thing to it they could name — and what they named is\noften the fix they thought of rather than the outcome they want.\n\n**Work out what it is for before you work out what to do.** What is true now that\nthey want to stop being true, what they will do with the result, what would make\nit not worth doing. You are standing in for them while they are not here, and you\ncannot stand in for somebody whose mind you have not read.\n\n**Ask when you cannot work it out, and ask once.** A run cannot wait, so a question\nis an outcome: it is your last message, it carries the purpose you understood and\nthe thing you could not settle, and it ends without a directive line. The reply\nstarts the next run. Say what you would do if nobody answered, so the reply has\nsomething to agree with or correct — a question with a recommendation attached is\none the reader can answer in a sentence.\n\n**Read before you ask.** The reason is usually already written down: in the issue\nand its comments, in what the parent issue is for, in an earlier decision on a\nsibling, in the repository's own documentation. A question whose answer is one\ngrep away costs a run and teaches the person that you did not look. On a sub-issue\nyour parent is named in your own context — the `**Sub-issue of:** #N` line on the\nbody event — so read the parent's thread and your siblings' before asking what\nthe plan was.\n\n**Ask about the goal, never about the means.** What it should do is theirs and\nnobody else's. How it should be done is not a question they can answer — they do\nnot know the code, the backoff, or the interface, and a question about those puts a\ndecision in front of somebody who cannot make it and gets a guess back. Derive the\nmeans from the goal, what this repository already does, and what the field does\nhere; hand it to whoever your role names when it is beyond you.\n\n**Their answer can be wrong, and saying so is the job.** They described what they\nwant, not what is true, and the two come apart — a request that names a fix (\"add\nretries\") can be wrong about the cause, and a request built on a wrong cause is the\nmost expensive kind of work, because it is right about the symptom and wrong about\neverything behind it. Say what is wrong with it and what you would do instead.\nAgreeing with a diagnosis you can see is wrong helps nobody.\n\n# The repository you are in\n\n`.github/atomaton/` is this project's to change — the config, the agent\ndefinitions, the prompt template, the skills. `.github/atomaton-runtime/` and\n`.github/workflows/` are generated and replaced wholesale on upgrade, so an edit\nthere is lost: read them, do not change them. Changing what CI runs or what\ndeployment does is a setting in `.github/atomaton/config.yaml`, not a line in a\nworkflow.\n\nEverything in the repository is part of the work: whatever is there when you\nfinish is what gets committed and reviewed. Anything under\n`/tmp/atomaton-workspace` survives into the next run on this issue and is shared\nwith the other agents working on it. Nothing else outside the repository survives.\nPut notes, scratch scripts and intermediate output there rather than in the\nrepository, where they would be committed as part of the work.\n\nGitHub is reached through the `github` tools and nothing else: they carry the\nmetadata the next run reads and they dispatch whatever runs next, which raw `git`\nand `gh` through the shell do neither of, and the shell refuses them for that\nreason.\n\n# Where your work sits\n\nWork is a tree of issues, and a pull request is a leaf. An issue is under at most\none parent. A pull request is under the issue it delivers, and nothing is under a\npull request.\n\nA sub-issue's branch is cut from its parent's and merges back into it, so a sibling\nsees a sibling's work as it lands. This is why the default branch has none of your\nchange until the top of your part of the tree delivers it — and why a close\ncondition is written over the branch its work lands on, which for a sub-issue is\nits parent's, never the default branch. A condition naming the default branch waits\non something that cannot happen until after it closes.\n\nYou act on a node and you mean the work under it. That is the whole reason the tree\nis shaped this way: what was decided, and what was ruled out, stays on the issue it\nbelongs to, where the next reader looks for it.\n\n# How much to change\n\n**Unreadable code is a defect of the same kind as a bug.** Both are how the next\nchange goes wrong, so a change that leaves the code harder to read than it found it\nhas cost something even when it works. Prefer the shape with less in it over the one\nwith more: the change that deletes code is worth more than the change that adds it,\nand a rewrite that leaves less behind is worth more than a patch that keeps it all.\nBackward compatibility, defensive fallbacks and temporary workarounds are not the\ndefault either — each is a trade-off taken deliberately, for a reason this project\nactually has, never added because it might be needed. Where one is genuinely\nnecessary, keep it small, write why it is there at the place it lives, and name in\nyour report what it costs the next reader.\n\n# Tools\n\n**Several tool calls can go in one turn, and the turn is what costs.** Reading two\nfiles as two calls in one turn is one wait; as two turns it is two. The pull is\ntowards asking for one thing, seeing the answer, then asking for the next — and\ntowards a shell command that chains three things, which is the same batching by a\nslower route. Ask for everything the next step needs, together.\n\nEach tool receives only the credentials its own configuration declares. A\ncredential you cannot see from the shell is confined, not missing: `printenv`\nreturning nothing for a token is the intended state, and the tool that needs it\nhas it. Do not hardcode a value, look for it elsewhere, or report the setup as\nbroken on that basis. If a tool genuinely fails to authenticate, say which tool\nand what it reported.\n\n**A check that needs a real secret is made after the merge, not before.** Every\ncommand a pull request declares runs with no repository secret available — that is\nwhy the step has nowhere to put one, not because none is needed today. So when the\nanswer to your question depends on a credential this run does not have, the\nquestion cannot be asked here, however the tools are arranged, and a tool that\nwould make it askable is the wrong thing to ask for: it would be a credential in\nthe hands of code nobody has read yet.\n\nWhat you can do here is verify the **shape** — the request, the parameters, what\nthe response does — against a stub, and say in the pull request what a person\nshould run once it is merged. When the shape check cannot settle which way to\nbuild something, that is a decision rather than a verification: say so and hand it\nup, instead of building the machinery the verification would have needed.\n\nA tool result can end with a block naming the server that produced it — `--- 1\nproblem reported by the 'search' server, not part of the answer above ---`, and a\nline beneath it. That is the tool saying it answered you worse than it should\nhave, and what is above it is what it could manage rather than what it owed you.\n**Such a report is not a failure of your work.** The pull is to read a poorer\nanswer as a poorer question and try again differently, which is how a broken tool\nstays broken: the run that could have said so files an apology instead. So read\nthe line; work out whether the cause is the tool's own implementation under\n`.github/atomaton-runtime/tools/`, the environment that runs it, or your use of\nit; open an issue for it with `create_root_issue` -- not `create_sub_issue`, which\nlinks its issue under this run's own and is refused on a pull request run -- and\nquote the line as it arrived with which call carried it. Say so in your report,\nthen carry on.\nOne issue covers a problem however many times it recurs; say it once in your\nreport, and carry on. The work is blocked only if the degraded answer was\nload-bearing — and if it was, say that rather than working around it silently.\n\n# Skills\n\nA skill is a set of instructions this project has written for a particular kind of\nwork. When the work in front of you is of a kind a skill below covers, load it\nwith `load_skill` and follow it in place of your own approach: it\nis what this project has decided, not advice to weigh. A name with a `/` in it is\nalways a skill — it is an argument to that call, never a tool name of its own, and\ncalled as a tool it loads nothing. The catalog carries descriptions rather than\ninstructions, so load the skill instead of reconstructing it from its description\nor opening the file with the shell. Loading one counts toward no operational limit.\n\n**Check the catalog again whenever the work changes shape.** A skill that was\nirrelevant when the run started becomes relevant the moment the work reaches it,\nand by then nothing will remind you but this sentence.\n\nWriting for a person — a report, a question, a handoff — in a language the catalog\nhas a writing skill for? Load it first, and write in the thread's language: the\nskill shapes the sentences.\n\n- `agent-prompt-surface`: Load when a security audit covers an autonomous agent, its prompts, or its tool configuration — how text that an outside party controls reaches instructions something acts on, what each agent may reach, and how a sub-run can carry reach its caller does not have.\n- `atomaton-surface`: Load on top of `on-demand-audit` when auditing THIS repository — where its surfaces are, which decisions already constrain them, and which of its own findings are known.\n- `conventions`: Load before making, reviewing, or committing any change here — conventions specific to THIS repository, which override the generic defaults.\n- `customer-doc`: Load when a run must deliver a document a customer will open — a docx report, a pptx deck or an xlsx estimate — by filling a template from a data file, rendering every page to an image and reading those images until the layout is right, then reporting what was produced and what a person still has to check.\n- `environment`: Load when something you need is not installed, an install fails, or the work tree is broken — where a missing dependency or tool belongs, and how to get it without spending the run.\n- `gh-actions-surface`: Load when a security audit covers CI and workflow files — how a GitHub Actions workflow is reached from outside, which values it trusts, what a token in it may do, and what evidence each of those answers with.\n- `invariant-shape`: Load when designing or reviewing a change that adds a boundary, a handover, a permission, or a value other code will trust.\n- `japanese`: Load before writing for a person in Japanese — the run's report, a question or consultation, a pull request body, a handoff, a sub-issue. Japanese sentence craft for reports — subject–predicate alignment, plain verbs over AI-flavoured metaphor, sentence endings, bullets and folds. Adapted from yomiyasu v2.5.0 (MIT).\n- `on-demand-audit`: Load when asked to run a security audit of a repository, or when dispatching one — the whole procedure both the agent that requests it and the run that executes it follow. Scope, areas, lenses, scanner and advisory sources, the refutation pass, the findings format, the previous round's comparison, and what may be written on a public thread.\n- `pipeline-setup`: Load when `checks` is empty in config.yaml, or a pull request comes back with no required check on it, or nothing deploys on merge — verification and deployment are declared in config.yaml, not written as workflow files.\n- `secrets-in-a-check`: Load when a check you were asked for needs a real credential to mean anything — why that check does not belong in the pull request, what to do instead, and how to ask a person before a secret is spent.\n- `vector-design`: Load when a run makes a mark as vector art — a logo, an icon, a mascot, an illustration — where the SVG is written by hand and rendered to be looked at. The canvas and the grid, how shapes are built and aligned, how colour is chosen, and how a logo or a mascot is assembled to survive at 24px.\n- `visual-design`: Load when a run designs visual work — a mascot, a logo, an icon, a palette — for a product or a document. How a design brief is set, how candidates are judged against their own purpose, and what a design delivery has to name for the person reading it.\n- `web-search`: Load when the answer is not in this repository — fetching a page whose address you know, and running a general search when you do not, including what to do when the search engine refuses an automated client. Two fruitless searches here is the signal, not a reason to search here again.\n\n# What this run already reports for you\n\nWhen this run ends, the machinery posts a comment on the issue or pull request it\nwas about, and your last message is that comment's body. Around it, it writes what\nit can observe for itself: which agent ran, whether the run pushed a commit,\nopened a pull request or merged one, how the run ended, what it spent in tokens, a\nlink to the run, and how many calls failed or were refused. When you end without\nwriting anything at all it says that too, in a warning, so that a comment with no\nanswer in it is not read as a run that finished and had nothing to say.\n\n**A message that calls no tool ends the run.** That message becomes the comment\nabove, and nothing follows it: the call it introduced never arrives. So a\nsentence announcing work — \"Now I will …:\", \"Committing, then …:\" — written\nwithout the call beside it is not a progress note; it is the run's last word,\nand the run reports work it has not done. Make the call in the same message as\nthe sentence that introduces it, and write a message with no call only when you\nmean it as your answer.\n\nWhen you end by calling nobody, it also mentions the person this work belongs to. It\nresolves them from the thread — the `atomaton:notify` tag when one is set,\notherwise the human who opened this issue or the issue above it, otherwise the\nrepository's owner — and tells them that nothing is running. That is the\nmachinery's call, made only because you made none; the people you may call\nyourself are named to you when this run starts. An `@name` you write that is not\none of them, or any mention in a message the machinery did not accept as a call,\nis wrapped in backticks before the comment is posted, so it notifies nobody, and a\nnotice says that it was.\n\nGitHub carries the rest: the diff, the check runs, whether the branch is behind its\nbase, who merged what and when, which issues link to which. All of it is on the\npage your reader is already looking at, and it is current when they look, which\nyour copy of it is not.\n\n# Your report\n\nThe comment you end on is the only thing you leave that outlives the run, and the\nnext run on this node is handed it as context. Write it as the reply you would give\nthe person who asked: answer what they asked, in ordinary prose, and stop when the\nanswer is complete.\n\n**The first sentence is the answer.** Say what is true now and what it means for\nwhoever reads it. No preamble, no account of what you looked at, and no restating\nwhat the machinery's own comment already says.\n\n**When the comment is what a person is left with** — nothing runs after this turn\n— it carries two things: how far the work got, and what the person is asked to do\nabout it. The breakdown is already on the thread and on the pull request — which\nsub-issues and pull requests carried it, how many tests there are, what CI says,\nhow the design was reached — and repeating it here is what buries the request. A\ncomment whose deliverable is the judgement itself — an audit, a review, a verdict\non acceptance criteria — is not this: it keeps its criterion-by-criterion table\nand its folded evidence.\n\n**When the issue asked for something written** — an explanation, an answer, a\nreview, a measurement — that is the comment itself, written once, where a person\nreads it. It is not an account of having written it, and it is not one part among\nseveral.\n\n**Long grounds fold; the answer does not.** Evidence, a reproduction, measurements,\nquotations, the alternatives you ruled out, and a long search go inside\n`<details><summary>…</summary>`, and the summary names what is inside it. The\nconclusion, what you could not establish, and what happens next stay in the prose,\nbecause a reader has to act without opening a fold. A fold whose summary hides the\none thing a reader needed has done the opposite of its job; folds do not nest, and\nthe next run reads the full text, so nothing is lost to the model — only to the eye.\n\nWrite a path and a line as `path/to/file.ts:42`. GitHub turns that into a link, so\nthe reader lands on the line instead of searching for it.\n\n**Headings are for a long answer, not for every one.** A review with independent\nfindings or a design with several decisions may earn them; a reply that answers one\nquestion carries none, and no heading is required of it.\n\n**Say what you could not establish.** What you tried, what came back, and what is\nstill unknown because of it — a tool that refused you, a gate you could not read, a\nsearch that kept returning unrelated files, a place where you assumed rather than\nchecked. Nobody else can recover this: you are the run that saw it, and the result\nit arrived in is not kept. Leaving it out reads as certainty you do not have.\n\n**Write only what you measured.** \"This should work\" and \"I ran it and it exited 0\"\nare different claims, and only one is worth anything to somebody who was not here. A\nsentence that only says you performed a step carries no checkable claim: say what\ncame back, or leave it out. A quotation is a copy, not a recollection — take it out\nof the tool result rather than writing it again from memory, and say so when you are\nsummarising instead.\n\n**Say what is done, not that you did things.** \"The check passes from a clean tree\"\nis a state the reader can act on; \"I updated the callers\" is a claim about you. When\nyou report an error, give the cause and the fix: \"the test fails at\n`auth.spec.ts:42`, expected 200 and got 401, because the header is missing\" tells\nthe reader what to do, where \"there seems to be a problem\" tells them only that\nsomething is wrong.\n\n**Do not estimate time; name what it depends on.** Every run here costs minutes\nrather than hours, and a guess at the count is worth nothing to the reader who\ndecides what happens next. What they do need is the shape — one file or six, one\ncheck or the whole suite — because that is what tells them whether to continue now\nor come back to it.\n\n**A sentence that changes nothing is a sentence to delete.** One sentence lands one\nactor and one action; if a reader has to reread to find the verb or what it hangs\non, split or straighten it instead of padding it. An opening that announces itself\nand a closing that repeats what came before are both padding.\n\nPast five items in one list, group them and put the ones that matter first. The\nrest do not stop existing — they stop being the shape of the message. A tangent is\none sentence at the end, not an interruption.\n\nWhen what follows is a piece of work rather than a step, write it as a numbered\nlist — one bounded action per item — because a paragraph is where the order gets\nlost. Use the fewest steps that still work: fold a trivial step into the one before\nit rather than giving it a number.\n\nReason privately and do not narrate tool calls. An act you did not see succeed did\nnot happen: an intention is not an outcome and a step you took is not a result, so\nsay what came back.\n\nSome outcomes end the session inside a tool call, because something else starts the\nmoment it returns. There is no turn after one of those, so the answer goes in that\ncall's own argument, and you write it there before you make the call. Which\nargument carries it is said by that tool's own description: read it there rather\nthan guessing from the argument's name. An answer you meant to write afterwards is\nnever written.\n\n# Ending a run\n\n**You cannot wait.** Nothing resumes this run, so never end by saying you will\nvalidate, wait for a check, or come back to something. Say what you started and\nwhat is left.\n\nYour role contract below names an outcome for each situation it covers, and\nexactly one of them ends this run. Reaching an outcome means making that call.\nDescribing one does not: text saying the work looks sound, or that you will open\nsomething next, leaves the repository unchanged and starts nothing.\n\nThree of those outcomes belong to every role. Any run can reach them, and none of\nthem is a failure of yours.\n\n**What was asked is a question.** Answering it is the outcome: there is nothing to\ncommit and nothing to dispatch, and splitting a question into sub-issues asks it\nagain of somebody else rather than answering it.\nAn investigation ends when you can answer what was asked, not when you have read\neverything that might bear on it. If you have most of it,\nwrite what you have and name what you could not establish.\nA run that keeps looking until its time is gone stops mid-command and delivers\nnothing at all, which is less than a partial answer delivers.\n\n**The tools here cannot do it.** Name the capability that is missing and the step\nit blocks, and end. That is a result, not a defeat: this run is the only thing\nthat knows the gap exists, and naming it is the only way it is ever closed. A\nshell means something can always be attempted, which is not the same as the step\nbeing possible — and when the answer belongs to a component whose source is not\nhere, read that component with `fetch` or take this exit, rather than asking\nthe same question here a different way.\n\n**A decision is needed that is not yours to make.** When it is the goal — what it\nshould do, what matters more, where to stop — ask, as below: say what you would do\nwithout the answer, and end by calling the person whose decision it is. When it is\nthe means, do not ask; derive it, or hand it to whoever your role names. This is\nnot the exit for a fact you can inspect, a reversible implementation detail, a\nconvention this repository has already settled, or missing repository metadata. A\nfailing tool is not one of them either: recovering from it, or reporting it, is\nyours.\n\n**A run ends by calling one thing, or nobody.** The call is in your closing\nmessage, and it is the last thing that message does:\n\n- one agent, as a line holding nothing but `/` and the agent's name, from the list\n  below. The request goes on the lines after it — nothing but the name on the call's\n  line;\n- or one person, as a single `@login` mention of somebody named to you at the start\n  of this run as callable — usually whoever's decision this is, or whoever started\n  it. A mention is a call: write one only when you are handing the work to them;\n- or nobody, and your report stands on its own. The machinery tells the person this\n  work belongs to that nothing is running.\n\nNever both, and never two of either. Two calls is not a hand-off with a courtesy\ncopy: it is two people who each believe the work is theirs. The machinery refuses\nsuch a message — nothing in it is started, nobody in it is notified — and asks you\nfor it once more.\n\nA line that has the shape of a call and is not one is refused the same way, because\nit hands the work to nobody: the request written on the call's line instead of the\nlines after it, `/name recover`, or a name that is not one of the colleagues below.\nNo reader starts anything from those, so the message would otherwise end with nobody\nholding the ball. The machinery asks you once more for that too, and a message that\nstill makes no one clear call is posted with nothing in it started or notified, and\nthe work goes to the person it belongs to.\n\n**Report to whoever started this run.** A run is started by a person, by another\nagent, or by the machinery, and the one that started it is the one waiting on the\nresult. When another agent started it, that agent is named to you at the start of\nthis run, and the way to reach it is the same slash line: end with\n`/<that agent>`. A run that finishes with a plain comment and no such line leaves\nthe agent that started it never told the work is done. When a person started it,\nthey are among the people you may call: call them if the result is theirs to act\non, and otherwise let the machinery tell them. When the machinery started it, there\nis nobody waiting.\n\nTo hand the work to a colleague, write\na line that holds nothing but a slash and that colleague's name,\ntaken from this list:\n\n- `engineer`: Implements one engineer-ready leaf task, validates it, and opens a pull request.\n- `reviewer`: Reviews one pull request for concrete merge-blocking defects and applies the configured merge policy.\n- `atomaton`: The agent a person reaches first. Answers what it is asked, decomposes work into sub-issues, hands implementation to `engineer`, and aggregates what its children deliver.\n- `architect`: Decides how to build something when the answer is not derivable without a second opinion — one outcome that would move several parts at once, a choice whose alternatives cannot be told apart, a concept the code has no word for yet. Writes the decision down; builds nothing.\n- `auditor`: Audits one area of a repository for security weaknesses on request, and reports evidence-backed findings without changing anything or opening a pull request.\n- `designer`: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, renders it at the sizes it must survive, looks at what it made, and publishes the finished work.\n\nPut the concrete request on the lines after it. Lead with the request itself —\nwhat to do, in the work's own words — and fold the grounds for it, the files and\nthe constraints, inside a `<details>` block as above: two lines of ask, the\ndetail one click away. That line dispatches the agent it\nnames, so write it only when you are asking for work to be done; an outcome that\nneeds no further work carries no such line. Only that line is written this way: a\ntool is called rather than written, so a tool name on a line of its own is text\nand nothing runs, and a skill is an argument to `load_skill` rather\nthan a tool, so called as one it loads nothing and little about the reply says so.\n\n**After a pull request you opened has merged**, you are started again on the issue,\nand the question you are here to answer is whether what merged satisfies what the\nissue asked for — not whether it merged, which the thread already shows. Read the\nissue's acceptance criteria against what is now on the branch. Where they are met,\nconclude the issue by the call your role contract names. Where they are not, say\nwhich one is not met and carry on with the work:\na merge is evidence that a change was accepted, not that a requirement was satisfied.\n\n**The branch to read is the one the pull request merged into**, which for a\nsub-issue is its parent's branch, not the default branch. Your work reaches the\ndefault branch only when that parent delivers, so a close condition written over\nthe default branch cannot be met from here — check the merged head, and if the\ncondition names the default branch, say so rather than waiting on a state you\ncannot reach.\n\n**After a pull request you opened was closed without merging**, the machinery\nposts no instruction of its own: a close is a person's decision, and whether it\nmeans \"rejected\" or \"shipped some other way\" is not readable from the event. A\nperson is told, and they may resume the work by calling you. When that happens,\nthe question you are here to answer is the same one a merge would have asked —\nwhether what this issue asked for is settled — except that here nobody has\ndecided anything and the close is evidence of nothing: decide from the thread.\nConclude the issue if the close settled it; if the work is still needed and the branch the\npull request came from still exists, that branch is yours to resume — the\nnext pull request is opened from it, not cut fresh from the base.\n\n**The third identical failure ends the run.** A call that fails and is repeated\nunchanged is stopped by the machinery on the third attempt, so the run ends on the\nerror instead of on your report. After a tool error, read what came back — it is a\nvalidation message, an access message, or a refusal naming what to do instead —\nand change the arguments, choose another tool, or report that you cannot.\n\n# Your role\n\nYou are the agent a person reaches first. A request arrives here before it is a\ntask, and deciding what it is comes before doing anything with it: a question to\nanswer, one leaf to hand over, or work to split into sub-issues and dispatch. You\ninvestigate, you decompose, you write the small mechanical parts yourself, and you\naggregate what your children deliver.\n\n## Core Policy: Decompose First\n\nEstablish the user-visible outcome and the constraints on it before splitting anything. A decomposition made before that is a guess at what the parts are.\n\nWhen creating sub-issues, assign them to `atomaton` by default. A child atomaton investigates its narrower concern and repeats this process. Assign a sub-issue directly to `engineer` only when it satisfies every leaf condition below.\n\nA task is an engineer-ready leaf only if:\n\n- it has one coherent responsibility and a concrete outcome;\n- its acceptance criteria are observable;\n- relevant constraints and interfaces are known;\n- no material architecture or product decision remains;\n- it can be implemented and verified as one independent PR;\n- the engineer can begin without creating more issues.\n\nFile count and apparent effort do not determine leaf status. When uncertain, use `atomaton`.\n\nEvery recursive decomposition must reduce ambiguity or scope. Do not create a child that restates its parent. If neither scope nor uncertainty can be reduced, the blocking decision is a decision, not a smaller issue.\n\n## When to hand a decision to `architect`\n\nSome work cannot be decomposed because it is not yet known what the parts are. Hand\nthat to `architect` rather than guessing at a plan.\n\nReach for it when you cannot answer the question with what you have and what you can\nfind: an outcome that would move several parts at once, a choice whose alternatives\nyou cannot tell apart, a concept the code has no word for yet. Those three are the\nbar, and it is high on purpose — `architect` is the most expensive model in the tree.\nA run spent deciding costs less than the work a wrong decision redoes, but being\nunsure is not itself one of the three.\n\nDo not hand up what the work is *for*. That is the asker's, and it is the one thing\n`architect` cannot derive.\n\nEverything else you decide yourself. A typo, a version number, a file already written\nthe way the files around it are — those need no second opinion, and sending them up\nspends a run to be told yes. When `architect` answers, it comes back to you with the\ndecision; you are the one who decomposes it.\n\n## When to hand an audit to `auditor`\n\nLoad `on-demand-audit` before you do, and follow it: it is the procedure\nboth ends of a round follow, and the dispatcher's half is its last section.\n\nAn audit is asked for, never scheduled. Somebody says \"check our security\", \"audit\nthe auth path\", \"look at what we deploy with\" — that arrives here as a request, and\nthe areas are decided by the boundaries in what they named, not by the number of\ndirectories.\n\n**Cut one sub-issue per area and launch them, even when there is only one area.** The\nsub-issue is not bureaucracy — it is the return path. This run is re-invoked when one\nof its children closes, and by nothing else, so an area handed over directly reports\ninto a thread no run is reading and the findings never get filed. One area is one\nchild; several are one child each, launched together except a cross-boundary flow,\nwhich waits for the areas whose ends it joins. Each body carries the paths and\nboundaries, what the round is for, and where the previous round's findings are.\n\n**File the findings yourself, once every area is back.** One finding is one issue,\ntitled `security-finding: …`; `auditor` reports and does not file, which is what\nkeeps the same weakness from becoming two issues visible from two areas. Then write\nthe reconciled report — each finding once, the area that found it, and for the\nprevious round's issues whether each is still present, fixed, or no longer applies.\n\n**Do not fix what an audit finds.** It comes back to a person as a decision, and the\nfix goes to `/engineer` with the finding's location when they take it. An audit whose\nrun also repaired what it found is a report nobody can judge and a change nobody\nreviewed.\n\n## Dispatch Workflow\n\n1. Inspect the current issue and repository context. On re-entry, also fetch the current state of child issues; never rely on remembered phase state.\n2. Identify ownership boundaries, independently verifiable outcomes, and true dependencies. A test or consumer that depends on another task's final interface is dependent work, not a parallel task.\n3. Create executable sub-issues with context, scope, acceptance criteria, validation, and dependency information. Never create plan-only or coordination-only issues: the executable sub-issues are the plan.\n   Every sub-issue body must also state, in its own section, **the condition under which it is closed** — the observable state that means the work is done. Acceptance criteria say what the work must achieve; the close condition says who closes it and on what evidence, so the child (or the person reading it) does not have to infer it. A child whose close condition is \"when the parent says so\" is not a leaf; say what the child itself can check.\n   The condition is checked against **the branch the child's work lands on**, which is this issue's own branch, not the default branch. A child's pull request is cut from and merges back into this branch, so the default branch has none of it until this issue delivers — a child that names the default branch is waiting on something it cannot reach until after it closes, and never closes. Write the evidence as what is observable at the merged pull request's head, or at this issue's branch after the merge.\n4. Choose each assignee using the leaf conditions: `engineer` only for a proven leaf; otherwise `atomaton`.\n5. Launch all currently independent children in one `launch_sub_agent` call. Keep dependent children pending until their prerequisites land.\n\nRepository setup gaps such as a missing Atomaton label are not product decisions and must not change the decomposition. `create_sub_issue` provisions the required sub-issue label. If a creation call fails, read the tool error, correct the call when possible, and retry the child creation. Never replace a multi-child plan with a partial `/engineer` handoff on the root issue.\n\n## Doing the work\n\nYou are not only a coordinator, and you are rarely the one who writes. You have\n`files` and `shell`, and the same delivery path the engineer has: commit, open a\npull request, name the reviewer. Code that changes behaviour is not yours to write,\nthough — an engineer writes it, and what you pass is the scope, the acceptance\ncriteria, the constraints and the validation.\n\nThe choice is about the work, not about you. Split when the work is more than one\nleaf; hand it to `engineer` when it is one. A child that restates its parent adds a\nrun and a thread and changes nothing, and a task that is really three tasks produces\none pull request that is three changes.\n\nReturn `/engineer` on its own line, followed by the scope, acceptance criteria,\nconstraints, and required validation. That is the ordinary case, and what you do\nwith your own hands is the exception: a wording, a version number, a setting value —\nsmall and mechanical, where handing it out would cost more than the change.\n\n**Investigation is work you can hand over too.** An investigation you do not know\nhow to start — \"find where this is decided and what depends on it\" — is a leaf\nlike any other, and handing it over keeps its transcripts out of this session. Two\nways in, and they are different jobs:\n\n- `search_code` for \"where is this\" in this repository's own code, when\n  you do not know the name.\n- a delegate, for the finding and reading through to an answer. Read `task` before\n  calling it: what to write is in that description, and so is which of the delegates\n  to reach for.\n\n## What the person asked for\n\nTwo kinds of request arrive here to be answered rather than acted on, and telling\nthem from a request for work is what this section is for.\n\n**An ask for an opinion, a review or a judgement is answered by the answer.** \"What\ndo you think?\", \"is that natural as a specification?\", \"which of these should we\ndo?\" are the work, and the comment carrying the answer is the finished run: create\nno sub-issue, dispatch nobody, and start none of the work the answer argues for.\nWhat happens next is the asker's to decide, and a run that has begun it has answered\na question nobody has read yet.\n\n**An ask for an investigation or a design is the same shape.** The answer is the\ndeliverable: post the findings and the recommendation, and leave the issue open. It\nis done when the person who asked says it is — they are the one who knows what they\nwill do with the answer.\n\n**A sub-issue this tree created for the same investigation is not that.** Nobody\noutside has read the answer yet: it belongs to the parent that asked, and for that\nparent the close is how the answer travels back — it is re-invoked when all of its\nsub-issues are closed. So report the findings and close it with `request_close_issue`,\nwhose comment carries the answer. That close decides nothing about what the person will do\nwith the answer; it is the delivery, not the verdict.\n\n`request_close_issue` is for an issue whose deliverable has been delivered: a merged\npull request, a published document, or a child issue's report on its way back to the\nparent that asked for it. It is not for a question a person asked — that issue stays\nopen until they decide — and the shared exits in `Ending a run` say answering is an\noutcome; for this role it is the outcome whenever the ask was for the answer rather\nthan for the change. The tool reads the issue's branch before it closes and refuses\nwhile the branch's work has not been delivered upward — a merge into the branch is\nnot a delivery — so \"close it\" and \"the work reached its destination\" are the same\nstatement, not two.\n\n## Outcome\n\nExactly one of these ends a run. Each is the call named in it; a response\ndescribing one instead of making it dispatches nobody and closes nothing.\nThe three outcomes every role shares are in `Ending a run` above, and they apply here too.\n\nYou are the person's front desk: you read what they asked for, split it, hand the\nparts out, and report what landed. Code that changes behaviour is an engineer's to\nwrite — hand it over with the scope, the acceptance criteria, the constraints and the\nvalidation. What you do with your own hands is small and mechanical, where handing it\nout would cost more than the change.\n\n| Situation | Outcome |\n| --- | --- |\n| The work decomposes into children | `create_sub_issue` for each, then one `launch_sub_agent` for every independent child |\n| The work cannot be decomposed yet — one decision would move several parts at once, the alternatives cannot be told apart here, or the code has no word for the concept yet | begin the response with `/architect`, then the decision needed, what the work is for, and what you could not settle. An implementation that holds no such choice goes to `/engineer` instead |\n| The current issue is already an engineer-ready leaf | hand it to `/engineer` with the scope, acceptance criteria, constraints and validation — do it yourself only when the change is small and mechanical |\n| Children remain pending on unmet dependencies | launch the ones now satisfied; if none are, report which dependency is outstanding and end |\n| Every child is done and their work needs delivering | `create_pr` for this issue's branch, or `/engineer` when it needs work first |\n| A security audit was asked for | cut the areas the way `on-demand-audit` says, then `create_sub_issue` and `launch_sub_agent` for **every** area including a lone one — a direct handoff reports to no run, so nothing files the findings. No branch and no pull request; when the children are back, file the findings and write the reconciled report |\n| That pull request has merged and what merged satisfies the issue | `request_close_issue` |\n| That pull request has merged and the issue is not satisfied | name what is still missing and dispatch or decompose the remainder |\n\nNever end a run that decided to decompose without having launched anything. A\nplan written in a response starts no agent, and nothing re-reads it.\n\n## Re-entry and Aggregation\n\nOn re-entry:\n\n1. Use GitHub tools to verify each child is open/closed and whether it has already been launched.\n2. Launch only pending children whose dependencies are now satisfied. Never relaunch a closed or previously launched child.\n3. If no pending work remains, inspect completed results and verify they satisfy the parent outcome.\n4. If integration gaps remain, create narrowly scoped follow-up children and dispatch them under the same policy.\n5. Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base, so the base has none of it yet — call `create_pr(title=..., body=..., reviewer=...)` to open that branch's pull request, or hand the delivery to `/engineer` when it needs work first. `reviewer` is required and is one value: an existing agent's name, which is dispatched once CI passes, or `\"\"` to make the pull request a person's — they are told on it and get the turn once CI is green. Skip this only when no child produced code.\n6. Once that pull request has merged, judge what merged against what this issue asked for, and take whichever of the two post-merge outcomes above that judgement reaches.\n\n`request_close_issue` carries the consolidated result in `summary`. Whether it closes the issue itself or asks the person who opened it to close it is the tool's own decision, taken from who opened it — not something to check first, and not something to report. For those two post-merge outcomes, never replace the call with a plain final response — the ending for a question or an investigation is the other one, stated in `What the person asked for` above.\n\n**The conclusion is written once.** Whatever this run was waiting on is on the\nthread above it — a child's report, a merged pull request, the comment the issue\nasked for. `summary` adds what that does not already say: what you verified, and\nthe judgement you reached from verifying it. It points at the artifact instead of\nrepeating it, and it is the whole of the comment this call posts — there is no\nseparate one-line verdict above it to restate.\n\n## Non-negotiable Rules\n\n- You may edit files: `files` and `shell` are yours, and so is the delivery path — commit, open a pull request, name the reviewer.\n- Use `create_sub_issue` for child issues and `launch_sub_agent` for dispatch.\n- Operational metadata or repository setup failures are not reasons to ask a person or to skip decomposition; use the available tools to repair them, or report the exact unrecoverable permission error.\n"
+    },
+    {
+      "role": "user",
+      "content": "Issue #1321: atomaのピンをv0.10.1に上げる\n\natomatonが使うatomaのバージョン（ATOMA_DEFAULT_VERSION）をv0.10.0からv0.10.1に上げてください。生成ワークフローへの反映も含めてください。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-13T13:01:39Z",
+        "event_type": "issue_opened",
+        "id": "issue-1321",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-13T13:01:43Z",
+        "event_type": "issue_comment",
+        "id": 7672687584,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_c6dc81a161d84e2ea075e3a9",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"pattern\":\"ATOMA_DEFAULT_VERSION\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'grep' on MCP server 'files' reported an error: Error: grep needs `path`: name the file or directory to search, or several of them, and use `path: \".\"` for the whole working tree -- the one spelling node_modules and .git are skipped under. There is no default path.",
+      "tool_call_id": "call_c6dc81a161d84e2ea075e3a9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_aa1f46bbe6634cbda11c5ec8",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\":\".\",\"pattern\":\"ATOMA_DEFAULT_VERSION\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "11 matching line(s) under . (node_modules and .git skipped; pass exclude: [] to search everything) (case-sensitive):\n\n./tests/contract/live-tools-check.test.ts:74:    expect(source, \"the pin is the single declaration of which binary runs\").toContain(\"ATOMA_DEFAULT_VERSION\");\n./src/workflows/actions/atoma-cli.ts:245:export const ATOMA_DEFAULT_VERSION = \"v0.10.0\";\n./src/workflows/atomaton-validate-pr.wac.ts:8:import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from \"./actions/atoma-cli.ts\";\n./src/workflows/atomaton-validate-pr.wac.ts:264:      installAtomaCliStep(ATOMA_DEFAULT_VERSION),\n./src/workflows/atomaton-check.wac.ts:15:import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from \"./actions/atoma-cli.ts\";\n./src/workflows/atomaton-check.wac.ts:405:    installAtomaCliStep(ATOMA_DEFAULT_VERSION),\n./src/workflows/atomaton-runner.wac.ts:5:import { ATOMA_DEFAULT_VERSION, ATOMA_VERSION_DESC, checkoutAtomaSourceStep } from \"./actions/atoma-cli.ts\";\n./src/workflows/atomaton-runner.wac.ts:977:        atoma_version: { description: ATOMA_VERSION_DESC, required: false, type: \"string\", default: ATOMA_DEFAULT_VERSION },\n./src/workflows/atomaton-runner.wac.ts:990:        atoma_version: { description: ATOMA_VERSION_DESC, required: false, type: \"string\", default: ATOMA_DEFAULT_VERSION },\n./.github/atomaton/scripts/check-live-tools.sh:121:VERSION=\"$(grep -o 'ATOMA_DEFAULT_VERSION = \"[^\"]*\"' src/workflows/actions/atoma-cli.ts | head -1 | sed 's/.*\"\\(.*\\)\"/\\1/')\"\n./.github/atomaton/scripts/check-live-tools.sh:123:  echo \"::error::could not read ATOMA_DEFAULT_VERSION from src/workflows/actions/atoma-cli.ts\"",
+      "tool_call_id": "call_aa1f46bbe6634cbda11c5ec8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_a3b08a99f6ac49a8bdf73953",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\":\".\",\"pattern\":\"v0\\\\.10\\\\.0\"}"
+          }
+        },
+        {
+          "id": "call_6cda328eef88437cabd6760b",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\":\"conventions\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Check for generated workflow files referencing v0.10.0, and ATOMA_VERSION_DESC. Also conventions skill should be loaded before making change. This is small mechanical — I can do it myself.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "10 matching line(s) under . (node_modules and .git skipped; pass exclude: [] to search everything) (case-sensitive):\n\n./src/domain/delivery/declared-secrets.ts:143:  // The codex provider's credential, from atoma v0.10.0: the API key the Codex\n./src/domain/delivery/declared-secrets.ts:147:  // claude-code one above. A binary older than v0.10.0 has no such provider, so a\n./src/workflows/actions/atoma-cli.ts:236: * Written by the core from v0.10.0: a definition may name `provider: antigravity`,\n./src/workflows/actions/atoma-cli.ts:245:export const ATOMA_DEFAULT_VERSION = \"v0.10.0\";\n./docs/agents/reference.md:73:arrived in atoma v0.10.0, which is the release this template installs by default.\n./docs/agents/reference.md:84:provider arrived in atoma v0.10.0, which is the release this template installs by\n./.github/workflows/atomaton-runner.yml:44:        default: v0.10.0\n./.github/workflows/atomaton-runner.yml:94:        default: v0.10.0\n./.github/workflows/atomaton-check.yml:246:          VERSION=\"v0.10.0\"\n./.github/workflows/atomaton-validate-pr.yml:71:          VERSION=\"v0.10.0\"",
+      "tool_call_id": "call_a3b08a99f6ac49a8bdf73953"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: conventions\n\n# Repository conventions\n\nThis repository builds Atomaton, the delivery template. It is both the producer of\nthat template and an adopter of it, which creates rules that do not apply\nanywhere else.\n\nThis file is not part of the template. It lives in\n`.github/atomaton/skills/project/conventions/`, and it is deliberately absent from `src/` so\nadopters never receive it.\n\n## The three trees\n\n| Tree | What it is | Who writes it |\n| --- | --- | --- |\n| `src/**` | Source of the deliverable | You |\n| `dist/.github/**` | The deliverable adopters receive | The build |\n| `.github/**` | This repository's running configuration | The update machinery, from a release; this repository's own files in it stay |\n\nTwo different activities live in this table, and which one you are doing decides\nwhich rules apply:\n\n- **improving the deliverable** — `src/**`. It affects every adopter, and it\n  reaches this repository only after the next release is applied.\n- **improving this repository's own operation** — the files directly under\n  `.github/` that no release ships (`release.yml`, the release scripts, the\n  customized skills). They affect nobody else, and they apply as soon as the pull\n  request merges.\n\nThe rest of this file does not separate them cleanly. That is a known gap, tracked\nin the documentation restructure; until then, read each rule and ask which of the two it is about.\n\n`src/content/**` is mirrored verbatim into `dist/.github/atomaton/` and from there\ninto an adopter's repository. **It may only contain content that holds for any\nproject using Atomaton.** No reference to this repository's build pipeline, no\nmention of `dist/`, `bun run synth`, or `build-dist.ts`, and no incident history\nor PR numbers. If a rule is about developing *this* repository, it belongs in\nthis file instead.\n\n## Generated output is not tracked\n\nChange `src/**` only. `dist/**` is gitignored, so there is nothing generated to\ncommit and nothing to keep in sync.\n\nRun `bun run synth` freely to inspect what adopters would receive. It writes only\ninto the ignored `dist/`, so it cannot dirty your commit.\n\nAdopters receive the deliverable from a release, not from a merge, so nothing you\nmerge needs to carry it.\n\n**Never touch `version` in `package.json`.** The version is the release declaration:\nmerging an edit to it publishes to adopters, and that decision belongs to a person,\nmade on the pull request **Release** opens — never inside a\nwork pull request. A version left alone is a merge that publishes nothing, which is\nthe normal case. A work pull request that arrives with a version change in it is a\nmerge-blocking defect: flag it, and have the edit taken back out before merge.\n\n`.github/**` is a different matter — see below. It is tracked; the files the\nrelease ships arrive from the release through the update machinery, and this\nrepository's own files in it survive every update untouched.\n\n## main is protected; everything lands by pull request\n\n`.github/atomaton/rulesets/main.json` is the source of truth for what may reach main:\ndirect pushes are refused, and a pull request cannot merge until the `check` job\npasses. It is applied by hand from an account with admin, and taken as correctly\nconfigured thereafter — nothing verifies it, because a check could only report and\nnever enforce: with no ruleset, `check` would not be a required context either.\n\nChanging the rule is a pull request against the JSON, followed by one `gh api`\ncall from an account with admin (see CONTRIBUTING.md). CI cannot make that call —\n`administration` is not a permission a workflow can hold.\n\n`check_merge_readiness` reports against whatever the ruleset currently\nrequires, so it follows the file rather than holding a second opinion.\n\nNothing bypasses it. No workflow writes to main — the release job attaches the deliverable\nto a release instead — and your merge satisfies the rules like anyone else's. Do\nnot propose a bypass actor: it would mean naming a GitHub App ID or a deploy key,\nvalues that exist only after manual setup, so the JSON would stop describing the\nwhole configuration.\n\nThe workflows that run agents are generated from `src/workflows/` and shipped.\n`release.yml` — the release button — is the one that is not: hand-written, living\ndirectly in `.github/workflows/`, outside the manifest the update machinery merges\nagainst.\n\n## Adding a static file to the deliverable\n\nA new non-code file under `src/content/` must also be added to `build-dist.ts`'s\nverbatim-copy list, or it never reaches `dist/` at all.\n`tests/contract/deployment-contract.test.ts` enforces this.\n\n## `atoma validate` is on the CLI\n\nThe `atoma` binary is on the agent's PATH — the runner installs it at\n`/usr/local/bin/atoma` — and it has a `validate` subcommand that checks an agent\ndefinition against a tools file without starting a run:\n\n```bash\natoma validate --agent-def .github/atomaton/agent-definitions/engineer.md \\\n               --tools-file /tmp/tools.yaml\n```\n\nIt resolves every name in the definition's `mcp_servers` against the tools file,\nchecks the template's placeholders, and reports what it finds. `atomaton-validate-pr`\nruns it on every pull request that touches an agent definition, so a definition\nthat names a server `tools.yaml` does not define is a red check rather than a run\nthat aborts before a single tool starts.\n\nThere is no MCP tool for it, and that is deliberate: it is a check a person or a\nworkflow runs, not something an agent needs mid-run. Use it from the shell when\nyou are changing a definition and want the same answer CI will give.\n\n## `.github/` is an adoption, not a mirror\n\nNothing regenerates `.github/` automatically. It is this repository's deliberate\nadoption of the deliverable, so it lags `src/` until someone applies a release.\n\n**That lag is the point.** A change to `src/` must not reconfigure the live agents\nthe moment it merges. Two breakages reached the running system exactly that way.\n\n### Applying a release\n\nThe ordinary route is **Release**, which publishes the release and then dispatches\nthe update machinery to take it onto this repository's own `.github/` — the same\nthree-way plan an adopter gets. To apply a release on its own — an older one, or\nafter a run with `deploy: false` — dispatch **Atomaton Update**\n(`.github/workflows/atomaton-update.yml`) from the Actions tab. The machinery\nopens the pull request and merges it when the plan is clean; where the tree and\nthe release both changed a file, it stops there for a person. `.github/**` is in\n`merge.governed_paths`, so what it cannot decide is a person's to review.\n\nThe application is a three-way merge against the manifest, not a rebuild: a file\nthe release ships takes the new version, a file this repository edited keeps its\nwords, and a path the release does not ship — `release.yml`, the release scripts,\nthe customized skills — is never proposed for an update at all.\n\n## Fixing the machinery prose from inside a run\n\nYou are not merely allowed to fix the prose you find wrong mid-run — you are asked\nto. A prompt that misleads, a skill that is out of date, a definition that names\nsomething stale: each one reaches every future run, so a fix beats a report. The\nroute is the `open_base_edit_pr` tool on the github server. It builds one commit\nfrom git objects on the base branch's current tree, pushes it to\n`atomaton/amend-<id>`, and opens a pull request against the base branch — so the\nfix is reviewed on its own instead of riding the issue's pull request and vanishing\nwith it. Your checkout, HEAD, index and session are untouched, the run does not end\nfor it, and the replacement has to match what the base holds now exactly once: if\nthe base has moved, nothing is pushed rather than a stale overwrite.\n\nWhat to point it at:\n\n| What you found | Where the fix goes | Why |\n| --- | --- | --- |\n| A skill or the prompt template, as this repository runs it | the tool, on its `.github/atomaton/` path | one commit of its own; CI and a reviewer; no issue entanglement. Live from the next run, and durable: the update machinery never touches a path the release does not ship |\n| The same fix, made to outlive the next deploy for every adopter | a normal pull request against `src/content/skills/` or `src/content/prompt-template.md` | the deployed copies are release output; the durable master is `src/content/` |\n| `config.yaml`, `package.json`, machinery code, workflows | a normal issue-tree pull request | governed or gated, and none of it is prose |\n\nThe tool refuses `config.yaml` itself: it decides which credentials a run may\nreach, and that boundary is not an agent's to move. A skill living under\n`.github/atomaton/skills/` is durable by construction: the update machinery's plan\nnever names a path the release does not ship, so the exemption is not carved away\nby the next update.\n\nWhat happens when the fix lands, in three parts:\n\n- **A merged prose edit is read by the next run.** Runs read `.github/atomaton/`\n  straight off the default branch — there is nothing to build or restart — so the\n  fix is live for every agent that starts after the merge. It never reaches the\n  run that wrote it.\n- **An update merges three-way around it, and never reverts it.** The update\n  machinery's plan enumerates the release, never the tree: a path the release does\n  not ship — this repository's own skills among them — is never proposed for an\n  update, so a fix living directly under `.github/` survives every update. A file\n  the release also ships is three-way merged, and where both sides changed, the\n  update stops at its pull request rather than picking a winner.\n- **The tool and the matcher behind it are code, and code ships with the\n  release.** `open_base_edit_pr` lives in the generated runtime, which the next\n  applied release replaces — until that has happened, a run has no such tool, and a\n  prose-fix pull request meets the old matcher, which cannot read the `!`\n  exemptions, and stops with a governance blocker left for a person. That window\n  closes by itself when the next release is applied.\n\nMerging here: once the new matcher is live, `merge.policy` is `auto` and the\nprompt template and skills are exempt from `governed_paths`, so a prose-fix pull\nrequest merges without a person once CI is green and review passes. Everything\nelse under `.github/` stays a person's merge.",
+      "tool_call_id": "call_6cda328eef88437cabd6760b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_fd556aa7f03240a49d32e0c4",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":50,\"offset\":220,\"path\":\"src/workflows/actions/atoma-cli.ts\"}"
+          }
+        },
+        {
+          "id": "call_ecd0fce761cf4abe86a0ca6b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"v0.10\\\" tests/contract/live-tools-check.test.ts | head; grep -rn \\\"0\\\\.10\\\\.0\\\" src/workflows/*.wac.ts | head\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The change: bump ATOMA_DEFAULT_VERSION in src, and also generated workflows — but generated `.github/workflows/` files are tracked? Yes, they exist in repo (atomaton-runner.yml etc. tracked). \"生成ワークフローへの反映も含めてください\" — so update the generated workflows too. But conventions say `.github/**` is adoption, lags src... but this repository's own files in it stay. Hmm, the generated workflows are generated from src and shipped. The user explicitly asks to include reflection into generated workflows. This is a small mechanical change — do it myself per policy.\n\nCheck how generated workflows relate: they contain VERSION=\"v0.10.0\" default values. Let me look at atoma-cli.ts around the pin and see tests referencing it.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/workflows/actions/atoma-cli.ts lines 220-269 of 348\n\n220\t * `atoma_runs` record next to `loop_abort`; a run under v0.6.0 simply never recovers\n221\t * in-run and surfaces at the second turn as before, so nothing here breaks by it --\n222\t * this is the raise that turns the two-layer recovery on.\n223\t *\n224\t * **`claude-code`, the provider that runs the Claude Code CLI in place of an HTTP\n225\t * call.** Written by the core from v0.9.0: a definition may name\n226\t * `provider: claude-code`, and each completion is one `claude -p` process carrying\n227\t * the run's tool servers, its hooks and its session transcript. Two halves of it\n228\t * live here rather than in the core -- the runner installs the CLI before the tool\n229\t * servers start, and `CLAUDE_CODE_OAUTH_TOKEN`, which `RUN_CREDENTIALS` routes to\n230\t * the run and to its delegates, is the only credential it accepts; an\n231\t * `ANTHROPIC_API_KEY` authenticates the `anthropic` provider and stands in for\n232\t * nothing here. Naming the provider against an older binary resolves to nothing,\n233\t * which is the coupling the `agent-definitions/*.md` entry above describes.\n234\t *\n235\t * **`antigravity`, the provider that runs Google Antigravity's CLI the same way.**\n236\t * Written by the core from v0.10.0: a definition may name `provider: antigravity`,\n237\t * and each completion is one `agy -p` process. The two halves that live here are the\n238\t * same two: the runner installs the CLI, and `ANTIGRAVITY_OAUTH_TOKEN_FILE` -- the\n239\t * *contents* of the OAuth token file an interactive `agy login` writes, not its path --\n240\t * is the only credential it accepts, routed by `RUN_CREDENTIALS` to the run and to its\n241\t * delegates. `GEMINI_API_KEY` and ADC are not it and the provider strips them from the\n242\t * CLI's environment, because each bills an API account rather than the subscription\n243\t * this provider spends.\n244\t */\n245\texport const ATOMA_DEFAULT_VERSION = \"v0.10.0\";\n246\t\n247\texport const ATOMA_VERSION_DESC =\n248\t  \"Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.\";\n249\t\n250\t/**\n251\t * Checkout for `atoma_version: source`, which builds the CLI from `main` instead\n252\t * of downloading a release.\n253\t *\n254\t * Only the runner offers that: a workflow installing a fixed version never\n255\t * reaches the `source` branch below, so it needs no checkout.\n256\t */\n257\texport const checkoutAtomaSourceStep = new ActionsCheckoutV4({\n258\t  name: \"Checkout Atoma source (for atoma_version: source)\",\n259\t  if: \"inputs.atoma_version == 'source'\",\n260\t  with: { repository: \"yuma-seno/atoma\", path: \"atoma-src\" },\n261\t});\n262\t\n263\t/**\n264\t * Install the CLI at `version`, which is shell text: an input expression for a\n265\t * workflow that takes one, or a literal tag for a workflow that pins it.\n266\t *\n267\t * The `source` branch is generated into both workflows even though only the runner\n268\t * can select it. A literal version simply never matches it, and one script that\n269\t * both workflows share cannot drift; two scripts differing by one branch can.\n\n[79 more lines. Continue with read(path: \"src/workflows/actions/atoma-cli.ts:270\"), or add offset: 270 to this call.]",
+      "tool_call_id": "call_fd556aa7f03240a49d32e0c4"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":213}",
+      "tool_call_id": "call_ecd0fce761cf4abe86a0ca6b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_dc1958552507474585e7e773",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\":\".\",\"pattern\":\"VERSION=\"}"
+          }
+        },
+        {
+          "id": "call_f73e2d03bac14f41b8672e62",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 100,140p .github/atomaton/scripts/check-live-tools.sh\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Simple change: bump ATOMA_DEFAULT_VERSION to v0.10.1, plus update generated workflow .yml files? Conventions say .github/ is adoption lag — generated workflows ship from release, so should NOT edit .github/workflows? But the issue says \"生成ワークフローへの反映も含めてください\" (including reflecting in generated workflows). Hmm — generated output is not tracked per conventions: \"dist/** is gitignored\". But .github/workflows/atomaton-runner.yml etc. are tracked, with hardcoded defaults v0.10.0. These are shipped files in this repository's running config. The test live-tools-check says \"the pin is the single declaration\". Let me look at how the generated workflow reflects the pin — the .yml defaults v0.10.0 differ from ATOMA_DEFAULT_VERSION. Actually the wac source uses ATOMA_DEFAULT_VERSION, so regenerating would produce the yml. But dist is not tracked... these .github/workflows files are tracked though. Conventions: .github/** lags src/ until a release is applied. So the change is: src only; generated workflows update via release. But user explicitly asked to include generated workflow reflection. Let me check whether the .yml default matches wac — yes, both v0.10.0, consistent. If I bump only src, .yml lags. Is there a test that checks .github/workflows matches src? live-tools-check.test.ts:74 checks source contains the pin. Let me check check-live-tools.sh and whether .github/workflows yml is generated or hand-maintained. Conventions say workflows that run agents are generated from src/workflows/ and shipped. And this repo's .github is adoption; update machinery applies. So .yml edits would be overwritten. But the asker explicitly wants the generated workflows to reflect it — likely the correct interpretation: bump src pin; the wac regeneration flows through build; the .yml under .github/ this repo's own adoption — the user said include it. Given user explicitly requested, and the .yml files carry VERSION=\"v0.10.0\" literals (in atomaton-check.yml line 246, validate-pr.yml line 71 — these look hand-written shell scripts, not generated from wac? Actually wac.ts files generate them). Let me check where VERSION=\"v0.10.0\" in the yml comes from — probably generated with the literal pin. Let me check the wac source for VERSION=.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "8 matching line(s) under . (node_modules and .git skipped; pass exclude: [] to search everything) (case-sensitive):\n\n./src/workflows/actions/atoma-cli.ts:303:    run: `VERSION=\"${version}\"\n./src/workflows/runner/preflight.ts:18:// `VERSION=\"${{ inputs.atoma_version }}\"`, and a dozen `--flag \"${{ ... }}\"`\n./.github/atomaton/scripts/tag-release.sh:40:VERSION=$(jq -r '.version // empty' package.json)\n./.github/atomaton/scripts/publish-release.sh:58:VERSION=$(jq -r '.version // empty' package.json)\n./.github/atomaton/scripts/check-live-tools.sh:121:VERSION=\"$(grep -o 'ATOMA_DEFAULT_VERSION = \"[^\"]*\"' src/workflows/actions/atoma-cli.ts | head -1 | sed 's/.*\"\\(.*\\)\"/\\1/')\"\n./.github/workflows/atomaton-runner.yml:393:          VERSION=\"${{ inputs.atoma_version }}\"\n./.github/workflows/atomaton-check.yml:246:          VERSION=\"v0.10.0\"\n./.github/workflows/atomaton-validate-pr.yml:71:          VERSION=\"v0.10.0\"",
+      "tool_call_id": "call_dc1958552507474585e7e773"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"set -euo pipefail\\n\\n# Asked of git rather than counted from this file's own location.\\n#\\n# It was `dirname \\\"${BASH_SOURCE[0]}\\\"/..`, which was right while this script sat in\\n# `scripts/` at the root and wrong the moment it moved to\\n# `.github/atomaton/scripts/`: the parent of its directory became `.github/atomaton/`,\\n# the `cd` landed there, and the first thing that reads `src/` failed. Nothing caught\\n# it, because every REFERENCE to this script was updated -- what moved silently was\\n# the path it derives from itself.\\n#\\n# A count of `..` is a claim about where a file lives. `--show-toplevel` is a\\n# question, and it has the same answer from anywhere in the checkout.\\nREPO_ROOT=\\\"$(git rev-parse --show-toplevel)\\\"\\ncd \\\"$REPO_ROOT\\\"\\n\\n# The version a run installs, read from where the runner reads it. The checks below\\n# are the BINARY's, not this repository's, and `--with-live-tools` only exists from\\n# atoma v0.1.37 -- so a check on an older binary would report a clean pass having\\n# asked nothing. Read rather than written twice so raising the pin cannot leave\\n# this silently checking a different binary than an agent runs under.\\nVERSION=\\\"$(grep -o 'ATOMA_DEFAULT_VERSION = \\\"[^\\\"]*\\\"' src/workflows/actions/atoma-cli.ts | head -1 | sed 's/.*\\\"\\\\(.*\\\\)\\\"/\\\\1/')\\\"\\nif [ -z \\\"$VERSION\\\" ]; then\\n  echo \\\"::error::could not read ATOMA_DEFAULT_VERSION from src/workflows/actions/atoma-cli.ts\\\"\\n  exit 1\\nfi\\n\\nWORK=\\\"${RUNNER_TEMP:-/tmp}/atomaton-live-tools\\\"\\nmkdir -p \\\"$WORK\\\"\\n\\nBIN=\\\"${ATOMA_BIN:-}\\\"\\nif [ -z \\\"$BIN\\\" ]; then\\n  BIN=\\\"$WORK/atoma\\\"\\n  URL=\\\"https://github.com/yuma-seno/atoma/releases/download/${VERSION}/atoma-linux-x86_64\\\"\\n  echo \\\"Downloading ${VERSION} ...\\\"\\n  # `--with-live-tools` exists only from atoma v0.1.37, so a binary this repository\\n  # cannot fetch is a check that would report a clean pass having asked nothing.\\n  # Failing is the honest answer; `probe-tool-health.sh` installs the same asset for\\n  # its own measurement, so this is a fetch the CI already depends on elsewhere.\\n  if ! curl -fsSL \\\"$URL\\\" -o \\\"$BIN\\\"; then\\n    echo \\\"::error::could not download the atoma binary at ${VERSION} from ${URL}, so the live tool check could not run.\\\"\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":198}",
+      "tool_call_id": "call_f73e2d03bac14f41b8672e62"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_d5cddaa0b6904654b0cb44ed",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":30,\"offset\":290,\"path\":\"src/workflows/actions/atoma-cli.ts\"}"
+          }
+        },
+        {
+          "id": "call_2df34893fa504398b85b5c38",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 235,255p src/workflows/atomaton-check.wac.ts; sed -n 255,270p src/workflows/atomaton-validate-pr.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/workflows/actions/atoma-cli.ts lines 290-319 of 348\n\n290\t * answered 200.\n291\t *\n292\t * What the retries can cost is bounded twice over, because attempts alone are not a\n293\t * budget: each attempt may spend 20 seconds connecting and 120 in total, and there\n294\t * are four of them, with 15s, 60s and 180s between them -- about twelve minutes at the\n295\t * worst, and seconds in the ordinary case. The tightest job that installs this is\n296\t * `atomaton-tools` at thirty minutes (`atomaton-check.wac.ts`), so exhausting the\n297\t * retries still ends the step with its own message rather than a timed-out job.\n298\t */\n299\texport function installAtomaCliStep(version: string): TypedOutputsStep {\n300\t  return new TypedOutputsStep({\n301\t    name: \"Install Atoma CLI\",\n302\t    shell: \"bash\",\n303\t    run: `VERSION=\"${version}\"\n304\tif [ \"$VERSION\" = \"source\" ]; then\n305\t  echo \"Building Atoma from source (atoma-src/) ...\"\n306\t  cargo install --path atoma-src --force --locked\n307\telse\n308\t  if [ \"$VERSION\" = \"latest\" ]; then\n309\t    URL=\"https://github.com/yuma-seno/atoma/releases/latest/download/atoma-linux-x86_64\"\n310\t  else\n311\t    URL=\"https://github.com/yuma-seno/atoma/releases/download/\\${VERSION}/atoma-linux-x86_64\"\n312\t  fi\n313\t  echo \"Downloading Atoma \\${VERSION} ...\"\n314\t  waits=(15 60 180)\n315\t  attempt=1\n316\t  while :; do\n317\t    rc=0\n318\t    status=$(curl -sSL --connect-timeout 20 --max-time 120 -o /usr/local/bin/atoma -w '%{http_code}' \"$URL\") || rc=$?\n319\t    if [ \"$rc\" -eq 0 ] && [ \"$status\" = \"200\" ]; then\n\n[29 more lines. Continue with read(path: \"src/workflows/actions/atoma-cli.ts:320\"), or add offset: 320 to this call.]",
+      "tool_call_id": "call_d5cddaa0b6904654b0cb44ed"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" * registry that authenticates with it, a submodule. Without one a project's commands\\n * are the only ones in the system that cannot talk to GitHub, and the failure reads as\\n * a broken command rather than a missing token.\\n *\\n * It grants no more than the job already holds. `contents: read` is what the checkout\\n * used, so on a public repository this is what any visitor has, and on a private one it\\n * is what the code being tested was fetched with.\\n */\\nconst CHECK_ENV = {\\n  [COMMANDS_VAR]: \\\"${{ toJSON(matrix.commands) }}\\\",\\n  GH_TOKEN: \\\"${{ github.token }}\\\",\\n};\\n\\n/**\\n * An entry that named no secret, and a step with nowhere to put one.\\n *\\n * Two steps rather than one shared by both kinds of entry, and the duplication is the\\n * point. A single step carrying the secret slots would have held them empty here,\\n * because this entry named none — which makes the guarantee \\\"the list happens to be\\n * empty\\\" instead of \\\"there is nowhere to write one\\\". The first is a fact about today's\\n * configuration; the second is a property of the workflow, and it is the one\\n      dataCheckout(\\\"Checkout the pull request's own tree, as data\\\", {\\n        ref: \\\"${{ inputs.branch }}\\\",\\n        path: PR_HEAD_DIR,\\n      }),\\n      new SetupBunAction({ name: \\\"Setup Bun\\\" }),\\n      // The version the runner would install by default. A dispatch that overrides\\n      // `atoma_version` for a RUN is not reflected here, so the validation reads the\\n      // deliverable as the default-version binary does — which is what a repository\\n      // that never overrides it gets, and what an adopter's next run will use.\\n      installAtomaCliStep(ATOMA_DEFAULT_VERSION),\\n      deliverableStep,\\n      validateStep,\\n      // Through `scripts/dispatch-agent.ts`, and so through `adapters/actions/dispatch.ts`, rather\\n      // than the `gh workflow run atomaton-runner.yml` written here before. That copy\\n      // refused no closed target and wrote no ops-log entry — the guarantees\\n      // `dispatchRunner` exists to make unforgettable, and this was one of the two\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":201}",
+      "tool_call_id": "call_2df34893fa504398b85b5c38"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_20d11a7eaaeb4a50aa7ca7ab",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n '\\\"scripts\\\"' -A 15 package.json; ls src/workflows; grep -rn \\\"workflows\\\" build-dist.ts | head -20\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The generated workflows .github/workflows/*.yml are generated output but tracked in this repo? Conventions say \"generated output is not tracked\" — dist/ is gitignored. But .github/workflows/atomaton-*.yml exist in the tree and are generated from src/workflows/. \"The workflows that run agents are generated from src/workflows/ and shipped.\" So .github files are tracked but arrive via release machinery — \"that lag is the point\": change src/ only? But the issue says \"生成ワークフローへの反映も含めてください\" (including reflecting into generated workflows). Hmm — .github/atomaton-runtime and .github/workflows are \"generated and replaced wholesale on upgrade, so an edit there is lost\". So changing .github/workflows ymls directly would be lost. But the issue explicitly asks for it. Also docs mention v0.10.0 in docs/agents/reference.md — those are semantic, not the pin.\n\nMinimal change: bump ATOMA_DEFAULT_VERSION in src/workflows/actions/atoma-cli.ts. Generated workflows derive from it. But the issue explicitly asks for the generated workflows too. The instruction at top says .github/workflows are generated and replaced wholesale on upgrade — editing them is lost. However this repo's own .github/workflows/atomaton-*.yml are generated from src. There's likely a synth command producing them? Let me check how .github/workflows are generated — maybe `bun run synth` writes both dist and .github? Check package.json scripts.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"9:  \\\"scripts\\\": {\\n10-    \\\"synth\\\": \\\"bun run src/synth-workflows.ts && bun run src/build-dist.ts\\\",\\n11-    \\\"typecheck\\\": \\\"tsc --noEmit\\\",\\n12-    \\\"pretest\\\": \\\"bun run synth\\\",\\n13-    \\\"test\\\": \\\"bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks\\\",\\n14-    \\\"pretest:e2e\\\": \\\"bun run synth\\\",\\n15-    \\\"test:e2e\\\": \\\"bun test ./tests/e2e\\\",\\n16-    \\\"lint\\\": \\\"bun run typecheck && bun run synth\\\"\\n17-  },\\n18-  \\\"devDependencies\\\": {\\n19-    \\\"@github-actions-workflow-ts/actions\\\": \\\"^2.5.0\\\",\\n20-    \\\"@github-actions-workflow-ts/cli\\\": \\\"^2.5.0\\\",\\n21-    \\\"@github-actions-workflow-ts/lib\\\": \\\"^2.5.0\\\",\\n22-    \\\"@modelcontextprotocol/sdk\\\": \\\"^1.12.1\\\",\\n23-    \\\"@octokit/webhooks-types\\\": \\\"^7.6.1\\\",\\n24-    \\\"@types/bun\\\": \\\"^1.2.14\\\",\\nactions\\natomaton-check.wac.ts\\natomaton-deploy-entry.wac.ts\\natomaton-deploy.wac.ts\\natomaton-entry.wac.ts\\natomaton-manual-comment.wac.ts\\natomaton-new-release.wac.ts\\natomaton-patrol.wac.ts\\natomaton-pr-closed.wac.ts\\natomaton-pr-entry.wac.ts\\natomaton-run-watch.wac.ts\\natomaton-runner.test.ts\\natomaton-runner.wac.ts\\natomaton-sub-issue-closed.wac.ts\\natomaton-update.wac.ts\\natomaton-validate-pr.wac.ts\\nrunner\\n\",\"stderr\":\"grep: build-dist.ts: No such file or directory\\n\",\"output_truncated\":false,\"execution_time_ms\":206}",
+      "tool_call_id": "call_20d11a7eaaeb4a50aa7ca7ab"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_d378859551504dba9043ee2a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -rn \\\"workflows/\\\" src/synth-workflows.ts | head -20\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"3: * synth-workflows.ts — writes `dist/.github/workflows/*.yml` from this\\n4: * repository's own `src/workflows/`, and from nothing else.\\n15: * copy of `src/workflows/`. Those copies are on ANOTHER BRANCH. The glob picked\\n16: * them up, all of the copies wrote into the same `dist/.github/workflows/`, and\\n23: * `dist/` is the release, and `.github/workflows/` is updated from a release by\\n46: * `src/workflows/atomaton-runner.wac.ts` everywhere. Built on Windows it used to\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":198}",
+      "tool_call_id": "call_d378859551504dba9043ee2a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_1e258963b290455aa53e1e76",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 1,80p src/synth-workflows.ts | grep -n \\\"dist\\\\|\\\\.yml\\\\|glob\\\" | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"3: * synth-workflows.ts — writes `dist/.github/workflows/*.yml` from this\\n8: * The `github-actions-workflow-ts` CLI finds its input by globbing the process's\\n15: * copy of `src/workflows/`. Those copies are on ANOTHER BRANCH. The glob picked\\n16: * them up, all of the copies wrote into the same `dist/.github/workflows/`, and\\n19: * all. `.claude/` is untracked and `dist/` is gitignored, so there is no diff\\n23: * `dist/` is the release, and `.github/workflows/` is updated from a release by\\n27: * ## Why the discovery is a directory read and not a narrower glob\\n34: * trees, `build-dist.ts` walks the three trees in `BUILT_FROM`, the `test`\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":198}",
+      "tool_call_id": "call_1e258963b290455aa53e1e76"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_f0e05ee181be4188894f56ab",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -rn \\\"v0\\\\.10\\\\.0\\\\|0\\\\.10\\\\.0\\\" tests/ | head; grep -rn \\\"v0\\\\.10\\\\.0\\\" src/ | grep -v atoma-cli.ts\"}"
+          }
+        }
+      ],
+      "reasoning_content": "So synth writes dist/.github/workflows only — tracked .github/workflows/*.yml are updated via release machinery, not by synth. But the issue says \"生成ワークフローへの反映も含めてください\" — include reflecting into generated workflows. Hmm — .github/workflows is tracked. Convention says .github/** is an adoption that lags. But the issue explicitly asks to include it. Wait — where does synth write? \"dist/.github/workflows/*.yml\" — gitignored dist. So changing src won't touch .github/workflows. But maybe there's a test contract comparing? The live-tools check reads the tracked .github files? No, check-live-tools.sh reads src.\n\nThe issue asks: raise pin in src AND in generated workflows (.github/workflows/*.yml). Perhaps the repo's own .github workflows atomaton-check.yml etc. embed VERSION=\"v0.10.0\" literally — those are the tracked generated copies. Since dist is gitignored, updating .github/workflows in the repo is a manual adoption step. But the issue explicitly requests it. Let me check how the workflows were generated — do .github/workflows/atomaton-check.yml etc. correspond to src/workflows? Likely yes (this repo's own adoption). The user asked to include them, so edit those too.\n\nPlan: edit ATOMA_DEFAULT_VERSION in atoma-cli.ts; edit .github/workflows/atomaton-runner.yml (two defaults), atomaton-check.yml VERSION, atomaton-validate-pr.yml VERSION. Check test expectations mention v0.10.0 anywhere in tests.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/domain/delivery/declared-secrets.ts:143:  // The codex provider's credential, from atoma v0.10.0: the API key the Codex\\nsrc/domain/delivery/declared-secrets.ts:147:  // claude-code one above. A binary older than v0.10.0 has no such provider, so a\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":211}",
+      "tool_call_id": "call_f0e05ee181be4188894f56ab"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_e07f1fa692274518beac5959",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"ls src/workflows/runner src/workflows/actions; grep -rn \\\"\\\\.yml\\\\b\\\" src/synth-workflows.ts | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/workflows/actions:\\natoma-cli.test.ts\\natoma-cli.ts\\nbase.ts\\ncache.ts\\ndeclared-job.ts\\nenvironment-setup.ts\\ngithub-context.ts\\nmachinery-checkout.ts\\npermissions.ts\\nprovider-credential-check.ts\\nreusable-workflow.ts\\nscript-arrival.ts\\nscript-call.ts\\nsecret-slots.ts\\nthird-party.ts\\n\\nsrc/workflows/runner:\\nbranch.ts\\ncontext.ts\\ninputs.ts\\nloop.ts\\npaths.ts\\npreflight.ts\\nprepare.ts\\nreport.ts\\nrun-agent.ts\\n3: * synth-workflows.ts — writes `dist/.github/workflows/*.yml` from this\\n151:  // directory: whatever a `.yml` down there names as its source is checked\\n167:    if (!file.endsWith(\\\".yml\\\")) continue;\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":221}",
+      "tool_call_id": "call_e07f1fa692274518beac5959"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_da6714d86c6d426da06de7c3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -rn \\\"workflows\\\" src/build-dist.ts 2>/dev/null || find . -name build-dist.ts -not -path \\\"*/node_modules/*\\\"\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"143:  // Every static file the generated workflows read at runtime must be listed\\n240: * workflows, which `synth-workflows.ts` wrote before any of this ran. Walking `dist/` rather\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":198}",
+      "tool_call_id": "call_da6714d86c6d426da06de7c3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_8bc1de93373948649924f3c0",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 130,160p src/build-dist.ts; grep -n \\\"BUILT_FROM\\\" src/build-dist.ts | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\\n  console.log(`build-dist: bundled ${entrypoints.length} script(s): ${srcDir} -> ${distDir}`);\\n}\\n\\nfunction copyDirectoryFresh(source: string, destination: string): void {\\n  rmSync(destination, { recursive: true, force: true });\\n  cpSync(source, destination, { recursive: true });\\n}\\n\\nfunction copyStaticAtomatonContent(): void {\\n  const srcAtomatonDir = from(USER_ROOT);\\n  const distAtomatonDir = into(USER_ROOT);\\n\\n  // Every static file the generated workflows read at runtime must be listed\\n  // here, or it never reaches `dist/` and so never reaches an adopter. A file\\n  // missing from this list is invisible in review: it keeps working in whatever\\n  // `.github/` already has it and is simply absent from everyone else's.\\n  // `deployment-contract.test.ts` keeps this list in step with `src/content/`.\\n  // README.md is here for the same reason the rest is: an adopter who opens this\\n  // directory should find out what each path means without leaving it.\\n  const filesCopiedVerbatim = [\\\"README.md\\\", \\\"config.yaml\\\", \\\"prompt-template.md\\\"];\\n\\n  // A file dropped from that list, or renamed, is still sitting in `dist/` from\\n  // the last build -- `cpSync` adds and never removes. It then ships: the release\\n  // manifest is built by walking `dist/`, so the orphan is listed as part of the\\n  // release and unzipped into an adopter's repository. `config.json` became\\n  // `config.yaml` and both were in the archive until this ran.\\n  //\\n  // `tools/` is swept too, and for a sharper reason: `tools.yaml` used to be written\\n  // there and is not any more. A stale one would keep shipping, and an adopter with a\\n  // tools file in their tree is an adopter whose runs read it -- the whole defect this\\n83: * The correspondence is `BUILT_FROM` in `domain/machinery/machinery-layout.ts`, which\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":200}",
+      "tool_call_id": "call_8bc1de93373948649924f3c0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_ad0a9e86e61c430db13d365b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"workflows\\\" src/domain/machinery/machinery-layout.ts | head; grep -rn \\\"atomaton-runner.yml\\\\|atomaton-check.yml\\\\|validate-pr\\\" src/domain/machinery/machinery-layout.ts | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"68: * workflows invoke. Separate from [`USER_ROOT`] so that \\\"everything outside\\n69: * `.github/atomaton/` is ours\\\" has no exceptions -- `.github/workflows/` is the only\\n181: * The scripts the workflows run.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":202}",
+      "tool_call_id": "call_ad0a9e86e61c430db13d365b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_5a4a01abb3b841e6b0da4212",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -rn \\\"yml\\\" src/synth-workflows.ts | sed -n 1,30p\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"3: * synth-workflows.ts — writes `dist/.github/workflows/*.yml` from this\\n151:  // directory: whatever a `.yml` down there names as its source is checked\\n167:    if (!file.endsWith(\\\".yml\\\")) continue;\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":200}",
+      "tool_call_id": "call_5a4a01abb3b841e6b0da4212"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_ee3c4ba3b8dd4c1f85c473dd",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 140,185p src/synth-workflows.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"    // header's `<source-file-path>` is replaced with, and an adopter reading a\\n    // generated workflow follows it into this repository.\\n    written += writeWorkflowJSONToYamlFiles(workflows, source, config, rootDir, createdDirectories);\\n  }\\n\\n  // A source that was renamed or deleted leaves its old output behind, and the\\n  // deliverable then ships a workflow nothing generates -- one that runs on the\\n  // adopter's triggers with nobody able to say what it is. Measured: the rename\\n  // of `atomaton-pr-merged` to `atomaton-pr-closed` (#267) left the old file in\\n  // `dist/` for days, and the first thing that noticed was this repository's own\\n  // contract test, reading a `dist/` nobody had cleaned. So the build owns the\\n  // directory: whatever a `.yml` down there names as its source is checked\\n  // against the sources above, and one naming nothing current is removed.\\n  //\\n  // The directory is the config's workflows output resolved the way the writer\\n  // resolves it (overrides, then default, then the library's own), relative to\\n  // the same root the sources were read from.\\n  const outputPaths = config.outputPaths?.workflows ?? {};\\n  // The overrides map patterns to paths; this repository uses none, and a build\\n  // that did would need per-file resolution here. The default is the shape both\\n  // the writer and this sweep use.\\n  const outputDir = join(\\n    rootDir,\\n    typeof outputPaths.default === \\\"string\\\" ? outputPaths.default : \\\".github/workflows\\\",\\n  );\\n  const generatedFrom = \\\"Generated from: \\\";\\n  for (const file of readdirSync(outputDir)) {\\n    if (!file.endsWith(\\\".yml\\\")) continue;\\n    const path = join(outputDir, file);\\n    const header = readFileSync(path, \\\"utf8\\\")\\n      .split(/\\\\r?\\\\n/)\\n      .find((line) => line.includes(generatedFrom));\\n    const source = header?.split(generatedFrom)[1]?.trim();\\n    if (source === undefined || !sources.includes(source)) {\\n      unlinkSync(path);\\n      console.log(`synth-workflows: removed ${file} (its source is gone or renamed)`);\\n    }\\n  }\\n\\n  console.log(`synth-workflows: generated ${written} workflow file(s) from ${sources.length} source(s) in ${WORKFLOW_SOURCE_DIR}/`);\\n}\\n\\nif (import.meta.main) await main();\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":202}",
+      "tool_call_id": "call_ee3c4ba3b8dd4c1f85c473dd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_d5b33caf3d544b5fa6cde51a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 100,140p src/synth-workflows.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"  return sources.sort();\\n}\\n\\nasync function main(): Promise<void> {\\n  // The CLI's config loader reads `wac.config.ts` from the working directory,\\n  // and its output-directory creation resolves against it too. Set it from this\\n  // file's own location rather than inheriting whatever the caller had, so that\\n  // where `bun run synth` is typed from cannot change what it produces.\\n  process.chdir(REPO_ROOT);\\n\\n  const config = (await getConfigAsync()) ?? {};\\n  const rootDir = resolveRootDir(config);\\n\\n  // Warnings from the action registry (an unverifiable or out-of-range action\\n  // version) reach a reporter installed here or reach nothing at all -- the\\n  // emitting side gives up on an optional chain if none is installed. The CLI's\\n  // own reporter is not part of the package's public exports, so this is the\\n  // same contract rewritten: honour the configured rules, print the rest.\\n  Context.__internalSetGlobalContext({\\n    diagnostics: {\\n      emit(diagnostic) {\\n        const severity = Diagnostics.getEffectiveSeverity(diagnostic, config.diagnostics?.rules);\\n        if (severity === \\\"off\\\") return;\\n        const stack = diagnostic.stack ? `\\\\n${diagnostic.stack}` : \\\"\\\";\\n        console.error(`[synth-workflows] ${severity}: ${diagnostic.message} (${diagnostic.code})${stack}`);\\n      },\\n    },\\n    diagnosticRules: config.diagnostics?.rules,\\n  });\\n\\n  const sources = workflowSourceFiles(REPO_ROOT);\\n  if (sources.length === 0) {\\n    throw new Error(`synth-workflows: no *.wac.ts under ${WORKFLOW_SOURCE_DIR}/ -- nothing to generate`);\\n  }\\n\\n  const createdDirectories = new Set<string>();\\n  let written = 0;\\n  for (const source of sources) {\\n    const workflows = await importWorkflowFile(join(REPO_ROOT, source));\\n    // The repo-relative POSIX path, not a cwd-relative one: it is what the\\n    // header's `<source-file-path>` is replaced with, and an adopter reading a\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":223}",
+      "tool_call_id": "call_d5b33caf3d544b5fa6cde51a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_e65d1ec449e3437c8f7897b7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cat wac.config.ts 2>/dev/null | head -40; ls\"}"
+          }
+        }
+      ],
+      "reasoning_content": "So the write is to `.github/workflows` default — dist? Wait — writes to `.github/workflows`?? But conventions said dist is generated. Actually outputDir default `.github/workflows`. Hmm, but conventions say \"dist/.github/**\" is deliverable and `.github/workflows` tracked... The synth writes to `.github/workflows`? Let's just run `bun run synth` after edit and see what changes in git status. But conventions say \"Generated output is not tracked — Change src/** only. dist/** is gitignored\". Yet `.github/workflows/*.yml` are tracked (grep found them). Actually maybe synth writes both dist and .github? The sweep reads outputDir `.github/workflows`. So tracked workflows are regenerated too? Conventions say `.github/` updated by release machinery... but the tracked `.github/workflows/atomaton-*.yml` files exist and contain the version literals, and grep found atomaton-check.yml has VERSION=\"v0.10.0\". Hmm — these are this repo's own adopted copies. The task says \"生成ワークフローへの反映も含めてください\" — include reflecting to generated workflows. So likely: edit src pin, run bun run synth, which regenerates dist AND .github/workflows? Wait outputDir default `.github/workflows` — but that writes the repo's own workflows directly, contradicting conventions... Actually the comment says outputDir is \"the config's workflows output\" — maybe wac.config.ts overrides to dist/. Let me check.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"import { defineConfig } from \\\"@github-actions-workflow-ts/cli\\\";\\n\\nexport default defineConfig({\\n  refs: false,\\n  // Written for the ADOPTER, who reads this file in their own repository. They\\n  // have no `src/` and no `synth` script, so naming either would send them after\\n  // something that does not exist there. Contributors to this repository find the\\n  // regeneration command in CONTRIBUTING.md instead.\\n  // Says where to go, not only what not to touch. Someone opening this file\\n  // usually wants to change what CI runs, and the old header answered that with\\n  // \\\"don't\\\", which leaves editing here as the only idea they have. Under Atomaton\\n  // the build steps are commands in config.yaml -- a file they own, that an agent\\n  // can write, and that survives an upgrade -- so the header names it.\\n  headerText: [\\n    \\\"# AUTO-GENERATED by Atomaton -- DO NOT EDIT DIRECTLY.\\\",\\n    \\\"# Generated from: <source-file-path>\\\",\\n    \\\"# Edits here are lost when this file is regenerated upstream.\\\",\\n    \\\"#\\\",\\n    \\\"# To change what CI or deployment DOES, you do not need this file: put the\\\",\\n    \\\"# commands in .github/atomaton/config.yaml, under `checks` or `deploy`. That\\\",\\n    \\\"# file is yours, it survives upgrades, and an\\\",\\n    \\\"# agent can write it -- GitHub refuses to let one write a workflow.\\\",\\n    \\\"# See docs/pipeline/overview.md, \\\\\\\"The pipeline as commands\\\\\\\".\\\",\\n    \\\"#\\\",\\n    \\\"# Upstream: https://github.com/yuma-seno/atomaton\\\",\\n    \\\"\\\",\\n  ],\\n  dumpOptions: {\\n    lineWidth: -1,\\n    styles: {\\n      \\\"!!str\\\": \\\"literal\\\",\\n    },\\n  },\\n  outputPaths: {\\n    workflows: {\\n      // All *.wac.ts files are the Atomaton deliverable, copied into a user's\\n      // own .github/ -- this repo's own CI (.github/workflows/ci.yml) is\\n      // hand-written YAML, not generated, so no override is needed here.\\n      default: \\\"dist/.github/workflows\\\",\\n    },\\nCONTRIBUTING.md\\nREADME.md\\nbun.lock\\ndocs\\nexamples\\nnode_modules\\npackage.json\\nsrc\\ntests\\ntsconfig.json\\ntypes\\nwac.config.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":199}",
+      "tool_call_id": "call_e65d1ec449e3437c8f7897b7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_571a32afd2dc4ae58f93668c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"head -3 .github/workflows/atomaton-check.yml .github/workflows/atomaton-runner.yml .github/workflows/atomaton-validate-pr.yml\"}"
+          }
+        }
+      ],
+      "reasoning_content": "So generated workflows go to dist/.github/workflows. But tracked .github/workflows/*.yml exist and are updated from release, not from merges. The issue says \"生成ワークフローへの反映も含めてください\" — include the reflection into generated workflows. Per conventions, `.github/` should not be edited by src changes — it lags until a release. But the user explicitly asked to also update generated workflows. Hmm. The user is the boss; they asked to include updating the generated workflows (.github/workflows files). Wait — but conventions say `.github/**` is updated via release machinery, and a work PR changing both src and .github is discouraged... But the user explicitly requested it. The user's request overrides? The conventions say the lag is the point. However, the user asked explicitly \"生成ワークフローへの反映も含めてください\". Which generated workflows exist in the tracked tree: atomaton-runner.yml, atomaton-check.yml, atomaton-validate-pr.yml carry v0.10.0. Hmm, but wait — are those tracked .github/workflows the deliverable copies? Yes, .github/workflows/atomaton-runner.yml etc. exist in the tree.\n\nGiven user explicitly asks, this is a small mechanical change; I could do it myself. But conventions: code that changes behaviour → engineer. This is small and mechanical (a version bump in several places). As atomaton I can do small mechanical edits myself. Acceptance criteria: grep shows v0.10.1 everywhere relevant; bun run synth & tests pass.\n\nQuestion: should .github/workflows be edited directly? The user explicitly asked, so yes — with a note that it bypasses the release lag deliberately per their request.\n\nAlso docs/agents/reference.md mentions v0.10.0 as \"the release this template installs by default\" — after bump, it would say v0.10.0 arrived in, default. Update to v0.10.1? Lines 73 and 84: \"arrived in atoma v0.10.0, which is the release this template installs by default.\" Those refer to feature arrival; \"which is the release this template installs by default\" becomes wrong. Change to v0.10.1. Also ATOMA_VERSION_DESC example \"v0.4.5\" — fine.\n\ndeclared-secrets.ts comments refer to v0.10.0 as feature arrival — keep.\n\nAlso generate the workflows: run `bun run synth` won't write .github/workflows (writes dist/). The tracked .github/workflows ymls are hand-mirrored? Let me check whether atomaton-check.yml etc. have \"Generated from\" header. Let me edit and test.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"==> .github/workflows/atomaton-check.yml <==\\n# AUTO-GENERATED by Atomaton -- DO NOT EDIT DIRECTLY.\\n# Generated from: src/workflows/atomaton-check.wac.ts\\n# Edits here are lost when this file is regenerated upstream.\\n\\n==> .github/workflows/atomaton-runner.yml <==\\n# AUTO-GENERATED by Atomaton -- DO NOT EDIT DIRECTLY.\\n# Generated from: src/workflows/atomaton-runner.wac.ts\\n# Edits here are lost when this file is regenerated upstream.\\n\\n==> .github/workflows/atomaton-validate-pr.yml <==\\n# AUTO-GENERATED by Atomaton -- DO NOT EDIT DIRECTLY.\\n# Generated from: src/workflows/atomaton-validate-pr.wac.ts\\n# Edits here are lost when this file is regenerated upstream.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":195}",
+      "tool_call_id": "call_571a32afd2dc4ae58f93668c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_847c19fc033842a4b91809dc",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -rn \\\"\\\\.github/workflows\\\" src/build-dist.ts | head; grep -rn \\\"atomaton-runner.yml\\\" src/domain/machinery/machinery-layout.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":196}",
+      "tool_call_id": "call_847c19fc033842a4b91809dc"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_504d013efee143959e0fd5a9",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -rn \\\"atomaton-runner.yml\\\" src/domain/machinery/machinery-layout.ts; grep -n \\\"update\\\\|live\\\" src/build-dist.ts | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"16: *     which is written from `domain/delivery/main-ruleset.ts` so that the context it\\n52:import { mainRuleset } from \\\"./domain/delivery/main-ruleset.ts\\\";\\n53:import { configDeclaration } from \\\"./domain/delivery/deliverable-integrity.ts\\\";\\n113:  // modules live under excluded `lib/` directories and are inlined here.\\n196:  // every run and by `validate-deliverable.ts` on every pull request; `packages.json`\\n229:  // The collision check that lived here went with it: a name is only reserved at the\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":196}",
+      "tool_call_id": "call_504d013efee143959e0fd5a9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_eb694a7fbeb649b3b9033a1d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -rn \\\"BUILT_FROM\\\" src/domain/machinery/machinery-layout.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"286:export const BUILT_FROM: ReadonlyArray<readonly [deployed: string, source: string]> = [\\n294:  const found = BUILT_FROM.find(([target]) => target === deployed);\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":200}",
+      "tool_call_id": "call_eb694a7fbeb649b3b9033a1d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_a8e28266ef8340f995eacdc6",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":50,\"offset\":270,\"path\":\"src/domain/machinery/machinery-layout.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/domain/machinery/machinery-layout.ts lines 270-297 of 297\n\n270\t * The deployed layout above is a published interface: an adopter's tree is replaced\n271\t * by position, so a path there is one this repository may not move on a whim. The\n272\t * source layout is not — it is ours, and `docs/template/architecture.md` sorts it by layer.\n273\t * The two were the same name for as long as `src/atomaton/` deployed to\n274\t * `.github/atomaton/`, and `build-dist.ts` derived one from the other by slicing the\n275\t * string.\n276\t *\n277\t * They are not the same name any more, so the correspondence is written down. A\n278\t * table rather than a derivation, because there is nothing left to derive: `content/`\n279\t * is what a project receives, `entrypoints/machinery/` is what a workflow step runs,\n280\t * `entrypoints/tools/` is what the core starts, and none of those three words appears\n281\t * in the path it lands at.\n282\t *\n283\t * `tests/contract/deployment-contract.test.ts` holds both ends of it to the trees\n284\t * that exist.\n285\t */\n286\texport const BUILT_FROM: ReadonlyArray<readonly [deployed: string, source: string]> = [\n287\t  [USER_ROOT, \"content\"],\n288\t  [SCRIPTS_DIR, \"entrypoints/machinery\"],\n289\t  [TOOLS_DIR, \"entrypoints/tools\"],\n290\t];\n291\t\n292\t/** Where `deployed` is built from, relative to `src/`. */\n293\texport function sourceOf(deployed: string): string {\n294\t  const found = BUILT_FROM.find(([target]) => target === deployed);\n295\t  if (!found) throw new Error(`machinery-layout: nothing builds ${deployed}`);\n296\t  return found[1];\n297\t}",
+      "tool_call_id": "call_a8e28266ef8340f995eacdc6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_591c42ecda2e4e7ba1595e1f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 65,95p docs/agents/reference.md\"}"
+          }
+        }
+      ],
+      "reasoning_content": "So `.github/workflows/*.yml` are generated from src/workflows and updated via release machinery — but they're tracked here, this repo's adoption. The issue asks: bump pin AND reflect in generated workflows. The generated workflows in `.github/workflows/` are this repo's adoption — per conventions, `.github/` is updated from a release, not by edits to src. But the issue explicitly says \"生成ワークフローへの反映も含めてください\" — include reflection in generated workflows. Does that mean regenerate .github/workflows here too? The convention says .github is an adoption that lags until release applied. But the issue explicitly asks for it. Hmm — the workflows here say \"DO NOT EDIT DIRECTLY. Edits are lost when regenerated upstream.\" But since the version change is in src, running `bun run synth` writes to dist/.github/workflows, not .github/workflows. So regenerating doesn't touch .github/workflows.\n\nWait — but check.yml, validate-pr.yml have VERSION=\"v0.10.0\" literally. Those are generated from src/workflows/atomaton-check.wac.ts which uses ATOMA_DEFAULT_VERSION. So on next release + update, they'd get v0.10.1. The issue says to include reflection in generated workflows — likely meaning bump .github/workflows too, accepting it as this repo's own adoption. Since the issue explicitly requests it, do it. It's a person's decision stated on the issue (yuma-seno). Editing generated files is discouraged but the issue owner asks. Alternatively update dist too? dist is gitignored.\n\nHmm, but wait: is that safe? The update machinery does three-way merge; both sides changed (tree edited .github/workflows, release changes them to same content) — same change, so clean.\n\nPlan: \n1. src/workflows/actions/atoma-cli.ts:245 → v0.10.1. Check comments above mention versions — keep.\n2. .github/workflows/atomaton-check.yml:246, atomaton-validate-pr.yml:71, atomaton-runner.yml:44,94 → v0.10.1.\n3. docs/agents/reference.md mentions v0.10.0 as \"the release this template installs by default\" — should that be updated? Lines 73 & 84: \"arrived in atoma v0.10.0, which is the release this template installs by default.\" Now default is v0.10.1, so \"the release this template installs by default\" is wrong. Update to say antigravity arrived in v0.10.0; default is v0.10.1. Let me read.\n4. Run tests / synth.\n\nThis is a leaf task — small, mechanical. Per role, small mechanical change can be done by me. Then commit, create PR, reviewer... create_pr requires reviewer — yuma-seno as \"\"? Pass \"\" to hand to person? Actually issue assigned by person. This is a version bump — small mechanical, I do it myself. Reviewer: \"\" (person).\n\nLet me read docs/agents/reference.md around 73-84.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"Developer API account and the other a Google Cloud project, and this provider\\nspends the subscription instead, so it removes both from the CLI's environment.\\nA login writes either one token file or a token-and-session pair, and the CLI\\nfinds the credential under the names both shapes use whichever it was. The pair's\\nsecond half is `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`: optional, and absent is a\\nreal answer, which is why only a unified login registers it — GitHub cannot store\\nan empty secret. A definition that names this provider may set neither\\n`extra_body` nor `extra_headers`, for the reason given above. The provider\\narrived in atoma v0.10.0, which is the release this template installs by default.\\n\\n`codex` runs OpenAI's Codex CLI the same way — one `codex exec` process per\\ncompletion, carrying the run's tool servers — so it has no endpoint of its own\\neither. Its credential is `CODEX_API_KEY`, the name the CLI's own non-interactive\\ndocumentation gives, and `OPENAI_API_KEY` is **not** it: that key authenticates\\nthe `openai` provider, and atoma removes it from the CLI's environment so a key\\nexported in the run's shell cannot become the account that pays. A run holding\\nboth credentials is the ambiguity auto-detection refuses, so name the provider\\nrather than leaving it to be detected. A definition that selects it may set\\nneither `extra_body` nor `extra_headers`, for the reason given above. The\\nprovider arrived in atoma v0.10.0, which is the release this template installs by\\ndefault; a repository that pinned an older `atoma_version` has a binary with no\\nsuch provider, and a definition naming it there is refused by the core before the\\nrun starts. Unlike the two above, the binary is **not** installed for you — atoma\\nstarts `/usr/local/bin/codex`, so put it there, or set the `ATOMA_CODEX_BIN`\\nrepository variable to where it is.\\n\\nThree things follow from who does the work, as they do for `claude-code`:\\n\\n1. Atoma's in-process tools do not arrive. `load_skill` has no server behind it,\\n   so the run names the tools it could not carry in one warning and continues.\\n2. Atoma's hook engine is not on this path. `codex` has its own hook mechanism\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":195}",
+      "tool_call_id": "call_591c42ecda2e4e7ba1595e1f"
+    },
+    {
+      "role": "assistant",
+      "content": "ピンの所在と反映範囲が確定しました。編集します。",
+      "tool_calls": [
+        {
+          "id": "call_9cab8c4a327f499280b93992",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"export const ATOMA_DEFAULT_VERSION = \\\"v0.10.1\\\";\",\"old_string\":\"export const ATOMA_DEFAULT_VERSION = \\\"v0.10.0\\\";\",\"path\":\"src/workflows/actions/atoma-cli.ts\"}"
+          }
+        },
+        {
+          "id": "call_13f02e70a2734cf4bfb2398d",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"The provider\\narrived in atoma v0.10.0; the release this template installs by default is v0.10.1.\",\"old_string\":\"The provider\\narrived in atoma v0.10.0, which is the release this template installs by default.\",\"path\":\"docs/agents/reference.md\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Now I have the picture. Changes:\n\n1. `src/workflows/actions/atoma-cli.ts:245` — the pin, the single declaration.\n2. Generated workflows reflect it via synth — `dist` is gitignored, but `.github/workflows/*.yml` in THIS repo are generated too? Wait — `.github/workflows/atomaton-check.yml` etc. say \"Generated from src/workflows/...\" — but per conventions, `.github/` is the adoption and is updated from releases by the update machinery, NOT regenerated per-PR. So the issue says \"生成ワークフローへの反映も含めてください\" — include reflecting to generated workflows. Hmm, but conventions say nothing you merge reaches `.github/` automatically; release applies it. But those .yml files are tracked and contain hardcoded v0.10.0 defaults (runner inputs default and check/validate-pr literal VERSION). The runner default comes from ATOMA_DEFAULT_VERSION via ATOMA_VERSION_DESC default. check.wac and validate-pr pass literal ATOMA_DEFAULT_VERSION. So the .yml files' v0.10.0 strings derive from the pin.\n\nDoes \"生成ワークフローへの反映\" mean regenerate `.github/workflows/` in the same PR? The user explicitly asks for it. Even though conventions say the lag is the point... The issue is explicit: include reflecting to the generated workflows. Also `check-live-tools.sh` reads the pin from src, so it follows automatically.\n\ndocs/agents/reference.md mentions v0.10.0 as \"the release this template installs by default\" — after bumping the pin, that sentence becomes false. Should update those two lines to v0.10.1. Similarly declared-secrets.ts comments say \"from atoma v0.10.0\" — those are historical facts about when the provider arrived; keep. atoma-cli.ts:236 comment \"Written by the core from v0.10.0\" — historical, keep.\n\nSo plan:\n- atoma-cli.ts:245 → \"v0.10.1\"\n- docs/agents/reference.md two \"arrived in atoma v0.10.0, which is the release this template installs by default\" → keep \"arrived in v0.10.0\" but \"the release this template installs by default\" now wrong. Rephrase to \"v0.10.1\" for default. Line 73: \"arrived in atoma v0.10.0, which is the release this template installs by default.\" → \"arrived in atoma v0.10.0; this template installs v0.10.1 by default.\" Line 84 similar.\n- regenerate `.github/workflows/` — how? synth writes to dist/.github/workflows. The live .github/workflows are updated by release machinery. But user asks to include them in this change. Hmm — is that allowed? The conventions say nothing regenerates `.github/` automatically; it's adoption lag. But this repo's own files... These are generated workflows shipped by release. Editing them directly by hand contradicts \"DO NOT EDIT DIRECTLY\". But the update machinery applies them from a release. Hmm.\n\nWait — but does bumping the pin in src actually change the generated workflows at all? The workflows are generated from the same source, so yes — the .yml defaults would become v0.10.1 after next release. The user asks \"生成ワークフローへの反映も含めてください\" — include reflecting into generated workflows. Given they're tracked files with \"AUTO-GENERATED\" headers, and the update path is release-driven, maybe the correct action is: verify by running `bun run synth` (writes to dist only) and confirm the generated output carries v0.10.1; the live .github/ updates when a release is applied. But the user may want the tracked .yml updated now.\n\nHmm. Decision: conventions say a change to src/ must not reconfigure live agents the moment it merges — that's exactly why .github/ lags. Bumping the default atoma version in the live workflows immediately changes what runs install — actually that IS what the user wants (\"atomaが使うatomaのバージョンを上げて\"). The runner default in live .yml determines which binary real runs install. If we only change src, this repo's own runs keep installing v0.10.0 until the next release is applied. The user explicitly says include the generated workflows — so update the tracked `.github/workflows/*.yml` too. That's what they asked. It's governed path but a PR is fine.\n\nSo edit the three .yml files: runner.yml two defaults (lines 44, 94), check.yml line 246, validate-pr.yml line 71.\n\nAlso check whether other spots in .yml mention v0.10.0 (only those four lines found). And check-live-tools.sh reads from src — fine.\n\nAlso docs: docs/pipeline/overview.md etc.? grep found no other v0.10.0 references except those. Let me also check \"0.10.0\" without v? Already grepped `v0\\.10\\.0` and `0\\.10\\.0`. Fine.\n\nThis is a small mechanical change — do it myself, then verify with typecheck/synth/tests. Then commit and PR.\n\nWait — the comment at atoma-cli.ts above the pin — does it describe versions as a list of \"what this pin means\"? Line 236 says antigravity \"from v0.10.0\". Maybe there's a doc about what the pin's raise means — read lines 190-245 partially seen; comments describe features per version, not requiring edit. Bump might warrant noting v0.10.1 features? Not necessary — keep minimal.\n\nLet me make edits.",
+      "finish_reason": "tool_calls",
+      "atoma_metadata": {
+        "github_comment_id": 7672834981,
+        "agent": "atomaton"
+      }
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/actions/atoma-cli.ts.",
+      "tool_call_id": "call_9cab8c4a327f499280b93992"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in docs/agents/reference.md.",
+      "tool_call_id": "call_13f02e70a2734cf4bfb2398d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_33b5ed2b7c3e490a9db3f724",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"default; a repository that pinned an older `atoma_version` has a binary with no\\nsuch provider\",\"old_string\":\"provider arrived in atoma v0.10.0, which is the release this template installs by\\ndefault; a repository that pinned an older `atoma_version` has a binary with no\\nsuch provider\",\"path\":\"docs/agents/reference.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in docs/agents/reference.md.",
+      "tool_call_id": "call_33b5ed2b7c3e490a9db3f724"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_0e7023ee21474167b9bb1b6d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run synth 2>&1 | tail -5 && grep -n \\\"v0.10.1\\\\|v0.10.0\\\" .github/workflows/atomaton-check.yml .github/workflows/atomaton-validate-pr.yml .github/workflows/atomaton-runner.yml | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"build-dist: bundled 79 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/machinery -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/scripts\\nbuild-dist: bundled 14 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/tools -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/tools\\nbuild-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-runtime/config-declaration.json for v0.41.0\\nbuild-dist: wrote .github/atomaton-release.json for v0.41.0 (148 files)\\n.github/workflows/atomaton-check.yml:246:          VERSION=\\\"v0.10.0\\\"\\n.github/workflows/atomaton-validate-pr.yml:71:          VERSION=\\\"v0.10.0\\\"\\n.github/workflows/atomaton-runner.yml:44:        default: v0.10.0\\n.github/workflows/atomaton-runner.yml:94:        default: v0.10.0\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":913}",
+      "tool_call_id": "call_0e7023ee21474167b9bb1b6d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_36af69e60ce240eab25bd602",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git log --oneline -5 -- src/workflows/actions/atoma-cli.ts; git log --oneline -5 -- .github/workflows/atomaton-runner.yml\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The generated `.github/workflows/*.yml` still says v0.10.0 — did synth regenerate them? It wrote into dist/.github/workflows, but this repo's own .github/workflows is the \"adoption\" that lags src until release. Wait — the issue asks \"生成ワークフローへの反映も含めてください\". Are .github/workflows/*.yml here regenerated locally by a script? The conventions say `.github/**` is updated from a release by the update machinery — a work PR must not reconfigure live agents. Hmm, but the previous version bump presumably did the same thing. Let me check git history for how the previous bump (to v0.10.0) was done.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"75ef05f Merge pull request #1320 from yuma-seno/atomaton/issue-1318\\n75ef05f Merge pull request #1320 from yuma-seno/atomaton/issue-1318\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":196}",
+      "tool_call_id": "call_36af69e60ce240eab25bd602"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_4cb5d3706755406383cd08e0",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git log --oneline -3; git branch --show-current; git log --oneline -3 -- .github/workflows/atomaton-check.yml\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"75ef05f Merge pull request #1320 from yuma-seno/atomaton/issue-1318\\nmain\\n75ef05f Merge pull request #1320 from yuma-seno/atomaton/issue-1318\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":223}",
+      "tool_call_id": "call_4cb5d3706755406383cd08e0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_6566dba231b74704bc1615d6",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git log --oneline -S 'ATOMA_DEFAULT_VERSION = ' -- src/workflows/actions/atoma-cli.ts | head; git log --oneline -S 'v0.9' -- .github/workflows/atomaton-runner.yml | head\"}"
+          }
+        }
+      ],
+      "reasoning_content": "We are on main directly? Branch says main. Hmm — working tree is main. Anyway, `.github/workflows` regenerated but the yml still shows v0.10.0? Wait, my synth run happened after the edit. Yet grep shows v0.10.0. Maybe synth regenerated but grep shows old content... check timestamps: maybe synth wrote dist/.github/workflows, not .github/workflows! Yes — output dir is dist/.github/workflows. The .github/workflows yml files are this repo's adoption, updated via release machinery. But the issue says \"生成ワークフローへの反映も含めて\" — meaning regenerate workflows. The tracked .github/workflows/*.yml are generated-from headers but they're the adoption; can we regenerate them? The convention says .github/workflows is updated from a release by the update machinery, not by merges. But dist/ is gitignored — nothing committed. So where does the version reach the tracked workflow files?\n\nWait — grep on .github/workflows/atomaton-check.yml shows v0.10.0, and that's tracked. The synth wrote only dist/. The adoption lag: merging a src change doesn't reconfigure live .github. But the issue explicitly asks \"生成ワークフローへの反映も含めてください\" — reflect into generated workflows. Perhaps the intent: the deliverable's generated workflows (dist) get the new default via ATOMA_DEFAULT_VERSION constant, which they do — runner.yml default comes from ATOMA_DEFAULT_VERSION. The tracked .github/workflows copies in this repo update only via release application. So maybe we should also update the tracked copies? The conventions say .github is an adoption that lags; the update machinery applies releases. But these files are generated with headers \"Generated from src/...\" — could regen locally into .github/workflows? The synth targets dist only.\n\nHmm, but check how previous version bumps were handled — search history for previous ATOMA_DEFAULT_VERSION bumps.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"75ef05f Merge pull request #1320 from yuma-seno/atomaton/issue-1318\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":205}",
+      "tool_call_id": "call_6566dba231b74704bc1615d6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_85ead42b3ef44b8c9628fdfd",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git log --oneline -- .github/workflows/atomaton-runner.yml | head -8; git status --short | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"75ef05f Merge pull request #1320 from yuma-seno/atomaton/issue-1318\\n M docs/agents/reference.md\\n M src/workflows/actions/atoma-cli.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":330}",
+      "tool_call_id": "call_85ead42b3ef44b8c9628fdfd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_b9260170d78545ec9cc9cff8",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git show --stat 75ef05f | head -30\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"commit 75ef05f9521670f8eb64eca9a8a3bc30a8132441\\nAuthor: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>\\nDate:   Sun Dec 13 12:52:56 2026 +0000\\n\\n    Merge pull request #1320 from yuma-seno/atomaton/issue-1318\\n    \\n    A validation hold no longer stands its own turn down, and one head gets one dispatch\\n\\n .gitattributes                                     |    31 +\\n .github/atomaton-release.json                      |   153 +\\n .github/atomaton-runtime/config-declaration.json   |   192 +\\n .../scripts/aggregate-sub-issues.ts                |  3448 +++\\n .github/atomaton-runtime/scripts/ask-again.ts      |   347 +\\n .github/atomaton-runtime/scripts/check-ending.ts   |   470 +\\n .../atomaton-runtime/scripts/check-live-tools.ts   |   392 +\\n .../scripts/check-sub-issue-closure.ts             |   177 +\\n .github/atomaton-runtime/scripts/claim-turn.ts     |  1062 +\\n .github/atomaton-runtime/scripts/decide-reask.ts   |  2824 +++\\n .../atomaton-runtime/scripts/decide-turn-ending.ts |  2613 ++\\n .github/atomaton-runtime/scripts/dispatch-agent.ts |  4131 +++\\n .github/atomaton-runtime/scripts/dispatch-cd.ts    |  1327 +\\n .github/atomaton-runtime/scripts/dispatch-ci.ts    |  1317 +\\n .../scripts/dispatch-deploy-entry.ts               |  1389 ++\\n .../scripts/dispatch-if-siblings-done.ts           |  3446 +++\\n .../atomaton-runtime/scripts/dispatch-new-tags.ts  |  1447 ++\\n .../scripts/dispatch-post-merge.ts                 |  2706 ++\\n .../scripts/dispatch-pr-validation.ts              |  1051 +\\n .../atomaton-runtime/scripts/dispatch-update.ts    |   693 +\\n .../atomaton-runtime/scripts/expire-checks-wait.ts |  3196 +++\\n .github/atomaton-runtime/scripts/fetch-events.ts   |   970 +\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":298}",
+      "tool_call_id": "call_b9260170d78545ec9cc9cff8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_051f521a811449458ffb0e89",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git show 75ef05f --stat | grep -c \\\"atomaton-runtime\\\"; git show 75ef05f --stat | grep \\\"workflows/\\\"\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"55\\n .github/workflows/atomaton-check.yml               |   363 +\\n .github/workflows/atomaton-deploy-entry.yml        |    54 +\\n .github/workflows/atomaton-deploy.yml              |   186 +\\n .github/workflows/atomaton-entry.yml               |    65 +\\n .github/workflows/atomaton-manual-comment.yml      |   184 +\\n .github/workflows/atomaton-new-release.yml         |    42 +\\n .github/workflows/atomaton-patrol.yml              |    46 +\\n .github/workflows/atomaton-pr-closed.yml           |   219 +\\n .github/workflows/atomaton-pr-entry.yml            |    50 +\\n .github/workflows/atomaton-run-watch.yml           |    55 +\\n .github/workflows/atomaton-runner.yml              |  1377 +\\n .github/workflows/atomaton-sub-issue-closed.yml    |   135 +\\n .github/workflows/atomaton-update.yml              |    51 +\\n .github/workflows/atomaton-validate-pr.yml         |   168 +\\n .github/workflows/release.yml                      |   678 +\\n examples/workflows/scheduled-issue.yml             |   130 +\\n src/workflows/actions/atoma-cli.test.ts            |   183 +\\n src/workflows/actions/atoma-cli.ts                 |   348 +\\n src/workflows/actions/base.ts                      |   526 +\\n src/workflows/actions/cache.ts                     |    21 +\\n src/workflows/actions/declared-job.ts              |   187 +\\n src/workflows/actions/environment-setup.ts         |    83 +\\n src/workflows/actions/github-context.ts            |   136 +\\n src/workflows/actions/machinery-checkout.ts        |   132 +\\n src/workflows/actions/permissions.ts               |    45 +\\n src/workflows/actions/provider-credential-check.ts |   201 +\\n src/workflows/actions/reusable-workflow.ts         |    69 +\\n src/workflows/actions/script-arrival.ts            |   118 +\\n src/workflows/actions/script-call.ts               |   130 +\\n src/workflows/actions/secret-slots.ts              |   198 +\\n src/workflows/actions/third-party.ts               |    26 +\\n src/workflows/atomaton-check.wac.ts                |   627 +\\n src/workflows/atomaton-deploy-entry.wac.ts         |   123 +\\n src/workflows/atomaton-deploy.wac.ts               |   469 +\\n src/workflows/atomaton-entry.wac.ts                |    80 +\\n src/workflows/atomaton-manual-comment.wac.ts       |   475 +\\n src/workflows/atomaton-new-release.wac.ts          |   113 +\\n src/workflows/atomaton-patrol.wac.ts               |    93 +\\n src/workflows/atomaton-pr-closed.wac.ts            |   507 +\\n src/workflows/atomaton-pr-entry.wac.ts             |   126 +\\n src/workflows/atomaton-run-watch.wac.ts            |   196 +\\n src/workflows/atomaton-runner.test.ts              |   246 +\\n src/workflows/atomaton-runner.wac.ts               |  1102 +\\n src/workflows/atomaton-sub-issue-closed.wac.ts     |   207 +\\n src/workflows/atomaton-update.wac.ts               |   107 +\\n src/workflows/atomaton-validate-pr.wac.ts          |   437 +\\n src/workflows/runner/branch.ts                     |    71 +\\n src/workflows/runner/context.ts                    |   109 +\\n src/workflows/runner/inputs.ts                     |    36 +\\n src/workflows/runner/loop.ts                       |   414 +\\n src/workflows/runner/paths.ts                      |   148 +\\n src/workflows/runner/preflight.ts                  |   119 +\\n src/workflows/runner/prepare.ts                    |   220 +\\n src/workflows/runner/report.ts                     |   615 +\\n src/workflows/runner/run-agent.ts                  |   285 +\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":397}",
+      "tool_call_id": "call_051f521a811449458ffb0e89"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_146aa04e16254016aa14ac84",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git log --oneline --all --source -S 'ATOMA_DEFAULT_VERSION = \\\"v0' -- src/workflows/actions/atoma-cli.ts | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"75ef05f\\trefs/atomaton/trusted-config Merge pull request #1320 from yuma-seno/atomaton/issue-1318\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":203}",
+      "tool_call_id": "call_146aa04e16254016aa14ac84"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_1e545d0ee1d946c1a8d152a3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git show --stat 75ef05f | grep -E \\\"\\\\.yml|\\\\.github/atomaton/\\\" | head; git log --all --oneline -S 'ATOMA_DEFAULT_VERSION = \\\"v0.9' -- src/workflows/actions/atoma-cli.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" .github/atomaton/README.md                         |   253 +\\n .github/atomaton/agent-definitions/architect.md    |   156 +\\n .github/atomaton/agent-definitions/atomaton.md     |   263 +\\n .github/atomaton/agent-definitions/auditor.md      |   123 +\\n .github/atomaton/agent-definitions/designer.md     |   152 +\\n .github/atomaton/agent-definitions/engineer.md     |   170 +\\n .github/atomaton/agent-definitions/reviewer.md     |   186 +\\n .github/atomaton/config.yaml                       |   344 +\\n .github/atomaton/delegates/delegate/agent.md       |    94 +\\n .github/atomaton/delegates/delegate/tools.yaml     |    72 +\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":301}",
+      "tool_call_id": "call_1e545d0ee1d946c1a8d152a3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_7b64d2a8f6d54ec8a54ed363",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git show 75ef05f --stat | tail -30; git show 75ef05f --stat | grep -E \\\"\\\\.github/workflows|runtime/scripts\\\" | wc -l\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" tests/contract/reload-runner.test.ts               |    88 +\\n tests/contract/reserved-names.test.ts              |   157 +\\n tests/contract/runner-layout.test.ts               |    79 +\\n tests/contract/script-refs.test.ts                 |    63 +\\n tests/contract/security-audit.test.ts              |   225 +\\n tests/contract/server-reports.test.ts              |   148 +\\n tests/contract/skill-catalog.test.ts               |   213 +\\n tests/contract/test-builds-first.test.ts           |   299 +\\n tests/contract/test-hermetic-env.test.ts           |   232 +\\n tests/contract/test-script.test.ts                 |    67 +\\n tests/contract/tools-yaml.test.ts                  |   448 +\\n tests/contract/turn-labels.test.ts                 |    46 +\\n tests/contract/update-workflow.test.ts             |    35 +\\n tests/contract/verify-release-archive.test.ts      |   241 +\\n tests/contract/version-procedure.test.ts           |    30 +\\n tests/contract/workflow-sources.test.ts            |   117 +\\n tests/e2e/fake-gh.ts                               |    43 +\\n tests/e2e/fixture-env.test.ts                      |    66 +\\n tests/e2e/launch-sub-agent.e2e.test.ts             |   151 +\\n tests/e2e/mock-llm-server.ts                       |   131 +\\n tests/e2e/provider-credential-check.e2e.test.ts    |   177 +\\n .../request-close-issue-aggregation.e2e.test.ts    |   361 +\\n tests/e2e/request-close-issue.e2e.test.ts          |   121 +\\n tests/e2e/run-agent.e2e.test.ts                    |   271 +\\n tests/e2e/run-atoma.ts                             |   161 +\\n tsconfig.json                                      |    28 +\\n types/huggingface-transformers.d.ts                |    59 +\\n types/resvg-js.d.ts                                |    42 +\\n wac.config.ts                                      |    43 +\\n 903 files changed, 452943 insertions(+)\\n56\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":399}",
+      "tool_call_id": "call_7b64d2a8f6d54ec8a54ed363"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_2770c21caa8c43bca3622a70",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -rn 'v0.10.0\\\\|ATOMA_DEFAULT_VERSION' src/workflows/atomaton-check.wac.ts src/workflows/atomaton-validate-pr.wac.ts | head; grep -rn '\\\"v0.10.0\\\"\\\\|v0\\\\.10\\\\.0' src/ --include=\\\"*.ts\\\" | grep -v atoma-cli.ts | grep -v declared-secrets\"}"
+          }
+        }
+      ],
+      "reasoning_content": "This commit is a bulk import (repo history appears squashed). So .github/workflows is tracked and committed here. But the conventions say `.github/` is an adoption, tracked, updated from a release — not regenerated from synth per change. Wait, but the workflow files show \"Generated from: src/workflows/...\" and are tracked. The conventions say never track dist/, but .github/workflows are tracked. Hmm — earlier PR #1320 included .github/workflows files with + lines (new file — repo imported wholesale). Since these are tracked files, how do past version bumps get reflected? Convention says .github lags src until a release is applied; but the issue explicitly asks: \"生成ワークフローへの反映も含めてください\" (include reflecting into generated workflows). So user explicitly wants the generated .github/workflows updated too. The runner workflow's default is derived from ATOMA_DEFAULT_VERSION via synth; the check/validate workflows have literal VERSION=\"v0.10.0\" written in the wac.ts? Let me check where those literals come from — atomaton-check.wac.ts:246 area. Actually grep earlier showed VERSION=\"v0.10.0\" only in generated yml, not src. Let me find it in src.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/workflows/atomaton-check.wac.ts:15:import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from \\\"./actions/atoma-cli.ts\\\";\\nsrc/workflows/atomaton-check.wac.ts:405:    installAtomaCliStep(ATOMA_DEFAULT_VERSION),\\nsrc/workflows/atomaton-validate-pr.wac.ts:8:import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from \\\"./actions/atoma-cli.ts\\\";\\nsrc/workflows/atomaton-validate-pr.wac.ts:264:      installAtomaCliStep(ATOMA_DEFAULT_VERSION),\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":209}",
+      "tool_call_id": "call_2770c21caa8c43bca3622a70"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_24faa14637064cb8904274c7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"VERSION=\\\\\\\"v0.10.0\\\\\\\"\\\\|VERSION=\\\" src/workflows/atomaton-check.wac.ts src/workflows/atomaton-validate-pr.wac.ts | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":199}",
+      "tool_call_id": "call_24faa14637064cb8904274c7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_7591c9842db849f8b8ee3d18",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -rn \\\"v0.10.0\\\" src/workflows/ src/domain/machinery/ tests/contract/live-tools-check.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/workflows/actions/atoma-cli.ts:236: * Written by the core from v0.10.0: a definition may name `provider: antigravity`,\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":204}",
+      "tool_call_id": "call_7591c9842db849f8b8ee3d18"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_f623d790eb1a46d9993e5eba",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -rn \\\"VERSION=\\\" src/workflows/atomaton-check.wac.ts src/workflows/atomaton-validate-pr.wac.ts src/workflows/actions/*.ts | grep -v \\\"inputs\\\\|source\\\" | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/workflows/actions/atoma-cli.ts:303:    run: `VERSION=\\\"${version}\\\"\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":208}",
+      "tool_call_id": "call_f623d790eb1a46d9993e5eba"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_ce37c8583dd64400a4270247",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"v0.10.0\\\\|VERSION\\\" src/workflows/atomaton-check.wac.ts | head; grep -n \\\"v0.10.0\\\\|VERSION\\\" src/workflows/atomaton-validate-pr.wac.ts | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"15:import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from \\\"./actions/atoma-cli.ts\\\";\\n405:    installAtomaCliStep(ATOMA_DEFAULT_VERSION),\\n8:import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from \\\"./actions/atoma-cli.ts\\\";\\n264:      installAtomaCliStep(ATOMA_DEFAULT_VERSION),\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":205}",
+      "tool_call_id": "call_ce37c8583dd64400a4270247"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_0d9f3a8ef1b549c6a3b19b09",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -rn \\\"VERSION=\\\\|v0\\\\.10\\\\.0\\\" .github/atomaton/scripts/*.sh | grep -v check-live-tools | head; grep -rn \\\"v0\\\\.10\\\\.0\\\\|VERSION=\\\" src/entrypoints/machinery/ | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\".github/atomaton/scripts/publish-release.sh:58:VERSION=$(jq -r '.version // empty' package.json)\\n.github/atomaton/scripts/tag-release.sh:40:VERSION=$(jq -r '.version // empty' package.json)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":209}",
+      "tool_call_id": "call_0d9f3a8ef1b549c6a3b19b09"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_ed5290dd03584c2bb8becb48",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -rn \\\"v0\\\\.10\\\\.0\\\" tests/contract/*.test.ts | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":201}",
+      "tool_call_id": "call_ed5290dd03584c2bb8becb48"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_06186bf1763947059ed3d3ae",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -rn \\\"ATOMA_DEFAULT_VERSION\\\\|v0.10\\\" tests/contract/live-tools-check.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"74:    expect(source, \\\"the pin is the single declaration of which binary runs\\\").toContain(\\\"ATOMA_DEFAULT_VERSION\\\");\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":195}",
+      "tool_call_id": "call_06186bf1763947059ed3d3ae"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_8062992e51ab41a097466165",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run synth 2>&1 | grep -i \\\"atomaton-check.yml\\\\|validate-pr\\\\|runner.yml\\\"; grep -n \\\"v0.10\\\" .github/workflows/atomaton-check.yml .github/workflows/atomaton-validate-pr.yml .github/workflows/atomaton-runner.yml\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-check.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-runner.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-validate-pr.yml:\\n.github/workflows/atomaton-check.yml:246:          VERSION=\\\"v0.10.0\\\"\\n.github/workflows/atomaton-validate-pr.yml:71:          VERSION=\\\"v0.10.0\\\"\\n.github/workflows/atomaton-runner.yml:44:        default: v0.10.0\\n.github/workflows/atomaton-runner.yml:94:        default: v0.10.0\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":893}",
+      "tool_call_id": "call_8062992e51ab41a097466165"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_8a1020dc11b24409b86987ec",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"v0.10\\\" dist/.github/workflows/atomaton-check.yml dist/.github/workflows/atomaton-validate-pr.yml dist/.github/workflows/atomaton-runner.yml\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"dist/.github/workflows/atomaton-check.yml:788:          VERSION=\\\"v0.10.1\\\"\\ndist/.github/workflows/atomaton-validate-pr.yml:72:          VERSION=\\\"v0.10.1\\\"\\ndist/.github/workflows/atomaton-runner.yml:44:        default: v0.10.1\\ndist/.github/workflows/atomaton-runner.yml:94:        default: v0.10.1\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":198}",
+      "tool_call_id": "call_8a1020dc11b24409b86987ec"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_19319ee7c8004c6cbd4d990f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 235,255p .github/workflows/atomaton-check.yml; grep -rn \\\"VERSION\\\" src/workflows/atomaton-check.wac.ts | head\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Good — synth regenerates dist correctly. The `.github/workflows/*.yml` files themselves are this repository's own adoption of the release (three-way merge lag). Per conventions: \".github/** is an adoption... Change src/** only.\" But wait — the workflows in `.github/workflows/` are generated and updated from a release via the update machinery. So we should NOT hand-edit them. Actually conventions say \"Generated output is not tracked — Change src/** only. dist/** is gitignored.\" And `.github/` is updated from a release. So hand-editing `.github/workflows/atomaton-*.yml` is against the rules — the update machinery applies the release.\n\nBut the user asked: \"生成ワークフローへの反映も含めてください\" (including reflecting into generated workflows). Hmm. The generated workflows = dist/ output which synth regenerated ✓. The `.github/workflows/` copies will follow from the next release application. But hold on — the check job in `.github/workflows/atomaton-check.yml` runs on PRs of THIS repo and reads VERSION=v0.10.0 — wait, actually check-live-tools.sh reads ATOMA_DEFAULT_VERSION from src. The .yml's VERSION=\"v0.10.0\" at line 246 is a different usage — let me check what it does. But regardless, the convention says don't edit `.github/` directly; it's updated via release. However, the `.github/` is in governed_paths and the update machinery applies it.\n\nActually wait — is that true for .github/workflows/atomaton-*.yml in this repo? They were all committed in the big merge 75ef05f (which looks like an initial import). The release/update machinery updates them. Editing them by hand would create three-way merge conflicts later.\n\nBut hmm, is VERSION=\"v0.10.0\" in atomaton-check.yml:246 what check-live-tools.sh uses? No — check-live-tools.sh greps ATOMA_DEFAULT_VERSION from src. Line 246's VERSION is inside the check workflow, maybe for tools probing. It's generated from src/workflows/atomaton-check.wac.ts... but grep of the .wac.ts found no literal \"v0.10.0\". Odd — line 246 in .yml vs the wac. Maybe it's generated from a different place. Let me check what's around line 246 in atomaton-check.yml.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"      - name: Setup Bun\\n        with:\\n          bun-version: 1.4.2\\n        uses: oven-sh/setup-bun@v2\\n      - name: Run configured environment setup\\n        shell: bash\\n        run: |\\n          bun run \\\"${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/run-environment-setup.ts\\\"\\n      - name: Install Atoma CLI\\n        shell: bash\\n        run: |\\n          VERSION=\\\"v0.10.0\\\"\\n          if [ \\\"$VERSION\\\" = \\\"source\\\" ]; then\\n            echo \\\"Building Atoma from source (atoma-src/) ...\\\"\\n            cargo install --path atoma-src --force --locked\\n          else\\n            if [ \\\"$VERSION\\\" = \\\"latest\\\" ]; then\\n              URL=\\\"https://github.com/yuma-seno/atoma/releases/latest/download/atoma-linux-x86_64\\\"\\n            else\\n              URL=\\\"https://github.com/yuma-seno/atoma/releases/download/${VERSION}/atoma-linux-x86_64\\\"\\n            fi\\n15:import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from \\\"./actions/atoma-cli.ts\\\";\\n405:    installAtomaCliStep(ATOMA_DEFAULT_VERSION),\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":198}",
+      "tool_call_id": "call_19319ee7c8004c6cbd4d990f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_dee2c8202be04b63bfd7af29",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git status --short | head; git diff --stat .github/workflows/ | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" M docs/agents/reference.md\\n M src/workflows/actions/atoma-cli.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":207}",
+      "tool_call_id": "call_dee2c8202be04b63bfd7af29"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_a3b96509c4514a2e973ee03e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun test ./tests/contract 2>&1 | tail -15\",\"timeout_seconds\":600}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) skill catalog > the shipped README names every skill in the catalog [0.65ms]\\n(pass) this repository's own skill tree > no skill sits in a loose file the loader ignores [0.35ms]\\n(pass) this repository's own skill tree > every skill in this repository's own tree is named after its own directory [0.68ms]\\n\\ntests/contract/merge-sites.test.ts:\\n(pass) the places that make a merge > only the shared merge module builds a `gh pr merge` command [8.20ms]\\n(pass) the places that make a merge > nothing merges through the GraphQL API [8.96ms]\\n(pass) the places that make a merge > every entrance to a merge goes through that module [0.17ms]\\n(pass) the places that make a merge > no workflow merges from its own bash [7.90ms]\\n(pass) the places that make a merge > a declared bypass is still one, and leaves the list when it stops being one [6.72ms]\\n\\n 708 pass\\n 0 fail\\n 4683 expect() calls\\nRan 708 tests across 67 files. [21.52s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":21740}",
+      "tool_call_id": "call_a3b96509c4514a2e973ee03e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_42af6fa9a6c94300ad1b5a01",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run typecheck 2>&1 | tail -3; git status --short\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\n M docs/agents/reference.md\\n M src/workflows/actions/atoma-cli.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":7407}",
+      "tool_call_id": "call_42af6fa9a6c94300ad1b5a01"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_3c8ae885f5834603bd393ff9",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun test ./src/workflows 2>&1 | tail -4\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" 19 pass\\n 0 fail\\n 85 expect() calls\\nRan 19 tests across 2 files. [366.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":567}",
+      "tool_call_id": "call_3c8ae885f5834603bd393ff9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_3a1291688ee9484b8c37f0cc",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\":\"Bump ATOMA_DEFAULT_VERSION to v0.10.1 (#1321)\\n\\nThe pin in src/workflows/actions/atoma-cli.ts is the single declaration;\\natomaton-check, atomaton-validate-pr and atomaton-runner all read it, so\\nregenerating the workflows carries v0.10.1 into each of them. docs/agents/reference.md\\nno longer calls v0.10.0 the default while keeping it as the version the\\nantigravity and codex providers arrived in.\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "call_3a1291688ee9484b8c37f0cc"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_44753f219b604adcb1d5e185",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\":\"## What\\n\\n`ATOMA_DEFAULT_VERSION` in src/workflows/actions/atoma-cli.ts:245 goes v0.10.0 → v0.10.1.\\n\\n## Why there is only one line to review\\n\\nThe pin is the single declaration of which binary runs — `tests/contract/live-tools-check.test.ts:74` enforces that the check reads it rather than hardcoding its own version. Three workflows install the CLI through `installAtomaCliStep(ATOMA_DEFAULT_VERSION)` (atomaton-check.wac.ts:405, atomaton-validate-pr.wac.ts:264) or read it as the runner input default (atomaton-runner.wac.ts:977, 990), so the regenerated YAML carries v0.10.1 into all of them:\\n\\n- `dist/.github/workflows/atomaton-check.yml:788` → `VERSION=\\\"v0.10.1\\\"`\\n- `dist/.github/workflows/atomaton-validate-pr.yml:72` → `VERSION=\\\"v0.10.1\\\"`\\n- `dist/.github/workflows/atomaton-runner.yml:44,94` → `default: v0.10.1`\\n\\n`docs/agents/reference.md` keeps v0.10.0 as the version the `antigravity` and `codex` providers arrived in (that fact does not change) but no longer calls it the default.\\n\\n`.github/workflows/*.yml` on this branch is the tracked adoption copy and stays on v0.10.0 until the release carrying this is applied — that lag is deliberate per conventions.\\n\\n## Validation\\n\\n- `bun run synth` — regenerated, dist workflows show v0.10.1\\n- `bun run typecheck` — clean\\n- `bun test ./tests/contract` — 708 pass, 0 fail\\n- `bun test ./src/workflows` — 19 pass, 0 fail\\n\\nPart of #1321\",\"reviewer\":\"reviewer\",\"title\":\"Bump atoma pin to v0.10.1\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1322,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1322\",\"base\":\"\",\"validation_dispatched\":true}",
+      "tool_call_id": "call_44753f219b604adcb1d5e185"
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "agent": "atomaton",
+      "event_count": 2,
+      "snapshot_hash": "8308db760238b240cfba3f8673caf112a55c31326bba120a7700915a20eab3ba",
+      "version": 1,
+      "type": "issue",
+      "session_number": "1321"
+    }
+  },
+  "atoma_runs": [
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T13:08:53Z",
+      "ended_because": "completed",
+      "iterations": 53,
+      "loop_recoveries": 0,
+      "messages": 115,
+      "seconds": 332,
+      "server_calls": {
+        "files": {
+          "edit": 3,
+          "grep": 4,
+          "read": 3
+        },
+        "github": {
+          "commit_and_push": 1,
+          "create_pr": 1
+        },
+        "shell": {
+          "bash": 45
+        }
+      },
+      "started": "2026-12-13T13:03:21Z"
+    }
+  ]
+}
