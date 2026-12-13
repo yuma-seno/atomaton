@@ -1,0 +1,388 @@
+diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
+index 0b0384e1..83a8e75b 100644
+--- a/src/adapters/actions/dispatch.test.ts
++++ b/src/adapters/actions/dispatch.test.ts
+@@ -519,6 +519,47 @@ describe("a request the pull request's body carries (#1230)", () => {
+     expect(ghCalls.some((call) => call.includes("POST"))).toBe(false);
+   });
+ 
++  /**
++   * #1299: the hand-off dispatch posts a marker and names its OWN result comment as the
++   * ask its successor claims (#285), so the marker is never claimed and the claim and
++   * ending name that comment. A verdict that reads the marker as the request dispatches
++   * the agent of a run that already happened, and the dispatch then refuses that marker
++   * as `run-coming` — nobody starts and the hold comes down. With the marker and the
++   * comment its run answered read as spent, the body's request is what stands, and the
++   * dispatch answering it goes.
++   */
++  test("the marker a hand-off left behind does not leave the body's request unanswerable", () => {
++    const handoff = { id: 8, body: "/engineer\n\nOne defect is left.", user: { type: "Bot" } };
++    const marker = {
++      id: 9,
++      body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this pull request.",
++      user: { type: "Bot" },
++    };
++    const claim = {
++      id: 10,
++      body: "<!-- atomaton:took=8 run=2 -->\nAtomaton: claimed this turn.",
++      user: { type: "Bot" },
++    };
++    const held = {
++      id: 11,
++      body: "<!-- atomaton:hold=validation -->\nAtomaton: CI is running on this pull request; the result routes what happens next.",
++      user: { type: "Bot" },
++    };
++    const parked = {
++      id: 12,
++      body: "<!-- atomaton:ended=waiting answers=8 run=2 -->\nAtomaton: waiting on the checks.",
++      user: { type: "Bot" },
++    };
++    const { outcome, ghCalls } = runAnswers({
++      target: 300,
++      claim: "body",
++      agent: "reviewer",
++      thread: [bodyNames("reviewer"), threadRule(300, [handoff, marker, claim, held, parked])],
++    });
++    expect(outcome).toBe("dispatched");
++    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
++  });
++
+   test("a thread the body claim depends on cannot be read: nobody starts, and a notice says so", () => {
+     const { outcome, ghCalls } = runAnswers({
+       target: 300,
+diff --git a/src/domain/work/thread.test.ts b/src/domain/work/thread.test.ts
+index d519fb5f..7a42b4af 100644
+--- a/src/domain/work/thread.test.ts
++++ b/src/domain/work/thread.test.ts
+@@ -437,6 +437,112 @@ describe("latestRequest", () => {
+       claim: { kind: "body", agent: "engineer" },
+     });
+   });
++
++  // The stub above reads a request off `/agent` prose only; a real dispatch marker
++  // carries the name in its tag and IS a request (`requestedAgent` reads both). These
++  // tests are about markers, so they read the marker name locally. `claim` is read the
++  // same way: a marker a run claimed carries the line in its OWN body (edited in
++  // place), so the stub reads it there rather than only at the start.
++  const markerReaders: TurnReaders = {
++    ...readers,
++    requestedAgent: (body) => {
++      const m = /^DISPATCH (\S+)/.exec(body);
++      return m ? m[1]! : readers.requestedAgent(body);
++    },
++    claim: (body) => {
++      const m = /CLAIM (\d+) RUN (\d+)/.exec(body);
++      return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;
++    },
++  };
++
++  // #1299: a dispatch marker a run already took up is not a standing request. The
++  // marker's run claimed it and answered it; reading it as the newest call made a
++  // validation dispatch the marker's agent over, while the dispatch that verified
++  // the same marker refused itself (`run-coming` on the unclaimed twin shape) —
++  // nobody started and the hold came down. The scan falls past it to the older
++  // request that is still standing.
++  test("a dispatch marker a run claimed and answered does not name the next agent", () => {
++    const command = humanAt("/reviewer");
++    const marker = { id: 8, body: "DISPATCH engineer", isHuman: false };
++    expect(
++      latestRequest(
++        "",
++        [command, marker, machineAt("CLAIM 8 RUN 3"), machineAt("RESULT done ANSWERS 8")],
++        markerReaders,
++      ),
++    ).toEqual({ agent: "reviewer", claim: { kind: "comment", id: command.id } });
++  });
++
++  // The marker itself is the ask (`CLAIM 8` names the marker's id), so the same
++  // consumption record is what the scan reads — and a marker whose run has not
++  // claimed it yet is untouched: a run is on its way for it.
++  test("an unclaimed dispatch marker still stands", () => {
++    const marker = { id: 8, body: "DISPATCH engineer", isHuman: false };
++    expect(latestRequest("", [marker], markerReaders)).toEqual({
++      agent: "engineer",
++      claim: { kind: "comment", id: 8 },
++    });
++  });
++
++  // Nothing older is standing either, so the consumed marker leaves the thread with
++  // no request at all — the answer that starts nobody, rather than a dead ask.
++  test("a consumed dispatch marker with no older request falls to the body", () => {
++    expect(
++      latestRequest(
++        "/engineer",
++        [{ id: 7, body: "DISPATCH reviewer", isHuman: false }, machineAt("CLAIM 7 RUN 2"), machineAt("RESULT done ANSWERS 7")],
++        markerReaders,
++      ),
++    ).toEqual({ agent: "engineer", claim: { kind: "body", agent: "engineer" } });
++  });
++
++  // #1299 as the thread actually was (PR #1298): the hand-off dispatch named its own
++  // result comment as the ask (#285) and posted its marker beside it, so the run's
++  // claim names the COMMENT and nothing ever names the marker. The marker is spent and
++  // the request a run must be started for is the comment the claim names — quoting the
++  // marker is what refused as `run-coming`.
++  test("a marker whose run took up another ask does not name the next agent", () => {
++    const handoff = humanAt("/engineer");
++    const marker = machineAt("DISPATCH engineer");
++    expect(
++      latestRequest("", [handoff, marker, machineAt(`CLAIM ${handoff.id} RUN 2`)], markerReaders),
++    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: handoff.id } });
++  });
++
++  // The same thread once that run ended awaiting the checks: both the marker and the
++  // hand-off comment it was dispatched for are spent, so the newest request still
++  // standing is the person's own command from before — the call the new head needs.
++  test("a marker and the ask its run answered both come off the scan", () => {
++    const command = humanAt("/reviewer");
++    const handoff = humanAt("/engineer");
++    const marker = machineAt("DISPATCH engineer");
++    expect(
++      latestRequest(
++        "",
++        [
++          command,
++          handoff,
++          marker,
++          machineAt(`CLAIM ${handoff.id} RUN 2`),
++          machineAt(`RESULT waiting ANSWERS ${handoff.id}`),
++        ],
++        markerReaders,
++      ),
++    ).toEqual({ agent: "reviewer", claim: { kind: "comment", id: command.id } });
++  });
++
++  // A marker a run claimed IN PLACE and never answered is the dead claim `holdHealed`
++  // frees and `claim-turn` retakes: the marker is still the request the next run is
++  // started for, and the claim inside its own body is not a record of the dispatch
++  // having gone somewhere else (#1207).
++  test("a marker whose run claimed it and never ended still stands", () => {
++    const marker = machineAt("DISPATCH engineer");
++    const claimed = { ...marker, body: `${marker.body}\nCLAIM ${marker.id} RUN 2` };
++    expect(latestRequest("", [claimed], markerReaders)).toEqual({
++      agent: "engineer",
++      claim: { kind: "comment", id: marker.id },
++    });
++  });
+ });
+ 
+ /**
+@@ -652,6 +758,20 @@ describe("askSuperseded", () => {
+     expect(askSuperseded(thread, readers, A, "reviewer")).toBe("newer-open-ask");
+   });
+ 
++  // #1299: the marker the quoted ask's OWN hand-off dispatch posted is not a newer
++  // request superseding it. The dispatch named the quoted comment as the ask its run
++  // would claim (#285), so the claim after the marker names THAT comment and the
++  // marker names nothing at all; read as an open ask, the marker refused the dispatch
++  // and closed the very ask the run had taken up.
++  test("the marker the quoted ask's own dispatch posted does not supersede it (#1299)", () => {
++    const thread = [
++      at(A, human("/engineer")),
++      at(newer, machine("DISPATCH engineer")),
++      at(newer + 1, machine(`CLAIM ${A} RUN 7`)),
++    ];
++    expect(askSuperseded(thread, readers, A, "engineer")).toBeUndefined();
++  });
++
+   test("the dispatched agent's own verdict already on the thread is superseded (#282)", () => {
+     // The reviewer claimed the quoted ask and its verdict answers it — the second
+     // validation quoting the same ask would re-deliver that judgement.
+diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
+index d054dddb..f4c7854e 100644
+--- a/src/domain/work/thread.ts
++++ b/src/domain/work/thread.ts
+@@ -575,7 +575,9 @@ export interface ResolvedRequest {
+  * Not a supersession: an ending answers the quoted ask with the engineer's own
+  * `returned` while this dispatch starts the reviewer — the fix cycle. The ask was
+  * answered by delivered WORK, and what this dispatch delivers (a verdict on it) is
+- * still owed.
++ * still owed. Neither is the MARKER that the quoted ask's own dispatch posted beside
++ * it (`dispatchedAsks`): #1299's hand-off leaves the marker naming nothing, and read
++ * as an open ask it refused the dispatch and closed the ask the run had taken up.
+  *
+  * Read from the SHAPED comments: a comment the guard is removing is on its way out
+  * and is not the answer's basis, the same rule `readLastTurnEvent` held. Pure:
+@@ -612,6 +614,7 @@ export function askSuperseded(
+       }
+     }
+   }
++  const dispatched = dispatchedAsks(comments, readers);
+ 
+   // The quoted ask is the machinery's own unclaimed marker: the dispatch that posted
+   // it has a run on its way (per-node concurrency queues it, the runner claims it at
+@@ -631,11 +634,53 @@ export function askSuperseded(
+   for (let index = asks.length - 1; index >= 0; index -= 1) {
+     const ask = asks[index]!;
+     if (ask.id <= askId) break;
+-    if (!answeredAsks.has(ask.id)) return "newer-open-ask";
++    if (answeredAsks.has(ask.id)) continue;
++    // The marker the quoted ask's OWN dispatch posted is not a newer request
++    // superseding it (#1299): the dispatch named the quoted comment as the ask its run
++    // would claim (#285), so the claim and ending after the marker name that comment,
++    // not the marker. Read as an open ask, the marker refused this dispatch and closed
++    // the very ask the run had taken up.
++    if (ask.marker && dispatched.get(ask.id) === askId) continue;
++    return "newer-open-ask";
+   }
+   return undefined;
+ }
+ 
++/**
++ * The ask each dispatch marker's dispatch started its run for, where the thread records
++ * it on another comment.
++ *
++ * A dispatch posts its marker and starts a run for a request, and the two are not
++ * always one comment: the runner's hand-off names its own result comment as the ask its
++ * successor claims (#285) and posts the marker beside it only as the ordering check's
++ * instrument. The run's claim — and the ending that answers the claim — then name that
++ * result comment, and the marker is left on the thread with no record of its own.
++ *
++ * The nearest claim or ending AFTER a marker is the record of the run that marker
++ * started, and the ask it names is what the dispatch was for: the marker itself where
++ * the run claimed the marker, another comment where it named one. A record that names
++ * no ask (`answers=0`) maps to `0`, which is no comment's id: the turn was taken, and
++ * by nothing this thread lets us name.
++ *
++ * A marker with no such record is absent from the map: no run has recorded a turn after
++ * it, so the marker is still the thread's word that one is coming — or that one died
++ * before claiming, which `claim-turn` retakes off the marker's own claim.
++ */
++function dispatchedAsks(comments: readonly IdentifiedComment[], readers: TurnReaders): Map<number, number> {
++  const started = new Map<number, number>();
++  let nearest: number | undefined;
++  for (let index = comments.length - 1; index >= 0; index -= 1) {
++    const entry = comments[index]!;
++    if (entry.quoted) continue;
++    if (readers.isDispatchMarker(entry.body) && nearest !== undefined) started.set(entry.id, nearest);
++    const claim = readers.claim(entry.body);
++    const answer = readers.answeredAsk(entry.body);
++    if (claim !== undefined) nearest = claim.ask;
++    else if (answer !== undefined) nearest = answer;
++  }
++  return started;
++}
++
+ /**
+  * Whether a request was taken up, answered, or left standing where nobody will claim
+  * it — the question the machinery asks when it closes a person's command (#822).
+@@ -865,6 +910,21 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read
+  * body case had nothing to name: an empty `ask` that every reader then treated as "no
+  * request at all". Making the two answers one value is what removes that state.
+  *
++ * A request the thread has SPENT is not a standing request (#1299). Two records spend
++ * one: an ending that ANSWERS it — a run took the request up and delivered its turn —
++ * and, for a dispatch marker, the record of the run the dispatch started on another
++ * comment (`dispatchedAsks`). The runner's hand-off names its own result comment as the
++ * ask its successor claims (#285) and posts the marker beside it only for the ordering
++ * check, so the claim and ending name that comment and leave the marker looking like a
++ * call nobody ever took up. Reading such a marker as the newest call is what refused a
++ * validation's dispatch as `run-coming` while the hold came down, and the turn the new
++ * head needed went with it.
++ *
++ * A CLAIM alone spends nothing: a claim no ending answers is the dead turn `holdHealed`
++ * frees and `claim-turn` retakes, so that request is still what a run must be started
++ * for (#1207). The scan falls past what is spent to the next request older — a person's
++ * command, a hand-off no run has reached, or the body's line.
++ *
+  * `undefined` when nothing in the thread asks for an agent.
+  */
+ export function latestRequest(
+@@ -873,11 +933,26 @@ export function latestRequest(
+   readers: TurnReaders,
+ ): LatestRequest | undefined {
+   const { comments: kept } = shapedThread(comments, readers);
++  // What the thread has already spent, from the shaped comments: the asks an ending
++  // answered, and the markers whose dispatch's run took up another ask. Machinery writes
++  // both records, and the shaping keeps machinery comments, so the record of a request
++  // is always inside `kept` with it.
++  const spent = new Set<number>();
++  for (const entry of kept) {
++    if (entry.quoted) continue;
++    const answer = readers.answeredAsk(entry.body);
++    if (answer !== undefined && answer > 0) spent.add(answer);
++  }
++  for (const [marker, ask] of dispatchedAsks(kept, readers)) {
++    if (ask !== marker) spent.add(marker);
++  }
+   for (let index = kept.length - 1; index >= 0; index -= 1) {
+     const entry = kept[index]!;
+     if (entry.quoted) continue;
+     const agent = readers.requestedAgent(entry.body);
+-    if (agent !== "") return { agent, claim: { kind: "comment", id: entry.id } };
++    if (agent === "") continue;
++    if (spent.has(entry.id)) continue;
++    return { agent, claim: { kind: "comment", id: entry.id } };
+   }
+   const agent = readers.requestedAgent(body);
+   return agent === "" ? undefined : { agent, claim: { kind: "body", agent } };
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index e8bcd600..9e783c16 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -1097,6 +1097,65 @@ describe("notifyCiWaiting, through the whole script", () => {
+       expect(v.out.next_agent).toBe("reviewer");
+       expect(deleted(v.ghCalls, 11)).toBe(false);
+     }, WAIT);
++
++    // #1299: a dispatch marker an ENDED run consumed is not the standing request.
++    // The green verdict read the dead marker as the newest call and dispatched its
++    // agent; the dispatch quoting that marker refused itself (the ask's own record
++    // says the run already happened), so nobody started and the hold came down.
++    // The marker is skipped and the older request that is still standing — the
++    // person's command — is the one the verdict acts on.
++    test("a consumed dispatch marker is not the call the verdict dispatches", () => {
++      const v = runValidation({
++        existing: ciActionRun("completed", "success"),
++        thread: [
++          { id: 9, body: "/reviewer", user: { type: "User" } },
++          { id: 10, body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: started engineer on this ask.", user: { type: "Bot" } },
++          { id: 11, body: "<!-- atomaton:took=10 run=4 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } },
++          { id: 12, body: "<!-- atomaton:ended=done answers=10 run=4 -->\nAtomaton: engineer finished.", user: { type: "Bot" } },
++          HOLD(20),
++        ],
++        agents: ["engineer", "reviewer"],
++        extraRules: askingRules,
++      });
++      expect(v.out.next_agent).toBe("reviewer");
++      expect(deleted(v.ghCalls, 20)).toBe(false);
++    }, WAIT);
++
++    // #1299 as the thread actually was (PR #1298): the reviewer handed off with
++    // `/engineer` in its result comment, the hand-off dispatch posted its marker beside
++    // it and named the COMMENT as the ask its run would claim (#285) — so the run claimed
++    // the comment and nobody ever claimed the marker. The run pushed, ended waiting on
++    // the checks, and CI came back green. Read as the newest call, the marker named
++    // `engineer`, and the dispatch answering it refused that marker as `run-coming`:
++    // nobody started and the hold came down. Both the marker and the comment its run
++    // answered are spent, so the verdict names the pull request's own `/reviewer` line.
++    test("a marker no run ever claimed is not the call the verdict dispatches", () => {
++      const v = runValidation({
++        existing: ciActionRun("completed", "success"),
++        thread: [
++          { id: 8, body: "/engineer\n\nOne defect is left, and it is documentation.", user: { type: "Bot" } },
++          {
++            id: 9,
++            body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this pull request.",
++            user: { type: "Bot" },
++          },
++          { id: 10, body: "<!-- atomaton:took=8 run=2 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } },
++          HOLD(20),
++          { id: 21, body: "<!-- atomaton:ended=waiting answers=8 run=2 -->\nAtomaton: waiting on the checks.", user: { type: "Bot" } },
++        ],
++        agents: ["engineer", "reviewer"],
++        extraRules: [
++          // The pull request's own line is the request left standing; `latestRequestOn`
++          // reads it off the node's body, and `readPullRequest` off the `pr view`.
++          { match: ["api", "repos/o/r/issues/7", "--jq"], notMatch: ["comments"], stdout: "/reviewer\n\nPart of #1297" },
++          { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: "/reviewer\n\nPart of #1297" }) },
++          ...askingRules,
++        ],
++      });
++      expect(v.out.next_agent).toBe("reviewer");
++      expect(v.out.next_claim_kind).toBe("body");
++      expect(deleted(v.ghCalls, 20)).toBe(false);
++    }, WAIT);
+   });
+ 
+   /**
