@@ -84,7 +84,6 @@
  *
  * Pure: instants arrive as arguments (`nowMs`), never from the clock.
  */
-
 /**
  * How a lock's liveness reads.
  *
@@ -154,13 +153,22 @@ export const PARK_COLLECTION_MINUTES = 30;
  *
  * The same shape as a park — a `waiting` ending with its claim still open — and a
  * different wait (#937, #965). An aggregation collects a park seconds after the last
- * child closes; this one waits on a VALIDATION, whose CI wait defaults to 2400s and whose
- * job has a 45-minute ceiling. Given `PARK_COLLECTION_MINUTES`, a live validation's lock
- * was released at the half-hour: the guard kept a person's comment that the verdict was
- * about to act on, which is the interruption the guard exists to close. So this grace
- * covers that ceiling with a margin, and a validation that really died recovers on it.
+ * child closes; this one waits on a VALIDATION, whose CI wait is derived from the checks
+ * a project declared (`domain/delivery/wave-plan.ts`) and whose job lasts that wait plus
+ * the verdict's own steps. Given `PARK_COLLECTION_MINUTES`, a live validation's lock was
+ * released at the half-hour: the guard kept a person's comment that the verdict was
+ * about to act on, which is the interruption the guard exists to close.
+ *
+ * So the number is the one a project that never raised a `timeout_minutes` produces —
+ * the default check's wait (30 minutes plus the queue in front of it) plus the margin
+ * that validation's own steps need — and a caller that read the configuration passes
+ * the project's own instead (`lockVerdict`'s `awaitingChecksGraceMinutes`). A validation
+ * that really died recovers on whichever grace applies to it.
+ *
+ * The arithmetic lives in `domain/delivery/wave-plan.ts`, which this context may not
+ * import; a test holds this number to it, so the two cannot drift apart quietly.
  */
-export const AWAITING_CHECKS_GRACE_MINUTES = 50;
+export const AWAITING_CHECKS_GRACE_MINUTES = 60;
 
 /**
  * How long an ask that nothing has claimed is trusted before "no run is coming" is
@@ -173,9 +181,9 @@ export const AWAITING_CHECKS_GRACE_MINUTES = 50;
  * a pull request, deliberately, see its `run-name`), so it is invisible to the read that
  * answers this. The second is the longer wait, and it is the same wait
  * `AWAITING_CHECKS_GRACE_MINUTES` already bounds — a validation holding a node for its
- * CI, whose wait defaults to 2400s under a 45-minute job ceiling — so the number is taken
- * from there rather than restated. Two numbers for one wait drift, and the drift here is
- * a person's comment and a dispatch decided against a run that was coming.
+ * CI — so the number is taken from there rather than restated. Two numbers for one wait
+ * drift, and the drift here is a person's comment and a dispatch decided against a run
+ * that was coming.
  */
 export const ASK_RUN_GRACE_MINUTES = AWAITING_CHECKS_GRACE_MINUTES;
 
@@ -424,10 +432,20 @@ export function lockVerdict(args: {
    * Whether that `waiting` ending is a VALIDATION's hold rather than a park (#937, #965).
    *
    * The two are the same shape and different waits, and the wait is what the grace is
-   * for: an aggregation is seconds behind, a validation's CI wait is 2400s under a
-   * 45-minute job. `false` for a park, and for callers that did not read the distinction.
+   * for: an aggregation is seconds behind, a validation's CI wait is as long as the
+   * checks it runs need. `false` for a park, and for callers that did not read the
+   * distinction.
    */
   readonly awaitingChecks?: boolean;
+  /**
+   * The grace that hold gets, when the caller knows this project's own wait.
+   *
+   * A validation's wait is derived from the checks it runs (`checks.jobs`'
+   * `timeout_minutes`), so a fixed number here is right only for a project that never
+   * raised one. The caller that read the configuration passes the answer; absent means
+   * [`AWAITING_CHECKS_GRACE_MINUTES`], which is what a default project produces.
+   */
+  readonly awaitingChecksGraceMinutes?: number;
   /** When that ending was written. Only read when `parked`. */
   readonly parkedSince: string;
   /**
@@ -458,7 +476,10 @@ export function lockVerdict(args: {
   if (args.parked) {
     if (args.openUnder === undefined) return "undetermined";
     if (args.openUnder > 0) return "hold";
-    const grace = args.awaitingChecks === true ? AWAITING_CHECKS_GRACE_MINUTES : PARK_COLLECTION_MINUTES;
+    const grace =
+      args.awaitingChecks === true
+        ? (args.awaitingChecksGraceMinutes ?? AWAITING_CHECKS_GRACE_MINUTES)
+        : PARK_COLLECTION_MINUTES;
     if (!parkOverdue(args.parkedSince, args.nowMs, grace)) return "hold";
     // The park is overdue and nothing is open under it. A resume that IS dispatched
     // claims the parked ask first, so a claim made after the park is a live run holding

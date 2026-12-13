@@ -39,7 +39,7 @@ import { gh } from "./github/gh.ts";
 import { countOpenSiblings } from "./github/sibling-check.ts";
 import { dispatchRunner } from "./actions/dispatch.ts";
 import { resolveNotify } from "./github/notify.ts";
-import { AGGREGATED_TAG, DISPATCH_TAG, STOP_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
+import { AGGREGATED_TAG, DISPATCHES_TAG, DISPATCH_TAG, STOP_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
 import { parentIssueOf } from "./github/parent-issue.ts";
 import { lastReopenedAt } from "./github/reopened.ts";
 import { mostRecentAgentOn } from "./github/agent-on-issue.ts";
@@ -470,10 +470,14 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
     AGGREGATED_TAG.write(opts.closedNum),
     `Atomaton: All sub-tasks completed (last: #${opts.closedNum}). Re-invoking the parent's agent for aggregation.`,
   ];
+  // The dispatch tag and the request it serves (#1299). `self`, because this comment is
+  // both: the aggregation is not made for an older request on the parent — the child's
+  // completion is what asks for it, and that lives on the child. Both lines go together,
+  // so `takeBackDispatchTag` below takes the record with the tag.
   const markerId = commentOnWithId(
     opts.repo,
     opts.parent,
-    [...(agent === "" ? [] : [DISPATCH_TAG.write(agent)]), ...markerLines].join("\n"),
+    [...(agent === "" ? [] : [DISPATCH_TAG.write(agent), DISPATCHES_TAG.write({ kind: "self" })]), ...markerLines].join("\n"),
   );
   if (markerId === null) {
     const why =

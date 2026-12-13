@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { makeConfigDir, parseGithubOutput, removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { WAVE_SLOTS } from "../../domain/delivery/wave-plan.ts";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -65,8 +66,18 @@ function plan(
   }
 }
 
-const names = (jobs: string | undefined) =>
-  (JSON.parse(jobs ?? "[]") as { name: string }[]).map((job) => job.name);
+/**
+ * Everything planned, in the order the runs happen.
+ *
+ * The plan is published one matrix per wave slot now, so the entries are spread over
+ * `w1`…`w5` — the waves that survived the selection, renumbered from 1. Concatenating
+ * the slots is the same thing as the old single list whenever the selection kept the
+ * declared order, which every case here does.
+ */
+const planned = (outputs: Record<string, string>): { name: string; [key: string]: unknown }[] =>
+  WAVE_SLOTS.flatMap((slot) => JSON.parse(outputs[`w${slot}`] ?? "[]") as { name: string }[]);
+
+const names = (outputs: Record<string, string>) => planned(outputs).map((job) => job.name);
 
 const PUSH_MAIN = ["--ref", "refs/heads/main", "--default-branch", "main", "--before", "1111", "--after", "2222"];
 const PUSH_DEVELOP = ["--ref", "refs/heads/develop", "--default-branch", "main", "--before", "1111", "--after", "2222"];
@@ -75,19 +86,23 @@ describe("plan-deploy.ts", () => {
   test("a push to the default branch plans the entries naming no branches", () => {
     const r = plan(PUSH_MAIN);
     expect(r.status).toBe(0);
-    expect(names(r.outputs.jobs)).toEqual(["release"]);
+    expect(names(r.outputs)).toEqual(["release"]);
   });
 
   /** The whole matrix entry, because it is the contract with the generated workflow. */
   test("a push to a branch an entry names plans that one, with its own secrets", () => {
     const r = plan(PUSH_DEVELOP);
     expect(r.status).toBe(0);
-    expect(JSON.parse(r.outputs.jobs ?? "[]")).toEqual([
+    expect(planned(r.outputs)).toEqual([
       {
         name: "staging",
         runs_on: '["ubuntu-latest"]',
         commands: ["./stage.sh"],
         secrets: ["STAGING_TOKEN"],
+        // Carried into the matrix because the job reads them from there: its wave is
+        // the job it runs in, and its ceiling is that entry's own.
+        wave: 1,
+        timeout_minutes: 60,
         ref: "refs/heads/develop",
       },
     ]);
@@ -96,7 +111,7 @@ describe("plan-deploy.ts", () => {
   test("a pushed tag plans the entries whose patterns claim it", () => {
     const r = plan(["--ref", "refs/tags/v1.0.0", "--default-branch", "main", "--before", "1111", "--after", "2222"]);
     expect(r.status).toBe(0);
-    expect(names(r.outputs.jobs)).toEqual(["production"]);
+    expect(names(r.outputs)).toEqual(["production"]);
   });
 
   /**
@@ -106,7 +121,7 @@ describe("plan-deploy.ts", () => {
   test("a push nothing claimed publishes an empty matrix and stays green", () => {
     const r = plan(["--ref", "refs/heads/feature-x", "--default-branch", "main", "--before", "1111", "--after", "2222"]);
     expect(r.status).toBe(0);
-    expect(names(r.outputs.jobs)).toEqual([]);
+    expect(names(r.outputs)).toEqual([]);
   });
 
   test("a bad declaration fails rather than reading as a project that deploys nothing", () => {
@@ -137,7 +152,7 @@ describe("plan-deploy.ts", () => {
       expect(r.status).toBe(1);
       expect(r.stderr).toContain("not covered by a ruleset requiring a pull request");
       expect(r.stderr).toContain("Refused to deploy: staging");
-      expect(r.outputs.jobs).toBeUndefined();
+      expect(planned(r.outputs)).toEqual([]);
     });
 
     test("rules that could not be read are refused too, not assumed to be there", () => {
@@ -191,12 +206,14 @@ describe("plan-deploy.ts", () => {
     test("a tag on the branch deploys, and ships the tag's tree", () => {
       const r = plan(PUSH_TAG);
       expect(r.status).toBe(0);
-      expect(JSON.parse(r.outputs.jobs ?? "[]")).toEqual([
+      expect(planned(r.outputs)).toEqual([
         {
           name: "production",
           runs_on: '["ubuntu-latest"]',
           commands: ["./prod.sh"],
           secrets: [],
+          wave: 1,
+          timeout_minutes: 60,
           ref: "refs/tags/v1.0.0",
         },
       ]);
@@ -210,7 +227,7 @@ describe("plan-deploy.ts", () => {
     test("a tag off the branch deploys nothing, says why, and stays green", () => {
       const r = plan(PUSH_TAG, { contained: OUTSIDE });
       expect(r.status).toBe(0);
-      expect(names(r.outputs.jobs)).toEqual([]);
+      expect(names(r.outputs)).toEqual([]);
       expect(r.stderr).toContain("is not on 'main'");
       expect(r.stderr).toContain("production");
     });
@@ -230,7 +247,7 @@ describe("plan-deploy.ts", () => {
     test("a merge deploys the tags it made reachable, each on its own tree", () => {
       const r = plan([...PUSH_MAIN, "--before", "oldsha"], { added: "aaaa111" });
       expect(r.status).toBe(0);
-      const jobs = JSON.parse(r.outputs.jobs ?? "[]") as { name: string; ref: string }[];
+      const jobs = planned(r.outputs) as { name: string; ref: string }[];
       expect(jobs.map((job) => `${job.name}@${job.ref}`)).toEqual([
         "release@refs/heads/main",
         "production@refs/tags/v1.0.0",
@@ -239,7 +256,7 @@ describe("plan-deploy.ts", () => {
 
     test("and ignores a reachable tag no pattern claims", () => {
       const r = plan([...PUSH_MAIN, "--before", "oldsha"], { added: "bbbb222" });
-      expect(names(r.outputs.jobs)).toEqual(["release"]);
+      expect(names(r.outputs)).toEqual(["release"]);
     });
   });
 

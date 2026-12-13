@@ -734,6 +734,8 @@ describe("the refused hand-off (#194)", () => {
     dispatchedBy?: string;
     /** The ask the caller named — the runner's hand-off names its own result comment (#285). */
     ask?: number;
+    /** The request the marker records having dispatched (#1299). */
+    fulfils?: number;
   }): { outcome: string; stderr: string; ghCalls: string[][]; ops: Record<string, unknown>[] } {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-refusal-"));
     const opsLog = join(dir, "ops.log");
@@ -750,6 +752,7 @@ const outcome = dispatchRunner({
   ${opts.withIdentity ? 'refusalEnding: { answers: 900, run: 42 },' : ""}
   ${opts.dispatchedBy === undefined ? "" : `dispatchedBy: ${JSON.stringify(opts.dispatchedBy)},`}
   ${opts.ask === undefined ? "" : `ask: ${opts.ask},`}
+  ${opts.fulfils === undefined ? "" : `fulfils: ${opts.fulfils},`}
 });
 console.log(outcome);
 `,
@@ -1067,6 +1070,24 @@ console.log(outcome);
 
     const byNobody = markerOf();
     expect(byNobody, "a person's or the machinery's dispatch names no starter").not.toContain("atomaton:dispatched-by");
+  });
+
+  /**
+   * #1299: the marker records the request it went out for, so the thread can say that
+   * request was served. The run claims the MARKER and answers the marker, so nothing else
+   * on the thread records it, and an unlinked request read as standing again.
+   */
+  test("the marker records the request the dispatch went out for", () => {
+    const markerOf = (fulfils?: number): string => {
+      const { ghCalls } = runHandoff({ target: 400, state: "open", ...(fulfils === undefined ? {} : { fulfils }) });
+      const post = ghCalls.find((call) => call.includes("POST")) ?? [];
+      return post.find((arg) => arg.startsWith("body=")) ?? "";
+    };
+
+    const linked = markerOf(900);
+    expect(linked, "the request is named on the marker").toContain("atomaton:dispatches=900");
+    expect(linked, "and the run being started is still named").toContain("atomaton:dispatch=reviewer");
+    expect(markerOf(), "a dispatch made for no comment names none").not.toContain("atomaton:dispatches");
   });
 
   /**

@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { DEFAULT_GOVERNED_PATHS } from "../../domain/delivery/merge-readiness.ts";
 import { resolveChecks } from "../../domain/delivery/check-jobs.ts";
+import { DEFAULT_CHECK_WAIT_MINUTES, WAIT_MARGIN_MINUTES, waitFor } from "../../domain/delivery/wave-plan.ts";
 import { type DeclaredJobsResolution, resolveDeclaredJobs } from "../../domain/delivery/declared-jobs.ts";
 import { configProblems, isRecord } from "../../domain/delivery/deliverable-integrity.ts";
 import { resolveMergeGates, type MergeGatesResolution } from "../../domain/delivery/merge-gates.ts";
@@ -524,6 +525,40 @@ export function getMergeGates(): MergeGatesResolution {
  */
 export function getChecks(): DeclaredJobsResolution {
   return resolveChecks(loadConfig().checks);
+}
+
+/**
+ * How long a validation waits for this project's checks, in minutes.
+ *
+ * Derived from the configuration rather than written into the workflow: `checks.jobs`
+ * may give an entry a `timeout_minutes` above the 30 the shipped default uses, and a
+ * wait fixed at forty minutes would then report "no conclusion" against a check still
+ * running — a red verdict with no defect behind it. Waves run one after another, so the
+ * number sums each wave's longest entry, which is what `domain/delivery/wave-plan.ts`
+ * works out for both waiters here.
+ *
+ * A configuration that cannot be read answers what a default project needs, and that is
+ * not a silent fallback: the plan step fails on a malformed `checks` before any job runs,
+ * and a missing file is a repository this workflow is not the one being asked about.
+ */
+export function checksWaitMinutes(): number {
+  try {
+    return waitFor(getChecks().jobs);
+  } catch {
+    return DEFAULT_CHECK_WAIT_MINUTES;
+  }
+}
+
+/**
+ * How long a validation's hold on a node is trusted before its lock is called dead.
+ *
+ * The wait above, plus the minutes between the wait ending and the thread being read
+ * again — the verdict, the comment and the dispatch. `domain/work/stale-lock.ts` states
+ * why a hold needs one at all: a validation that really died has to recover, and one
+ * that is still waiting must not have its lock released under it.
+ */
+export function awaitingChecksGraceMinutes(): number {
+  return checksWaitMinutes() + WAIT_MARGIN_MINUTES;
 }
 
 /**

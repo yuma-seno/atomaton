@@ -47,6 +47,7 @@ const readers: TurnReaders = {
     const m = /^HOLD ask=(\d+) run=(\d+)/.exec(body);
     return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;
   },
+  dispatches: () => undefined,
 };
 
 const entry = (id: number, body: string, over: { human?: boolean } = {}): IdentifiedComment => ({

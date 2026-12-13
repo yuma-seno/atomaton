@@ -236,6 +236,39 @@ describe("latestRequestOn", () => {
     expect(request.hold).toEqual({ kind: "free" });
   });
 
+  /**
+   * #1299, through the real tag: a marker names the request it went out for, and that
+   * request is spent.
+   *
+   * The hand-off is the machinery's result comment, which the shaping keeps and nothing
+   * answers — its successor claims the MARKER — so the link is the only record that the
+   * hand-off was served. Without it the thread routes to the agent of a run that has
+   * already run.
+   */
+  test("a marker's link spends the hand-off it was posted for", () => {
+    const request = latestRequest("", [
+      comment(
+        10,
+        "2026-10-24T09:00:00Z",
+        "Review done.\n\n/engineer\n<!-- atomaton:agent=reviewer -->\n<!-- atomaton:ended=handoff answers=9 run=4 -->",
+      ),
+      comment(
+        11,
+        "2026-10-24T09:00:01Z",
+        "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatches=10 -->\nAtomaton: `engineer` starting.",
+      ),
+      comment(12, "2026-10-24T09:05:00Z", "<!-- atomaton:took=11 run=5 -->"),
+      comment(
+        13,
+        "2026-10-24T09:20:00Z",
+        "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=done answers=11 run=5 -->\nDone.",
+      ),
+    ]) as { newestRequest?: { agent: string; claim?: unknown } };
+
+    // Nothing is standing: the hand-off is served and the marker's run has ended.
+    expect(request.newestRequest).toBeUndefined();
+  });
+
   // The strict half, and the reason the tolerance is scoped: a person's markdown bullet
   // was never a command the machinery acted on, so it is not the standing request a
   // dispatch is routed by — while the request already in the thread is.

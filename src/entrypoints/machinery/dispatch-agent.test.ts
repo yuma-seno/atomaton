@@ -73,6 +73,22 @@ describe("dispatch-agent.ts", () => {
    * "the node already had an agent asked for it" while no run started. The two paths
    * must use one repository spelling.
    */
+  /**
+   * #1299: the marker records the request the dispatch went out for, so the thread can
+   * say that request was served. The run claims the MARKER and answers the marker, so
+   * nothing else on the thread records it.
+   */
+  test("--fulfils names the request on the marker, and an absent one names nothing", () => {
+    const markerOf = (args: string[]): string => {
+      const r = run(args, [...openTarget, { match: ["workflow", "run"] }]);
+      expect(r.status).toBe(0);
+      const post = r.ghCalls.find((call) => call.includes("POST")) ?? [];
+      return post.find((arg) => arg.startsWith("body=")) ?? "";
+    };
+    expect(markerOf([...HANDOFF, "--fulfils", "900"])).toContain("atomaton:dispatches=900");
+    expect(markerOf(HANDOFF)).not.toContain("atomaton:dispatches");
+  });
+
   test("reads the thread through the placeholder when no --repo is given", () => {
     const r = run(HANDOFF, [...openTarget, { match: ["workflow", "run"] }]);
     expect(r.status).toBe(0);
@@ -283,6 +299,7 @@ describe("dispatch-agent.ts", () => {
       ["a type that is neither issue nor pr", ["--agent", "reviewer", "--number", "1", "--type", "branch", "--context", "x"]],
       ["a number that is not one", ["--agent", "reviewer", "--number", "zero", "--type", "pr", "--context", "x"]],
       ["no context for a person to read", ["--agent", "reviewer", "--number", "1", "--type", "pr"]],
+      ["a --fulfils that is not a comment id", [...HANDOFF, "--fulfils", "the result comment"]],
     ];
 
     for (const [name, args] of cases) {

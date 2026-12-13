@@ -48,6 +48,7 @@ import {
   type ExtraKeys,
 } from "./declared-jobs.ts";
 import { DEPLOY_JOB_RESERVED } from "./declared-secrets.ts";
+import { DEFAULT_DEPLOY_TIMEOUT_MINUTES } from "./wave-plan.ts";
 
 /** Which event deploys an entry, which is also which list it is written in. */
 export type DeployTrigger = "merge" | "tag" | "demand";
@@ -175,6 +176,7 @@ export const DEPLOY_ARMS: Readonly<
     rules: {
       where: "deploy.on_merge",
       secrets: DEPLOY_JOB_RESERVED,
+      defaultTimeoutMinutes: DEFAULT_DEPLOY_TIMEOUT_MINUTES,
       extra: refsFrom({ branches: true }),
     },
   },
@@ -183,6 +185,7 @@ export const DEPLOY_ARMS: Readonly<
     rules: {
       where: "deploy.on_tag",
       secrets: DEPLOY_JOB_RESERVED,
+      defaultTimeoutMinutes: DEFAULT_DEPLOY_TIMEOUT_MINUTES,
       // Both. `tags` says which tags; `branches` says which branch those tags must
       // point into. Without the second, a tag deployment would accept a commit from
       // anywhere -- a feature branch nobody reviewed, tagged by anyone who can push.
@@ -194,6 +197,7 @@ export const DEPLOY_ARMS: Readonly<
     rules: {
       where: "deploy.on_demand",
       secrets: DEPLOY_JOB_RESERVED,
+      defaultTimeoutMinutes: DEFAULT_DEPLOY_TIMEOUT_MINUTES,
       // Neither: nothing about a ref decides whether somebody asked. The empty lists
       // on the resulting entry are never read -- the selector reaches them only for
       // the two arms an event can choose.

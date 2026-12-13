@@ -60,15 +60,39 @@ export function matrixSecretEnv(): Record<string, string> {
   };
 }
 
+/** One earlier wave's job, and the plan output that says whether it had anything to do. */
+export interface WavePrerequisite {
+  readonly job: DefinedJob<Record<string, string>>;
+  /** The planning job's output this job's matrix was published under. */
+  readonly output: string;
+}
+
 /**
- * One GitHub job per entry a planning job published.
+ * One GitHub job per entry a planning job published — one per wave slot.
  *
  * `fromJSON(matrix.runs_on)` always, so one label and a self-hosted runner's several
- * are consumed the same way -- see `domain/delivery/runner-label.ts`.
+ * are consumed the same way -- see `domain/delivery/runner-label.ts`. The same is true
+ * of `timeout-minutes`: it is the entry's own `timeout_minutes`, read from its matrix
+ * entry, because one list can hold a two-minute lint and a forty-minute suite and a
+ * number written here would be wrong for one of them.
  *
  * `if: … != '[]'`, because a matrix over an empty list is an error rather than an
- * empty job. A project that declared none of these publishes an empty list, and
- * whatever reads the outcome treats `skipped` as "there was nothing to do".
+ * empty job. A project that declared none of these publishes an empty list, so a wave
+ * nobody put an entry in is skipped and the run is green.
+ *
+ * ## Why the `if:` is more than "not empty" once there are waves
+ *
+ * Waves run in order, so wave 2 `needs` wave 1 — but a SKIPPED dependency is not a
+ * failed one, and GitHub skips a job whose `needs` skipped unless its condition says
+ * otherwise. The first wave of a run is often empty (a selection need not include it),
+ * and without saying so the second wave would be skipped behind it and a pull request
+ * would go green having run nothing.
+ *
+ * So each prerequisite contributes `needs.<job>.result == 'success' ||
+ * needs.<plan>.outputs.<wave> == '[]'`: either the wave before this one ran, or it had
+ * nothing to run. A failed wave is neither, so the chain stops there — and `always()`
+ * is what makes the job evaluated at all rather than skipped on its predecessor's
+ * result. `!cancelled()` keeps a cancelled run from starting more work.
  *
  * `planJob` is the job itself, not its name. It was a name, and a name is a string
  * that nothing checks: a `needs:` entry naming nothing is not an error to GitHub,
@@ -81,26 +105,58 @@ export function matrixJob(
   jobName: string,
   planJob: DefinedJob<Record<string, string>>,
   options: {
-    readonly timeoutMinutes: number;
-    readonly failFast: boolean;
-    readonly maxParallel?: number;
-    readonly permissions: Readonly<Record<string, string>>;
     /**
      * Which of the planning job's outputs holds this matrix.
      *
-     * A planner that publishes more than one list opens one job per list, and the lists
-     * are what differ -- `checks` splits its entries by whether they named a secret, so
-     * the two jobs read `uncredentialled` and `credentialled` from the same job. Default
-     * `jobs`, which is the one output a planner with nothing to split publishes.
+     * One per wave slot, and `checks` publishes two per wave because it splits its
+     * entries by whether they named a secret: the two jobs read `w1_uncredentialled` and
+     * `w1_credentialled` from the same planning job.
      */
-    readonly output?: string;
+    readonly output: string;
+    /**
+     * The wave before this one, whose jobs this one waits for — one entry per job, with
+     * the plan output that says whether that job had an entry to run.
+     *
+     * Empty for the first wave, which waits for the planning job alone.
+     */
+    readonly after?: readonly WavePrerequisite[];
+    readonly failFast: boolean;
+    readonly permissions: Readonly<Record<string, string>>;
   },
   steps: readonly unknown[],
 ): DefinedJob {
-  const published = planJob.rawOutputs[options.output ?? "jobs"] ?? planJob.rawOutputs.jobs;
+  const published = planJob.rawOutputs[options.output];
   if (published === undefined) {
     throw new Error(`${jobName}: the planning job ${planJob.name} publishes no \`${options.output}\` output`);
   }
+  const after = options.after ?? [];
+  let condition = JobCondition.isNot(published, "[]");
+  for (const prerequisite of after) {
+    const planned = planJob.rawOutputs[prerequisite.output];
+    if (planned === undefined) {
+      throw new Error(
+        `${jobName}: the planning job ${planJob.name} publishes no \`${prerequisite.output}\` output, ` +
+          `so whether ${prerequisite.job.name} had anything to run cannot be read`,
+      );
+    }
+    condition = condition.and(
+      JobCondition.is(prerequisite.job.rawResult, "success").or(JobCondition.is(planned, "[]")),
+    );
+  }
+  // Only once there is something to chain: a first wave keeps the plain condition, and
+  // with it the implicit `success()` GitHub applies — the planning job must have run.
+  //
+  // After that the condition is evaluated whatever the dependencies did, which is what
+  // makes a skipped wave a pass and a failed one a stop. The planning job's own result
+  // is then written out rather than left implicit: `always()` switches the implicit
+  // `success()` off, and a plan that failed publishes no matrices — so without this the
+  // job would run against an empty output and fail on `fromJSON` instead of skipping.
+  if (after.length > 0) {
+    condition = JobCondition.of("always() && !cancelled()")
+      .and(JobCondition.is(planJob.rawResult, "success"))
+      .and(condition);
+  }
+
   return new DefinedJob(
     jobName,
     {
@@ -114,14 +170,15 @@ export function matrixJob(
       // failing job reports itself as, so it is the whole of what somebody sees when
       // they are looking for which one went wrong.
       name: `${jobName} (\${{ matrix.name }})`,
-      needs: [planJob],
-      if: JobCondition.isNot(published, "[]"),
+      needs: [planJob, ...after.map((prerequisite) => prerequisite.job)],
+      if: condition,
       "runs-on": "${{ fromJSON(matrix.runs_on) }}" as unknown as string,
-      "timeout-minutes": options.timeoutMinutes,
+      "timeout-minutes": "${{ fromJSON(matrix.timeout_minutes) }}" as unknown as number,
       permissions: options.permissions,
       strategy: {
+        // No `max-parallel`: everything in a wave runs at the same time, and the batches
+        // are the wave jobs' `needs` chain rather than one job's inner queue.
         "fail-fast": options.failFast,
-        ...(options.maxParallel === undefined ? {} : { "max-parallel": options.maxParallel }),
         matrix: { include: `\${{ fromJSON(${published}) }}` },
       },
     },

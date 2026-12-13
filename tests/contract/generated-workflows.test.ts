@@ -15,6 +15,13 @@ import { buildAgentEnv } from "../../src/entrypoints/machinery/lib/agent-env.ts"
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
 import { CHECK_JOB_NAME } from "../../src/domain/delivery/required-check.ts";
 import { mainRuleset } from "../../src/domain/delivery/main-ruleset.ts";
+import { WAVE_SLOTS, waveOutput } from "../../src/domain/delivery/wave-plan.ts";
+
+/** Every matrix output the plan step publishes, by the name the workflow reads. */
+const CHECK_WAVE_OUTPUTS = WAVE_SLOTS.flatMap((slot) => [
+  waveOutput(slot, "uncredentialled"),
+  waveOutput(slot, "credentialled"),
+]);
 
 /**
  * These tests read the workflows `bun run synth` writes, PARSE them, and check
@@ -44,7 +51,9 @@ type Job = {
   if?: string;
   needs?: string[];
   "runs-on"?: unknown;
-  "timeout-minutes"?: number;
+  // A number, or an expression reading the matrix's own entry: every job a project's
+  // commands run in takes its ceiling from `timeout_minutes` rather than a constant.
+  "timeout-minutes"?: number | string;
   permissions?: Record<string, string>;
   env?: Record<string, string>;
   outputs?: Record<string, string>;
@@ -1269,8 +1278,8 @@ describe("generated workflows", () => {
     // off the matrix instead — the same mechanism, one step closer to the thing that
     // named them.
     for (const carrier of [
-      { file: "atomaton-check.yml", job: "credentialled-checks", step: "Run this check's commands" },
-      { file: "atomaton-deploy.yml", job: "deploy", step: "Run this deployment's commands" },
+      { file: "atomaton-check.yml", job: "credentialled-checks-w1", step: "Run this check's commands" },
+      { file: "atomaton-deploy.yml", job: "deploy-w1", step: "Run this deployment's commands" },
     ]) {
       const found = step(stepsIn(carrier.file, carrier.job), carrier.step);
       for (let slot = 0; slot < SECRET_SLOTS; slot++) {
@@ -1398,16 +1407,16 @@ describe("generated workflows", () => {
     ).toEqual(["opened", "synchronize", "reopened"]);
     // A check that cannot talk to GitHub is the only thing in the system that
     // cannot, and the failure reads as a broken command rather than no token.
-    expect(step(stepsIn("atomaton-check.yml", "checks"), "Run this check's commands").env?.GH_TOKEN).toBe(
+    expect(step(stepsIn("atomaton-check.yml", "checks-w1"), "Run this check's commands").env?.GH_TOKEN).toBe(
       "${{ github.token }}",
     );
 
     const deploy = load("atomaton-deploy.yml");
     // Cutting a release is a deployment. Read-only would push every project that
     // ships that way into keeping a personal access token instead.
-    expect(deploy.jobs?.deploy?.permissions?.contents).toBe("write");
+    expect(deploy.jobs?.["deploy-w1"]?.permissions?.contents).toBe("write");
     expect(
-      step(stepsIn("atomaton-deploy.yml", "deploy"), "Run this deployment's commands").env?.GH_TOKEN,
+      step(stepsIn("atomaton-deploy.yml", "deploy-w1"), "Run this deployment's commands").env?.GH_TOKEN,
       "`contents: write` alone is a permission nothing can reach",
     ).toBe("${{ github.token }}");
     // `on_merge` has to mean a person's merge into whichever branch the entry named,
@@ -1630,18 +1639,24 @@ describe("generated workflows", () => {
    * runner is, so it cannot itself be on it.
    */
   test("every job that runs a project's commands takes its runner from configuration", () => {
-    for (const [file, workJob, planJob] of [
-      ["atomaton-check", "checks", "plan-checks"],
-      ["atomaton-check", "credentialled-checks", "plan-checks"],
-      ["atomaton-deploy", "deploy", "plan-deploy"],
+    for (const [file, workJobs, planJob] of [
+      ["atomaton-check", ["checks-w1", "credentialled-checks-w1"], "plan-checks"],
+      ["atomaton-deploy", ["deploy-w1"], "plan-deploy"],
     ] as const) {
       const jobs = load(`${file}.yml`).jobs ?? {};
-      const work = jobs[workJob];
-      expect(work, `${file}.yml must have a ${workJob} job`).toBeDefined();
-      expect(String(work?.["runs-on"] ?? ""), `${workJob} takes the runner its entry declared`).toBe(
-        "${{ fromJSON(matrix.runs_on) }}",
-      );
-      expect(work?.needs, `${workJob} must wait for the job that read the configuration`).toEqual([planJob]);
+      for (const workJob of workJobs) {
+        const work = jobs[workJob];
+        expect(work, `${file}.yml must have a ${workJob} job`).toBeDefined();
+        expect(String(work?.["runs-on"] ?? ""), `${workJob} takes the runner its entry declared`).toBe(
+          "${{ fromJSON(matrix.runs_on) }}",
+        );
+        // The first wave is the one that waits for the planning job alone; a later
+        // wave waits for the wave before it as well, which the next test reads.
+        expect(work?.needs, `${workJob} must wait for the job that read the configuration`).toEqual([planJob]);
+        expect(String(work?.["timeout-minutes"] ?? ""), `${workJob} takes the ceiling its entry declared`).toBe(
+          "${{ fromJSON(matrix.timeout_minutes) }}",
+        );
+      }
       expect(jobs[planJob]?.["runs-on"], `${planJob} finds out what the runner is, so it cannot be on it`).toBe(
         "ubuntu-latest",
       );
@@ -1668,24 +1683,57 @@ describe("generated workflows", () => {
     ).toBeUndefined();
     expect(deploy.jobs?.["plan-deploy"]?.permissions?.actions).toBeUndefined();
 
-    const waiting = deploy.jobs?.["dispatch-new-tags"]?.["timeout-minutes"] as number;
-    const publishing = deploy.jobs?.deploy?.["timeout-minutes"] as number;
-    expect(waiting, "dispatch-new-tags declares its bound").toBeGreaterThan(0);
-    expect(publishing, "deploy declares its bound").toBeGreaterThan(0);
-    expect(waiting, "waiting for a run must not time out before the run does").toBeGreaterThan(publishing);
+    // Derived, not two constants that have to be kept in the right order: the planning
+    // job publishes what the whole deployment plan may last, and the waiting job reads
+    // it for both its own ceiling and the poll budget it spends. A project that raises
+    // one entry's `timeout_minutes` moves the wait with it.
+    expect(
+      deploy.jobs?.["dispatch-new-tags"]?.["timeout-minutes"],
+      "dispatch-new-tags takes its bound from the plan rather than a number of its own",
+    ).toBe("${{ fromJSON(needs.plan-deploy.outputs.wait_minutes) }}");
+    expect(deploy.jobs?.["plan-deploy"]?.outputs?.wait_minutes, "and the plan publishes it").toBe(
+      "${{ steps.plan.outputs.wait_minutes }}",
+    );
+    const dispatch = step(stepsIn("atomaton-deploy.yml", "dispatch-new-tags"), "Deploy any tag these deployments created");
+    expect(
+      dispatch.env?.ATOMATON_RUN_WAIT_ATTEMPTS,
+      "the poll budget is the same number, so the script cannot stop asking while the job still waits",
+    ).toBe("${{ fromJSON(needs.plan-deploy.outputs.wait_minutes) * 6 }}");
   });
 
   /**
-   * Deployments run one at a time, in declared order, and stop at the first failure.
+   * The waves keep the order, and a failure stops the run at the wave boundary.
    *
-   * That is what the single job provided by running them in a bash loop, and the one
-   * thing a matrix takes away by default: two deployments racing, or the rest of an
-   * estate shipped after one of them broke.
+   * That is what one job running a bash loop provided, and the two things a matrix
+   * takes away by default: an order, and a stop. The order is the `needs` chain between
+   * the wave jobs, and the stop is that each wave's condition requires the one before it
+   * to have succeeded — while a wave that was not selected is `[]` and passes through.
+   *
+   * `fail-fast: false` is the deliberate opposite of the loop: a failure inside a wave
+   * must not cancel the entries beside it, because they are different deployments.
    */
-  test("the deploy matrix keeps the order and the stop the loop used to give", () => {
-    const deploy = load("atomaton-deploy.yml");
-    expect(deploy.jobs?.deploy?.strategy?.["max-parallel"], "one deployment at a time").toBe(1);
-    expect(deploy.jobs?.deploy?.strategy?.["fail-fast"], "and none after one fails").toBe(true);
+  test("the deploy waves keep the order, and a failure stops the run between them", () => {
+    const jobs = load("atomaton-deploy.yml").jobs ?? {};
+    const waveNames = [1, 2, 3, 4, 5].map((slot) => `deploy-w${slot}`);
+    for (const [index, job] of waveNames.entries()) {
+      expect(jobs[job], `${job} must exist`).toBeDefined();
+      expect(jobs[job]?.strategy?.["fail-fast"], `${job} must not cancel its siblings`).toBe(false);
+      expect(jobs[job]?.strategy?.["max-parallel"], `${job} runs its entries at once`).toBeUndefined();
+      // Wave 1 waits for the plan alone; the rest wait for the wave before them too.
+      const previous = index === 0 ? [] : [waveNames[index - 1] as string];
+      expect(jobs[job]?.needs).toEqual(["plan-deploy", ...previous]);
+      if (index > 0) {
+        expect(String(jobs[job]?.if), `${job} must stop behind a wave that failed`).toContain(
+          `needs.${previous[0]}.result == 'success'`,
+        );
+      }
+    }
+    // The tag dispatch is the one job that would build on a failed wave, so its
+    // condition reads every wave rather than just the last.
+    const dispatchCondition = String(jobs["dispatch-new-tags"]?.if);
+    for (const job of waveNames) {
+      expect(dispatchCondition, `dispatch-new-tags must read ${job}`).toContain(`needs.${job}.result == 'success'`);
+    }
   });
 
   /**
@@ -1850,7 +1898,7 @@ describe("generated workflows", () => {
    */
   test("a matrix check names itself by its entry, not by everything in it", () => {
     const jobs = load("atomaton-check.yml").jobs ?? {};
-    for (const job of ["checks", "credentialled-checks"]) {
+    for (const job of ["checks-w1", "credentialled-checks-w1"]) {
       expect(
         jobs[job]?.name,
         `${job} must name itself, or GitHub names it after every field of the entry`,
@@ -1942,7 +1990,7 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
   // (a) Every job whose working tree is the pull request has the machinery beside
   // it, and nothing runs a script from the tree under review.
   test("every job that works in the pull request has the machinery beside it", () => {
-    for (const job of ["checks", "atomaton-tools"]) {
+    for (const job of ["checks-w1", "atomaton-tools"]) {
       const checkout = checkSteps(job).find((candidate) => candidate.with?.path === "atomaton-machinery");
       expect(checkout, `${job}: a checkout into atomaton-machinery`).toBeDefined();
       expect(String(checkout?.with?.ref), `${job}: the machinery must be the default branch`).toContain(
@@ -1973,7 +2021,7 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
   // credentialed entry resolves to whatever the pull request put at that path, and
   // runs it with the credential in the environment.
   test("a credentialed check's commands resolve against the default branch, not the pull request", () => {
-    const checkouts = checkSteps("credentialled-checks").filter((candidate) =>
+    const checkouts = checkSteps("credentialled-checks-w1").filter((candidate) =>
       candidate.uses?.startsWith("actions/checkout"),
     );
     expect(checkouts, "two checkouts: the tree the commands run in, and the data").toHaveLength(2);
@@ -1991,7 +2039,7 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
       "the head commit the dispatch names, which is the only tree this run may take from the pull request",
     ).toBe("${{ inputs.pr_head }}");
 
-    const carrier = step(checkSteps("credentialled-checks"), "Run this check's commands");
+    const carrier = step(checkSteps("credentialled-checks-w1"), "Run this check's commands");
     expect(carrier.env?.ATOMATON_PR_TREE, "the commands are handed it under its own name").toBe(
       `\${{ github.workspace }}/${pullRequestTree}`,
     );
@@ -2008,7 +2056,7 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
   // emptiness is a fact about today's configuration, absence is a property of the
   // workflow.
   test("a check's credentials are the ones its own entry named", () => {
-    const uncredentialled = step(checkSteps("checks"), "Run this check's commands");
+    const uncredentialled = step(checkSteps("checks-w1"), "Run this check's commands");
     expect(
       Object.keys(uncredentialled.env ?? {}).filter((name) => name.startsWith(SECRET_SLOT_PREFIX)),
       "a check that named no secret has nowhere to put one",
@@ -2018,7 +2066,7 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
       "${{ github.token }}",
     );
 
-    const credentialled = step(checkSteps("credentialled-checks"), "Run this check's commands");
+    const credentialled = step(checkSteps("credentialled-checks-w1"), "Run this check's commands");
     for (let slot = 0; slot < SECRET_SLOTS; slot++) {
       expect(credentialled.env?.[`${SECRET_SLOT_PREFIX}${slot}`], `slot ${slot}`).toBe(
         `\${{ secrets[matrix.secrets[${slot}]] }}`,
@@ -2028,24 +2076,37 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
   });
 
   // The required context is `atomaton-check`, and it reads the planning job too. The
-  // two matrices are SKIPPED when a list could not be read, and a verdict that read
-  // only them would call a malformed `checks` a pass — the required check green over
-  // a pull request whose checks never ran.
-  test("the verdict reads the job that planned the matrix, and the plan publishes one list per job", () => {
+  // wave jobs are SKIPPED when a list could not be read, and a verdict that read only
+  // them would call a malformed `checks` a pass — the required check green over a pull
+  // request whose checks never ran.
+  //
+  // Every wave job is also read BY NAME, and paired with the plan output that says
+  // whether it had anything to run. That pairing is the whole difference between an
+  // empty wave (a pass) and a wave the chain stopped behind a failure (not one), and
+  // the two report the same `skipped`.
+  test("the verdict reads the job that planned the matrix, and the plan publishes one matrix per wave", () => {
     const verdict = load("atomaton-check.yml").jobs?.[CHECK_JOB_NAME];
     expect(verdict?.needs, "the planning job is one of the verdict's dependencies").toContain("plan-checks");
-    expect(
-      verdict?.steps?.find((candidate) => candidate.name === "Report the verdict of every check job")?.env?.PLAN_RESULT,
-      "and its result is one of the verdicts read",
-    ).toBe("${{ needs.plan-checks.result }}");
+    const env = verdict?.steps?.find((candidate) => candidate.name === "Report the verdict of every check job")?.env;
+    expect(env?.PLAN_RESULT, "and its result is one of the verdicts read").toBe("${{ needs.plan-checks.result }}");
 
-    // The split decides which job an entry lands in, and the matrix is built from the
-    // output, so the output is what has to be checked.
+    // The split decides which job an entry lands in, the wave decides when it runs, and
+    // the matrix is built from the output, so the output is what has to be checked.
     const plan = load("atomaton-check.yml").jobs?.["plan-checks"];
-    expect(plan?.outputs?.uncredentialled, "one output per list").toBe(
-      "${{ steps.split.outputs.uncredentialled }}",
-    );
-    expect(plan?.outputs?.credentialled).toBe("${{ steps.split.outputs.credentialled }}");
+    for (const slot of [1, 2, 3, 4, 5]) {
+      for (const kind of ["uncredentialled", "credentialled"]) {
+        const output = `w${slot}_${kind}`;
+        expect(plan?.outputs?.[output], `${output} must be published from the plan step`).toBe(
+          `\${{ steps.plan.outputs.${output} }}`,
+        );
+        expect(env?.[`W${slot}_${kind === "uncredentialled" ? "PLAIN" : "SECRET"}_PLANNED`], `${output} is read as planned`).toBe(
+          `\${{ needs.plan-checks.outputs.${output} != '[]' }}`,
+        );
+        expect(verdict?.needs, `the ${output} job is one of the verdict's dependencies`).toContain(
+          `${kind === "uncredentialled" ? "checks" : "credentialled-checks"}-w${slot}`,
+        );
+      }
+    }
   });
 });
 
@@ -2245,7 +2306,12 @@ describe("a script the machinery is missing is measured against the pull request
         `no ${basename(carrier.deployed)} on the machinery root`,
       );
       if (carrier.publishesEmptyList) {
-        expect(run.outputs.jobs, "and the matrices are published empty").toBe("[]");
+        // Every slot, not one list: the wave jobs decide whether to run from these
+        // outputs, and `fromJSON` of a value that was never written is not an empty
+        // matrix.
+        for (const output of CHECK_WAVE_OUTPUTS) {
+          expect(run.outputs[output], `and every matrix is published empty (${output})`).toBe("[]");
+        }
       }
     }
   });
@@ -2285,16 +2351,31 @@ describe("a script the machinery is missing is measured against the pull request
     expect(verdict.env?.PLAN_DEGRADED).toBe("${{ needs.plan-checks.outputs.degraded }}");
     expect(verdict.env?.TOOLS_DEGRADED).toBe("${{ needs.atomaton-tools.outputs.degraded }}");
 
+    /**
+     * What the ten wave jobs of an ordinary run report: nothing planned, nothing ran.
+     *
+     * The verdict pairs each job's result with the plan output that says whether it had
+     * entries, so the two travel together — a result on its own cannot tell an empty
+     * wave from one the chain stopped behind a failure.
+     */
+    const idleWaves = (): Record<string, string> =>
+      Object.fromEntries(
+        WAVE_SLOTS.flatMap((slot) =>
+          ["PLAIN", "SECRET"].flatMap((kind) => [
+            [`W${slot}_${kind}_PLANNED`, "false"],
+            [`W${slot}_${kind}_RESULT`, "skipped"],
+          ]),
+        ),
+      );
+
     const counted = (env: Record<string, string>): { status: number | null; stdout: string } =>
       spawnSync("bash", ["-e", "-o", "pipefail", "-c", verdict.run ?? ""], {
         encoding: "utf8",
-        env: { ...hermeticEnv(), ...env },
+        env: { ...hermeticEnv(), ...idleWaves(), ...env },
       });
 
     const ordinary = counted({
       PLAN_RESULT: "success",
-      CHECKS_RESULT: "success",
-      CREDENTIALLED_CHECKS_RESULT: "skipped",
       TOOLS_RESULT: "success",
     });
     expect(ordinary.status, "an ordinary run passes").toBe(0);
@@ -2303,8 +2384,6 @@ describe("a script the machinery is missing is measured against the pull request
 
     const degraded = counted({
       PLAN_RESULT: "success",
-      CHECKS_RESULT: "skipped",
-      CREDENTIALLED_CHECKS_RESULT: "skipped",
       TOOLS_RESULT: "skipped",
       PLAN_DEGRADED: "no plan-checks.ts on the machinery root; this change carries it",
       TOOLS_DEGRADED: "no check-live-tools.ts on the machinery root; this change carries it",
@@ -2312,6 +2391,53 @@ describe("a script the machinery is missing is measured against the pull request
     expect(degraded.status, "a measured degrade is still a pass").toBe(0);
     expect(degraded.stdout).toMatch(/degraded plans:\s+1 \(no plan-checks\.ts on the machinery root/);
     expect(degraded.stdout).toMatch(/degraded tool checks:\s+1 \(no check-live-tools\.ts on the machinery root/);
+  });
+
+  /**
+   * `skipped` is two states, and the pair is what separates them.
+   *
+   * A wave nobody selected is skipped and is a pass. A wave the chain stopped behind a
+   * failure is skipped too, and read as a pass on the word alone it reports the
+   * required check green over a pull request whose later waves never ran. The failing
+   * wave names itself; the ones behind it are named by the plan output that says they
+   * had entries.
+   */
+  test("a wave that was planned and did not run fails the verdict, and an empty wave does not", () => {
+    const jobs = load("atomaton-check.yml").jobs;
+    const verdict = step(jobs?.[CHECK_JOB_NAME]?.steps ?? [], "Report the verdict of every check job");
+    const counted = (env: Record<string, string>): { status: number | null; stdout: string } => {
+      const idle = Object.fromEntries(
+        WAVE_SLOTS.flatMap((slot) =>
+          ["PLAIN", "SECRET"].flatMap((kind) => [
+            [`W${slot}_${kind}_PLANNED`, "false"],
+            [`W${slot}_${kind}_RESULT`, "skipped"],
+          ]),
+        ),
+      );
+      return spawnSync("bash", ["-e", "-o", "pipefail", "-c", verdict.run ?? ""], {
+        encoding: "utf8",
+        env: { ...hermeticEnv(), ...idle, ...env },
+      });
+    };
+
+    const empty = counted({ PLAN_RESULT: "success", TOOLS_RESULT: "success" });
+    expect(empty.status, "a wave nobody selected reports skipped and passes").toBe(0);
+
+    const stopped = counted({
+      PLAN_RESULT: "success",
+      TOOLS_RESULT: "success",
+      W1_PLAIN_PLANNED: "true",
+      W1_PLAIN_RESULT: "failure",
+      W2_SECRET_PLANNED: "true",
+      W2_SECRET_RESULT: "skipped",
+    });
+    expect(stopped.status, "a wave behind a failure is not a pass").toBe(1);
+    expect(stopped.stdout, "the wave that ran and failed").toContain(
+      "wave 1 (PLAIN) had checks to run and reported 'failure'",
+    );
+    expect(stopped.stdout, "and the one the chain stopped").toContain(
+      "wave 2 (SECRET) had checks to run and reported 'skipped'",
+    );
   });
 });
 
@@ -2384,5 +2510,49 @@ describe("a person's pull request reaches the checks without its own files being
     const handOff = step(stepsIn("atomaton-pr-entry.yml", "hand-off"), "Hand the pull request to validation");
     expect(argument(handOff, "--asked-by-person"), "the wait is worth a comment on this thread").toBe("true");
     expect(argument(handOff, "--ask"), "no comment asked for this run, so none may be taken down").toBeUndefined();
+  });
+});
+
+/**
+ * The one run this workflow must keep green with nothing planned: an upgrade.
+ *
+ * A default branch that predates `plan-deploy.ts` is what the pull request carrying it
+ * meets, and the step answers with a warning and empty matrices rather than a failure.
+ * Every wave job decides whether to run from those matrices, and an output the step did
+ * not write is not `[]` — it is the empty string, which is not equal to `[]` and is what
+ * `fromJSON` throws on. So the step owes all five slots, and it owed them silently:
+ * nothing here caught the old `jobs=[]` name, and the check side already had this test.
+ */
+describe("the deploy upgrade path publishes a slot per wave", () => {
+  test("with no plan-deploy.ts, every wave is published empty and the run stays green", () => {
+    const body = executed(
+      step(
+        stepsIn("atomaton-deploy.yml", "plan-deploy"),
+        "Read `deploy` and select what this run is for",
+      ),
+    );
+    const root = mkdtempSync(join(tmpdir(), "deploy-upgrade-"));
+    const outputPath = join(root, "github_output");
+    writeFileSync(outputPath, "");
+    try {
+      const r = spawnSync("bash", ["-e", "-o", "pipefail", "-c", body], {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...hermeticEnv(), GITHUB_OUTPUT: outputPath },
+      });
+      expect(r.status, "an upgrade must not fail the run it is the reason for").toBe(0);
+      expect(r.stdout, "and says why nothing deployed").toContain("::warning::");
+
+      const published = outputsOf(outputPath);
+      for (const slot of [1, 2, 3, 4, 5]) {
+        expect(published[waveOutput(slot)], `wave ${slot} must be published as empty`).toBe("[]");
+      }
+      expect(published.jobs, "the old single-list output is read by nothing now").toBeUndefined();
+      // Read by `dispatch-new-tags`' `timeout-minutes`, which GitHub evaluates even for a
+      // job its condition skips — so an empty value here fails a job that should not run.
+      expect(Number(published.wait_minutes), "the wait has a value even with nothing planned").toBeGreaterThan(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
