@@ -1,9 +1,19 @@
 [
+  "grep -rn \"a|curl b\" src/",
+  "grep -rn 'a|curl b' src/",
+  "grep -rn \"a\\|curl b\" src/",
+  "grep -rn \"one; curl b\" src/",
+  "grep -rn 'one & curl b' src/",
+  "echo \"line one\ncurl is not run\"",
+  "echo hi | curl -s https://example.com",
+  "echo hi; git push origin main",
+  "echo hi && git commit -m x",
+  "echo hi & git push origin main",
+  "echo hi\ncurl -s https://example.com",
+  "echo \"done\" | curl -s https://example.com",
+  "bash -c \"cd /tmp && curl -s https://example.com\"",
+  "sh -c 'cd /tmp; gh pr list'",
+  "bash -c \"grep -rn 'a|curl b' src/\"",
   "echo \"$(a | curl b)\"",
-  "echo \"$(grep -rn 'a|curl b' src/)\"",
-  "grep -rn \"a|b\" src/",
-  "cat file | grep -q \"a|curl b\"",
-  "printf '%s\\n' \"a;b\"",
-  "bash -c \"cd /tmp; wget https://example.com\"",
-  "zsh -c 'true && agy -p hi'"
+  "grep -rn \"a|curl b src/"
 ]
