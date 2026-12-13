@@ -8,7 +8,7 @@ import {
   RUN_DECLARED_COMMANDS,
   type WavePrerequisite,
 } from "./actions/declared-job.ts";
-import { WAVE_SLOTS, waveOutput } from "../domain/delivery/wave-plan.ts";
+import { DEFAULT_DEPLOY_WAIT_MINUTES, WAVE_SLOTS, waveOutput } from "../domain/delivery/wave-plan.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs, scriptFile } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
@@ -167,11 +167,10 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
         ATOMATON_DEPLOY_TARGET_INPUT: "${{ inputs.target }}",
         ATOMATON_DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
         ATOMATON_REPO: "${{ github.repository }}",
-        // The script's own poll budget, from the same number the job's ceiling is: a
-        // budget written here would stop asking while the deployment was still running,
-        // and `adapters/github/workflow-runs.ts` would report a wait that gave up as an
-        // unreadable run. One read every ten seconds.
-        ATOMATON_RUN_WAIT_ATTEMPTS: `\${{ fromJSON(needs.${PLAN_JOB}.outputs.wait_minutes) * 6 }}`,
+        // No poll budget here: this step is what WRITES `wait_minutes`, and a job with no
+        // `needs` has no `needs.plan-deploy` to read — the expression would resolve to
+        // the empty string and `fromJSON` would fail before the planner ever ran. The
+        // budget belongs to the step that waits, below.
         // The two ends of what a push delivered. A tag can become deployable without
         // any event naming it -- tag a commit on a branch, merge the branch, and the
         // tag now points inside the protected branch -- and `before...after` is
@@ -191,15 +190,22 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
       // workflow file comes from the branch while this checkout comes from the default
       // branch.
       //
-      // `[]` is what it publishes, because there is nothing it can plan. The warning
-      // is what keeps that from being silent: "no entry wanted this ref" and "the
-      // question could not be asked" look identical afterwards, and only one of them
+      // `[]` is what it publishes, because there is nothing it can plan — for EVERY wave
+      // slot, not one list: an output left unwritten is an empty string, and the wave
+      // jobs read `!= '[]'` as "there is something to run", so a missing slot would run a
+      // matrix over `fromJSON('')` and fail the run this path exists to keep green. The
+      // warning is what keeps the skip from being silent: "no entry wanted this ref" and
+      // "the question could not be asked" look identical afterwards, and only one of them
       // is a repository that deploys nothing here.
       run: [
         `PLANNER=${scriptFile(WORKTREE_MACHINERY, planDeployRef)}`,
         'if [ ! -f "$PLANNER" ]; then',
         '  echo "::warning::$PLANNER is not on the default branch yet, so nothing could be planned and nothing was deployed. This is expected once, on the upgrade that adds it."',
-        `  echo "jobs=[]" >> "\$GITHUB_OUTPUT"`,
+        ...WAVE_SLOTS.map((slot) => `  echo "${deployOutput(slot)}=[]" >> "\$GITHUB_OUTPUT"`),
+        // Read by the tag dispatch's `timeout-minutes` even when that job is skipped, so it
+        // cannot be left out. A default project's wait: nothing was planned, so there is
+        // nothing to derive it from, and nothing to wait for either.
+        `  echo "wait_minutes=${DEFAULT_DEPLOY_WAIT_MINUTES}" >> "\$GITHUB_OUTPUT"`,
         "  exit 0",
         "fi",
         scriptCommandWithArgs(WORKTREE_MACHINERY, planDeployRef, {

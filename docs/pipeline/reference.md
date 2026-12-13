@@ -202,12 +202,61 @@ wave first; a run never waits for a wave it is not running.
 to be one number for the whole list, which was wrong for both a two-minute lint and a
 forty-minute platform build.
 
-The two are checked against what waits for them. A validation waits for the whole
-check plan, and a tag dispatch waits for the whole deployment run, so each one's wait
-is derived from the entries it waits for rather than written as a constant — and a
-plan whose waves add up to more than a waiting job can last (six hours is GitHub's
-ceiling for one job) is refused where it is written, because a wait that gives up
-first reports a failure nobody caused.
+The 360 is the key's own range. What a plan can actually use is lower, because
+something waits for all of it: a validation waits for the whole check plan and a tag
+dispatch waits for the whole deployment run, and each wait is derived from the entries
+it waits for rather than written as a constant. A wait lasts at most 330 minutes —
+six hours is GitHub's ceiling for one job, and the rest is the waiter's own steps — and
+it is spent as each wave's slowest entry plus 15 minutes of queue per wave. So one
+wave can hold an entry of up to 315 minutes, two waves of 30 minutes each leave 240
+minutes of entry time between them, and a plan that does not fit is refused where it is
+written rather than waited for and reported as a failure nobody caused.
+
+## Migrating a repository to waves
+
+Nothing here is needed to keep a repository working: an entry with no `wave` is in wave
+1, and a list that names no waves runs exactly as it did. The one thing to know before
+taking the upgrade is that a repository that **relied on the old order** now depends on
+the waves it does not have.
+
+**Order the two steps.** An older Atomaton refuses `wave` at validation time as an
+unknown key, so `wave` cannot go into a repository's `config.yaml` before the release
+reaches its default branch. Applying the release first is safe for a list that never
+needed an order and is a behaviour change for one that did.
+
+**So write the waves in the change that takes the upgrade.** Before, every deployment in
+a list ran one at a time in declared order and the first failure stopped the rest.
+After, everything in wave 1 runs at once. A list whose order was load-bearing — a
+prepare step, three platform builds, a publish — has to say so in the same change:
+
+```yaml
+  on_tag:
+    - name: release-prepare
+      tags: ["v*"]
+      commands: ["./scripts/release.sh prepare"]
+    - name: release-linux
+      wave: 2
+      tags: ["v*"]
+      commands: ["./scripts/release.sh linux"]
+    - name: release-macos
+      wave: 2
+      tags: ["v*"]
+      commands: ["./scripts/release.sh macos"]
+    - name: release-windows
+      wave: 2
+      tags: ["v*"]
+      commands: ["./scripts/release.sh windows"]
+    - name: release-publish
+      wave: 3
+      tags: ["v*"]
+      commands: ["./scripts/release.sh publish"]
+```
+
+Atomaton's own repository is the worked example: its release pipeline is
+`release-prepare` → `release-linux` / `release-macos` / `release-windows` →
+`release-publish`, so those three waves have to arrive with the release that introduces
+them, not after it. A list of one entry, or of entries that never read each other's
+output, needs no change at all — they were serial for no reason and are now parallel.
 
 ## `checks.your_workflow`
 

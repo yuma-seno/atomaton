@@ -7,6 +7,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_CHECK_TIMEOUT_MINUTES,
+  DEFAULT_CHECK_WAIT_MINUTES,
   MAX_TIMEOUT_MINUTES,
   WAVE_LIMIT,
   WAVE_QUEUE_MINUTES,
@@ -55,9 +56,16 @@ describe("what a waiter must allow", () => {
     expect(waveMinutes(plan)).toBe(45);
   });
 
-  test("the wait is the plan plus the queue in front of it", () => {
-    expect(waitMinutes(0)).toBe(WAVE_QUEUE_MINUTES);
+  /**
+   * A queue allowance per wave, not one for the plan: each wave is a fresh set of jobs
+   * and each may wait for a runner. A plan with no wave still has the planning job in
+   * front of the answer, so it is not zero either.
+   */
+  test("the wait is the plan plus a queue allowance for each wave", () => {
+    expect(waitFor([])).toBe(WAVE_QUEUE_MINUTES);
     expect(waitFor([entry("a", 1)])).toBe(DEFAULT_CHECK_TIMEOUT_MINUTES + WAVE_QUEUE_MINUTES);
+    expect(waitFor([entry("a", 1), entry("b", 2)])).toBe(2 * (DEFAULT_CHECK_TIMEOUT_MINUTES + WAVE_QUEUE_MINUTES));
+    expect(DEFAULT_CHECK_WAIT_MINUTES).toBe(waitFor([entry("a", 1)]));
   });
 
   /** The platform's ceiling is not raised by asking for a longer wait. */
@@ -71,9 +79,12 @@ describe("what a waiter must allow", () => {
    * timeout can fix it.
    */
   test("a plan a waiting job cannot cover is a problem, and it says which way out", () => {
-    expect(waitProblem(WAIT_CEILING_MINUTES - WAVE_QUEUE_MINUTES)).toBe("");
-    const problem = waitProblem(WAIT_CEILING_MINUTES);
-    expect(problem).toContain("GitHub stops a job at six hours");
+    // One wave can hold an entry of up to the ceiling less its own queue allowance, and
+    // two waves have to share it with two allowances.
+    expect(waitProblem([entry("a", 1, WAIT_CEILING_MINUTES - WAVE_QUEUE_MINUTES)])).toBe("");
+    expect(waitProblem([entry("a", 1, WAIT_CEILING_MINUTES)])).toContain("GitHub stops a job at six hours");
+    const problem = waitProblem([entry("a", 1, 200), entry("b", 2, 200)]);
+    expect(problem).toContain("queue for each of the 2 wave(s)");
     expect(problem).toContain("the same wave");
   });
 });

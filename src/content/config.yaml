@@ -78,6 +78,11 @@ checks:
 # does NOT cancel its siblings: they are different deployments, and half a wave
 # shipped is the state this is arranged to avoid. Wave 1 is the default, so a list
 # that never mentions waves is one wave and everything in it runs together.
+#
+# That is a change from declared order, which is what these lists used to run in.
+# When this release arrives, a list whose order was load-bearing has to say so with
+# `wave` in the same change — see docs/pipeline/reference.md, "Migrating a
+# repository to waves".
 deploy:
   # Ships when a change lands on a branch. `branches` is how you say which; leave it
   # out and it means the default branch.

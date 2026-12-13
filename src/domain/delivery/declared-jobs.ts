@@ -51,8 +51,6 @@ import {
   MAX_TIMEOUT_MINUTES,
   WAVE_LIMIT,
   waveGapProblem,
-  waveMinutes,
-  wavePlan,
   waitProblem,
 } from "./wave-plan.ts";
 
@@ -254,7 +252,7 @@ export function resolveDeclaredJobs<Extra extends object = Record<never, never>>
   if (jobs.length > 0) {
     const gap = waveGapProblem(jobs.map((job) => job.wave));
     if (gap !== "") problems.push(`${rules.where} ${gap}`);
-    const wait = waitProblem(waveMinutes(wavePlan(jobs)));
+    const wait = waitProblem(jobs);
     if (wait !== "") problems.push(`${rules.where}: ${wait}`);
   }
 

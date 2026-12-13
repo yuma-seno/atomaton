@@ -2476,3 +2476,47 @@ describe("a person's pull request reaches the checks without its own files being
     expect(argument(handOff, "--ask"), "no comment asked for this run, so none may be taken down").toBeUndefined();
   });
 });
+
+/**
+ * The one run this workflow must keep green with nothing planned: an upgrade.
+ *
+ * A default branch that predates `plan-deploy.ts` is what the pull request carrying it
+ * meets, and the step answers with a warning and empty matrices rather than a failure.
+ * Every wave job decides whether to run from those matrices, and an output the step did
+ * not write is not `[]` — it is the empty string, which is not equal to `[]` and is what
+ * `fromJSON` throws on. So the step owes all five slots, and it owed them silently:
+ * nothing here caught the old `jobs=[]` name, and the check side already had this test.
+ */
+describe("the deploy upgrade path publishes a slot per wave", () => {
+  test("with no plan-deploy.ts, every wave is published empty and the run stays green", () => {
+    const body = executed(
+      step(
+        stepsIn("atomaton-deploy.yml", "plan-deploy"),
+        "Read `deploy` and select what this run is for",
+      ),
+    );
+    const root = mkdtempSync(join(tmpdir(), "deploy-upgrade-"));
+    const outputPath = join(root, "github_output");
+    writeFileSync(outputPath, "");
+    try {
+      const r = spawnSync("bash", ["-e", "-o", "pipefail", "-c", body], {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...hermeticEnv(), GITHUB_OUTPUT: outputPath },
+      });
+      expect(r.status, "an upgrade must not fail the run it is the reason for").toBe(0);
+      expect(r.stdout, "and says why nothing deployed").toContain("::warning::");
+
+      const published = outputsOf(outputPath);
+      for (const slot of [1, 2, 3, 4, 5]) {
+        expect(published[waveOutput(slot)], `wave ${slot} must be published as empty`).toBe("[]");
+      }
+      expect(published.jobs, "the old single-list output is read by nothing now").toBeUndefined();
+      // Read by `dispatch-new-tags`' `timeout-minutes`, which GitHub evaluates even for a
+      // job its condition skips — so an empty value here fails a job that should not run.
+      expect(Number(published.wait_minutes), "the wait has a value even with nothing planned").toBeGreaterThan(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

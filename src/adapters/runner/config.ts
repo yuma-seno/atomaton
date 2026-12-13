@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import { DEFAULT_GOVERNED_PATHS } from "../../domain/delivery/merge-readiness.ts";
 import { resolveChecks } from "../../domain/delivery/check-jobs.ts";
-import { DEFAULT_CHECK_TIMEOUT_MINUTES, WAIT_MARGIN_MINUTES, waitFor, waitMinutes } from "../../domain/delivery/wave-plan.ts";
+import { DEFAULT_CHECK_WAIT_MINUTES, WAIT_MARGIN_MINUTES, waitFor } from "../../domain/delivery/wave-plan.ts";
 import { type DeclaredJobsResolution, resolveDeclaredJobs } from "../../domain/delivery/declared-jobs.ts";
 import { configProblems, isRecord } from "../../domain/delivery/deliverable-integrity.ts";
 import { resolveMergeGates, type MergeGatesResolution } from "../../domain/delivery/merge-gates.ts";
@@ -545,7 +545,7 @@ export function checksWaitMinutes(): number {
   try {
     return waitFor(getChecks().jobs);
   } catch {
-    return waitMinutes(DEFAULT_CHECK_TIMEOUT_MINUTES);
+    return DEFAULT_CHECK_WAIT_MINUTES;
   }
 }
 

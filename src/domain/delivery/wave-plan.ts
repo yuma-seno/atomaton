@@ -58,6 +58,11 @@ export const DEFAULT_DEPLOY_TIMEOUT_MINUTES = 60;
  * ceiling on run 46879864483. And a dispatched run does its own planning before the
  * job that matters starts. Fifteen is what `dispatch-new-tags` already allowed over a
  * sixty-minute deployment, and it is what this keeps for both sides.
+ *
+ * Counted once PER WAVE, because a wave is a fresh set of jobs and each one may queue:
+ * five waves of one thirty-minute entry are one hundred and fifty minutes of work plus
+ * five queues, not one. The measurement is a single sample, so fifteen per wave is
+ * deliberately generous against the four minutes it saw.
  */
 export const WAVE_QUEUE_MINUTES = 15;
 
@@ -128,32 +133,58 @@ export function waveMinutes(
   return total;
 }
 
-/** What a job waiting on this plan must allow, in minutes. */
+/** A number of minutes, held to what one job can last. */
 export function waitMinutes(totalMinutes: number): number {
-  return Math.min(totalMinutes + WAVE_QUEUE_MINUTES, WAIT_CEILING_MINUTES);
+  return Math.min(totalMinutes, WAIT_CEILING_MINUTES);
+}
+
+/**
+ * What these waves cost a job waiting on them, before the ceiling.
+ *
+ * Each wave lasts as long as its slowest entry, and each one may wait for a runner before
+ * it starts — hence a queue allowance per wave and not one for the plan. `at least one`
+ * because a plan with no wave still has the planning job and the workflow's own work in
+ * front of the answer, and a wait of nothing reports "no conclusion" on every run.
+ */
+export function planMinutes(waves: ReadonlyArray<ReadonlyArray<{ readonly timeoutMinutes: number }>>): number {
+  return waveMinutes(waves) + WAVE_QUEUE_MINUTES * Math.max(waves.length, 1);
 }
 
 /** The wait for one list, as the job that waits on it reads it. */
 export function waitFor(entries: readonly PlannedEntry[]): number {
-  return waitMinutes(waveMinutes(wavePlan(entries)));
+  return waitMinutes(planMinutes(wavePlan(entries)));
 }
 
 /**
- * Why `totalMinutes` of declared work cannot be waited for, or "" when it can.
+ * The wait a project that never raised a `timeout_minutes` needs: one default check, one
+ * wave. What an unreadable configuration answers, and the number a validation's hold on
+ * a node is measured from (`domain/work/stale-lock.ts`).
+ */
+export const DEFAULT_CHECK_WAIT_MINUTES = DEFAULT_CHECK_TIMEOUT_MINUTES + WAVE_QUEUE_MINUTES;
+
+/** The same for a deployment list: one default deployment, one wave. */
+export const DEFAULT_DEPLOY_WAIT_MINUTES = DEFAULT_DEPLOY_TIMEOUT_MINUTES + WAVE_QUEUE_MINUTES;
+
+/**
+ * Why this plan cannot be waited for, or "" when it can.
  *
  * Reported rather than clamped where the caller can act on it: a wait that gives up
  * before the jobs it waits for writes a failing verdict for a check nobody has seen the
  * answer to, and the project that raised the timeout is the only thing that can fix it.
  */
-export function waitProblem(totalMinutes: number): string {
-  if (totalMinutes + WAVE_QUEUE_MINUTES <= WAIT_CEILING_MINUTES) return "";
+export function waitProblem(entries: readonly PlannedEntry[]): string {
+  const waves = wavePlan(entries);
+  const work = waveMinutes(waves);
+  const total = planMinutes(waves);
+  if (total <= WAIT_CEILING_MINUTES) return "";
   return (
-    `the entries add up to ${totalMinutes} minute(s) of ` +
-    `\`timeout_minutes\` one wave after another, and a job waiting on them cannot last ` +
-    `longer than ${WAIT_CEILING_MINUTES}: GitHub stops a job at six hours, so a wait past ` +
-    `that is killed with no answer written and the run reports a failure that no entry ` +
-    `caused. Lower the timeouts, or move some entries into the same wave so they run at ` +
-    `the same time.`
+    `the entries add up to ${work} minute(s) of ` +
+    `\`timeout_minutes\` one wave after another, plus ${WAVE_QUEUE_MINUTES} minute(s) of ` +
+    `queue for each of the ${Math.max(waves.length, 1)} wave(s), and a job waiting on ` +
+    `them cannot last longer than ${WAIT_CEILING_MINUTES}: GitHub stops a job at six ` +
+    `hours, so a wait past that is killed with no answer written and the run reports a ` +
+    `failure that no entry caused. Lower the timeouts, or move some entries into the ` +
+    `same wave so they run at the same time.`
   );
 }
 

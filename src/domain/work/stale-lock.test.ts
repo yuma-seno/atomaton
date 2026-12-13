@@ -1,4 +1,4 @@
-import { DEFAULT_CHECK_TIMEOUT_MINUTES, WAIT_MARGIN_MINUTES, waitMinutes } from "../delivery/wave-plan.ts";
+import { DEFAULT_CHECK_WAIT_MINUTES, WAIT_MARGIN_MINUTES } from "../delivery/wave-plan.ts";
 import { describe, expect, test } from "bun:test";
 import {
   ASK_RUN_GRACE_MINUTES,
@@ -235,9 +235,7 @@ describe("a validation's hold is given its own grace (#937, #965)", () => {
    * steps take.
    */
   test("the default grace is what a project that never raised a timeout produces", () => {
-    expect(AWAITING_CHECKS_GRACE_MINUTES).toBe(
-      waitMinutes(DEFAULT_CHECK_TIMEOUT_MINUTES) + WAIT_MARGIN_MINUTES,
-    );
+    expect(AWAITING_CHECKS_GRACE_MINUTES).toBe(DEFAULT_CHECK_WAIT_MINUTES + WAIT_MARGIN_MINUTES);
   });
 
   test("the grace covers the validation's own wait, not the aggregation's", () => {
