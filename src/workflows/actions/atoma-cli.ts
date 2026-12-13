@@ -242,7 +242,7 @@ import { TypedOutputsStep } from "./base.ts";
  * CLI's environment, because each bills an API account rather than the subscription
  * this provider spends.
  */
-export const ATOMA_DEFAULT_VERSION = "v0.10.0";
+export const ATOMA_DEFAULT_VERSION = "v0.10.1";
 
 export const ATOMA_VERSION_DESC =
   "Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.";
