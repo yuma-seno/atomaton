@@ -1,0 +1,379 @@
+diff --git a/src/domain/delivery/workflow-expressions.test.ts b/src/domain/delivery/workflow-expressions.test.ts
+new file mode 100644
+index 00000000..fd21f317
+--- /dev/null
++++ b/src/domain/delivery/workflow-expressions.test.ts
+@@ -0,0 +1,79 @@
++import { describe, expect, test } from "bun:test";
++import { workflowExpressionProblems } from "./workflow-expressions.ts";
++
++/**
++ * What the scan must tell apart: arithmetic, which GitHub rejects the whole file for,
++ * from characters that are part of the language. Both halves are the test — a scan that
++ * reported every `*` would fail the object filter, and one that reported none would pass
++ * the expression the release died on.
++ */
++describe("an expression GitHub cannot parse", () => {
++  test("is reported with the character, its column and the expression", () => {
++    const text = "    timeout-minutes: ${{ fromJSON(needs.plan.outputs.wait_minutes) * 6 }}\n";
++    expect(workflowExpressionProblems("atomaton-deploy.yml", text)).toEqual([
++      "atomaton-deploy.yml:1: `*` at column 44 is not a GitHub Actions operator " +
++        "in `fromJSON(needs.plan.outputs.wait_minutes) * 6`",
++    ]);
++  });
++
++  test("is reported on the line it sits on, in a file with many", () => {
++    const text = [
++      "jobs:",
++      "  a:",
++      "    if: ${{ always() }}",
++      "    env:",
++      "      BUDGET: ${{ fromJSON(needs.plan.outputs.wait) / 2 }}",
++    ].join("\n");
++    const found = workflowExpressionProblems("w.yml", text);
++    expect(found).toHaveLength(1);
++    expect(found[0]).toStartWith("w.yml:5: `/` at column 36");
++  });
++
++  test("reports every character the language has no operator for", () => {
++    for (const operator of ["+", "-", "*", "/", "%"]) {
++      const text = `  x: \${{ a ${operator} b }}`;
++      expect(workflowExpressionProblems("w.yml", text), `\`${operator}\` is not an operator`).toHaveLength(1);
++    }
++  });
++
++  test("reports a string literal that is never closed", () => {
++    const found = workflowExpressionProblems("w.yml", "  x: ${{ contains(a, 'b) }}");
++    expect(found[0]).toContain("is never closed");
++  });
++});
++
++describe("an expression GitHub parses", () => {
++  test("keeps the object filter's asterisk", () => {
++    const text = "  x: ${{ join(github.event.issue.labels.*.name, ', ') }}";
++    expect(workflowExpressionProblems("w.yml", text)).toEqual([]);
++  });
++
++  test("keeps an asterisk inside a string literal", () => {
++    expect(workflowExpressionProblems("w.yml", "  x: ${{ contains(a, 'a * b') }}")).toEqual([]);
++  });
++
++  test("keeps a hyphen inside a property name", () => {
++    expect(workflowExpressionProblems("w.yml", "  x: ${{ needs.plan-deploy.outputs.wait_attempts }}")).toEqual([]);
++  });
++
++  test("keeps every operator the language has, and a folded expression", () => {
++    const text = [
++      "  if: ${{",
++      "    (always() && !cancelled())",
++      "    && needs.plan-deploy.outputs.w1 != '[]'",
++      "    && (needs.deploy-w1.result == 'success' || needs.deploy-w1.result == 'skipped')",
++      "    && !startsWith(github.ref, 'refs/tags/')",
++      "    && fromJSON(matrix.timeout_minutes) > 0 && fromJSON(matrix.timeout_minutes) <= 60",
++      "  }}",
++    ].join("\n");
++    expect(workflowExpressionProblems("w.yml", text)).toEqual([]);
++  });
++
++  test("keeps a sign that is part of a number", () => {
++    expect(workflowExpressionProblems("w.yml", "  x: ${{ fromJSON(a) > 1e+3 && fromJSON(b) >= -1 }}")).toEqual([]);
++  });
++
++  test("keeps text that holds no expression at all", () => {
++    expect(workflowExpressionProblems("w.yml", "run: bun run ./x.ts --repo ${ATOMATON_REPO}\n")).toEqual([]);
++  });
++});
+diff --git a/src/domain/delivery/workflow-expressions.ts b/src/domain/delivery/workflow-expressions.ts
+new file mode 100644
+index 00000000..b62ffebf
+--- /dev/null
++++ b/src/domain/delivery/workflow-expressions.ts
+@@ -0,0 +1,144 @@
++/**
++ * workflow-expressions.ts — the `${{ }}` bodies a workflow holds, checked against the
++ * language GitHub parses them with.
++ *
++ * ## Why a YAML parser is not enough
++ *
++ * `${{ fromJSON(needs.plan.outputs.wait_minutes) * 6 }}` is valid YAML, so every parser
++ * in the tree accepts the file. GitHub does not: the expression language has no
++ * arithmetic, so it refuses the whole FILE at load time and starts a run with zero
++ * jobs, and no log line names the expression. #1361 is what that cost — a deploy
++ * workflow that could not be dispatched at all, so every release behind it stopped.
++ *
++ * ## Tokens, not characters
++ *
++ * The operators are `!`, `<`, `<=`, `>`, `>=`, `==`, `!=`, `&&`, `||`, plus the
++ * punctuation `(`, `)`, `[`, `]`, `.` and `,`. There is no arithmetic, so `+ - * / %`
++ * cannot appear outside a string literal — but three of those characters are still
++ * legal INSIDE a token: a property name may hold `-` (`needs.plan-deploy`), `*` after a
++ * `.` is the object filter (`labels.*.name`), and `+`/`-` belong to a number's exponent.
++ * That is why this scans tokens rather than searching for characters.
++ *
++ * A number a workflow needs is computed where the number is known and published as a
++ * job output — `wave-plan.ts`'s `waitAttempts` is what that looks like.
++ */
++
++/** A `${{ }}` body, with everything between the braces. */
++const EXPRESSION = /\$\{\{([\s\S]*?)\}\}/g;
++
++/** The two-character operators. Everything else is one operator or punctuation. */
++const PAIRS = new Set(["==", "!=", "<=", ">=", "&&", "||"]);
++
++/** Operators and punctuation that stand alone. `!`, `<` and `>` are single-character. */
++const SOLO = new Set(["(", ")", "[", "]", ".", ",", "!", "<", ">"]);
++
++/** A workflow's shipped path, whose expressions GitHub will parse on an adopter's run. */
++export const WORKFLOW_PATH = /^\.github\/workflows\/[^/]+\.ya?ml$/;
++
++/**
++ * Every expression in `text` that GitHub would reject, as one line per finding.
++ *
++ * `where` names the file — a manifest path or a path on disk — and each finding carries
++ * the line it sits on, because that is what a person needs to go and fix.
++ */
++export function workflowExpressionProblems(where: string, text: string): string[] {
++  const problems: string[] = [];
++  let counted = 0;
++  let line = 1;
++
++  for (const match of text.matchAll(EXPRESSION)) {
++    const start = match.index ?? 0;
++    line += text.slice(counted, start).split("\n").length - 1;
++    counted = start;
++
++    const expression = match[1] ?? "";
++    for (const problem of expressionProblems(expression)) {
++      problems.push(`${where}:${line}: ${problem} in \`${expression.trim()}\``);
++    }
++  }
++
++  return problems;
++}
++
++/** What GitHub would reject in one expression's body, as descriptions without the path. */
++function expressionProblems(expression: string): string[] {
++  const problems: string[] = [];
++  /** The last thing scanned, which is what tells `.*` apart from a multiplication. */
++  let previous = "";
++  let i = 0;
++
++  while (i < expression.length) {
++    const char = expression[i] as string;
++    const rest = expression.slice(i);
++
++    if (/\s/.test(char)) {
++      i += 1;
++      continue;
++    }
++
++    if (char === "'") {
++      const end = stringEnd(expression, i);
++      if (end === -1) return [...problems, `the string literal at column ${i + 1} is never closed`];
++      i = end;
++      previous = "string";
++      continue;
++    }
++
++    // A number, hex or decimal, with a sign only as part of the literal: `-1` and `1e+3`
++    // are numbers, `1 - 1` is not an expression.
++    const number = /^(0[xX][0-9a-fA-F]+|-?\d+(\.\d+)?([eE][+-]?\d+)?)/.exec(rest);
++    if (number) {
++      i += number[0].length;
++      previous = "number";
++      continue;
++    }
++
++    // Identifiers carry `-`, which is why `deployment.*` and `needs.plan-deploy` both
++    // survive here and neither is arithmetic.
++    const identifier = /^[A-Za-z_][A-Za-z0-9_-]*/.exec(rest);
++    if (identifier) {
++      i += identifier[0].length;
++      previous = "identifier";
++      continue;
++    }
++
++    const pair = rest.slice(0, 2);
++    if (PAIRS.has(pair)) {
++      i += 2;
++      previous = "operator";
++      continue;
++    }
++
++    if (SOLO.has(char)) {
++      i += 1;
++      previous = char;
++      continue;
++    }
++
++    // The object filter is the one asterisk the language has.
++    if (char === "*" && previous === ".") {
++      i += 1;
++      previous = "filter";
++      continue;
++    }
++
++    problems.push(`\`${char}\` at column ${i + 1} is not a GitHub Actions operator`);
++    i += 1;
++  }
++
++  return problems;
++}
++
++/** The index just past the string literal opened at `start`, or -1 if it never closes. */
++function stringEnd(text: string, start: number): number {
++  for (let i = start + 1; i < text.length; i += 1) {
++    if (text[i] !== "'") continue;
++    // In this language a quote is escaped by doubling it, not by a backslash.
++    if (text[i + 1] === "'") {
++      i += 1;
++      continue;
++    }
++    return i + 1;
++  }
++  return -1;
++}
+diff --git a/src/verify-release-archive.ts b/src/verify-release-archive.ts
+index 30a79ab8..df47cebc 100644
+--- a/src/verify-release-archive.ts
++++ b/src/verify-release-archive.ts
+@@ -28,6 +28,12 @@
+  *   deliverable — it is text an adopter diffs, merges and reviews — and it is
+  *   asserted only on the producing side. The consumer keeps reading whatever an
+  *   earlier release shipped;
++ * - every workflow in the archive holds only expressions GitHub Actions can parse.
++ *   The bytes being the build's own is not enough: a generated file can be exactly
++ *   what this checkout built and still be one GitHub refuses at load, which starts a
++ *   run with zero jobs and no log line naming the expression. #1361 is what that cost
++ *   — a deploy workflow holding `fromJSON(...) * 6`, an operator the expression
++ *   language does not have, which could not be dispatched at all;
+  * - every entry's bytes are the bytes the build holds at the same path, with the
+  *   two sizes named. The manifest is the build's own inventory, so it cannot notice
+  *   an asset taken from a DIFFERENT tree: a zip rewritten after it was taken, or a
+@@ -57,6 +63,7 @@ import { join } from "node:path";
+ import { parseArgs } from "node:util";
+ import { RELEASE_MANIFEST } from "./domain/machinery/machinery-layout.ts";
+ import type { ReleaseManifest } from "./domain/machinery/release-manifest.ts";
++import { WORKFLOW_PATH, workflowExpressionProblems } from "./domain/delivery/workflow-expressions.ts";
+ import { zipRawEntries } from "./entrypoints/machinery/lib/zip-read.ts";
+ 
+ /** Everything the check is given: the tag, the manifest's bytes, the archive's entries, the build's. */
+@@ -154,6 +161,15 @@ export function verify({ tag, manifest, entries, built }: ReleaseArchive): strin
+     if (bytes.includes(0)) problems.push(`${path} contains a NUL byte`);
+   }
+ 
++  // Bytes that are the build's own and a file GitHub still will not load: the expression
++  // layer is inside the text, so the byte comparison above cannot see it and a YAML
++  // parser accepts the whole file. Each finding carries the line it sits on, which is
++  // the one thing a person needs in order to fix it.
++  for (const [path, bytes] of entries) {
++    if (!WORKFLOW_PATH.test(path)) continue;
++    problems.push(...workflowExpressionProblems(path, Buffer.from(bytes).toString("utf8")));
++  }
++
+   return problems;
+ }
+ 
+diff --git a/tests/contract/generated-workflow-expressions.test.ts b/tests/contract/generated-workflow-expressions.test.ts
+new file mode 100644
+index 00000000..3bfcad38
+--- /dev/null
++++ b/tests/contract/generated-workflow-expressions.test.ts
+@@ -0,0 +1,67 @@
++/**
++ * generated-workflow-expressions.test.ts — every `${{ }}` a generated workflow holds is
++ * an expression GitHub Actions parses.
++ *
++ * ## The gap this closes
++ *
++ * `generated-workflow-syntax.test.ts` runs the generated files through two YAML parsers,
++ * and both accept `${{ fromJSON(...) * 6 }}`: the FILE is YAML, the expression inside it
++ * is not. GitHub parses the expressions too, and refuses the whole file at load time —
++ * the run that starts is failed with zero jobs and no log line names the expression, so
++ * `if:` and `timeout-minutes` never come into it. #1361 is where that cost a release:
++ * a deploy workflow holding an arithmetic expression could not be dispatched at all.
++ *
++ * ## Why it sweeps `dist/` and not `.github/workflows/`
++ *
++ * `dist/` is what the next release hands an adopter, so a finding here is caught before
++ * anyone receives it. `.github/workflows/` is this repository's APPLIED copy and lags by
++ * design; a release that shipped a broken file is repaired there by the update, not by
++ * a work pull request. What the sweep has to guarantee is that no such release leaves.
++ */
++import { describe, expect, test } from "bun:test";
++import { readFileSync, readdirSync } from "node:fs";
++import { join } from "node:path";
++import { workflowExpressionProblems } from "../../src/domain/delivery/workflow-expressions.ts";
++
++const WORKFLOWS = "dist/.github/workflows";
++
++/** The generated workflows, sorted so a failure reads the same way twice. */
++function generated(): string[] {
++  return readdirSync(WORKFLOWS)
++    .filter((name) => name.endsWith(".yml"))
++    .sort();
++}
++
++describe("the expressions in the generated workflows", () => {
++  test("are all ones GitHub Actions can parse", () => {
++    const files = generated();
++    expect(files.length, "the build should have written the workflows").toBeGreaterThan(0);
++
++    const text = files.map((name) => readFileSync(join(WORKFLOWS, name), "utf8")).join("\n");
++    expect(text.match(/\$\{\{/g)?.length ?? 0, "the scan is looking at expressions at all").toBeGreaterThan(100);
++
++    expect(files.flatMap((name) => workflowExpressionProblems(name, readFileSync(join(WORKFLOWS, name), "utf8")))).toEqual(
++      [],
++    );
++  });
++
++  /**
++   * The half that makes the first worth anything: the same call has to reject the line
++   * the release died on, put back into the file it was in. A scan that accepted
++   * everything would pass the sweep above on the incident's own asset.
++   */
++  test("reject the arithmetic expression the release stopped on", () => {
++    const name = "atomaton-deploy.yml";
++    const correct = "${{ fromJSON(needs.plan-deploy.outputs.wait_attempts) }}";
++    const text = readFileSync(join(WORKFLOWS, name), "utf8");
++    expect(text, "the plan no longer publishes the poll budget as an output").toContain(correct);
++
++    const found = workflowExpressionProblems(
++      name,
++      text.replace(correct, "${{ fromJSON(needs.plan-deploy.outputs.wait_minutes) * 6 }}"),
++    );
++    expect(found).toHaveLength(1);
++    expect(found[0]).toContain("`*` at column");
++    expect(found[0]).toContain("is not a GitHub Actions operator");
++  });
++});
+diff --git a/tests/contract/verify-release-archive.test.ts b/tests/contract/verify-release-archive.test.ts
+index 73c5064e..bd37e0e6 100644
+--- a/tests/contract/verify-release-archive.test.ts
++++ b/tests/contract/verify-release-archive.test.ts
+@@ -294,6 +294,25 @@ describe("the script publish-release.sh runs", () => {
+     expect(fail.stdout).toContain("::error::.github/atomaton/config.yaml in the archive is not the bytes the build holds");
+   });
+ 
++  /**
++   * The layer below the bytes: the archive IS what the build holds, every path agrees,
++   * and a workflow in it is still one GitHub refuses at load. Publishing that is not a
++   * finding an adopter can act on — the file arrives, and the run it starts is failed
++   * with zero jobs and nothing naming the line — so the release is what has to stop.
++   */
++  test.skipIf(NO_ZIP)("exits 1 with an annotation naming a workflow GitHub cannot parse", () => {
++    const r = release({
++      "workflows/atomaton-deploy.yml":
++        "jobs:\n  a:\n    timeout-minutes: ${{ fromJSON(needs.plan.outputs.wait_minutes) * 6 }}\n",
++    });
++    const fail = cli(r);
++    expect(fail.status).toBe(1);
++    expect(fail.stdout).toContain(
++      "::error::.github/workflows/atomaton-deploy.yml:3: `*` at column 44 is not a GitHub Actions operator " +
++        "in `fromJSON(needs.plan.outputs.wait_minutes) * 6`",
++    );
++  });
++
+   /**
+    * Where it is wired, which is the half a passing unit test does not prove: the check
+    * has to run after the archive exists and before the release does, or the failure can
