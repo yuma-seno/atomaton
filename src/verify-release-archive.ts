@@ -27,7 +27,15 @@
  * - every entry is UTF-8 text and holds no NUL byte. That is a property of the
  *   deliverable — it is text an adopter diffs, merges and reviews — and it is
  *   asserted only on the producing side. The consumer keeps reading whatever an
- *   earlier release shipped.
+ *   earlier release shipped;
+ * - every entry's bytes are the bytes the build holds at the same path, with the
+ *   two sizes named. The manifest is the build's own inventory, so it cannot notice
+ *   an asset taken from a DIFFERENT tree: a zip rewritten after it was taken, or a
+ *   member that came back re-encoded, agrees about every path and is still not what
+ *   this checkout built. #1328 is the measured cost — a release whose YAML came back
+ *   hard-wrapped at 500 characters, invalid to every YAML parser, published with
+ *   nothing reporting it. The sizes are printed because a re-wrap is a few bytes
+ *   longer at the same path, not a different file.
  *
  * Each finding is printed as a `::error::` line, so CI annotates the path it is
  * about, and any finding fails the run. A clean asset prints nothing at all: the
@@ -41,15 +49,17 @@
  *
  * Usage:
  *   bun src/verify-release-archive.ts --tag v0.1.0 \
- *     --manifest dist/.github/atomaton-release.json --archive atomaton-delivery.zip
+ *     --manifest dist/.github/atomaton-release.json --archive atomaton-delivery.zip \
+ *     --dist dist
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { RELEASE_MANIFEST } from "./domain/machinery/machinery-layout.ts";
 import type { ReleaseManifest } from "./domain/machinery/release-manifest.ts";
 import { zipRawEntries } from "./entrypoints/machinery/lib/zip-read.ts";
 
-/** Everything the check is given: the tag, the manifest's bytes, the archive's entries. */
+/** Everything the check is given: the tag, the manifest's bytes, the archive's entries, the build's. */
 export interface ReleaseArchive {
   /** The tag being published, `v` included — the name the release will carry. */
   readonly tag: string;
@@ -57,16 +67,41 @@ export interface ReleaseArchive {
   readonly manifest: Uint8Array;
   /** The archive's file entries, name → bytes as the archive holds them. */
   readonly entries: Map<string, Uint8Array>;
+  /** The tree the archive was taken from, keyed as the archive keys it. */
+  readonly built: Map<string, Uint8Array>;
+}
+
+/**
+ * Every file under `root`, keyed the way the archive keys them: `root`-relative and
+ * POSIX, so `dist/.github/config.yaml` is `.github/config.yaml` on every platform.
+ *
+ * Exported because the tests assemble a release the way `publish-release.sh` does and
+ * then have to hand the check the same three things it is handed there; a second
+ * walk of the tree in the test would be this file's idea of `dist/` rather than the
+ * one it reads.
+ */
+export function readTree(root: string): Map<string, Uint8Array> {
+  const files = new Map<string, Uint8Array>();
+  const collect = (dir: string, prefix: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const at = join(dir, entry.name);
+      const name = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) collect(at, name);
+      else files.set(name, readFileSync(at));
+    }
+  };
+  collect(root, "");
+  return files;
 }
 
 /**
  * Everything wrong with the archive — one line per finding, empty when the asset is
  * what the manifest says it is.
  *
- * Pure, and given bytes rather than paths: the caller reads the two files, so the
+ * Pure, and given bytes rather than paths: the caller reads the three files, so the
  * check itself can be run against a fixture without writing one to disk first.
  */
-export function verify({ tag, manifest, entries }: ReleaseArchive): string[] {
+export function verify({ tag, manifest, entries, built }: ReleaseArchive): string[] {
   const parsed = parseManifest(manifest);
   if ("why" in parsed) return [parsed.why];
   const { version, files } = parsed;
@@ -92,6 +127,21 @@ export function verify({ tag, manifest, entries }: ReleaseArchive): string[] {
   }
   for (const path of entries.keys()) {
     if (!listed.has(path)) problems.push(`${path} is in the archive and not in ${RELEASE_MANIFEST}`);
+  }
+
+  // Content, not only the inventory: an asset taken from a tree other than this one
+  // agrees about every path and is still not what was built. Only the archive's side
+  // needs naming — a path the build has and the archive lacks is already a finding
+  // above, because the manifest is the build's own list.
+  for (const [path, bytes] of entries) {
+    const atBuild = built.get(path);
+    if (atBuild === undefined) {
+      problems.push(`${path} is in the archive and not in the build`);
+    } else if (Buffer.compare(bytes, atBuild) !== 0) {
+      problems.push(
+        `${path} in the archive is not the bytes the build holds (archive ${bytes.length} B, build ${atBuild.length} B)`,
+      );
+    }
   }
 
   for (const [path, bytes] of entries) {
@@ -135,9 +185,10 @@ function report(problems: string[]): void {
 }
 
 function main(): void {
-  const usage = "usage: verify-release-archive.ts --tag v0.1.0 --manifest <path> --archive <path>";
+  const usage =
+    "usage: verify-release-archive.ts --tag v0.1.0 --manifest <path> --archive <path> --dist <path>";
 
-  let values: { tag?: string; manifest?: string; archive?: string };
+  let values: { tag?: string; manifest?: string; archive?: string; dist?: string };
   try {
     ({ values } = parseArgs({
       args: Bun.argv.slice(2),
@@ -145,6 +196,7 @@ function main(): void {
         tag: { type: "string" },
         manifest: { type: "string" },
         archive: { type: "string" },
+        dist: { type: "string" },
       },
       strict: true,
     }));
@@ -155,7 +207,13 @@ function main(): void {
   const tag = values.tag ?? "";
   const manifestPath = values.manifest ?? "";
   const archivePath = values.archive ?? "";
-  const absent = [!tag && "--tag", !manifestPath && "--manifest", !archivePath && "--archive"].filter(Boolean);
+  const distPath = values.dist ?? "";
+  const absent = [
+    !tag && "--tag",
+    !manifestPath && "--manifest",
+    !archivePath && "--archive",
+    !distPath && "--dist",
+  ].filter(Boolean);
   if (absent.length > 0) {
     return report([`${absent.join(", ")} must be given; ${usage}`]);
   }
@@ -167,10 +225,19 @@ function main(): void {
     return report([`could not read the manifest at ${manifestPath}: ${(error as Error).message}`]);
   }
 
+  // Required rather than optional, so a caller that forgets it fails here instead of
+  // publishing an asset nothing compared to the build.
+  let built: Map<string, Uint8Array>;
+  try {
+    built = readTree(distPath);
+  } catch (error) {
+    return report([`could not read the build at ${distPath}: ${(error as Error).message}`]);
+  }
+
   const archive = zipRawEntries(archivePath);
   if ("why" in archive) return report([archive.why]);
 
-  return report(verify({ tag, manifest, entries: archive.entries }));
+  return report(verify({ tag, manifest, entries: archive.entries, built }));
 }
 
 if (import.meta.main) main();
