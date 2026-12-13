@@ -8,7 +8,7 @@ import {
   RUN_DECLARED_COMMANDS,
   type WavePrerequisite,
 } from "./actions/declared-job.ts";
-import { DEFAULT_DEPLOY_WAIT_MINUTES, WAVE_SLOTS, waveOutput } from "../domain/delivery/wave-plan.ts";
+import { DEFAULT_DEPLOY_WAIT_MINUTES, WAVE_SLOTS, waitAttempts, waveOutput } from "../domain/delivery/wave-plan.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs, scriptFile } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
@@ -124,7 +124,7 @@ const PLAN_STEP_ID = "plan";
  * deployed supplies only what the commands operate on. It is the same split
  * `plan-checks` makes, for the same reason.
  */
-const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_minutes", string>>(
+const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_minutes" | "wait_attempts", string>>(
   PLAN_JOB,
   {
     "runs-on": "ubuntu-latest",
@@ -148,6 +148,10 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
       // one would otherwise have the wait give up while the deployment is still running.
       // Read by the tag dispatch below, for both its own ceiling and its poll budget.
       wait_minutes: `\${{ steps.${PLAN_STEP_ID}.outputs.wait_minutes }}`,
+      // The poll budget the tag dispatch spends, already multiplied out: a GitHub
+      // expression has no arithmetic, so `wait_minutes * 6` in the workflow file would
+      // fail the whole file to parse (#1330). Derived where `wait_minutes` is.
+      wait_attempts: `\${{ steps.${PLAN_STEP_ID}.outputs.wait_attempts }}`,
     },
   },
   [
@@ -206,6 +210,7 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
         // cannot be left out. A default project's wait: nothing was planned, so there is
         // nothing to derive it from, and nothing to wait for either.
         `  echo "wait_minutes=${DEFAULT_DEPLOY_WAIT_MINUTES}" >> "\$GITHUB_OUTPUT"`,
+        `  echo "wait_attempts=${waitAttempts(DEFAULT_DEPLOY_WAIT_MINUTES)}" >> "\$GITHUB_OUTPUT"`,
         "  exit 0",
         "fi",
         scriptCommandWithArgs(WORKTREE_MACHINERY, planDeployRef, {
@@ -393,7 +398,7 @@ const dispatchNewTagsJob = new DefinedJob(
         // budget written here would stop asking while the deployment was still running,
         // and `adapters/github/workflow-runs.ts` would report a wait that gave up as an
         // unreadable run. One read every ten seconds.
-        ATOMATON_RUN_WAIT_ATTEMPTS: `\${{ fromJSON(needs.${PLAN_JOB}.outputs.wait_minutes) * 6 }}`,
+        ATOMATON_RUN_WAIT_ATTEMPTS: `\${{ fromJSON(needs.${PLAN_JOB}.outputs.wait_attempts) }}`,
         // Read from here rather than passed as an argument: it is a list, and a
         // repository with five hundred tags would otherwise be a five-hundred
         // element argv. See the script.

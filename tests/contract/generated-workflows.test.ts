@@ -1697,8 +1697,11 @@ describe("generated workflows", () => {
     const dispatch = step(stepsIn("atomaton-deploy.yml", "dispatch-new-tags"), "Deploy any tag these deployments created");
     expect(
       dispatch.env?.ATOMATON_RUN_WAIT_ATTEMPTS,
-      "the poll budget is the same number, so the script cannot stop asking while the job still waits",
-    ).toBe("${{ fromJSON(needs.plan-deploy.outputs.wait_minutes) * 6 }}");
+      "the poll budget is published by the plan, not computed here: a GitHub expression has no arithmetic (#1330)",
+    ).toBe("${{ fromJSON(needs.plan-deploy.outputs.wait_attempts) }}");
+    expect(deploy.jobs?.["plan-deploy"]?.outputs?.wait_attempts, "and the plan publishes it").toBe(
+      "${{ steps.plan.outputs.wait_attempts }}",
+    );
   });
 
   /**
