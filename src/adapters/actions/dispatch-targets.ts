@@ -51,8 +51,10 @@
  * is one nobody notices.
  */
 import { dispatchWorkflow, ghRead } from "../../adapters/github/gh.ts";
+import { askingRunId, liveValidationRun } from "../../adapters/github/run-status.ts";
+import { listComments, type Comment } from "../../adapters/github/thread.ts";
 import { runWaitOptions, waitForDispatchRunNamed, type WorkflowRun } from "../../adapters/github/workflow-runs.ts";
-import { DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { DISPATCH_TAG, HOLD_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { commentOnWithId } from "../../adapters/github/comments.ts";
 import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
 import { dispatchRunner, type DispatchOutcome } from "./dispatch.ts";
@@ -114,6 +116,23 @@ export function dispatchPrValidation(
     askedByPerson?: boolean;
     /** What started this validation — the person's command, the push comment, the parked ending. Not the dispatched run's claim (#1230). */
     ask?: string | number;
+    /**
+     * The head commit this validation is for, when the caller knows it (#1318).
+     *
+     * The dedupe's key: several paths in one run start a validation for the same commit
+     * — the push, a readiness read, `create_pr` — and each dispatch cancels the previous
+     * run in the workflow's `concurrency` group. Asked with a head, this function reuses
+     * the validation already running for it.
+     *
+     * Named by the callers that READ the head from the pull request or from the commit
+     * they just pushed. Two dispatchers deliberately do not name one: `commit_and_push`
+     * is the authority for a head that just moved (a live run for the old one should be
+     * cancelled, not reused), and the arm behind a parked turn dispatches with the PARK's
+     * ask (`runner/loop.ts`'s `arm-checks-wait`, `dispatch-pr-validation.ts`) — the wait it
+     * arms is settled by the run it starts, so reusing a validation armed with somebody
+     * else's ask would move which run concludes that wait.
+     */
+    head?: string;
   } = {},
 ): boolean {
   // Before the dispatch, and inside a function whose verdict it cannot move: a pull
@@ -122,6 +141,19 @@ export function dispatchPrValidation(
   // agent's alike. See `workflow-change-notice.ts`, which never throws and never returns
   // anything for this to read.
   notifyWorkflowChanges(repo, prNumber);
+  // Idempotent for one head (#1318). A second dispatch for a commit already being
+  // validated starts nothing that reads anything new: `cancel-in-progress` kills the run
+  // that was going, and the third path in the same run kills that one. Three runs were
+  // started for one push in #1316, and the survivor's verdict was the only thing that
+  // differed from a single run. A reuse answers `true` — a validation for this head is
+  // on its way, which is what every caller's boolean means.
+  if (options.head !== undefined && validationAlreadyRunning(repo, prNumber, options.head)) {
+    log(
+      `dispatchPrValidation: PR #${prNumber} at ${options.head.slice(0, 7)} is already being validated, ` +
+        "so no second run was started",
+    );
+    return true;
+  }
   return dispatchWorkflow(
     `dispatchPrValidation: validating PR #${prNumber}`,
     PR_VALIDATION_WORKFLOW,
@@ -141,6 +173,54 @@ export function dispatchPrValidation(
     ],
     log,
   );
+}
+
+/**
+ * Whether a validation already under way is validating THIS head (#1318).
+ *
+ * Two facts, both read rather than remembered, because this answer decides whether a
+ * dispatch starts anything at all:
+ *
+ *   - the newest machinery hold on the pull request — every path that starts a validation
+ *     posts one, and it names the head it is for (`adapters/github/tags.ts`'s `HOLD_TAG`);
+ *   - a validation run for this pull request that has not finished, and when GitHub
+ *     created it (`adapters/github/run-status.ts`'s `liveValidationRun`).
+ *
+ * The run must have been created AFTER that hold was written. A hold written now cannot
+ * vouch for a run started before it: that run is validating an older head, and a push
+ * that moved the head is exactly the case where the old validation should be cancelled
+ * and a new one started. Anything this cannot read — an unreadable thread, a hold with no
+ * head, an unreadable listing, a time GitHub did not answer — is NOT "already validating":
+ * the cost of a spare run is a cancellation, and the cost of a wrongly skipped one is a
+ * commit nothing validates.
+ */
+function validationAlreadyRunning(repo: string, prNumber: number, head: string): boolean {
+  const hold = newestHoldOn(repo, prNumber);
+  if (hold === undefined || hold.head === "" || hold.head !== head) return false;
+  const live = liveValidationRun(repo, prNumber, askingRunId());
+  if (!live.read || !live.live) return false;
+  const holdAt = Date.parse(hold.createdAt);
+  const runAt = Date.parse(live.createdAt);
+  return Number.isFinite(holdAt) && Number.isFinite(runAt) && runAt > holdAt;
+}
+
+/** The newest machinery hold on a pull request, and when it was written — or `undefined`. */
+function newestHoldOn(repo: string, prNumber: number): { head: string; createdAt: string } | undefined {
+  let comments: readonly Comment[];
+  try {
+    comments = listComments(repo, prNumber);
+  } catch {
+    // The thread's own reader throws on a refused read; a caller deciding whether to
+    // start a run is the wrong place to fail on one, and the answer it gets is the one
+    // it had before this rule existed.
+    return undefined;
+  }
+  for (let index = comments.length - 1; index >= 0; index -= 1) {
+    const comment = comments[index];
+    if (comment === undefined || !HOLD_TAG.hasProse(comment.body ?? "")) continue;
+    return { head: HOLD_TAG.readProse(comment.body ?? "")?.head ?? "", createdAt: comment.created_at ?? "" };
+  }
+  return undefined;
 }
 
 /**

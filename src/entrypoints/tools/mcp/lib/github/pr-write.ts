@@ -266,7 +266,7 @@ function validationRetryDelays(env: NodeJS.ProcessEnv = process.env): number[] {
 function dispatchValidation(
   num: number,
   branch: string,
-  options: { ask?: string | number } = {},
+  options: { ask?: string | number; head?: string } = {},
 ): boolean {
   const delays = validationRetryDelays();
   for (let attempt = 0; ; attempt += 1) {
@@ -464,7 +464,11 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // Retried by `dispatchValidation`: the same call, plus the bounded backoff around a
   // refusal (#1229). It goes through the helper rather than straight to the snapshot
   // because a refused dispatch is a pull request with no run behind it.
-  const validationDispatched = waitingCommentError === undefined && dispatchValidation(num, branch);
+  const headSha = head.code === 0 ? head.stdout.trim() : "";
+  // The head is what makes the dispatch idempotent (#1318): `check_merge_readiness` in
+  // the same run dispatches for the same commit, and a second run for it cancels this
+  // one rather than reading anything new.
+  const validationDispatched = waitingCommentError === undefined && dispatchValidation(num, branch, { head: headSha });
   if (validationDispatched) {
     // The pull request's own hold (#965), posted only now. The `waiting` ending above is
     // on the ISSUE and the run this validation starts claims nothing there, so without
@@ -474,9 +478,13 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     // would make the guard remove every comment a person writes on the pull request.
     // What takes it down is `validate-pull-request.ts` where a verdict dispatches nobody,
     // and the dispatch itself where the verdict named an agent and started none (#1230).
+    // The identity it carries (#1318): the head being validated and this run's own #285
+    // turn — the head so a second dispatch for it is recognised as one already running,
+    // the turn so the hold does not stand this run's own ending down.
+    const run = endingIdentity();
     const holdBody = withLLMContext(
       "exclude",
-      `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
+      `${HOLD_TAG.write({ ...(headSha === "" ? {} : { head: headSha }), ask: run.answers, run: run.run })}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
     );
     // Posted AND read back (#1127): the exit code alone says what `gh` thought, and the
     // marker is what the guard reads for the whole check. See `commentOnVerified`.

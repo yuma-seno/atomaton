@@ -57,9 +57,10 @@
  *   which means the verdict flow owns the node and is about to act on it. Inherited from
  *   `standingAskOn` rather than re-stated here, so the patrol and the dispatch hold
  *   cannot disagree about it.
- * - **Anything with a run.** `liveRunForNode` lists the three turn workflows; a queued
- *   or running run for the node is `fresh`, and the pass stops. A failed listing is
- *   `undetermined`, never `stale`: a read that did not answer is not an empty one.
+ * - **Anything with a run.** `liveRunForNode` lists every workflow that can be running
+ *   for the node — the runner, the two entry workflows, and a validation (#1318); a
+ *   queued or running run for the node is `fresh`, and the pass stops. A failed listing
+ *   is `undetermined`, never `stale`: a read that did not answer is not an empty one.
  * - **A node it has just re-dispatched.** The dispatch posts a marker, which is a new ask
  *   with a new clock, so the next pass reads it as fresh. A re-dispatch whose marker
  *   never became visible is caught by the same rule from the record's side: the patrol's

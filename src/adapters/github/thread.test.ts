@@ -662,3 +662,58 @@ describe("the park a thread leaves, read by position (#1210)", () => {
     expect(answers.parkedOn).toBe(false);
   });
 });
+
+/**
+ * The guard's rule, against the shape the machinery's hold has carried since #1318.
+ *
+ * `atomaton:hold=validation` now names the turn that wrote it and the head it is for, and
+ * the reader it feeds (`TurnReaders.machineryHold`) had to be added beside
+ * `isMachineryHold`. The rule #965 established must survive untouched: a hold with no
+ * claim on the thread is the machinery's turn, and a person's comment there is kept out
+ * of a running validation's way — removed, with a notice to wait. A hold whose ask a run
+ * HAS claimed is a validation that started (#972), and the turn is that run's: still not
+ * a person's, and still removed.
+ */
+describe("commentWouldBeRemoved, with an identity-carrying hold", () => {
+  /** The pull request's thread, and the answer for the person's comment with id 910. */
+  function judged(comments: unknown[]): unknown {
+    const script = `
+      const { commentWouldBeRemoved } = await import(${JSON.stringify(SRC)});
+      const answer = commentWouldBeRemoved("o/r", 7, 910);
+      process.stdout.write(JSON.stringify({ removed: answer.removed, holder: answer.holder }));
+    `;
+    const proc = Bun.spawnSync({
+      cmd: [process.execPath, "-e", script],
+      stdout: "pipe",
+      stderr: "pipe",
+      env: {
+        ...process.env,
+        ATOMATON_FAKE_GH: FAKE_GH_IMPL,
+        FAKE_GH_RESPONSES: JSON.stringify([{ match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) }]),
+        GH_TOKEN: "fake-gh-must-be-used",
+        GITHUB_TOKEN: "fake-gh-must-be-used",
+      },
+    });
+    const out = proc.stdout.toString();
+    if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);
+    return JSON.parse(out);
+  }
+
+  const hold = (body = `<!-- atomaton:hold=validation head=${"4f2a1c0e9b7d3a5f6c8e0d1b2a3c4d5e6f708192"} ask=10 run=34 -->`) =>
+    comment(900, "2026-10-24T09:00:00Z", `${body}\nAtomaton: CI is running on this pull request.`);
+  const person = comment(910, "2026-10-24T09:00:30Z", "/engineer", "User");
+
+  test("a hold no run has claimed is the machinery's turn, so the person's comment goes", () => {
+    expect(judged([hold(), person])).toEqual({ removed: true, holder: "machine" });
+  });
+
+  /**
+   * And with the claim a started validation leaves behind, the turn is the AGENT's — the
+   * hold is still not a person's, so the comment is still taken away; what changed is who
+   * it is taken away from, which is the state #965 was opened for.
+   */
+  test("a hold a run claimed is a validation that started, and the turn is the agent's", () => {
+    const claim = comment(901, "2026-10-24T09:00:10Z", TOOK_TAG.write({ ask: 900, run: 34 }));
+    expect(judged([hold(), claim, person])).toEqual({ removed: true, holder: "agent" });
+  });
+});

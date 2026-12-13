@@ -14,6 +14,9 @@
  * inside the long-lived bun:test process has given wrong results before.
  */
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { ciDispatchArgs } from "./dispatch-targets.ts";
 import {
@@ -167,5 +170,97 @@ describe("ciDispatchArgs' refusals", () => {
     expect(form.form).toBe("refused");
     expect(form.form === "refused" ? form.kind : "").toBe("machinery");
     expect(form.form === "refused" ? form.reason : "").toContain("no branch was given");
+  });
+});
+
+/**
+ * One validation per head (#1318), which is the second half of #1316's report.
+ *
+ * Three paths in one run start a validation for the same commit — `commit_and_push`, then
+ * `check_merge_readiness`, then the arm behind a parked turn — and each dispatch cancels
+ * the one before it in the workflow's `concurrency` group, so one push started three runs
+ * and two of them died mid-flight. The funnel asks the two facts that answer "is this head
+ * already being validated": the newest hold on the pull request (every dispatch path posts
+ * one, naming its head) and a validation run that has not finished, created after that
+ * hold. Anything it cannot read dispatches, because a spare run only costs a cancellation
+ * while a wrongly skipped one costs a commit nothing validates.
+ */
+describe("dispatchPrValidation, one validation per head", () => {
+  const HOLD_AT = "2026-10-24T09:00:00Z";
+  /** The hold a dispatch path posts before it starts anything, naming the head. */
+  const hold = (head: string, createdAt = HOLD_AT): FakeGhRule => ({
+    match: ["api", "repos/o/r/issues/7/comments"],
+    stdout: JSON.stringify([
+      {
+        id: 900,
+        body: `<!-- atomaton:hold=validation head=${head} ask=12 run=34 -->\nAtomaton: CI is running.`,
+        created_at: createdAt,
+        user: { type: "Bot" },
+      },
+    ]),
+  });
+  /** A validation run for the pull request that has not finished, created at `at`. */
+  const validating = (at: string): FakeGhRule => ({
+    match: ["run", "list", "atomaton-validate-pr.yml"],
+    stdout: JSON.stringify([{ databaseId: 4242, displayTitle: "#7", status: "in_progress", createdAt: at }]),
+  });
+  /** The pull request's changed files, which the workflow-change notice reads first. */
+  const NO_FILES: FakeGhRule = { match: ["api", "pulls/7/files"], stdout: "[]" };
+  /** A dispatch that GitHb accepts: the one `gh workflow run` this test counts. */
+  const DISPATCHED: FakeGhRule = { match: ["workflow", "run"], stdout: "" };
+
+  /** `dispatchPrValidation` called once, in a child process, with `rules` answering `gh`. */
+  function once(options: { head?: string }, rules: FakeGhRule[]): { dispatched: boolean; calls: string[][] } {
+    const dir = mkdtempSync(join(tmpdir(), "dispatch-pr-validation-"));
+    const shim = join(dir, "shim.ts");
+    writeFileSync(
+      shim,
+      `import { dispatchPrValidation } from "${join(import.meta.dir, "dispatch-targets.ts")}";
+const started = dispatchPrValidation("o/r", 7, ${JSON.stringify(BRANCH)}, ${JSON.stringify({ head: options.head })});
+console.log(JSON.stringify(started));
+`,
+    );
+    try {
+      const r = runWithFakeGh(shim, [], { rules: [NO_FILES, ...rules, DISPATCHED] });
+      if (r.status !== 0) throw new Error(`child failed: ${r.stderr}`);
+      return {
+        dispatched: JSON.parse(r.stdout.trim()) as boolean,
+        calls: r.ghCalls.filter((call) => call[0] === "workflow" && call[1] === "run"),
+      };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  test("a head whose validation is already running starts no second run", () => {
+    const answer = once({ head: SHA }, [hold(SHA), validating("2026-10-24T09:00:05Z")]);
+    // True is "a validation for this head is on its way", which is what every caller's
+    // boolean means — a reuse is not a failure to start one.
+    expect(answer.dispatched).toBe(true);
+    expect(answer.calls).toEqual([]);
+  });
+
+  test("no validation running for the head dispatches", () => {
+    const answer = once({ head: SHA }, [hold(SHA)]);
+    expect(answer.dispatched).toBe(true);
+    expect(answer.calls).toHaveLength(1);
+  });
+
+  /** A push that moved the head: the live run is the one started BEFORE the new hold. */
+  test("a run started before this head's hold is an older head's, and is not reused", () => {
+    const answer = once({ head: SHA }, [hold(SHA), validating("2026-10-24T08:59:00Z")]);
+    expect(answer.dispatched).toBe(true);
+    expect(answer.calls).toHaveLength(1);
+  });
+
+  test("a hold naming another head is not this head's validation", () => {
+    const answer = once({ head: SHA }, [hold("0000000000000000000000000000000000000000"), validating("2026-10-24T09:00:05Z")]);
+    expect(answer.calls).toHaveLength(1);
+  });
+
+  /** Nothing to read the head off is not "already validating": it dispatches. */
+  test("a caller that names no head always dispatches", () => {
+    const answer = once({}, [hold(SHA), validating("2026-10-24T09:00:05Z")]);
+    expect(answer.calls).toHaveLength(1);
   });
 });

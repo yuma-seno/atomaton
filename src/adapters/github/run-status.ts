@@ -110,18 +110,26 @@ export function readRunStatus(repo: string, runId: number): RunStatusRead {
 }
 
 /**
- * The three workflows whose runs can take a node's turn, by file name.
+ * The workflows whose runs can take a node's turn, by file name.
  *
- * The same three the run watch triggers on (`atomaton-run-watch.wac.ts`), for the same
+ * The three the run watch triggers on (`atomaton-run-watch.wac.ts`), for the same
  * reason: the runner's own runs are the continuations a chain dispatches, and the two
  * entry workflows are the runs that START one — GitHub records no run for a CALLED
  * workflow, so a person's command's first run exists only as its caller's run.
+ *
+ * The fourth is not a turn and is here for the same question asked the other way
+ * (#1318): a validation run IS what is running for a pull request whose turn is held
+ * for its verdict. Without it here, "no run for this node has not finished" was true
+ * while a validation was going, and the expiry for a wait that never concluded told a
+ * person nothing was running (#1316). It carries a `run-name` of `#N` for exactly this
+ * read — see `atomaton-validate-pr.wac.ts`.
  *
  * File names rather than the display names the watch uses, because `gh run list
  * --workflow` passes the value straight into `/actions/workflows/{workflow}/runs`, which
  * resolves a file name or a numeric id and not a display name.
  */
-const TURN_WORKFLOWS = ["atomaton-runner.yml", "atomaton-entry.yml", "atomaton-manual-comment.yml"] as const;
+const VALIDATION_WORKFLOW = "atomaton-validate-pr.yml";
+const TURN_WORKFLOWS = ["atomaton-runner.yml", "atomaton-entry.yml", "atomaton-manual-comment.yml", VALIDATION_WORKFLOW] as const;
 
 /**
  * The run making this read, from `GITHUB_RUN_ID`, so `liveRunForNode` does not count the
@@ -171,7 +179,61 @@ export function askingRunId(): number | undefined {
  * could not be asked" must not arrive as "no run exists".
  */
 export function liveRunForNode(repo: string, number: number, ownRunId: number | undefined): RunPresenceRead {
-  for (const workflow of TURN_WORKFLOWS) {
+  const listed = liveRunsFor(TURN_WORKFLOWS, repo, number, ownRunId);
+  if (!listed.read) return { read: false, why: listed.why };
+  return { read: true, live: listed.runs.length > 0 };
+}
+
+/**
+ * A validation run for the node that has not finished, and when GitHub created it (#1318).
+ *
+ * The dispatch funnel's read, not a second idea of liveness: `dispatchPrValidation` asks
+ * it before it starts anything, so three paths starting a validation for one commit do
+ * not start three runs that cancel each other in the workflow's `concurrency` group. The
+ * creation time is part of the answer because "a validation run is live" does not say
+ * WHICH commit it is validating — a run created before the hold that names the head being
+ * dispatched was started for an older one, and cancelling it is the right thing to do.
+ *
+ * The earliest live run's time, because the comparison it feeds is "was a run for this
+ * head started after this head's hold was written": the earliest is the one most likely
+ * to fail that test, so an ambiguous listing dispatches rather than reuses.
+ */
+export interface ValidationPresenceRead {
+  /** False when the listing did not answer; `why` then says what came back instead. */
+  readonly read: boolean;
+  readonly live: boolean;
+  /** The `created_at` of the earliest live validation run, "" when there is none or the listing carried no time. */
+  readonly createdAt: string;
+  readonly why?: string;
+}
+
+export function liveValidationRun(repo: string, number: number, ownRunId: number | undefined): ValidationPresenceRead {
+  const listed = liveRunsFor([VALIDATION_WORKFLOW], repo, number, ownRunId);
+  if (!listed.read) return { read: false, live: false, createdAt: "", why: listed.why };
+  const createdAt = listed.runs
+    .map((run) => run.createdAt)
+    .filter((time) => time !== "")
+    .sort()[0] ?? "";
+  return { read: true, live: listed.runs.length > 0, createdAt };
+}
+
+/** One run a listing said has not finished, with the time GitHub created it. */
+interface LiveRun {
+  readonly createdAt: string;
+}
+
+/**
+ * The runs of `workflows` that have not finished for `number` — one read per workflow,
+ * folded here so the two questions above cannot disagree about what a listing means.
+ */
+function liveRunsFor(
+  workflows: readonly string[],
+  repo: string,
+  number: number,
+  ownRunId: number | undefined,
+): { readonly read: true; readonly runs: readonly LiveRun[] } | { readonly read: false; readonly why: string } {
+  const found: LiveRun[] = [];
+  for (const workflow of workflows) {
     const read = ghRead(
       "run",
       "list",
@@ -182,7 +244,7 @@ export function liveRunForNode(repo: string, number: number, ownRunId: number | 
       "--limit",
       "50",
       "--json",
-      "databaseId,displayTitle,status",
+      "databaseId,displayTitle,status,createdAt",
     );
     if (read.code !== 0) {
       return { read: false, why: (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split("\n")[0] ?? "" };
@@ -202,10 +264,11 @@ export function liveRunForNode(repo: string, number: number, ownRunId: number | 
       // as ours would assume the one fact this read exists to establish.
       if (typeof run.databaseId === "number" && run.databaseId === ownRunId) continue;
       if (parseRunTitle(run.displayTitle)?.number !== number) continue;
-      if (!runFinished(run.status)) return { read: true, live: true };
+      if (runFinished(run.status)) continue;
+      found.push({ createdAt: typeof run.createdAt === "string" ? run.createdAt : "" });
     }
   }
-  return { read: true, live: false };
+  return { read: true, runs: found };
 }
 
 /**

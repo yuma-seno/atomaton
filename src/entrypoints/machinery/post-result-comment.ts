@@ -585,6 +585,12 @@ async function main(): Promise<void> {
         `::warning::the result comment on #${values.number} stands down: ${verdict.why}; ` +
           "the run's ending was not posted, and the flow that owns the turn will speak for it",
       );
+      // `stood_down` rather than leaving every output empty (#1318): "this comment was
+      // withheld" and "posting this comment failed" both leave `comment_id` empty, and
+      // they call for opposite writes — a failed post hands the node back through the
+      // expiry, a stand-down leaves the turn to the flow that owns it. The runner's arm
+      // step and the expiry behind it read this to tell the two apart.
+      writeStepOutput({ stood_down: "true" });
       // The run's colour is still the run's colour: a machinery failure whose ending
       // was stood down stays red for the same reason it would have with the notice.
       colourForStepFailure(stepFailed, isTrue(values["atoma-failed"]), "The machinery failed, not the agent; the run stays red even with the ending stood down.");

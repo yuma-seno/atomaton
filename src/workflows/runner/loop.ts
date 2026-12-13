@@ -282,7 +282,11 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
 export const armChecksWaitStep = new TypedOutputsStep({
   name: "Arm the wait for the required checks",
   id: "arm-checks-wait",
-  if: `${turnEndingStep.rawOutputs.arm_checks} == 'true'`,
+  // Not when the ending was stood down (#1318): there is no result comment for the
+  // dispatch to answer, so arming would fail on the empty ask and its expiry would hand
+  // the node back over a turn another flow owns — the state that put a "nothing is
+  // running" notice on a pull request whose validation was running (#1316).
+  if: `${turnEndingStep.rawOutputs.arm_checks} == 'true' && ${postResultCommentStep.rawOutputs.stood_down} != 'true'`,
   shell: "bash",
   env: {
     GH_TOKEN: "${{ github.token }}",
@@ -331,6 +335,12 @@ ${scriptCommandWithArgs(EXPORTED_MACHINERY, dispatchPrValidationRef, {
  * result comment — the comment carrying the `waiting` ending — and it is what the
  * expiry re-reads the thread against before it says the turn is a person's (#961): a
  * wait that went stale behind a newer dispatch or claim stands down instead.
+ *
+ * A run whose ending was stood down never reaches this step (#1318): the arm above is
+ * skipped on `stood_down`, because a withheld comment leaves no ask to dispatch with and
+ * the flow that owns the turn is the one that speaks for the node. Firing the expiry
+ * there is how a pull request whose validation WAS running was told "the validation that
+ * would have waited on them could not be started" (#1316).
  */
 export const expireChecksWaitStep = new TypedOutputsStep({
   name: "Hand the node back: the wait for the required checks could not be armed",

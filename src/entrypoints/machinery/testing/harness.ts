@@ -306,16 +306,23 @@ const NO_THREAD_RULE: FakeGhRule = { match: ["api", "issues/", "comments", "--pa
 /**
  * The run listings of a node nobody stubbed: nothing queued or running for it.
  *
- * `liveRunForNode` reads all three workflows, and a listing that cannot be read is
+ * `liveRunForNode` reads every workflow in `TURN_WORKFLOWS`, and a listing that cannot be read is
  * "nobody could tell" — which holds the turn and silences the mention, by design
  * (`domain/work/turn-standing.ts`). Appended for the reason `NO_CHILDREN_RULE` is: an
  * unstubbed node has no run on it, and a test of the sentences a comment writes should
  * not have to describe a GitHub that cannot answer. A test that wants a run, or a refused
  * listing, passes its own rule first.
  */
-const NO_RUN_RULES: FakeGhRule[] = ["atomaton-runner.yml", "atomaton-entry.yml", "atomaton-manual-comment.yml"].map(
-  (workflow) => ({ match: ["run", "list", workflow], stdout: "[]" }),
-);
+const NO_RUN_RULES: FakeGhRule[] = [
+  "atomaton-runner.yml",
+  "atomaton-entry.yml",
+  "atomaton-manual-comment.yml",
+  // A validation run is a run for the node too (#1318) — see `TURN_WORKFLOWS` in
+  // `adapters/github/run-status.ts`. Listed here for the same reason as the other three:
+  // an unstubbed node has no validation on it, and a fixture that left it out would
+  // describe a GitHub whose listing refuses.
+  "atomaton-validate-pr.yml",
+].map((workflow) => ({ match: ["run", "list", workflow], stdout: "[]" }));
 
 /**
  * The links of a node nobody stubbed: an issue with no sub-issues and no parent.

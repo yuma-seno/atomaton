@@ -16,6 +16,7 @@ import { decideMergeReadiness, formatBlockers, type MergeDeclaration } from "../
 import { mergeInputOn, type MergeInput } from "../../../../../adapters/github/merge-standing.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
+import { endingIdentity } from "../../../lib/turn-identity.ts";
 import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
 
 export function getPr(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
@@ -273,7 +274,7 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
   // check, no run naming it, and therefore no agent ever scheduled to look at the change.
   const dispatched =
     (readiness.needsCiDispatch || readiness.needsValidationDispatch) && headRefName
-      ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false })
+      ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false, head: refs.headRefOid })
       : false;
 
   // The pull request's own hold (#971), the one `commit_and_push`, `create_pr` and
@@ -284,9 +285,13 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
   // verdict dispatches nobody.
   let holdProblem: string | undefined;
   if (dispatched) {
+    // The identity this hold carries (#1318): the head it is validating (so a dispatch
+    // for the same commit is recognised as one already running) and this run's own
+    // #285 turn (so the hold does not stand this run's own ending down).
+    const run = endingIdentity();
     const holdBody = withLLMContext(
       "exclude",
-      `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
+      `${HOLD_TAG.write({ ...(refs.headRefOid ? { head: refs.headRefOid } : {}), ask: run.answers, run: run.run })}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
     );
     // Posted and read back (#1127), the same way `create_pr` writes the same hold: the
     // exit code says what `gh` thought, and the marker is what the guard reads for the

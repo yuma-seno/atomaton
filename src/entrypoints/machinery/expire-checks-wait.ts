@@ -80,6 +80,13 @@
  *     the thread — hisho PR #197's expiry told a person "no agent run is going or queued
  *     to start" 4s after the validation that had just dispatched one, and its claim
  *     landed 41s later. The thread could not see it; the run infrastructure could.
+ *
+ *     A VALIDATION run is one of those runs, and it has to be (#1318). The wait this
+ *     expiry hands back is armed by the run that started the validation, so the run in
+ *     flight is the very thing the wait is for — and #1316's expiry said "the validation
+ *     that would have waited on them could not be started" while that validation was
+ *     running. `liveRunForNode` reads the validation workflow now, and the workflow
+ *     writes `#N` as its run title so the read can tell which node it is on.
  *   - the run the wait was on, concluded by the time this writes. The verdict gave up on
  *     an empty conclusion and CI recorded one afterwards; that conclusion IS the wait's
  *     answer, and a notice whose own paragraph says "the wait ended without it — so
@@ -312,7 +319,8 @@ function handoverLines(why: ExpiryReason, claim: WaitClaim): string[] {
   // queue while this is written, and "nothing is queued to start" over one is the
   // contradiction #1158 is about. What is true on every arm is that no agent run is
   // going or queued, which is now the run infrastructure's own answer (#1270): this
-  // notice is only written after `liveRunForNode` found no unfinished run for the node.
+  // notice is only written after `liveRunForNode` found no unfinished run for the node —
+  // a validation in flight among them (#1318).
   const nothingRunning =
     why === "no-conclusion"
       ? "Nothing here is waiting on CI any more, and no agent run is going or queued to start"

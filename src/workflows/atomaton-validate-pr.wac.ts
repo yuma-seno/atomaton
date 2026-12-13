@@ -184,6 +184,16 @@ const validateStep = new TypedOutputsStep(
 
 export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
   name: "Atomaton Validate PR",
+  // The run's own name, carrying the pull request it is validating (#1318).
+  //
+  // This run is one of the runs `liveRunForNode` counts (`adapters/github/run-status.ts`),
+  // and that read learns the node from the display title — so without this, a validation
+  // in flight was invisible to every "is anything running for this node" question, and the
+  // expiry for a wait that never concluded told a person nothing was running while this
+  // workflow was running. `#N` alone is the shape the entry workflows write, because the
+  // title cannot carry anything `run-name` cannot read before a job starts, and the agent
+  // this validation dispatches is decided at its end.
+  "run-name": "#${{ inputs.number }}",
   // Cast for the same upstream reason atomaton-runner.wac.ts casts: the generated
   // `WorkflowDispatchInput.default` type is a json-schema-to-typescript quirk.
   // Structurally this is valid `workflow_dispatch` YAML.

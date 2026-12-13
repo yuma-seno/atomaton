@@ -147,8 +147,13 @@ function listing(...runs: { title: string; status: string; id?: number }[]): str
 /** The run making the read, in the cases that ask from inside a run of the node's own. */
 const ASKING = 500;
 
-/** The three listings, every workflow answered — an unanswered one is a failed read. */
-function runs(answers: { runner?: string; entry?: string; manual?: string } = {}): Rule[] {
+/**
+ * The listings, every workflow answered — an unanswered one is a failed read.
+ *
+ * `validation` is one of them since #1318: a validation run is what is running for a
+ * pull request whose turn is held for its verdict, so it is counted by the same read.
+ */
+function runs(answers: { runner?: string; entry?: string; manual?: string; validation?: string } = {}): Rule[] {
   const rule = (workflow: string, stdout: string | undefined): Rule => ({
     match: ["run", "list", workflow],
     stdout: stdout ?? "[]",
@@ -157,6 +162,7 @@ function runs(answers: { runner?: string; entry?: string; manual?: string } = {}
     rule("atomaton-runner.yml", answers.runner),
     rule("atomaton-entry.yml", answers.entry),
     rule("atomaton-manual-comment.yml", answers.manual),
+    rule("atomaton-validate-pr.yml", answers.validation),
   ];
 }
 
@@ -218,10 +224,34 @@ describe("liveRunForNode", () => {
     expect(read.result).toEqual({ read: true, live: false });
   });
 
-  test("the runner and both entry workflows are asked by file name", () => {
+  test("every workflow that can be running for the node is asked by file name", () => {
     const read = withFakeGh(runs(), () => presence(42, undefined));
     const workflows = read.calls.map((argv) => argv[argv.indexOf("--workflow") + 1]);
-    expect(workflows).toEqual(["atomaton-runner.yml", "atomaton-entry.yml", "atomaton-manual-comment.yml"]);
+    expect(workflows).toEqual([
+      "atomaton-runner.yml",
+      "atomaton-entry.yml",
+      "atomaton-manual-comment.yml",
+      "atomaton-validate-pr.yml",
+    ]);
+  });
+
+  /**
+   * The read that makes #1316's notice impossible (#1318): the validation a push had
+   * just started was running, and every "is anything running for this node" question
+   * answered no because this workflow was not among the listings read. It writes `#N`
+   * as its run title (`atomaton-validate-pr.wac.ts`), which is the shape read here.
+   */
+  test("a validation run on the pull request is a run for the node", () => {
+    const validating = withFakeGh(
+      runs({ validation: listing({ title: "#42", status: "in_progress" }) }),
+      () => presence(42, undefined),
+    );
+    expect(validating.result).toEqual({ read: true, live: true });
+    const finished = withFakeGh(
+      runs({ validation: listing({ title: "#42", status: "completed" }) }),
+      () => presence(42, undefined),
+    );
+    expect(finished.result).toEqual({ read: true, live: false });
   });
 
   test("a listing that failed is not 'no run'", () => {

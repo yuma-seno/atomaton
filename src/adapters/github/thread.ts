@@ -145,6 +145,15 @@ export const readers: TurnReaders = {
   // deliberately its own reader — see `TurnReaders.isMachineryHold` for why it is not
   // folded into the two questions a dispatch asks.
   isMachineryHold: (body) => HOLD_TAG.hasProse(body),
+  // The turn the hold was written by (#1318). Absent on a marker written before the
+  // identity existed, and on one written outside a run: `undefined` is "this hold names
+  // nobody", which a handover reads as somebody else's word.
+  machineryHold: (body) => {
+    const hold = HOLD_TAG.readProse(body);
+    return hold?.ask !== undefined && hold.ask > 0 && hold.run !== undefined && hold.run > 0
+      ? { ask: hold.ask, run: hold.run }
+      : undefined;
+  },
 };
 
 /**

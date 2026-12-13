@@ -55,6 +55,10 @@ const readers: TurnReaders = {
   // `HOLD` simulates the machinery's own hold on the turn (#965): a validation it
   // started, whose run has taken nothing up yet.
   isMachineryHold: (body) => body.startsWith("HOLD"),
+  machineryHold: (body) => {
+    const m = /^HOLD ask=(\d+) run=(\d+)/.exec(body);
+    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;
+  },
 };
 
 const events = (bodies: string[]) => turnEvents(bodies, readers);
@@ -666,6 +670,7 @@ describe("quoted entries", () => {
     endingAgent: (body) => /atomaton:agent=(\S+)/.exec(body)?.[1] ?? "",
     wrappedUp: (body) => body.includes("atomaton:handover=wrapped-up"),
     isMachineryHold: (body) => body.includes("atomaton:hold=validation"),
+    machineryHold: () => undefined,
   };
 
   // A `/agent` line inside the quoted text must not name the next agent: that would

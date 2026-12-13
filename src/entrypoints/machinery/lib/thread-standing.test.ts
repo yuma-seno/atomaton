@@ -140,9 +140,11 @@ describe("threadStandingOn", () => {
     });
     // The claim's run, not a guess: #1001's claim names run 7, and that is what was asked.
     expect(calls.filter((call) => call.includes("actions/runs/"))).toEqual(["api repos/o/r/actions/runs/7"]);
-    // And the node's runs through every turn workflow, which is what makes "nothing is
-    // coming" an answer rather than a silence.
-    expect(calls.filter((call) => call.includes("run list"))).toHaveLength(3);
+    // And the node's runs through every workflow that can be running for it — the
+    // validation workflow among them since #1318, because a validation in flight IS what
+    // is running for a pull request whose turn is held for its verdict. That is what
+    // makes "nothing is coming" an answer rather than a silence.
+    expect(calls.filter((call) => call.includes("run list"))).toHaveLength(4);
   });
 
   test("a claim naming no run is unknown, not a read of run 0", () => {
