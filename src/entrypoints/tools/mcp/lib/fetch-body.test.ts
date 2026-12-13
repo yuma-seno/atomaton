@@ -3,8 +3,8 @@
  *
  * A unit test rather than a call through the server, for the reason `pr-diff.test.ts` gives:
  * the interesting case cannot be reached through one. A body past the file budget does not fit
- * in a fixture an HTTP server would serve, and the wrap width cannot be exercised at all through
- * the tool's own 8,000-character cut — `saveFetchBody` takes the text, which is what makes both
+ * in a fixture an HTTP server would serve, and a character cut inside a line cannot be aimed at
+ * through the tool's own entry either — `saveFetchBody` takes the text, which is what makes both
  * testable.
  */
 import { describe, expect, test } from "bun:test";
@@ -13,9 +13,9 @@ import { MAX_FILE_BYTES } from "../../../../domain/work/workspace-size.ts";
 import {
   FETCH_BODY_DIR,
   FETCH_BODY_FILE_BUDGET,
-  FETCH_BODY_LINE_WIDTH,
   fetchBodyNote,
   fetchBodyPath,
+  type SavedFetchBody,
   saveFetchBody,
 } from "./fetch-body.ts";
 
@@ -46,10 +46,29 @@ function unpairedSurrogates(text: string): number {
   return count;
 }
 
+/**
+ * Where `read` starts when it is given this position, resolved the way `read` resolves it: a
+ * line counted by its newlines, and a column counted from the first character of that line.
+ */
+function offsetOf(file: string, position: string): number {
+  const found = /^(\d+)(?:@(\d+))?$/.exec(position);
+  if (!found) throw new Error(`'${position}' is not a position read takes.`);
+  const lines = file.split("\n");
+  let offset = 0;
+  for (let i = 0; i < Number(found[1]) - 1; i += 1) offset += (lines[i] ?? "").length + 1;
+  return offset + Number(found[2] ?? 1) - 1;
+}
+
+/** The position the note names, which every case but a fully shown text has. */
+function named(saved: SavedFetchBody): string {
+  if (saved.continue_at === null) throw new Error(`the note named no position: ${fetchBodyNote(saved)}`);
+  return saved.continue_at;
+}
+
 const REQUEST = { url: "https://files.example.com/api/v1/items?page=2", method: "GET" };
 
 describe("saving a fetched body", () => {
-  test("the head is the file's front and the line named holds the very next character", () => {
+  test("the file is the response itself, and the position named holds the very next character", () => {
     const text = Array.from({ length: 900 }, (_, i) => `{"name":"file-${i}.ts","size":${i * 7}}`).join("\n");
     expect(text.length).toBeGreaterThan(20_000); // over the tool's budget, so this is the saved case
 
@@ -61,51 +80,108 @@ describe("saving a fetched body", () => {
       expect(saved.chars).toBe(text.length);
       expect(saved.dropped).toBe(0);
 
-      const lines = readFileSync(path, "utf8").split("\n");
-      expect(lines.length).toBe(saved.lines);
-      // Every break in this body is one the response has, so the file with its separators is the
-      // response — nothing dropped, nothing invented.
-      expect(lines.join("\n")).toBe(text);
-      // Where the result stops, and where the line it names begins: the head is the lines above
-      // the named one plus the break that ends the last of them, and the named line holds the
-      // next character of the response.
-      const head = lines.slice(0, saved.continue_at - 1);
-      expect(text.slice(0, saved.shown)).toBe(`${head.join("\n")}\n`);
-      expect(lines.slice(saved.continue_at - 1).join("\n")).toBe(text.slice(saved.shown));
-      expect(saved.shown).toBeLessThanOrEqual(8_000);
-      expect(saved.shown).toBeGreaterThan(8_000 - FETCH_BODY_LINE_WIDTH);
+      // Nothing is added to what arrived: not a break, not a trailing newline (#1300).
+      const file = readFileSync(path, "utf8");
+      expect(file).toBe(text);
+      expect(saved.saved).toBe(text.length);
+      expect(saved.lines).toBe(text.split("\n").length);
+
+      // The head is the response's front, character for character, and the position names the
+      // character after it — so one `read` picks up where the result stopped, no gap, no overlap.
+      expect(saved.shown).toBe(8_000);
+      expect(text.slice(0, saved.shown)).toBe(text.slice(0, 8_000));
+      expect(offsetOf(file, named(saved))).toBe(saved.shown);
+      expect(file.slice(saved.shown)).toBe(text.slice(saved.shown));
+      // A budget's worth of these short lines ends inside one of them, which is the form the
+      // whole response above is written in.
+      expect(named(saved)).toMatch(/^\d+@\d+$/);
     });
   });
 
-  test("a body with no line breaks at all is still readable, line by line", () => {
-    // The reported case: a minified JSON listing is one enormous line, and `read` answers a
-    // file whose first line is over its own budget with "continue at line 1" — the offset it
-    // was just given — so opening the file without breaking it would fix nothing.
-    const text = `[{"path":"${"a/very/long/path/".repeat(2_000)}"}]`;
+  test("a body with no line breaks at all is saved as the one line it is", () => {
+    // The reported case: a 40KB SVG exported as a single line. `read` answers a line wider than
+    // its own budget with a character window and a `:N@column` to continue inside it (#1060), so
+    // a file written as it arrived is readable — and a number in it is not cut in half.
+    const text = `<svg xmlns="http://www.w3.org/2000/svg">${Array.from({ length: 1_600 }, (_, i) => `<rect x="${i * 7}" y="${i * 3}" width="4" height="4"/>`).join("")}</svg>`;
     expect(text.includes("\n")).toBe(false);
+    expect(text.length).toBeGreaterThan(40_000);
 
+    const request = { url: "https://cdn.example.com/drawing.svg", method: "GET" };
+    withSavedBody(request, (path) => {
+      const saved = saveFetchBody(request, text);
+      const file = readFileSync(path, "utf8");
+
+      expect(file).toBe(text);
+      expect(saved.lines).toBe(1);
+      // The only line of the file, entered part-way: the position is a column inside it.
+      expect(named(saved)).toBe(`1@${saved.shown + 1}`);
+      expect(offsetOf(file, named(saved))).toBe(saved.shown);
+      expect(file.slice(saved.shown)).toBe(text.slice(saved.shown));
+      expect(file).toContain('width="4" height="4"');
+    });
+  });
+
+  test("a head that reaches a line start names the line alone", () => {
+    const text = `${"x".repeat(7_999)}\n${"y".repeat(20_000)}`;
     withSavedBody({ url: "https://api.example.com/tree", method: "GET" }, (path) => {
       const saved = saveFetchBody({ url: "https://api.example.com/tree", method: "GET" }, text);
-      const lines = readFileSync(path, "utf8").split("\n");
-
-      expect(saved.lines).toBeGreaterThan(1);
-      for (const line of lines) expect(line.length).toBeLessThanOrEqual(FETCH_BODY_LINE_WIDTH);
-      // The response holds no break of its own, so its characters are the file's lines with the
-      // inserts taken back out — and the head and the line named split them with no gap and no
-      // overlap.
-      expect(lines.join("")).toBe(text);
-      expect(lines.slice(0, saved.continue_at - 1).join("")).toBe(text.slice(0, saved.shown));
-      expect(lines.slice(saved.continue_at - 1).join("")).toBe(text.slice(saved.shown));
+      const file = readFileSync(path, "utf8");
+      // The 8,000th character is the first one of the second line, so `file:2` is exact and the
+      // `@column` form is not needed.
+      expect(named(saved)).toBe("2");
+      expect(offsetOf(file, named(saved))).toBe(8_000);
+      expect(file.slice(saved.shown)).toBe(text.slice(saved.shown));
     });
   });
 
-  test("a line is never broken through a character, whatever the width", () => {
-    const text = `${"x".repeat(FETCH_BODY_LINE_WIDTH - 1)}🙂${"y".repeat(20_000)}`;
-    withSavedBody({ url: "https://emoji.example.com/list", method: "GET" }, (path) => {
-      saveFetchBody({ url: "https://emoji.example.com/list", method: "GET" }, text);
+  test("a cut that lands on a line break names the next line, not a column past the end", () => {
+    // The character after the head is the break itself, which no column can address: `read`
+    // answers `file:1@8001` with "line 1 is 8000 characters; character 8001 is past its end".
+    // The break is taken into the head instead, one character over the budget.
+    const text = `${"x".repeat(8_000)}\n${"y".repeat(1_000)}`;
+    withSavedBody({ url: "https://api.example.com/notes", method: "GET" }, (path) => {
+      const saved = saveFetchBody({ url: "https://api.example.com/notes", method: "GET" }, text);
       const file = readFileSync(path, "utf8");
+
+      expect(named(saved)).toBe("2");
+      expect(saved.shown).toBe(8_001);
+      expect(text.slice(0, saved.shown)).toBe(`${"x".repeat(8_000)}\n`);
+      expect(file.slice(saved.shown)).toBe(text.slice(saved.shown));
+    });
+  });
+
+  test("a head that reaches the end of the file names nothing to continue", () => {
+    // 8,001 characters, the last of them a break: the whole text is the file and the head holds
+    // all of it, so a `read` would open a line that does not exist — the file has one line.
+    const text = `${"x".repeat(8_000)}\n`;
+    withSavedBody({ url: "https://api.example.com/tail", method: "GET" }, (path) => {
+      const saved = saveFetchBody({ url: "https://api.example.com/tail", method: "GET" }, text);
+      const file = readFileSync(path, "utf8");
+
+      expect(file).toBe(text);
+      expect(saved.lines).toBe(1);
+      expect(saved.dropped).toBe(0);
+      expect(saved.shown).toBe(text.length);
+      expect(saved.continue_at).toBeNull();
+      const note = fetchBodyNote(saved);
+      expect(note).toContain(`The whole response is saved at ${saved.saved_to}`);
+      expect(note).not.toContain("continue with read");
+    });
+  });
+
+  test("a cut is never made through a character", () => {
+    // The 8,000th character is the second half of an emoji, so the head stops one character
+    // short of the budget rather than end with half of a pair.
+    const text = `${"x".repeat(7_999)}🙂${"y".repeat(20_000)}`;
+    withSavedBody({ url: "https://emoji.example.com/list", method: "GET" }, (path) => {
+      const saved = saveFetchBody({ url: "https://emoji.example.com/list", method: "GET" }, text);
+      const file = readFileSync(path, "utf8");
+
+      expect(file).toBe(text);
       expect(unpairedSurrogates(file)).toBe(0);
-      expect(file.split("\n").join("")).toBe(text);
+      expect(saved.shown).toBe(7_999);
+      expect(unpairedSurrogates(text.slice(0, saved.shown))).toBe(0);
+      expect(offsetOf(file, named(saved))).toBe(saved.shown);
     });
   });
 
@@ -116,7 +192,7 @@ describe("saving a fetched body", () => {
       expect(first.saved_to).toBe(path);
       const again = saveFetchBody({ url: "https://api.example.com/search", method: "POST", body: "q=one" }, later);
       expect(again.saved_to).toBe(path);
-      expect(readFileSync(path, "utf8").split("\n").join("")).toBe(later);
+      expect(readFileSync(path, "utf8")).toBe(later);
 
       // One URL, two bodies: the same path for both would hand the second answer to a caller
       // reading what it saved from the first.
@@ -145,11 +221,11 @@ describe("saving a fetched body", () => {
       // The bound that matters: the file the workspace will carry on to the next run.
       expect(Buffer.byteLength(file, "utf8")).toBeLessThanOrEqual(MAX_FILE_BYTES);
       expect(file).toContain(`[${saved.dropped} characters dropped from the end]`);
-      // The marker quotes a number of the response's characters, and the file before it is the
-      // response's front — this body has no breaks of its own, so the wrapper's are the only ones
-      // in it.
-      const front = file.slice(0, file.indexOf("\n\n["));
-      expect(front.split("\n").join("")).toBe(text.slice(0, saved.saved));
+      // The file before the marker is the response's front, character for character.
+      expect(file.slice(0, file.indexOf("\n\n["))).toBe(text.slice(0, saved.saved));
+      // The head is inside the saved front, so the position named is a character of the body.
+      expect(saved.shown).toBe(8_000);
+      expect(offsetOf(file, named(saved))).toBe(saved.shown);
 
       // What the result says about it. `read` answers the end of this file exactly as it answers
       // the end of a complete one, so the sizes in the note are the only thing that tells a caller
@@ -168,7 +244,9 @@ describe("saving a fetched body", () => {
       expect(saved.dropped).toBe(0);
       const note = fetchBodyNote(saved);
       expect(note).toContain(`The whole response is saved at ${saved.saved_to}`);
-      expect(note).toContain(`read(path: "${saved.saved_to}:${saved.continue_at}")`);
+      expect(note).toContain(`read(path: "${saved.saved_to}:${named(saved)}")`);
+      // The one thing a reader of the file used to have to find out for themselves.
+      expect(note).toContain("The file is this text's own characters: no line break was inserted.");
       expect(note).not.toMatch(/not saved/i);
     });
   });

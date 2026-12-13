@@ -11,15 +11,18 @@
  * stays in the result, the file sits where `read` and `grep` reach it, and the rest costs one
  * call when it is wanted. Same shape as `get_pr_diff`'s saved diff (Issue #923).
  *
- * ## Why the file is wrapped
+ * ## The file is the text itself
  *
- * `read` is addressed by line, so a body written as one 30,000-character line is reachable
- * only in character windows — several calls, and none of them the line a grep hit names
- * (`read` splits such a line, #1060; it does not make one line cheap to read). So a line
- * longer than `FETCH_BODY_LINE_WIDTH` is broken when it is written: nothing is dropped, and
- * reading from the line the result names resumes at the next character of the response. The
- * cost, and it is worth knowing: the file is not byte-for-byte the response, so a value
- * copied out of it may have a line break in it.
+ * The file holds the text `fetch` is about to return, from its first character, and no line
+ * break is added anywhere (#1300). That text is the response for everything but a converted
+ * HTML page, so a value copied out of the file is the value `fetch` would have returned; a
+ * text the file only partly holds is its prefix, up to the marker saying how much is missing.
+ *
+ * The file used to be broken into short lines, so that no line was wider than a `read` could
+ * afford. `read` now splits a line wider than its own budget into character windows and
+ * continues inside one at `path:N@col` (#1060), which is the case the wrap existed for — so
+ * the wrap bought nothing and cost the file its equality with the text, silently: a number in
+ * a one-line SVG came out with a line break inside it.
  *
  * ## Where the file goes
  *
@@ -59,14 +62,6 @@ export const FETCH_BODY_DIR = `${WORKSPACE_PATH}/fetch`;
  */
 export const FETCH_BODY_FILE_BUDGET = Math.floor(MAX_FILE_BYTES / 3);
 
-/**
- * Longest line written to a saved body, in characters.
- *
- * Well under `read`'s 8,000-character budget, so no line can stall a read, and small enough
- * that a caller starting at a line is within a few hundred characters of the part it wants.
- */
-export const FETCH_BODY_LINE_WIDTH = 500;
-
 /** The request a saved body belongs to. Its text is what names the file. */
 export interface FetchBodyRequest {
   url: string;
@@ -85,16 +80,15 @@ export interface SavedFetchBody {
   lines: number;
   /** Characters of the response the result shows: the head's length, and the index the rest starts at. */
   shown: number;
-  /** 1-based line of the file that holds the response from character `shown` on. */
-  continue_at: number;
+  /**
+   * Where the file continues the text, written the way `read` takes it after the path's colon:
+   * `"12"` for a line, `"12@345"` for the 345th character of line 12. Both forms are `read`'s
+   * own (`mcp/files.ts`'s `rangeInPath`), and the result quotes it as it stands. Null when the
+   * head already reaches the end of what the file holds, where a `read` would open nothing.
+   */
+  continue_at: string | null;
   /** Characters of the response the file does not hold, past the workspace's ceiling. */
   dropped: number;
-}
-
-/** One line of the wrapped text, and the character of the response it begins at. */
-interface WrappedLine {
-  text: string;
-  start: number;
 }
 
 /** Whether a UTF-16 code unit is the first half of a surrogate pair. */
@@ -103,27 +97,12 @@ function isHighSurrogate(code: number): boolean {
 }
 
 /**
- * `text` broken into lines no longer than `width`, with the character each line begins at.
- *
- * A break falls where the response already has one, and wherever a line would otherwise run
- * past `width`. The pieces in order are the response — a line's `text` is the response at its
- * `start` — and never is a pair split: half an emoji is not text any reader can put back
- * together.
+ * How many of `text`'s first characters end at or before `count`, never between the halves of a
+ * pair: half an emoji is not text any reader can put back together.
  */
-function wrap(text: string, width: number): WrappedLine[] {
-  const lines: WrappedLine[] = [];
-  let at = 0;
-  for (const paragraph of text.split("\n")) {
-    let from = 0;
-    do {
-      let to = Math.min(from + width, paragraph.length);
-      if (to < paragraph.length && isHighSurrogate(paragraph.charCodeAt(to - 1))) to -= 1;
-      lines.push({ text: paragraph.slice(from, to), start: at + from });
-      from = to;
-    } while (from < paragraph.length);
-    at += paragraph.length + 1;
-  }
-  return lines;
+function endAt(text: string, count: number): number {
+  if (count >= text.length) return text.length;
+  return count > 0 && isHighSurrogate(text.charCodeAt(count - 1)) ? count - 1 : count;
 }
 
 /** The file one request's body is saved to, under the workspace. */
@@ -156,19 +135,39 @@ function droppedMarker(dropped: number): string {
 }
 
 /**
+ * Where in the file the text resumes after `shown` characters of it, in `read`'s notation.
+ *
+ * `"N"` when character `shown` begins a line of the file, `"N@col"` when it is part-way into
+ * one — the form `read` needs for a text written as a single long line, which is the shape a
+ * minified listing and an exported SVG both arrive in.
+ */
+function continuePosition(text: string, shown: number): string {
+  let line = 1;
+  let lineStart = 0;
+  for (let i = 0; i < shown; i += 1) {
+    if (text.charCodeAt(i) === 10) {
+      line += 1;
+      lineStart = i + 1;
+    }
+  }
+  return shown === lineStart ? `${line}` : `${line}@${shown - lineStart + 1}`;
+}
+
+/**
  * Save `text` as this request's file, and say what the result may show and where the rest is.
  *
- * `shown` is where the head ends, and it is a line start of the file by construction: a caller
- * reading from `continue_at` picks up at the next character of the response with nothing
- * repeated and nothing skipped. That is worth up to one line width short of the budget, which
- * is the trade the other way round from a cut mid-line. `continue_at` is inside the file
- * whatever `dropped` says, because the head is a tool result, far below the file's ceiling.
+ * The file is the text's own prefix, and `saved` is how long that prefix is: every count returned
+ * is in characters of the TEXT, which here are the file's first `saved` characters too — no break
+ * is inserted, so there is nothing to be out by (#1300).
  *
- * The file is filled a whole wrapped line at a time, and every count returned is in characters of
- * the RESPONSE — never of the wrapped text, whose line breaks are not characters the response has.
- * Both matter to what the result can honestly say: a count taken from the wrapped text is out by
- * the breaks inside the part it describes, and a file cut mid-line holds a character that the
- * caller is then told went missing.
+ * `shown` is the head the result carries, cut at the budget rather than at a line start: a
+ * budget's worth of text for the reader, and `continue_at` names the character after it exactly,
+ * so reading from there repeats nothing and skips nothing. That is what `read`'s `:N@col` form
+ * is for; a cut moved back to a line start would show less and still need it.
+ *
+ * `continue_at` is inside the file whatever `dropped` says, because the head is a tool result,
+ * far below the file's ceiling — and it is null only when the head reaches the end of what the
+ * file holds, where a `read` from it would open nothing.
  *
  * No fallback to the text when the write fails: a caller handed the text after being told the
  * result is a path is the failure this file exists to end. The error names the path and the
@@ -180,7 +179,6 @@ export function saveFetchBody(
   budget: number = TOOL_OUTPUT_BUDGET,
 ): SavedFetchBody {
   const saved_to = fetchBodyPath(request);
-  const wrapped = wrap(text, FETCH_BODY_LINE_WIDTH);
 
   // The marker's room, reserved at its longest — the number it quotes is never bigger than the
   // response. It comes out of the file's budget rather than sitting on top of it, because the file
@@ -189,23 +187,9 @@ export function saveFetchBody(
   // the two are separate numbers and only the head goes in the result.
   const room = FETCH_BODY_FILE_BUDGET - droppedMarker(text.length).length;
 
-  // Lines are taken whole while they fit, and the counts follow the response rather than the file:
-  // `used` is where the file's text ends, `saved` the character of the response that lines up with
-  // it.
-  let used = 0;
-  let saved = 0;
-  let kept = 0;
-  for (const line of wrapped) {
-    const through = used + line.text.length;
-    if (through > room) break;
-    used = through + 1; // the break that follows the line, inserted only where the response has none
-    saved = line.start + line.text.length;
-    kept += 1;
-  }
-
+  const saved = endAt(text, Math.min(text.length, room));
   const dropped = text.length - saved;
-  const file =
-    wrapped.slice(0, kept).map((line) => line.text).join("\n") + (dropped > 0 ? droppedMarker(dropped) : "");
+  const file = text.slice(0, saved) + (dropped > 0 ? droppedMarker(dropped) : "");
 
   try {
     mkdirSync(FETCH_BODY_DIR, { recursive: true });
@@ -214,15 +198,14 @@ export function saveFetchBody(
     throw new Error(`the response from ${request.url} could not be saved to ${saved_to}: ${(error as Error).message}`);
   }
 
-  // The last line start at or before the budget, and always a line the file holds. A budget
-  // narrower than one line leaves none, and the head is then a plain cut with the first line
-  // named — the degenerate case, since the tool's budget is sixteen line widths.
-  let boundary = 0;
-  for (let i = 1; i < kept; i += 1) {
-    if (wrapped[i]!.start > budget) break;
-    boundary = i;
-  }
-  const shown = boundary === 0 ? Math.min(budget, saved) : wrapped[boundary]!.start;
+  // The head can never reach past what the file holds, so the position it names is on the text
+  // rather than on the marker.
+  let shown = endAt(text, Math.min(budget, saved));
+  // A cut that lands just before a line break would name a column one past the end of its line
+  // — character 8,001 of an 8,000-character line is the break itself, not a position in the text
+  // — and `read` refuses that. Taking the break into the head, one character over the budget and
+  // only where the file holds it, leaves the position at a line start.
+  if (shown < saved && text.charCodeAt(shown) === 10) shown += 1;
 
   const fileLines = file.split("\n");
   if (fileLines.length > 0 && fileLines[fileLines.length - 1] === "") fileLines.pop();
@@ -233,7 +216,7 @@ export function saveFetchBody(
     saved,
     lines: fileLines.length,
     shown,
-    continue_at: boundary + 1,
+    continue_at: shown < saved ? continuePosition(text, shown) : null,
     dropped,
   };
 }
@@ -247,17 +230,26 @@ export function saveFetchBody(
  * lines" — so a note claiming the whole response is how a tail that was never written gets
  * reported as a response that did not have one. The second sentence also says a re-fetch does not
  * help: the same URL writes the same front to the same path.
+ *
+ * That the file is the text as it stands is said either way: it is what makes a value taken out
+ * of the file the value, and no longer something a reader has to find out by joining lines back
+ * together. It is said of the text the write was given, not of the response — a converted HTML
+ * page is Markdown by the time it is saved, and the note must not claim otherwise.
  */
 export function fetchBodyNote(saved: SavedFetchBody): string {
   const where =
-    `continue with read(path: "${saved.saved_to}:${saved.continue_at}"), ` +
-    `or read from near the end of the file when the end is what you want.`;
+    saved.continue_at === null
+      ? "the file holds nothing of it past the result above."
+      : `continue with read(path: "${saved.saved_to}:${saved.continue_at}"), ` +
+        `or read from near the end of the file when the end is what you want.`;
+  const own = "The file is this text's own characters: no line break was inserted.";
   const head = `\n\n[Showing the first ${saved.shown} of ${saved.chars} characters. `;
+  const counted = `${saved.lines} line${saved.lines === 1 ? "" : "s"}`;
   if (saved.dropped === 0) {
-    return `${head}The whole response is saved at ${saved.saved_to}, ${saved.lines} lines: ${where}]`;
+    return `${head}The whole response is saved at ${saved.saved_to}, ${counted}: ${where} ${own}]`;
   }
   return (
-    `${head}${saved.saved} of them are saved at ${saved.saved_to}, ${saved.lines} lines: ${where} ` +
+    `${head}${saved.saved} of them are saved at ${saved.saved_to}, ${counted}: ${where} ${own} ` +
     `The last ${saved.dropped} characters were not saved anywhere: one workspace file holds at most ` +
     `${FETCH_BODY_FILE_BUDGET} characters, and a second fetch of the same URL keeps the same front ` +
     `rather than the rest.]`

@@ -8397,19 +8397,20 @@ describe("mcp/web.ts", () => {
     return { url: `http://127.0.0.1:${server.port}/api/files`, stop: () => void server.stop(true) };
   }
 
-  /** The path the result names, and the line it says to continue from. */
-  function savedIn(text: string): { path: string; continueAt: number } {
+  /** The path the result names, and the position it says to continue from — `"12"` or `"12@345"`. */
+  function savedIn(text: string): { path: string; position: string } {
     const path = new RegExp(`${WORKSPACE_PATH}/fetch/\\S+?\\.txt`).exec(text)?.[0];
-    const continueAt = /continue with read\(path: "[^"]*:(\d+)"\)/.exec(text)?.[1];
-    if (!path || !continueAt) throw new Error(`the result named no saved file: ${text.slice(-500)}`);
-    return { path, continueAt: Number(continueAt) };
+    const position = /continue with read\(path: "[^"]*:([^"]+)"\)/.exec(text)?.[1];
+    if (!path || !position) throw new Error(`the result named no saved file: ${text.slice(-500)}`);
+    return { path, position };
   }
 
   // The defect this exists for, in the shape it was reported: a listing is one JSON line, the
   // part being looked for is after the cut, and re-fetching the URL was the only way to see
-  // it. What has to hold is that the file's line the result names continues at the very next
-  // character — nothing dropped between the head and it, nothing shown twice.
-  test("a response over the budget is saved, and reading from the line it names continues it", async () => {
+  // it. What has to hold is that the file is the response as it arrived, and that the `read` the
+  // result names continues it at the very next character — nothing dropped between the head and
+  // it, nothing shown twice.
+  test("a response over the budget is saved as it arrived, and reading from the position it names continues it", async () => {
     const listing = `[${Array.from({ length: 1_200 }, (_, i) => `{"name":"file-${i}.ts","size":${i}}`).join(",")}]`;
     expect(listing.length).toBeGreaterThan(23_000);
     const site = serve(listing);
@@ -8424,19 +8425,114 @@ describe("mcp/web.ts", () => {
       const text: string = r.result.content[0].text;
       expect(r.result.isError).toBeFalsy();
 
-      const { path, continueAt } = savedIn(text);
+      const { path, position } = savedIn(text);
       const shown = Number(/Showing the first (\d+) of (\d+) characters/.exec(text)?.[1]);
       expect(Number(/Showing the first (\d+) of (\d+) characters/.exec(text)?.[2])).toBe(listing.length);
       // The head is the response's own front, character for character.
       expect(text.slice(0, shown)).toBe(listing.slice(0, shown));
 
-      // The listing has no break of its own, so the file's lines with the inserted breaks taken
-      // back out are the response: the head is its front, and the named line is exactly what
-      // follows — which is what makes one `read` enough where a re-fetch used to be.
-      const lines = readFileSync(path, "utf8").split("\n");
-      expect(lines.slice(0, continueAt - 1).join("")).toBe(listing.slice(0, shown));
-      expect(lines.slice(continueAt - 1).join("")).toBe(listing.slice(shown));
-      expect(lines[lines.length - 1]).toContain('"name":"file-1199.ts"');
+      // The file is the response: not a break inserted, not a trailing newline added.
+      expect(readFileSync(path, "utf8")).toBe(listing);
+      // One line, entered part-way — the form `read` needs for a body written as a single line.
+      expect(position).toBe(`1@${shown + 1}`);
+
+      // The whole point: one `read` of the position the note names picks up exactly where the
+      // head stopped, so a 23KB one-line response costs one call after the fetch rather than a
+      // re-fetch or a hunt through character windows.
+      const back = await sendRequest(
+        "files.ts",
+        {
+          jsonrpc: "2.0",
+          id: 7,
+          method: "tools/call",
+          params: { name: "read", arguments: { path: `${path}:${position}` } },
+        },
+        {},
+        process.cwd(),
+        ["--mode", "readonly"],
+      );
+      const read = String(back.result.content[0].text);
+      const body = read.slice(read.indexOf("\t") + 1);
+      expect(body.startsWith(listing.slice(shown, shown + 500))).toBe(true);
+    } finally {
+      site.stop();
+      rmSync(fetchBodyPath(request), { force: true });
+    }
+  }, 30_000);
+
+  // konban #140 in the shape it was reported: a drawing exported as one 40KB line came back with
+  // a break every 500 characters, so a number in it was split in half and the result said
+  // nothing about it. The file must be the bytes that arrived.
+  test("a one-line body is saved byte for byte, with no break added", async () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">' +
+      Array.from({ length: 1_600 }, (_, i) => `<rect x="${i * 3}" y="${i * 5}" width="4" height="4"/>`).join("") +
+      "</svg>";
+    expect(svg.length).toBeGreaterThan(40_000);
+    expect(svg.includes("\n")).toBe(false);
+    const site = serve(svg, "image/svg+xml");
+    const request = { url: site.url, method: "GET" };
+    try {
+      const r = await sendRequest("web.ts", {
+        jsonrpc: "2.0",
+        id: 10,
+        method: "tools/call",
+        params: { name: "fetch", arguments: { url: site.url } },
+      });
+      const text: string = r.result.content[0].text;
+      expect(r.result.isError).toBeFalsy();
+
+      const { path, position } = savedIn(text);
+      expect(readFileSync(path, "utf8")).toBe(svg);
+      const shown = Number(/Showing the first (\d+) of/.exec(text)?.[1]);
+      expect(position).toBe(`1@${shown + 1}`);
+      // And the result says what the file is, so a reader does not have to work out whether the
+      // characters it holds are the response's own.
+      expect(text).toContain("The file is this text's own characters: no line break was inserted.");
+    } finally {
+      site.stop();
+      rmSync(fetchBodyPath(request), { force: true });
+    }
+  }, 30_000);
+
+  // The cut lands exactly on a line break, which no column can address: `read` refuses
+  // `file:1@8001` where line 1 is 8,000 characters long. The position named has to be one `read`
+  // accepts, checked by asking `read` rather than by arithmetic.
+  test("a cut that lands on a line break names a position read accepts", async () => {
+    const body = `${"a".repeat(8_000)}\n${"b".repeat(2_000)}`;
+    const site = serve(body);
+    const request = { url: site.url, method: "GET" };
+    try {
+      const r = await sendRequest("web.ts", {
+        jsonrpc: "2.0",
+        id: 11,
+        method: "tools/call",
+        params: { name: "fetch", arguments: { url: site.url } },
+      });
+      const text: string = r.result.content[0].text;
+      expect(r.result.isError).toBeFalsy();
+
+      const { path, position } = savedIn(text);
+      expect(readFileSync(path, "utf8")).toBe(body);
+      expect(position).toBe("2");
+
+      const back = await sendRequest(
+        "files.ts",
+        {
+          jsonrpc: "2.0",
+          id: 12,
+          method: "tools/call",
+          params: { name: "read", arguments: { path: `${path}:${position}` } },
+        },
+        {},
+        process.cwd(),
+        ["--mode", "readonly"],
+      );
+      expect(back.result.isError).toBeFalsy();
+      const read = String(back.result.content[0].text);
+      const rest = read.slice(read.indexOf("\t") + 1);
+      // The head ended with the break, and the read of line 2 is the text after it.
+      expect(rest.startsWith("b".repeat(500))).toBe(true);
     } finally {
       site.stop();
       rmSync(fetchBodyPath(request), { force: true });
