@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1339: stopで待機が終わったときの通知文面を分かりやすくする\n\nPR #1329で、!stop後に次の通知が出ました。\n\nAtomaton: the turn this node's agent parked on its subtree came back to you — your stop ended the park. Nothing is running on this node. Comment again to start new work.\n\n子Issueがあるわけでもないのに「子ツリーに預けていた」と表現するのはしっくり来ません。文面を次の形に変えてください。\n\nAtomaton: stopped. Nothing is running here now. Comment `/engineer` to start it again.\n\nエージェント名は、動いていたエージェントの名前を使ってください。取れない場合は今の文面に落としてください。",
+      "content": "Issue #1339: stopで待機が終わったときの通知文面を分かりやすくする\n**Labels:** atomaton/in-progress\n\nPR #1329で、!stop後に次の通知が出ました。\n\nAtomaton: the turn this node's agent parked on its subtree came back to you — your stop ended the park. Nothing is running on this node. Comment again to start new work.\n\n子Issueがあるわけでもないのに「子ツリーに預けていた」と表現するのはしっくり来ません。文面を次の形に変えてください。\n\nAtomaton: stopped. Nothing is running here now. Comment `/engineer` to start it again.\n\nエージェント名は、動いていたエージェントの名前を使ってください。取れない場合は今の文面に落としてください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-13T16:19:22Z",
@@ -959,11 +959,11 @@
           }
         }
       ],
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7676252875,
-        "agent": "engineer"
-      }
+        "agent": "engineer",
+        "github_comment_id": 7676252875
+      },
+      "finish_reason": "stop"
     },
     {
       "role": "tool",
@@ -1441,16 +1441,351 @@
       "role": "tool",
       "content": "{\"number\":1344,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1344\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-a9be414f85cf41f5"
+    },
+    {
+      "role": "user",
+      "content": "PR #1344: stop: name the agent in the notice that ends a wait\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1339\n\n/reviewer\n\nPart of #1339\nThe notice that ends a park after `/stop` no longer talks about a subtree. It now reads:\n\n> Atomaton: stopped. Nothing is running here now. Comment `/engineer` to start it again.\n\nThe agent named is read from the node's thread with `mostRecentAgentOn` — the same read `/resume` makes to fill in a name a person left out — and is the agent whose run left the `waiting` ending (or the request that started that run). When the thread names no agent, or could not be read, the notice keeps its previous wording, which names no command: a `/<agent>` this project has no definition for starts nothing, so there is no name to guess.\n\nWhy the old sentence was wrong: the `waiting` ending this notice closes is written both by a run parking on children and by `post-result-comment`'s hold on unfinished checks, so a node with no children at all was told about a subtree it never had — the shape #1329 reported.\n\n## Verification\n\n- `bun run typecheck` — clean.\n- `bun run test` — 4163 pass, 0 fail, across 264 files.\n- New coverage in `src/entrypoints/machinery/request-stop.test.ts`: the notice carries the named command; the no-agent fallback keeps the wording that names no command; and through the fake-`gh` flow, a parked node names the agent off its own thread, while a thread that names nobody gets the fallback.\n\n`.github/atomaton-runtime/` is deliberately untouched — it is the deployed tree, upgraded from a release rather than from `src/` on merge.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49133281925)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T16:48:07Z",
+        "event_type": "pr_opened",
+        "id": "pr-1344",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T17:04:34Z",
+        "event_type": "issue_comment",
+        "id": 7676506577,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts\nindex f996e8c09..cef242743 100644\n--- a/src/entrypoints/machinery/request-stop.test.ts\n+++ b/src/entrypoints/machinery/request-stop.test.ts\n@@ -231,11 +231,22 @@ describe(\"parkExit\", () => {\n \n describe(\"parkEndedNotice\", () => {\n   test(\"carries the ending that closes the parked claim\", () => {\n-    const notice = parkEndedNotice({ ask: 5, run: 0 });\n+    const notice = parkEndedNotice({ ask: 5, run: 0 }, \"engineer\");\n     expect(notice).toContain(ENDED_TAG.write({ verb: \"stopped\", answers: 5, run: 0 }));\n     // Out of the model's context, like every notice addressed to a person.\n     expect(notice).toContain(LLM_CONTEXT_TAG.write(\"exclude\"));\n+    expect(notice).toContain(\"Atomaton: stopped. Nothing is running here now. Comment `/engineer` to start it again.\");\n+  });\n+\n+  // #1339: the sentence used to say the turn had been parked on a subtree. That is how\n+  // a run starting a child leaves the thread, and not how a validation's hold on its\n+  // checks does — the same `waiting` ending — so a node with no children was told about\n+  // a subtree it never had. The fallback is for a thread that names no agent: a command\n+  // this project may not have a definition for starts nothing, so it names none.\n+  test(\"names no command when the thread names no agent\", () => {\n+    const notice = parkEndedNotice({ ask: 5, run: 0 }, \"\");\n     expect(notice).toContain(\"came back to you\");\n+    expect(notice).not.toContain(\"Comment `/\");\n   });\n \n   // The ending is its own comment rather than a line on the receipt: a receipt that\n@@ -243,7 +254,7 @@ describe(\"parkEndedNotice\", () => {\n   // quotation whole — an ending inside one would reach no reader and the park would\n   // stay shut.\n   test(\"is not a quotation, so the readers see the ending\", () => {\n-    expect(parkEndedNotice({ ask: 5, run: 0 })).not.toContain(QUOTES_TAG.marker);\n+    expect(parkEndedNotice({ ask: 5, run: 0 }, \"engineer\")).not.toContain(QUOTES_TAG.marker);\n   });\n });\n \n@@ -539,8 +550,34 @@ describe(\"request-stop.ts on a request no run ever took up (#987)\", () => {\n     expect(bodies).toHaveLength(2);\n     expect(ENDED_TAG.readProse(bodies[1] ?? \"\")).toEqual({ verb: \"stopped\", answers: ASK, run: 0 });\n     expect(HANDOVER_TAG.has(bodies[1] ?? \"\")).toBe(false);\n+    // #1339: the sentence names the agent the parked run was, read off the thread, so the\n+    // person is given the command that starts work again rather than told to guess it.\n+    expect(bodies[1]).toContain(\"Atomaton: stopped. Nothing is running here now. Comment `/engineer` to start it again.\");\n     expect(r.ghCalls.some((call) => call[0] === \"run\")).toBe(false);\n   });\n+\n+  // #1339's fallback, through the flow: a park whose thread names no agent at all — no\n+  // `atomaton:agent` on the waiting ending and no dispatch marker on the ask — ends with\n+  // the wording that names no command. The park still ends; only the sentence differs.\n+  test(\"a parked node whose thread names no agent gets the wording that names no command\", () => {\n+    const anonymous = [\n+      { id: ASK, body: \"please look at this\", created_at: minutesAgo(90), user: { type: \"Bot\" } },\n+      CLAIM,\n+      {\n+        id: 502,\n+        body: \"<!-- atomaton:ended=waiting answers=500 run=4000 -->\\nWaiting on the checks.\",\n+        created_at: minutesAgo(85),\n+        user: { type: \"Bot\" },\n+      },\n+    ];\n+    const r = stop(anonymous, []);\n+    expect(r.status).toBe(0);\n+    const bodies = posted(r);\n+    expect(bodies).toHaveLength(2);\n+    expect(ENDED_TAG.readProse(bodies[1] ?? \"\")).toEqual({ verb: \"stopped\", answers: ASK, run: 0 });\n+    expect(bodies[1]).toContain(\"came back to you\");\n+    expect(bodies[1]).not.toContain(\"Comment `/\");\n+  });\n });\n \n /**\ndiff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts\nindex 046713408..ce7140fd0 100644\n--- a/src/entrypoints/machinery/request-stop.ts\n+++ b/src/entrypoints/machinery/request-stop.ts\n@@ -103,6 +103,7 @@ import { gh } from \"../../adapters/github/gh.ts\";\n import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from \"../../adapters/github/tags.ts\";\n import { commandLabel, commandsIn } from \"../../domain/work/comment-command.ts\";\n import { openClaimOn } from \"../../adapters/github/thread.ts\";\n+import { mostRecentAgentOn } from \"../../adapters/github/agent-on-issue.ts\";\n import { runLivenessOn, standingAskOn } from \"../../adapters/github/node-lock.ts\";\n import { handbackStands } from \"../../domain/work/handback.ts\";\n import { handoverRecordBody } from \"../../adapters/github/handover-record.ts\";\n@@ -214,18 +215,36 @@ export function parkExit(\n /**\n  * The comment that ends a park, as the person who stopped it reads it.\n  *\n+ * ## Two waits, one sentence (#1339)\n+ *\n+ * The `waiting` ending this closes has two writers: a run that parks on a child, and\n+ * `post-result-comment`'s hold on unfinished checks (#937). \"Parked on its subtree\" was\n+ * true of the first and false of the second — a node with no children was told about a\n+ * subtree it never had — so the sentence says what holds for both: the stop ended the\n+ * wait, and nothing is running here now.\n+ *\n+ * `agent` is the command that starts work again, read by `mostRecentAgentOn` — the same\n+ * read `/resume` makes to fill in a name a person left out. Empty is a real answer (a\n+ * thread that names no agent, or one that could not be read), and it keeps the wording\n+ * that names no command: `/<agent>` for a definition this project does not have starts\n+ * nothing, so there is no name to guess.\n+ *\n  * Its own comment rather than a line on the receipt, because the receipt quotes the\n  * stopped comment when that comment carried more commands — and the thread reads a\n  * quotation as somebody else's words, so an ending inside one would reach no reader\n  * and the park would stay shut. No `quotes` tag here either: this is the machinery\n  * ending the turn, not preserving anybody's words.\n  */\n-export function parkEndedNotice(park: { ask: number; run: number }): string {\n+export function parkEndedNotice(park: { ask: number; run: number }, agent: string): string {\n+  const wording =\n+    agent === \"\"\n+      ? \"Atomaton: the turn this node's agent parked on its subtree came back to you — your stop ended the park. \" +\n+        \"Nothing is running on this node. Comment again to start new work.\"\n+      : `Atomaton: stopped. Nothing is running here now. Comment \\`/${agent}\\` to start it again.`;\n   return [\n     LLM_CONTEXT_TAG.write(\"exclude\"),\n     ENDED_TAG.write({ verb: \"stopped\", answers: park.ask, run: 0 }),\n-    \"Atomaton: the turn this node's agent parked on its subtree came back to you — your stop ended the park. \" +\n-      \"Nothing is running on this node. Comment again to start new work.\",\n+    wording,\n   ].join(\"\\n\");\n }\n \n@@ -458,6 +477,11 @@ function main(): void {\n     park = undefined;\n   }\n \n+  // The agent the ending names back (#1339): the same read `/resume` makes to fill in a\n+  // name a person left out, and `\"\"` — nothing named one, or the thread could not be read\n+  // — is the wording that names no command. Read beside the park, before this run writes.\n+  const parkedAgent = park === undefined ? \"\" : mostRecentAgentOn(repo, Number(number));\n+\n   // And the other shape: a request no run ever took up (#987), read through #985's\n   // device so this is not a second judgement about the same thread. Read only when the\n   // park did not answer — a park's claim is the newer fact and ends with its own record,\n@@ -565,7 +589,7 @@ function main(): void {\n     // environment `gh` resolves it from, which is the argv this call has always run with.\n     // See `adapters/github/comments.ts` for why that is left alone rather than given an\n     // optional repo.\n-    const ending = gh(\"issue\", \"comment\", String(number), \"--body\", parkEndedNotice(park));\n+    const ending = gh(\"issue\", \"comment\", String(number), \"--body\", parkEndedNotice(park, parkedAgent));\n     if (ending.code !== 0) {\n       // The ending IS the park's exit: without it the thread still reads parked, and the\n       // labels are left where they are because moving them would say the turn is the\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-13T17:04:54Z",
+        "event_type": "pr_diff",
+        "id": "pr-1344-diff",
+        "layer": "github-context",
+        "sha": "e7a06668",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged. The notice that ends a wait after `/stop` now reads the sentence #1339 asked for, with the agent taken from the node's own thread: `parkEndedNotice` (`src/entrypoints/machinery/request-stop.ts:238`) emits `Atomaton: stopped. Nothing is running here now. Comment \\`/<agent>\\` to start it again.`, and `main()` fills the name with `mostRecentAgentOn` (`src/entrypoints/machinery/request-stop.ts:483`) before it writes anything. When the thread names nobody, or the read fails, the previous wording stays, and it names no command.\n\nWhat I checked beyond the diff:\n\n- `parkEndedNotice` is exported and the signature changed, so I looked for every user: the only one is `request-stop.ts:592`. The copy under `.github/atomaton-runtime/scripts/` does not import it — it is the bundled deployed tree.\n- On the thread #1329 actually had, the newest comment naming an agent is the engineer's own result (the guard's removed-comment notice in between names nobody, and its `/reviewer` sits in a fence that `proseOnly` blanks), so the reported case now yields `/engineer` — the run that was waiting on checks.\n- `.github/atomaton-runtime/` is left alone deliberately and that is correct here: this repository builds the deliverable, `.github/` is the last release (`.github/atomaton/config.yaml:44-49`), and the check runs `src/`.\n\nWhat I could not establish: this run has no shell, so I did not run the suite myself; `atomaton-check` on the head commit is `success`, and it runs scan-secrets, typecheck, synth and test.\n\nNot a blocker, and not something I measured: the name is \"the newest agent the thread names\", so in the narrow window where a person's later `/agent` request sits on the thread without having claimed the park, the notice would name that agent rather than the parked one. It is the agent the person last asked for, so the instruction still starts something they wanted.\n\n\n---\n_Tokens: 1700896 total (1671685 prompt + 29211 completion, 1591884 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49137565939) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/yuma-seno/atomaton/blob/atomaton-dashboard/index.html)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T17:04:54Z",
+        "event_type": "pr_comment",
+        "id": 7676511800,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a89f34f7711c04ee",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1344}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. Now I'm re-invoked on the issue #1339 to judge whether what merged satisfies what the issue asked for.\n\nThe issue asked:\n- Change the notice wording to: `Atomaton: stopped. Nothing is running here now. Comment \\`/engineer\\` to start it again.`\n- Use the agent name of the agent that was running. If not obtainable, fall back to the current wording.\n\nThe merged diff does exactly that. Reviewer's report confirms tests pass, CI green.\n\nBut I should verify the current state on the branch that merged into. Which branch did PR #1344 merge into? The base was resolved from the tree — the PR was created from a sub-issue branch? The reviewer's comment says \"Part of #1339\" — no parent issue line in the PR body, base was \"\" in create_pr result. Hmm, `create_pr` returned `\"base\": \"\"`. Let me check the PR to see its base and merged state, and verify the merged content on that branch.\n\nThen decide: are the issue's requirements satisfied? Let me check:\n1. Wording: `Atomaton: stopped. Nothing is running here now. Comment \\`/engineer\\` to start it again.` — yes, exact match when agent is \"engineer\".\n2. Agent name from running agent: `mostRecentAgentOn` — yes.\n3. Fallback to current wording when unobtainable: yes.\n\nSo conclude with `request_close_issue`. But the role says: \"The branch to read is the one the pull request merged into, which for a sub-issue is its parent's branch, not the default branch... check the merged head, and if the condition names the default branch, say so rather than waiting.\"\n\n`request_close_issue` \"checks the branch first and refuses while the branch's work has not been delivered upward — deliver the branch, then ask again.\"\n\nLet me verify the PR's state and the merged content. Use get_pr(1344).\n\nOne consideration: is the notice also posted in the `strandedAskNotice` case? The issue is specifically about the message after `!stop` where the park ended. Merged change covers both park variants (subtree and checks hold). Good.\n\nLet me verify on GitHub: get_pr 1344, and maybe check the base branch content of the file. Let me do that.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_82a73c12-1f84-4dbf-9422-2c6a47abcd69",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-13T16:48:07Z\",\"headRefName\":\"atomaton/issue-1339\",\"number\":1344,\"state\":\"MERGED\",\"title\":\"stop: name the agent in the notice that ends a wait\",\"body\":\"/reviewer\\n\\nPart of #1339\\nThe notice that ends a park after `/stop` no longer talks about a subtree. It now reads:\\n\\n> Atomaton: stopped. Nothing is running here now. Comment `/engineer` to start it again.\\n\\nThe agent named is read from the node's thread with `mostRecentAgentOn` — the same read `/resume` makes to fill in a name a person left out — and is the agent whose run left the `waiting` ending (or the request that started that run). When the thread names no agent, or could not be read, the notice keeps its previous wording, which names no command: a `/<agent>` this project has no definition for starts nothing, so there is no name to guess.\\n\\nWhy the old sentence was wrong: the `waiting` ending this notice closes is written both by a run parking on children and by `post-result-comment`'s hold on unfinished checks, so a node with no children at all was told about a subtree it never had — the shape #1329 reported.\\n\\n## Verification\\n\\n- `bun run typecheck` — clean.\\n- `bun run test` — 4163 pass, 0 fail, across 264 files.\\n- New coverage in `src/entrypoints/machinery/request-stop.test.ts`: the notice carries the named command; the no-agent fallback keeps the wording that names no command; and through the fake-`gh` flow, a parked node names the agent off its own thread, while a thread that names nobody gets the fallback.\\n\\n`.github/atomaton-runtime/` is deliberately untouched — it is the deployed tree, upgraded from a release rather than from `src/` on merge.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49133281925)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-a89f34f7711c04ee"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8dcd9d136ebf4726",
+          "type": "function",
+          "function": {
+            "name": "search_remote_code",
+            "arguments": "{\"query\": \"Nothing is running here now Comment start it again\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a5aa67fc12d46302",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"main\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "PR #1344 merged into `main`, from `atomaton/issue-1339`. So the issue branch merged into main directly (this issue is not a sub-issue; base is main). \n\nNow verify the merged content on main. The reviewer already verified the head commit is success and the diff merged. I can check the branch head content via `search_remote_code` or read... I have a local checkout but it's the pre-merge state (local HEAD b4f3207, origin/main d8fd1e0 — neither includes the merge). Let me check `get_branch` for main's sha and maybe fetch the file? I don't have a tool to read a remote file except `search_remote_code` (GitHub code search scoped to the repo, which indexes default branch presumably). Let me search remote code for the new sentence to confirm it's on the default branch.\n\nActually, `search_remote_code` searches code through GitHub in the current repository — likely the default branch. Good check.\n\nAlso verify the base branch `main` holds it after merge. Let me also check `check_merge_readiness`? Not needed.\n\nLet me confirm the merged sentence exists on main.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_029611ac-cc78-485f-9817-43f4db16c567",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "",
+      "tool_call_id": "chatcmpl-tool-8dcd9d136ebf4726"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"main\",\"exists\":true,\"sha\":\"43a656701cc1842199631080b473446e811f56e1\",\"protected\":true}",
+      "tool_call_id": "chatcmpl-tool-a5aa67fc12d46302"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-894017f73ef540ec",
+          "type": "function",
+          "function": {
+            "name": "search_remote_code",
+            "arguments": "{\"query\": \"parkEndedNotice mostRecentAgentOn repo:yuma-seno/atomaton\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The code search returned nothing — possibly because the search tool queries with specific syntax and the new text has backticks; or the index lags. Let me try a simpler query. Or use `get_pr_diff` for 1344 to confirm what merged (it returns the diff of the merged PR — same as shown). The diff in my context already shows the final change, and the PR state is MERGED.\n\nLet me try search again with a distinctive phrase.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0052f042-5099-4cad-8928-3770f426a357",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "",
+      "tool_call_id": "chatcmpl-tool-894017f73ef540ec"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bd72666b2f3c0fcb",
+          "type": "function",
+          "function": {
+            "name": "search_remote_code",
+            "arguments": "{\"query\": \"parkEndedNotice\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Code search returned nothing twice. Could be that GitHub code search is not enabled/indexed or the tool's query syntax needs a different form. Let me try `search_remote_code` with a query that certainly exists, e.g. `parkEndedNotice` — if that returns nothing too, the tool isn't answering (a degraded tool result worth noting?). It didn't produce a \"problem reported by\" block, just an empty result.\n\nLet me try once more with something simple.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_3dc2b5a2-dca3-4ef6-a097-c9c8a0328cd0",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "yuma-seno/atomaton:src/entrypoints/machinery/request-stop.ts: export function parkEndedNotice(park: { ask: number; run: number }): string {\nyuma-seno/atomaton:src/entrypoints/machinery/request-stop.test.ts: parkEndedNotice,\nyuma-seno/atomaton:src/entrypoints/machinery/request-stop.test.ts: describe(\"parkEndedNotice\", () => {\nyuma-seno/atomaton:.github/atomaton-runtime/scripts/request-stop.ts: function parkEndedNotice(park) {",
+      "tool_call_id": "chatcmpl-tool-bd72666b2f3c0fcb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a9523f93b5f3da66",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://raw.githubusercontent.com/yuma-seno/atomaton/main/src/entrypoints/machinery/request-stop.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Interesting! The code search index shows `export function parkEndedNotice(park: { ask: number; run: number }): string {` — the OLD signature — meaning the code search index has not picked up the merge yet (index lag), OR main does not contain the change.\n\nThe PR is MERGED, base main. The reviewer verified head commit success. Search indexes lag by minutes typically. So I can't conclude from that.\n\nI need a reliable read of main's current content. Options:\n- `fetch` the raw GitHub URL: https://raw.githubusercontent.com/yuma-seno/atomaton/main/src/entrypoints/machinery/request-stop.ts — fetch tool is allowed. That works anonymously for a public repo. Let me fetch and check.\n\nActually, would the repo be private? The task says search_remote_code works via GitHub CLI with credentials. `fetch` carries no credential. If private, fetch fails. Let's try.\n\nAlso I could check the merge commit / branch tree via `get_branch` on `atomaton/issue-1339` — its head sha should be the merged commit; but I can't read file content from it.\n\nAlternative: run `git fetch`? Git mutations are routed/refused but read-only inspection is allowed; `git fetch` is a mutation (writes refs) — likely refused. Actually \"Read-only Git inspection (status, diff, log) runs normally.\" fetch is not read-only. Hmm, `git -C ... show origin/main:file` requires the object locally — origin/main is d8fd1e0 (pre-merge).\n\nLet me try fetch raw URL.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_bcecb1eb-b9af-4f67-9de8-425f9d5e78fc",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "#!/usr/bin/env bun\n/**\n * request-stop.ts — Act on a `/stop` comment: remove it, and post the request the\n * running job polls for.\n *\n * ## Why the request is a comment\n *\n * Nothing outside a workflow job can reach into that job's filesystem, so a stop has\n * to be left somewhere both sides can see. A comment is that place, and it is also\n * the record of who asked and when — a label would have needed a second thing to\n * carry the same information.\n *\n * The running job polls for `STOP_TAG` and, when it finds one newer than its own\n * start, writes the file `atoma run --stop-file` is watching. See `watch-for-stop.ts`.\n *\n * ## Why the human's comment is deleted, and why it is deleted LAST\n *\n * A stop must not become the next run's context. The whole point is that the run is\n * paused rather than told something; a `/stop` sitting in the session would be read\n * by the resumed agent as an instruction it has to account for.\n *\n * The notice this posts is tagged `llm-context=exclude`, so it is dropped by\n * `reconcile-github-session.ts` on the way into a session for the same reason.\n *\n * The delete runs AFTER the notice, and only once the notice has been read back. The two\n * are one order, not two steps: this notice is where the removed comment's own text is\n * preserved (see `preservedCommentBlock`), so deleting first loses the person's words the\n * moment the post fails — and the old order did exactly that, going green and leaving\n * `could not post the stop request` in the log over a comment that was already gone.\n * `commentOnVerified` is the read-back, and `result.root` being either `failed` (nothing\n * was posted) or `unverified` (a post answered with an id and the body did not read back)\n * is what stops the delete rather than merely reporting it.\n *\n * ## The rest of the comment (#297)\n *\n * The in-progress guard skips a comment whose FIRST command is `/stop`, because a stop\n * has to reach the running agent. That leaves the second command with no reader: the\n * parser acts on the first and drops the rest, so `/stop` + `/reviewer` stopped the\n * run and silently lost the review request. The receipt now names the commands after\n * the stop and says they were not acted on, and the removed text is preserved under\n * `<details>` (tagged `quotes`, so the thread readers do not take the quoted command\n * lines for fresh requests).\n *\n * The comment is still deleted. Keeping it would leave `/reviewer` in the thread as a\n * request that never ran -- the silent outcome this is meant to end, wearing a\n * different shape.\n *\n * ## Ending a park (#208)\n *\n * A node whose agent launched children and stopped is PARKED: its thread's newest\n * event is a `waiting` ending, and the claim it holds open has no run left to answer\n * it — the run that parked ended, and the aggregation re-invocation is not coming\n * for a stopped node. The person's `/stop` is what returns the turn, so when the\n * target's thread is parked the script posts a second comment carrying\n * `ended=stopped answers=<the open claim's ask> run=0` — no run wrote it, the\n * person did — and takes the `atomaton/in-progress` label down with it. The ending\n * is its own comment rather than a line on the receipt: the receipt quotes the\n * stopped comment when that comment carried more commands, and the thread skips a\n * quotation whole, so an ending inside one would reach no reader. Without this the\n * park would hold the node shut forever — the guard would keep removing everything\n * said there.\n *\n * ## A wait no run will ever end (#987)\n *\n * The park above has a claim on its thread: a run took the turn, ended inside a\n * child-starting call, and the person's stop answers that claim. The other shape has\n * no claim at all — a request the machinery put down (a person's command, a dispatch\n * marker, a hand-off's result comment) that no run ever took up. Nothing is polling\n * for the stop then, and nothing ever will, so before this the receipt was the last\n * word: the label kept saying `atomaton/in-progress`, and the guard kept removing what\n * a person wrote there because the ball was the machinery's and the machinery was not\n * coming (#984).\n *\n * What the stop writes for it is `domain/work/handover.ts`'s `wrapped-up` record, not an\n * ending: no turn was ever taken, so there is no turn to end, and the ending vocabulary\n * says a run took one. The record is the fact exactly — `ask` names the request nothing\n * took, and `run=0` names no run because none existed, the same honest zero `answers=0`\n * uses. It is also the record the guard already reads as the ball being a person's, so\n * the label and the guard agree about the node from the moment it lands.\n *\n * Whether the request really is dead is #985's device and not a second reading here:\n * `askFreshness`, whose `stale` is the one answer that says nothing is coming for an\n * unclaimed ask. `fresh` (a run exists, or the dispatch window has not passed) and\n * `unknown` (a read that failed) write nothing and leave the stop waiting for a run,\n * which is what it did before this existed.\n *\n * ## Why the notice says the comment is being removed\n *\n * Because the existing in-progress guard also deletes comments, and says so. Someone\n * whose `/stop` vanished with no explanation would have no way to tell \"your stop is\n * being acted on\" from \"your comment was refused because a run is in progress\".\n *\n * It says the removal FOLLOWS the notice rather than that it happened, because when the\n * notice is posted it has not happened yet — and a receipt that said \"was removed\" was a\n * claim about a write that had not run. The one case where the removal then fails gets\n * `stopCommentKeptNotice`, posted after the attempt.\n *\n * Usage:\n *   request-stop.ts --number N --comment-id ID --commenter LOGIN\n */\nimport { parseArgs } from \"node:util\";\nimport { gh } from \"../../adapters/github/gh.ts\";\nimport { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from \"../../adapters/github/tags.ts\";\nimport { commandLabel, commandsIn } from \"../../domain/work/comment-command.ts\";\nimport { openClaimOn } from \"../../adapters/github/thread.ts\";\nimport { mostRecentAgentOn } from \"../../adapters/github/agent-on-issue.ts\";\nimport { runLivenessOn, standingAskOn } from \"../../adapters/github/node-lock.ts\";\nimport { handbackStands } from \"../../domain/work/handback.ts\";\nimport { handoverRecordBody } from \"../../adapters/github/handover-record.ts\";\nimport { askFreshness, type StandingAsk } from \"../../domain/work/stale-lock.ts\";\nimport type { WrappedUpHandover } from \"../../domain/work/handover.ts\";\nimport { commentOn } from \"../../adapters/github/comments.ts\";\nimport { requestStopAcross } from \"../../adapters/github/work-tree.ts\";\nimport type { RunHolding } from \"../../domain/work/work-tree.ts\";\nimport { applyTurnLabels } from \"./lib/turn-labels.ts\";\nimport { runHoldingOn } from \"./lib/run-holding.ts\";\nimport { projectTurnLabels } from \"../../domain/work/turn-labels.ts\";\nimport { preservedCommentBlock } from \"../../adapters/github/removed-comment.ts\";\nimport { defineScript } from \"./lib/script-ref.ts\";\nimport { threadStandingOn } from \"./lib/thread-standing.ts\";\n\nexport interface RequestStopArgs {\n  number: string | number;\n  \"comment-id\": string | number;\n  commenter: string;\n}\n\nexport const ref = defineScript<RequestStopArgs>(import.meta.url);\n\n/**\n * What the receipt says about the rest of a comment that began with `/stop`.\n *\n * A comment whose first command is `/stop` takes the stop path, which the in-progress\n * guard skips. Anything else the comment asked for was therefore read by nobody, and a\n * person cannot tell \"it ran\" from \"it was dropped\" (#297). The receipt names them and\n * says they did not run; `commands` are the lines as the thread reader sees them.\n */\nexport interface StopNoticeExtra {\n  /** Command lines after the `/stop`, as written. */\n  commands: string[];\n  /** The removed comment's text, preserved when it said more\n\n[Showing the first 8000 of 35182 characters. The whole response is saved at /tmp/atomaton-workspace/fetch/raw.githubusercontent.com-yuma-seno-atomaton-main-src-entryp-b02fcddf2763.txt, 661 lines: continue with read(path: \"/tmp/atomaton-workspace/fetch/raw.githubusercontent.com-yuma-seno-atomaton-main-src-entryp-b02fcddf2763.txt:141@62\"), or read from near the end of the file when the end is what you want. The file is this text's own characters: no line break was inserted.]",
+      "tool_call_id": "chatcmpl-tool-a9523f93b5f3da66"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8be0d4bad9981daf",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /tmp/atomaton-workspace/fetch && grep -n \\\"nothing is running here now\\\\|Nothing is running here now\\\\|parkEndedNotice(park\\\" -i \\\"raw.githubusercontent.com-yuma-seno-atomaton-main-src-entryp-b02fcddf2763.txt\\\"\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The fetch shows main's file includes `import { mostRecentAgentOn } from \"../../adapters/github/agent-on-issue.ts\";` — so the merge is on main. Let me confirm the function body on main.\n\nRead the saved file around the function.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_fc611dd7-53fd-442d-8fc5-2c213a24f8e5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"224: * wait, and nothing is running here now.\\n238:export function parkEndedNotice(park: { ask: number; run: number }, agent: string): string {\\n243:      : `Atomaton: stopped. Nothing is running here now. Comment \\\\`/${agent}\\\\` to start it again.`;\\n592:    const ending = gh(\\\"issue\\\", \\\"comment\\\", String(number), \\\"--body\\\", parkEndedNotice(park, parkedAgent));\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":214}",
+      "tool_call_id": "chatcmpl-tool-8be0d4bad9981daf"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-82a67eeb8469e78d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /tmp/atomaton-workspace/fetch && grep -n \\\"parkedAgent\\\" \\\"raw.githubusercontent.com-yuma-seno-atomaton-main-src-entryp-b02fcddf2763.txt\\\"\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed on the default branch `main`: the merged source has the new sentence and the agent parameter, with the fallback.\n\nNow, acceptance criteria of issue #1339:\n1. The notice text after a wait ends on stop is `Atomaton: stopped. Nothing is running here now. Comment \\`/engineer\\` to start it again.` — met (line 243 on main).\n2. The agent name is the one that was running — met via `mostRecentAgentOn` at line 483 (per diff) / let me verify main's main() line. The diff shows it. Also confirm on main: grep parkedAgent.\n3. Fallback to the old wording when the name can't be obtained — met (line 240-242 on main).\n\nLet me verify the parkedAgent line on main quickly, and also whether the deployed `.github/atomaton-runtime/scripts/request-stop.ts` still has the old bundled text — yes, expected, because the update machinery upgrades the runtime from a release. That's a known/expected lag: the fix reaches this repository's own live agents at the next upgrade, not at merge. Should I mention that and is that a caveat for \"satisfied\"? CONTRIBUTING says the .github tree is upgraded deliberately, so the issue's requested behaviour will be live after the next update. That is the repository's design, not an unmet criterion — but worth stating in my close summary so the person knows when they'll see it.\n\nLet me check the parkedAgent on main.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_21993e9d-28a6-4a36-a201-f94622bcca2a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"483:  const parkedAgent = park === undefined ? \\\"\\\" : mostRecentAgentOn(repo, Number(number));\\n592:    const ending = gh(\\\"issue\\\", \\\"comment\\\", String(number), \\\"--body\\\", parkEndedNotice(park, parkedAgent));\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":194}",
+      "tool_call_id": "chatcmpl-tool-82a67eeb8469e78d"
+    },
+    {
+      "role": "assistant",
+      "content": "Verified against the default branch: `src/entrypoints/machinery/request-stop.ts:243` on `main` holds the new sentence, `:483` reads the name, `:592` passes it in. All three parts of the request are met.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9880b9d5abafc9c9",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#1339 is met on `main`. The notice that ends a wait after `/stop` now reads `Atomaton: stopped. Nothing is running here now. Comment \\\\`/<agent>\\\\` to start it again.` (`src/entrypoints/machinery/request-stop.ts:243`), the name comes from the node's thread through `mostRecentAgentOn` (`:483`, passed in at `:592`), and a thread that names no agent — or one that could not be read — keeps the previous wording.\\n\\nAgainst what the issue asked for:\\n\\n- The sentence is the one requested, word for word, with the agent's name where the example has `engineer`.\\n- The name is the agent the thread says was working here; the `waiting` ending a park leaves carries `atomaton:agent` for exactly this question, and the request that started the run is the fallback.\\n- The old wording is kept when the name cannot be obtained, rather than writing a `/<agent>` this project may have no definition for.\\n\\nThe reviewer's one caveat stands and is worth knowing: the name is the newest agent the thread names, so in the narrow window where a person's later `/agent` request sits on the thread without having claimed the park, the notice names that newer agent. It is still an agent the person asked for, so the command it gives starts something they wanted.\\n\\nOne thing the merge does not do: this repository's own deployed copy under `.github/atomaton-runtime/scripts/request-stop.ts` still carries the old sentence. That tree is the last release and is upgraded deliberately rather than on merge (CONTRIBUTING, \\\"Source-of-truth map\\\"), so a `!stop` here keeps producing the old text until the next upgrade; the source of truth is fixed now, and the release carries it.\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All confirmed on `main`:\n- `src/entrypoints/machinery/request-stop.ts:243` — new sentence.\n- `:483` — agent read.\n- `:592` — passed in.\n\nAlso confirm the deployed runtime still carries the old text (it does — the local checkout's `.github/atomaton-runtime/scripts/request-stop.ts:3652` had the old text; main wasn't touched there per the PR). The fix reaches this repo's own live agent run on the next update, because `.github/` is the last release and upgraded deliberately (CONTRIBUTING). I should mention this as an operational note, not an unmet criterion.\n\nHmm — but wait. Is that a genuine gap the issue's author would care about? The issue was filed from an observed notification in PR #1329 — a live notification in this repository. The requested change is to the message they'll see on their next `!stop`. With the change merged to `src/` only, their next `!stop` would still produce the old wording until the runtime is upgraded (release/deploy). The PR body said this explicitly and the reviewer accepted. So the criterion \"the wording changes\" is met at the source of truth; the live behaviour arrives with the next upgrade. I should say that plainly so the person isn't surprised.\n\nShould I verify whether the runtime is upgraded automatically on merge via deploy? CONTRIBUTING says: \"Upgraded deliberately rather than on merge — that lag is what stops a change to `src/` from reconfiguring the live agents the moment it merges.\" So yes, deliberate.\n\nLet me also double check that `.github/atomaton-runtime/scripts/request-stop.ts` on main still has the old text — to be honest about the lag. I can fetch it, but it's large (bundled). Instead, `search_remote_code` result earlier showed `.github/atomaton-runtime/scripts/request-stop.ts: function parkEndedNotice(park) {` — the bundled form, single param → old text. That's evidence the deployed copy is unchanged. Good; the search index also has main's old src signature, meaning the index lags, so I'll rely on the raw fetch for the source fact.\n\nNow, outcome: `request_close_issue` with a summary. The role says:\n\n| A pull request you opened has merged and what merged satisfies the issue | `request_close_issue` |\n\nThe summary is the one place the conclusion is written. Write it as the reply: what's true now, criterion by criterion briefly, and what's left (the runtime lag). Not too long.\n\nAlso: request_close_issue \"checks the branch first: a close is refused while work is undelivered\". The branch `atomaton/issue-1339` merged into main, so delivered.\n\nWrite the summary:\n\n\"#1339 is satisfied on `main`: `parkEndedNotice` now emits `Atomaton: stopped. Nothing is running here now. Comment \\`/<agent>\\` to start it again.` (`src/entrypoints/machinery/request-stop.ts:243`), with the name taken from the node's thread by `mostRecentAgentOn` (`:483`, passed at `:592`) and the previous wording kept when the thread names nobody or could not be read.\n\n- The wording matches the request: yes...\n- /engineer: ...\n\nOne thing outlives the merge: this repository's own deployed copy under `.github/atomaton-runtime/scripts/request-stop.ts` still carries the old sentence, because `.github/` is the last release and is upgraded deliberately rather than on merge. The next upgrade is when a `!stop` here produces the new text; the source of truth is fixed now.\"\n\nMention the review: the name is the newest agent the thread names; in a narrow window (a person's later `/agent` request not yet claimed) the notice would name that newer agent — still a name the person asked for. That was the reviewer's note; it's a caveat, might include briefly.\n\nKeep it tight. Use a `request_close_issue` call.\n\nWait: does the summary need to name the criteria? The issue asked: (1) change wording to the given sentence, (2) use the running agent's name, (3) fall back to current wording. Three items, met. Good.\n\nLet me write it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f341fece-c29d-4d79-9564-018cae47f871",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7676545043,
+        "agent": "engineer"
+      }
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1339 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-9880b9d5abafc9c9"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 2,
-      "snapshot_hash": "7d109caeaf89a376a2acd0be276955357f0bbe81e042ee96cb5eb89f30f44d60",
-      "version": 1,
+      "event_count": 6,
+      "session_number": "1339",
+      "snapshot_hash": "33783987978087da0e4bb41351b672e68ce38b03a6b633cf869545a39016debf",
       "type": "issue",
-      "session_number": "1339"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -1477,6 +1812,32 @@
         }
       },
       "started": "2026-12-13T16:21:32Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T17:07:02Z",
+      "ended_because": "completed",
+      "iterations": 8,
+      "loop_recoveries": 0,
+      "messages": 120,
+      "seconds": 40,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_branch": 1,
+          "get_pr": 1,
+          "search_remote_code": 3
+        },
+        "shell": {
+          "bash": 2
+        },
+        "web": {
+          "fetch": 1
+        }
+      },
+      "started": "2026-12-13T17:06:22Z"
     }
   ]
 }
