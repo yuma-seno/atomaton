@@ -258,15 +258,15 @@ describe("saveWorkspace", () => {
    * palm #252: designer's 08:18 save held 43 v3 files; engineer's 08:27 save, which
    * had restored the 08:07 snapshot, removed every one of them.
    *
-   * The fix carries the restore's branch tip through to the save. A tip that moved
-   * means a sibling saved mid-run, and the save is the union of the two workspaces;
-   * an unchanged tip means nothing else ran, and replace semantics hold.
+   * The fix carries the restore's prefix tree id through to the save. A tree that
+   * changed means a sibling saved mid-run, and the save is the union of the two
+   * workspaces; an unchanged tree means nothing else ran, and replace semantics hold.
    */
   test("a sibling's mid-run save survives this run's save, and a quiet branch still replaces", () => {
     // This run restores from the tip as it stands: notes.md is the whole workspace.
     fileAt(join(workspace, "notes.md"), "this run's notes\n");
     expect(save().status).toBe(0);
-    const tipAtRestore = git(origin, "rev-parse", "atomaton-data");
+    const treeAtRestore = git(origin, "rev-parse", "atomaton-data:workspace/issue-7");
 
     // A sibling saves while this run works: its workspace holds a file this run's
     // copy will never see, because the restore has already happened.
@@ -287,11 +287,11 @@ describe("saveWorkspace", () => {
     // branch, not this /tmp copy.
     fileAt(join(workspace, "notes.md"), "this run's notes\n");
 
-    // The save carrying the tip it restored from merges rather than replaces.
+    // The save carrying the tree it restored from merges rather than replaces.
     const merged = spawnSync(
       "bun",
       ["run", scriptPath("save-workspace.ts"), "--root-issue", "7", "--source", workspace,
-        "--restored-head", tipAtRestore],
+        "--restored-tree", treeAtRestore],
       { encoding: "utf8", cwd: repo, env: hermeticEnv() },
     );
     expect(merged.status, `save-workspace.ts exited ${merged.status}:\n${merged.stderr}`).toBe(0);
@@ -300,19 +300,62 @@ describe("saveWorkspace", () => {
       .toContain("workspace/issue-7/sibling.md");
     expect(tree, "this run's own work is still saved").toContain("workspace/issue-7/notes.md");
 
-    // And without the tip -- or with an unchanged one -- a deletion still takes:
-    // the replace semantics the workspace's whole design rests on are not lost.
+    // And a quiet branch still replaces: the tree id a fresh restore would now read
+    // -- the one after the merge save, no sibling since -- means nothing else ran,
+    // so a deletion the agent made takes effect rather than being resurrected by
+    // the merge branch.
     rmSync(join(workspace, "notes.md"));
+    const quietTree = git(origin, "rev-parse", "atomaton-data:workspace/issue-7");
     const replace = spawnSync(
       "bun",
-      ["run", scriptPath("save-workspace.ts"), "--root-issue", "7", "--source", workspace],
+      ["run", scriptPath("save-workspace.ts"), "--root-issue", "7", "--source", workspace,
+        "--restored-tree", quietTree],
       { encoding: "utf8", cwd: repo, env: hermeticEnv() },
     );
     expect(replace.status).toBe(0);
     expect(
       snapshot(),
-      "a file the agent deleted is gone when no sibling saved in between",
+      "a file the agent deleted is gone when the workspace tree is unchanged since the restore",
     ).not.toContain("workspace/issue-7/notes.md");
+  });
+
+  /**
+   * git quotes unusual pathnames in `ls-tree` output unless `-z` is passed, and a
+   * quoted `"workspace/issue-7/\346\227\245..."` matches nothing in `existsSync` and
+   * nothing in `checkout` -- so the merge branch would drop exactly the sibling's
+   * non-ASCII files, which is the failure this branch of the save exists to prevent.
+   */
+  test("a sibling's non-ASCII files survive the merge branch too", () => {
+    fileAt(join(workspace, "notes.md"), "this run's notes\n");
+    expect(save().status).toBe(0);
+    const treeAtRestore = git(origin, "rev-parse", "atomaton-data:workspace/issue-7");
+
+    fileAt(join(workspace, "notes.md"), "sibling overwrote nothing here\n");
+    git(origin, "worktree", "add", "--quiet", "--detach", join(root, "sib"), "atomaton-data");
+    const sib = join(root, "sib");
+    git(sib, "config", "user.email", "test@example.com");
+    git(sib, "config", "user.name", "Test");
+    fileAt(join(sib, "workspace/issue-7/設計/メモ.md"), "the sibling's work\n");
+    git(sib, "add", "--all");
+    git(sib, "commit", "--quiet", "-m", "sibling's save");
+    git(origin, "update-ref", "refs/heads/atomaton-data", git(sib, "rev-parse", "HEAD"));
+    git(origin, "worktree", "remove", "--force", sib);
+    rmSync(sib, { recursive: true, force: true });
+    fileAt(join(workspace, "notes.md"), "this run's notes\n");
+
+    const merged = spawnSync(
+      "bun",
+      ["run", scriptPath("save-workspace.ts"), "--root-issue", "7", "--source", workspace,
+        "--restored-tree", treeAtRestore],
+      { encoding: "utf8", cwd: repo, env: hermeticEnv() },
+    );
+    expect(merged.status, `save-workspace.ts exited ${merged.status}:\n${merged.stderr}`).toBe(0);
+    // `snapshot()` reads `ls-tree` WITHOUT `-z`, so git quotes the path here exactly
+    // as the un-fixed code saw it -- the assertion is over the unquoted raw listing,
+    // which is what `restoreWorkspace`'s own `git archive` consumer acts on.
+    const raw = git(origin, "ls-tree", "-r", "-z", "--name-only", "atomaton-data");
+    expect(raw, "a quoted pathname is not a path: the file must come back under its own name")
+      .toContain("workspace/issue-7/設計/メモ.md");
   });
 });
 

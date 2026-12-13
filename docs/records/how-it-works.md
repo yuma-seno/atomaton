@@ -29,13 +29,13 @@ and to the other agents working on the same issue. Sub-issues and the pull reque
 share the root issue's workspace, because that is one piece of work even though it
 is several GitHub objects.
 
-The save carries the branch tip the restore read from. When the tip has moved by
-the end of a run — another agent on the same issue's tree saved while this one was
-working — the save merges that agent's files in rather than replacing the workspace
-whole; measured once, the plain replace deleted forty-three files a designer run had
-written that an engineer run running at the same time had never seen. With no
-concurrent save, the save still replaces whole, so a file the agent deleted stays
-deleted.
+The save carries the id of the workspace's tree at the tip the restore read from.
+When that tree has changed by the end of a run — another agent on the same issue's
+tree saved while this one was working — the save merges that agent's files in rather
+than replacing the workspace whole; measured once, the plain replace deleted
+forty-three files a designer run had written that an engineer run running at the
+same time had never seen. With no concurrent save, the save still replaces whole,
+so a file the agent deleted stays deleted.
 
 **Nothing to configure and nothing to add to `.gitignore`.** It is outside the
 repository, so `git add -A` never sees it.

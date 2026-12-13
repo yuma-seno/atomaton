@@ -836,7 +836,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
       "root-issue": restoreWorkspaceStep.outputs.root_issue,
       source: WORKSPACE_DIR,
       agent: "${{ inputs.agent }}",
-      "restored-head": restoreWorkspaceStep.outputs.restored_head,
+      "restored-tree": restoreWorkspaceStep.outputs.restored_tree,
     })}\n`,
   }),
   // After the session is saved, so this run counts itself. `always()`: a run that
