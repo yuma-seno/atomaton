@@ -137,7 +137,7 @@
       <h1>Issue trees</h1>
     </div>
     <div class="bar-meta">
-      Updated 19:30 UTC · run <b>#1933</b><br>
+      Updated 19:31 UTC · run <b>#1931</b><br>
       9 trees · 480 issues · 428 pull requests
     </div>
   </div>
@@ -146,13 +146,35 @@
 <main class="wrap">
   <div class="summary">
     <span class="count all">All <span class="n">480</span></span>
-    <span class="count"><span class="pip" style="background:var(--need)"></span>Needs you <span class="n">1</span></span>
-    <span class="count"><span class="pip" style="background:var(--run)"></span>Running <span class="n">5</span></span>
+    <span class="count"><span class="pip" style="background:var(--need)"></span>Needs you <span class="n">2</span></span>
+    <span class="count"><span class="pip" style="background:var(--run)"></span>Running <span class="n">4</span></span>
     <span class="count"><span class="pip" style="background:var(--open)"></span>Open <span class="n">3</span></span>
     <span class="count"><span class="pip" style="background:#A2AAB6"></span>Done <span class="n">336</span></span>
   </div>
   <p class="lede">One line is one issue and the pull request that delivers it; the bar counts that issue's own sub-issues. Fold a row by clicking it.</p>
 
+  <section class="tree">
+      <details class="node" open>
+        <summary class="row root">
+          <span class="caret"></span>
+          <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
+          <span class="issue"><span class="num">#1347</span><span class="ttl">検証が終わっても次手番が始まらず、機械が手番を持ったままになる</span></span>
+          <span class="prog"><span class="meter"><i style="flex:1;background:var(--done-bar)"></i></span><span class="t">1/1</span></span>
+          <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1355</span>merged</span></span></span>
+          <span class="age">1m</span>
+        </summary>
+        <div class="children">
+          <div class="row done">
+            <span class="caret"></span>
+            <span class="state done"><span class="pip" style="background:#A2AAB6"></span>done</span>
+            <span class="issue"><span class="num">#1348</span><span class="ttl">検証の緑判定後に手番が静止する（dispatch も人への返却も起きない）不具合の原因特定と修正</span></span>
+            <span class="prog"></span>
+            <span class="prs"><span class="none">—</span></span>
+            <span class="age">51m</span>
+          </div>
+        </div>
+      </details>
+  </section>
   <section class="tree">
       <div class="row root">
         <span class="caret"></span>
@@ -174,35 +196,13 @@
       </div>
   </section>
   <section class="tree">
-      <details class="node" open>
-        <summary class="row root">
-          <span class="caret"></span>
-          <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
-          <span class="issue"><span class="num">#1347</span><span class="ttl">検証が終わっても次手番が始まらず、機械が手番を持ったままになる</span></span>
-          <span class="prog"><span class="meter"><i style="flex:1;background:var(--done-bar)"></i></span><span class="t">1/1</span></span>
-          <span class="prs"><span class="prs"><span class="pr merged"><span class="mark">✓</span><span class="n">#1355</span>merged</span></span></span>
-          <span class="age">1m</span>
-        </summary>
-        <div class="children">
-          <div class="row done">
-            <span class="caret"></span>
-            <span class="state done"><span class="pip" style="background:#A2AAB6"></span>done</span>
-            <span class="issue"><span class="num">#1348</span><span class="ttl">検証の緑判定後に手番が静止する（dispatch も人への返却も起きない）不具合の原因特定と修正</span></span>
-            <span class="prog"></span>
-            <span class="prs"><span class="none">—</span></span>
-            <span class="age">51m</span>
-          </div>
-        </div>
-      </details>
-  </section>
-  <section class="tree">
       <div class="row root">
         <span class="caret"></span>
         <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
         <span class="issue"><span class="num">#1354</span><span class="ttl">`issue-index.json` is not valid JSON for strict parsers: the index writer cuts strings mid-surrogate-pair</span></span>
         <span class="prog"></span>
         <span class="prs"><span class="none">—</span></span>
-        <span class="age">24m</span>
+        <span class="age">25m</span>
       </div>
   </section>
   <section class="tree">
@@ -212,7 +212,7 @@
         <span class="issue"><span class="num">#1351</span><span class="ttl">shell-guardが二重引用符内の正規表現の | をコマンド区切りとして扱う</span></span>
         <span class="prog"></span>
         <span class="prs"><span class="prs"><span class="pr"><span class="mark">◷</span><span class="n">#1353</span>review</span></span></span>
-        <span class="age">31m</span>
+        <span class="age">32m</span>
       </div>
   </section>
   <section class="tree">
@@ -232,7 +232,7 @@
             <span class="issue"><span class="num">#1332</span><span class="ttl">ワークフローの長いrunコマンドをランタイムスクリプトファイルに起こし、長行をなくす</span></span>
             <span class="prog"></span>
             <span class="prs"><span class="prs"><span class="pr"><span class="mark">◷</span><span class="n">#1356</span>review</span></span></span>
-            <span class="age">12m</span>
+            <span class="age">13m</span>
           </div>
           <div class="row done">
             <span class="caret"></span>
@@ -303,7 +303,7 @@
       <span><i style="background:var(--open)"></i>open</span>
       <span><i style="background:#A2AAB6"></i>done</span>
     </div>
-    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of 19:30 UTC</span>
+    <span>Generated by Atomaton at the start and end of every run · issues and pull requests as of 19:31 UTC</span>
   </footer>
 </main>
 </body>
