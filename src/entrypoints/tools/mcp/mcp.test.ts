@@ -4214,7 +4214,7 @@ describe("mcp/github.ts", () => {
       /** The hold `check_merge_readiness` posts after an accepted dispatch, as it reads back. */
       const hold = {
         id: 9001,
-        body: `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
+        body: `${HOLD_TAG.write({})}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
         created_at: new Date().toISOString(),
         user: { type: "Bot" },
       };
@@ -4718,7 +4718,9 @@ describe("mcp/github.ts", () => {
         const argv = calls[hold] ?? [];
         const body = (argv[argv.indexOf("-f") + 1] ?? "").replace(/^body=/, "");
         expect(readers.isMachineryHold(body), "the guard reads this as the machinery's turn").toBe(true);
-        expect(HOLD_TAG.readProse(body)).toBe("validation");
+        // And it names the head it is validating (#1318), which is the key a second
+        // dispatch for the same commit is recognised by — see `dispatchPrValidation`.
+        expect(HOLD_TAG.readProse(body)).toEqual({ head: "abc123" });
         // Excluded from the next run's context, as the other two sites write it.
         expect(body).toContain("atomaton:llm-context=exclude");
       } finally {

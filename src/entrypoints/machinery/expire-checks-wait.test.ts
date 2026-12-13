@@ -958,6 +958,33 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
   });
 
   /**
+   * #1316: the notice said "the validation that would have waited on them could not be
+   * started" while the validation WAS running.
+   *
+   * The wait's arm had been stood down — the result comment it needed was withheld
+   * (`domain/work/handback.ts`) — and this expiry ran with an empty ask, read the node's
+   * runs, and found none: `liveRunForNode` asked the runner and the two entry workflows
+   * only, so a validation in flight was invisible. It asks the validation workflow too now
+   * (#1318), and a run for the pull request that has not finished stands the hand-back
+   * down rather than announcing that nothing is running.
+   */
+  test("a validation running for the pull request is a run for the node, and no notice is written", () => {
+    const validating: FakeGhRule = {
+      match: ["run", "list", "atomaton-validate-pr.yml"],
+      stdout: JSON.stringify([{ databaseId: 48843598853, displayTitle: "#197", status: "in_progress" }]),
+    };
+    const r = runWithFakeGh(
+      scriptPath("expire-checks-wait.ts"),
+      [...RUN, "--why", "not-armed", "--ask", "7629995042"],
+      { rules: rules(waitRun("in_progress", null), validating) },
+    );
+    expect(r.status, r.stderr).toBe(0);
+    expect(postedComments(r)).toEqual([]);
+    expect([...added(r), ...removed(r)]).toEqual([]);
+    expect(r.stderr).toContain("has not finished");
+  });
+
+  /**
    * A listing that could not be read is the question unanswered, not "no run is coming".
    * Handing back on it would say "nothing is queued to start" with nobody having looked —
    * the asymmetry the thread read already keeps for rule 1.

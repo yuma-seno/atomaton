@@ -523,6 +523,21 @@ export const AGGREGATED_TAG = numericTag("aggregated");
 export const SUB_RESULT_TAG = numericTag("sub-result");
 
 /**
+ * What a hold marker names besides being one (#1318): the head the validation is for, and
+ * the turn that wrote the marker. Every field is optional, and a field left out is a check
+ * a reader skips — a hold written outside a run names no turn, and one written before this
+ * identity existed names nothing at all.
+ */
+export interface MachineryHold {
+  /** The head commit the validation is for, when the writer named one. */
+  readonly head?: string;
+  /** The ask of the turn that wrote the hold, when it was written inside a run. */
+  readonly ask?: number;
+  /** The run that wrote the hold, when it was written inside a run. */
+  readonly run?: number;
+}
+
+/**
  * The machinery holds this node's turn for a validation it started (#965).
  *
  * A validation runs on a pull request while nothing has claimed anything ON that pull
@@ -553,8 +568,56 @@ export const SUB_RESULT_TAG = numericTag("sub-result");
  *
  * The other end of its life is `validate-pull-request.ts`: a verdict that dispatches
  * nobody deletes the unclaimed hold markers, because nothing is coming to take them.
+ *
+ * ## The identity on the marker (#1318)
+ *
+ * A hold is written from INSIDE the run that started the validation, so it lands after
+ * that run's claim and is a turn event newer than the run's own last word. Read as the
+ * thread having moved, it stood the run's own ending down: nothing posted the result
+ * comment, and the wait that comment arms was never armed — the `not-armed` expiry
+ * then told a person nothing was running while the validation it had just dispatched
+ * was running. So the marker carries the turn that wrote it, `head=<sha> ask=<n>
+ * run=<n>`, and `domain/work/handback.ts` steps over a hold of the handover's OWN turn
+ * the way it steps over the dispatch marker that started it. A hold the thread cannot
+ * tie to the handover still stands it down, and a hold with no identity at all — every
+ * one written before this tag carried one — is that second case: somebody else's word.
+ *
+ * `head` is the commit the validation is for, and it is what makes a dispatch idempotent
+ * (`dispatchPrValidation`): a validation run already live for this marker's head is
+ * reused instead of starting a second one that cancels the first.
  */
-export const HOLD_TAG = stringTag("hold", "validation");
+export const HOLD_TAG = makeCompoundTag<MachineryHold>(
+  "hold",
+  // `\S+` rather than a sha's shape on purpose: a pattern that only accepts a full
+  // hex commit would make a marker carrying a short or odd head parse as NO hold at all,
+  // and a hold that does not parse is a hold the guard (#965) stops seeing. The tag
+  // around it is the identity; the head is data.
+  String.raw`validation(?: head=(\S+))?(?: ask=(\d+) run=(\d+))?`,
+  // A bare hold parses, and it parses as a hold that names nobody rather than as a body
+  // that is not one: every marker written before this identity existed is that shape, and
+  // the guard (#965) still reads it as the machinery's turn. Each field is independent, so
+  // a writer that knows only the head writes only the head — the fields left out are
+  // checks the readers skip, the same contract `HandoverAnchor` keeps.
+  (match) => {
+    const head = match[1];
+    const ask = match[2];
+    const run = match[3];
+    return {
+      ...(head !== undefined ? { head } : {}),
+      ...(ask !== undefined ? { ask: Number(ask) } : {}),
+      ...(run !== undefined ? { run: Number(run) } : {}),
+    };
+  },
+  (hold) =>
+    [
+      "validation",
+      hold.head !== undefined ? `head=${hold.head}` : "",
+      hold.ask !== undefined && hold.run !== undefined ? `ask=${hold.ask} run=${hold.run}` : "",
+    ]
+      .filter((part) => part !== "")
+      .join(" "),
+  () => "atomaton:hold=validation",
+);
 
 /**
  * The notice saying a pull request edits `.github/workflows/`, and so that those edits

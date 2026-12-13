@@ -518,7 +518,7 @@ describe("how gatherMergeSignals reads one pull request", () => {
     stdout: JSON.stringify([
       {
         id: 9001,
-        body: `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
+        body: `${HOLD_TAG.write({})}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
         created_at: new Date(Date.now() - ageMs).toISOString(),
         user: { type: authorType },
       },

@@ -698,6 +698,42 @@ describe("generated workflows", () => {
   });
 
   /**
+   * A stood-down ending arms nothing, and so expires nothing (#1318).
+   *
+   * `post-result-comment` withholds the result comment when a newer turn owns the thread,
+   * and the wait this job arms needs that comment's id as its ask. Arming anyway exited 1
+   * on the empty ask, and the expiry behind it then handed the node back and posted "the
+   * validation could not be started" — over a validation that was running (#1316). The
+   * output is written as `stood_down` by the script, and both steps read it: the arm is
+   * skipped, and the expiry is gated on the arm failing, so it cannot run either.
+   */
+  test("a stood-down ending neither arms the wait nor expires it", () => {
+    const steps = stepsIn("atomaton-runner.yml", "run");
+    const arm = step(steps, "Arm the wait for the required checks");
+    expect(arm.if, "the arm is skipped on a stand-down").toContain("steps.post-result.outputs.stood_down != 'true'");
+    const expire = steps.find((candidate) => scriptsOf(candidate).includes("expire-checks-wait.ts"));
+    expect(expire, "the expiry is still wired to the arm").toBeDefined();
+    expect(expire?.if, "and only runs when the arm did fail").toContain("steps.arm-checks-wait.outcome == 'failure'");
+    // The script's own output, so the expression above reads a value something writes.
+    const post = step(steps, "Post result comment");
+    expect(post.run ?? "", "the post writes the stand-down").toContain("post-result-comment.ts");
+  });
+
+  /**
+   * The validation run names the pull request it is on, so a run in flight is visible to
+   * the presence read (#1318).
+   *
+   * `liveRunForNode` learns the node from the display title, and a validation run is one
+   * of the runs that answers "is anything running for this node" — that is what `#1316`'s
+   * expiry missed. Without a `run-name`, GitHub titles the run with the workflow's name,
+   * which parses as no node at all.
+   */
+  test("the validation run carries the pull request number in its title", () => {
+    const workflow = load("atomaton-validate-pr.yml");
+    expect(workflow["run-name"]).toBe("#${{ inputs.number }}");
+  });
+
+  /**
    * A person's command names the agent it wants, and validation reads that name from
    * the pull request's THREAD rather than its body alone.
    *

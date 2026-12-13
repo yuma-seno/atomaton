@@ -49,6 +49,10 @@ const readers: TurnReaders = {
   endingAgent: (body) => /BY (\S+)/.exec(body)?.[1] ?? "",
   wrappedUp: (body) => body.startsWith("WRAPPED"),
   isMachineryHold: (body) => body.startsWith("HOLD"),
+  machineryHold: (body) => {
+    const m = /^HOLD ask=(\d+) run=(\d+)/.exec(body);
+    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;
+  },
   dispatches: () => undefined,
 };
 
@@ -259,6 +263,84 @@ describe("handbackStands", () => {
         thread: [entry(800, "/reviewer", true), entry(901, "CLAIM 800 RUN 42")],
         anchor: { newest: 800, ask: 800, run: 42 },
       })).stands).toBe(true);
+    });
+  });
+
+  /**
+   * The hold the run posted ITSELF (#1318), which is the shape #1316 reported.
+   *
+   * `commit_and_push`, `create_pr` and `check_merge_readiness` start a validation and
+   * write `atomaton:hold=validation` from inside the run, so the marker lands after the
+   * run's claim and is a turn event newer than the run's own last word. Read as movement
+   * it stood the run's own ending down: nothing posted the result comment, the arm behind
+   * it had no ask, and the expiry told a person the validation "could not be started"
+   * while the validation was running. The marker carries the turn that wrote it, so the
+   * thread can tell this run's own machinery from another turn's.
+   */
+  describe("the hold this run posted itself (#1318)", () => {
+    const started = [
+      entry(800, "/engineer", true),
+      entry(901, "DISPATCH engineer"),
+      entry(902, "CLAIM 800 RUN 42"),
+    ];
+
+    test("claim → hold → the run's ending still stands, and is posted", () => {
+      const answer = handbackStands(state({
+        thread: [...started, entry(903, "HOLD ask=800 run=42")],
+        anchor: { newest: 800, ask: 800, run: 42 },
+      }));
+      expect(answer.stands).toBe(true);
+    });
+
+    /** The same hold adopted as the anchor's word — the shape `post-result-comment` parks on. */
+    test("a hold named as the anchor's own word stands too", () => {
+      const answer = handbackStands(state({
+        thread: [...started, entry(903, "HOLD ask=800 run=42")],
+        anchor: { newest: 903, ask: 800, run: 42 },
+      }));
+      expect(answer.stands).toBe(true);
+    });
+
+    /**
+     * The asymmetry, kept: only a hold the thread ties to THIS turn is stepped over. Another
+     * run's hold is the machinery saying a verdict is coming for a turn that is not this
+     * handover's, and a hold-back over it would deny a run that is about to speak.
+     */
+    test("a hold another run wrote still stands the handover down", () => {
+      const answer = handbackStands(state({
+        thread: [...started, entry(903, "HOLD ask=800 run=99")],
+        anchor: { newest: 800, ask: 800, run: 42 },
+      }));
+      expect(answer.stands).toBe(false);
+      expect(!answer.stands && answer.why).toContain("newer");
+    });
+
+    /**
+     * A hold naming nobody — every marker written before the identity existed, and one
+     * written outside a run. Nothing ties it to this turn, so it is somebody else's word,
+     * exactly as it was before the identity was added.
+     */
+    test("a hold with no identity is somebody else's word", () => {
+      const answer = handbackStands(state({
+        thread: [...started, entry(903, "HOLD")],
+        anchor: { newest: 800, ask: 800, run: 42 },
+      }));
+      expect(answer.stands).toBe(false);
+    });
+
+    /**
+     * Another turn's ending after this run's hold is still the thread having moved. (A
+     * PERSON's `/<agent>` there would not be: while the hold stands, a comment of theirs
+     * is shaped away — it is kept, with a wait notice, rather than taken as a request,
+     * which is #965's rule and not this one.)
+     */
+    test("a newer turn event after the run's own hold still stands the handover down", () => {
+      const answer = handbackStands(state({
+        thread: [...started, entry(903, "HOLD ask=800 run=42"), entry(904, "WAITING ANSWERS 800 BY r")],
+        anchor: { newest: 800, ask: 800, run: 42 },
+      }));
+      expect(answer.stands).toBe(false);
+      expect(!answer.stands && answer.why).toContain("newer");
     });
   });
 

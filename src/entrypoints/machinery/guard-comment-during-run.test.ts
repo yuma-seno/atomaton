@@ -117,15 +117,17 @@ const listing = (...runs: { title: string; status: string; id: number }[]): stri
   JSON.stringify(runs.map((run) => ({ databaseId: run.id, displayTitle: run.title, status: run.status })));
 
 /**
- * The three listings `liveRunForNode` reads, every workflow answered.
+ * The listings `liveRunForNode` reads, every workflow answered — the validation workflow
+ * among them since #1318, because a validation in flight is a run for the node.
  *
  * An unanswered workflow is a failed read, and a failed read is `unknown` — not "no run is
- * coming" — so a test that meant "no run" has to say so for all three.
+ * coming" — so a test that meant "no run" has to say so for all of them.
  */
-const runList = (answers: { runner?: string; entry?: string; manual?: string } = {}) => [
+const runList = (answers: { runner?: string; entry?: string; manual?: string; validation?: string } = {}) => [
   { match: ["run", "list", "atomaton-runner.yml"], stdout: answers.runner ?? "[]" },
   { match: ["run", "list", "atomaton-entry.yml"], stdout: answers.entry ?? "[]" },
   { match: ["run", "list", "atomaton-manual-comment.yml"], stdout: answers.manual ?? "[]" },
+  { match: ["run", "list", "atomaton-validate-pr.yml"], stdout: answers.validation ?? "[]" },
 ];
 
 /** The exact `--body` of the notice the guard posted, or "" when it posted none. */

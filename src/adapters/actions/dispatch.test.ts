@@ -967,11 +967,17 @@ console.log(outcome);
    */
   const ago = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
 
-  /** The three listings `liveRunForNode` reads, so "no run" is answered rather than failed. */
-  const listings = (runs: { runner?: string; entry?: string; manual?: string } = {}): FakeGhRule[] => [
+  /**
+   * The listings `liveRunForNode` reads, so "no run" is answered rather than failed.
+   *
+   * Four since #1318: the validation workflow is one of the runs that can be running for
+   * the node, and an unanswered listing is a failed read rather than an empty one.
+   */
+  const listings = (runs: { runner?: string; entry?: string; manual?: string; validation?: string } = {}): FakeGhRule[] => [
     { match: ["run", "list", "atomaton-runner.yml"], stdout: runs.runner ?? "[]" },
     { match: ["run", "list", "atomaton-entry.yml"], stdout: runs.entry ?? "[]" },
     { match: ["run", "list", "atomaton-manual-comment.yml"], stdout: runs.manual ?? "[]" },
+    { match: ["run", "list", "atomaton-validate-pr.yml"], stdout: runs.validation ?? "[]" },
   ];
 
   /** One `gh run list` answer, as `--json` prints it — see `node-lock.test.ts`. */
@@ -1297,7 +1303,7 @@ console.log(outcome);
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
     // The judgement's own read, against a repository `gh` can resolve — not the placeholder.
     const listCalls = ghCalls.filter((call) => call[0] === "run" && call[1] === "list");
-    expect(listCalls).toHaveLength(3);
+    expect(listCalls).toHaveLength(4);
     for (const call of listCalls) expect(call[call.indexOf("--repo") + 1]).toBe("owner/repo");
     const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
     expect(record[record.indexOf("--body") + 1] ?? "").toContain("<!-- atomaton:handover=wrapped-up ask=300 run=0 -->");

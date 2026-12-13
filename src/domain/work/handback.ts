@@ -107,10 +107,28 @@
  * run's own claim: it names this handover's ask and run, and it sits AFTER the marker, so
  * the marker was posted before this run took the turn it is now giving back. Nothing
  * between the anchor's word and the marker, and nothing after it but that claim, may be
- * another turn's word — a second marker, a request, an ending, a hold, or a claim naming
- * another ask or run all leave the handover standing down exactly as it did. That is the
- * asymmetry below applied to one more case: only a marker the thread ties to this run is
- * stepped over, never an absence and never a guess.
+ * another turn's word — a second marker, a request, an ending, a claim naming another ask
+ * or run, or a hold naming another turn all leave the handover standing down exactly as it
+ * did. That is the asymmetry below applied to one more case: only a marker the thread ties
+ * to this run is stepped over, never an absence and never a guess.
+ *
+ * ## The hold this run posted itself (#1318)
+ *
+ * A hold (`atomaton:hold=validation`) is a turn event, and it is written from inside the
+ * run: `commit_and_push`, `create_pr` and `check_merge_readiness` all start a validation
+ * and post the marker that says the node is held for its verdict. So a run's own hold sits
+ * after its claim — newer than the run's own last word — and reading it as the thread
+ * having moved stood the run's own ending down. Nothing posted the result comment, the
+ * `Arm the wait` step that needs that comment's id failed, and the expiry it runs told a
+ * person the validation "could not be started" while the validation was running (#1316).
+ *
+ * So the marker carries the turn that wrote it — `head=<sha> ask=<n> run=<n>` — and a hold
+ * whose ask and run are this handover's own is stepped over exactly like the dispatch
+ * marker that started the run. A hold naming another turn, and a hold naming nobody, is
+ * another turn's word and still stands the handover down; that is deliberate, because the
+ * hold is the machinery saying a verdict is coming, which a hand-back over it would deny.
+ * The guard's own rule (#965) is untouched by this: with no claim on the thread at all,
+ * nothing is a turn's own word, and a person's comment there is still taken down.
  *
  * ## Read lag, in the one direction the old behaviour went
  *
@@ -200,9 +218,10 @@ const NEWER_CLAIM = "a newer claim holds the turn";
  *   5. An anchor named but absent from the listing stands — read lag, not movement.
  *   6. An anchor with a turn event after it stands down — a newer ask, dispatch,
  *      hand-off, return, or a newer turn's own ending. By position, so an ask that is
- *      not a turn event at all is not read as the thread having moved. The dispatch
- *      marker that started this handover's own run is not such an event: the run's claim
- *      after it is what ties it to this handover (`ownStartMarker`).
+ *      not a turn event at all is not read as the thread having moved. The words this
+ *      handover's OWN turn wrote are not such events: the dispatch marker that started
+ *      its run (`ownStartMarker`) and the machinery holds its tools posted
+ *      (`isOwnHold`, #1318).
  *   7. A newer claim stands down, in each of the three shapes it is written in.
  */
 export function handbackStands(state: HandbackState): Handback {
@@ -255,9 +274,13 @@ export function handbackStands(state: HandbackState): Handback {
   const newest = standing.newestTurnEvent;
   const newestAt = newest === undefined ? -1 : comments.findIndex((entry) => entry.id === newest.id);
   // The dispatch marker that started this run is the run's own beginning, not the thread
-  // having moved past it (#1139) — see `ownStartMarker`.
+  // having moved past it (#1139) — see `ownStartMarker`. The hold this run's own tools
+  // posted is the same kind of word about itself (#1318) — see `isOwnHold`.
   const moved =
-    newest !== undefined && newestAt > anchorIndex && ownStartMarker(comments, readers, anchor, anchorIndex) !== newest.id;
+    newest !== undefined &&
+    newestAt > anchorIndex &&
+    ownStartMarker(comments, readers, anchor, anchorIndex) !== newest.id &&
+    !isOwnHold(comments[newestAt]?.body ?? "", anchor, readers);
   if (moved) {
     return { stands: false, why: "the thread's newest turn event is newer than this handover's own word" };
   }
@@ -289,6 +312,28 @@ export function handbackStands(state: HandbackState): Handback {
 }
 
 /**
+ * Whether a body is a hold this handover's own turn wrote (#1318).
+ *
+ * A tool that starts a validation posts the hold from inside the run that called it, so
+ * the marker lands after that run's claim and is a turn event newer than the run's own
+ * last word. Read as the thread having moved, it stood the run's own ending down: nothing
+ * posted the result comment, the wait that comment arms was never armed, and the
+ * `not-armed` expiry told a person nothing was running while the validation was running
+ * (#1316). The tie is the identity the marker carries — the ask this handover answers and
+ * the run that answered it (#285) — and it is the same asymmetry `ownStartMarker` applies
+ * to the dispatch that started the run: only a word the thread ties to this turn is
+ * stepped over, never an absence and never a guess.
+ *
+ * A hold naming another turn, and one naming nobody (every marker written before the
+ * identity existed, and one written outside a run), is somebody else's word.
+ */
+function isOwnHold(body: string, anchor: HandoverAnchor, readers: TurnReaders): boolean {
+  if (anchor.ask === undefined || anchor.run === undefined || anchor.run <= 0) return false;
+  const hold = readers.machineryHold(body);
+  return hold !== undefined && hold.ask === anchor.ask && hold.run === anchor.run;
+}
+
+/**
  * The dispatch marker this handover's run started from, when the thread carries proof of
  * it (#1139). See "The marker that started this run" in the module comment.
  *
@@ -317,8 +362,15 @@ function ownStartMarker(
     const claim = readers.claim(entry.body);
     if (claim !== undefined && (claim.ask !== anchor.ask || claim.run !== anchor.run)) return undefined;
     // A hold is another turn's word, read the way `ownHold` reads one between the ask and
-    // the hold it adopts: the machinery holding the node for a verdict it dispatched.
-    if (readers.isMachineryHold(entry.body)) return undefined;
+    // the hold it adopts: the machinery holding the node for a verdict it dispatched —
+    // EXCEPT one this handover's own run wrote (#1318). That one is posted from inside the
+    // run, after its claim, so it is this run's own machinery and not the thread having
+    // moved; refusing on it stood the run's own ending down and left the wait it arms
+    // unarmed. A hold the thread cannot tie to this turn still answers `undefined` below.
+    if (readers.isMachineryHold(entry.body)) {
+      if (!isOwnHold(entry.body, anchor, readers)) return undefined;
+      continue;
+    }
     if (eventOf(entry, readers) === undefined) {
       if (claim !== undefined && marker !== undefined) claimed += 1;
       continue;

@@ -184,6 +184,21 @@ export interface TurnReaders {
    */
   isMachineryHold: (body: string) => boolean;
   /**
+   * The turn a machinery hold was written by, when the marker names one (#1318).
+   *
+   * A hold is posted from inside the run that started the validation, so it lands after
+   * that run's own claim and is a turn event newer than the run's last word. Read as the
+   * thread having moved, it stood the run's own ending down — so the marker now carries
+   * `ask=<n> run=<n>`, and this reader is what lets a handover step over its OWN hold
+   * (`domain/work/handback.ts`) while a hold nothing ties to it still stands it down.
+   *
+   * `undefined` for a body that is not a hold, and for a hold with no identity — every
+   * marker written before the identity existed, and one written outside a run. A hold
+   * the thread cannot name a taker for is somebody else's word, which is the answer
+   * those deserve: the conservative one, unchanged from before this identity.
+   */
+  machineryHold: (body: string) => { readonly ask: number; readonly run: number } | undefined;
+  /**
    * The ask id a body's ending answers, when it answers one (#285).
    *
    * The close side of `claim`: an ending whose `answers` names the open claim's ask

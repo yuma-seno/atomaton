@@ -352,20 +352,36 @@ describe("HANDOVER_TAG", () => {
  */
 describe("HOLD_TAG", () => {
   test("it is written as one word, and read off prose", () => {
-    const body = HOLD_TAG.write("validation");
+    const body = HOLD_TAG.write({});
     expect(body).toBe("<!-- atomaton:hold=validation -->");
-    expect(HOLD_TAG.readProse(body)).toBe("validation");
+    expect(HOLD_TAG.readProse(body)).toEqual({});
     expect(HOLD_TAG.hasProse(body)).toBe(true);
   });
 
+  /**
+   * The identity (#1318): the turn that wrote the hold and the head it is validating.
+   * Without it a hold posted from inside the run that started a validation stood that
+   * run's own result comment down; the bare form is what a marker written outside a run
+   * (and every marker that predates the identity) carries.
+   */
+  test("it carries the turn and the head, and a bare one names nobody", () => {
+    const body = HOLD_TAG.write({ head: "4f2a1c0e9b7d3a5f6c8e0d1b2a3c4d5e6f708192", ask: 12, run: 34 });
+    expect(body).toBe("<!-- atomaton:hold=validation head=4f2a1c0e9b7d3a5f6c8e0d1b2a3c4d5e6f708192 ask=12 run=34 -->");
+    expect(HOLD_TAG.readProse(body)).toEqual({ head: "4f2a1c0e9b7d3a5f6c8e0d1b2a3c4d5e6f708192", ask: 12, run: 34 });
+    expect(HOLD_TAG.readProse(HOLD_TAG.write({}))).toEqual({});
+    // A field the writer does not know is left out rather than written as a zero.
+    expect(HOLD_TAG.write({ head: "4f2a1c0" })).toBe("<!-- atomaton:hold=validation head=4f2a1c0 -->");
+    expect(HOLD_TAG.readProse("<!-- atomaton:hold=validation head=4f2a1c0 -->")).toEqual({ head: "4f2a1c0" });
+  });
+
   test("a fenced sample is documentation, not the machinery holding the turn", () => {
-    const body = ["```html", HOLD_TAG.write("validation"), "```"].join("\n");
+    const body = ["```html", HOLD_TAG.write({}), "```"].join("\n");
     expect(HOLD_TAG.readProse(body)).toBeUndefined();
     expect(HOLD_TAG.hasProse(body)).toBe(false);
   });
 
   test("it strips out of the text an agent reads, like every other tag", () => {
-    const body = [HOLD_TAG.write("validation"), "CI is running."].join("\n");
+    const body = [HOLD_TAG.write({}), "CI is running."].join("\n");
     expect(withoutTags(body)).toBe("CI is running.");
   });
 
@@ -376,7 +392,7 @@ describe("HOLD_TAG", () => {
    * it, and it names no agent, so nothing is dispatched for it.
    */
   test("it is neither a dispatch marker nor a request for an agent", () => {
-    const body = HOLD_TAG.write("validation");
+    const body = HOLD_TAG.write({});
     expect(DISPATCH_TAG.readProse(body)).toBeUndefined();
     expect(AGENT_TAG.readProse(body)).toBeUndefined();
     expect(isResultComment(body)).toBe(false);

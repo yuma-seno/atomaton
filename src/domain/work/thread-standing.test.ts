@@ -41,6 +41,10 @@ const readers: TurnReaders = {
   endingAgent: (body) => /BY (\S+)/.exec(body)?.[1] ?? "",
   wrappedUp: (body) => body.startsWith("WRAPPED"),
   isMachineryHold: (body) => body.startsWith("HOLD"),
+  machineryHold: (body) => {
+    const m = /^HOLD ask=(\d+) run=(\d+)/.exec(body);
+    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;
+  },
   dispatches: () => undefined,
 };
 

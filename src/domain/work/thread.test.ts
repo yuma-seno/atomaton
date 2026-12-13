@@ -55,6 +55,12 @@ const readers: TurnReaders = {
   // `HOLD` simulates the machinery's own hold on the turn (#965): a validation it
   // started, whose run has taken nothing up yet.
   isMachineryHold: (body) => body.startsWith("HOLD"),
+  // `HOLD ask=<id> RUN <run>` simulates this run's own hold on the turn (#1318): the
+  // marker the machinery's own validation dispatch writes from inside the run.
+  machineryHold: (body) => {
+    const m = /^HOLD ask=(\d+) run=(\d+)/.exec(body);
+    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;
+  },
   // `FULFILS <id|0|self>` simulates the request a marker records having dispatched
   // (#1299): a comment id, the node's body, or the marker itself.
   dispatches: (body) => {
@@ -842,6 +848,7 @@ describe("quoted entries", () => {
     endingAgent: (body) => /atomaton:agent=(\S+)/.exec(body)?.[1] ?? "",
     wrappedUp: (body) => body.includes("atomaton:handover=wrapped-up"),
     isMachineryHold: (body) => body.includes("atomaton:hold=validation"),
+    machineryHold: () => undefined,
     dispatches: (body) => {
       const m = /atomaton:dispatches=(\S+)/.exec(body);
       const value = m?.[1];

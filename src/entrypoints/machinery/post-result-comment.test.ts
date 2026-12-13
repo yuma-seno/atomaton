@@ -2915,6 +2915,47 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     });
   });
 
+  /**
+   * #1316's thread, composed the way the script composes it.
+   *
+   * An engineer held the turn, `commit_and_push` wrote the push comment — which is BOTH
+   * the hold marker and the ask — and the run it started claimed that comment. The run
+   * then ended `waiting` for the checks. The hold is the newest turn event, it is newer
+   * than the anchor's word, and it is this run's OWN: judging it as the thread having
+   * moved withheld the result comment, left the wait with no ask to arm, and had the
+   * expiry tell a person nothing was running while the validation was running.
+   *
+   * The marker carries the turn it was written by (`HOLD_TAG`), so the two anchors the
+   * script builds both stand: the run's own hold is `ownHold`'s newest machinery hold when
+   * the claim sits between the ask and it, and the moved rule steps over it by identity
+   * either way.
+   */
+  describe("the push's own hold (#1316)", () => {
+    const comments = [
+      comment(700, "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue."),
+      comment(701, "<!-- atomaton:took=700 run=4242 -->\nAtomaton: claimed this turn."),
+      comment(
+        702,
+        "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:hold=validation head=4f2a1c0e9b7d3a5f6c8e0d1b2a3c4d5e6f708192 ask=700 run=4242 -->\n" +
+          "Atomaton: pushed 4f2a1c0 to this pull request. Running CI; the result routes what happens next.",
+      ),
+    ];
+    const standing = standingOf({ comments, runLiveness: NO_RUN });
+    /** The anchor `post-result-comment.ts` builds for a `waiting` ending on this run. */
+    const anchor = { newest: 702, ask: 700, run: 4242 };
+
+    test("the run's own hold does not stand its result comment down", () => {
+      expect(handbackStands({ standing, checksScope: "none", anchor })).toEqual({ stands: true });
+    });
+
+    /** An anchor that could not adopt the hold — the ask alone — stands for the same reason. */
+    test("and neither does it with the ask alone as the anchor's word", () => {
+      expect(handbackStands({ standing, checksScope: "none", anchor: { newest: 700, ask: 700, run: 4242 } })).toEqual({
+        stands: true,
+      });
+    });
+  });
+
   test("a newer claim beside the ask stands the person's handover down", () => {
     const r = run(PERSON_ARGS, [
       listing([

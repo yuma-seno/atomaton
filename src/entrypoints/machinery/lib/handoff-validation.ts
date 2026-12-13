@@ -255,7 +255,10 @@ function ensure(kind: NodeType, repoArg: string, number: string): void {
     return;
   }
 
-  if (dispatchPrValidation(repo, Number(number), head.branch)) {
+  // `headSha`, not just the branch: this runs at the END of the run whose tool may have
+  // dispatched a validation for that same commit, and a second dispatch would cancel the
+  // run already going in the workflow's `concurrency` group (#1318).
+  if (dispatchPrValidation(repo, Number(number), head.branch, { head: headSha })) {
     log(`dispatched validation for #${number} at the handoff, so the required check reaches ${headSha.slice(0, 7)}`);
   }
 }

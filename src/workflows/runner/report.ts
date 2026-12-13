@@ -412,7 +412,12 @@ export const postResultCommentStep = new TypedOutputsStep(
   },
   // `notified` is the mention decision the comment just made: the limit notice
   // below reads it so one event is not announced twice to the same person.
-  ["comment_id", "notified"] as const,
+  //
+  // `stood_down` is the handover judgment's answer (`domain/work/handback.ts`, #998):
+  // `true` means this comment was withheld because a newer turn owns the thread. Nothing
+  // below may treat that as a failed post — the wait arming and its expiry both read it,
+  // because a stand-down leaves no ask to arm and no node to hand back (#1318).
+  ["comment_id", "notified", "stood_down"] as const,
 );
 
 /**
