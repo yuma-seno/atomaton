@@ -34306,22 +34306,27 @@
   {
     "path": "sessions/issue-1339/engineer.json",
     "agent": "engineer",
-    "messages": 98,
-    "calls": 54,
+    "messages": 120,
+    "calls": 63,
     "failed": 0,
     "refused": 0,
     "skills": [],
-    "reported": false,
+    "reported": true,
     "tools": {
-      "bash": 42,
+      "bash": 44,
       "grep": 1,
       "read": 1,
       "edit": 8,
       "commit_and_push": 1,
-      "create_pr": 1
+      "create_pr": 1,
+      "get_pr": 1,
+      "search_remote_code": 3,
+      "get_branch": 1,
+      "fetch": 1,
+      "request_close_issue": 1
     },
     "acts": {
-      "other": 42
+      "other": 44
     },
     "runs": [
       {
@@ -34347,6 +34352,32 @@
           }
         },
         "started": "2026-12-13T16:21:32Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-13T17:07:02Z",
+        "ended_because": "completed",
+        "iterations": 8,
+        "loop_recoveries": 0,
+        "messages": 120,
+        "seconds": 40,
+        "server_calls": {
+          "atomaton_env": {
+            "request_close_issue": 1
+          },
+          "github": {
+            "get_branch": 1,
+            "get_pr": 1,
+            "search_remote_code": 3
+          },
+          "shell": {
+            "bash": 2
+          },
+          "web": {
+            "fetch": 1
+          }
+        },
+        "started": "2026-12-13T17:06:22Z"
       }
     ]
   },
