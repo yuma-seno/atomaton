@@ -61,25 +61,21 @@ machinery's mention is what reaches a person.
 
 ## A run that stops on a sentence
 
-A message with no tool call ends the run. That is normally a report, but sometimes it
-is the sentence that introduced the next step — "Running the full suite." — and the
-run is recorded `completed` with nothing pushed. The punctuation is not the signal:
-the first shape found ended on a colon, and the next two ended on a full stop.
+A message with no tool call ends the run. That is normally a report, but sometimes it is
+the sentence that introduced the next step — "Running the full suite." — and the run is
+recorded `completed` with nothing pushed. The punctuation is not the signal: the first
+shape found ended on a colon, and the next two ended on a full stop.
 
-So a run with all four of these facts is asked once more, in its own session:
+Such a run ends where it stood, and nothing asks it again. The shape carries no
+difference to read: `completed`, a last turn that called no tool, nothing changed, nobody
+called — a finished report that found nothing to change wears the same four facts. A
+second turn aimed at the sentence cannot be aimed at it alone, so it would be paid on
+every such report beside it.
 
-- it ended `completed` of its own accord — not stopped by a person, cut off by the
-  clock, or failed;
-- its last turn called no tool. A tool that ends the session leaves its call as the
-  last assistant message, and that call was the run's ending;
-- it changed nothing: no commit, pull request or merge on the node;
-- its closing message called nobody, so the work has not already been handed on.
-
-The note says that the run ended on a message that called no tool, asks for the call
-the sentence announced, and gives the way out a legitimate "nothing needs changing"
-run takes: say so and give the grounds. This is the same single re-ask the one-call
-rule uses, so a run never takes two extra turns. A run that investigated and found
-nothing to change pays one more turn; the work a premature stop loses costs more.
+The cost is the other side of that: a step the sentence announced is not recovered. What
+the run said is still its ending — the sentence, in the comment, with its mention
+reaching the person the work belongs to — and `/<agent>` continues from the session,
+which is saved either way.
 
 ## A failure that gets reported is also an ending
 
