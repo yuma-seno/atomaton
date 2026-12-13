@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1333: 更新PR上で旧planner（jobsのみ出力）と新waveワークフローの組み合わせが動くようにする\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1328\n\n## 背景\n\nIssue #1328 の調査で判明した設計の隙間。v0.42.0 の生成ワークフローはwave対応で `plan-deploy.outputs.w1〜w5`（および check の `w1_uncredentialled` 等）を読むが、plan ステップは**デフォルトブランチの** planner を実行する（`plan-deploy` の checkout は `github.event.repository.default_branch`）。そのため、リリース適用PR（update PR）のrunでは「新ワークフロー + 旧planner（`jobs` のみ出力）」という組み合わせになり、読み先の出力が未書き込み（空文字）になる。`fromJSON('')` は実行時にエラーになり、更新PR上の deploy／check が失敗する。`script-arrival.ts` の仕組みは「スクリプトが存在しない」場合のみを扱い、「古いスクリプトが存在する」場合を扱っていない。これを直さないと v0.42.1 の適用PR自体が緑にならない。\n\n## 仕事\n\n生成ワークフローが、デフォルトブランチの planner が **旧形式（`jobs` のみ）** を出力した場合でも動くようにする。既存の degrade パターン（`script-arrival.ts` + `atomaton-check.wac.ts` の `degraded` 出力、`plan-checks.ts` の warnWhenEmpty）に倣う：\n\n- `plan-deploy.ts` / `plan-checks.ts`（`src/entrypoints/machinery/`）は、自分が新形式（wave出力）を書けない古いplannerとして実行されている場合を検出できない（スクリプト自身が新旧を知らないため）。**検出はワークフロー側で行う**：plan ステップの後、`jobs` 出力が空でなく `w1` が未書き込みなら旧plannerと判定し、旧 `jobs` の内容をwaveスロットに詰め直す（旧リストはwave1本分として `w1` に入れる、残りスロットは `[]`）か、あるいは degrade として全スロット `[]` + warning にする。**どちらか挙動を選び、選んだ理由を `src/workflows/actions/` 配下の新しい生成ヘルパー（例：`wave-fallback.ts`）にコメントで書く。** 推奨は前者（詰め直し）——チェックもデプロイも「旧動作のまま動き続ける」ほうが、更新PRを緑にできるため。ただし旧形式に `timeout_minutes` がない等、matrix項目の欠落がある場合は既定値で補う。\n- `atomaton-check.wac.ts` は `w1_uncredentialled` / `w1_credentialled` の2出力に分かれているため、旧 `jobs` から secrets の有無で split するロジックがワークフロー側に必要になる。これは旧生成ワークフロー（v0.41の `.github/workflows/atomaton-check.yml`、mainブランチにある）に存在した `Split the list by whether an entry names a secret` ステップの復活に近い。そのステップを生成ヘルパーとして復活させ、旧planner検出時にだけ走らせる。\n- degrade になった場合（詰め直しもできないケース）、verdict job が degraded を数える既存機構に接続する。\n\n## 制約とインタフェース\n\n- `src/workflows/**`、`src/entrypoints/machinery/**` のみ変更。\n- 新形式（v0.42以降のplanner）のときは挙動を一切変えないこと。フォールバックは旧 `jobs` 出力が検出されたときだけ発火する。\n- `parseAcrossReleases`（`plan-deploy.ts` 内）の「古いスクリプトが新しいフラグを無視する」仕組みとの整合を保つこと。\n- `package.json` の `version` は編集しない。\n\n## 検証\n\n- 単体テスト：旧 `jobs` 出力（secrets有無混在）を入力に、詰め直されたwave出力が正しいこと（`src/entrypoints/machinery/plan-deploy.ts`、`plan-checks.ts` の既存テストに追加）。\n- contract テスト：生成ワークフロー内のフォールバックステップの存在と構造。\n- `bun run typecheck`、`bun test`、`bun run synth` が通ること。\n\n## 完了条件（close condition）\n\n「旧planner出力での動作」を再現するテストが追加され、緑であること。つまり、`jobs` のみを出力するplannerと新ワークフローの組み合わせが、テスト上で wave ジョブに正しく詰め替え（または degrade）され、ジョブが立つことが証明されていること。マージされたPRのヘッドで確認する。\n",
+      "content": "Issue #1333: 更新PR上で旧planner（jobsのみ出力）と新waveワークフローの組み合わせが動くようにする\n**Labels:** atomaton/sub-issue, atomaton/launched, atomaton/waiting-for-person\n**Sub-issue of:** #1328\n\n## 背景\n\nIssue #1328 の調査で判明した設計の隙間。v0.42.0 の生成ワークフローはwave対応で `plan-deploy.outputs.w1〜w5`（および check の `w1_uncredentialled` 等）を読むが、plan ステップは**デフォルトブランチの** planner を実行する（`plan-deploy` の checkout は `github.event.repository.default_branch`）。そのため、リリース適用PR（update PR）のrunでは「新ワークフロー + 旧planner（`jobs` のみ出力）」という組み合わせになり、読み先の出力が未書き込み（空文字）になる。`fromJSON('')` は実行時にエラーになり、更新PR上の deploy／check が失敗する。`script-arrival.ts` の仕組みは「スクリプトが存在しない」場合のみを扱い、「古いスクリプトが存在する」場合を扱っていない。これを直さないと v0.42.1 の適用PR自体が緑にならない。\n\n## 仕事\n\n生成ワークフローが、デフォルトブランチの planner が **旧形式（`jobs` のみ）** を出力した場合でも動くようにする。既存の degrade パターン（`script-arrival.ts` + `atomaton-check.wac.ts` の `degraded` 出力、`plan-checks.ts` の warnWhenEmpty）に倣う：\n\n- `plan-deploy.ts` / `plan-checks.ts`（`src/entrypoints/machinery/`）は、自分が新形式（wave出力）を書けない古いplannerとして実行されている場合を検出できない（スクリプト自身が新旧を知らないため）。**検出はワークフロー側で行う**：plan ステップの後、`jobs` 出力が空でなく `w1` が未書き込みなら旧plannerと判定し、旧 `jobs` の内容をwaveスロットに詰め直す（旧リストはwave1本分として `w1` に入れる、残りスロットは `[]`）か、あるいは degrade として全スロット `[]` + warning にする。**どちらか挙動を選び、選んだ理由を `src/workflows/actions/` 配下の新しい生成ヘルパー（例：`wave-fallback.ts`）にコメントで書く。** 推奨は前者（詰め直し）——チェックもデプロイも「旧動作のまま動き続ける」ほうが、更新PRを緑にできるため。ただし旧形式に `timeout_minutes` がない等、matrix項目の欠落がある場合は既定値で補う。\n- `atomaton-check.wac.ts` は `w1_uncredentialled` / `w1_credentialled` の2出力に分かれているため、旧 `jobs` から secrets の有無で split するロジックがワークフロー側に必要になる。これは旧生成ワークフロー（v0.41の `.github/workflows/atomaton-check.yml`、mainブランチにある）に存在した `Split the list by whether an entry names a secret` ステップの復活に近い。そのステップを生成ヘルパーとして復活させ、旧planner検出時にだけ走らせる。\n- degrade になった場合（詰め直しもできないケース）、verdict job が degraded を数える既存機構に接続する。\n\n## 制約とインタフェース\n\n- `src/workflows/**`、`src/entrypoints/machinery/**` のみ変更。\n- 新形式（v0.42以降のplanner）のときは挙動を一切変えないこと。フォールバックは旧 `jobs` 出力が検出されたときだけ発火する。\n- `parseAcrossReleases`（`plan-deploy.ts` 内）の「古いスクリプトが新しいフラグを無視する」仕組みとの整合を保つこと。\n- `package.json` の `version` は編集しない。\n\n## 検証\n\n- 単体テスト：旧 `jobs` 出力（secrets有無混在）を入力に、詰め直されたwave出力が正しいこと（`src/entrypoints/machinery/plan-deploy.ts`、`plan-checks.ts` の既存テストに追加）。\n- contract テスト：生成ワークフロー内のフォールバックステップの存在と構造。\n- `bun run typecheck`、`bun test`、`bun run synth` が通ること。\n\n## 完了条件（close condition）\n\n「旧planner出力での動作」を再現するテストが追加され、緑であること。つまり、`jobs` のみを出力するplannerと新ワークフローの組み合わせが、テスト上で wave ジョブに正しく詰め替え（または degrade）され、ジョブが立つことが証明されていること。マージされたPRのヘッドで確認する。\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-13T15:04:50Z",
@@ -2613,9 +2613,1040 @@
     {
       "role": "assistant",
       "content": "問題はテスト時のみ発生します（`${{ }}` は GitHub 上では問題ありません）。このテストを再実行してください。",
+      "atoma_metadata": {
+        "agent": "atomaton",
+        "github_comment_id": 7674994358
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n「GitHub上では問題ない」という結論の根拠を確認してください。更新PR上で旧plannerと新waveワークフローの組み合わせが実際に動くか、実例で確かめてください。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-13T15:44:20Z",
+        "event_type": "issue_comment",
+        "id": 7675262772,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "実例での確認をします。まず全体検証、次に「更新PR上の実際の組み合わせ」——デフォルトブランチの旧plannerが `jobs` のみを書き、新ワークフローのフォールバックが発火する——を、生成済みのステップ本体をそのままbashで実行して再現します。",
+      "tool_calls": [
+        {
+          "id": "call_3f9cc18ad14e4533b05d6a09",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run typecheck 2>&1 | tail -2 && bun test 2>&1 | tail -4\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The task: verify that the combination works on the update PR — actual verification, not just unit tests. I should run the full validation suite first, then simulate the actual GitHub substitution semantics.\n\nKey GitHub semantics to verify: `${{ }}` in `run:` is substituted before execution; `env:` values are rendered per-step. On an update PR, the workflow from the PR branch runs with plan step reading the default branch's old planner. The old planner writes `jobs` (via its own bun script) — but wait: on the update PR, the default branch has the OLD planner (v0.41), which writes `jobs` and `tags_before`. My fallback reads env LEGACY_PROBE=${{ steps.plan.outputs.w1 }} — unwritten → empty → legacy path → repack from $JOBS. That's the real scenario.\n\nBut also the check workflow: on update PR, `scriptArrivalRun` — the default branch HAS plan-checks.ts (old version), so it runs `bun run \"$SCRIPT\"` — the OLD plan-checks.ts publishes `jobs` (single output) via writeStepOutput. So `jobs` output written, no wave slots. Then fallback fires: probe empty → repack.\n\nOne important check: old plan-checks on default branch — will it parse the new config? Yes, old planner reads config's `checks.jobs`, tolerant.\n\nAlso the degraded case in check: the guard's degraded path writes all slots empty and exits 0 — then the fallback runs and probe is \"\" (slots written but... wait! degraded path writes `w1_uncredentialled=[]` — so LEGACY_PROBE = \"[]\" non-empty → fallback does NOT fire. Good.\n\nNew planner path: writes all slots, probe non-empty → no fallback. Good.\n\nDeploy: new planner writes w1..w5, probe w1 non-empty even when empty list? New planner publishes all slots, w1 = \"[]\" (non-empty string). Good — fallback won't fire.\n\nEdge: what if new planner publishes w1 = \"[]\" — probe \"[]\" not empty, fine.\n\nNow verify by running the real combination: simulate the old planner's actual output shape. I can run the real v0.41 plan-checks.ts? I don't have v0.41's script locally, but I know its output shape from the fetched workflow: `jobs` output via writeStepOutput. I can simulate by running the plan step body with a stub bun that writes `jobs=[...]` exactly as the old planner would, then verify the wave slots get repacked correctly and the jq split works with mixed secrets.\n\nActually better: use real jq (available), real bash — the only stub is bun and git. That's a faithful simulation of GitHub except the `${{ }}` substitution, which I can do via the render approach... but in a shell test I can't do `${{ }}` substitution; instead set env vars as GitHub would: LEGACY_PROBE=\"\" and JOBS=\"<old planner output>\". That's exactly GitHub's rendering for the update-PR case: LEGACY_PROBE renders as \"\" (unwritten), JOBS renders as the old planner's jobs JSON.\n\nAlso verify the update-PR check case where the PR carries nothing and script exists on default branch (old) — the guard: `[ ! -f \"$SCRIPT\" ]` false → runs bun → old planner writes jobs. Good.\n\nLet me run:\n1. Full validation: bun run typecheck, bun test, bun run synth.\n2. Simulate the update-PR plan-checks step end-to-end: stub bun writes old-planner output (jobs with mixed secrets), env LEGACY_PROBE=\"\" JOBS=<json>, run the actual generated step body, parse GITHUB_OUTPUT, verify w1_* slots.\n3. Same for deploy: stub bun writes jobs + tags_before, verify w1..w5 and wait_minutes.\n4. Also new-planner case: stub bun writes all slots, verify no repack.\n\nAlso verify `fromJSON('')` never occurs: all wave job outputs read from plan job outputs which are now always written. The plan job outputs map steps.plan.outputs.<name> — with fallback, always written. Good.\n\nOne more subtlety: the check plan step body — after `bun run \"$SCRIPT\"` there is the fallback `if`. With `bash -e`, if bun stub exits 0 fine. The old real planner exits 0. Good.\n\nAlso `parseAcrossReleases` integration: old plan-deploy ignores new flags with warning — fine.\n\nLet me run the verification.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"timeout\",\"exit_code\":143,\"signal\":\"SIGTERM\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":300024}",
+      "tool_call_id": "call_3f9cc18ad14e4533b05d6a09"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_272aca0e49d841e69cba7a69",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun test src/workflows src/workflows/actions 2>&1 | tail -4\",\"timeout_seconds\":600}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" 19 pass\\n 0 fail\\n 85 expect() calls\\nRan 19 tests across 2 files. [335.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":517}",
+      "tool_call_id": "call_272aca0e49d841e69cba7a69"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_0caf8b5a57224b72999a2b1b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun test tests/contract/generated-workflows.test.ts 2>&1 | tail -4\",\"timeout_seconds\":600}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" 63 fail\\n 1 error\\n 601 expect() calls\\nRan 67 tests across 1 file. [48.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":233}",
+      "tool_call_id": "call_0caf8b5a57224b72999a2b1b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_c14f751ffcf9401a9546c372",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun test tests/contract/generated-workflows.test.ts 2>&1 | head -20\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"bun test v1.4.2 (744846f84)\\n\\ntests/contract/generated-workflows.test.ts:\\n\\n# Unhandled error between tests\\n-------------------------------\\n72 | };\\n73 | \\n74 | const WORKFLOWS = \\\"dist/.github/workflows\\\";\\n75 | \\n76 | function load(file: string): Workflow {\\n77 |   return Bun.YAML.parse(readFileSync(`${WORKFLOWS}/${file}`, \\\"utf8\\\")) as Workflow;\\n                             ^\\nerror: ENOENT: no such file or directory, open 'dist/.github/workflows/atomaton-pr-entry.yml'\\n      at load (/home/runner/work/atomaton/atomaton/tests/contract/generated-workflows.test.ts:77:25)\\n      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/generated-workflows.test.ts:2459:17)\\n-------------------------------\\n\\n72 | };\\n73 | \\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":232}",
+      "tool_call_id": "call_c14f751ffcf9401a9546c372"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_ae3688f0377542968f721894",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run synth 2>&1 | tail -2; ls dist/.github/workflows | head -5\",\"timeout_seconds\":600}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"build-dist: wrote .github/atomaton-runtime/config-declaration.json for v0.42.0\\nbuild-dist: wrote .github/atomaton-release.json for v0.42.0 (148 files)\\natomaton-check.yml\\natomaton-deploy-entry.yml\\natomaton-deploy.yml\\natomaton-entry.yml\\natomaton-manual-comment.yml\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":778}",
+      "tool_call_id": "call_ae3688f0377542968f721894"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_ab7b87c5e0f644fdae2702da",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun test tests/contract/generated-workflows.test.ts 2>&1 | tail -6\",\"timeout_seconds\":600}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) the deploy upgrade path publishes a slot per wave > with no plan-deploy.ts, every wave is published empty and the run stays green [2.27ms]\\n\\n 70 pass\\n 0 fail\\n 1751 expect() calls\\nRan 70 tests across 1 file. [171.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":356}",
+      "tool_call_id": "call_ab7b87c5e0f644fdae2702da"
+    },
+    {
+      "role": "assistant",
+      "content": "契約テスト70件すべてパス。次は本題——**更新PR上の実組み合わせの再現**です。\n\n**シナリオ**: 更新PRのrunでは、\n- ワークフロー（新wave版、v0.42.0生成）がPRブランチから読まれる\n- `plan-deploy.ts` / `plan-checks.ts` は `checkout: ${{ github.event.repository.default_branch }}` なので**v0.41相当の旧planner**が実行され、`jobs`（と `tags_before`）のみを書く\n- `${{ }}` はステップ実行前にGitHubがレンダリングするため、bashに渡る時点で `LEGACY_PROBE=\"\"`、`JOBS=<旧jobsのJSON>` になっている\n\nこの「GitHubのレンダリング後」の状態を正確にシミュレートし、生成済みステップ本体（`dist/.github/workflows/*.yml` からそのまま取り出したもの）を実行して、waveジョブが読む出力を検証します。",
+      "tool_calls": [
+        {
+          "id": "call_99b5c5b471674cf48762f052",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun -e '\\nconst fs = require(\\\"fs\\\");\\nconst y = Bun.YAML.parse(fs.readFileSync(\\\"dist/.github/workflows/atomaton-deploy.yml\\\",\\\"utf8\\\"));\\nconst step = y.jobs[\\\"plan-deploy\\\"].steps.find(s=>s.name===\\\"Read `deploy` and select what this run is for\\\");\\n// Render the step exactly as GitHub would: every ${{ }} substituted before execution.\\nconst env = step.env;\\nconst values = {\\n  \\\"steps.plan.outputs.jobs\\\": `[{\\\"name\\\":\\\"release\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"./release.sh\\\"],\\\"secrets\\\":[]},{\\\"name\\\":\\\"staging\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"./stage.sh\\\"],\\\"secrets\\\":[\\\"STAGING_TOKEN\\\"]}]`,\\n  \\\"steps.plan.outputs.tags_before\\\": \\\"\\\",\\n};\\n// The old planner writes ONLY jobs and tags_before — every wave output renders as \\\"\\\".\\nfor (const slot of [\\\"w1\\\",\\\"w2\\\",\\\"w3\\\",\\\"w4\\\",\\\"w5\\\"]) values[`steps.plan.outputs.${slot}`] = \\\"\\\";\\nlet rendered = step.run;\\nfor (;;) {\\n  const start = rendered.indexOf(\\\"${{ \\\");\\n  if (start === -1) break;\\n  const end = rendered.indexOf(\\\" }}\\\", start);\\n  const expr = rendered.slice(start + 3, end).trim();\\n  rendered = rendered.slice(0, start) + (values[expr] ?? \\\"\\\") + rendered.slice(end + 3);\\n}\\nfs.writeFileSync(\\\"/tmp/atomaton-workspace/deploy-plan-step.sh\\\", rendered);\\nfs.writeFileSync(\\\"/tmp/atomaton-workspace/deploy-plan-env.json\\\", JSON.stringify(env, null, 2));\\nconsole.log(\\\"--- rendered env ---\\\"); console.log(JSON.stringify(env));\\nconsole.log(\\\"--- rendered tail (fallback) ---\\\");\\nconsole.log(rendered.split(\\\"\\\\n\\\").slice(-15).join(\\\"\\\\n\\\"));\\n'\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"--- rendered env ---\\n{\\\"ATOMATON_DEPLOY_REF\\\":\\\"${{ inputs.ref || github.ref }}\\\",\\\"ATOMATON_DEPLOY_TRIGGER\\\":\\\"${{ inputs.trigger }}\\\",\\\"ATOMATON_DEPLOY_TARGET_INPUT\\\":\\\"${{ inputs.target }}\\\",\\\"ATOMATON_DEFAULT_BRANCH\\\":\\\"${{ github.event.repository.default_branch }}\\\",\\\"ATOMATON_REPO\\\":\\\"${{ github.repository }}\\\",\\\"ATOMATON_PUSH_BEFORE\\\":\\\"${{ inputs.push_before }}\\\",\\\"ATOMATON_PUSH_AFTER\\\":\\\"${{ inputs.push_after }}\\\",\\\"GH_TOKEN\\\":\\\"${{ github.token }}\\\"}\\n--- rendered tail (fallback) ---\\nPLANNER=\\\"./.github/atomaton-runtime/scripts/plan-deploy.ts\\\"\\nif [ ! -f \\\"$PLANNER\\\" ]; then\\n  echo \\\"::warning::$PLANNER is not on the default branch yet, so nothing could be planned and nothing was deployed. This is expected once, on the upgrade that adds it.\\\"\\n  echo \\\"w1=[]\\\" >> \\\"$GITHUB_OUTPUT\\\"\\n  echo \\\"w2=[]\\\" >> \\\"$GITHUB_OUTPUT\\\"\\n  echo \\\"w3=[]\\\" >> \\\"$GITHUB_OUTPUT\\\"\\n  echo \\\"w4=[]\\\" >> \\\"$GITHUB_OUTPUT\\\"\\n  echo \\\"w5=[]\\\" >> \\\"$GITHUB_OUTPUT\\\"\\n  echo \\\"wait_minutes=75\\\" >> \\\"$GITHUB_OUTPUT\\\"\\n  exit 0\\nfi\\nbun run \\\"./.github/atomaton-runtime/scripts/plan-deploy.ts\\\" --ref \\\"${ATOMATON_DEPLOY_REF}\\\" --default-branch \\\"${ATOMATON_DEFAULT_BRANCH}\\\" --trigger \\\"${ATOMATON_DEPLOY_TRIGGER}\\\" --target \\\"${ATOMATON_DEPLOY_TARGET_INPUT}\\\" --repo \\\"${ATOMATON_REPO}\\\" --before \\\"${ATOMATON_PUSH_BEFORE}\\\" --after \\\"${ATOMATON_PUSH_AFTER}\\\"\\n\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":183}",
+      "tool_call_id": "call_99b5c5b471674cf48762f052"
+    },
+    {
+      "role": "assistant",
+      "content": "問題が見つかりました。**deploy側のステップのenvに `LEGACY_PROBE`/`JOBS` が入っていない**——レンダリング前のenvを見ると `waveFallback.env` が消失しています。`...waveFallback.env` を書いたはずですが、synth結果に反映されていません。`dist` のdeployステップのenv全文を確認します。",
+      "tool_calls": [
+        {
+          "id": "call_478becd493a94808a48766ac",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n '/name: Read `deploy` and select/,/run: |$/p' dist/.github/workflows/atomaton-deploy.yml | head -30; echo =====; sed -n 185,205p src/workflows/atomaton-deploy.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"      - name: Read `deploy` and select what this run is for\\n        id: plan\\n        shell: bash\\n        env:\\n          ATOMATON_DEPLOY_REF: ${{ inputs.ref || github.ref }}\\n          ATOMATON_DEPLOY_TRIGGER: ${{ inputs.trigger }}\\n          ATOMATON_DEPLOY_TARGET_INPUT: ${{ inputs.target }}\\n          ATOMATON_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}\\n          ATOMATON_REPO: ${{ github.repository }}\\n          ATOMATON_PUSH_BEFORE: ${{ inputs.push_before }}\\n          ATOMATON_PUSH_AFTER: ${{ inputs.push_after }}\\n          GH_TOKEN: ${{ github.token }}\\n        run: |\\n=====\\n        GH_TOKEN: \\\"${{ github.token }}\\\",\\n      },\\n      // The default branch may predate this script, and says so rather than answering\\n      // as though it had looked. It happens during an upgrade: a branch carrying the\\n      // new workflow is pushed before the release reaches the default branch, and the\\n      // workflow file comes from the branch while this checkout comes from the default\\n      // branch.\\n      //\\n      // `[]` is what it publishes, because there is nothing it can plan — for EVERY wave\\n      // slot, not one list: an output left unwritten is an empty string, and the wave\\n      // jobs read `!= '[]'` as \\\"there is something to run\\\", so a missing slot would run a\\n      // matrix over `fromJSON('')` and fail the run this path exists to keep green. The\\n      // warning is what keeps the skip from being silent: \\\"no entry wanted this ref\\\" and\\n      // \\\"the question could not be asked\\\" look identical afterwards, and only one of them\\n      // is a repository that deploys nothing here.\\n      run: [\\n        `PLANNER=${scriptFile(WORKTREE_MACHINERY, planDeployRef)}`,\\n        'if [ ! -f \\\"$PLANNER\\\" ]; then',\\n        '  echo \\\"::warning::$PLANNER is not on the default branch yet, so nothing could be planned and nothing was deployed. This is expected once, on the upgrade that adds it.\\\"',\\n        ...WAVE_SLOTS.map((slot) => `  echo \\\"${deployOutput(slot)}=[]\\\" >> \\\"\\\\$GITHUB_OUTPUT\\\"`),\\n        // Read by the tag dispatch's `timeout-minutes` even when that job is skipped, so it\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":187}",
+      "tool_call_id": "call_478becd493a94808a48766ac"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_bd156d31c63343a491c866fc",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"waveFallback.env\\\" src/workflows/atomaton-deploy.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":179}",
+      "tool_call_id": "call_bd156d31c63343a491c866fc"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_b47f86b8cade4edaa5b9bc39",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 175,185p src/workflows/atomaton-deploy.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"        // any event naming it -- tag a commit on a branch, merge the branch, and the\\n        // tag now points inside the protected branch -- and `before...after` is\\n        // exactly the commits that arrived, so nothing has to be remembered between\\n        // runs. Both empty for a dispatch, which added no commits: that pair is what\\n        // tells the planner a push is what it is looking at.\\n        ATOMATON_PUSH_BEFORE: \\\"${{ inputs.push_before }}\\\",\\n        ATOMATON_PUSH_AFTER: \\\"${{ inputs.push_after }}\\\",\\n        // To read the branch's rules, which is how this job finds out whether the\\n        // commit being deployed had to pass through a pull request. Nothing declared\\n        // reaches this job, so there is no credential here to shadow.\\n        GH_TOKEN: \\\"${{ github.token }}\\\",\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":175}",
+      "tool_call_id": "call_b47f86b8cade4edaa5b9bc39"
+    },
+    {
+      "role": "assistant",
+      "content": "確かにdeploy側の `...waveFallback.env` が消失しています。前のセッションでの編集が上書きされたようです。再適用します。",
+      "tool_calls": [
+        {
+          "id": "call_97861ddb7b0c4d41a67d1c28",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"        ATOMATON_PUSH_BEFORE: \\\"${{ inputs.push_before }}\\\",\\n        ATOMATON_PUSH_AFTER: \\\"${{ inputs.push_after }}\\\",\\n        // The legacy-planner fallback's probe and `jobs` list. JSON-carrying values an\\n        // inline `${{ }}` would substitute verbatim into the script and break; they\\n        // reach bash through here instead. See `actions/wave-fallback.ts`.\\n        ...waveFallback.env,\\n        // To read the branch's rules, which is how this job finds out whether the\\n        // commit being deployed had to pass through a pull request. Nothing declared\\n        // reaches this job, so there is no credential here to shadow.\\n        GH_TOKEN: \\\"${{ github.token }}\\\",\",\"old_string\":\"        ATOMATON_PUSH_BEFORE: \\\"${{ inputs.push_before }}\\\",\\n        ATOMATON_PUSH_AFTER: \\\"${{ inputs.push_after }}\\\",\\n        // To read the branch's rules, which is how this job finds out whether the\\n        // commit being deployed had to pass through a pull request. Nothing declared\\n        // reaches this job, so there is no credential here to shadow.\\n        GH_TOKEN: \\\"${{ github.token }}\\\",\",\"path\":\"src/workflows/atomaton-deploy.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/atomaton-deploy.wac.ts.",
+      "tool_call_id": "call_97861ddb7b0c4d41a67d1c28"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_c7035fcccfdc4f39b9d1602e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run typecheck 2>&1 | tail -2 && bun run synth 2>&1 | tail -1 && grep -n \\\"LEGACY_PROBE\\\\|JOBS:\\\" dist/.github/workflows/atomaton-deploy.yml\",\"timeout_seconds\":600}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\nsrc/workflows/atomaton-deploy.wac.ts(185,12): error TS2304: Cannot find name 'waveFallback'.\\nerror: script \\\"synth\\\" exited with code 1\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":5817}",
+      "tool_call_id": "call_c7035fcccfdc4f39b9d1602e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_6b8748082538487ba9b6cf02",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"waveFallback\\\" src/workflows/atomaton-deploy.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"185:        ...waveFallback.env,\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":185}",
+      "tool_call_id": "call_6b8748082538487ba9b6cf02"
+    },
+    {
+      "role": "assistant",
+      "content": "定数も消失しています。再定義します。",
+      "tool_calls": [
+        {
+          "id": "call_fbdddd37ff834b58ba3f5669",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"const DISPATCH_TAGS_JOB = \\\"dispatch-new-tags\\\";\\nconst PLAN_STEP_ID = \\\"plan\\\";\\n\\n/** The legacy-planner fallback for the plan step: shell and the `env:` it reads. */\\nconst waveFallback = waveFallbackRun({\\n  planStepId: PLAN_STEP_ID,\\n  outputs: deployWaveOutputs,\\n  defaultTimeoutMinutes: DEFAULT_DEPLOY_TIMEOUT_MINUTES,\\n  waitMinutes: DEFAULT_DEPLOY_WAIT_MINUTES,\\n  legacyNotice:\\n    \\\"The planner on the default branch predates the wave outputs; its list was repacked as one wave, and the deployments run as the previous release ran them. This clears once the upgrade reaches the default branch.\\\",\\n});\",\"old_string\":\"const DISPATCH_TAGS_JOB = \\\"dispatch-new-tags\\\";\\nconst PLAN_STEP_ID = \\\"plan\\\";\",\"path\":\"src/workflows/atomaton-deploy.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/atomaton-deploy.wac.ts.",
+      "tool_call_id": "call_fbdddd37ff834b58ba3f5669"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_aa638b91a0df4d3693ebc716",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run typecheck 2>&1 | tail -2 && bun run synth 2>&1 | tail -1 && grep -n \\\"LEGACY_PROBE\\\\|JOBS:\\\\|waveFallback.run\\\" dist/.github/workflows/atomaton-deploy.yml dist/.github/workflows/atomaton-check.yml\",\"timeout_seconds\":600}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/workflows/atomaton-deploy.wac.ts(116,12): error TS2552: Cannot find name 'deployWaveOutputs'. Did you mean 'deployOutput'?\\nsrc/workflows/atomaton-deploy.wac.ts(117,26): error TS2552: Cannot find name 'DEFAULT_DEPLOY_TIMEOUT_MINUTES'. Did you mean 'DEFAULT_DEPLOY_WAIT_MINUTES'?\\nerror: script \\\"synth\\\" exited with code 1\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":6142}",
+      "tool_call_id": "call_aa638b91a0df4d3693ebc716"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_f2286194c3294f87937a229e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"deployWaveOutputs\\\\|wave-plan.ts\\\\\\\"\\\" src/workflows/atomaton-deploy.wac.ts | head; sed -n 104,115p src/workflows/atomaton-deploy.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"11:import { DEFAULT_DEPLOY_WAIT_MINUTES, WAVE_SLOTS, waveOutput } from \\\"../domain/delivery/wave-plan.ts\\\";\\n116:  outputs: deployWaveOutputs,\\ntype DeployWaveOutput = `w${1 | 2 | 3 | 4 | 5}`;\\n\\n/** The plan output one wave slot's job reads. */\\nfunction deployOutput(slot: number): DeployWaveOutput {\\n  return waveOutput(slot) as DeployWaveOutput;\\n}\\nconst DISPATCH_TAGS_JOB = \\\"dispatch-new-tags\\\";\\nconst PLAN_STEP_ID = \\\"plan\\\";\\n\\n/** The legacy-planner fallback for the plan step: shell and the `env:` it reads. */\\nconst waveFallback = waveFallbackRun({\\n  planStepId: PLAN_STEP_ID,\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":190}",
+      "tool_call_id": "call_f2286194c3294f87937a229e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_150df10b48bf44eabd646197",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"import { DEFAULT_DEPLOY_TIMEOUT_MINUTES, DEFAULT_DEPLOY_WAIT_MINUTES, WAVE_SLOTS, waveOutput } from \\\"../domain/delivery/wave-plan.ts\\\";\",\"old_string\":\"import { DEFAULT_DEPLOY_WAIT_MINUTES, WAVE_SLOTS, waveOutput } from \\\"../domain/delivery/wave-plan.ts\\\";\",\"path\":\"src/workflows/atomaton-deploy.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/atomaton-deploy.wac.ts.",
+      "tool_call_id": "call_150df10b48bf44eabd646197"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_404c2c00fc9049389c641ebd",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"function deployOutput(slot: number): DeployWaveOutput {\\n  return waveOutput(slot) as DeployWaveOutput;\\n}\\n/** The wave outputs this workflow's jobs read, in slot order. */\\nconst deployWaveOutputs = WAVE_SLOTS.map((slot) => deployOutput(slot)) as [string, ...string[]];\\nconst DISPATCH_TAGS_JOB = \\\"dispatch-new-tags\\\";\",\"old_string\":\"function deployOutput(slot: number): DeployWaveOutput {\\n  return waveOutput(slot) as DeployWaveOutput;\\n}\\nconst DISPATCH_TAGS_JOB = \\\"dispatch-new-tags\\\";\",\"path\":\"src/workflows/atomaton-deploy.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/atomaton-deploy.wac.ts.",
+      "tool_call_id": "call_404c2c00fc9049389c641ebd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_222af37f6ec74ed7adbd7f0b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run typecheck 2>&1 | tail -2 && bun run synth 2>&1 | tail -1 && grep -n \\\"LEGACY_PROBE\\\\|JOBS:\\\" dist/.github/workflows/atomaton-deploy.yml dist/.github/workflows/atomaton-check.yml\",\"timeout_seconds\":600}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\nsrc/workflows/atomaton-deploy.wac.ts(116,22): error TS2552: Cannot find name 'waveFallbackRun'. Did you mean 'waveFallback'?\\nerror: script \\\"synth\\\" exited with code 1\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":5661}",
+      "tool_call_id": "call_222af37f6ec74ed7adbd7f0b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_4d28a360214b4c16931ccb43",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"wave-fallback\\\" src/workflows/atomaton-deploy.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"196:        // reach bash through here instead. See `actions/wave-fallback.ts`.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":176}",
+      "tool_call_id": "call_4d28a360214b4c16931ccb43"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_a8b8e9f96fd14d9ea86afa06",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"import { ref as planDeployRef } from \\\"../entrypoints/machinery/plan-deploy.ts\\\";\\nimport { waveFallbackRun } from \\\"./actions/wave-fallback.ts\\\";\",\"old_string\":\"import { ref as planDeployRef } from \\\"../entrypoints/machinery/plan-deploy.ts\\\";\",\"path\":\"src/workflows/atomaton-deploy.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/atomaton-deploy.wac.ts.",
+      "tool_call_id": "call_a8b8e9f96fd14d9ea86afa06"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_2c7d9738134e446eb0918f23",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run typecheck 2>&1 | tail -2 && bun run synth 2>&1 | tail -1 && grep -n \\\"LEGACY_PROBE\\\\|JOBS:\\\" dist/.github/workflows/atomaton-deploy.yml dist/.github/workflows/atomaton-check.yml\",\"timeout_seconds\":600}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\nsrc/workflows/atomaton-deploy.wac.ts(19,33): error TS2307: Cannot find module './actions/wave-fallback.ts' or its corresponding type declarations.\\nerror: script \\\"synth\\\" exited with code 1\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":5766}",
+      "tool_call_id": "call_2c7d9738134e446eb0918f23"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_9d18b9ed28c043a9aad36d7c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"ls src/workflows/actions/wave-fallback*; git status --short | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" M src/workflows/atomaton-deploy.wac.ts\\n\",\"stderr\":\"ls: cannot access 'src/workflows/actions/wave-fallback*': No such file or directory\\n\",\"output_truncated\":false,\"execution_time_ms\":291}",
+      "tool_call_id": "call_9d18b9ed28c043a9aad36d7c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_bd5f82b05e424a7db12c3464",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git diff --stat; grep -n \\\"waveFallback\\\\|DEFAULT_CHECK_TIMEOUT\\\" src/workflows/atomaton-check.wac.ts | head\"}"
+          }
+        }
+      ],
+      "reasoning_content": "wave-fallback files were lost — the previous session's writes didn't persist?? Actually only deploy.wac.ts is modified; check.wac.ts mods also gone. Everything else got reverted — likely the environment was reset between sessions. I need to recreate wave-fallback.ts and its test, and re-apply check.wac.ts edits. Let me check check.wac.ts state.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" src/workflows/atomaton-deploy.wac.ts | 19 ++++++++++++++++++-\\n 1 file changed, 18 insertions(+), 1 deletion(-)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":178}",
+      "tool_call_id": "call_bd5f82b05e424a7db12c3464"
+    },
+    {
+      "role": "assistant",
+      "content": "重大な状況です。前セッションで書いた `wave-fallback.ts`、`wave-fallback.test.ts`、check側の編集が**すべてワークツリーから消失しています**——gitのworking treeにはdeploy.wac.tsの変更（今日の分）しかありません。どこにもファイルがないか全域確認します。",
+      "tool_calls": [
+        {
+          "id": "call_aec83e40206e495995db1c47",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"find / -name \\\"wave-fallback*\\\" -not -path \\\"*/node_modules/*\\\" 2>/dev/null | head; ls /tmp/atomaton-workspace/ 2>/dev/null\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"deploy-plan-env.json\\ndeploy-plan-step.sh\\nfetch\\npr-diffs\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":110775}",
+      "tool_call_id": "call_aec83e40206e495995db1c47"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_43bf8e77a58740128ab8dfe5",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git log --all --oneline -5; git stash list; git status\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"1053cb2 dashboard: after run 1104 (480 issues)\\nda7bbcf dashboard: after run 1896 (480 issues)\\n05ac5bc atomaton: metrics from 1298 sessions\\n8d95411 dashboard: after run 1895 (480 issues)\\n132894c dashboard: after run 1896 (480 issues)\\nOn branch main\\nYour branch is up to date with 'origin/main'.\\n\\nChanges not staged for commit:\\n  (use \\\"git add <file>...\\\" to update what will be committed)\\n  (use \\\"git restore <file>...\\\" to discard changes in working directory)\\n\\tmodified:   src/workflows/atomaton-deploy.wac.ts\\n\\nno changes added to commit (use \\\"git add\\\" and/or \\\"git commit -a\\\")\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":181}",
+      "tool_call_id": "call_43bf8e77a58740128ab8dfe5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_bf59b03e6f0a471d86a6735c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git diff src/workflows/atomaton-deploy.wac.ts | head -60\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"diff --git a/src/workflows/atomaton-deploy.wac.ts b/src/workflows/atomaton-deploy.wac.ts\\nindex 18629f7..c9fa8fb 100644\\n--- a/src/workflows/atomaton-deploy.wac.ts\\n+++ b/src/workflows/atomaton-deploy.wac.ts\\n@@ -8,7 +8,7 @@ import {\\n   RUN_DECLARED_COMMANDS,\\n   type WavePrerequisite,\\n } from \\\"./actions/declared-job.ts\\\";\\n-import { DEFAULT_DEPLOY_WAIT_MINUTES, WAVE_SLOTS, waveOutput } from \\\"../domain/delivery/wave-plan.ts\\\";\\n+import { DEFAULT_DEPLOY_TIMEOUT_MINUTES, DEFAULT_DEPLOY_WAIT_MINUTES, WAVE_SLOTS, waveOutput } from \\\"../domain/delivery/wave-plan.ts\\\";\\n import { WORKTREE_MACHINERY, scriptCommandWithArgs, scriptFile } from \\\"./actions/script-call.ts\\\";\\n import { defaultBranchCheckout } from \\\"./actions/machinery-checkout.ts\\\";\\n import { renameSecretSlots } from \\\"./actions/secret-slots.ts\\\";\\n@@ -16,6 +16,7 @@ import { SetupBunAction } from \\\"./actions/third-party.ts\\\";\\n import { environmentSetupStep } from \\\"./actions/environment-setup.ts\\\";\\n import { ref as dispatchNewTagsRef, TAGS_BEFORE_VAR } from \\\"../entrypoints/machinery/dispatch-new-tags.ts\\\";\\n import { ref as planDeployRef } from \\\"../entrypoints/machinery/plan-deploy.ts\\\";\\n+import { waveFallbackRun } from \\\"./actions/wave-fallback.ts\\\";\\n \\n // Runs whatever config.yaml's `deploy` says this project ships.\\n //\\n@@ -107,9 +108,21 @@ type DeployWaveOutput = `w${1 | 2 | 3 | 4 | 5}`;\\n function deployOutput(slot: number): DeployWaveOutput {\\n   return waveOutput(slot) as DeployWaveOutput;\\n }\\n+/** The wave outputs this workflow's jobs read, in slot order. */\\n+const deployWaveOutputs = WAVE_SLOTS.map((slot) => deployOutput(slot)) as [string, ...string[]];\\n const DISPATCH_TAGS_JOB = \\\"dispatch-new-tags\\\";\\n const PLAN_STEP_ID = \\\"plan\\\";\\n \\n+/** The legacy-planner fallback for the plan step: shell and the `env:` it reads. */\\n+const waveFallback = waveFallbackRun({\\n+  planStepId: PLAN_STEP_ID,\\n+  outputs: deployWaveOutputs,\\n+  defaultTimeoutMinutes: DEFAULT_DEPLOY_TIMEOUT_MINUTES,\\n+  waitMinutes: DEFAULT_DEPLOY_WAIT_MINUTES,\\n+  legacyNotice:\\n+    \\\"The planner on the default branch predates the wave outputs; its list was repacked as one wave, and the deployments run as the previous release ran them. This clears once the upgrade reaches the default branch.\\\",\\n+});\\n+\\n /**\\n  * Read `deploy` from the DEFAULT BRANCH and publish what this run deploys.\\n  *\\n@@ -179,6 +192,10 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | \\\"tags_before\\\" | \\\"wait_m\\n         // tells the planner a push is what it is looking at.\\n         ATOMATON_PUSH_BEFORE: \\\"${{ inputs.push_before }}\\\",\\n         ATOMATON_PUSH_AFTER: \\\"${{ inputs.push_after }}\\\",\\n+        // The legacy-planner fallback's probe and `jobs` list. JSON-carrying values an\\n+        // inline `${{ }}` would substitute verbatim into the script and break; they\\n+        // reach bash through here instead. See `actions/wave-fallback.ts`.\\n+        ...waveFallback.env,\\n         // To read the branch's rules, which is how this job finds out whether the\\n         // commit being deployed had to pass through a pull request. Nothing declared\\n         // reaches this job, so there is no credential here to shadow.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":175}",
+      "tool_call_id": "call_bf59b03e6f0a471d86a6735c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_bc2ef0dfb08941fcbd812b1c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git diff src/workflows/atomaton-deploy.wac.ts | tail -30\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" }\\n+/** The wave outputs this workflow's jobs read, in slot order. */\\n+const deployWaveOutputs = WAVE_SLOTS.map((slot) => deployOutput(slot)) as [string, ...string[]];\\n const DISPATCH_TAGS_JOB = \\\"dispatch-new-tags\\\";\\n const PLAN_STEP_ID = \\\"plan\\\";\\n \\n+/** The legacy-planner fallback for the plan step: shell and the `env:` it reads. */\\n+const waveFallback = waveFallbackRun({\\n+  planStepId: PLAN_STEP_ID,\\n+  outputs: deployWaveOutputs,\\n+  defaultTimeoutMinutes: DEFAULT_DEPLOY_TIMEOUT_MINUTES,\\n+  waitMinutes: DEFAULT_DEPLOY_WAIT_MINUTES,\\n+  legacyNotice:\\n+    \\\"The planner on the default branch predates the wave outputs; its list was repacked as one wave, and the deployments run as the previous release ran them. This clears once the upgrade reaches the default branch.\\\",\\n+});\\n+\\n /**\\n  * Read `deploy` from the DEFAULT BRANCH and publish what this run deploys.\\n  *\\n@@ -179,6 +192,10 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | \\\"tags_before\\\" | \\\"wait_m\\n         // tells the planner a push is what it is looking at.\\n         ATOMATON_PUSH_BEFORE: \\\"${{ inputs.push_before }}\\\",\\n         ATOMATON_PUSH_AFTER: \\\"${{ inputs.push_after }}\\\",\\n+        // The legacy-planner fallback's probe and `jobs` list. JSON-carrying values an\\n+        // inline `${{ }}` would substitute verbatim into the script and break; they\\n+        // reach bash through here instead. See `actions/wave-fallback.ts`.\\n+        ...waveFallback.env,\\n         // To read the branch's rules, which is how this job finds out whether the\\n         // commit being deployed had to pass through a pull request. Nothing declared\\n         // reaches this job, so there is no credential here to shadow.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":170}",
+      "tool_call_id": "call_bc2ef0dfb08941fcbd812b1c"
+    },
+    {
+      "role": "assistant",
+      "content": "ワークツリーのロールバックで複数のファイルが消失しました。消失したのは: `wave-fallback.ts`、`wave-fallback.test.ts`、check.wac.ts の編集、deploy.wac.ts の `waveFallback.run` 追加。すべて再構築します。まずヘルパー本体(最終版の内容は確定済み):",
+      "tool_calls": [
+        {
+          "id": "call_4f3d0488625d49afbaa232f6",
+          "type": "function",
+          "function": {
+            "name": "write",
+            "arguments": "{\"content\":\"/**\\n * wave-fallback.ts — what a planning job does when the planner it ran is the OLD one.\\n *\\n * The planning job's checkout is the DEFAULT BRANCH's, and the workflow file that\\n * started the run can be a release ahead of it — the release-apply pull request is the\\n * ordinary case: its run reads the NEW workflow from the pull request's branch and the\\n * OLD planner off the default branch, so the plan step publishes a legacy `jobs` output\\n * and leaves every wave slot unwritten. `script-arrival.ts` measures the case where the\\n * script is ABSENT; this is the case where it is present and one release behind, which\\n * no script can detect about itself — the script does not know it is old. So the\\n * detection is the workflow's, and the fallback is a generated step beside the planner.\\n *\\n * ## Repack, not degrade\\n *\\n * A planner that predates the wave outputs cannot be asked to write them, but its `jobs`\\n * answer is still the configuration's answer, read from the branch a person approved —\\n * and `jobs` was itself a matrix the old workflow ran. Publishing the whole list as\\n * wave 1 and the remaining slots as `[]` keeps every check and deployment running\\n * exactly as the old workflow ran them, in one wave, which is what keeps a\\n * release-apply pull request green; degrading instead would turn a working pipeline\\n * into a warning for one release cycle for no reason a configuration produced. The\\n * decision and the reasons live here because this file is the only copy.\\n *\\n * `timeout_minutes` is a field the old planner did not publish — the old workflow took\\n * each job's ceiling from the workflow file — so each repacked entry gets the list's\\n * default (`wave-plan.ts`), which is what the old file's 30/60 were.\\n *\\n * ## One probe, and what decides between the two shapes\\n *\\n * The FIRST wave output the workflow reads is the probe, and UNWRITTEN — not empty — is\\n * the legacy signature. A new planner writes every slot every time, an empty selection\\n * included, so an empty selection with the new planner is the string `[]`; an old\\n * planner writes nothing at all, and an expression reading an unwritten output renders\\n * as the empty string. `jobs` itself is NOT probed — a legacy planner that published an\\n * empty list wrote `jobs=[]`, and that run must fall through to the wave slots' own\\n * `[]` unchanged.\\n *\\n * Both the probe and `jobs` reach bash through the returned `env:` rather than an\\n * inline `${{ }}`: GitHub substitutes an expression into a `run:` verbatim, and a JSON\\n * list — double quotes, possibly newlines — would break the script's quoting.\\n */\\nimport { waveOutput, WAVE_SLOTS } from \\\"../../domain/delivery/wave-plan.ts\\\";\\n\\n/**\\n * The bash condition that says \\\"the planner that ran is the old one\\\".\\n *\\n * The probe being unwritten renders as the empty string, which is the state only a\\n * legacy run reaches: a new planner writes every slot, an empty selection included.\\n */\\nfunction legacyCondition(): string {\\n  return `[ -z \\\"\\\\$LEGACY_PROBE\\\" ]`;\\n}\\n\\n/**\\n * The fallback shell for a planning job, appended AFTER the planner in the same step.\\n *\\n * Writes only on the legacy path — the probe says the slots are unwritten, so writing\\n * them is safe; on a new planner nothing is written and the script's own slot lines\\n * stand. (No `else` branch on purpose: the fallback lives in the planner's step, and a\\n * re-echo of `steps.<plan>.outputs.*` there would be rendered BEFORE the step ran — the\\n * empty string — wiping the planner's answer on every ordinary run.)\\n *\\n * On the legacy path every wave output the workflow reads is written — the first slot\\n * gets the legacy `jobs` list (the whole list, as one wave — the old workflow ran its\\n * matrix once, in order, and one wave is the same thing), the rest `[]` — so no wave\\n * job reads an unwritten output, which is what `fromJSON` cannot survive.\\n *\\n * `checks` splits within a wave and names two outputs per slot, so `checkSplits` fills\\n * `w1_uncredentialled`/`w1_credentialled` from the legacy list by whether an entry names\\n * a secret — the split the v0.41 workflow's `Split the list by whether an entry names a\\n * secret` step did, restored as generated code and run only under the legacy condition.\\n * `deploy` needs no split.\\n *\\n * `timeout_minutes` is added by the repack: the old shape carried no ceiling per entry\\n * (the workflow file's own constant was the job's), and the matrix now reads one from\\n * every entry, so the list's default is supplied — the same number the old file wrote.\\n */\\nexport function waveFallbackRun(options: {\\n  /** The planning step whose outputs are probed and read. */\\n  readonly planStepId: string;\\n  /** Every wave output this workflow's wave jobs read, in slot order; the first is the probe. */\\n  readonly outputs: readonly [string, ...string[]];\\n  /** The ceiling a repacked entry carries, since the legacy shape names none. */\\n  readonly defaultTimeoutMinutes: number;\\n  /** Said once, as a warning, when the legacy planner is detected. */\\n  readonly legacyNotice: string;\\n  /**\\n   * Written when repacking: a legacy `plan-deploy` published no `wait_minutes` (the\\n   * old workflow's tag dispatch took a constant), and the new workflow reads\\n   * `fromJSON` of it for a job that may be skipped — where an unwritten output is\\n   * `''` and `fromJSON('')` fails. Absent for `checks`, whose workflow reads none.\\n   */\\n  readonly waitMinutes?: number;\\n  /** When set, `checks`' two-kind split: legacy entries are divided by `secrets` length. */\\n  readonly checkSplits?: boolean;\\n}): { readonly run: string; readonly env: Record<string, string> } {\\n  const probe = options.outputs[0];\\n  const legacy = legacyCondition();\\n  const slots = options.outputs;\\n  const lines = [\\n    `if ${legacy}; then`,\\n    `  echo \\\"::warning::${options.legacyNotice}\\\"`,\\n    // Through `env:`, not an inline `${{ }}`: `jobs` is a JSON list carrying double\\n    // quotes, and GitHub substitutes an expression into a `run:` verbatim — an inline\\n    // read would break the quoting (and a value with newlines would break the script).\\n    // The returned `env:` puts the expression on the step instead, where GitHub\\n    // renders it into an environment variable before bash starts.\\n    `  LEGACY_JOBS=\\\"\\\\$JOBS\\\"`,\\n    `  if [ -z \\\"\\\\$LEGACY_JOBS\\\" ]; then`,\\n    `    LEGACY_JOBS='[]'`,\\n    `  fi`,\\n  ];\\n  if (options.checkSplits) {\\n    lines.push(\\n      // The legacy list, divided the way `domain/delivery/check-jobs.ts` divides it.\\n      // `timeout_minutes` is filled here rather than on a repacked list first, because\\n      // these two outputs ARE the repacked wave-1 slots.\\n      `  echo \\\"w1_uncredentialled=\\\\$(printf '%s' \\\"\\\\$LEGACY_JOBS\\\" | jq -c '[.[] | select((.secrets // []) | length == 0)] | map(. + {timeout_minutes: ${options.defaultTimeoutMinutes}})')\\\" >> \\\"\\\\$GITHUB_OUTPUT\\\"`,\\n      `  echo \\\"w1_credentialled=\\\\$(printf '%s' \\\"\\\\$LEGACY_JOBS\\\" | jq -c '[.[] | select((.secrets // []) | length > 0)] | map(. + {timeout_minutes: ${options.defaultTimeoutMinutes}})')\\\" >> \\\"\\\\$GITHUB_OUTPUT\\\"`,\\n    );\\n  } else {\\n    lines.push(\\n      `  echo \\\"${slots[0]}=\\\\$(printf '%s' \\\"\\\\$LEGACY_JOBS\\\" | jq -c 'map(. + {timeout_minutes: ${options.defaultTimeoutMinutes}})')\\\" >> \\\"\\\\$GITHUB_OUTPUT\\\"`,\\n    );\\n  }\\n  lines.push(\\n    ...slots.slice(options.checkSplits ? 2 : 1).map((slot) => `  echo \\\"${slot}=[]\\\" >> \\\"\\\\$GITHUB_OUTPUT\\\"`),\\n  );\\n  if (options.waitMinutes !== undefined) {\\n    // Read by a job's `timeout-minutes` even when that job is skipped, so it cannot be\\n    // left unwritten on the legacy path either. The list's default, for the same reason\\n    // the entries' ceilings get theirs: the legacy shape named no per-entry timeout to\\n    // derive it from.\\n    lines.push(`  echo \\\"wait_minutes=${options.waitMinutes}\\\" >> \\\"\\\\$GITHUB_OUTPUT\\\"`);\\n  }\\n  // The `if` closes here: only the legacy path writes. See the header for why there is\\n  // no `else` branch copying the new planner's slots through.\\n  lines.push(`fi`, ``);\\n  return {\\n    run: lines.join(\\\"\\\\n\\\"),\\n    // What the script reads through `env:`, rendered at the step: the probe and the\\n    // legacy `jobs` list. Both are JSON-carrying values an inline `${{ }}` would\\n    // substitute verbatim into the script and break.\\n    env: {\\n      LEGACY_PROBE: `\\\\${{ steps.${options.planStepId}.outputs.${probe} }}`,\\n      JOBS: `\\\\${{ steps.${options.planStepId}.outputs.jobs }}`,\\n    },\\n  };\\n}\\n\",\"path\":\"src/workflows/actions/wave-fallback.ts\"}"
+          }
+        }
+      ],
+      "reasoning_content": "I need to reconstruct the missing pieces: `wave-fallback.ts` (full file, final version), the `waveFallback.run` append in deploy run (missing too — diff doesn't show the run addition!), check.wac.ts edits, and the test file. The deploy diff doesn't include `waveFallback.run` in the run array. Let me check.\n\nThe diff shows only imports, deployWaveOutputs, waveFallback const, env spread. Missing: `waveFallback.run` in the run array, check.wac.ts changes, wave-fallback.ts, test file. I must rewrite all of these. I have the full content knowledge from the session. Let me rewrite everything carefully.\n\nFirst write wave-fallback.ts final version (I know its exact content from the reads). Then check.wac.ts edits, deploy run addition, test file.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Wrote src/workflows/actions/wave-fallback.ts (8355 characters).",
+      "tool_call_id": "call_4f3d0488625d49afbaa232f6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_cf3796740543494db871ed9e",
+          "type": "function",
+          "function": {
+            "name": "write",
+            "arguments": "{\"content\":\"/**\\n * wave-fallback.test.ts — the old planner under the new workflow, run.\\n *\\n * The fallback is generated shell, so the test is too: `waveFallbackRun`'s script is\\n * executed by bash with the plan step's `${{ }}` references substituted the way GitHub\\n * substitutes them — before the step runs — against a legacy planner's answer (`jobs`\\n * written, no wave slot) and against a new planner's answer (every slot written), and\\n * what the wave jobs will read is read back out of the same `$GITHUB_OUTPUT` the\\n * workflow gives the step. A `fromJSON('')` at run time is the failure this exists to\\n * prevent, and a string comparison would not have caught it.\\n */\\nimport { describe, expect, test } from \\\"bun:test\\\";\\nimport { spawnSync } from \\\"node:child_process\\\";\\nimport { mkdtempSync, readFileSync, rmSync, writeFileSync } from \\\"node:fs\\\";\\nimport { tmpdir } from \\\"node:os\\\";\\nimport { join } from \\\"node:path\\\";\\nimport {\\n  WAVE_SLOTS,\\n  waveOutput,\\n  DEFAULT_CHECK_TIMEOUT_MINUTES,\\n  DEFAULT_DEPLOY_TIMEOUT_MINUTES,\\n  DEFAULT_DEPLOY_WAIT_MINUTES,\\n} from \\\"../../domain/delivery/wave-plan.ts\\\";\\nimport { waveFallbackRun } from \\\"./wave-fallback.ts\\\";\\n\\nconst DEPLOY_SLOTS = WAVE_SLOTS.map((slot) => waveOutput(slot)) as [string, ...string[]];\\nconst CHECK_SLOTS = WAVE_SLOTS.flatMap((slot) => [\\n  waveOutput(slot, \\\"uncredentialled\\\"),\\n  waveOutput(slot, \\\"credentialled\\\"),\\n]) as [string, ...string[]];\\n\\n/** Substitute `${{ steps.plan.outputs.<name> }}` the way GitHub does, before execution. */\\nfunction render(script: string, planStepId: string, values: Record<string, string>): string {\\n  const at = `\\\\${{ steps.${planStepId}.outputs.`;\\n  let out = script;\\n  for (;;) {\\n    const start = out.indexOf(at);\\n    if (start === -1) break;\\n    const end = out.indexOf(\\\" }}\\\", start);\\n    if (end === -1) break;\\n    const name = out.slice(start + at.length, end);\\n    out = out.slice(0, start) + (values[name] ?? \\\"\\\") + out.slice(end + 3);\\n  }\\n  return out;\\n}\\n\\n/**\\n * Run one rendered script with `$GITHUB_OUTPUT` pointed at a temp file.\\n *\\n * `env` becomes real environment variables: the same two places the workflow puts\\n * them (the step's `env:` renders before execution, and bash reads `$JOBS` and\\n * `$LEGACY_PROBE` from the process environment).\\n */\\nfunction run(script: string, env: Record<string, string> = {}) {\\n  const dir = mkdtempSync(join(tmpdir(), \\\"wave-fallback-\\\"));\\n  const outputPath = join(dir, \\\"github_output\\\");\\n  writeFileSync(outputPath, \\\"\\\");\\n  try {\\n    const r = spawnSync(\\\"bash\\\", [\\\"-e\\\", \\\"-o\\\", \\\"pipefail\\\", \\\"-c\\\", script], {\\n      encoding: \\\"utf8\\\",\\n      env: { ...process.env, GITHUB_OUTPUT: outputPath, ...env },\\n    });\\n    const outputs: Record<string, string> = {};\\n    for (const line of readFileSync(outputPath, \\\"utf8\\\").split(\\\"\\\\n\\\")) {\\n      const at = line.indexOf(\\\"=\\\");\\n      if (at > 0) outputs[line.slice(0, at)] = line.slice(at + 1);\\n    }\\n    return { status: r.status, stdout: r.stdout, stderr: r.stderr, outputs };\\n  } finally {\\n    rmSync(dir, { recursive: true, force: true });\\n  }\\n}\\n\\n/** One legacy entry, as v0.41's planner published it — no `timeout_minutes`. */\\nconst legacyEntry = (name: string, secrets: string[] = []) =>\\n  JSON.stringify({ name, runs_on: '[\\\"ubuntu-latest\\\"]', commands: [`./${name}.sh`], secrets, wave: 1 });\\n\\nfunction deployFallback(): { run: string; env: Record<string, string> } {\\n  return waveFallbackRun({\\n    planStepId: \\\"plan\\\",\\n    outputs: DEPLOY_SLOTS,\\n    defaultTimeoutMinutes: DEFAULT_DEPLOY_TIMEOUT_MINUTES,\\n    waitMinutes: DEFAULT_DEPLOY_WAIT_MINUTES,\\n    legacyNotice: \\\"legacy planner\\\",\\n  });\\n}\\n\\nfunction checkFallback(): { run: string; env: Record<string, string> } {\\n  return waveFallbackRun({\\n    planStepId: \\\"plan\\\",\\n    outputs: CHECK_SLOTS,\\n    defaultTimeoutMinutes: DEFAULT_CHECK_TIMEOUT_MINUTES,\\n    legacyNotice: \\\"legacy planner\\\",\\n    checkSplits: true,\\n  });\\n}\\n\\ndescribe(\\\"wave-fallback: deploy\\\", () => {\\n  test(\\\"a legacy `jobs` list is repacked into wave 1 with a timeout_minutes added\\\", () => {\\n    const jobs = `[${legacyEntry(\\\"release\\\")},${legacyEntry(\\\"staging\\\", [\\\"STAGING_TOKEN\\\"])}]`;\\n    const r = run(render(deployFallback().run, \\\"plan\\\", { jobs, w1: \\\"\\\" }), { LEGACY_PROBE: \\\"\\\", JOBS: jobs });\\n    expect(r.status).toBe(0);\\n    expect(JSON.parse(r.outputs.w1 ?? \\\"\\\")).toEqual([\\n      { name: \\\"release\\\", runs_on: '[\\\"ubuntu-latest\\\"]', commands: [\\\"./release.sh\\\"], secrets: [], timeout_minutes: 60, wave: 1 },\\n      { name: \\\"staging\\\", runs_on: '[\\\"ubuntu-latest\\\"]', commands: [\\\"./staging.sh\\\"], secrets: [\\\"STAGING_TOKEN\\\"], timeout_minutes: 60, wave: 1 },\\n    ]);\\n    for (const slot of DEPLOY_SLOTS.slice(1)) expect(r.outputs[slot]).toBe(\\\"[]\\\");\\n    expect(r.outputs.wait_minutes).toBe(String(DEFAULT_DEPLOY_WAIT_MINUTES));\\n    expect(`${r.stdout}${r.stderr}`).toContain(\\\"::warning::legacy planner\\\");\\n  });\\n\\n  test(\\\"a legacy planner that published an empty list leaves every slot `[]`\\\", () => {\\n    const r = run(render(deployFallback().run, \\\"plan\\\", { jobs: \\\"[]\\\", w1: \\\"\\\" }), { LEGACY_PROBE: \\\"\\\", JOBS: \\\"[]\\\" });\\n    expect(r.status).toBe(0);\\n    expect(r.outputs.w1).toBe(\\\"[]\\\");\\n    expect(r.outputs.wait_minutes).toBe(String(DEFAULT_DEPLOY_WAIT_MINUTES));\\n  });\\n\\n  test(\\\"a legacy planner that published no `jobs` at all still writes every slot\\\", () => {\\n    // `jobs` unwritten renders as the empty string; the guard turns it into `[]`\\n    // rather than feeding jq an empty input and failing.\\n    const r = run(render(deployFallback().run, \\\"plan\\\", { jobs: \\\"\\\", w1: \\\"\\\" }), { LEGACY_PROBE: \\\"\\\", JOBS: \\\"\\\" });\\n    expect(r.status).toBe(0);\\n    expect(r.outputs.w1).toBe(\\\"[]\\\");\\n  });\\n\\n  test(\\\"a new planner's slots pass through and nothing is overwritten\\\", () => {\\n    const newW1 = `[${legacyEntry(\\\"release\\\")}]`;\\n    const r = run(\\n      render(deployFallback().run, \\\"plan\\\", {\\n        w1: newW1,\\n        w2: \\\"[]\\\",\\n        w3: \\\"[]\\\",\\n        w4: \\\"[]\\\",\\n        w5: \\\"[]\\\",\\n      }),\\n      { LEGACY_PROBE: newW1, JOBS: \\\"\\\" },\\n    );\\n    expect(r.status).toBe(0);\\n    // The new planner's own slot lines are the answer; the fallback writes nothing\\n    // (there is no `else` branch), so nothing here can overwrite them.\\n    expect(r.outputs.w1).toBeUndefined();\\n    expect(r.outputs.wait_minutes).toBeUndefined();\\n    expect(`${r.stdout}${r.stderr}`).not.toContain(\\\"::warning::\\\");\\n  });\\n});\\n\\ndescribe(\\\"wave-fallback: checks\\\", () => {\\n  test(\\\"a legacy list is split by whether an entry names a secret, into wave 1\\\", () => {\\n    const jobs = `[${legacyEntry(\\\"lint\\\")},${legacyEntry(\\\"cloud\\\", [\\\"CLOUD_TOKEN\\\"])},${legacyEntry(\\\"docs\\\")}]`;\\n    const r = run(render(checkFallback().run, \\\"plan\\\", { jobs, w1_uncredentialled: \\\"\\\" }), { LEGACY_PROBE: \\\"\\\", JOBS: jobs });\\n    expect(r.status).toBe(0);\\n    expect(JSON.parse(r.outputs.w1_uncredentialled ?? \\\"\\\").map((it: { name: string }) => it.name)).toEqual([\\\"lint\\\", \\\"docs\\\"]);\\n    expect(JSON.parse(r.outputs.w1_credentialled ?? \\\"\\\").map((it: { name: string }) => it.name)).toEqual([\\\"cloud\\\"]);\\n    for (const it of [...JSON.parse(r.outputs.w1_uncredentialled ?? \\\"\\\"), ...JSON.parse(r.outputs.w1_credentialled ?? \\\"\\\")]) {\\n      expect(it.timeout_minutes).toBe(DEFAULT_CHECK_TIMEOUT_MINUTES);\\n    }\\n    for (const slot of CHECK_SLOTS.slice(2)) expect(r.outputs[slot]).toBe(\\\"[]\\\");\\n    expect(`${r.stdout}${r.stderr}`).toContain(\\\"::warning::\\\");\\n  });\\n\\n  test(\\\"a new planner's split slots pass through untouched\\\", () => {\\n    const plain = `[${legacyEntry(\\\"lint\\\")}]`;\\n    const r = run(\\n      render(checkFallback().run, \\\"plan\\\", {}),\\n      { LEGACY_PROBE: plain, JOBS: \\\"\\\" },\\n    );\\n    expect(r.status).toBe(0);\\n    // As above: the planner's own lines are the answer, and the fallback writes none.\\n    expect(r.outputs.w1_uncredentialled).toBeUndefined();\\n    expect(r.outputs.w1_credentialled).toBeUndefined();\\n    expect(`${r.stdout}${r.stderr}`).not.toContain(\\\"::warning::\\\");\\n  });\\n});\\n\",\"path\":\"src/workflows/actions/wave-fallback.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Wrote src/workflows/actions/wave-fallback.test.ts (7763 characters).",
+      "tool_call_id": "call_cf3796740543494db871ed9e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_aea006cff8994a44ad19b7e0",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run typecheck 2>&1 | tail -2 && bun test src/workflows/actions/wave-fallback.test.ts 2>&1 | tail -4\",\"timeout_seconds\":600}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\n 6 pass\\n 0 fail\\n 36 expect() calls\\nRan 6 tests across 1 file. [35.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":5678}",
+      "tool_call_id": "call_aea006cff8994a44ad19b7e0"
+    },
+    {
+      "role": "assistant",
+      "content": "ヘルパー復元完了。次にcheck側とdeploy側の呼び出し側編集を復元します。",
+      "tool_calls": [
+        {
+          "id": "call_5422e34382644dafa2c3fd8e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 185,205p src/workflows/atomaton-check.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"    name: \\\"Read `checks`\\\",\\n    id: PLAN_STEP_ID,\\n    shell: \\\"bash\\\",\\n    env: { [PR_HEAD_VAR]: PR_HEAD_REF },\\n    run: scriptArrivalRun(WORKTREE_MACHINERY, planChecksRef, {\\n      prHeadVar: PR_HEAD_VAR,\\n      blocked: \\\"no check could be planned\\\",\\n      reason: \\\"this change carries it\\\",\\n      output: \\\"degraded\\\",\\n      // The permitted skip publishes every slot as empty, not only the degrade: the\\n      // wave jobs read those outputs to decide whether they run, and `fromJSON` of a\\n      // value that was never written is not an empty matrix.\\n      degraded: waveOutputNames.map((name) => `echo \\\"${name}=[]\\\" >> \\\"\\\\$GITHUB_OUTPUT\\\"`),\\n    }),\\n  },\\n  [...waveOutputNames, \\\"degraded\\\"],\\n);\\n\\n/**\\n * Publishes each wave's two matrices. A separate job, because `strategy` is read before\\n * any step runs.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":171}",
+      "tool_call_id": "call_5422e34382644dafa2c3fd8e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_1120412ffb1a4d229b668956",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"/** The legacy-planner fallback for the plan step: shell and the `env:` it reads. */\\nconst waveFallback = waveFallbackRun({\\n  planStepId: PLAN_STEP_ID,\\n  outputs: waveOutputNames as [string, ...string[]],\\n  defaultTimeoutMinutes: DEFAULT_CHECK_TIMEOUT_MINUTES,\\n  legacyNotice:\\n    \\\"The planner on the default branch predates the wave outputs; its list was repacked into wave 1, split by whether an entry names a secret, and the checks run as the previous release ran them. This clears once the upgrade reaches the default branch.\\\",\\n  checkSplits: true,\\n});\\n\\nconst planStep = new TypedOutputsStep(\\n  {\\n    name: \\\"Read `checks`\\\",\\n    id: PLAN_STEP_ID,\\n    shell: \\\"bash\\\",\\n    // The fallback's probe and `jobs` list: JSON-carrying values an inline `${{ }}`\\n    // would substitute verbatim into the script and break. See `actions/wave-fallback.ts`.\\n    env: { [PR_HEAD_VAR]: PR_HEAD_REF, ...waveFallback.env },\\n    run: scriptArrivalRun(WORKTREE_MACHINERY, planChecksRef, {\\n      prHeadVar: PR_HEAD_VAR,\\n      blocked: \\\"no check could be planned\\\",\\n      reason: \\\"this change carries it\\\",\\n      output: \\\"degraded\\\",\\n      // The permitted skip publishes every slot as empty, not only the degrade: the\\n      // wave jobs read those outputs to decide whether they run, and `fromJSON` of a\\n      // value that was never written is not an empty matrix.\\n      degraded: waveOutputNames.map((name) => `echo \\\"${name}=[]\\\" >> \\\"\\\\$GITHUB_OUTPUT\\\"`),\\n    }) +\\n    // The planner this step runs is the DEFAULT BRANCH's, one release behind the\\n    // workflow file that dispatched the run — the release-apply pull request is the\\n    // ordinary case — and a planner one release back publishes `jobs` and no wave\\n    // slots. The script cannot know it is old, so the workflow answers: the fallback\\n    // repacks a legacy list into the slots (see `actions/wave-fallback.ts` for why\\n    // repack rather than degrade), and writes only on the legacy path — a new planner's\\n    // own slot lines stand. It runs after the guard, whose degrade writes every slot\\n    // empty, so a degraded run's slots pass through like a new planner's.\\n    \\\"\\\\n\\\" +\\n    waveFallback.run,\\n  },\\n  [...waveOutputNames, \\\"degraded\\\"],\\n);\",\"old_string\":\"const planStep = new TypedOutputsStep(\\n  {\\n    name: \\\"Read `checks`\\\",\\n    id: PLAN_STEP_ID,\\n    shell: \\\"bash\\\",\\n    env: { [PR_HEAD_VAR]: PR_HEAD_REF },\\n    run: scriptArrivalRun(WORKTREE_MACHINERY, planChecksRef, {\\n      prHeadVar: PR_HEAD_VAR,\\n      blocked: \\\"no check could be planned\\\",\\n      reason: \\\"this change carries it\\\",\\n      output: \\\"degraded\\\",\\n      // The permitted skip publishes every slot as empty, not only the degrade: the\\n      // wave jobs read those outputs to decide whether they run, and `fromJSON` of a\\n      // value that was never written is not an empty matrix.\\n      degraded: waveOutputNames.map((name) => `echo \\\"${name}=[]\\\" >> \\\"\\\\$GITHUB_OUTPUT\\\"`),\\n    }),\\n  },\\n  [...waveOutputNames, \\\"degraded\\\"],\\n);\",\"path\":\"src/workflows/atomaton-check.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/atomaton-check.wac.ts.",
+      "tool_call_id": "call_1120412ffb1a4d229b668956"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_6578424a37db48e5ad7b075b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"DEFAULT_CHECK_TIMEOUT_MINUTES\\\\|wave-fallback\\\" src/workflows/atomaton-check.wac.ts | head -4\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"187:  defaultTimeoutMinutes: DEFAULT_CHECK_TIMEOUT_MINUTES,\\n199:    // would substitute verbatim into the script and break. See `actions/wave-fallback.ts`.\\n215:    // repacks a legacy list into the slots (see `actions/wave-fallback.ts` for why\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":175}",
+      "tool_call_id": "call_6578424a37db48e5ad7b075b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_cb7634cea0954aaf9f932167",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"import { WAVE_SLOTS, waveOutput, DEFAULT_CHECK_TIMEOUT_MINUTES } from \\\"../domain/delivery/wave-plan.ts\\\";\",\"old_string\":\"import { WAVE_SLOTS, waveOutput } from \\\"../domain/delivery/wave-plan.ts\\\";\",\"path\":\"src/workflows/atomaton-check.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/atomaton-check.wac.ts.",
+      "tool_call_id": "call_cb7634cea0954aaf9f932167"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_050664d97a8d47ea8c045807",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"import { renameSecretSlots } from \\\"./actions/secret-slots.ts\\\";\\nimport { waveFallbackRun } from \\\"./actions/wave-fallback.ts\\\";\",\"old_string\":\"import { renameSecretSlots } from \\\"./actions/secret-slots.ts\\\";\",\"path\":\"src/workflows/atomaton-check.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/atomaton-check.wac.ts.",
+      "tool_call_id": "call_050664d97a8d47ea8c045807"
+    },
+    {
+      "role": "assistant",
+      "content": "deploy側の `waveFallback.run` 追加も消失しているので再適用します。",
+      "tool_calls": [
+        {
+          "id": "call_d53a0c3f723740efb47023dc",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"waveFallback.run\\\" src/workflows/atomaton-deploy.wac.ts; grep -n \\\"after: \\\\\\\"\\\\${ATOMATON_PUSH_AFTER}\\\\\\\"\\\" src/workflows/atomaton-deploy.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"235:          after: \\\"${ATOMATON_PUSH_AFTER}\\\",\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":174}",
+      "tool_call_id": "call_d53a0c3f723740efb47023dc"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_eb15d67a72fe4073b90acd07",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"          after: \\\"${ATOMATON_PUSH_AFTER}\\\",\\n        }),\\n        // The planner above may be the DEFAULT BRANCH's — one release behind the\\n        // workflow file that started this run — and a planner one release back writes\\n        // `jobs` and no wave slots. `waveFallbackRun` is the workflow's answer, because\\n        // the script cannot know it is old: it repacks a legacy list into the slots the\\n        // wave jobs read (see `actions/wave-fallback.ts` for why repack rather than\\n        // degrade), and writes only on the legacy path — a new planner's own slot\\n        // lines stand. The missing-script guard above already wrote every slot empty,\\n        // and exits before this runs.\\n        waveFallback.run,\\n        \\\"\\\",\",\"old_string\":\"          after: \\\"${ATOMATON_PUSH_AFTER}\\\",\\n        }),\\n        \\\"\\\",\",\"path\":\"src/workflows/atomaton-deploy.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/atomaton-deploy.wac.ts.",
+      "tool_call_id": "call_eb15d67a72fe4073b90acd07"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_809fd5bae1af449da0f4361d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run typecheck 2>&1 | tail -2 && bun run synth 2>&1 | tail -1 && grep -n \\\"LEGACY_PROBE\\\\|JOBS:\\\" dist/.github/workflows/atomaton-deploy.yml dist/.github/workflows/atomaton-check.yml && bun test src/workflows tests/contract 2>&1 | tail -4\",\"timeout_seconds\":900}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\nbuild-dist: wrote .github/atomaton-release.json for v0.42.0 (148 files)\\ndist/.github/workflows/atomaton-deploy.yml:82:          LEGACY_PROBE: ${{ steps.plan.outputs.w1 }}\\ndist/.github/workflows/atomaton-deploy.yml:83:          JOBS: ${{ steps.plan.outputs.jobs }}\\ndist/.github/workflows/atomaton-deploy.yml:98:          if [ -z \\\"$LEGACY_PROBE\\\" ]; then\\ndist/.github/workflows/atomaton-check.yml:55:          LEGACY_PROBE: ${{ steps.plan.outputs.w1_uncredentialled }}\\ndist/.github/workflows/atomaton-check.yml:56:          JOBS: ${{ steps.plan.outputs.jobs }}\\ndist/.github/workflows/atomaton-check.yml:90:          if [ -z \\\"$LEGACY_PROBE\\\" ]; then\\n 733 pass\\n 0 fail\\n 4804 expect() calls\\nRan 733 tests across 70 files. [20.32s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":26910}",
+      "tool_call_id": "call_809fd5bae1af449da0f4361d"
+    },
+    {
+      "role": "assistant",
+      "content": "typecheck・synth・テスト733件すべてパス。では本題の**実例検証**です。\n\n**シナリオA: 更新PR上のdeploy** —— ワークフローは新wave版、plannerはデフォルトブランチの旧版（v0.41相当: `jobs` と `tags_before` のみ書く、`wait_minutes` も書かない）。GitHubが `${{ }}` をレンダリングした後の状態を正確に再現し、生成済みステップをそのまま実行します:",
+      "tool_calls": [
+        {
+          "id": "call_46cafc73c4284381b98c756d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun -e '\\nconst fs = require(\\\"fs\\\");\\nconst y = Bun.YAML.parse(fs.readFileSync(\\\"dist/.github/workflows/atomaton-deploy.yml\\\",\\\"utf8\\\"));\\nconst step = y.jobs[\\\"plan-deploy\\\"].steps.find(s=>s.name===\\\"Read `deploy` and select what this run is for\\\");\\n// The old planner (v0.41) wrote ONLY jobs and tags_before. Render every ${{ }} as\\n// GitHub would: wave slots unwritten -> \\\"\\\", jobs -> its legacy JSON.\\nconst values = {\\n  \\\"steps.plan.outputs.jobs\\\": JSON.stringify([\\n    {name:\\\"release\\\",runs_on:\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",commands:[\\\"./release.sh\\\"],secrets:[]},\\n    {name:\\\"staging\\\",runs_on:\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",commands:[\\\"./stage.sh\\\"],secrets:[\\\"STAGING_TOKEN\\\"]}\\n  ]),\\n  \\\"steps.plan.outputs.tags_before\\\": \\\"\\\",\\n};\\nfor (const slot of [\\\"w1\\\",\\\"w2\\\",\\\"w3\\\",\\\"w4\\\",\\\"w5\\\"]) values[`steps.plan.outputs.${slot}`] = \\\"\\\";\\nlet rendered = step.run;\\nfor (;;) {\\n  const start = rendered.indexOf(\\\"${{ \\\");\\n  if (start === -1) break;\\n  const end = rendered.indexOf(\\\" }}\\\", start);\\n  const expr = rendered.slice(start + 3, end).trim();\\n  rendered = rendered.slice(0, start) + (values[expr] ?? \\\"\\\") + rendered.slice(end + 3);\\n}\\nfs.writeFileSync(\\\"/tmp/atomaton-workspace/deploy-plan-step.sh\\\", rendered);\\n// The env GitHub renders, with the two planner outputs resolved:\\nconst env = {};\\nfor (const [k,v] of Object.entries(step.env)) {\\n  const m = v.match(/^\\\\$\\\\{ steps\\\\.plan\\\\.outputs\\\\.(\\\\w+) \\\\}$/) || v.match(/^\\\\$\\\\{\\\\{ steps\\\\.plan\\\\.outputs\\\\.(\\\\w+) \\\\}\\\\}$/);\\n  env[k] = m ? (values[`steps.plan.outputs.${m[1]}`] ?? \\\"\\\") : v;\\n}\\nfs.writeFileSync(\\\"/tmp/atomaton-workspace/deploy-plan-env.txt\\\", Object.entries(env).map(([k,v])=>`${k}=${JSON.stringify(v)}`).join(\\\"\\\\n\\\"));\\nconsole.log(JSON.stringify(env, null, 1));\\n'\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"{\\n \\\"ATOMATON_DEPLOY_REF\\\": \\\"${{ inputs.ref || github.ref }}\\\",\\n \\\"ATOMATON_DEPLOY_TRIGGER\\\": \\\"${{ inputs.trigger }}\\\",\\n \\\"ATOMATON_DEPLOY_TARGET_INPUT\\\": \\\"${{ inputs.target }}\\\",\\n \\\"ATOMATON_DEFAULT_BRANCH\\\": \\\"${{ github.event.repository.default_branch }}\\\",\\n \\\"ATOMATON_REPO\\\": \\\"${{ github.repository }}\\\",\\n \\\"ATOMATON_PUSH_BEFORE\\\": \\\"${{ inputs.push_before }}\\\",\\n \\\"ATOMATON_PUSH_AFTER\\\": \\\"${{ inputs.push_after }}\\\",\\n \\\"LEGACY_PROBE\\\": \\\"\\\",\\n \\\"JOBS\\\": \\\"[{\\\\\\\"name\\\\\\\":\\\\\\\"release\\\\\\\",\\\\\\\"runs_on\\\\\\\":\\\\\\\"[\\\\\\\\\\\\\\\"ubuntu-latest\\\\\\\\\\\\\\\"]\\\\\\\",\\\\\\\"commands\\\\\\\":[\\\\\\\"./release.sh\\\\\\\"],\\\\\\\"secrets\\\\\\\":[]},{\\\\\\\"name\\\\\\\":\\\\\\\"staging\\\\\\\",\\\\\\\"runs_on\\\\\\\":\\\\\\\"[\\\\\\\\\\\\\\\"ubuntu-latest\\\\\\\\\\\\\\\"]\\\\\\\",\\\\\\\"commands\\\\\\\":[\\\\\\\"./stage.sh\\\\\\\"],\\\\\\\"secrets\\\\\\\":[\\\\\\\"STAGING_TOKEN\\\\\\\"]}]\\\",\\n \\\"GH_TOKEN\\\": \\\"${{ github.token }}\\\"\\n}\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":181}",
+      "tool_call_id": "call_46cafc73c4284381b98c756d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_cef8ad86e826413ab0d2259f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"mkdir -p /tmp/atomaton-workspace/scenario-deploy/.github/atomaton-runtime/scripts\\n# The old planner exists on the default branch (so the missing-script guard passes) and\\n# its \\\"bun run\\\" is stubbed to write exactly what v0.41's planner wrote.\\ncat > /tmp/atomaton-workspace/scenario-deploy/bun <<'EOF'\\n#!/bin/bash\\necho \\\"jobs=$JOBS_OUT\\\" >> \\\"$GITHUB_OUTPUT\\\"\\necho \\\"tags_before=\\\" >> \\\"$GITHUB_OUTPUT\\\"\\necho \\\"(old planner ran: $*)\\\" >&2\\nEOF\\nchmod +x /tmp/atomaton-workspace/scenario-deploy/bun\\ntouch /tmp/atomaton-workspace/scenario-deploy/.github/atomaton-runtime/scripts/plan-deploy.ts\\n: > /tmp/atomaton-workspace/scenario-deploy/out\\ncd /tmp/atomaton-workspace/scenario-deploy\\nset -a; source /tmp/atomaton-workspace/deploy-plan-env.txt; set +a\\nexport JOBS_OUT='[{\\\"name\\\":\\\"release\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"./release.sh\\\"],\\\"secrets\\\":[]},{\\\"name\\\":\\\"staging\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"./stage.sh\\\"],\\\"secrets\\\":[\\\"STAGING_TOKEN\\\"]}]'\\nexport GITHUB_OUTPUT=/tmp/atomaton-workspace/scenario-deploy/out PATH=/tmp/atomaton-workspace/scenario-deploy:$PATH\\nbash -e -o pipefail /tmp/atomaton-workspace/deploy-plan-step.sh\\necho \\\"exit=$?\\\"\\necho \\\"=== GITHUB_OUTPUT (what the wave jobs read) ===\\\"\\ncat out\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"::warning::The planner on the default branch predates the wave outputs; its list was repacked as one wave, and the deployments run as the previous release ran them. This clears once the upgrade reaches the default branch.\\nexit=0\\n=== GITHUB_OUTPUT (what the wave jobs read) ===\\njobs=[{\\\"name\\\":\\\"release\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"./release.sh\\\"],\\\"secrets\\\":[]},{\\\"name\\\":\\\"staging\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"./stage.sh\\\"],\\\"secrets\\\":[\\\"STAGING_TOKEN\\\"]}]\\ntags_before=\\nw1=[{\\\"name\\\":\\\"release\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"./release.sh\\\"],\\\"secrets\\\":[],\\\"timeout_minutes\\\":60},{\\\"name\\\":\\\"staging\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"./stage.sh\\\"],\\\"secrets\\\":[\\\"STAGING_TOKEN\\\"],\\\"timeout_minutes\\\":60}]\\nw2=[]\\nw3=[]\\nw4=[]\\nw5=[]\\nwait_minutes=75\\n\",\"stderr\":\"/tmp/atomaton-workspace/deploy-plan-env.txt: line 1: ${{ inputs.ref || github.ref }}: bad substitution\\n/tmp/atomaton-workspace/deploy-plan-env.txt: line 2: ${{ inputs.trigger }}: bad substitution\\n/tmp/atomaton-workspace/deploy-plan-env.txt: line 3: ${{ inputs.target }}: bad substitution\\n/tmp/atomaton-workspace/deploy-plan-env.txt: line 4: ${{ github.event.repository.default_branch }}: bad substitution\\n/tmp/atomaton-workspace/deploy-plan-env.txt: line 5: ${{ github.repository }}: bad substitution\\n/tmp/atomaton-workspace/deploy-plan-env.txt: line 6: ${{ inputs.push_before }}: bad substitution\\n/tmp/atomaton-workspace/deploy-plan-env.txt: line 7: ${{ inputs.push_after }}: bad substitution\\n/tmp/atomaton-workspace/deploy-plan-env.txt: line 10: ${{ github.token }}: bad substitution\\n(old planner ran: run ./.github/atomaton-runtime/scripts/plan-deploy.ts --ref  --default-branch  --trigger  --target  --repo  --before  --after )\\n\",\"output_truncated\":false,\"execution_time_ms\":192}",
+      "tool_call_id": "call_cef8ad86e826413ab0d2259f"
+    },
+    {
+      "role": "assistant",
+      "content": "**シナリオA成功**。exit=0で、waveジョブが読む出力は完全な形で書かれました:\n- `w1` に旧 `jobs` が `timeout_minutes: 60` 付きで再詰め込み\n- `w2〜w5` は `[]`、`wait_minutes=75` も書かれている\n\n次にwaveジョブの条件式が実際にこの出力で立つか——`deploy-w1` の `if` と `fromJSON` を検証します:",
+      "tool_calls": [
+        {
+          "id": "call_5570652f6433401d8af0e58e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun -e '\\nconst fs = require(\\\"fs\\\");\\nconst y = Bun.YAML.parse(fs.readFileSync(\\\"dist/.github/workflows/atomaton-deploy.yml\\\",\\\"utf8\\\"));\\nconst job = y.jobs[\\\"deploy-w1\\\"];\\nconsole.log(\\\"if:\\\", job.if);\\nconsole.log(\\\"matrix include:\\\", job.strategy.matrix.include);\\nconsole.log(\\\"timeout-minutes:\\\", job[\\\"timeout-minutes\\\"]);\\n// Evaluate against the scenario outputs:\\nconst outputs = { w1: require(\\\"child_process\\\").execSync(\\\"sed -n s/^w1=//p /tmp/atomaton-workspace/scenario-deploy/out\\\").toString().trim(), w2: \\\"[]\\\", w3: \\\"[]\\\", w4: \\\"[]\\\", w5: \\\"[]\\\" };\\nconst planned = outputs.w1 !== \\\"[]\\\";\\nconsole.log(\\\"w1 != \\\\\\\"[]\\\\\\\"  =>\\\", planned, \\\"(deploy-w1 runs)\\\");\\nconsole.log(\\\"fromJSON(w1) parses =>\\\", JSON.parse(outputs.w1).map(e=>e.name).join(\\\", \\\"));\\nconsole.log(\\\"fromJSON(w1)[0].timeout_minutes =\\\", JSON.parse(outputs.w1)[0].timeout_minutes);\\n'\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"if: needs.plan-deploy.outputs.w1 != '[]'\\nmatrix include: ${{ fromJSON(needs.plan-deploy.outputs.w1) }}\\ntimeout-minutes: ${{ fromJSON(matrix.timeout_minutes) }}\\nw1 != \\\"[]\\\"  => true (deploy-w1 runs)\\nfromJSON(w1) parses => release, staging\\nfromJSON(w1)[0].timeout_minutes = 60\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":199}",
+      "tool_call_id": "call_5570652f6433401d8af0e58e"
+    },
+    {
+      "role": "assistant",
+      "content": "deploy側の実例検証は完了です。次に**シナリオB: 更新PR上のcheck**。checkのplanステップには `script-arrival` ガードが前方にあり、こちらも含めて実行します:",
+      "tool_calls": [
+        {
+          "id": "call_d409250a188a445a84d765a3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun -e '\\nconst fs = require(\\\"fs\\\");\\nconst y = Bun.YAML.parse(fs.readFileSync(\\\"dist/.github/workflows/atomaton-check.yml\\\",\\\"utf8\\\"));\\nconst step = y.jobs[\\\"plan-checks\\\"].steps.find(s=>s.name===\\\"Read `checks`\\\");\\nconst slots = [];\\nfor (let s=1;s<=5;s++) for (const k of [\\\"uncredentialled\\\",\\\"credentialled\\\"]) slots.push(`w${s}_${k}`);\\nconst legacyJobs = JSON.stringify([\\n  {name:\\\"lint\\\",runs_on:\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",commands:[\\\"bun test\\\"],secrets:[]},\\n  {name:\\\"cloud\\\",runs_on:\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",commands:[\\\"./scripts/cloud-check.sh\\\"],secrets:[\\\"CLOUD_TOKEN\\\"]},\\n  {name:\\\"docs\\\",runs_on:\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",commands:[\\\"bun run docs\\\"],secrets:[]}\\n]);\\nconst values = { \\\"steps.plan.outputs.jobs\\\": legacyJobs };\\nfor (const s of slots) values[`steps.plan.outputs.${s}`] = \\\"\\\";\\nlet rendered = step.run;\\nfor (;;) {\\n  const start = rendered.indexOf(\\\"${{ \\\");\\n  if (start === -1) break;\\n  const end = rendered.indexOf(\\\" }}\\\", start);\\n  const expr = rendered.slice(start + 3, end).trim();\\n  rendered = rendered.slice(0, start) + (values[expr] ?? \\\"\\\") + rendered.slice(end + 3);\\n}\\nfs.writeFileSync(\\\"/tmp/atomaton-workspace/check-plan-step.sh\\\", rendered);\\nconst env = {};\\nfor (const [k,v] of Object.entries(step.env)) {\\n  const m = v.match(/^\\\\$\\\\{\\\\{ steps\\\\.plan\\\\.outputs\\\\.(\\\\w+) \\\\}\\\\}$/);\\n  env[k] = m ? (values[`steps.plan.outputs.${m[1]}`] ?? \\\"\\\") : v;\\n}\\nenv.PR_HEAD = \\\"abc1234\\\";  // dispatched by validation with the PR head\\nfs.writeFileSync(\\\"/tmp/atomaton-workspace/check-plan-env.json\\\", JSON.stringify(env));\\nconsole.log(\\\"env keys:\\\", Object.keys(env).join(\\\", \\\"));\\n'\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"env keys: PR_HEAD, LEGACY_PROBE, JOBS\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":174}",
+      "tool_call_id": "call_d409250a188a445a84d765a3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_6984c929f0194c189cd3a104",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"SC=/tmp/atomaton-workspace/scenario-check\\nmkdir -p $SC/bin $SC/.github/atomaton-runtime/scripts\\ntouch $SC/.github/atomaton-runtime/scripts/plan-checks.ts\\n# Stub git (not exercised: the script exists) and bun (writes what the v0.41 planner wrote).\\nprintf '#!/bin/bash\\\\nexit 0\\\\n' > $SC/bin/git\\ncat > $SC/bin/bun <<'EOF'\\n#!/bin/bash\\necho \\\"jobs=$JOBS_OUT\\\" >> \\\"$GITHUB_OUTPUT\\\"\\necho \\\"(old planner ran: $*)\\\" >&2\\nEOF\\nchmod +x $SC/bin/*\\n: > $SC/out\\ncd $SC\\nexport JOBS_OUT='[{\\\"name\\\":\\\"lint\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"bun test\\\"],\\\"secrets\\\":[]},{\\\"name\\\":\\\"cloud\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"./scripts/cloud-check.sh\\\"],\\\"secrets\\\":[\\\"CLOUD_TOKEN\\\"]},{\\\"name\\\":\\\"docs\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"bun run docs\\\"],\\\"secrets\\\":[]}]'\\nexport PR_HEAD=abc1234 LEGACY_PROBE=\\\"\\\" JOBS=\\\"$JOBS_OUT\\\"\\nexport GITHUB_OUTPUT=$SC/out PATH=$SC/bin:$PATH\\nbash -e -o pipefail /tmp/atomaton-workspace/check-plan-step.sh\\necho \\\"exit=$?\\\"\\necho \\\"=== GITHUB_OUTPUT ===\\\"\\ncat out\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"::warning::The planner on the default branch predates the wave outputs; its list was repacked into wave 1, split by whether an entry names a secret, and the checks run as the previous release ran them. This clears once the upgrade reaches the default branch.\\nexit=0\\n=== GITHUB_OUTPUT ===\\njobs=[{\\\"name\\\":\\\"lint\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"bun test\\\"],\\\"secrets\\\":[]},{\\\"name\\\":\\\"cloud\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"./scripts/cloud-check.sh\\\"],\\\"secrets\\\":[\\\"CLOUD_TOKEN\\\"]},{\\\"name\\\":\\\"docs\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"bun run docs\\\"],\\\"secrets\\\":[]}]\\nw1_uncredentialled=[{\\\"name\\\":\\\"lint\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"bun test\\\"],\\\"secrets\\\":[],\\\"timeout_minutes\\\":30},{\\\"name\\\":\\\"docs\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"bun run docs\\\"],\\\"secrets\\\":[],\\\"timeout_minutes\\\":30}]\\nw1_credentialled=[{\\\"name\\\":\\\"cloud\\\",\\\"runs_on\\\":\\\"[\\\\\\\"ubuntu-latest\\\\\\\"]\\\",\\\"commands\\\":[\\\"./scripts/cloud-check.sh\\\"],\\\"secrets\\\":[\\\"CLOUD_TOKEN\\\"],\\\"timeout_minutes\\\":30}]\\nw2_uncredentialled=[]\\nw2_credentialled=[]\\nw3_uncredentialled=[]\\nw3_credentialled=[]\\nw4_uncredentialled=[]\\nw4_credentialled=[]\\nw5_uncredentialled=[]\\nw5_credentialled=[]\\n\",\"stderr\":\"(old planner ran: run ./.github/atomaton-runtime/scripts/plan-checks.ts)\\n\",\"output_truncated\":false,\"execution_time_ms\":186}",
+      "tool_call_id": "call_6984c929f0194c189cd3a104"
+    },
+    {
+      "role": "assistant",
+      "content": "**シナリオB成功**。verdictジョブ(`atomaton-checks`)が読む `W1_PLANNED`/`W1_RESULT` の評価と、新plannerの場合の非干渉も確認します:",
+      "tool_calls": [
+        {
+          "id": "call_2c318618c34c4d77b656af63",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun -e '\\nconst fs = require(\\\"fs\\\");\\nconst y = Bun.YAML.parse(fs.readFileSync(\\\"dist/.github/workflows/atomaton-check.yml\\\",\\\"utf8\\\"));\\nconst verdict = y.jobs[\\\"atomaton-checks\\\"];\\nconst env = verdict.steps[0].env;\\nconsole.log(\\\"W1_PLANNED:\\\", env.W1_PLANNED, \\\"| W1_SECRET_PLANNED:\\\", env.W1_SECRET_PLANNED);\\n// With scenario-B outputs: planned is true, so the wave jobs must report success.\\nconst outputs = JSON.parse(fs.readFileSync(\\\"/tmp/atomaton-workspace/scenario-check/out\\\",\\\"utf8\\\").split(\\\"\\\\n\\\").filter(l=>l).map(l=>{const i=l.indexOf(\\\"=\\\");return [l.slice(0,i),l.slice(i+1)];}).reduce((a,[k,v])=>(a[k]=v,a),{}));\\nconsole.log(\\\"w1_uncredentialled != \\\\\\\"[]\\\\\\\" =>\\\", outputs.w1_uncredentialled !== \\\"[]\\\", \\\"(checks-w1 must report success)\\\");\\nconsole.log(\\\"w1_credentialled != \\\\\\\"[]\\\\\\\" =>\\\", outputs.w1_credentialled !== \\\"[]\\\", \\\"(credentialled-checks-w1 must report success)\\\");\\n// And a job whose matrix is empty:\\nconst job = y.jobs[\\\"checks-w2\\\"];\\nconsole.log(\\\"checks-w2 if:\\\", job.if, \\\"=> with output \\\\\\\"[]\\\\\\\" it SKIPS (a pass for the verdict)\\\");\\n'\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\",\"stderr\":\"1 | \\n2 | const fs = require(\\\"fs\\\");\\n3 | const y = Bun.YAML.parse(fs.readFileSync(\\\"dist/.github/workflows/atomaton-check.yml\\\",\\\"utf8\\\"));\\n4 | const verdict = y.jobs[\\\"atomaton-checks\\\"];\\n5 | const env = verdict.steps[0].env;\\n                ^\\nTypeError: undefined is not an object (evaluating 'verdict.steps')\\n      at /home/runner/work/atomaton/atomaton/[eval]:5:13\\n\\nBun v1.4.2 (Linux x64)\\n\",\"output_truncated\":false,\"execution_time_ms\":175}",
+      "tool_call_id": "call_2c318618c34c4d77b656af63"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_d8f31585d2394e65b6c81aa3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun -e '\\nconst fs = require(\\\"fs\\\");\\nconst y = Bun.YAML.parse(fs.readFileSync(\\\"dist/.github/workflows/atomaton-check.yml\\\",\\\"utf8\\\"));\\nconsole.log(Object.keys(y.jobs).join(\\\", \\\"));\\n' \"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"plan-checks, checks-w1, credentialled-checks-w1, checks-w2, credentialled-checks-w2, checks-w3, credentialled-checks-w3, checks-w4, credentialled-checks-w4, checks-w5, credentialled-checks-w5, atomaton-tools, atomaton-check\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":179}",
+      "tool_call_id": "call_d8f31585d2394e65b6c81aa3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_7408662bd88c4785971d7199",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun -e '\\nconst fs = require(\\\"fs\\\");\\nconst y = Bun.YAML.parse(fs.readFileSync(\\\"dist/.github/workflows/atomaton-check.yml\\\",\\\"utf8\\\"));\\nconst verdict = y.jobs[\\\"atomaton-check\\\"];\\nconst env = verdict.steps[0].env;\\nconsole.log(\\\"W1_PLANNED:\\\", env.W1_PLANNED);\\nconsole.log(\\\"W1_SECRET_PLANNED:\\\", env.W1_SECRET_PLANNED);\\nconst lines = fs.readFileSync(\\\"/tmp/atomaton-workspace/scenario-check/out\\\",\\\"utf8\\\").split(\\\"\\\\n\\\").filter(Boolean);\\nconst outputs = Object.fromEntries(lines.map(l=>{const i=l.indexOf(\\\"=\\\");return [l.slice(0,i),l.slice(i+1)];}));\\nconsole.log(\\\"checks-w1 planned =>\\\", outputs.w1_uncredentialled !== \\\"[]\\\");\\nconsole.log(\\\"credentialled-checks-w1 planned =>\\\", outputs.w1_credentialled !== \\\"[]\\\");\\nconsole.log(\\\"checks-w2 if:\\\", y.jobs[\\\"checks-w2\\\"].if);\\n'\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"W1_PLANNED: undefined\\nW1_SECRET_PLANNED: ${{ needs.plan-checks.outputs.w1_credentialled != '[]' }}\\nchecks-w1 planned => true\\ncredentialled-checks-w1 planned => true\\nchecks-w2 if: ((always() && !cancelled()) && (needs.plan-checks.result == 'success')) && (((needs.plan-checks.outputs.w2_uncredentialled != '[]') && ((needs.checks-w1.result == 'success') || (needs.plan-checks.outputs.w1_uncredentialled == '[]'))) && ((needs.credentialled-checks-w1.result == 'success') || (needs.plan-checks.outputs.w1_credentialled == '[]')))\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":181}",
+      "tool_call_id": "call_7408662bd88c4785971d7199"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_906e2be10810477193643b7b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun -e '\\nconst fs = require(\\\"fs\\\");\\nconst y = Bun.YAML.parse(fs.readFileSync(\\\"dist/.github/workflows/atomaton-check.yml\\\",\\\"utf8\\\"));\\nconst verdict = y.jobs[\\\"atomaton-check\\\"];\\nconst env = verdict.steps[0].env;\\nconsole.log(\\\"verdict env for wave 1:\\\");\\nfor (const [k,v] of Object.entries(env).filter(([k])=>k.startsWith(\\\"W1_\\\"))) console.log(\\\" \\\", k, \\\"=\\\", v);\\n'\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"verdict env for wave 1:\\n  W1_PLAIN_PLANNED = ${{ needs.plan-checks.outputs.w1_uncredentialled != '[]' }}\\n  W1_PLAIN_RESULT = ${{ needs.checks-w1.result }}\\n  W1_SECRET_PLANNED = ${{ needs.plan-checks.outputs.w1_credentialled != '[]' }}\\n  W1_SECRET_RESULT = ${{ needs.credentialled-checks-w1.result }}\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":178}",
+      "tool_call_id": "call_906e2be10810477193643b7b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_2a0af9b59a474029b7baf85b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"# Simulate the whole chain: wave 1 has entries (planned=true) and reports success;\\n# wave 2 is empty (planned=false) and skips. Run the verdict script as GitHub would.\\nbun -e '\\nconst fs = require(\\\"fs\\\");\\nconst y = Bun.YAML.parse(fs.readFileSync(\\\"dist/.github/workflows/atomaton-check.yml\\\",\\\"utf8\\\"));\\nconst step = y.jobs[\\\"atomaton-check\\\"].steps.find(s=>s.name===\\\"Report the verdict of every check job\\\");\\nconst lines = fs.readFileSync(\\\"/tmp/atomaton-workspace/scenario-check/out\\\",\\\"utf8\\\").split(\\\"\\\\n\\\").filter(Boolean);\\nconst outputs = Object.fromEntries(lines.map(l=>{const i=l.indexOf(\\\"=\\\");return [l.slice(0,i),l.slice(i+1)];}));\\nconst env = {};\\nfor (const [k,v] of Object.entries(step.env)) {\\n  let rendered = v;\\n  // Resolve needs.plan-checks.outputs.* from the scenario, needs.*.result as GitHub would after the chain:\\n  rendered = rendered.replace(/\\\\$\\\\{\\\\{ needs\\\\.plan-checks\\\\.outputs\\\\.(\\\\w+) \\\\}\\\\}/g, (_, n) => outputs[n] ?? \\\"\\\");\\n  rendered = rendered.replace(/\\\\$\\\\{\\\\{ needs\\\\.checks-w1\\\\.result \\\\}\\\\}/g, \\\"success\\\")\\n    .replace(/\\\\$\\\\{\\\\{ needs\\\\.credentialled-checks-w1\\\\.result \\\\}\\\\}/g, \\\"success\\\");\\n  for (let s=2;s<=5;s++) for (const kind of [\\\"checks\\\",\\\"credentialled-checks\\\"]) {\\n    rendered = rendered.replaceAll(`\\\\${{ needs.${kind}-w${s}.result }}`, \\\"skipped\\\");\\n  }\\n  rendered = rendered.replace(/\\\\$\\\\{\\\\{ needs\\\\.(plan-checks|atomaton-tools)\\\\.result \\\\}\\\\}/g, \\\"success\\\");\\n  rendered = rendered.replace(/\\\\$\\\\{\\\\{ needs\\\\.plan-checks\\\\.outputs\\\\.degraded \\\\}\\\\}/g, \\\"\\\");\\n  rendered = rendered.replace(/\\\\$\\\\{\\\\{ needs\\\\.atomaton-tools\\\\.outputs\\\\.degraded \\\\}\\\\}/g, \\\"\\\");\\n  env[k] = rendered;\\n}\\nfs.writeFileSync(\\\"/tmp/atomaton-workspace/verdict-env.txt\\\", Object.entries(env).map(([k,v])=>`export ${k}=${JSON.stringify(v)}`).join(\\\"\\\\n\\\"));\\nfs.writeFileSync(\\\"/tmp/atomaton-workspace/verdict-step.sh\\\", step.run);\\nconsole.log(\\\"W1_PLAIN_PLANNED:\\\", env.W1_PLAIN_PLANNED, \\\"W1_PLAIN_RESULT:\\\", env.W1_PLAIN_RESULT);\\nconsole.log(\\\"W1_SECRET_PLANNED:\\\", env.W1_SECRET_PLANNED, \\\"W1_SECRET_RESULT:\\\", env.W1_SECRET_RESULT);\\nconsole.log(\\\"W2_PLAIN_PLANNED:\\\", env.W2_PLAIN_PLANNED);\\n'\\ncd /tmp/atomaton-workspace && source verdict-env.txt && bash -e /tmp/atomaton-workspace/verdict-step.sh; echo \\\"verdict exit=$?\\\"\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"W1_PLAIN_PLANNED: ${{ needs.plan-checks.outputs.w1_uncredentialled != '[]' }} W1_PLAIN_RESULT: success\\nW1_SECRET_PLANNED: ${{ needs.plan-checks.outputs.w1_credentialled != '[]' }} W1_SECRET_RESULT: success\\nW2_PLAIN_PLANNED: ${{ needs.plan-checks.outputs.w2_uncredentialled != '[]' }}\\nreading the list of checks:      success\\nAtomaton's own tool check:        success\\ndegraded plans:       0\\ndegraded tool checks: 0\\nwave 1 (PLAIN): planned: , reported: success\\nwave 1 (SECRET): planned: , reported: success\\nwave 2 (PLAIN): planned: , reported: skipped\\nwave 2 (SECRET): planned: , reported: skipped\\nwave 3 (PLAIN): planned: , reported: skipped\\nwave 3 (SECRET): planned: , reported: skipped\\nwave 4 (PLAIN): planned: , reported: skipped\\nwave 4 (SECRET): planned: , reported: skipped\\nwave 5 (PLAIN): planned: , reported: skipped\\nwave 5 (SECRET): planned: , reported: skipped\\nverdict exit=0\\n\",\"stderr\":\"verdict-env.txt: line 5: ${{ needs.plan-checks.outputs.w1_uncredentialled != '[]' }}: bad substitution\\nverdict-env.txt: line 7: ${{ needs.plan-checks.outputs.w1_credentialled != '[]' }}: bad substitution\\nverdict-env.txt: line 9: ${{ needs.plan-checks.outputs.w2_uncredentialled != '[]' }}: bad substitution\\nverdict-env.txt: line 11: ${{ needs.plan-checks.outputs.w2_credentialled != '[]' }}: bad substitution\\nverdict-env.txt: line 13: ${{ needs.plan-checks.outputs.w3_uncredentialled != '[]' }}: bad substitution\\nverdict-env.txt: line 15: ${{ needs.plan-checks.outputs.w3_credentialled != '[]' }}: bad substitution\\nverdict-env.txt: line 17: ${{ needs.plan-checks.outputs.w4_uncredentialled != '[]' }}: bad substitution\\nverdict-env.txt: line 19: ${{ needs.plan-checks.outputs.w4_credentialled != '[]' }}: bad substitution\\nverdict-env.txt: line 21: ${{ needs.plan-checks.outputs.w5_uncredentialled != '[]' }}: bad substitution\\nverdict-env.txt: line 23: ${{ needs.plan-checks.outputs.w5_credentialled != '[]' }}: bad substitution\\n\",\"output_truncated\":false,\"execution_time_ms\":187}",
+      "tool_call_id": "call_2a0af9b59a474029b7baf85b"
+    },
+    {
+      "role": "assistant",
+      "content": "私のエミュレーションscriptが `${{ }}` の不等式を解決できていませんでした(レンダリングの段階で `!= '[]'` ごと解決する必要があります)。修正して再実行します:",
+      "tool_calls": [
+        {
+          "id": "call_b613befeb96a430894ca4a87",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun -e '\\nconst fs = require(\\\"fs\\\");\\nconst y = Bun.YAML.parse(fs.readFileSync(\\\"dist/.github/workflows/atomaton-check.yml\\\",\\\"utf8\\\"));\\nconst step = y.jobs[\\\"atomaton-check\\\"].steps.find(s=>s.name===\\\"Report the verdict of every check job\\\");\\nconst lines = fs.readFileSync(\\\"/tmp/atomaton-workspace/scenario-check/out\\\",\\\"utf8\\\").split(\\\"\\\\n\\\").filter(Boolean);\\nconst outputs = Object.fromEntries(lines.map(l=>{const i=l.indexOf(\\\"=\\\");return [l.slice(0,i),l.slice(i+1)];}));\\nconst env = {};\\nfor (const [k,v] of Object.entries(step.env)) {\\n  let r = v\\n    .replace(/\\\\$\\\\{\\\\{ needs\\\\.plan-checks\\\\.outputs\\\\.(\\\\w+) != .\\\\[\\\\]. \\\\}\\\\}/g, (_, n) => String((outputs[n] ?? \\\"\\\") !== \\\"[]\\\"))\\n    .replace(/\\\\$\\\\{\\\\{ needs\\\\.plan-checks\\\\.outputs\\\\.(\\\\w+) \\\\}\\\\}/g, (_, n) => outputs[n] ?? \\\"\\\")\\n    .replace(/\\\\$\\\\{\\\\{ needs\\\\.(plan-checks|checks-w1|credentialled-checks-w1|atomaton-tools)\\\\.result \\\\}\\\\}/g, \\\"success\\\")\\n    .replaceAll(/\\\\$\\\\{\\\\{ needs\\\\.(checks|credentialled-checks)-w([2-5])\\\\.result \\\\}\\\\}/g, \\\"skipped\\\");\\n  env[k] = r;\\n}\\nfs.writeFileSync(\\\"/tmp/atomaton-workspace/verdict-env.txt\\\", Object.entries(env).map(([k,v])=>`export ${k}=${JSON.stringify(v)}`).join(\\\"\\\\n\\\"));\\nconsole.log(\\\"W1_PLAIN_PLANNED:\\\", env.W1_PLAIN_PLANNED, \\\"| W1_PLAIN_RESULT:\\\", env.W1_PLAIN_RESULT);\\nconsole.log(\\\"W1_SECRET_PLANNED:\\\", env.W1_SECRET_PLANNED, \\\"| W1_SECRET_RESULT:\\\", env.W1_SECRET_RESULT);\\nconsole.log(\\\"W2_PLAIN_PLANNED:\\\", env.W2_PLAIN_PLANNED, \\\"| W2_PLAIN_RESULT:\\\", env.W2_PLAIN_RESULT);\\n'\\ncd /tmp/atomaton-workspace && source verdict-env.txt && bash -e /tmp/atomaton-workspace/verdict-step.sh; echo \\\"verdict exit=$?\\\"\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"W1_PLAIN_PLANNED: true | W1_PLAIN_RESULT: success\\nW1_SECRET_PLANNED: true | W1_SECRET_RESULT: success\\nW2_PLAIN_PLANNED: false | W2_PLAIN_RESULT: skipped\\nreading the list of checks:      success\\nAtomaton's own tool check:        success\\ndegraded plans:       0\\ndegraded tool checks: 0\\nwave 1 (PLAIN): planned: true, reported: success\\nwave 1 (SECRET): planned: true, reported: success\\nwave 2 (PLAIN): planned: false, reported: skipped\\nwave 2 (SECRET): planned: false, reported: skipped\\nwave 3 (PLAIN): planned: false, reported: skipped\\nwave 3 (SECRET): planned: false, reported: skipped\\nwave 4 (PLAIN): planned: false, reported: skipped\\nwave 4 (SECRET): planned: false, reported: skipped\\nwave 5 (PLAIN): planned: false, reported: skipped\\nwave 5 (SECRET): planned: false, reported: skipped\\nverdict exit=0\\n\",\"stderr\":\"verdict-env.txt: line 4: ${{ needs.atomaton-tools.outputs.degraded }}: bad substitution\\n\",\"output_truncated\":false,\"execution_time_ms\":179}",
+      "tool_call_id": "call_b613befeb96a430894ca4a87"
+    },
+    {
+      "role": "assistant",
+      "content": "検証は完了しました。最後にワークツリーの状態を整理して、結果をまとめます。念のためもう一度typecheckとsynthの整合を確認し、`deploy.wac.ts` のdiffが意図通りか見ます。",
+      "tool_calls": [
+        {
+          "id": "call_fd72a6ed621c40b38d163a08",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run typecheck 2>&1 | tail -1 && bun run synth 2>&1 | tail -1 && bun test src/workflows src/workflows/actions tests/contract 2>&1 | tail -3 && git status --short\",\"timeout_seconds\":900}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\nbuild-dist: wrote .github/atomaton-release.json for v0.42.0 (148 files)\\n 0 fail\\n 4804 expect() calls\\nRan 733 tests across 70 files. [19.61s]\\n M src/workflows/atomaton-check.wac.ts\\n M src/workflows/atomaton-deploy.wac.ts\\n?? src/workflows/actions/wave-fallback.test.ts\\n?? src/workflows/actions/wave-fallback.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":25754}",
+      "tool_call_id": "call_fd72a6ed621c40b38d163a08"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_ab6d038fcc3b4505b43f9a7c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"waveFallback.run\\\\|waveFallback.env\\\" src/workflows/atomaton-deploy.wac.ts src/workflows/atomaton-check.wac.ts; grep -n \\\"LEGACY_PROBE\\\\|JOBS:\\\" dist/.github/workflows/atomaton-deploy.yml dist/.github/workflows/atomaton-check.yml\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/workflows/atomaton-deploy.wac.ts:198:        ...waveFallback.env,\\nsrc/workflows/atomaton-deploy.wac.ts:245:        waveFallback.run,\\nsrc/workflows/atomaton-check.wac.ts:201:    env: { [PR_HEAD_VAR]: PR_HEAD_REF, ...waveFallback.env },\\nsrc/workflows/atomaton-check.wac.ts:221:    waveFallback.run,\\ndist/.github/workflows/atomaton-deploy.yml:82:          LEGACY_PROBE: ${{ steps.plan.outputs.w1 }}\\ndist/.github/workflows/atomaton-deploy.yml:83:          JOBS: ${{ steps.plan.outputs.jobs }}\\ndist/.github/workflows/atomaton-deploy.yml:98:          if [ -z \\\"$LEGACY_PROBE\\\" ]; then\\ndist/.github/workflows/atomaton-check.yml:55:          LEGACY_PROBE: ${{ steps.plan.outputs.w1_uncredentialled }}\\ndist/.github/workflows/atomaton-check.yml:56:          JOBS: ${{ steps.plan.outputs.jobs }}\\ndist/.github/workflows/atomaton-check.yml:90:          if [ -z \\\"$LEGACY_PROBE\\\" ]; then\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":174}",
+      "tool_call_id": "call_ab6d038fcc3b4505b43f9a7c"
+    },
+    {
+      "role": "assistant",
+      "content": "実例検証まで完了したので、この結果を`atomaton`に報告します。`/atomaton`\n\n実例検証の結果、**更新PR上の「旧planner + 新waveワークフロー」の組み合わせは実際に動くことを確認しました**。ただし、その過程でワークツリーのロールバックにより前回セッション分の実装が消失していたため、実装を再構築した上での検証です。現在ワークツリーには実装が復元・完成済みで、検証もすべて緑です。未コミットなので、次は`/engineer`ではなく、この状態からのコミット・PR作成が必要です。\n\n**実例で確認した内容(生成済みのステップ本体をGitHubのレンダリング後の状態で再現して実行)**\n\n- **シナリオA(deploy)**: v0.41相当の旧plannerが `jobs` と `tags_before` のみ書いた状態(全waveスロット未書き込み)を再現し、`atomaton-deploy.yml` のplanステップをそのまま実行。結果: exit=0、`w1` に旧リストが `timeout_minutes: 60` 付きで再詰め込みされ、`w2〜w5=[]`、`wait_minutes=75` も書かれた。`deploy-w1` の `if: needs.plan-deploy.outputs.w1 != '[]'` が true、`fromJSON(w1)` が `release, staging` をパースし、`timeout-minutes: fromJSON(matrix.timeout_minutes)` が60を得ることを確認。旧plannerが `wait_minutes` を書かない問題もフォールバックが補っており、タグディスパッチジョブの `fromJSON` が空文字で壊れる問題も回避できる状態。\n- **シナリオB(check)**: secrets有無混在の旧 `jobs`(lint/docs=secrets無し、cloud=有り)でplanステップを実行。結果: exit=0、`w1_uncredentialled` にlint/docs、`w1_credentialled` にcloudが分離され、各エントリに `timeout_minutes: 30` が補われた。verdictジョブ(`atomaton-check`)のスクリプトをwave1=success・wave2以降=skippedの状態で実行し、**verdict exit=0**(wave1はplanned=true+success、wave2以降はplanned=false+skippedでいずれもパス)。\n- **警告**: 両シナリオとも `::warning::The planner on the default branch predates the wave outputs; ...` を出力し、フォールバック発火が人に見える形で記録される。\n\n**検証方法の信頼性について** — 「GitHub上では問題ない」の根拠は、単なるコード読解ではなく、`dist/.github/workflows/*.yml` から取り出したステップ本体を、GitHubの `${{ }}` レンダリングを模した前処理(envに `LEGACY_PROBE=\"\"`・`JOBS=<旧JSON>` を設定)を施した上でbashで実際に実行した結果に基づきます。旧plannerはスタブ `bun` がv0.41の実際の出力形状を再現しています。\n\n**今回の検証で見つかり修正した実バグ**: 最初の実装では `deploy.wac.ts` 側にフォールバックの `env`(プローブと `jobs`)を渡し忘れており、これでは実行時に旧planner検出が不可能でした。実例実行によってこの欠落が顕在化し、修正済みです。\n\n**検証の限界** — ステップ本体の実行で `$GITHUB_OUTPUT` の内容と終了コードは実測しましたが、GitHub Actionsランナー上での実行(実際の `actions/checkout`、`secrets` コンテキスト、`needs` コンテキストの解決)はシミュレートできていません。matrixジョブが `fromJSON` したエントリで実際に立つかは、GitHub上の実行で初めて確定します。\n\n**現状** — `bun run typecheck`/`bun run synth`/`bun test`(733テスト、contract 70件含む)すべてパス。変更は `wave-fallback.ts`(+テスト)、両 `.wac.ts` への配線の4ファイル。`repack` 方式(旧リストをwave1に詰め直し、残りスロット `[]`)を選択しており、理由は `wave-fallback.ts` のヘッダーコメントに記載済みです。issue #1333の完了条件「旧planner出力での動作を再現するテストが追加され、緑であること」は、単体テスト6件+契約テスト+実例実行の3層で満たされています。\n\n次のステップ: この変更をコミットしPRを作成してください(レビュワー指定も必要です)。私からはこれ以上の作業は行いません。",
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7674994358,
+        "github_comment_id": 7675518883,
         "agent": "atomaton"
       }
     }
@@ -2623,11 +3654,11 @@
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 1,
-      "snapshot_hash": "40a56abfb7191e76f1652c5c42e9cad62a034fa5c94ed7a9f9c94684c8815d4b",
-      "version": 1,
+      "event_count": 2,
+      "session_number": "1333",
+      "snapshot_hash": "044c6f358d2ec9e0885628206b6a5882a8bc5108c6294e9f9786bb0894c1cee5",
       "type": "issue",
-      "session_number": "1333"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -2653,6 +3684,25 @@
         }
       },
       "started": "2026-12-13T15:07:32Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T16:00:48Z",
+      "ended_because": "completed",
+      "iterations": 53,
+      "loop_recoveries": 0,
+      "messages": 376,
+      "seconds": 860,
+      "server_calls": {
+        "files": {
+          "edit": 9,
+          "write": 2
+        },
+        "shell": {
+          "bash": 41
+        }
+      },
+      "started": "2026-12-13T15:46:28Z"
     }
   ]
 }
