@@ -23,6 +23,7 @@ import { ref as notifyLimitReachedRef } from "../entrypoints/machinery/notify-li
 import { ref as injectUncommittedNoticeRef } from "../entrypoints/machinery/inject-uncommitted-notice.ts";
 import { ref as saveWorkspaceRef } from "../entrypoints/machinery/save-workspace.ts";
 import { ref as writeMetricsReportRef } from "../entrypoints/machinery/write-metrics-report.ts";
+import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
 import { ref as mergeToolPackagesRef } from "../entrypoints/machinery/merge-tool-packages.ts";
 import { NODE_TYPES } from "../domain/work/node-type.ts";
 import { SESSION_MODES } from "../domain/work/comment-command.ts";
@@ -536,10 +537,29 @@ git config user.email "atomaton-\${{ inputs.agent }}@users.noreply.github.com"
     run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { act: "taking", number: "\${NUMBER}", ask: "\${ASK}" })}
 `,
   }),
+  // The start-of-run half of the dashboard (#1307): the turn is claimed, so the
+  // tree is about to change, and the page shows it before the agent does anything.
+  // Gated like "Run agent" - a no-op run (nothing to do, nothing claimed) has no
+  // start to show, and the end-of-run step covers the only state it moves.
+  new TypedOutputsStep({
+    name: "Write the issue tree dashboard (run start)",
+    if: `${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+    shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, writeIssueTreeDashboardRef, {
+      "run-number": "${{ github.run_number }}",
+    })}\n`,
+  }),
   // Put every tool server on one OS user that cannot become root.
   //
   // AFTER environment setup, because that is what installs the toolchain this
   // user then has to be able to reach.
+  //
+  // The start-of-run half of the dashboard (#1307) sits just above this block,
+  // after the in-progress label step: the turn is claimed, so the tree is about to
+  // change, and the page shows it before the agent does anything. Gated like
+  // "Run agent" — a no-op run (nothing to do, nothing claimed) has no start to
+  // show, and the end-of-run step covers the only state it moves.
   //
   // This replaced a rootless podman container and the seventy lines that built it
   // -- an overlay of $HOME, a generated /etc/passwd, subordinate id ranges, a
@@ -828,6 +848,18 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     shell: "bash",
     env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
     run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
+  }),
+  // Both dashboard steps never fail the job: the script turns every failure of its
+  // own into a `::warning::`, because a dashboard that breaks the run it reports on
+  // is a dashboard nobody asked for (#1307).
+  new TypedOutputsStep({
+    name: "Write the issue tree dashboard (run end)",
+    if: "always()",
+    shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, writeIssueTreeDashboardRef, {
+      "run-number": "${{ github.run_number }}",
+    })}\n`,
   }),
   dirtyStep,
   configFindingsStep,
