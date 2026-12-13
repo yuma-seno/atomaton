@@ -34075,6 +34075,66 @@
     ]
   },
   {
+    "path": "sessions/issue-1333/reviewer.json",
+    "agent": "reviewer",
+    "messages": 110,
+    "calls": 63,
+    "failed": 0,
+    "refused": 0,
+    "skills": [
+      "conventions"
+    ],
+    "reported": true,
+    "tools": {
+      "get_pr": 1,
+      "get_pr_diff": 1,
+      "grep": 22,
+      "read": 24,
+      "glob": 1,
+      "get_check_runs": 1,
+      "get_pr_reviews": 1,
+      "list_pr_review_comments": 1,
+      "get_issue_comments": 3,
+      "load_skill": 1,
+      "list": 1,
+      "fetch": 5,
+      "get_issue": 1
+    },
+    "acts": {},
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-13T16:59:14Z",
+        "ended_because": "completed",
+        "iterations": 38,
+        "loop_recoveries": 0,
+        "messages": 110,
+        "seconds": 158,
+        "server_calls": {
+          "files_readonly": {
+            "glob": 1,
+            "grep": 22,
+            "list": 1,
+            "read": 24
+          },
+          "github": {
+            "get_check_runs": 1,
+            "get_issue": 1,
+            "get_issue_comments": 3,
+            "get_pr": 1,
+            "get_pr_diff": 1,
+            "get_pr_reviews": 1,
+            "list_pr_review_comments": 1
+          },
+          "web": {
+            "fetch": 5
+          }
+        },
+        "started": "2026-12-13T16:56:36Z"
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-1336/archive/atomaton-1.json",
     "agent": "atomaton",
     "messages": 69,
@@ -34494,6 +34554,61 @@
     "tools": {},
     "acts": {},
     "runs": []
+  },
+  {
+    "path": "sessions/issue-1342/atomaton.json",
+    "agent": "atomaton",
+    "messages": 291,
+    "calls": 144,
+    "failed": 2,
+    "refused": 2,
+    "skills": [],
+    "reported": true,
+    "tools": {
+      "bash": 115,
+      "read": 29
+    },
+    "acts": {
+      "open": 45,
+      "search": 66,
+      "other": 4
+    },
+    "runs": [
+      {
+        "compactions": 1,
+        "ended": "2026-12-13T16:59:16Z",
+        "ended_because": "completed",
+        "iterations": 250,
+        "loop_recoveries": 0,
+        "messages": 291,
+        "seconds": 1668,
+        "server_calls": {
+          "files": {
+            "glob": 1,
+            "read": 76,
+            "write": 1
+          },
+          "github": {
+            "get_branch": 2,
+            "get_issue": 3,
+            "get_issue_comments": 3,
+            "list_prs": 1,
+            "search_remote_code": 1,
+            "sync_branch": 1
+          },
+          "search": {
+            "search_code": 1
+          },
+          "shell": {
+            "bash": 168
+          },
+          "web": {
+            "fetch": 1
+          }
+        },
+        "started": "2026-12-13T16:31:28Z"
+      }
+    ]
   },
   {
     "path": "sessions/issue-1345/engineer.json",
