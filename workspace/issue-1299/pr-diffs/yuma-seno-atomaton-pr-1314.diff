@@ -73,7 +73,7 @@ index fd3329c8..f59e4667 100644
     * #1299: the run's ask is the MARKER, whatever ask the caller quoted.
     *
 diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
-index 43fb690d..54d4a8de 100644
+index 43fb690d..7d3b68cd 100644
 --- a/src/adapters/actions/dispatch.ts
 +++ b/src/adapters/actions/dispatch.ts
 @@ -45,7 +45,7 @@ import {
@@ -129,6 +129,24 @@ index 43fb690d..54d4a8de 100644
        `Atomaton: \`${d.agent}\` starting on this ${d.type === "pr" ? "pull request" : "issue"}.`,
      ].join("\n"),
    );
+@@ -864,10 +885,13 @@ function refuseOutstandingRequest(
+     // command, so the run starting here IS the run that command waits for — and a
+     // take-down would tell its author it will never be run, seconds before it is.
+     //
+-    // Nothing is written in its place: the marker above is the newer request, so the
+-    // command stops standing on its own (`newestRequest`). A MACHINERY marker for the
+-    // same agent settles as before — the run claims the NEW marker, so the old one
+-    // really was never taken up.
++    // Nothing is written in its place. `newestRequest` no longer returns the command —
++    // the marker above is the newer request — but that is the ORDERING read, not the
++    // general one: `latestRequest` still sees the command until something records having
++    // served it. The caller dispatching FOR that command therefore passes its id as
++    // `fulfils` (#1299), which writes `atomaton:dispatches=<ask>` on the marker. A
++    // MACHINERY marker for the same agent settles as before — the run claims the NEW
++    // marker, so the old one really was never taken up.
+     if (read.standing.human && read.standing.agent === d.agent) {
+       log(
+         `${d.context}: the request #${read.standing.ask} standing on #${d.number} asks for ${d.agent}, ` +
 diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
 index 0dd288f5..7473b480 100644
 --- a/src/adapters/aggregation.ts
@@ -378,7 +396,7 @@ index 9db27128..3dc4c98b 100644
  
  const entry = (id: number, body: string, over: { human?: boolean; quoted?: boolean } = {}): IdentifiedComment => ({
 diff --git a/src/domain/work/thread.test.ts b/src/domain/work/thread.test.ts
-index 297378e4..08018ca0 100644
+index 297378e4..16b1b48f 100644
 --- a/src/domain/work/thread.test.ts
 +++ b/src/domain/work/thread.test.ts
 @@ -55,6 +55,13 @@ const readers: TurnReaders = {
@@ -421,7 +439,7 @@ index 297378e4..08018ca0 100644
      expect(
        latestRequest(
          "",
-@@ -514,6 +523,119 @@ describe("latestRequest", () => {
+@@ -514,6 +523,135 @@ describe("latestRequest", () => {
      ).toEqual({ agent: "reviewer", claim: { kind: "comment", id: command.id } });
    });
  
@@ -477,6 +495,22 @@ index 297378e4..08018ca0 100644
 +        markerReaders,
 +      ),
 +    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: command.id } });
++  });
++
++  // The patrol's shape (#986/#1207): a person's command nothing took up, the marker the
++  // pass dispatched for it, and that run's claim and ending. The command is a person's
++  // comment and is the target the link names; without the link it would stand again and
++  // the next validation would start the agent the patrol already started.
++  test("a marker that dispatched a person's command spends it", () => {
++    const command = humanAt("/engineer");
++    const marker = machineAt(`DISPATCH engineer FULFILS ${command.id}`);
++    expect(
++      latestRequest(
++        "",
++        [command, marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
++        markerReaders,
++      ),
++    ).toBeUndefined();
 +  });
 +
 +  /**
@@ -541,7 +575,7 @@ index 297378e4..08018ca0 100644
    // A marker a run claimed IN PLACE and never answered is the dead claim `holdHealed`
    // frees and `claim-turn` retakes: the marker is still the request the next run is
    // started for — `claim-turn` re-claims the marker it finds the dead line on (#1194,
-@@ -666,6 +788,12 @@ describe("quoted entries", () => {
+@@ -666,6 +804,12 @@ describe("quoted entries", () => {
      endingAgent: (body) => /atomaton:agent=(\S+)/.exec(body)?.[1] ?? "",
      wrappedUp: (body) => body.includes("atomaton:handover=wrapped-up"),
      isMachineryHold: (body) => body.includes("atomaton:hold=validation"),
@@ -905,6 +939,73 @@ index 3b67cf68..6e9367ae 100644
        : { claim }),
      verdictPassed: values["verdict-passed"] === undefined ? undefined : isTrue(values["verdict-passed"]),
      // The chain identity a hand-off carries (#194): the refusal that ends the chain
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index 11967903..e0eb65ce 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -268,6 +268,18 @@ function dispatched(calls: readonly (readonly string[])[]): string | undefined {
+   return call === undefined ? undefined : call.join(" ");
+ }
+ 
++/**
++ * The dispatch markers the pass POSTED, as bodies — `commentOnWithId`'s wire shape
++ * (`-f body=...`), which is not the `gh issue comment` one `posted` reads.
++ */
++function markersPosted(calls: readonly (readonly string[])[]): string[] {
++  return calls.flatMap((call) => {
++    if (!call.join(" ").includes("/comments") || !call.includes("POST")) return [];
++    const raw = call.find((arg) => arg.startsWith("body=")) ?? "";
++    return [raw.slice("body=".length)];
++  });
++}
++
+ /** Every dispatch the pass made, in order — a pass that starts one turn must show one. */
+ function dispatches(calls: readonly (readonly string[])[]): string[] {
+   return calls.filter((call) => call[0] === "workflow").map((call) => call.join(" "));
+@@ -393,6 +405,24 @@ describe("patrol-turns.ts", () => {
+     const dispatchAt = r.ghCalls.findIndex((call) => call[0] === "workflow");
+     expect(recordAt).toBeGreaterThan(dispatchAt);
+     expect(r.stderr).not.toContain("could not record");
++
++    // #1299: the marker records the ask this pass re-dispatched FOR. The run it starts
++    // claims the MARKER and its ending answers the marker, so the ask — which `release`
++    // said nothing would ever take up — is spent by nothing else, and without this line
++    // it stands for ever and the next validation starts the same agent again.
++    const [markerBody = ""] = markersPosted(r.ghCalls);
++    expect(markerBody).toContain("atomaton:dispatch=reviewer");
++    expect(markerBody, "the request this dispatch serves, on the marker").toContain("atomaton:dispatches=900");
++  });
++
++  // The #1207 arm, where the request is a person's command `refuseOutstandingRequest`
++  // deliberately left on the thread: the same line is what stops it standing afterwards.
++  test("a person's command the pass re-dispatches is named on the marker too", () => {
++    const r = run(PASS, rulesForNodes([{ number: 5, comments: [comment(900, "/engineer", 6, "MEMBER")] }]));
++    expect(r.status).toBe(0);
++    expect(dispatched(r.ghCalls), "the command's own agent is started").toBeDefined();
++    const [markerBody = ""] = markersPosted(r.ghCalls);
++    expect(markerBody).toContain("atomaton:dispatches=900");
+   });
+ 
+   /**
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index 99b86135..b21bbb25 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -461,6 +461,14 @@ function patrolNode(repo: string, node: OpenNode): Verdict {
+     number,
+     repo,
+     notify: resolveNotify(repo, number),
++    // The ask this pass is re-dispatching FOR (#1299), recorded on the marker it posts.
++    // The request is still on the thread by construction — that is what `release` means:
++    // a person's command this dispatch's run is the execution of (left in place above),
++    // or a dead request `settleDeadAsk` writes a receipt for rather than an answer. The
++    // run claims the MARKER and its ending answers the marker, so without this the ask
++    // stands for ever and the next validation dispatches the same agent again, for work
++    // this run already did.
++    fulfils: ask,
+   });
+ 
+   // `dispatched` is the attempt the record is for. `unconfirmed` and `failed` are
 diff --git a/src/workflows/runner/loop.ts b/src/workflows/runner/loop.ts
 index 400f3274..380a0e31 100644
 --- a/src/workflows/runner/loop.ts
