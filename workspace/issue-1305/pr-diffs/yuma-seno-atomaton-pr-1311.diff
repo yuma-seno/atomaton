@@ -1,3 +1,17 @@
+diff --git a/docs/work/how-it-works/how-a-run-ends.md b/docs/work/how-it-works/how-a-run-ends.md
+index 7c2e9fb92..7c09a033e 100644
+--- a/docs/work/how-it-works/how-a-run-ends.md
++++ b/docs/work/how-it-works/how-a-run-ends.md
+@@ -15,7 +15,8 @@ such a call left on the thread is the ending: the footer is appended onto it, so
+ the run still has exactly one.
+ 
+ The footer is the record of a run that reported — the run's link, its token count,
+-its metrics link — and it goes on those two comments and no others. The failure
++its metrics link, and the dashboard link — and it goes on those two comments and
++no others. The failure
+ notice below is a turn-ending comment without one: it links the run's log itself,
+ and a run that failed mid-turn has no token tally worth recording.
+ 
 diff --git a/src/domain/machinery/dashboard.ts b/src/domain/machinery/dashboard.ts
 new file mode 100644
 index 000000000..4b2c75181
@@ -216,7 +230,7 @@ index 000000000..4741a4d33
 +});
 diff --git a/src/domain/record/issue-tree-dashboard.ts b/src/domain/record/issue-tree-dashboard.ts
 new file mode 100644
-index 000000000..a219d50af
+index 000000000..d3a13b51e
 --- /dev/null
 +++ b/src/domain/record/issue-tree-dashboard.ts
 @@ -0,0 +1,478 @@
@@ -458,7 +472,7 @@ index 000000000..a219d50af
 +    ].join("\n");
 +  }
 +  return [
-+    `          <details class="node">`,
++      `<details class="node" open>`,
 +    `            <summary class="row${doneClass}">`,
 +    `              <span class="caret"></span>`,
 +    `              <span class="state ${dominant}"><span class="pip" style="background:${pipColor(dominant)}"></span>${STATE_WORD[dominant]}</span>`,
@@ -884,10 +898,10 @@ index 000000000..3c27a426b
 +});
 diff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
 new file mode 100644
-index 000000000..bd7c7df15
+index 000000000..942c2a0b1
 --- /dev/null
 +++ b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
-@@ -0,0 +1,327 @@
+@@ -0,0 +1,325 @@
 +#!/usr/bin/env bun
 +/**
 + * write-issue-tree-dashboard.ts — the issue tree dashboard, one static page.
@@ -932,13 +946,11 @@ index 000000000..bd7c7df15
 +  "run-number": string;
 +}
 +
-+import { DASHBOARD_BRANCH, DASHBOARD_PATH } from "../../domain/machinery/dashboard.ts";
++import { DASHBOARD_BRANCH, DASHBOARD_PATH as PAGE_PATH } from "../../domain/machinery/dashboard.ts";
 +
 +export const ref = defineScript<WriteDashboardArgs>(import.meta.url);
 +
-+const BRANCH = "atomaton-dashboard";
-+/** The page lives at the root, so Pages can serve the branch as-is. */
-+export const PAGE_PATH = "index.html";
++const BRANCH = DASHBOARD_BRANCH;
 +
 +/** How many closed issues are worth fetching, newest first. The page folds them. */
 +const CLOSED_CEILING = 400;
@@ -1216,7 +1228,7 @@ index 000000000..bd7c7df15
 +  });
 +}
 diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
-index a3e916af4..15b71cabd 100644
+index a3e916af4..e2dbf8916 100644
 --- a/src/workflows/atomaton-runner.wac.ts
 +++ b/src/workflows/atomaton-runner.wac.ts
 @@ -23,6 +23,7 @@ import { ref as notifyLimitReachedRef } from "../entrypoints/machinery/notify-li
@@ -1258,13 +1270,23 @@ index a3e916af4..15b71cabd 100644
    // This replaced a rootless podman container and the seventy lines that built it
    // -- an overlay of $HOME, a generated /etc/passwd, subordinate id ranges, a
    // newuidmap shim. The decision, in one paragraph:
-@@ -829,6 +849,18 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
+@@ -829,6 +849,9 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
      env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
      run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
    }),
 +  // Both dashboard steps never fail the job: the script turns every failure of its
 +  // own into a `::warning::`, because a dashboard that breaks the run it reports on
 +  // is a dashboard nobody asked for (#1307).
+   dirtyStep,
+   configFindingsStep,
+   new TypedOutputsStep({
+@@ -902,6 +925,18 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
+   turnEndingStep,
+   removeLabelStep,
+   stripClosedLabelsStep,
++  // The run-end dashboard write sits AFTER the labels settle: waiting-for-person
++  // is applied above this line, so a run handed to a person leaves the page
++  // reading "needs you", not a stale "running" until the next run (#1307).
 +  new TypedOutputsStep({
 +    name: "Write the issue tree dashboard (run end)",
 +    if: "always()",
@@ -1274,6 +1296,6 @@ index a3e916af4..15b71cabd 100644
 +      "run-number": "${{ github.run_number }}",
 +    })}\n`,
 +  }),
-   dirtyStep,
-   configFindingsStep,
-   new TypedOutputsStep({
+   dispatchNextAgentStep,
+   armChecksWaitStep,
+   expireChecksWaitStep,
