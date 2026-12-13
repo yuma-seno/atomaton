@@ -34123,9 +34123,9 @@
   {
     "path": "sessions/issue-1333/reviewer.json",
     "agent": "reviewer",
-    "messages": 110,
-    "calls": 63,
-    "failed": 0,
+    "messages": 137,
+    "calls": 78,
+    "failed": 2,
     "refused": 0,
     "skills": [
       "conventions"
@@ -34133,18 +34133,20 @@
     "reported": true,
     "tools": {
       "get_pr": 1,
-      "get_pr_diff": 1,
-      "grep": 22,
-      "read": 24,
+      "get_pr_diff": 2,
+      "grep": 24,
+      "read": 31,
       "glob": 1,
-      "get_check_runs": 1,
-      "get_pr_reviews": 1,
-      "list_pr_review_comments": 1,
+      "get_check_runs": 2,
+      "get_pr_reviews": 2,
+      "list_pr_review_comments": 2,
       "get_issue_comments": 3,
       "load_skill": 1,
       "list": 1,
       "fetch": 5,
-      "get_issue": 1
+      "get_issue": 1,
+      "check_merge_readiness": 1,
+      "merge_pr": 1
     },
     "acts": {},
     "runs": [
@@ -34177,6 +34179,30 @@
           }
         },
         "started": "2026-12-13T16:56:36Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-13T18:20:15Z",
+        "ended_because": "completed",
+        "iterations": 9,
+        "loop_recoveries": 0,
+        "messages": 137,
+        "seconds": 45,
+        "server_calls": {
+          "files_readonly": {
+            "grep": 2,
+            "read": 7
+          },
+          "github": {
+            "check_merge_readiness": 1,
+            "get_check_runs": 1,
+            "get_pr_diff": 1,
+            "get_pr_reviews": 1,
+            "list_pr_review_comments": 1,
+            "merge_pr": 1
+          }
+        },
+        "started": "2026-12-13T18:19:30Z"
       }
     ]
   },
@@ -35103,6 +35129,19 @@
   },
   {
     "path": "sessions/issue-1348/archive/atomaton-1.json",
+    "agent": "atomaton",
+    "messages": 3,
+    "calls": 0,
+    "failed": 0,
+    "refused": 0,
+    "skills": [],
+    "reported": false,
+    "tools": {},
+    "acts": {},
+    "runs": []
+  },
+  {
+    "path": "sessions/issue-1348/archive/atomaton-2.json",
     "agent": "atomaton",
     "messages": 3,
     "calls": 0,
