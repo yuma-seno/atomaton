@@ -28,6 +28,12 @@
  *   deliverable — it is text an adopter diffs, merges and reviews — and it is
  *   asserted only on the producing side. The consumer keeps reading whatever an
  *   earlier release shipped;
+ * - every workflow in the archive holds only expressions GitHub Actions can parse.
+ *   The bytes being the build's own is not enough: a generated file can be exactly
+ *   what this checkout built and still be one GitHub refuses at load, which starts a
+ *   run with zero jobs and no log line naming the expression. #1361 is what that cost
+ *   — a deploy workflow holding `fromJSON(...) * 6`, an operator the expression
+ *   language does not have, which could not be dispatched at all;
  * - every entry's bytes are the bytes the build holds at the same path, with the
  *   two sizes named. The manifest is the build's own inventory, so it cannot notice
  *   an asset taken from a DIFFERENT tree: a zip rewritten after it was taken, or a
@@ -57,6 +63,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { RELEASE_MANIFEST } from "./domain/machinery/machinery-layout.ts";
 import type { ReleaseManifest } from "./domain/machinery/release-manifest.ts";
+import { WORKFLOW_PATH, workflowExpressionProblems } from "./domain/delivery/workflow-expressions.ts";
 import { zipRawEntries } from "./entrypoints/machinery/lib/zip-read.ts";
 
 /** Everything the check is given: the tag, the manifest's bytes, the archive's entries, the build's. */
@@ -152,6 +159,15 @@ export function verify({ tag, manifest, entries, built }: ReleaseArchive): strin
       continue;
     }
     if (bytes.includes(0)) problems.push(`${path} contains a NUL byte`);
+  }
+
+  // Bytes that are the build's own and a file GitHub still will not load: the expression
+  // layer is inside the text, so the byte comparison above cannot see it and a YAML
+  // parser accepts the whole file. Each finding carries the line it sits on, which is
+  // the one thing a person needs in order to fix it.
+  for (const [path, bytes] of entries) {
+    if (!WORKFLOW_PATH.test(path)) continue;
+    problems.push(...workflowExpressionProblems(path, Buffer.from(bytes).toString("utf8")));
   }
 
   return problems;
