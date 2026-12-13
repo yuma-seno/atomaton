@@ -30,6 +30,7 @@
  * rather than a hunt through every judgement's own I/O.
  */
 import { openUnderOf } from "./issue-links.ts";
+import { awaitingChecksGraceMinutes } from "../runner/config.ts";
 import { readers, readAskState, endingWalkReaders, type AskComment, type ThreadLock } from "./thread.ts";
 import { askStanding, isRequest, newestEventEntry } from "../../domain/work/thread.ts";
 import { handoverOf } from "../../domain/work/handover.ts";
@@ -71,6 +72,10 @@ export function lockAbandoned(
       parked: lock.park !== undefined,
       parkedSince: lock.park?.at ?? "",
       awaitingChecks: lock.park?.awaitingChecks === true,
+      // The wait is the project's own: a check given more than the default 30 minutes
+      // is waited for longer, and a grace written here would release a live
+      // validation's lock while it was still polling.
+      awaitingChecksGraceMinutes: awaitingChecksGraceMinutes(),
       openUnder: lock.park !== undefined ? openUnderOf(repo, number) : 0,
       liveness,
       nowMs,

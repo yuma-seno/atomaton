@@ -37,6 +37,7 @@ import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
 import { AGENT_TAG, DISPATCHED_BY_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG, withoutTags } from "./tags.ts";
 import { runLivenessOn } from "./run-status.ts";
 import { openUnderOf } from "./issue-links.ts";
+import { awaitingChecksGraceMinutes } from "../runner/config.ts";
 import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "../../domain/work/addressee.ts";
 import { lockVerdict } from "../../domain/work/stale-lock.ts";
 import { parseCommentCommand } from "../../domain/work/comment-command.ts";
@@ -1239,6 +1240,8 @@ function holdHealed(
     parked: lock.park !== undefined,
     parkedSince: lock.park?.at ?? "",
     awaitingChecks: lock.park?.awaitingChecks === true,
+    // The validation's wait, as this project configured it — see `node-lock.ts`.
+    awaitingChecksGraceMinutes: awaitingChecksGraceMinutes(),
     openUnder: lock.park !== undefined ? openUnderOf(repo, number) : 0,
     // The claim this walk left open, asked about by the canonical fact's own read (#1146):
     // the pointer is the thread's, the answer never is.

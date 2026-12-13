@@ -32,12 +32,29 @@
  * — so everything else stays a typo — and the reader that turns them into fields.
  * `domain/delivery/deploy-jobs.ts` is the one caller that has any.
  *
+ * ## What every list shares, and is decided here
+ *
+ * `wave` and `timeout_minutes`, because neither is specific to checks or to
+ * deployments: one says what runs at the same time and the other says how long that
+ * entry's job may last. Two facts about the LIST are judged here as well, and neither
+ * can be seen from inside an entry — the waves have to be numbered without gaps, and
+ * the whole plan has to fit inside what a job waiting on it can last
+ * (`domain/delivery/wave-plan.ts` holds both rules).
+ *
  * Problems come back rather than throwing, and every entry is checked rather than
  * stopping at the first: somebody fixing their configuration should see everything
  * wrong with it.
  */
 import { resolveDeclaredSecrets } from "./declared-secrets.ts";
 import { DEFAULT_RUNNER, resolveRunsOn } from "./runner-label.ts";
+import {
+  MAX_TIMEOUT_MINUTES,
+  WAVE_LIMIT,
+  waveGapProblem,
+  waveMinutes,
+  wavePlan,
+  waitProblem,
+} from "./wave-plan.ts";
 
 /** One named piece of work, as configuration declares it. */
 export interface DeclaredJob {
@@ -52,6 +69,21 @@ export interface DeclaredJob {
    * empty is the ordinary answer.
    */
   readonly secrets: readonly string[];
+  /**
+   * Which batch of the list this job runs with. Entries sharing one run at the same
+   * time; a wave starts when the one before it has finished. Default 1, which is every
+   * entry of a list that never mentions waves.
+   *
+   * A wave above [`WAVE_LIMIT`] is refused rather than ignored: the workflow carries one
+   * job per wave, so an entry in wave 6 would be an entry no job reads.
+   */
+  readonly wave: number;
+  /**
+   * How long this job may take, in minutes, and what a job waiting on the run has to
+   * allow for. Default 30 for a check and 60 for a deployment — the ceilings those jobs
+   * had before a project could say otherwise.
+   */
+  readonly timeoutMinutes: number;
 }
 
 /** The keys one list owns beyond the shared ones, and how to read them. */
@@ -77,6 +109,15 @@ export interface DeclaredJobsRules<Extra extends object = Record<never, never>> 
    * owns each one.
    */
   readonly secrets: ReadonlySet<string>;
+  /**
+   * What an entry that names no `timeout_minutes` is given, in minutes.
+   *
+   * Per list rather than one number, because the two jobs are not the same size: a check
+   * reads a pull request and a deployment builds and ships. 30 and 60 are what those
+   * jobs were before an entry could say otherwise, so a project that never mentions this
+   * key gets the behaviour it had.
+   */
+  readonly defaultTimeoutMinutes: number;
   /** Present only for a list with keys of its own. */
   readonly extra?: ExtraKeys<Extra>;
   /**
@@ -105,7 +146,17 @@ const NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
  * judges an entry's keys by that release's set, and this list is what a version's own
  * declaration starts from.
  */
-export const DECLARED_JOB_KEYS = ["name", "runs_on", "commands", "secrets"] as const;
+export const DECLARED_JOB_KEYS = [
+  "name",
+  "runs_on",
+  "commands",
+  "secrets",
+  // Both belong to every list: a wave is what makes a list parallel, and a timeout is
+  // what makes one entry slower than the rest. Nothing about either is specific to
+  // checks or to deployments, so they are shared keys rather than an arm's own.
+  "wave",
+  "timeout_minutes",
+] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -174,14 +225,62 @@ export function resolveDeclaredJobs<Extra extends object = Record<never, never>>
     const extra = rules.extra ? rules.extra.read(entry, where, problems) : ({} as Extra);
     if (extra === null) return;
 
+    // Both of the shared numeric keys, read the same way and reported the same way: a
+    // value out of range is a job that either never starts or is killed early, and the
+    // entry is dropped rather than run with a guess. See `readWhole`.
+    const wave = readWhole(entry.wave, { key: "wave", fallback: 1, min: 1, max: WAVE_LIMIT }, where, problems);
+    if (wave === null) return;
+    const timeoutMinutes = readWhole(
+      entry.timeout_minutes,
+      { key: "timeout_minutes", fallback: rules.defaultTimeoutMinutes, min: 1, max: MAX_TIMEOUT_MINUTES },
+      where,
+      problems,
+    );
+    if (timeoutMinutes === null) return;
+
     const runner = resolveRunsOn(entry.runs_on);
     for (const problem of runner.problems) problems.push(`${where}: ${problem}`);
 
     seen.add(name);
-    jobs.push({ name, runsOn: runner.labels, commands, secrets, ...extra });
+    jobs.push({ name, runsOn: runner.labels, commands, secrets, wave, timeoutMinutes, ...extra });
   });
 
+  // Two facts about the LIST rather than about an entry, and neither can be seen from
+  // inside one: the waves have to be numbered without gaps, and the whole plan has to
+  // fit inside what a job waiting on it can last. Reporting the first is what makes the
+  // renumbering in `wave-plan.ts` a fact about a selection rather than a way to paper
+  // over a project's typo; reporting the second is what stops a raised `timeout_minutes`
+  // from turning into a wait that gives up first.
+  if (jobs.length > 0) {
+    const gap = waveGapProblem(jobs.map((job) => job.wave));
+    if (gap !== "") problems.push(`${rules.where} ${gap}`);
+    const wait = waitProblem(waveMinutes(wavePlan(jobs)));
+    if (wait !== "") problems.push(`${rules.where}: ${wait}`);
+  }
+
   return { jobs, problems };
+}
+
+/**
+ * A whole number in range, or the fallback when the key is absent.
+ *
+ * Null when the entry has to be dropped, which is why this reports rather than casts. A
+ * string that looks like a number is refused along with everything else: YAML writes
+ * `wave: 2` unquoted, so `wave: "2"` is somebody's mistake, and reading it as 2 would
+ * accept a shape nothing else here accepts.
+ */
+function readWhole(
+  raw: unknown,
+  bounds: { readonly key: string; readonly fallback: number; readonly min: number; readonly max: number },
+  where: string,
+  problems: string[],
+): number | null {
+  if (raw === undefined || raw === null) return bounds.fallback;
+  if (typeof raw !== "number" || !Number.isInteger(raw) || raw < bounds.min || raw > bounds.max) {
+    problems.push(`${where}: \`${bounds.key}\` must be a whole number from ${bounds.min} to ${bounds.max}.`);
+    return null;
+  }
+  return raw;
 }
 
 /**

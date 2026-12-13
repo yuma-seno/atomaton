@@ -1,7 +1,14 @@
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
-import { COMMANDS_VAR, matrixJob, matrixSecretEnv, RUN_DECLARED_COMMANDS } from "./actions/declared-job.ts";
+import {
+  COMMANDS_VAR,
+  matrixJob,
+  matrixSecretEnv,
+  RUN_DECLARED_COMMANDS,
+  type WavePrerequisite,
+} from "./actions/declared-job.ts";
+import { WAVE_SLOTS, waveOutput } from "../domain/delivery/wave-plan.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs, scriptFile } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
@@ -25,9 +32,21 @@ import { ref as planDeployRef } from "../entrypoints/machinery/plan-deploy.ts";
 // GitHub job, so it picks its own machine and is handed the secrets it named and no
 // others -- the arrangement `checks` already had.
 //
-// `max-parallel: 1` and `fail-fast: true` keep what the single job did provide:
-// declared order, and a stop at the first failure. With one deployment already
-// broken, continuing puts more of the estate in an unknown state rather than less.
+// ## Waves, which is what replaced declared order
+//
+// Parallel jobs lost the two things the single job did provide — an order, and a stop at
+// the first failure — and both came back as configuration. `wave` groups the entries:
+// everything in one wave runs at the same time, and the next wave starts when that one
+// has finished, so an entry that has to ship after another says so by being in a later
+// wave. A run repacks the waves it selected, so a run that deploys only wave 2 does not
+// wait for a wave 1 it does not have.
+//
+// `fail-fast: false`, deliberately, and it is the opposite of what the single job did.
+// One deployment failing in a wave must not cancel its siblings: a release and a cloud
+// rollout in the same wave are independent, and a cancelled sibling is a half-shipped
+// estate nobody chose. What the single job's failure did provide — nothing after it
+// runs — is the wave boundary's job now: the next wave does not start, and
+// `dispatch-new-tags` does not run either.
 //
 // ## One trigger, started at the default branch
 //
@@ -74,6 +93,20 @@ import { ref as planDeployRef } from "../entrypoints/machinery/plan-deploy.ts";
 
 const PLAN_JOB = "plan-deploy";
 const DEPLOY_JOB = "deploy";
+
+/**
+ * The wave slots the deployment jobs are written out for.
+ *
+ * Written out because a workflow cannot open a job per item of data it does not have.
+ * `domain/delivery/wave-plan.ts` holds the count, and a `wave` past the last slot is
+ * refused at configuration time rather than silently dropped.
+ */
+type DeployWaveOutput = `w${1 | 2 | 3 | 4 | 5}`;
+
+/** The plan output one wave slot's job reads. */
+function deployOutput(slot: number): DeployWaveOutput {
+  return waveOutput(slot) as DeployWaveOutput;
+}
 const DISPATCH_TAGS_JOB = "dispatch-new-tags";
 const PLAN_STEP_ID = "plan";
 
@@ -91,17 +124,30 @@ const PLAN_STEP_ID = "plan";
  * deployed supplies only what the commands operate on. It is the same split
  * `plan-checks` makes, for the same reason.
  */
-const planJob = new DefinedJob<{ jobs: string; tags_before: string }>(
+const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_minutes", string>>(
   PLAN_JOB,
   {
     "runs-on": "ubuntu-latest",
     "timeout-minutes": 5,
     permissions: { contents: "read" },
     outputs: {
-      jobs: `\${{ steps.${PLAN_STEP_ID}.outputs.jobs }}`,
+      // One matrix per wave slot, so each wave is a job of its own and the waves run in
+      // the order they were declared. A slot nothing was selected for is published as
+      // `[]`, which is what makes its job skip.
+      ...(Object.fromEntries(
+        WAVE_SLOTS.map((slot) => [
+          deployOutput(slot),
+          `\${{ steps.${PLAN_STEP_ID}.outputs.${deployOutput(slot)} }}`,
+        ]),
+      ) as Record<DeployWaveOutput, string>),
       // The tags that existed before anything deployed. Empty when there is nothing
       // to watch for, which is what skips the job below.
       tags_before: `\${{ steps.${PLAN_STEP_ID}.outputs.tags_before }}`,
+      // How long a job waiting on a deployment run must allow, derived from the
+      // timeouts the entries declared rather than written here — a project that raises
+      // one would otherwise have the wait give up while the deployment is still running.
+      // Read by the tag dispatch below, for both its own ceiling and its poll budget.
+      wait_minutes: `\${{ steps.${PLAN_STEP_ID}.outputs.wait_minutes }}`,
     },
   },
   [
@@ -121,6 +167,11 @@ const planJob = new DefinedJob<{ jobs: string; tags_before: string }>(
         ATOMATON_DEPLOY_TARGET_INPUT: "${{ inputs.target }}",
         ATOMATON_DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
         ATOMATON_REPO: "${{ github.repository }}",
+        // The script's own poll budget, from the same number the job's ceiling is: a
+        // budget written here would stop asking while the deployment was still running,
+        // and `adapters/github/workflow-runs.ts` would report a wait that gave up as an
+        // unreadable run. One read every ten seconds.
+        ATOMATON_RUN_WAIT_ATTEMPTS: `\${{ fromJSON(needs.${PLAN_JOB}.outputs.wait_minutes) * 6 }}`,
         // The two ends of what a push delivered. A tag can become deployable without
         // any event naming it -- tag a commit on a branch, merge the branch, and the
         // tag now points inside the protected branch -- and `before...after` is
@@ -190,31 +241,12 @@ const runStep = new TypedOutputsStep({
   run: renameSecretSlots() + "\n" + RUN_DECLARED_COMMANDS,
 });
 
-const deployJob = matrixJob(
-  DEPLOY_JOB,
-  planJob,
-  {
-    timeoutMinutes: 60,
-    // One deployment at a time, in declared order, stopping at the first failure --
-    // what the single job used to provide by running them in a loop.
-    failFast: true,
-    maxParallel: 1,
-    permissions: {
-      // Write because cutting a release is a deployment, and the commonest thing a
-      // deployment does on GitHub itself is create a release or a tag. Read would
-      // mean every project that ships that way needs a personal access token in its
-      // entry's `secrets` instead -- a long-lived credential, manually rotated,
-      // usually scoped wider than this. The weaker-looking permission produces the
-      // worse arrangement.
-      contents: "write",
-      // So a deployment can exchange the run's identity for short-lived cloud
-      // credentials instead of a long-lived key in a repository secret. Declared
-      // here because a job's `permissions:` is one of the few things a command
-      // genuinely cannot express -- unused, it grants nothing.
-      "id-token": "write",
-    },
-  },
-  [
+/**
+ * One deployment's job, as this list runs it: the entry's commands on the entry's
+ * machine, with the entry's credentials and nobody else's.
+ */
+function deploySteps(): readonly unknown[] {
+  return [
     // Each entry says which tree it operates on, because they can differ within one
     // run: a merge that makes a tag reachable deploys both that branch's entries and
     // that tag's, and the tag's commands must see the TAG. Empty means the ref that
@@ -226,8 +258,77 @@ const deployJob = matrixJob(
     new SetupBunAction({ name: "Setup Bun" }),
     environmentSetupStep(WORKTREE_MACHINERY),
     runStep,
-  ],
-);
+  ];
+}
+
+/** The permissions one deployment job needs, whatever wave it is in. */
+const DEPLOY_PERMISSIONS = {
+  // Write because cutting a release is a deployment, and the commonest thing a
+  // deployment does on GitHub itself is create a release or a tag. Read would
+  // mean every project that ships that way needs a personal access token in its
+  // entry's `secrets` instead -- a long-lived credential, manually rotated,
+  // usually scoped wider than this. The weaker-looking permission produces the
+  // worse arrangement.
+  contents: "write",
+  // So a deployment can exchange the run's identity for short-lived cloud
+  // credentials instead of a long-lived key in a repository secret. Declared
+  // here because a job's `permissions:` is one of the few things a command
+  // genuinely cannot express -- unused, it grants nothing.
+  "id-token": "write",
+} as const;
+
+/**
+ * The wave jobs: one per slot, each waiting for the slot before it.
+ *
+ * `fail-fast: false` and no `max-parallel`: everything a wave selected runs at the same
+ * time, and one failure does not cancel its siblings — the wave boundary is what stops
+ * the run. See the header for why that is the deliberate opposite of what the single
+ * deployment job did.
+ *
+ * Each job's `timeout-minutes` is its entry's own, read from the matrix, because one
+ * list can hold a two-minute tag cut and a forty-minute cloud rollout.
+ */
+const deployWaveJobs: DefinedJob[] = [];
+{
+  let after: readonly WavePrerequisite[] = [];
+  for (const slot of WAVE_SLOTS) {
+    const job = matrixJob(
+      `${DEPLOY_JOB}-w${slot}`,
+      planJob,
+      {
+        output: deployOutput(slot),
+        after,
+        failFast: false,
+        permissions: DEPLOY_PERMISSIONS,
+      },
+      deploySteps(),
+    );
+    deployWaveJobs.push(job);
+    after = [{ job, output: deployOutput(slot) }];
+  }
+}
+
+/**
+ * Why the tag dispatch may run: every wave it waits for either ran or had nothing in it.
+ *
+ * Read per slot rather than as `no result was a failure`, so a wave that was selected
+ * and skipped — the chain stopping behind a failure — is not taken for an empty one. A
+ * wave that failed is neither of the two, so the dispatch does not run: a tag from a run
+ * that did not finish is not one to build on.
+ */
+function deployWavesSucceeded() {
+  let condition = JobCondition.isNot(planJob.rawOutputs.tags_before, "");
+  for (const slot of WAVE_SLOTS) {
+    condition = condition.and(
+      JobCondition.is((deployWaveJobs[slot - 1] as DefinedJob).rawResult, "success").or(
+        JobCondition.is(planJob.rawOutputs[deployOutput(slot)], "[]"),
+      ),
+    );
+  }
+  // A skipped dependency would otherwise skip this job whatever its own condition says,
+  // which is why every term above is written out and `always()` makes it evaluated.
+  return JobCondition.of("always() && !cancelled()").and(condition);
+}
 
 /**
  * Start a deploy run for each tag the deployments above created, and wait for it.
@@ -243,28 +344,32 @@ const deployJob = matrixJob(
  * It also waits for the dispatched run to finish, because a dispatch is not a
  * deployment. Without the wait this job went green as soon as GitHub accepted the
  * request, and the release it was supposed to publish did not exist yet; whatever
- * ran next failed looking for it. The timeout below therefore covers the other run's
- * own sixty-minute deployment job, not just the dispatch.
+ * ran next failed looking for it.
+ *
+ * So both numbers come from the planning job: `wait_minutes` is derived from the
+ * timeouts the deployment entries declared (see `domain/delivery/wave-plan.ts`), and it
+ * bounds the job and the poll budget the script spends. Written here instead, either one
+ * would be a number that a project could outgrow by raising a `timeout_minutes`, and the
+ * wait would then report a still-running deployment as a failed one.
  *
  * Skipped when `tags_before` is empty, which is how the planning job says there is
  * nothing to watch for — no `on_tag` entry, nothing deploying, or a run that was
  * itself started by a tag and so must not start another.
  *
- * Skipped too when a deployment failed. Fail-fast already stopped the rest, and a
- * tag from a run that did not finish is not one to build on.
+ * Skipped too when any wave did not finish. `deployWavesSucceeded` is the whole of that
+ * condition, and it is per wave rather than per job: a tag from a run that did not
+ * finish is not one to build on.
  */
 const dispatchNewTagsJob = new DefinedJob(
   DISPATCH_TAGS_JOB,
   {
-    needs: [planJob, deployJob],
-    if: JobCondition.isNot(planJob.rawOutputs.tags_before, "").and(
-      JobCondition.is(deployJob.rawResult, "success"),
-    ),
+    needs: [planJob, ...deployWaveJobs],
+    if: deployWavesSucceeded(),
     "runs-on": "ubuntu-latest",
-    // The tag deployment this waits for has a sixty-minute job of its own. This one
-    // only polls, so it needs barely more than that, but a wait that is shorter than
-    // the thing it waits for reports a timeout as a publish failure.
-    "timeout-minutes": 75,
+    // Exactly what the deployment the wait is for may last. This job only polls, so it
+    // needs nothing beyond that — but a wait shorter than the thing it waits for reports
+    // a timeout as a publish failure.
+    "timeout-minutes": `\${{ fromJSON(needs.${PLAN_JOB}.outputs.wait_minutes) }}` as unknown as number,
     // The one job here that may start a workflow, and it runs nothing a project
     // wrote. `contents: read` is for the checkout that brings the script.
     permissions: { contents: "read", actions: "write" },
@@ -278,6 +383,11 @@ const dispatchNewTagsJob = new DefinedJob(
       env: {
         GH_TOKEN: "${{ github.token }}",
         ATOMATON_REPO: "${{ github.repository }}",
+        // The script's own poll budget, from the same number the job's ceiling is: a
+        // budget written here would stop asking while the deployment was still running,
+        // and `adapters/github/workflow-runs.ts` would report a wait that gave up as an
+        // unreadable run. One read every ten seconds.
+        ATOMATON_RUN_WAIT_ATTEMPTS: `\${{ fromJSON(needs.${PLAN_JOB}.outputs.wait_minutes) * 6 }}`,
         // Read from here rather than passed as an argument: it is a list, and a
         // repository with five hundred tags would otherwise be a five-hundred
         // element argv. See the script.
@@ -350,4 +460,4 @@ export const atomatonDeploy = new Workflow("atomaton-deploy", {
   // merge deploy of an unrelated branch is a wait nobody chose.
   concurrency: { group: "atomaton-deploy-${{ inputs.ref || github.ref }}", "cancel-in-progress": false },
   permissions: { contents: "read" },
-} as unknown as GWT.Workflow).addJobs([planJob, deployJob, dispatchNewTagsJob]);
+} as unknown as GWT.Workflow).addJobs([planJob, ...deployWaveJobs, dispatchNewTagsJob]);

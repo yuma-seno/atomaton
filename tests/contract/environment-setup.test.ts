@@ -13,10 +13,17 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { WAVE_SLOTS } from "../../src/domain/delivery/wave-plan.ts";
 
 const SETUP_STEP = "Run configured environment setup";
 
-/** The three jobs, and the step in each that runs what the project declared. */
+/**
+ * Every job that runs what the project declared, and the step in it that does.
+ *
+ * One per wave and per kind, written from the same slot list the workflows are
+ * generated from: a wave added or a slot lost upstream fails here rather than shipping a
+ * job that never sets the environment up.
+ */
 const JOBS = [
   {
     workflow: "atomaton-runner",
@@ -24,29 +31,31 @@ const JOBS = [
     projectCommands: "Run agent",
     why: "the agent's own shell, which is the environment every other one is compared against",
   },
-  {
-    workflow: "atomaton-check",
-    // The job that runs the project's commands, which is no longer the one a ruleset
-    // names: that name moved to the job which only collects the verdicts. Both of the
-    // jobs that run a check are listed, because both of them read the environment
-    // setup from the same machinery.
-    job: "checks",
-    projectCommands: "Run this check's commands",
-    why: "the verdict a pull request merges on",
-  },
-  {
-    workflow: "atomaton-check",
-    job: "credentialled-checks",
-    projectCommands: "Run this check's commands",
-    why: "the other half of the same verdict",
-  },
-  {
+  ...WAVE_SLOTS.flatMap((slot) => [
+    {
+      workflow: "atomaton-check",
+      // The jobs that run the project's commands, which are no longer the one a ruleset
+      // names: that name belongs to the job which only collects the verdicts. Both kinds
+      // of check are listed, because both read the environment setup from the same
+      // machinery.
+      job: `checks-w${slot}`,
+      projectCommands: "Run this check's commands",
+      why: `the verdict a pull request merges on (wave ${slot})`,
+    },
+    {
+      workflow: "atomaton-check",
+      job: `credentialled-checks-w${slot}`,
+      projectCommands: "Run this check's commands",
+      why: `the other half of the same verdict (wave ${slot})`,
+    },
+  ]),
+  ...WAVE_SLOTS.map((slot) => ({
     workflow: "atomaton-deploy",
-    job: "deploy",
+    job: `deploy-w${slot}`,
     projectCommands: "Run this deployment's commands",
-    why: "the least frequent and the most expensive to get wrong",
-  },
-] as const;
+    why: `the least frequent and the most expensive to get wrong (wave ${slot})`,
+  })),
+];
 
 interface WorkflowDocument {
   jobs?: Record<string, { steps?: { name?: string; run?: string }[] }>;

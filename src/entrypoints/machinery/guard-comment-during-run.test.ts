@@ -693,12 +693,15 @@ describe("guard-comment-during-run.ts", () => {
 
   /**
    * `awaiting-checks` is a park with a different wait (#937, #965): the node is held for a
-   * validation whose CI wait defaults to 2400s under a 45-minute job, so the aggregation's
+   * validation whose CI wait is derived from the checks it runs, so the aggregation's
    * thirty-minute grace would release a live wait's hold — and the guard would keep a
-   * comment the verdict is about to act on. Forty minutes in, the hold still stands.
+   * comment the verdict is about to act on.
+   *
+   * The project here declares one check at the default 30 minutes, which is a 45-minute
+   * wait and a 60-minute grace. Forty minutes in, the hold still stands.
    */
   test("keeps deleting on an awaiting-checks hold inside its own grace", () => {
-    const configDir = makeConfigDir({});
+    const configDir = makeConfigDir({ checks: { jobs: [{ name: "lint", commands: ["x"] }] } });
     try {
       const r = runWithFakeGh(
         scriptPath("guard-comment-during-run.ts"),

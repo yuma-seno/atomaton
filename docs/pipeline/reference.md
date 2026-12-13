@@ -14,6 +14,8 @@ picks its own runner and a failure names itself.
 - name: cloud-names          # its job name; lowercase, digits and hyphens
   runs_on: ubuntu-latest     # a label, or a list of labels one runner must have
   secrets: [AWS_ROLE_ARN]    # repository secrets this entry — and only it — receives
+  wave: 1                    # which batch it runs with; default 1
+  timeout_minutes: 30        # its job's ceiling; default 30 for a check, 60 for a deployment
   commands:                  # in order, stopping at the first failure
     - ./scripts/check-env-names.sh
 ```
@@ -144,6 +146,68 @@ each one a name and a failure of its own.
 
 This applies to the jobs that run **your** commands. The agent's own run
 [stays on Linux](../tools/boundaries.md#why-the-agents-own-run-is-linux).
+
+## Waves and `timeout_minutes`
+
+Two keys on every entry, in both sections, and they answer two different questions.
+
+**`wave` says what runs at the same time.** Entries in the same wave run together; a
+wave starts when the one before it has finished. It is how an entry says it has to
+come after another one without giving up the parallelism everywhere else:
+
+```yaml
+deploy:
+  on_tag:
+    - name: release-prepare
+      tags: ["v*"]
+      commands: ["./scripts/release.sh prepare"]
+    - name: release-linux
+      wave: 2
+      tags: ["v*"]
+      commands: ["./scripts/release.sh linux"]
+    - name: release-macos
+      wave: 2
+      tags: ["v*"]
+      commands: ["./scripts/release.sh macos"]
+    - name: release-windows
+      wave: 2
+      tags: ["v*"]
+      commands: ["./scripts/release.sh windows"]
+    - name: release-publish
+      wave: 3
+      tags: ["v*"]
+      commands: ["./scripts/release.sh publish"]
+```
+
+Wave 1 prepares, the three platform builds run at the same time in wave 2, and wave 3
+publishes what they produced. Omit the key and an entry is in wave 1, so a list that
+never mentions waves behaves as one wave: everything at once.
+
+Number the waves from **1 with no gaps**, and no higher than **5**. The shipped
+workflow carries one job per wave, so a sixth would be entries no job reads; a missing
+wave is a wait nothing fills. Both are reported where you write them, not at run time.
+
+**A failure inside a wave does not cancel the entries beside it.** They are separate
+deployments on separate machines, and a cancelled sibling is a half-shipped estate
+nobody chose. What a failure does stop is everything after it: the next wave never
+starts, and the tag dispatch does not run.
+
+**A run's waves are packed again.** Selection can take part of the list — `on_demand`
+one target, `on_tag` the entries whose pattern claims the tag — so wave 2 can be
+selected while wave 1 is not. The run closes the gap and starts its first selected
+wave first; a run never waits for a wave it is not running.
+
+**`timeout_minutes` is that entry's own job ceiling**, in whole minutes from 1 to 360:
+30 for a check and 60 for a deployment when it is not written. It replaces what used
+to be one number for the whole list, which was wrong for both a two-minute lint and a
+forty-minute platform build.
+
+The two are checked against what waits for them. A validation waits for the whole
+check plan, and a tag dispatch waits for the whole deployment run, so each one's wait
+is derived from the entries it waits for rather than written as a constant — and a
+plan whose waves add up to more than a waiting job can last (six hours is GitHub's
+ceiling for one job) is refused where it is written, because a wait that gives up
+first reports a failure nobody caused.
 
 ## `checks.your_workflow`
 

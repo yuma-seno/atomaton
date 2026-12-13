@@ -4,6 +4,7 @@ import { DEFAULT_RUNNER, resolveDeclaredJobs, type DeclaredJobsRules } from "./d
 const CHECKED: DeclaredJobsRules = {
   where: "checks.jobs",
   secrets: new Set(["GH_TOKEN"]),
+  defaultTimeoutMinutes: 30,
 };
 
 /**
@@ -18,7 +19,14 @@ describe("resolveDeclaredJobs", () => {
     );
     expect(problems).toEqual([]);
     expect(jobs).toEqual([
-      { name: "cloud-names", runsOn: [DEFAULT_RUNNER], commands: ["./check.sh"], secrets: ["AWS_ROLE_ARN"] },
+      {
+        name: "cloud-names",
+        runsOn: [DEFAULT_RUNNER],
+        commands: ["./check.sh"],
+        secrets: ["AWS_ROLE_ARN"],
+        wave: 1,
+        timeoutMinutes: 30,
+      },
     ]);
   });
 
@@ -166,6 +174,7 @@ describe("resolveDeclaredJobs", () => {
     const WITH_BRANCHES: DeclaredJobsRules<{ branches: readonly string[] }> = {
       where: "deploy.on_merge",
       secrets: new Set(),
+      defaultTimeoutMinutes: 60,
       extra: {
         keys: ["branches"],
         read: (entry, where, problems) => {
@@ -201,5 +210,99 @@ describe("resolveDeclaredJobs", () => {
       expect(jobs).toEqual([]);
       expect(problems[0]).toContain("`branches` must be an array");
     });
+  });
+});
+
+/**
+ * `wave` and `timeout_minutes`: two keys every list shares, and two ways a list can be
+ * wrong without any single entry looking wrong.
+ *
+ * The wave is what makes a list parallel and the timeout is what lets one entry be
+ * slower than the rest, so a typo in either is not a refusal a person sees — it is a
+ * job that runs at the wrong time or is killed early.
+ */
+describe("the wave and the ceiling", () => {
+  const one = (over: Record<string, unknown> = {}) => ({ name: "lint", commands: ["x"], ...over });
+
+  test("a list that names neither gets wave 1 and the list's own default", () => {
+    // 30 for a check, 60 for a deployment: the per-list default is a field of the rules,
+    // so the reader does not know which list it is judging.
+    expect(resolveDeclaredJobs([one()], { ...CHECKED, defaultTimeoutMinutes: 30 }).jobs[0]).toMatchObject({
+      wave: 1,
+      timeoutMinutes: 30,
+    });
+    expect(resolveDeclaredJobs([one()], { ...CHECKED, defaultTimeoutMinutes: 60 }).jobs[0]).toMatchObject({
+      timeoutMinutes: 60,
+    });
+  });
+
+  test("both keys are read as declared", () => {
+    const { jobs, problems } = resolveDeclaredJobs(
+      [one({ wave: 1 }), one({ name: "slow", wave: 2, timeout_minutes: 120 })],
+      CHECKED,
+    );
+    expect(problems).toEqual([]);
+    expect(jobs.map((job) => [job.wave, job.timeoutMinutes])).toEqual([
+      [1, 30],
+      [2, 120],
+    ]);
+  });
+
+  /**
+   * Out of range is a job that either never starts (wave 0, or past the last slot a
+   * workflow carries) or is killed by a number nobody meant. The entry is dropped, and
+   * every one of them is reported in the same pass.
+   */
+  test("a wave outside 1..the slot count is refused, per entry", () => {
+    for (const wave of [0, 6, -1, 2.5]) {
+      const { jobs, problems } = resolveDeclaredJobs([one({ wave })], CHECKED);
+      expect(jobs, `wave ${wave}`).toEqual([]);
+      expect(problems[0], `wave ${wave}`).toContain("`wave` must be a whole number from 1 to 5");
+    }
+  });
+
+  test("a ceiling outside 1..360 is refused, and a string is not read as a number", () => {
+    for (const timeout_minutes of [0, 361, 30.5, "30"]) {
+      const { jobs, problems } = resolveDeclaredJobs([one({ timeout_minutes })], CHECKED);
+      expect(jobs, `timeout ${timeout_minutes}`).toEqual([]);
+      expect(problems[0], `timeout ${timeout_minutes}`).toContain(
+        "`timeout_minutes` must be a whole number from 1 to 360",
+      );
+    }
+  });
+
+  test("several bad entries are all reported rather than stopping at the first", () => {
+    const { jobs, problems } = resolveDeclaredJobs(
+      [one({ wave: 0 }), { name: "other", commands: ["x"], wave: 9 }],
+      CHECKED,
+    );
+    expect(jobs).toEqual([]);
+    expect(problems).toHaveLength(2);
+  });
+
+  /**
+   * A gap is a fault about the list, and no single entry shows it: the entries in wave 3
+   * would run after wave 1 with nothing in between. Packing the gap away would be the
+   * renumbering that belongs to a SELECTION, where a gap is ordinary.
+   */
+  test("waves that skip a number are reported against the list, with the wave that is missing", () => {
+    const { problems } = resolveDeclaredJobs([one({ wave: 1 }), one({ name: "two", wave: 3 })], CHECKED);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("checks.jobs");
+    expect(problems[0]).toContain("wave 2 has no entry");
+  });
+
+  /**
+   * The wait a job gives the plan is derived from the entries, so a list whose waves add
+   * up to more than one job can last is refused where it is written rather than waited
+   * for and reported as a failure nobody caused.
+   */
+  test("a plan a waiting job cannot cover is refused, and names the way out", () => {
+    const { problems } = resolveDeclaredJobs(
+      [one({ timeout_minutes: 200 }), one({ name: "later", wave: 2, timeout_minutes: 200 })],
+      CHECKED,
+    );
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("GitHub stops a job at six hours");
   });
 });

@@ -14,9 +14,10 @@
  * one, or widen the secrets one receives, because the list it could edit is not the
  * list that runs. That is what makes an entry naming `secrets` safe anywhere in it.
  */
-import type { DeclaredJobsResolution, DeclaredJobsRules } from "./declared-jobs.ts";
+import type { DeclaredJob, DeclaredJobsResolution, DeclaredJobsRules } from "./declared-jobs.ts";
 import { resolveDeclaredJobs } from "./declared-jobs.ts";
 import { CHECK_JOB_RESERVED } from "./declared-secrets.ts";
+import { DEFAULT_CHECK_TIMEOUT_MINUTES } from "./wave-plan.ts";
 
 /**
  * The list of checks.
@@ -25,7 +26,27 @@ import { CHECK_JOB_RESERVED } from "./declared-secrets.ts";
  * nothing reads a pull request's copy — so an entry may name its own `secrets`, and the
  * job that takes it runs in the default branch's tree.
  */
-export const CHECKS: DeclaredJobsRules = { where: "checks.jobs", secrets: CHECK_JOB_RESERVED };
+export const CHECKS: DeclaredJobsRules = {
+  where: "checks.jobs",
+  secrets: CHECK_JOB_RESERVED,
+  defaultTimeoutMinutes: DEFAULT_CHECK_TIMEOUT_MINUTES,
+};
+
+/**
+ * The two jobs one check can become, and which entries land in which.
+ *
+ * Here rather than in the workflow file, where this was a `jq` split over the published
+ * list. The rule is a fact about an entry — whether it named a secret decides which tree
+ * its commands run in — and a workflow that re-derived it was a second copy of that fact
+ * that could drift from `declared-secrets.ts`. The workflow now names each job's share
+ * of a wave by the output it reads, and the split is decided once, here.
+ */
+export const CHECK_SPLITS = [
+  /** The pull request's own tree, and no secret slots in the job at all. */
+  { name: "uncredentialled", wants: (job: DeclaredJob) => job.secrets.length === 0 },
+  /** The default branch's tree, and the secrets this one entry named. */
+  { name: "credentialled", wants: (job: DeclaredJob) => job.secrets.length > 0 },
+] as const;
 
 /**
  * Every check this configuration declares.

@@ -42,9 +42,21 @@ describe("resolveDeployJobs", () => {
         secrets: ["PROD_TOKEN"],
         tags: ["v*"],
         branches: [],
+        wave: 1,
+        timeoutMinutes: 60,
         trigger: "tag",
       },
     ]);
+  });
+
+  /**
+   * A deployment gets 60 minutes when its entry says nothing — the ceiling the single
+   * deployment job had — and the tag dispatch's wait is derived from it.
+   */
+  test("a deployment that names no ceiling gets 60 minutes", () => {
+    const jobs = jobsOf({ on_merge: [{ name: "ship", commands: ["./ship.sh"] }] });
+    expect(jobs[0]?.timeoutMinutes).toBe(60);
+    expect(jobs[0]?.wave).toBe(1);
   });
 
   test("no `deploy` section at all is a project that deploys nothing", () => {

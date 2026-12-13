@@ -18,6 +18,16 @@ describe("resolveChecks", () => {
     expect(jobs.map((job) => job.name)).toEqual(["verify"]);
   });
 
+  /**
+   * The per-list default: a check is given 30 minutes when its entry says nothing, and
+   * that number is what the validation's wait is derived from — so a list that never
+   * mentions timeouts produces the wait the workflow had before they existed.
+   */
+  test("a check that names no ceiling gets 30 minutes", () => {
+    const { jobs } = resolveChecks({ jobs: [ONE] });
+    expect(jobs[0]?.timeoutMinutes).toBe(30);
+  });
+
   test("declaring none is not a fault", () => {
     for (const section of [undefined, null, {}, { jobs: [] }]) {
       expect(resolveChecks(section)).toEqual({ jobs: [], problems: [] });

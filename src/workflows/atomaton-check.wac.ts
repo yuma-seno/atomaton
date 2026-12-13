@@ -1,7 +1,14 @@
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
-import { COMMANDS_VAR, matrixJob, matrixSecretEnv, RUN_DECLARED_COMMANDS } from "./actions/declared-job.ts";
+import {
+  COMMANDS_VAR,
+  matrixJob,
+  matrixSecretEnv,
+  RUN_DECLARED_COMMANDS,
+  type WavePrerequisite,
+} from "./actions/declared-job.ts";
+import { WAVE_SLOTS, waveOutput } from "../domain/delivery/wave-plan.ts";
 import { EXPORTED_MACHINERY, WORKTREE_MACHINERY } from "./actions/script-call.ts";
 import { dataCheckout, defaultBranchCheckout, machinerySteps } from "./actions/machinery-checkout.ts";
 import { scriptArrivalRun } from "./actions/script-arrival.ts";
@@ -35,17 +42,31 @@ import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
 // widen the secrets one receives. What that tree IS depends on what the entry named,
 // and the two paragraphs below are the whole of the difference.
 //
-// An entry that named none becomes a job in `checks`: the pull request is its working
-// tree, so a command reads the change in place, and its step has nowhere to put a
-// credential at all -- not an empty slot list, which is a fact about today's
-// configuration rather than a property of the workflow. See `runWithoutCredentials`.
+// An entry that named none becomes a matrix entry in a `checks-w<n>` job: the pull
+// request is its working tree, so a command reads the change in place, and its step has
+// nowhere to put a credential at all -- not an empty slot list, which is a fact about
+// today's configuration rather than a property of the workflow. See
+// `runWithoutCredentials`.
 //
-// An entry that named `secrets` becomes a job in `credentialled-checks`, and there the
-// working tree is the DEFAULT BRANCH and the pull request is a path to read at
-// `$ATOMATON_PR_TREE`. The asymmetry is the whole of the rule: a credential beside a
+// An entry that named `secrets` becomes a matrix entry in `credentialled-checks-w<n>`,
+// and there the working tree is the DEFAULT BRANCH and the pull request is a path to
+// read at `$ATOMATON_PR_TREE`. The asymmetry is the whole of the rule: a credential beside a
 // command means that command must be one a person released, so `./scripts/x.sh`
 // resolves to the released file rather than to whatever the pull request put at that
 // path. An entry that wants to execute the change is an entry that names no secret.
+//
+// ## Waves, and why the split happens inside one
+//
+// `<n>` is the entry's `wave`: entries in one wave run at the same time, and a wave
+// starts when the one before it has finished, so a check that has to see what another
+// one produced says so instead of joining one long command. The two kinds of check are
+// therefore split WITHIN a wave — one job each per slot, chained to the slot before —
+// rather than once across the list, which would have put every credentialled check in
+// one job racing every uncredentialled one whatever the waves said.
+//
+// Five slots, because a workflow cannot open a job per item of data it does not have;
+// `wave` above five is refused when the configuration is read. A run packs its own
+// selection again, so a wave nobody selected is not a hole to wait in.
 //
 // ## One trigger, dispatched from this branch, checking that branch's pull request
 //
@@ -78,10 +99,34 @@ import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
 // default branch, for both kinds of pull request. Nothing here needs to tell them
 // apart.
 
-/** One matrix entry per `checks` entry that names no secret. */
-const CHECKS_JOB_NAME = "checks";
-/** One matrix entry per `checks` entry that named its own secrets. */
-const CREDENTIALLED_CHECKS_JOB_NAME = "credentialled-checks";
+/** The job name a wave's `checks` job is built from: `checks-w1`, `checks-w2`, … */
+const CHECKS_JOB_PREFIX = "checks";
+/** And the same for the entries that named their own secrets. */
+const CREDENTIALLED_CHECKS_JOB_PREFIX = "credentialled-checks";
+
+/**
+ * The wave slots the two matrix jobs are written out for, and the plan outputs they read.
+ *
+ * Written out because a workflow cannot open a job per item of data it does not have:
+ * five slots are five jobs in the file, and the sixth wave a project could declare has
+ * no job to run in — which is why `wave` above five is refused at configuration time
+ * rather than silently dropped. `domain/delivery/wave-plan.ts` holds the number.
+ */
+const waveOutputNames = WAVE_SLOTS.flatMap((slot) => [
+  checkOutput(slot, "PLAIN"),
+  checkOutput(slot, "SECRET"),
+]);
+
+/** One output per wave slot and kind, plus the degrade record. */
+type CheckWaveOutput =
+  | `w${1 | 2 | 3 | 4 | 5}_uncredentialled`
+  | `w${1 | 2 | 3 | 4 | 5}_credentialled`;
+
+/** The plan output one wave slot's job reads, for the two kinds of check. */
+type CheckKind = "PLAIN" | "SECRET";
+function checkOutput(slot: number, kind: CheckKind): CheckWaveOutput {
+  return waveOutput(slot, kind === "PLAIN" ? "uncredentialled" : "credentialled") as CheckWaveOutput;
+}
 /** Atomaton's own check, which is nobody's configuration to remove. */
 const TOOLS_JOB_NAME = "atomaton-tools";
 /** The step inside it that runs the guard, which is what a degrade is recorded on. */
@@ -90,7 +135,6 @@ const TOOLS_CHECK_STEP_ID = "check-tools";
 /** Publishes both matrices. One job, because there is one list to read. */
 const PLAN_JOB = "plan-checks";
 const PLAN_STEP_ID = "plan";
-const SPLIT_STEP_ID = "split";
 
 /**
  * The pull request's head commit, as the dispatch names it.
@@ -136,7 +180,7 @@ const PR_TREE_DIR = ".atomaton-pull-request";
  * an unaskable question used to look identical afterwards; only one of them is a project
  * with no such check.
  */
-const planStep = new TypedOutputsStep<"jobs" | "degraded">(
+const planStep = new TypedOutputsStep(
   {
     name: "Read `checks`",
     id: PLAN_STEP_ID,
@@ -147,46 +191,33 @@ const planStep = new TypedOutputsStep<"jobs" | "degraded">(
       blocked: "no check could be planned",
       reason: "this change carries it",
       output: "degraded",
-      degraded: [`echo "jobs=[]" >> "\$GITHUB_OUTPUT"`],
+      // The permitted skip publishes every slot as empty, not only the degrade: the
+      // wave jobs read those outputs to decide whether they run, and `fromJSON` of a
+      // value that was never written is not an empty matrix.
+      degraded: waveOutputNames.map((name) => `echo "${name}=[]" >> "\$GITHUB_OUTPUT"`),
     }),
   },
-  ["jobs", "degraded"],
+  [...waveOutputNames, "degraded"],
 );
 
 /**
- * The one list, split by whether an entry has anywhere to put a credential.
+ * Publishes each wave's two matrices. A separate job, because `strategy` is read before
+ * any step runs.
  *
- * The split lives here rather than in the planner so that what a planner publishes
- * stays one list: the same shape `deploy` publishes, read by the same `matrixJob`.
+ * One output per slot rather than one list: the wave a job reads is the wave it runs,
+ * and which entries are in it — including the split by whether an entry named a
+ * secret — was decided by the planner, from the tree that owns the list.
  */
-const splitStep = new TypedOutputsStep<"uncredentialled" | "credentialled">(
-  {
-    name: "Split the list by whether an entry names a secret",
-    id: SPLIT_STEP_ID,
-    shell: "bash",
-    env: { JOBS: planStep.outputs.jobs },
-    run: [
-      `uncredentialled=$(jq -c '[.[] | select((.secrets // []) | length == 0)]' <<<"$JOBS")`,
-      `credentialled=$(jq -c '[.[] | select((.secrets // []) | length > 0)]' <<<"$JOBS")`,
-      `echo "uncredentialled=$uncredentialled" >> "\$GITHUB_OUTPUT"`,
-      `echo "credentialled=$credentialled" >> "\$GITHUB_OUTPUT"`,
-      'echo "$(jq length <<<"$uncredentialled") check(s) named no secret; $(jq length <<<"$credentialled") named their own"',
-      "",
-    ].join("\n"),
-  },
-  ["uncredentialled", "credentialled"],
-);
-
-/** Publishes each matrix. A separate job, because `strategy` is read before any step runs. */
-const planChecksJob = new DefinedJob<{ uncredentialled: string; credentialled: string; degraded: string }>(
+const planChecksJob = new DefinedJob<Record<CheckWaveOutput | "degraded", string>>(
   PLAN_JOB,
   {
     "runs-on": "ubuntu-latest",
     "timeout-minutes": 5,
     permissions: { contents: "read" },
     outputs: {
-      uncredentialled: `\${{ steps.${SPLIT_STEP_ID}.outputs.uncredentialled }}`,
-      credentialled: `\${{ steps.${SPLIT_STEP_ID}.outputs.credentialled }}`,
+      ...(Object.fromEntries(
+        waveOutputNames.map((name) => [name, `\${{ steps.${PLAN_STEP_ID}.outputs.${name} }}`]),
+      ) as Record<CheckWaveOutput, string>),
       // Carried out of the job so the verdict can count it. A job output is the only
       // surface another job reads, and a degrade recorded nowhere else is a warning.
       degraded: `\${{ steps.${PLAN_STEP_ID}.outputs.degraded }}`,
@@ -196,7 +227,6 @@ const planChecksJob = new DefinedJob<{ uncredentialled: string; credentialled: s
     defaultBranchCheckout("Checkout the default branch, which decides what runs"),
     new SetupBunAction({ name: "Setup Bun" }),
     planStep,
-    splitStep,
   ],
 );
 
@@ -255,18 +285,12 @@ function runCredentialledChecks() {
   });
 }
 
-/** One check's problem should not hide another's, so neither job stops at the first. */
-const CHECK_MATRIX = { timeoutMinutes: 30, failFast: false, permissions: { contents: "read" } } as const;
+/** One check's problem should not hide another's, so no wave stops at the first failure. */
+const CHECK_MATRIX = { failFast: false, permissions: { contents: "read" } } as const;
 
-/**
- * The checks that name no secret: the pull request's tree is the working tree, so a
- * project's own commands run against the change being judged.
- */
-const checksJob = matrixJob(
-  CHECKS_JOB_NAME,
-  planChecksJob,
-  { ...CHECK_MATRIX, output: "uncredentialled" },
-  [
+/** What a check that named no secret runs: the pull request's tree, and no credential slot. */
+function plainCheckSteps(): readonly unknown[] {
+  return [
     new ActionsCheckoutV4({ name: "Checkout the pull request", with: { ref: PR_HEAD_REF } }),
     // Two trees, because the two play two parts: the pull request's is where the
     // project's commands run, and the default branch's -- the machinery -- is what
@@ -277,30 +301,72 @@ const checksJob = matrixJob(
     new SetupBunAction({ name: "Setup Bun" }),
     environmentSetupStep(EXPORTED_MACHINERY),
     runWithoutCredentials(),
-  ],
-);
+  ];
+}
 
 /**
- * The checks that named secrets: the default branch's tree, plus the credentials their
- * own entry declared.
+ * What a check that named secrets runs: the default branch's tree, plus those secrets.
  *
  * The tree is the difference, and it is the one that matters. Commands here resolve
  * against what a person released, so a pull request editing `scripts/check-cloud.sh`
  * cannot have that edit run with a credential in the environment; the pull request is
  * checked out beside them as data and named by `$ATOMATON_PR_TREE`.
  */
-const credentialledChecksJob = matrixJob(
-  CREDENTIALLED_CHECKS_JOB_NAME,
-  planChecksJob,
-  { ...CHECK_MATRIX, output: "credentialled" },
-  [
+function credentialledCheckSteps(): readonly unknown[] {
+  return [
     defaultBranchCheckout("Checkout the default branch, whose commands these are"),
     dataCheckout("Checkout the pull request, as data", { ref: PR_HEAD_REF, path: PR_TREE_DIR }),
     new SetupBunAction({ name: "Setup Bun" }),
     environmentSetupStep(WORKTREE_MACHINERY),
     runCredentialledChecks(),
-  ],
-);
+  ];
+}
+
+/**
+ * The wave jobs: two per slot, each waiting for the slot before it.
+ *
+ * The two kinds of check have to split WITHIN a wave rather than once across the list.
+ * Called once, the split would put every uncredentialled check in one job and every
+ * credentialled one in another, and the two would run at the same time however the
+ * waves were numbered — a check in wave 2 would start before wave 1 had finished.
+ *
+ * `after` is the previous slot's pair, so a wave starts when both halves of the wave
+ * before it have passed or been empty. See `matrixJob` for why a skipped wave has to be
+ * allowed through rather than treated as a failed dependency.
+ */
+const waveJobs: DefinedJob[] = [];
+{
+  let after: readonly WavePrerequisite[] = [];
+  for (const slot of WAVE_SLOTS) {
+    const plain = matrixJob(
+      `${CHECKS_JOB_PREFIX}-w${slot}`,
+      planChecksJob,
+      { output: checkOutput(slot, "PLAIN"), after, ...CHECK_MATRIX },
+      plainCheckSteps(),
+    );
+    const credentialled = matrixJob(
+      `${CREDENTIALLED_CHECKS_JOB_PREFIX}-w${slot}`,
+      planChecksJob,
+      { output: checkOutput(slot, "SECRET"), after, ...CHECK_MATRIX },
+      credentialledCheckSteps(),
+    );
+    waveJobs.push(plain, credentialled);
+    after = [
+      { job: plain, output: checkOutput(slot, "PLAIN") },
+      { job: credentialled, output: checkOutput(slot, "SECRET") },
+    ];
+  }
+}
+
+/**
+ * A wave's two jobs, in the order `waveJobs` holds them.
+ *
+ * The verdict reads a job's result and the plan output that says whether it had anything
+ * to run, and the pairing is positional: slot 1 is the first two, slot 2 the next two.
+ */
+function waveJobAt(slot: number, kind: CheckKind): DefinedJob {
+  return waveJobs[(slot - 1) * 2 + (kind === "PLAIN" ? 0 : 1)] as DefinedJob;
+}
 
 /**
  * Atomaton's own check: start the tool servers this repository's agents would use and
@@ -420,9 +486,20 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
  *
  * `if: always()`, because a job skipped by a failed dependency reports nothing, which
  * a required check cannot distinguish from success that has not arrived yet. The
- * verdict is read from the results instead, and `skipped` is a pass: it is what an
- * empty matrix produces, and an empty matrix is a project that declared no such
- * check rather than a check that did not run.
+ * verdict is read from the results instead.
+ *
+ * ## `skipped` is two states, and only one of them is a pass
+ *
+ * An empty wave's job is skipped: a project that declared no such check, or a wave this
+ * run's selection did not reach. That is a pass.
+ *
+ * A wave AFTER a failure is skipped too — GitHub stops the chain — and its result is
+ * the same word. Read as a pass, a run in which wave 1 failed and waves 2 and 3 never
+ * ran would report a green required check with a failing check job in it. So the
+ * verdict does not read the word alone: each wave job is paired with the plan output
+ * that says whether it had entries to run, and a wave that was planned and did not
+ * report `success` fails this job. The failing wave itself reports `failure`, which is
+ * the other half of the same answer.
  *
  * What it adds to that is the count. A job that skipped because a script was not on the
  * machinery root publishes `degraded`, and the numbers below are how many jobs did —
@@ -433,9 +510,9 @@ export const checkResultJob = new DefinedJob(
   CHECK_JOB_NAME,
   {
     // The planning job too. A list that could not be read is not a project with no
-    // checks: the two matrices are skipped either way, and a verdict that read only
-    // them would call a malformed `checks` a pass.
-    needs: [planChecksJob, checksJob, credentialledChecksJob, toolsJob],
+    // checks: the wave jobs are skipped either way, and a verdict that read only them
+    // would call a malformed `checks` a pass.
+    needs: [planChecksJob, ...waveJobs, toolsJob],
     if: JobCondition.always(),
     "runs-on": "ubuntu-latest",
     "timeout-minutes": 5,
@@ -447,18 +524,28 @@ export const checkResultJob = new DefinedJob(
       shell: "bash",
       env: {
         PLAN_RESULT: `\${{ needs.${PLAN_JOB}.result }}`,
-        CHECKS_RESULT: `\${{ needs.${CHECKS_JOB_NAME}.result }}`,
-        CREDENTIALLED_CHECKS_RESULT: `\${{ needs.${CREDENTIALLED_CHECKS_JOB_NAME}.result }}`,
         TOOLS_RESULT: `\${{ needs.${TOOLS_JOB_NAME}.result }}`,
         // Empty unless that job skipped for a measured reason, so the two numbers below
         // are zero on every ordinary run and one on exactly the runs that degraded.
         PLAN_DEGRADED: planChecksJob.outputs.degraded,
         TOOLS_DEGRADED: toolsJob.outputs.degraded,
+        // Per wave and kind: was there anything to run (`PLANNED`), and what did the job
+        // report (`RESULT`). Read together, because the result alone cannot tell an
+        // empty wave from one the chain stopped.
+        ...Object.fromEntries(
+          WAVE_SLOTS.flatMap((slot) =>
+            (["PLAIN", "SECRET"] as const).flatMap((kind) => {
+              const job = waveJobAt(slot, kind);
+              return [
+                [`W${slot}_${kind}_PLANNED`, `\${{ ${planChecksJob.rawOutputs[checkOutput(slot, kind)]} != '[]' }}`],
+                [`W${slot}_${kind}_RESULT`, `\${{ ${job.rawResult} }}`],
+              ] as const;
+            }),
+          ),
+        ),
       },
       run: [
         'echo "reading the list of checks:      $PLAN_RESULT"',
-        'echo "the checks that named no secret:  $CHECKS_RESULT"',
-        'echo "the checks that named secrets:   $CREDENTIALLED_CHECKS_RESULT"',
         'echo "Atomaton\'s own tool check:        $TOOLS_RESULT"',
         "plans_degraded=0",
         'if [ -n "$PLAN_DEGRADED" ]; then plans_degraded=1; fi',
@@ -466,12 +553,35 @@ export const checkResultJob = new DefinedJob(
         'if [ -n "$TOOLS_DEGRADED" ]; then tools_degraded=1; fi',
         'echo "degraded plans:       $plans_degraded${PLAN_DEGRADED:+ ($PLAN_DEGRADED)}"',
         'echo "degraded tool checks: $tools_degraded${TOOLS_DEGRADED:+ ($TOOLS_DEGRADED)}"',
-        'for result in "$PLAN_RESULT" "$CHECKS_RESULT" "$CREDENTIALLED_CHECKS_RESULT" "$TOOLS_RESULT"; do',
+        'fail=0',
+        'for result in "$PLAN_RESULT" "$TOOLS_RESULT"; do',
         '  case "$result" in',
         "    success|skipped) ;;",
-        '    *) echo "::error::a check job reported \'$result\'"; exit 1 ;;',
+        '    *) echo "::error::a check job reported \'$result\'"; fail=1 ;;',
         "  esac",
         "done",
+        // A wave that was planned and did not run is not an empty wave. The chain stops
+        // the waves after a failure and they report `skipped`, which is the same word an
+        // empty wave reports — so the planned list is what tells the two apart.
+        `for slot in ${WAVE_SLOTS.join(" ")}; do`,
+        "  for kind in PLAIN SECRET; do",
+        '    name="W${slot}_${kind}_PLANNED"; planned="${!name}"',
+        '    name="W${slot}_${kind}_RESULT"; result="${!name}"',
+        '    echo "wave $slot ($kind): planned: $planned, reported: $result"',
+        '    if [ "$planned" != "true" ]; then',
+        '      case "$result" in',
+        "        skipped|success) ;;",
+        '        *) echo "::error::wave $slot ($kind) had nothing to run and reported \'$result\'"; fail=1 ;;',
+        "      esac",
+        "      continue",
+        "    fi",
+        '    if [ "$result" != "success" ]; then',
+        '      echo "::error::wave $slot ($kind) had checks to run and reported \'$result\'"',
+        "      fail=1",
+        "    fi",
+        "  done",
+        "done",
+        'exit "$fail"',
         "",
       ].join("\n"),
     }),
@@ -514,4 +624,4 @@ export const atomatonCheck = new Workflow("atomaton-check", {
   // GitHub: the check run a ruleset reads is written by atomaton-validate-pr, which
   // holds `checks: write` for that one purpose.
   permissions: { contents: "read" },
-}).addJobs([planChecksJob, checksJob, credentialledChecksJob, toolsJob, checkResultJob]);
+}).addJobs([planChecksJob, ...waveJobs, toolsJob, checkResultJob]);

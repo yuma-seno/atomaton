@@ -1,3 +1,4 @@
+import { DEFAULT_CHECK_TIMEOUT_MINUTES, WAIT_MARGIN_MINUTES, waitMinutes } from "../delivery/wave-plan.ts";
 import { describe, expect, test } from "bun:test";
 import {
   ASK_RUN_GRACE_MINUTES,
@@ -227,9 +228,21 @@ describe("a validation's hold is given its own grace (#937, #965)", () => {
       nowMs: NOW,
     });
 
+  /**
+   * The default here is a number, and the derivation lives in another context
+   * (`domain/delivery/wave-plan.ts`, which `domain/work` may not import). This is the
+   * ratchet between them: the default check's wait plus the margin a validation's own
+   * steps take.
+   */
+  test("the default grace is what a project that never raised a timeout produces", () => {
+    expect(AWAITING_CHECKS_GRACE_MINUTES).toBe(
+      waitMinutes(DEFAULT_CHECK_TIMEOUT_MINUTES) + WAIT_MARGIN_MINUTES,
+    );
+  });
+
   test("the grace covers the validation's own wait, not the aggregation's", () => {
     // Forty minutes in: past PARK_COLLECTION_MINUTES, and still inside the validation's
-    // 2400s CI wait under a 45-minute job. Releasing here lets a person's comment through
+    // wait for a default 30-minute check. Releasing here lets a person's comment through
     // a turn a verdict is about to act on, which is the interruption the guard exists to
     // close — measured live on PR #964.
     expect(awaiting(PARK_COLLECTION_MINUTES + 10)).toBe("hold");

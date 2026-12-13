@@ -94,9 +94,11 @@ not to the list. `runs_on` takes a single label, or the set of labels one runner
 must have — which is how a self-hosted machine is addressed — and either way it is
 one machine per entry, however many labels.
 
-What the split buys shows up in the failure. Deployments run one at a time in
-declared order and the first failure stops the rest, so a red run names the platform
-that broke, and the entries after it did not run at all.
+What the split buys shows up in the failure. The three platform entries are one wave,
+so they run at the same time and a red run names the platform that broke; the entries
+after them — publishing — are a later wave, and a failed wave stops the run before it
+gets there. One platform failing does not cancel the other two: they are separate
+builds, and a cancelled sibling leaves a release nobody can explain.
 
 ## The tag your deployment makes does not start this by itself
 
