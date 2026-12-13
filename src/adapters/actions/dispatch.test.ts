@@ -519,6 +519,47 @@ describe("a request the pull request's body carries (#1230)", () => {
     expect(ghCalls.some((call) => call.includes("POST"))).toBe(false);
   });
 
+  /**
+   * #1299: the hand-off dispatch posts a marker and names its OWN result comment as the
+   * ask its successor claims (#285), so the marker is never claimed and the claim and
+   * ending name that comment. A verdict that reads the marker as the request dispatches
+   * the agent of a run that already happened, and the dispatch then refuses that marker
+   * as `run-coming` — nobody starts and the hold comes down. With the marker and the
+   * comment its run answered read as spent, the body's request is what stands, and the
+   * dispatch answering it goes.
+   */
+  test("the marker a hand-off left behind does not leave the body's request unanswerable", () => {
+    const handoff = { id: 8, body: "/engineer\n\nOne defect is left.", user: { type: "Bot" } };
+    const marker = {
+      id: 9,
+      body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this pull request.",
+      user: { type: "Bot" },
+    };
+    const claim = {
+      id: 10,
+      body: "<!-- atomaton:took=8 run=2 -->\nAtomaton: claimed this turn.",
+      user: { type: "Bot" },
+    };
+    const held = {
+      id: 11,
+      body: "<!-- atomaton:hold=validation -->\nAtomaton: CI is running on this pull request; the result routes what happens next.",
+      user: { type: "Bot" },
+    };
+    const parked = {
+      id: 12,
+      body: "<!-- atomaton:ended=waiting answers=8 run=2 -->\nAtomaton: waiting on the checks.",
+      user: { type: "Bot" },
+    };
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      claim: "body",
+      agent: "reviewer",
+      thread: [bodyNames("reviewer"), threadRule(300, [handoff, marker, claim, held, parked])],
+    });
+    expect(outcome).toBe("dispatched");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
+  });
+
   test("a thread the body claim depends on cannot be read: nobody starts, and a notice says so", () => {
     const { outcome, ghCalls } = runAnswers({
       target: 300,

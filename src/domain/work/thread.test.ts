@@ -440,12 +440,18 @@ describe("latestRequest", () => {
 
   // The stub above reads a request off `/agent` prose only; a real dispatch marker
   // carries the name in its tag and IS a request (`requestedAgent` reads both). These
-  // tests are about markers, so they read the marker name locally.
+  // tests are about markers, so they read the marker name locally. `claim` is read the
+  // same way: a marker a run claimed carries the line in its OWN body (edited in
+  // place), so the stub reads it there rather than only at the start.
   const markerReaders: TurnReaders = {
     ...readers,
     requestedAgent: (body) => {
       const m = /^DISPATCH (\S+)/.exec(body);
       return m ? m[1]! : readers.requestedAgent(body);
+    },
+    claim: (body) => {
+      const m = /CLAIM (\d+) RUN (\d+)/.exec(body);
+      return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;
     },
   };
 
@@ -488,6 +494,54 @@ describe("latestRequest", () => {
         markerReaders,
       ),
     ).toEqual({ agent: "engineer", claim: { kind: "body", agent: "engineer" } });
+  });
+
+  // #1299 as the thread actually was (PR #1298): the hand-off dispatch named its own
+  // result comment as the ask (#285) and posted its marker beside it, so the run's
+  // claim names the COMMENT and nothing ever names the marker. The marker is spent and
+  // the request a run must be started for is the comment the claim names — quoting the
+  // marker is what refused as `run-coming`.
+  test("a marker whose run took up another ask does not name the next agent", () => {
+    const handoff = humanAt("/engineer");
+    const marker = machineAt("DISPATCH engineer");
+    expect(
+      latestRequest("", [handoff, marker, machineAt(`CLAIM ${handoff.id} RUN 2`)], markerReaders),
+    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: handoff.id } });
+  });
+
+  // The same thread once that run ended awaiting the checks: both the marker and the
+  // hand-off comment it was dispatched for are spent, so the newest request still
+  // standing is the person's own command from before — the call the new head needs.
+  test("a marker and the ask its run answered both come off the scan", () => {
+    const command = humanAt("/reviewer");
+    const handoff = humanAt("/engineer");
+    const marker = machineAt("DISPATCH engineer");
+    expect(
+      latestRequest(
+        "",
+        [
+          command,
+          handoff,
+          marker,
+          machineAt(`CLAIM ${handoff.id} RUN 2`),
+          machineAt(`RESULT waiting ANSWERS ${handoff.id}`),
+        ],
+        markerReaders,
+      ),
+    ).toEqual({ agent: "reviewer", claim: { kind: "comment", id: command.id } });
+  });
+
+  // A marker a run claimed IN PLACE and never answered is the dead claim `holdHealed`
+  // frees and `claim-turn` retakes: the marker is still the request the next run is
+  // started for, and the claim inside its own body is not a record of the dispatch
+  // having gone somewhere else (#1207).
+  test("a marker whose run claimed it and never ended still stands", () => {
+    const marker = machineAt("DISPATCH engineer");
+    const claimed = { ...marker, body: `${marker.body}\nCLAIM ${marker.id} RUN 2` };
+    expect(latestRequest("", [claimed], markerReaders)).toEqual({
+      agent: "engineer",
+      claim: { kind: "comment", id: marker.id },
+    });
   });
 });
 
@@ -702,6 +756,20 @@ describe("askSuperseded", () => {
       at(117, machine("RESULT handoff ANSWERS 9")),
     ];
     expect(askSuperseded(thread, readers, A, "reviewer")).toBe("newer-open-ask");
+  });
+
+  // #1299: the marker the quoted ask's OWN hand-off dispatch posted is not a newer
+  // request superseding it. The dispatch named the quoted comment as the ask its run
+  // would claim (#285), so the claim after the marker names THAT comment and the
+  // marker names nothing at all; read as an open ask, the marker refused the dispatch
+  // and closed the very ask the run had taken up.
+  test("the marker the quoted ask's own dispatch posted does not supersede it (#1299)", () => {
+    const thread = [
+      at(A, human("/engineer")),
+      at(newer, machine("DISPATCH engineer")),
+      at(newer + 1, machine(`CLAIM ${A} RUN 7`)),
+    ];
+    expect(askSuperseded(thread, readers, A, "engineer")).toBeUndefined();
   });
 
   test("the dispatched agent's own verdict already on the thread is superseded (#282)", () => {

@@ -1120,6 +1120,42 @@ describe("notifyCiWaiting, through the whole script", () => {
       expect(v.out.next_agent).toBe("reviewer");
       expect(deleted(v.ghCalls, 20)).toBe(false);
     }, WAIT);
+
+    // #1299 as the thread actually was (PR #1298): the reviewer handed off with
+    // `/engineer` in its result comment, the hand-off dispatch posted its marker beside
+    // it and named the COMMENT as the ask its run would claim (#285) — so the run claimed
+    // the comment and nobody ever claimed the marker. The run pushed, ended waiting on
+    // the checks, and CI came back green. Read as the newest call, the marker named
+    // `engineer`, and the dispatch answering it refused that marker as `run-coming`:
+    // nobody started and the hold came down. Both the marker and the comment its run
+    // answered are spent, so the verdict names the pull request's own `/reviewer` line.
+    test("a marker no run ever claimed is not the call the verdict dispatches", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [
+          { id: 8, body: "/engineer\n\nOne defect is left, and it is documentation.", user: { type: "Bot" } },
+          {
+            id: 9,
+            body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this pull request.",
+            user: { type: "Bot" },
+          },
+          { id: 10, body: "<!-- atomaton:took=8 run=2 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } },
+          HOLD(20),
+          { id: 21, body: "<!-- atomaton:ended=waiting answers=8 run=2 -->\nAtomaton: waiting on the checks.", user: { type: "Bot" } },
+        ],
+        agents: ["engineer", "reviewer"],
+        extraRules: [
+          // The pull request's own line is the request left standing; `latestRequestOn`
+          // reads it off the node's body, and `readPullRequest` off the `pr view`.
+          { match: ["api", "repos/o/r/issues/7", "--jq"], notMatch: ["comments"], stdout: "/reviewer\n\nPart of #1297" },
+          { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: "/reviewer\n\nPart of #1297" }) },
+          ...askingRules,
+        ],
+      });
+      expect(v.out.next_agent).toBe("reviewer");
+      expect(v.out.next_claim_kind).toBe("body");
+      expect(deleted(v.ghCalls, 20)).toBe(false);
+    }, WAIT);
   });
 
   /**
