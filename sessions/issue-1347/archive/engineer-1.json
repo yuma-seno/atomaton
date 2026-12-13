@@ -1,0 +1,76 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1347: 検証が終わっても次手番が始まらず、機械が手番を持ったままになる\n**Labels:** atomaton/in-progress\n\natomaton PR #1343で、atomaton-checkが成功した後もreviewerが起動せず、機械が手番を持ったままになりました。その間に書いたコメントは削除されました。\n\n検証が終わったら、次手番を起動するか、手番を人に返すか、どちらかになるはずです。どちらにもならず止まるのは不具合だと思います。\n\natoma PR #175でも同じ状態になっています。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1347",
+        "author": "yuma-seno",
+        "created_at": "2026-12-13T17:36:32Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7677006337,
+        "author": "yuma-seno",
+        "created_at": "2026-12-13T17:36:36Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1348**\n\n## 原因確定（PR #1343 の実データで検証済み）\n\n「緑判定後に手番が静止する」のは **2 段階の連鎖** で、静止の直接原因は「緑の verdict がスレッド台帳の awaiting-checks park を解除しない」ことです。\n\n### 実データ（#1343 のタイムライン）\n\n- 17:15:01 — engineer が push 完了し `ended=waiting answers=7676450012 run=49137703236` の結果コメントを投稿（awaiting-checks park）。claim は #208 により waiting ending では閉じない。\n- 17:16:35 — validation run 1139 開始。\n- 17:26:42 — CI 緑で verdict 確定。`next_agent == ''`（guard が既に reviewer の指示を削除済みで解決可能な request がスレッドにない）のため dispatch ステップは正当に skipped。\n- 17:26:43/45 — ラベルステップが `in-progress` を剥奪し `waiting-for-person` を付与（handbackStands 通過、成功）。\n- **17:30:10 — guard が yuma-seno の `/reviewer` を削除。** 理由: スレッドの最新 turn event は依然 17:15 の `waiting` ending で、guard の `lockOf`→`newestWaiting`→`lockVerdict` は awaiting-checks 猶予（checksWaitMinutes+margin）内の park として hold を返す。「緑判定済み・検証はもう待っていない」ことはスレッドのどこにも書かれていないため。\n- 17:30–18:16 静止。18:16:58 に人の `/stop`（`ended=stopped answers=…450012 run=0`）が park を解除して初めて、18:17:05 の再投稿 `/reviewer` が起動できた。\n\n### 欠陥の核心\n\n`validate-pull-request.ts` の緑 + `handsToPerson`（`outcome.next === undefined && verdict === passed && hold ∈ {free, parked}`）経路では:\n\n1. **ラベルは人に返すが、スレッド台帳は machinery のまま。** `takeDownUnclaimedHoldMarkers`（`validate-pull-request.ts:1368`）は hold マーカー（`atomaton:hold=validation` タグのコメント）しか消さず、engineer 結果コメントの `waiting` ending は消さない。\n2. **expire-checks-wait は緑では動かない。** ステップの if は `conclusion == ''`（no-conclusion 専用、`atomaton-validate-pr.wac.ts:409-413`）。緑では `conclusion == 'success'` なので skip。よって park を解除する書き込み（`ended=done answers=<ask>`）が緑経路には存在しない。\n3. 結果、猶予時間内に人はコメントできず（削除される）、削除された request は `latestRequest` から消えるので、猶予が切れて hold が free になった後も dispatch すべき対象が存在しない。完全な静止。\n\n前回までの仮説 A/B/C はいずれも不成立（dispatch ステップはそもそも走っておらず、ラベルステップは成功していた）。判定根拠は GitHub Actions API から取得した run 1139/1142 のジョブステップ列、#1343 の label events 列、コメント列の実データ。\n\n### 修正のスコープ（engineer へ）\n\n`validate-pull-request.ts` で `handsToPerson` が成立したとき、`expire-checks-wait.ts` の `claimAftermath` と同じ体裁で park を解除する: `turnHeader({ ended: \"done\", audience: \"person\", answers: openClaim.ask })` を載せた記録コメントを 1 件投稿し（claim が名付けられるときは answers で閉じる）、投稿前に `handbackStands`（anchor: newest=askId または ownHold、run=0）を通し、stand-down なら書かない。`closeAsk` 呼び出し付近（`validate-pull-request.ts:1450` 付近）に置く。`expire-checks-wait.ts` の `checksWaitReturnRecord` のタグ構成が流用できる。\n\nテストは `tests/contract/awaiting-checks.test.ts` スタイルで: (1) 緑 + parked + 次agentなし → `ended=done answers=<ask>` の解除記録が投稿される。(2) 解除後の shaped thread で `commentWouldBeRemoved` が人の `/reviewer` を保持する。(3) anchor より新しい claim がある場合は stand-down で投稿しない。\n\n検証: `bun run typecheck` / `bun run synth` / `bun test`。\n\nNo pull requests are linked to it.\n\n</details>",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7678002971,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T18:39:05Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1348). Re-invoking the parent's agent for aggregation.\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7678003505,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T18:39:07Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "子 #1348 の調査で原因は確定しましたが、コード修正はまだ手をつけられていません（PR は紐付いていない）。原因確定と修正スコープが揃っているので、実装を engineer に渡します。\n\n/engineer\n`validate-pull-request.ts` の緑判定経路で awaiting-checks park を解除する記録コメントを投稿する修正を実装してください。\n\n<details><summary>背景と根拠（子 #1348 の調査結果、PR #1343 の実データで検証済み）</summary>\n\n- 現象: CI が緑で終わっても手番が静止する。dispatch ステップは next_agent が空のため正当に skip、ラベルステップは `waiting-for-person` 付与に成功しているのに、スレッド台帳は engineer 結果コメントの `waiting` ending（awaiting-checks park）のまま。guard は猶予時間内の park として人の `/reviewer` を削除し続け、削除されたリクエストは復元されないため、猶予が切れても dispatch すべき対象が存在しない。PR #1343 で実発生。\n- 欠陥: `handsToPerson` 成立時（`outcome.next === undefined && verdict === passed && hold ∈ {free, parked}`）に park を解除する書き込みが緑経路に存在しない。`takeDownUnclaimedHoldMarkers`（validate-pull-request.ts:1368）は hold マーカーしか消さず、`expire-checks-wait` は no-conclusion 専用（`atomaton-validate-pr.wac.ts:409-413` の if が `conclusion == ''`）。\n\n</details>\n\nスコープ:\n- `validate-pull-request.ts` で `handsToPerson` が成立したとき、`expire-checks-wait.ts` の `claimAftermath` と同じ体裁で park を解除する: `turnHeader({ ended: \"done\", audience: \"person\", answers: openClaim.ask })` を載せた記録コメントを 1 件投稿する（claim が名付けられるときは answers で閉じる）。投稿前に `handbackStands`（anchor: newest=askId または ownHold、run=0）を通し、stand-down なら書かない。`closeAsk` 呼び出し付近（validate-pull-request.ts:1450 付近）に置く。`expire-checks-wait.ts` の `checksWaitReturnRecord` のタグ構成を流用できる。\n- 生成物は直接触らず、`src/` と生成元（.wac.ts）へ修正する。\n\n受け入れ基準（観測可能）:\n- `tests/contract/awaiting-checks.test.ts` スタイルのテストで、緑 + parked + 次agentなし → `ended=done answers=<ask>` の解除記録が投稿される。\n- 解除後の shaped thread で `commentWouldBeRemoved` が人の `/reviewer` を保持する（guard がもう削除しない）。\n- anchor より新しい claim がある場合は stand-down で投稿しない。\n- `bun run typecheck` / `bun run synth` / `bun test` 全緑。\n\n完了条件: 上記を満たす PR が本 issue のブランチにマージされ、マージヘッドで確認できたとき。\n\n\n---\n_Tokens: 61898 total (61003 prompt + 895 completion, 0 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/49148146100) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/yuma-seno/atomaton/blob/atomaton-dashboard/index.html)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7678042502,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T18:41:36Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "ca0779567c2755b85bb8be648d20fab77f6d025feea2f6e63e66b3a81b891da2",
+      "event_count": 5,
+      "agent": "engineer"
+    }
+  }
+}
