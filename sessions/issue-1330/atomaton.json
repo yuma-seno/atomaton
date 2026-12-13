@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1330: v0.42.0リリース資産の500文字折り返し混入の根因を特定して修正する\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1328\n\n## 背景\n\nIssue #1328の調査で、v0.42.0のリリース資産 `atomaton-delivery.zip` 由来のファイル（生成ワークフロー `.github/workflows/*.yml` とバンドル済みランタイムスクリプト `.github/atomaton-runtime/scripts/*.ts`、`tools/mcp/*.ts`）に、**ちょうど500文字で行を硬折り返しする改行**が混入していたことが確定しています。`atomaton-deploy.yml` の `dispatch-new-tags` の `if:` 行は `needs.plan-deploy.out` ＋ `puts.w5 == '[]')))` に折れており、go-yaml・PyYAML のどちらも不正なYAMLとして拒否します。これが「ジョブ0件でrunがfailure」の直接原因です。\n\n既知の事実（前回runで検証済み）：\n\n- ローカルで `bun run synth`（bun 1.4.2、タグ v0.42.0 = コミット 9c54050 と同一）をビルドした `dist/` は折り返しなし。更新ブランチ `atomaton/update-v0.42.0` のコミット fc98384 は「dist に対し500文字位置に改行を挿入しただけ」の差分でバイト一致する。\n- 折り返しは生成物のみ。静的コンテンツ（`engineer.md` の625文字行など）は無傷でバイト一致。\n- 折り返しの混入経路は未特定。リリース資産2.4MBを読めなかったため、(a) リリースランナー上のビルドが折り返した資産を作った、(b) zipは正常で更新機構の書き込み時に混入、のどちらも排除できていない。bunのバンドラ出力が500で折れる例はローカルでは再現せず（3回連続で531文字の行を出力）。\n\n## 仕事\n\n1. 折り返しがどこで入るかを突き止める。候補：リリースランナーでの `bun run synth`（`check-live-tools.sh` が実行する）が環境差で違う出力を出す／`zip`・`gh release download` 経路での変換／更新機構（`update-atomaton.ts` の zip-read → applyPlan → commit）での変換。検証手段：リリース資産を取得してエントリを展開し dist とバイト比較する（CIの外で手動でもよい）。`tests/contract/verify-release-archive.test.ts` と `src/verify-release-archive.ts`、`.github/atomaton/scripts/publish-release.sh`、`src/build-dist.ts`、`src/entrypoints/machinery/update-atomaton.ts` が出発点。\n2. 突き止めた箇所を修正する。根因が環境差（例：bunバージョン）なら、ビルドの再現性を保証する形で固定する。根因が特定できない場合でも、publish 時に資産と dist をバイト比較する検査（別サブIssue #1329 で入れる）が漏れを拾うため、修正は「発見可能にする」レベルまで必ず到達すること。\n\n## 制約とインタフェース\n\n- `package.json` の `version` は編集しない。v0.42.1 のバージョン宣言は Release ワークフローが開くPRで行う（リポジトリ規約）。\n- `src/**` のみ変更。`dist/**`、`.github/workflows/**` を直接編集しない。\n- `wac.config.ts` の `dumpOptions.lineWidth: -1` は正しいので触らない。\n\n## 検証\n\n- `bun run synth` を2回実行して dist がバイト一致すること（決定論の確認）。\n- `bun run typecheck` と `bun test` が通ること。\n\n## 完了条件（close condition）\n\n折り返しが混入する箇所を特定し、その箇所を修正した上で、原因と証拠（比較結果）を本Issueに報告すること。特定できない場合は、排除した候補と残る候補を明示して報告し、closeはしない（#1329 の検査が保険として入った状態で、残る調査を人に返す）。\n",
+      "content": "Issue #1330: v0.42.0リリース資産の500文字折り返し混入の根因を特定して修正する\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1328\n\n## 背景\n\nIssue #1328の調査で、v0.42.0のリリース資産 `atomaton-delivery.zip` 由来のファイル（生成ワークフロー `.github/workflows/*.yml` とバンドル済みランタイムスクリプト `.github/atomaton-runtime/scripts/*.ts`、`tools/mcp/*.ts`）に、**ちょうど500文字で行を硬折り返しする改行**が混入していたことが確定しています。`atomaton-deploy.yml` の `dispatch-new-tags` の `if:` 行は `needs.plan-deploy.out` ＋ `puts.w5 == '[]')))` に折れており、go-yaml・PyYAML のどちらも不正なYAMLとして拒否します。これが「ジョブ0件でrunがfailure」の直接原因です。\n\n既知の事実（前回runで検証済み）：\n\n- ローカルで `bun run synth`（bun 1.4.2、タグ v0.42.0 = コミット 9c54050 と同一）をビルドした `dist/` は折り返しなし。更新ブランチ `atomaton/update-v0.42.0` のコミット fc98384 は「dist に対し500文字位置に改行を挿入しただけ」の差分でバイト一致する。\n- 折り返しは生成物のみ。静的コンテンツ（`engineer.md` の625文字行など）は無傷でバイト一致。\n- 折り返しの混入経路は未特定。リリース資産2.4MBを読めなかったため、(a) リリースランナー上のビルドが折り返した資産を作った、(b) zipは正常で更新機構の書き込み時に混入、のどちらも排除できていない。bunのバンドラ出力が500で折れる例はローカルでは再現せず（3回連続で531文字の行を出力）。\n\n## 仕事\n\n1. 折り返しがどこで入るかを突き止める。候補：リリースランナーでの `bun run synth`（`check-live-tools.sh` が実行する）が環境差で違う出力を出す／`zip`・`gh release download` 経路での変換／更新機構（`update-atomaton.ts` の zip-read → applyPlan → commit）での変換。検証手段：リリース資産を取得してエントリを展開し dist とバイト比較する（CIの外で手動でもよい）。`tests/contract/verify-release-archive.test.ts` と `src/verify-release-archive.ts`、`.github/atomaton/scripts/publish-release.sh`、`src/build-dist.ts`、`src/entrypoints/machinery/update-atomaton.ts` が出発点。\n2. 突き止めた箇所を修正する。根因が環境差（例：bunバージョン）なら、ビルドの再現性を保証する形で固定する。根因が特定できない場合でも、publish 時に資産と dist をバイト比較する検査（別サブIssue #1329 で入れる）が漏れを拾うため、修正は「発見可能にする」レベルまで必ず到達すること。\n\n## 制約とインタフェース\n\n- `package.json` の `version` は編集しない。v0.42.1 のバージョン宣言は Release ワークフローが開くPRで行う（リポジトリ規約）。\n- `src/**` のみ変更。`dist/**`、`.github/workflows/**` を直接編集しない。\n- `wac.config.ts` の `dumpOptions.lineWidth: -1` は正しいので触らない。\n\n## 検証\n\n- `bun run synth` を2回実行して dist がバイト一致すること（決定論の確認）。\n- `bun run typecheck` と `bun test` が通ること。\n\n## 完了条件（close condition）\n\n折り返しが混入する箇所を特定し、その箇所を修正した上で、原因と証拠（比較結果）を本Issueに報告すること。特定できない場合は、排除した候補と残る候補を明示して報告し、closeはしない（#1329 の検査が保険として入った状態で、残る調査を人に返す）。\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-13T15:04:40Z",
@@ -1298,12 +1298,12 @@
           }
         }
       ],
-      "reasoning_content": "The only arithmetic expression is the `* 6` at line 396. Fix plan (src/** only):\n\n1. `src/entrypoints/machinery/plan-deploy.ts`: also write `wait_attempts` output = waitFor(all)*6 (same 10s poll × 6 = per minute). Actually attempt cadence: \"One read every ten seconds\" → 6 reads/minute → attempts = minutes*6.\n2. `src/workflows/atomaton-deploy.wac.ts`: add `wait_attempts` to plan job outputs (line ~150) and use `fromJSON(needs.plan-deploy.outputs.wait_attempts)` at 396.\n3. The fallback branch (line ~208) writing `wait_minutes` in GITHUB_OUTPUT must also write `wait_attempts`.\n\nAlso check check workflow for similar arithmetic — the grep of generated yml found only deploy.yml:493. Good.\n\nCheck plan-deploy.ts context lines 190-220 and the wac.ts fallback block 160-215. Also there's a check workflow wac.ts:219 wave outputs — check if atomaton-check.yml has arithmetic too: earlier grep over .github/workflows/*.yml for arithmetic found only line 493.\n\nAlso verify-release / contract tests may pin the workflow shape; run bun test after.\n\nLoad conventions skill before committing? Yes, required before making changes. Let me read the relevant sections.",
-      "finish_reason": "tool_calls",
       "atoma_metadata": {
-        "github_comment_id": 7675449925,
-        "agent": "atomaton"
-      }
+        "agent": "atomaton",
+        "github_comment_id": 7675736619
+      },
+      "reasoning_content": "The only arithmetic expression is the `* 6` at line 396. Fix plan (src/** only):\n\n1. `src/entrypoints/machinery/plan-deploy.ts`: also write `wait_attempts` output = waitFor(all)*6 (same 10s poll × 6 = per minute). Actually attempt cadence: \"One read every ten seconds\" → 6 reads/minute → attempts = minutes*6.\n2. `src/workflows/atomaton-deploy.wac.ts`: add `wait_attempts` to plan job outputs (line ~150) and use `fromJSON(needs.plan-deploy.outputs.wait_attempts)` at 396.\n3. The fallback branch (line ~208) writing `wait_minutes` in GITHUB_OUTPUT must also write `wait_attempts`.\n\nAlso check check workflow for similar arithmetic — the grep of generated yml found only deploy.yml:493. Good.\n\nCheck plan-deploy.ts context lines 190-220 and the wac.ts fallback block 160-215. Also there's a check workflow wac.ts:219 wave outputs — check if atomaton-check.yml has arithmetic too: earlier grep over .github/workflows/*.yml for arithmetic found only line 493.\n\nAlso verify-release / contract tests may pin the workflow shape; run bun test after.\n\nLoad conventions skill before committing? Yes, required before making changes. Let me read the relevant sections.",
+      "finish_reason": "tool_calls"
     },
     {
       "role": "tool",
@@ -1772,16 +1772,89 @@
       "role": "tool",
       "content": "{\"number\":1337,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1337\",\"base\":\"atomaton/issue-1328\",\"validation_dispatched\":true}",
       "tool_call_id": "call_9b30aeee56dc483d8f3ed5bc"
+    },
+    {
+      "role": "user",
+      "content": "PR #1337: Fix deploy workflow: GitHub expressions have no arithmetic — publish wait poll budget as a plan output\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1330\n\n/reviewer\n\nPart of #1330\n**Root cause found — the \"500-character wrap\" did not exist.** The failing `Atomaton Deploy` runs failed with zero jobs because GitHub rejects the generated workflow file outright:\n\n```\nInvalid workflow file: .github/workflows/atomaton-deploy.yml\n(Line: 493, Col: 39): Unexpected symbol: '*'. Located at position 50 within\nexpression: fromJSON(needs.plan-deploy.outputs.wait_minutes) * 6\n```\n\n(Annotation on run [1213](https://github.com/yuma-seno/atomaton/actions/runs/49118598441).) GitHub Actions expressions have no arithmetic operators, so the `* 6` the generator emitted into `ATOMATON_RUN_WAIT_ATTEMPTS` fails the whole file to parse — and a push run of an unparseable workflow is created with no jobs and fails, exactly the symptom on #1328.\n\n**Why the earlier investigation saw \"500-character wraps\":** there are none. The update branch's tree (`fc98384`) is byte-identical to `main` except `config.yaml` — compared via git blob SHAs of both full trees, so no transport or line-wrap artifact can hide — and the wrap was never in any git blob. The genuinely 500-char lines in the bundled scripts are hand-formatted string concatenations in `src/`, identical in local `bun run synth` output. The wrapped-if-line report matches the GitHub-rendered run annotation and PR diff views, not file bytes. The zip asset was never implicated: the machinery's transport (`gh release download` → `zip-read.ts` → whole-file writes) is binary-safe, and the branch it produced is clean.\n\n**Fix:** the poll budget is now derived where `wait_minutes` already is — `waitAttempts()` in `src/domain/delivery/wave-plan.ts` (6 polls/minute for the one-read-every-ten-seconds poller) — published by `plan-deploy.ts` as its own `wait_attempts` output (including the nothing-planned fallback), and read by the workflow with a plain `fromJSON`. The contract test pins the new shape.\n\n**Verified:** `bun run synth` twice → byte-identical `dist/`; `bun run typecheck` clean; `bun run test` 4161 pass, 0 fail; every generated workflow still accepted by yq (go-yaml) and PyYAML.\n\nNote for reviewers: after merge, adopters still need a release (v0.42.1) carrying the fixed generator — the broken workflow is already on this repository's default branch and on any adopter that took v0.42.0. #1331's detection test now lives alongside this fix.\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/49125426385)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T15:56:27Z",
+        "event_type": "pr_opened",
+        "id": "pr-1337",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T16:12:00Z",
+        "event_type": "issue_comment",
+        "id": 7675692678,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/domain/delivery/wave-plan.ts b/src/domain/delivery/wave-plan.ts\nindex 83194fe8..5ff87609 100644\n--- a/src/domain/delivery/wave-plan.ts\n+++ b/src/domain/delivery/wave-plan.ts\n@@ -165,6 +165,20 @@ export const DEFAULT_CHECK_WAIT_MINUTES = DEFAULT_CHECK_TIMEOUT_MINUTES + WAVE_Q\n /** The same for a deployment list: one default deployment, one wave. */\n export const DEFAULT_DEPLOY_WAIT_MINUTES = DEFAULT_DEPLOY_TIMEOUT_MINUTES + WAVE_QUEUE_MINUTES;\n \n+/**\n+ * How many polls a minute the tag dispatcher's wait makes: one read every ten seconds\n+ * (`adapters/github/workflow-runs.ts`). GitHub Actions expressions have no arithmetic,\n+ * so the attempts count is derived here and published as its own plan output rather\n+ * than computed in the workflow file — an expression like `wait_minutes * 6` fails the\n+ * whole workflow to parse (#1330).\n+ */\n+export const POLLS_PER_MINUTE = 6;\n+\n+/** The poll budget, in attempts, for a wait of this many minutes. */\n+export function waitAttempts(totalMinutes: number): number {\n+  return totalMinutes * POLLS_PER_MINUTE;\n+}\n+\n /**\n  * Why this plan cannot be waited for, or \"\" when it can.\n  *\ndiff --git a/src/entrypoints/machinery/plan-deploy.ts b/src/entrypoints/machinery/plan-deploy.ts\nindex 174f636b..0f9ca9c4 100644\n--- a/src/entrypoints/machinery/plan-deploy.ts\n+++ b/src/entrypoints/machinery/plan-deploy.ts\n@@ -77,7 +77,7 @@ import { parseAcrossReleases } from \"./lib/cli.ts\";\n import { publishWaves } from \"./lib/publish-matrix.ts\";\n import { defineScript } from \"./lib/script-ref.ts\";\n import { writeStepOutput } from \"./lib/step-output.ts\";\n-import { waitFor } from \"../../domain/delivery/wave-plan.ts\";\n+import { waitAttempts, waitFor } from \"../../domain/delivery/wave-plan.ts\";\n \n export interface PlanDeployArgs {\n   /** The ref this run is for; `refs/tags/<name>` selects the tag list. */\n@@ -215,7 +215,10 @@ function publishTagsBefore(\n function publishWait(all: readonly DeployJob[]): void {\n   // Written even when nothing is selected: a job's `timeout-minutes` is read from this\n   // output, and a job whose condition skips it still has the expression evaluated.\n-  writeStepOutput({ wait_minutes: String(waitFor(all)) }, { stdout: true });\n+  // `wait_attempts` is the same wait as a poll budget — derived here rather than in the\n+  // workflow file, because a GitHub expression cannot multiply (#1330).\n+  const minutes = waitFor(all);\n+  writeStepOutput({ wait_minutes: String(minutes), wait_attempts: String(waitAttempts(minutes)) }, { stdout: true });\n }\n \n /**\ndiff --git a/src/workflows/atomaton-deploy.wac.ts b/src/workflows/atomaton-deploy.wac.ts\nindex 18629f73..261ae2ae 100644\n--- a/src/workflows/atomaton-deploy.wac.ts\n+++ b/src/workflows/atomaton-deploy.wac.ts\n@@ -8,7 +8,7 @@ import {\n   RUN_DECLARED_COMMANDS,\n   type WavePrerequisite,\n } from \"./actions/declared-job.ts\";\n-import { DEFAULT_DEPLOY_WAIT_MINUTES, WAVE_SLOTS, waveOutput } from \"../domain/delivery/wave-plan.ts\";\n+import { DEFAULT_DEPLOY_WAIT_MINUTES, WAVE_SLOTS, waitAttempts, waveOutput } from \"../domain/delivery/wave-plan.ts\";\n import { WORKTREE_MACHINERY, scriptCommandWithArgs, scriptFile } from \"./actions/script-call.ts\";\n import { defaultBranchCheckout } from \"./actions/machinery-checkout.ts\";\n import { renameSecretSlots } from \"./actions/secret-slots.ts\";\n@@ -124,7 +124,7 @@ const PLAN_STEP_ID = \"plan\";\n  * deployed supplies only what the commands operate on. It is the same split\n  * `plan-checks` makes, for the same reason.\n  */\n-const planJob = new DefinedJob<Record<DeployWaveOutput | \"tags_before\" | \"wait_minutes\", string>>(\n+const planJob = new DefinedJob<Record<DeployWaveOutput | \"tags_before\" | \"wait_minutes\" | \"wait_attempts\", string>>(\n   PLAN_JOB,\n   {\n     \"runs-on\": \"ubuntu-latest\",\n@@ -148,6 +148,10 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | \"tags_before\" | \"wait_m\n       // one would otherwise have the wait give up while the deployment is still running.\n       // Read by the tag dispatch below, for both its own ceiling and its poll budget.\n       wait_minutes: `\\${{ steps.${PLAN_STEP_ID}.outputs.wait_minutes }}`,\n+      // The poll budget the tag dispatch spends, already multiplied out: a GitHub\n+      // expression has no arithmetic, so `wait_minutes * 6` in the workflow file would\n+      // fail the whole file to parse (#1330). Derived where `wait_minutes` is.\n+      wait_attempts: `\\${{ steps.${PLAN_STEP_ID}.outputs.wait_attempts }}`,\n     },\n   },\n   [\n@@ -206,6 +210,7 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | \"tags_before\" | \"wait_m\n         // cannot be left out. A default project's wait: nothing was planned, so there is\n         // nothing to derive it from, and nothing to wait for either.\n         `  echo \"wait_minutes=${DEFAULT_DEPLOY_WAIT_MINUTES}\" >> \"\\$GITHUB_OUTPUT\"`,\n+        `  echo \"wait_attempts=${waitAttempts(DEFAULT_DEPLOY_WAIT_MINUTES)}\" >> \"\\$GITHUB_OUTPUT\"`,\n         \"  exit 0\",\n         \"fi\",\n         scriptCommandWithArgs(WORKTREE_MACHINERY, planDeployRef, {\n@@ -393,7 +398,7 @@ const dispatchNewTagsJob = new DefinedJob(\n         // budget written here would stop asking while the deployment was still running,\n         // and `adapters/github/workflow-runs.ts` would report a wait that gave up as an\n         // unreadable run. One read every ten seconds.\n-        ATOMATON_RUN_WAIT_ATTEMPTS: `\\${{ fromJSON(needs.${PLAN_JOB}.outputs.wait_minutes) * 6 }}`,\n+        ATOMATON_RUN_WAIT_ATTEMPTS: `\\${{ fromJSON(needs.${PLAN_JOB}.outputs.wait_attempts) }}`,\n         // Read from here rather than passed as an argument: it is a list, and a\n         // repository with five hundred tags would otherwise be a five-hundred\n         // element argv. See the script.\ndiff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts\nindex 0fd9abf3..87a5fa84 100644\n--- a/tests/contract/generated-workflows.test.ts\n+++ b/tests/contract/generated-workflows.test.ts\n@@ -1697,8 +1697,11 @@ describe(\"generated workflows\", () => {\n     const dispatch = step(stepsIn(\"atomaton-deploy.yml\", \"dispatch-new-tags\"), \"Deploy any tag these deployments created\");\n     expect(\n       dispatch.env?.ATOMATON_RUN_WAIT_ATTEMPTS,\n-      \"the poll budget is the same number, so the script cannot stop asking while the job still waits\",\n-    ).toBe(\"${{ fromJSON(needs.plan-deploy.outputs.wait_minutes) * 6 }}\");\n+      \"the poll budget is published by the plan, not computed here: a GitHub expression has no arithmetic (#1330)\",\n+    ).toBe(\"${{ fromJSON(needs.plan-deploy.outputs.wait_attempts) }}\");\n+    expect(deploy.jobs?.[\"plan-deploy\"]?.outputs?.wait_attempts, \"and the plan publishes it\").toBe(\n+      \"${{ steps.plan.outputs.wait_attempts }}\",\n+    );\n   });\n \n   /**\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-13T16:12:23Z",
+        "event_type": "pr_diff",
+        "id": "pr-1337-diff",
+        "layer": "github-context",
+        "sha": "a81cea39",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged, with no merge-blocking defect found.\n\n**What I verified.** The fix is the right shape and complete on its own terms. `wait_attempts` is derived once in `src/domain/delivery/wave-plan.ts:178`, written on both planner paths — `src/entrypoints/machinery/plan-deploy.ts:221` and the planner-absent fallback at `src/workflows/atomaton-deploy.wac.ts:213` — declared as a job output at `src/workflows/atomaton-deploy.wac.ts:154`, and consumed at `src/workflows/atomaton-deploy.wac.ts:401` by `fromJSON` alone. A search of every generated expression for an arithmetic operator returns exactly one hit in the whole tree, and it is the line this PR removes: `.github/workflows/atomaton-deploy.yml:493`, `... wait_minutes) * 6 }}`. So the change does not leave a sibling of the same defect behind. The dispatch job's `timeout-minutes` still reads `wait_minutes`, which is still published, so nothing else loses its source.\n\nThe \"500-character wrap\" is not in the file bytes of this checkout: the `if:` the earlier investigation reported as split, at `.github/workflows/atomaton-deploy.yml:471`, is one unwrapped line, and `needs.plan-deploy.outputs` never breaks mid-token anywhere in the file. That is consistent with the PR's diagnosis, and the rejected line is the one GitHub's annotation names.\n\n`atomaton-check` was green on the head commit, `check_merge_readiness(1337)` reported ready with no blockers, and the contract test at `tests/contract/generated-workflows.test.ts:1699-1704` pins both the new output declaration and its consumer, so the generated artifact cannot drift back to an arithmetic expression silently.\n\n**What I could not establish.** The byte-identity claim about `atomaton/update-v0.42.0` — the branch no longer exists, so the compare API returns 404 and that comparison is not reproducible from here. The diagnosis does not rest on it: the `* 6` line in the checked-out tree and the parse error it produces are enough.\n\n**Non-blocking.** The upgrade-fallback test at `tests/contract/generated-workflows.test.ts:2556` still asserts only `wait_minutes`; the `wait_attempts` line added at `atomaton-deploy.wac.ts:213` is written but not pinned by that test, which is the one path where an omitted output would make `fromJSON('')` fail the dispatch job. One assertion there would close it.\n\nThis merged into `atomaton/issue-1328`, not the default branch. The live `.github/workflows/atomaton-deploy.yml` still carries `* 6` at line 493 — as it must, since `.github/**` is adopted from a release — so adopters and this repository stay broken until v0.42.1 carries the fixed generator through the release route.\n\n\n---\n_Tokens: 403092 total (381451 prompt + 21641 completion, 349367 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49132087066) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/yuma-seno/atomaton/blob/atomaton-dashboard/index.html)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T16:12:23Z",
+        "event_type": "pr_comment",
+        "id": 7675698504,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_bf427a5b47824723ae11f362",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\":\"根因を特定し、修正をPR #1337としてmergeしました。\\n\\n**根因(確定)。** 「500文字折り返し」は実在しませんでした。GitHubのfailed run #1213のannotationが直接の原因を示しています: `Invalid workflow file: .github/workflows/atomaton-deploy.yml (Line: 493, Col: 39): Unexpected symbol: '*'` — 生成ワークフローが `ATOMATON_RUN_WAIT_ATTEMPTS: ${{ fromJSON(...wait_minutes) * 6 }}` という式を出していましたが、GitHub Actionsの式言語には算術演算子がなく、この1行がワークフローファイル全体を構文エラーにします。構文エラーのworkflowはジョブ0件でrunがfailureになる — #1328の症状と正確に一致します。yq/go-yaml・PyYAMLはどちらもこのYAMLを受け付けるため、以前のYAMLレベルの検証では見えませんでした。\\n\\n**証拠。** 更新ブランチfc98384のツリーとmainのツリーをblob SHAで全比較した結果、config.yamlを除いてバイト一致 — 折り返しはどのgit blobにも存在せず、リリースzipも更新機構も無関係でした。バンドルスクリプトに見える「500文字ちょうどの行」はsrc/の手書きの文字列連結で、ローカルの`bun run synth`出力とも一致します。以前の「折り返し」報告はGitHubのannotation・diff表示の見え方に由来すると判断します。\\n\\n**修正(merge済み)。** ポール予算を`wait_attempts`として`wait_minutes`と同じ場所(domain/delivery/wave-plan.tsの`waitAttempts()`、1読み/10秒×6)で算出し、plan-deployが独自outputとして公開(何も計画されないフォールバック経路も含む)。ワークフロー側は`fromJSON`だけで読む。src/**のみ変更、`version`は不変、`lineWidth: -1`は不変 — 制約どおり。契約テストが新しいoutput宣言と消費側を固定。\\n\\n**検証。** `bun run synth` 2回でdistバイト一致(決定論確認)、`bun run typecheck`合格、`bun run test` 4161 pass / 0 fail。\\n\\n**残ること(本Issue外)。** (1) このリポジトリのliveな`.github/workflows/atomaton-deploy.yml`とv0.42.0を取り込んだadoptorは`* 6`のまま壊れています — v0.42.1のReleaseが固定済みジェネレータを届けるまで直りません(#1328のリリース手順で実施)。(2) reviewer指摘の非ブロッキング項目: アップグレードフォールバック経路の`wait_attempts`行がテストでpinされていない(tests/contract/generated-workflows.test.ts:2556)。アサーション1行で閉じる後追い修正です。\"}"
+          }
+        }
+      ],
+      "reasoning_content": "PR merged into parent branch atomaton/issue-1328. Issue #1330's close condition: root cause identified and reported with evidence — done (root cause identified, fix delivered, PR merged). Acceptance criteria of #1330: identify where wrap enters and fix; report cause+evidence. We identified the actual cause (arithmetic expression), fixed it in src. Constraints were \"src/** only\" — met. The close condition said \"if cause cannot be identified, don't close\" — it was identified, so close.\n\nOne caveat: the reviewer noted the fallback test assertion gap (non-blocking) and that live deploy stays broken until v0.42.1 (that's the release route, #1328's job). The issue asked to fix the entry point; done. Should I add the one missing assertion? It's small and mechanical; the reviewer flagged it. It's a test addition to a merged area... I could make a small follow-up commit on this branch? The branch merged already. Minor non-blocking; I'll note it rather than reopen. Actually the reviewer explicitly suggested one assertion would close it — small mechanical change, within my \"small and mechanical\" allowance. But branch state: after merge, worktree? My checkout is on atomaton/issue-1330 which was merged into parent. Adding another commit now would need a new PR. Weigh: it's a nice-to-have test pin; I'll mention it in the summary as follow-up rather than spinning another PR — hmm, but \"the change that deletes...\" — the risk: fromJSON('') fails. Actually the fallback path writes wait_attempts in the generated workflow, so the output exists; the unpinned test is only about test coverage drift. Report it, conclude issue.\n\nClose via request_close_issue with consolidated summary, ending session (report to /atomaton is the machinery's aggregation? No — request_close_issue ends the session and its comment is the delivery. The run started by atomaton agent — request_close_issue posts summary; the parent re-invokes. That's the correct ending for a sub-issue whose work is delivered.)",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1330 is concluded: your conclusion is on the issue. 1 sibling(s) of the parent issue still open. No action needed. Nothing else is yours to do here.",
+      "tool_call_id": "call_bf427a5b47824723ae11f362"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 1,
-      "snapshot_hash": "ecdbc79e6dd49b9d09513464c41f081e61dce3837339e5ae5eb5bec5c5ddd2bf",
-      "version": 1,
+      "event_count": 5,
+      "session_number": "1330",
+      "snapshot_hash": "ffefe94b3098d43b92bdf0b9a52718e1dbabb41acd8d19c3ada0e074d754692b",
       "type": "issue",
-      "session_number": "1330"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -1814,6 +1887,21 @@
         }
       },
       "started": "2026-12-13T15:06:50Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T16:15:11Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 182,
+      "seconds": 83,
+      "server_calls": {
+        "atomaton": {
+          "request_close_issue": 1
+        }
+      },
+      "started": "2026-12-13T16:13:48Z"
     }
   ]
 }
