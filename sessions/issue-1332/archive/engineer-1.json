@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1332: ワークフローの長いrunコマンドをランタイムスクリプトファイルに起こし、長行をなくす\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1328\n\n## 背景\n\nIssue #1328 で指摘：ワークフローの `run:` 内コマンドが長大化すると、YAMLとしての長行が破損（v0.42.0の500文字折り返し）の温床になり、読みやすさも落とす。リポジトリの既存方針は「ワークフローは固定の殻、中身はスクリプト」（`src/workflows/atomaton-deploy.wac.ts` 冒頭のコメント、`src/workflows/actions/script-call.ts`）なので、この方向に整理する。\n\n## 仕事\n\n生成ワークフロー（`src/workflows/*.wac.ts`）の `run:` ブロックのうち、実質的にスクリプトになっている長いものを `.github/atomaton-runtime/scripts/`（実体は `src/entrypoints/machinery/`）のスクリプトファイルに起こす。対象と基準：\n\n- **起こす**：`atomaton-check.wac.ts` の verdict 報告ステップ、`atomaton-runner.wac.ts` の入力検証・ターン処理ステップ等、複数行のロジックを持つ `run:`。\n- **起こさない**：1〜3行の呼び出し（`bun run \".../xxx.ts\" --args` は既にスクリプト呼び出しなのでそのまま）、`script-arrival.ts` が生成する存在確認シェル（これは生成ロジックの一部）、環境変数のexportだけのブロック。\n- **条件式について**：`atomaton-deploy.wac.ts` の `dispatch-new-tags` の `if:`（518文字、今回破損した行）はコマンドではなく式なので、ファイルに起こせない。代わりに式自体を短くする（例：waveごとの成功条件を `needs.*.result` の列挙から、plan が出力する1つの集約出力に置き換える等）。出力の追加は `plan-deploy.ts`（`src/entrypoints/machinery/plan-deploy.ts`）と `publishWaves`（`src/entrypoints/machinery/lib/publish-matrix.ts`）側で行う。生成後の各行が **300文字以内** に収まることを目標にする。\n\n## 制約とインタフェース\n\n- スクリプトの追加は `src/entrypoints/machinery/` に置き、`build-dist.ts` のバンドル対象に自動で入る（entrypoints配下の規約に従う）。`.github/atomaton-release.json` はビルドで再生成されるので手編集しない。\n- ワークフローからスクリプトを呼ぶ形は `scriptCommandWithArgs` / `scriptFile`（`src/workflows/actions/script-call.ts`）と `scriptArrivalRun`（`src/workflows/actions/script-arrival.ts`）の既存経路を使う。\n- スクリプトの入出力は `GITHUB_OUTPUT` と環境変数で行う（既存の `step-output.ts`、`writeStepOutput` を使う）。\n- `package.json` の `version` は編集しない。\n- 動作を変えないリファクタリングであること。セマンティクスを変える変更（条件式の集約化）は、挙動が同一になることを既存テストで確認する。\n\n## 検証\n\n- `bun run typecheck`、`bun test`、`bun run synth` が通ること。\n- `tests/contract/script-refs.test.ts`、`tests/contract/workflow-sources.test.ts`、`tests/contract/runner-layout.test.ts` が通ること。\n- 生成後の `dist/.github/workflows/*.yml` の全行が300文字以内であることをテストで担保する（#1329 の検査と重複してもよい、このリファクタの受け入れ条件として）。\n\n## 完了条件（close condition）\n\n`src/workflows/` の `run:` ブロックからロジックがスクリプトに移され、生成後のすべてのワークフローYAMLの行長が300文字以内であること。マージされたPRのヘッドの dist（`bun run synth` で再生成）で確認する。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1332",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T15:04:47Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "このサブイシューは `engineer-ready` リーフとして準備されています。1つの責任範囲（ロジックをワークフローの `run:` ブロックから `machinery` スクリプトへ移動し、`dispatch-new-tags` の条件を短縮し、生成されたYAMLが300文字の行制限を満たすことを検証）を持ち、リポジトリ側ですでに決定されている具象的なインターフェース（`scriptCommandWithArgs` / `scriptFile`、`scriptArrivalRun`、`writeStepOutput`、`plan-deploy.ts` / `publish-matrix.ts` での出力集計）を持ち、検証可能な受け入れ基準とクローズ条件を備えています。アーキテクチャに関する決定は残っておらず、追加の分解はそのままの状態でこのリーフを繰り返すだけになります。したがって、分解は行わず、`/engineer` に直接引き継ぎます。\n\n/engineer\n\n`src/workflows/atomaton-check.wac.ts`、`atomaton-runner.wac.ts`、および `atomaton-deploy.wac.ts` の `run:` ブロックのロジックを `.github/atomaton-runtime/scripts/` の下にある `src/entrypoints/machinery/` の `machinery` スクリプトに移動します。`atomaton-deploy.wac.ts` の `dispatch-new-tags` 条件式は、518文字の `if:` を集約された `plan-deploy.ts` / `publishWaves` 出力に短縮します。最終的な生成ワークフローYAMLのすべての行は、300文字以内である必要があります。\n\n<details><summary>スコープ、対象、および除外</summary>\n\n- **移動する**（複数行のロジックを含む `run:`）：\n  - `atomaton-check.wac.ts` の verdict 報告ステップ（約456行目の `checkResultJob` ステップ — 波ごとの PLANNED/RESULT ループ、劣化カウント、失敗エコー）。すべての波の環境変数は env 経由で渡し続けてください。ループロジックを新しい `src/entrypoints/machinery/` スクリプト（例： `check-verdict.ts`）に移動し、`GITHUB_OUTPUT` / `writeStepOutput` (`step-output.ts`) を介して verdict と degraded カウントを書き込みます。\n  - `atomaton-runner.wac.ts`：入力検証ステップ（約221行目と257行目の BRANCH_NAME チェック）およびすべての複数行ロジックを持つその他のステップ（約172行目、310行目、464行目、515行目、625行目 — 各ステップを判断してください。判断基準は「複数の行のロジック」であり、1〜3行の呼び出しではありません）。\n- **移動しない**：1〜3行のスクリプト呼び出し（`scriptCommandWithArgs(...)` ステップ）、`script-arrival.ts` で生成された到着シェル、純粋な export ブロック、および `renameSecretSlots()` + `RUN_DECLARED_COMMANDS` ブロックが既にその基準を満たしている場合。それらはそのままにしておいてください。\n- **`dispatch-new-tags` 条件**（`atomaton-deploy.wac.ts:373`、`deployWavesSucceeded()`）：コマンドではなく式であるため、スクリプトに移動することはできません。代わりに、plan ジョブが単一の集約出力（例： `waves_succeeded`、`plan-deploy.ts` で計算され、`src/entrypoints/machinery/lib/publish-matrix.ts` の `publishWaves` がそれをパブリッシュします）を出力し、その `if:` をその出力に対する1つの比較になるように短縮します。セマンティクスは既存の per-wave ロジックと同一である必要があります：すべての波が実行されたか（success）、空の計画（`[]`）を持っていたか。これを `atomaton-deploy` の既存のテストでカバーしてください。\n- 新しいスクリプトは `src/entrypoints/machinery/` の下のエントリポイントの規約に従います（`build-dist.ts` のバンドルに自動的に含まれます。`.github/atomaton-release.json` はビルドによって再生成されるため、編集しないでください）。ワークフローは `scriptCommand` / `scriptCommandWithArgs` / `scriptFile` (`src/workflows/actions/script-call.ts`) を `ref` と共に使用して呼び出します。`package.json` のバージョンは編集しないでください。動作を変えないリファクタリングです。集約された条件のみがセマンティクスに影響を与え、既存のテストで同等性が実証される必要があります。\n- 各生成されたYAML行が300文字以下であることを確認するテスト（例： `tests/contract/` 下）を追加します（#1329 の検査と重複しても構いません）。\n</details>\n\n<details><summary>検証</summary>\n\n- `bun run typecheck`、`bun test`、`bun run synth` はすべてパスすること。\n- `tests/contract/script-refs.test.ts`、`tests/contract/workflow-sources.test.ts`、`tests/contract/runner-layout.test.ts` はパスすること。\n- 新しい行長テストは、`dist/.github/workflows/*.yml` の300文字を超える行が0であることを示すこと。\n- レビューの前に、`bun run synth` が生成されたYAMLが差し引きゼロの変更であることを示すこと（コードレビューアーが conditions のロジックを確認するため）。\n</details>\n\nクローズ条件：マージされたPRのヘッドで、`bun run synth` で再生成した際に、生成されたすべてのワークフローYAMLの行が300文字以内であり、移動されたロジックが `src/entrypoints/machinery/` スクリプトに存在し、結果として生成されるYAMLが以前と同じ動作をすることを確認します。\n\n\n---\n_Tokens: 119215 total (117360 prompt + 1855 completion, 84160 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/49146771154) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/yuma-seno/atomaton/blob/atomaton-dashboard/index.html)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7677827072,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T18:28:54Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "5d8301fb2452d755d9aa86daf3c794ba29c40cd9fc5196bb434bc50f8947fd3f",
+      "event_count": 2,
+      "agent": "engineer"
+    }
+  }
+}
