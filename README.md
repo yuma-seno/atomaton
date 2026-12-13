@@ -65,6 +65,7 @@ Everything below is indexed in [docs/README.md](docs/README.md), which says wher
 | understand what it just did | [What starts a run](docs/work/how-it-works/what-starts-a-run.md), and [when it breaks](docs/README.md) — the map indexes those by symptom |
 | write an MCP server for it | [Writing a tool](docs/tools/tasks/write-a-tool.md) |
 | know why it is built this way | [Environment-Driven Development](docs/method/edd.md) — the idea the whole system is an argument for |
+| see repositories built with this | [Awesome Atomaton](https://github.com/yuma-seno/awesome-atomaton) — real projects developed with Atomaton, including their Issue and PR discussions |
 | change the template itself | [CONTRIBUTING.md](CONTRIBUTING.md), then [Architecture](docs/template/architecture.md) — the layers, and where a module belongs |
 
 Paths are conventions rather than settings, and `.github/atomaton/README.md` — which
