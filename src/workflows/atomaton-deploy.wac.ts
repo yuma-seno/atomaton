@@ -8,7 +8,14 @@ import {
   RUN_DECLARED_COMMANDS,
   type WavePrerequisite,
 } from "./actions/declared-job.ts";
-import { DEFAULT_DEPLOY_WAIT_MINUTES, WAVE_SLOTS, waitAttempts, waveOutput } from "../domain/delivery/wave-plan.ts";
+import {
+  DEFAULT_DEPLOY_TIMEOUT_MINUTES,
+  DEFAULT_DEPLOY_WAIT_MINUTES,
+  WAVE_SLOTS,
+  waitAttempts,
+  waveOutput,
+} from "../domain/delivery/wave-plan.ts";
+import { waveFallbackRun } from "./actions/wave-fallback.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs, scriptFile } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
@@ -109,6 +116,44 @@ function deployOutput(slot: number): DeployWaveOutput {
 }
 const DISPATCH_TAGS_JOB = "dispatch-new-tags";
 const PLAN_STEP_ID = "plan";
+
+/**
+ * What the plan step does when the default branch's planner predates the waves.
+ *
+ * Its one list becomes wave 1, with the timeout the single-job arrangement gave every
+ * deployment, and the slots after it are empty — so a run planned by an older planner
+ * deploys what it always deployed, one batch, and the wave jobs read values instead of
+ * the empty string. See `actions/wave-fallback.ts` for why this is repacked rather than
+ * degraded, and for why the step asks its own output file.
+ *
+ * `wait_minutes` is `DEFAULT_DEPLOY_WAIT_MINUTES` because that is the wait the previous
+ * release wrote into its own tag-dispatch job — it had the number in the file rather than
+ * deriving it from the entries, so a flat plan waits exactly as long as it used to.
+ * `wait_attempts` is that wait as the poll budget the tag dispatch spends, which a
+ * wave-capable planner derives because a workflow expression cannot multiply; a pre-wave
+ * one has no such output, and the dispatch job's `fromJSON` of the empty string would
+ * fail the update run this exists to keep green.
+ */
+function deployWaveFallback(): string {
+  return waveFallbackRun({
+    probe: deployOutput(WAVE_SLOTS[0]),
+    slots: WAVE_SLOTS.map((slot) => ({
+      output: deployOutput(slot),
+      repack:
+        slot === WAVE_SLOTS[0]
+          ? `map(. + {timeout_minutes: (.timeout_minutes // ${DEFAULT_DEPLOY_TIMEOUT_MINUTES})})`
+          : undefined,
+    })),
+    fixed: {
+      wait_minutes: String(DEFAULT_DEPLOY_WAIT_MINUTES),
+      wait_attempts: String(waitAttempts(DEFAULT_DEPLOY_WAIT_MINUTES)),
+    },
+    repacked:
+      "The planner on the default branch predates the wave outputs; its one list was repacked as wave 1 and the deployments run as the previous release ran them. This clears once the upgrade reaches the default branch.",
+    unrepackable:
+      "The planner on the default branch predates the wave outputs and published no list to repack, so nothing could be planned and nothing was deployed. This clears once the upgrade reaches the default branch.",
+  });
+}
 
 /**
  * Read `deploy` from the DEFAULT BRANCH and publish what this run deploys.
@@ -222,7 +267,9 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
           before: "${ATOMATON_PUSH_BEFORE}",
           after: "${ATOMATON_PUSH_AFTER}",
         }),
-        "",
+        // The planner is read from the default branch and this file is not, so during
+        // an upgrade the two can be different releases. See `deployWaveFallback`.
+        deployWaveFallback(),
       ].join("\n"),
     }),
   ],

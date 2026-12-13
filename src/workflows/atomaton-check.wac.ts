@@ -8,7 +8,8 @@ import {
   RUN_DECLARED_COMMANDS,
   type WavePrerequisite,
 } from "./actions/declared-job.ts";
-import { WAVE_SLOTS, waveOutput } from "../domain/delivery/wave-plan.ts";
+import { DEFAULT_CHECK_TIMEOUT_MINUTES, WAVE_SLOTS, waveOutput } from "../domain/delivery/wave-plan.ts";
+import { waveFallbackRun } from "./actions/wave-fallback.ts";
 import { EXPORTED_MACHINERY, WORKTREE_MACHINERY } from "./actions/script-call.ts";
 import { dataCheckout, defaultBranchCheckout, machinerySteps } from "./actions/machinery-checkout.ts";
 import { scriptArrivalRun } from "./actions/script-arrival.ts";
@@ -117,6 +118,43 @@ const waveOutputNames = WAVE_SLOTS.flatMap((slot) => [
   checkOutput(slot, "SECRET"),
 ]);
 
+/** The `jq` over a pre-wave list that keeps the entries of one kind, with a timeout. */
+const legacyKind = (named: "== 0" | "> 0"): string =>
+  `[.[] | select((.secrets // []) | length ${named})] | map(. + {timeout_minutes: (.timeout_minutes // ${DEFAULT_CHECK_TIMEOUT_MINUTES})})`;
+
+/**
+ * What the plan step does when the default branch's planner predates the waves.
+ *
+ * The pre-wave planner published one list and the workflow split it by whether an entry
+ * named a secret — the rule `CHECK_SPLITS` applies to a wave-capable planner's entries,
+ * written here as `jq` again because the list arrives from a release this tree cannot
+ * call into, and `jq` is what the pre-wave workflow split it with. Both say the same
+ * thing: no secret slots means the pull request's own tree, a named secret means the
+ * default branch's. See `actions/wave-fallback.ts` for the rest.
+ */
+function checkWaveFallback(): string {
+  return waveFallbackRun({
+    probe: checkOutput(WAVE_SLOTS[0], "PLAIN"),
+    slots: [
+      { output: checkOutput(WAVE_SLOTS[0], "PLAIN"), repack: legacyKind("== 0") },
+      { output: checkOutput(WAVE_SLOTS[0], "SECRET"), repack: legacyKind("> 0") },
+      ...WAVE_SLOTS.slice(1).flatMap((slot) => [
+        { output: checkOutput(slot, "PLAIN") },
+        { output: checkOutput(slot, "SECRET") },
+      ]),
+    ],
+    degraded: {
+      output: "degraded",
+      // Counted by the verdict, whose wording this continues: what did not run, and why.
+      value: "the default branch's planner predates the wave outputs and published no list to repack",
+    },
+    repacked:
+      "The planner on the default branch predates the wave outputs; its one list was repacked into wave 1, split by whether an entry named a secret, and the checks run as the previous release ran them. This clears once the upgrade reaches the default branch.",
+    unrepackable:
+      "The planner on the default branch predates the wave outputs and published no list to repack, so no check could be planned. The verdict counts this run as degraded, and it clears once the upgrade reaches the default branch.",
+  });
+}
+
 /** One output per wave slot and kind, plus the degrade record. */
 type CheckWaveOutput =
   | `w${1 | 2 | 3 | 4 | 5}_uncredentialled`
@@ -186,16 +224,20 @@ const planStep = new TypedOutputsStep(
     id: PLAN_STEP_ID,
     shell: "bash",
     env: { [PR_HEAD_VAR]: PR_HEAD_REF },
-    run: scriptArrivalRun(WORKTREE_MACHINERY, planChecksRef, {
-      prHeadVar: PR_HEAD_VAR,
-      blocked: "no check could be planned",
-      reason: "this change carries it",
-      output: "degraded",
-      // The permitted skip publishes every slot as empty, not only the degrade: the
-      // wave jobs read those outputs to decide whether they run, and `fromJSON` of a
-      // value that was never written is not an empty matrix.
-      degraded: waveOutputNames.map((name) => `echo "${name}=[]" >> "\$GITHUB_OUTPUT"`),
-    }),
+    run:
+      scriptArrivalRun(WORKTREE_MACHINERY, planChecksRef, {
+        prHeadVar: PR_HEAD_VAR,
+        blocked: "no check could be planned",
+        reason: "this change carries it",
+        output: "degraded",
+        // The permitted skip publishes every slot as empty, not only the degrade: the
+        // wave jobs read those outputs to decide whether they run, and `fromJSON` of a
+        // value that was never written is not an empty matrix.
+        degraded: waveOutputNames.map((name) => `echo "${name}=[]" >> "\$GITHUB_OUTPUT"`),
+      }) +
+      // The planner is read from the default branch and this file is not, so during an
+      // upgrade the two can be different releases. See `checkWaveFallback`.
+      checkWaveFallback(),
   },
   [...waveOutputNames, "degraded"],
 );
