@@ -1,0 +1,717 @@
+diff --git a/src/workflows/actions/wave-fallback.test.ts b/src/workflows/actions/wave-fallback.test.ts
+new file mode 100644
+index 00000000..7a7803bf
+--- /dev/null
++++ b/src/workflows/actions/wave-fallback.test.ts
+@@ -0,0 +1,151 @@
++/**
++ * wave-fallback.test.ts — the fallback the plan steps append, run rather than read.
++ *
++ * ## Why this spawns the emitted script
++ *
++ * The promise is about a pre-wave planner's answer being turned into wave slots, and
++ * about a wave-capable planner's answer being left exactly as it was. None of that is
++ * visible in the generated YAML: it is what `grep`, `jq` and the redirects do to one
++ * file. An assertion that the script "contains a jq filter" would pass on a filter that
++ * writes nothing, so the emitted lines are run here by `bash -eo pipefail` — the way a
++ * `shell: bash` step runs — against a `$GITHUB_OUTPUT` this test made, and the result is
++ * read back out of that file.
++ */
++import { describe, expect, test } from "bun:test";
++import { spawnSync } from "node:child_process";
++import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { waveFallbackRun, type WaveFallbackPolicy } from "./wave-fallback.ts";
++
++/** A policy shaped like the deploy side's: one list becomes one slot. */
++const DEPLOY: WaveFallbackPolicy = {
++  probe: "w1",
++  slots: [
++    { output: "w1", repack: "map(. + {timeout_minutes: (.timeout_minutes // 60)})" },
++    { output: "w2" },
++  ],
++  fixed: { wait_minutes: "75" },
++  repacked: "the one list was repacked",
++  unrepackable: "there was no list to repack",
++};
++
++/** A policy shaped like the check side's: the list is split, and a failure is counted. */
++const CHECK: WaveFallbackPolicy = {
++  probe: "w1_uncredentialled",
++  slots: [
++    { output: "w1_uncredentialled", repack: "[.[] | select((.secrets // []) | length == 0)]" },
++    { output: "w1_credentialled", repack: "[.[] | select((.secrets // []) | length > 0)]" },
++    { output: "w2_uncredentialled" },
++    { output: "w2_credentialled" },
++  ],
++  degraded: { output: "degraded", value: "nothing was planned" },
++  repacked: "the one list was repacked",
++  unrepackable: "there was no list to repack",
++};
++
++type Outcome = {
++  readonly exitCode: number | null;
++  readonly stdout: string;
++  readonly outputs: Record<string, string>;
++};
++
++/** What the planner published, as `$GITHUB_OUTPUT` holds it afterwards. */
++function outputsOf(text: string): Record<string, string> {
++  const values: Record<string, string> = {};
++  for (const line of text.split("\n")) {
++    const at = line.indexOf("=");
++    if (at > 0) values[line.slice(0, at)] = line.slice(at + 1);
++  }
++  return values;
++}
++
++/** Runs the emitted fallback over an output file already holding `published`. */
++function run(policy: WaveFallbackPolicy, published: readonly string[]): Outcome {
++  const root = mkdtempSync(join(tmpdir(), "wave-fallback-"));
++  try {
++    const output = join(root, "github_output");
++    writeFileSync(output, published.map((line) => `${line}\n`).join(""));
++    const r = spawnSync("bash", ["-e", "-o", "pipefail", "-c", waveFallbackRun(policy)], {
++      encoding: "utf8",
++      env: { PATH: process.env.PATH ?? "", GITHUB_OUTPUT: output },
++    });
++    return { exitCode: r.status, stdout: r.stdout ?? "", outputs: outputsOf(readFileSync(output, "utf8")) };
++  } finally {
++    rmSync(root, { recursive: true, force: true });
++  }
++}
++
++/** One deployment as the pre-wave planner published it: no `timeout_minutes`. */
++const LEGACY_ENTRY = { name: "release", runs_on: '["ubuntu-latest"]', commands: ["./release.sh"], secrets: [], ref: "" };
++
++describe("a planner older than the wave outputs", () => {
++  test("one list becomes the first slot, with the timeout the entry no longer carries", () => {
++    const legacy = [LEGACY_ENTRY, { ...LEGACY_ENTRY, name: "staging" }];
++    const result = run(DEPLOY, [`jobs=${JSON.stringify(legacy)}`]);
++
++    expect(result.exitCode, "an upgrade must not fail the run it is the reason for").toBe(0);
++    expect(result.stdout, "and says on the log why the plan is flat").toContain("::warning::the one list was repacked");
++
++    const first = JSON.parse(result.outputs.w1 ?? "[]") as Array<Record<string, unknown>>;
++    expect(first.map((entry) => entry.name), "the entries, in the order the list had them").toEqual([
++      "release",
++      "staging",
++    ]);
++    expect(first.map((entry) => entry.timeout_minutes), "and the budget the job reads").toEqual([60, 60]);
++    expect(result.outputs.w2, "a slot the list never filled is empty, not absent").toBe("[]");
++    expect(result.outputs.wait_minutes, "and the wait a job reads even when it is skipped").toBe("75");
++  });
++
++  test("an entry that already named its own timeout keeps it", () => {
++    const declared = { ...LEGACY_ENTRY, timeout_minutes: 15 };
++    const result = run(DEPLOY, [`jobs=${JSON.stringify([declared])}`]);
++    const first = JSON.parse(result.outputs.w1 ?? "[]") as Array<Record<string, unknown>>;
++    expect(first[0]?.timeout_minutes, "the default fills a gap rather than replacing a value").toBe(15);
++  });
++
++  test("the list is split by whether an entry named a secret", () => {
++    const legacy = [LEGACY_ENTRY, { ...LEGACY_ENTRY, name: "cloud", secrets: ["CLOUD_TOKEN"] }];
++    const result = run(CHECK, [`jobs=${JSON.stringify(legacy)}`]);
++
++    expect(result.exitCode).toBe(0);
++    const plain = JSON.parse(result.outputs.w1_uncredentialled ?? "[]") as Array<Record<string, unknown>>;
++    const secret = JSON.parse(result.outputs.w1_credentialled ?? "[]") as Array<Record<string, unknown>>;
++    expect(plain.map((entry) => entry.name)).toEqual(["release"]);
++    expect(secret.map((entry) => entry.name)).toEqual(["cloud"]);
++    expect(result.outputs.w2_uncredentialled, "and the slots after the first are empty").toBe("[]");
++    expect(result.outputs.degraded, "a run that planned what it could is not degraded").toBeUndefined();
++  });
++
++  test("a list that is not there publishes every slot empty and records the degrade", () => {
++    const result = run(CHECK, []);
++    expect(result.exitCode, "nothing to plan is not a failure the step can repair").toBe(0);
++    expect(result.stdout).toContain("::warning::there was no list to repack");
++    for (const output of ["w1_uncredentialled", "w1_credentialled", "w2_uncredentialled"]) {
++      expect(result.outputs[output], `${output} is written even with nothing to put in it`).toBe("[]");
++    }
++    expect(result.outputs.degraded, "what did not run reaches the verdict as a value").toBe("nothing was planned");
++  });
++
++  test("a value that is not a list is treated the same way rather than written through", () => {
++    const result = run(CHECK, ["jobs=not json"]);
++    expect(result.exitCode).toBe(0);
++    expect(result.outputs.w1_uncredentialled).toBe("[]");
++    expect(result.outputs.degraded).toBeDefined();
++  });
++});
++
++describe("a planner that writes the wave outputs", () => {
++  test("is left exactly as it answered, probe and all", () => {
++    const published = ["w1=[{\"name\":\"release\"}]", "w2=[]", "wait_minutes=20"];
++    const result = run(DEPLOY, published);
++
++    expect(result.exitCode).toBe(0);
++    expect(result.stdout, "nothing was repacked, so nothing says it was").not.toContain("::warning::");
++    expect(result.outputs, "byte for byte what the planner published").toEqual(
++      Object.fromEntries(
++        published.map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
++      ),
++    );
++  });
++});
+diff --git a/src/workflows/actions/wave-fallback.ts b/src/workflows/actions/wave-fallback.ts
+new file mode 100644
+index 00000000..bc7fe74a
+--- /dev/null
++++ b/src/workflows/actions/wave-fallback.ts
+@@ -0,0 +1,126 @@
++/**
++ * wave-fallback.ts — what a plan step does when the planner on the default branch
++ * predates the wave outputs.
++ *
++ * ## The gap this closes
++ *
++ * The wave jobs read `plan-deploy.outputs.w1` … `w5`, and the check side's
++ * `w1_uncredentialled` … `w5_credentialled`. Those outputs are written by the planner,
++ * and the plan job checks the planner out from the DEFAULT BRANCH while the workflow
++ * file is the one the run is on. During an upgrade those are two different releases: a
++ * pull request applying the release runs the new workflow against a default branch whose
++ * planner still publishes the pre-wave list `jobs`. Nothing writes `w1`, the job output
++ * is the empty string, and `fromJSON('')` fails the deploy job before it starts — so the
++ * update pull request could never be green, here or in any adopter.
++ *
++ * `script-arrival.ts` covers the other half of the same upgrade: a planner that is not
++ * there at all. A planner that IS there and is older is what this covers, and the step
++ * cannot know which it has — so it asks the output file afterwards. A wave-capable
++ * planner wrote a wave slot; one that did not wrote `jobs` instead.
++ *
++ * ## Repack, not degrade
++ *
++ * The pre-wave list becomes wave 1 and the slots after it are empty, which is what the
++ * previous release did with that list: one batch, entries in declared order
++ * (`fail-fast: false` and no `max-parallel` were the wave-free arrangement's, and one
++ * wave keeps them together). The alternative — publishing every slot empty and counting
++ * the run degraded — was rejected: it turns the update pull request green by running
++ * NOTHING, and a repository applying the release would then have its deployments and
++ * checks silently skipped until the next run, which is worse than the failure it is
++ * meant to repair. Repacking means the run does what the last release did, and the
++ * warning below is the one line that says why the plan looks flat.
++ *
++ * ## Why the probe reads `$GITHUB_OUTPUT` instead of `steps.<id>.outputs`
++ *
++ * A step cannot read its own outputs back: `${{ steps.plan.outputs.w1 }}` is resolved
++ * before the step runs, so inside it the expression is empty and a fallback keyed on it
++ * would fire on every run — including the new planner's, whose waves it would then
++ * overwrite with the empty list. A SECOND step could read it, and v0.41's check workflow
++ * had one for exactly this kind of split, but then every job output would have to be
++ * `steps.repack.outputs.x || steps.plan.outputs.x`, five (and ten) copies of "whichever
++ * step wrote it". The file the planner appends to holds the same values and is already
++ * in the step's environment, so the fallback asks the file and no output wiring moves.
++ *
++ * ## What the pre-wave matrix does not carry
++ *
++ * `timeout_minutes`, because it did not have to: the job had one constant for every
++ * entry, and the wave job now reads `fromJSON(matrix.timeout_minutes)`, which fails on a
++ * missing key. Each repacked entry is given that old constant, and `wave` is left out
++ * because no job reads it. `wait_minutes` is written too: it is new in the same release,
++ * and `dispatch-new-tags`'s `timeout-minutes` reads it even when that job is skipped, so
++ * an unwritten one fails the run at the expression rather than at a deployment.
++ */
++
++/** The output both pre-wave planners published: their one list. */
++const LEGACY_OUTPUT = "jobs";
++
++/** A `jq` program over the pre-wave list, for one output the wave jobs read. */
++export interface WaveSlot {
++  /** The step output, by the name the workflow's job reads it as. */
++  readonly output: string;
++  /**
++   * What this slot holds when the list is repacked, as `jq` over it. Absent for a slot
++   * the pre-wave planner never filled — there were no waves, so every slot after the
++   * first is empty and the job reading it skips.
++   */
++  readonly repack?: string;
++}
++
++export interface WaveFallbackPolicy {
++  /** The output a wave-capable planner writes; finding it means there is nothing to do. */
++  readonly probe: string;
++  /** Every output this publishes, in the order it writes them. */
++  readonly slots: readonly WaveSlot[];
++  /**
++   * Outputs that are a constant either way — the wait budget, which has no legacy value
++   * to derive it from and is read even by a job that will not run.
++   */
++  readonly fixed?: Readonly<Record<string, string>>;
++  /** The output that records a fallback which could not repack, and what it holds. */
++  readonly degraded?: { readonly output: string; readonly value: string };
++  /** Said when the list was repacked, so a flat plan is not silent. */
++  readonly repacked: string;
++  /** Said when there was no list to repack at all, so nothing was planned. */
++  readonly unrepackable: string;
++}
++
++/**
++ * The `run:` lines a plan step appends to what its planner published.
++ *
++ * `jq` is the only thing here that reads JSON, and it is already a dependency of the
++ * shipped workflows (the pre-wave check job split its list with it). A value that is not
++ * an array — absent, the empty string, or anything else — is not repacked: it is
++ * published as empty slots with a warning, which is the one case where nothing can run
++ * and the step must still leave every output written.
++ */
++export function waveFallbackRun(policy: WaveFallbackPolicy): string {
++  const append = (name: string, value: string): string => `echo "${name}=${value}" >> "$PLAN_OUTPUT"`;
++  const repacked = policy.slots.map((slot) =>
++    slot.repack === undefined
++      ? append(slot.output, "[]")
++      : append(slot.output, `$(printf '%s' "$LEGACY" | jq -c '${slot.repack}')`),
++  );
++  const fixed = Object.entries(policy.fixed ?? {}).map(([name, value]) => append(name, value));
++  const degraded = policy.degraded === undefined ? [] : [append(policy.degraded.output, policy.degraded.value)];
++  return [
++    // The step's own output file. Outside a workflow it is unset, and the redirect to
++    // `/dev/null` keeps a person running the step by hand from failing on it.
++    'PLAN_OUTPUT="${GITHUB_OUTPUT:-/dev/null}"',
++    `if ! grep -q "^${policy.probe}=" "$PLAN_OUTPUT"; then`,
++    // The whole value: one `name=value` line per output, which is what
++    // `lib/step-output.ts` writes, and `jobs` is one line of JSON. Any line of the same
++    // name after it is ignored — a planner writes this output once.
++    `  LEGACY="$(sed -n 's/^${LEGACY_OUTPUT}=//p' "$PLAN_OUTPUT" | head -n 1)"`,
++    `  if printf '%s' "$LEGACY" | jq -e 'type == "array"' > /dev/null 2>&1; then`,
++    `    echo "::warning::${policy.repacked}"`,
++    ...[...repacked, ...fixed].map((line) => `    ${line}`),
++    "  else",
++    `    echo "::warning::${policy.unrepackable}"`,
++    ...[...policy.slots.map((slot) => append(slot.output, "[]")), ...fixed, ...degraded].map(
++      (line) => `    ${line}`,
++    ),
++    "  fi",
++    "fi",
++    "",
++  ].join("\n");
++}
+diff --git a/src/workflows/atomaton-check.wac.ts b/src/workflows/atomaton-check.wac.ts
+index 6887267f..f35e42e8 100644
+--- a/src/workflows/atomaton-check.wac.ts
++++ b/src/workflows/atomaton-check.wac.ts
+@@ -8,7 +8,8 @@ import {
+   RUN_DECLARED_COMMANDS,
+   type WavePrerequisite,
+ } from "./actions/declared-job.ts";
+-import { WAVE_SLOTS, waveOutput } from "../domain/delivery/wave-plan.ts";
++import { DEFAULT_CHECK_TIMEOUT_MINUTES, WAVE_SLOTS, waveOutput } from "../domain/delivery/wave-plan.ts";
++import { waveFallbackRun } from "./actions/wave-fallback.ts";
+ import { EXPORTED_MACHINERY, WORKTREE_MACHINERY } from "./actions/script-call.ts";
+ import { dataCheckout, defaultBranchCheckout, machinerySteps } from "./actions/machinery-checkout.ts";
+ import { scriptArrivalRun } from "./actions/script-arrival.ts";
+@@ -117,6 +118,43 @@ const waveOutputNames = WAVE_SLOTS.flatMap((slot) => [
+   checkOutput(slot, "SECRET"),
+ ]);
+ 
++/** The `jq` over a pre-wave list that keeps the entries of one kind, with a timeout. */
++const legacyKind = (named: "== 0" | "> 0"): string =>
++  `[.[] | select((.secrets // []) | length ${named})] | map(. + {timeout_minutes: (.timeout_minutes // ${DEFAULT_CHECK_TIMEOUT_MINUTES})})`;
++
++/**
++ * What the plan step does when the default branch's planner predates the waves.
++ *
++ * The pre-wave planner published one list and the workflow split it by whether an entry
++ * named a secret — the rule `CHECK_SPLITS` applies to a wave-capable planner's entries,
++ * written here as `jq` again because the list arrives from a release this tree cannot
++ * call into, and `jq` is what the pre-wave workflow split it with. Both say the same
++ * thing: no secret slots means the pull request's own tree, a named secret means the
++ * default branch's. See `actions/wave-fallback.ts` for the rest.
++ */
++function checkWaveFallback(): string {
++  return waveFallbackRun({
++    probe: checkOutput(WAVE_SLOTS[0], "PLAIN"),
++    slots: [
++      { output: checkOutput(WAVE_SLOTS[0], "PLAIN"), repack: legacyKind("== 0") },
++      { output: checkOutput(WAVE_SLOTS[0], "SECRET"), repack: legacyKind("> 0") },
++      ...WAVE_SLOTS.slice(1).flatMap((slot) => [
++        { output: checkOutput(slot, "PLAIN") },
++        { output: checkOutput(slot, "SECRET") },
++      ]),
++    ],
++    degraded: {
++      output: "degraded",
++      // Counted by the verdict, whose wording this continues: what did not run, and why.
++      value: "the default branch's planner predates the wave outputs and published no list to repack",
++    },
++    repacked:
++      "The planner on the default branch predates the wave outputs; its one list was repacked into wave 1, split by whether an entry named a secret, and the checks run as the previous release ran them. This clears once the upgrade reaches the default branch.",
++    unrepackable:
++      "The planner on the default branch predates the wave outputs and published no list to repack, so no check could be planned. The verdict counts this run as degraded, and it clears once the upgrade reaches the default branch.",
++  });
++}
++
+ /** One output per wave slot and kind, plus the degrade record. */
+ type CheckWaveOutput =
+   | `w${1 | 2 | 3 | 4 | 5}_uncredentialled`
+@@ -186,16 +224,20 @@ const planStep = new TypedOutputsStep(
+     id: PLAN_STEP_ID,
+     shell: "bash",
+     env: { [PR_HEAD_VAR]: PR_HEAD_REF },
+-    run: scriptArrivalRun(WORKTREE_MACHINERY, planChecksRef, {
+-      prHeadVar: PR_HEAD_VAR,
+-      blocked: "no check could be planned",
+-      reason: "this change carries it",
+-      output: "degraded",
+-      // The permitted skip publishes every slot as empty, not only the degrade: the
+-      // wave jobs read those outputs to decide whether they run, and `fromJSON` of a
+-      // value that was never written is not an empty matrix.
+-      degraded: waveOutputNames.map((name) => `echo "${name}=[]" >> "\$GITHUB_OUTPUT"`),
+-    }),
++    run:
++      scriptArrivalRun(WORKTREE_MACHINERY, planChecksRef, {
++        prHeadVar: PR_HEAD_VAR,
++        blocked: "no check could be planned",
++        reason: "this change carries it",
++        output: "degraded",
++        // The permitted skip publishes every slot as empty, not only the degrade: the
++        // wave jobs read those outputs to decide whether they run, and `fromJSON` of a
++        // value that was never written is not an empty matrix.
++        degraded: waveOutputNames.map((name) => `echo "${name}=[]" >> "\$GITHUB_OUTPUT"`),
++      }) +
++      // The planner is read from the default branch and this file is not, so during an
++      // upgrade the two can be different releases. See `checkWaveFallback`.
++      checkWaveFallback(),
+   },
+   [...waveOutputNames, "degraded"],
+ );
+diff --git a/src/workflows/atomaton-deploy.wac.ts b/src/workflows/atomaton-deploy.wac.ts
+index 261ae2ae..f10bed05 100644
+--- a/src/workflows/atomaton-deploy.wac.ts
++++ b/src/workflows/atomaton-deploy.wac.ts
+@@ -8,7 +8,14 @@ import {
+   RUN_DECLARED_COMMANDS,
+   type WavePrerequisite,
+ } from "./actions/declared-job.ts";
+-import { DEFAULT_DEPLOY_WAIT_MINUTES, WAVE_SLOTS, waitAttempts, waveOutput } from "../domain/delivery/wave-plan.ts";
++import {
++  DEFAULT_DEPLOY_TIMEOUT_MINUTES,
++  DEFAULT_DEPLOY_WAIT_MINUTES,
++  WAVE_SLOTS,
++  waitAttempts,
++  waveOutput,
++} from "../domain/delivery/wave-plan.ts";
++import { waveFallbackRun } from "./actions/wave-fallback.ts";
+ import { WORKTREE_MACHINERY, scriptCommandWithArgs, scriptFile } from "./actions/script-call.ts";
+ import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
+ import { renameSecretSlots } from "./actions/secret-slots.ts";
+@@ -110,6 +117,44 @@ function deployOutput(slot: number): DeployWaveOutput {
+ const DISPATCH_TAGS_JOB = "dispatch-new-tags";
+ const PLAN_STEP_ID = "plan";
+ 
++/**
++ * What the plan step does when the default branch's planner predates the waves.
++ *
++ * Its one list becomes wave 1, with the timeout the single-job arrangement gave every
++ * deployment, and the slots after it are empty — so a run planned by an older planner
++ * deploys what it always deployed, one batch, and the wave jobs read values instead of
++ * the empty string. See `actions/wave-fallback.ts` for why this is repacked rather than
++ * degraded, and for why the step asks its own output file.
++ *
++ * `wait_minutes` is `DEFAULT_DEPLOY_WAIT_MINUTES` because that is the wait the previous
++ * release wrote into its own tag-dispatch job — it had the number in the file rather than
++ * deriving it from the entries, so a flat plan waits exactly as long as it used to.
++ * `wait_attempts` is that wait as the poll budget the tag dispatch spends, which a
++ * wave-capable planner derives because a workflow expression cannot multiply; a pre-wave
++ * one has no such output, and the dispatch job's `fromJSON` of the empty string would
++ * fail the update run this exists to keep green.
++ */
++function deployWaveFallback(): string {
++  return waveFallbackRun({
++    probe: deployOutput(WAVE_SLOTS[0]),
++    slots: WAVE_SLOTS.map((slot) => ({
++      output: deployOutput(slot),
++      repack:
++        slot === WAVE_SLOTS[0]
++          ? `map(. + {timeout_minutes: (.timeout_minutes // ${DEFAULT_DEPLOY_TIMEOUT_MINUTES})})`
++          : undefined,
++    })),
++    fixed: {
++      wait_minutes: String(DEFAULT_DEPLOY_WAIT_MINUTES),
++      wait_attempts: String(waitAttempts(DEFAULT_DEPLOY_WAIT_MINUTES)),
++    },
++    repacked:
++      "The planner on the default branch predates the wave outputs; its one list was repacked as wave 1 and the deployments run as the previous release ran them. This clears once the upgrade reaches the default branch.",
++    unrepackable:
++      "The planner on the default branch predates the wave outputs and published no list to repack, so nothing could be planned and nothing was deployed. This clears once the upgrade reaches the default branch.",
++  });
++}
++
+ /**
+  * Read `deploy` from the DEFAULT BRANCH and publish what this run deploys.
+  *
+@@ -222,7 +267,9 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
+           before: "${ATOMATON_PUSH_BEFORE}",
+           after: "${ATOMATON_PUSH_AFTER}",
+         }),
+-        "",
++        // The planner is read from the default branch and this file is not, so during
++        // an upgrade the two can be different releases. See `deployWaveFallback`.
++        deployWaveFallback(),
+       ].join("\n"),
+     }),
+   ],
+diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
+index 87a5fa84..0db45d09 100644
+--- a/tests/contract/generated-workflows.test.ts
++++ b/tests/contract/generated-workflows.test.ts
+@@ -15,7 +15,13 @@ import { buildAgentEnv } from "../../src/entrypoints/machinery/lib/agent-env.ts"
+ import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
+ import { CHECK_JOB_NAME } from "../../src/domain/delivery/required-check.ts";
+ import { mainRuleset } from "../../src/domain/delivery/main-ruleset.ts";
+-import { WAVE_SLOTS, waveOutput } from "../../src/domain/delivery/wave-plan.ts";
++import {
++  DEFAULT_DEPLOY_TIMEOUT_MINUTES,
++  DEFAULT_DEPLOY_WAIT_MINUTES,
++  WAVE_SLOTS,
++  waitAttempts,
++  waveOutput,
++} from "../../src/domain/delivery/wave-plan.ts";
+ 
+ /** Every matrix output the plan step publishes, by the name the workflow reads. */
+ const CHECK_WAVE_OUTPUTS = WAVE_SLOTS.flatMap((slot) => [
+@@ -2141,7 +2147,15 @@ function outputsOf(file: string): Record<string, string> {
+ function runArrival(
+   body: string,
+   deployed: string,
+-  scenario: { prHead: string; present?: boolean; carried?: boolean; fetchable?: boolean; exportedRoot?: boolean },
++  scenario: {
++    prHead: string;
++    present?: boolean;
++    carried?: boolean;
++    fetchable?: boolean;
++    exportedRoot?: boolean;
++    /** What the script publishes when it runs: a planner's wave slots, or nothing. */
++    answers?: readonly string[];
++  },
+ ): { status: number | null; stdout: string; outputs: Record<string, string>; bun: boolean } {
+   const root = mkdtempSync(join(tmpdir(), "script-arrival-"));
+   const bin = join(root, "bin");
+@@ -2163,7 +2177,13 @@ function runArrival(
+     ].join("\n"),
+     { mode: 0o755 },
+   );
+-  writeFileSync(join(bin, "bun"), '#!/bin/bash\necho "bun $*"\n', { mode: 0o755 });
++  writeFileSync(
++    join(bin, "bun"),
++    ["#!/bin/bash", 'echo "bun $*"', 'cat >> "$GITHUB_OUTPUT" <<\'SCRIPT\'', ...(scenario.answers ?? []), "SCRIPT", ""].join(
++      "\n",
++    ),
++    { mode: 0o755 },
++  );
+   const output = join(root, "output");
+   writeFileSync(output, "");
+   try {
+@@ -2213,6 +2233,10 @@ describe("a script the machinery is missing is measured against the pull request
+       deployed: ".github/atomaton-runtime/scripts/plan-checks.ts",
+       // What the plan step owes the matrices it publishes for.
+       publishesEmptyList: true,
++      // What this planner answers once it runs: every slot, empty. The step's fallback
++      // for a PRE-wave planner keys on exactly this, so a stub that wrote nothing would
++      // be asking a question no real planner run leaves unanswered.
++      answers: CHECK_WAVE_OUTPUTS.map((name) => `${name}=[]`),
+       // The plan job's working tree IS the machinery: `WORKTREE_MACHINERY`.
+       exportedRoot: false,
+     },
+@@ -2221,6 +2245,7 @@ describe("a script the machinery is missing is measured against the pull request
+       name: "Check the tool servers against their guards",
+       deployed: ".github/atomaton-runtime/scripts/check-live-tools.ts",
+       publishesEmptyList: false,
++      answers: [] as readonly string[],
+       // The tools job names the moved checkout every script step reads, so the body
+       // resolves its root from `ATOMATON_MACHINERY_ROOT` — an export `machinerySteps()`
+       // guarantees before this step can run.
+@@ -2267,6 +2292,7 @@ describe("a script the machinery is missing is measured against the pull request
+       const run = runArrival(bodyOf(carrier), carrier.deployed, {
+         prHead: "abc1234",
+         present: true,
++        answers: carrier.answers,
+         ...(carrier.exportedRoot ? { exportedRoot: true } : {}),
+       });
+       expect(run.status, `${carrier.job}: the ordinary path is untouched`).toBe(0);
+@@ -2559,3 +2585,184 @@ describe("the deploy upgrade path publishes a slot per wave", () => {
+     }
+   });
+ });
++
++/**
++ * The other half of the upgrade path: the planner IS there, and it is older.
++ *
++ * A pull request applying a release runs the new workflow file against a default branch
++ * whose planner is the previous release's, so the plan step publishes the pre-wave list
++ * `jobs` and nothing writes `w1`. The step is run here with a planner that answers the
++ * way v0.41's did — its stub writes the list, and the entry shape is the old one, with no
++ * `timeout_minutes` — because the failure was never visible in the YAML: it is
++ * `fromJSON('')` at the wave job.
++ *
++ * The repack is asserted through the job that reads it: a non-empty `w1` is what stands
++ * `deploy-w1` up, and its entries have to carry everything the wave job reads out of
++ * `matrix.*`.
++ */
++describe("a planner older than the wave outputs is repacked by the plan step", () => {
++  type PlanRun = {
++    readonly status: number | null;
++    readonly stdout: string;
++    readonly outputs: Record<string, string>;
++  };
++
++  /** The two steps that plan from a default branch, and the script each runs. */
++  const DEPLOY_PLAN = {
++    workflow: "atomaton-deploy.yml",
++    job: "plan-deploy",
++    step: "Read `deploy` and select what this run is for",
++    planner: `${SCRIPTS_DIR}/plan-deploy.ts`,
++  };
++  const CHECK_PLAN = {
++    workflow: "atomaton-check.yml",
++    job: "plan-checks",
++    step: "Read `checks`",
++    planner: `${SCRIPTS_DIR}/plan-checks.ts`,
++  };
++
++  /** One entry as the pre-wave planner published it: no `timeout_minutes`, no `wave`. */
++  const legacyEntry = (
++    name: string,
++    overrides: Record<string, unknown> = {},
++  ): Record<string, unknown> => ({
++    name,
++    runs_on: '["ubuntu-latest"]',
++    commands: [`./${name}.sh`],
++    secrets: [],
++    ref: "",
++    ...overrides,
++  });
++
++  /** Runs the generated plan step with `published` as the planner's answer. */
++  function runWithPlanner(options: {
++    readonly workflow: string;
++    readonly job: string;
++    readonly step: string;
++    readonly planner: string;
++    readonly published: readonly string[];
++  }): PlanRun {
++    const root = mkdtempSync(join(tmpdir(), "wave-fallback-"));
++    try {
++      // The planner is on the machinery root: this is the update path, not the one where
++      // the file is missing and `script-arrival.ts` answers.
++      mkdirSync(join(root, dirname(options.planner)), { recursive: true });
++      writeFileSync(join(root, options.planner), "// the planner\n");
++      const bin = join(root, "bin");
++      mkdirSync(bin);
++      // The heredoc rather than `echo` lines: the values are JSON, and this stub is the
++      // one place quoting could quietly change what the fallback is asked to repack.
++      writeFileSync(
++        join(bin, "bun"),
++        ["#!/bin/bash", 'cat >> "$GITHUB_OUTPUT" <<\'PLANNER\'', ...options.published, "PLANNER", ""].join("\n"),
++        { mode: 0o755 },
++      );
++      const outputPath = join(root, "github_output");
++      writeFileSync(outputPath, "");
++      const body = executed(step(stepsIn(options.workflow, options.job), options.step));
++      const r = spawnSync("bash", ["-e", "-o", "pipefail", "-c", body], {
++        cwd: root,
++        encoding: "utf8",
++        env: { ...hermeticEnv(), PATH: `${bin}:${process.env.PATH ?? ""}`, GITHUB_OUTPUT: outputPath, PR_HEAD: "" },
++      });
++      return { status: r.status, stdout: r.stdout ?? "", outputs: outputsOf(outputPath) };
++    } finally {
++      rmSync(root, { recursive: true, force: true });
++    }
++  }
++
++  test("an update run deploys the entries the previous release deployed, in one wave", () => {
++    const legacy = [legacyEntry("release"), legacyEntry("staging", { secrets: ["STAGING_TOKEN"] })];
++    const run = runWithPlanner({ ...DEPLOY_PLAN, published: [`jobs=${JSON.stringify(legacy)}`] });
++
++    expect(run.status, "the update pull request is what this path exists to keep green").toBe(0);
++    expect(run.stdout, "and the flat plan is said out loud").toContain(
++      "::warning::The planner on the default branch predates the wave outputs",
++    );
++
++    const first = JSON.parse(run.outputs.w1 ?? "[]") as Array<Record<string, unknown>>;
++    expect(first.map((entry) => entry.name), "every entry the old list had, in order").toEqual([
++      "release",
++      "staging",
++    ]);
++    expect(
++      first.map((entry) => entry.timeout_minutes),
++      "the budget the wave job reads out of the matrix",
++    ).toEqual([DEFAULT_DEPLOY_TIMEOUT_MINUTES, DEFAULT_DEPLOY_TIMEOUT_MINUTES]);
++
++    // A slot the one-list plan never filled is empty, which is what skips its job — an
++    // absent output is the empty string, and `fromJSON('')` fails the job instead.
++    for (const slot of WAVE_SLOTS.slice(1)) {
++      expect(run.outputs[waveOutput(slot)], `wave ${slot} is published empty`).toBe("[]");
++    }
++    expect(Number(run.outputs.wait_minutes), "read even by the tag job a skip evaluates").toBe(
++      DEFAULT_DEPLOY_WAIT_MINUTES,
++    );
++    expect(
++      Number(run.outputs.wait_attempts),
++      "and the poll budget derived from it, which the same job's `fromJSON` reads",
++    ).toBe(waitAttempts(DEFAULT_DEPLOY_WAIT_MINUTES));
++    expect(run.outputs.degraded, "a plan that ran is not a degrade").toBeUndefined();
++
++    // What the repacked list is for: this is the gate and the matrix of the job it fills.
++    const job = load("atomaton-deploy.yml").jobs?.["deploy-w1"];
++    expect(job?.if, "a non-empty wave 1 is what stands the job up").toBe("needs.plan-deploy.outputs.w1 != '[]'");
++    expect(job?.strategy?.["matrix"], "and this is the value it opens").toEqual({
++      include: "${{ fromJSON(needs.plan-deploy.outputs.w1) }}",
++    });
++  });
++
++  test("an update run splits the entries by whether they named a secret", () => {
++    const legacy = [
++      legacyEntry("lint"),
++      legacyEntry("cloud", { secrets: ["CLOUD_TOKEN"] }),
++      legacyEntry("docs"),
++    ];
++    const run = runWithPlanner({ ...CHECK_PLAN, published: [`jobs=${JSON.stringify(legacy)}`] });
++
++    expect(run.status).toBe(0);
++    const names = (output: string): string[] =>
++      (JSON.parse(run.outputs[output] ?? "[]") as Array<Record<string, unknown>>).map((entry) => String(entry.name));
++    expect(names("w1_uncredentialled"), "the entries that named nothing run on the pull request's tree").toEqual([
++      "lint",
++      "docs",
++    ]);
++    expect(names("w1_credentialled"), "and the one that named a secret on the default branch's").toEqual(["cloud"]);
++    expect(run.outputs.w2_uncredentialled, "the slots after the first are empty").toBe("[]");
++    expect(run.outputs.w2_credentialled).toBe("[]");
++    expect(run.outputs.degraded, "the split planned everything the list had").toBeUndefined();
++  });
++
++  test("a planner that writes the wave outputs is left exactly as it answered", () => {
++    const published = [
++      `w1=${JSON.stringify([{ ...legacyEntry("release"), wave: 1, timeout_minutes: 7 }])}`,
++      ...WAVE_SLOTS.slice(1).map((slot) => `${waveOutput(slot)}=[]`),
++      "wait_minutes=22",
++    ];
++    const run = runWithPlanner({ ...DEPLOY_PLAN, published });
++
++    expect(run.status).toBe(0);
++    expect(run.stdout, "nothing was repacked, so nothing warns that it was").not.toContain(
++      "predates the wave outputs",
++    );
++    for (const line of published) {
++      const at = line.indexOf("=");
++      expect(run.outputs[line.slice(0, at)], `${line.slice(0, at)} is the planner's own value`).toBe(
++        line.slice(at + 1),
++      );
++    }
++  });
++
++  test("a plan step that can repack nothing publishes empty slots and counts the degrade", () => {
++    const run = runWithPlanner({ ...CHECK_PLAN, published: [] });
++
++    expect(run.status, "nothing to plan is not a failure the step can repair").toBe(0);
++    expect(run.stdout).toContain("::warning::The planner on the default branch predates the wave outputs");
++    for (const output of CHECK_WAVE_OUTPUTS) {
++      expect(run.outputs[output], `${output} is written even with nothing in it`).toBe("[]");
++    }
++    expect(run.outputs.degraded, "what did not run reaches the verdict as a value").toContain(
++      "predates the wave outputs",
++    );
++  });
++});
