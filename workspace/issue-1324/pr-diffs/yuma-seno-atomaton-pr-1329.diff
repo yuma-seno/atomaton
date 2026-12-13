@@ -29,6 +29,27 @@ index 5f21ad418..1453d947f 100644
  server that could not become unreadable is reported and keeps serving, because what
  that leaves open is the peers of its own user. The shell is the one program here
  that serves without the hardening at all: it holds no credential, and its serve call
+diff --git a/docs/tools/how-it-works/routing-a-credential.md b/docs/tools/how-it-works/routing-a-credential.md
+index d4b85abb9..804abb4b7 100644
+--- a/docs/tools/how-it-works/routing-a-credential.md
++++ b/docs/tools/how-it-works/routing-a-credential.md
+@@ -11,10 +11,12 @@ can read is a credential the agent can read and send anywhere. It ships with
+ — which is what makes "the tool holds the secret, the agent does not" true rather
+ than aspirational.
+ 
+-That is also why four of the shipped servers declare the run's GitHub token
+-rather than inheriting it. `github`, `search`, `atomaton` and `atomaton_env`
+-reach GitHub's API; the declaration on each is what keeps the same token out of
+-`shell`.
++That is also why five of the shipped servers declare the run's GitHub token
++rather than inheriting it. `github`, `github_public`, `search`, `atomaton` and
++`atomaton_env` reach GitHub's API; the declaration on each is what keeps the same
++token out of `shell`. `github_public` reads OTHER repositories with it, and the
++declaration is the whole of how it gets one — the read-only half is the code, not
++a narrower token (see [the tool reference](../reference.md)).
+ 
+ `attachments` is the one that reaches GitHub without it, and deliberately: of its
+ two tools, `fetch_attachment` reads an attachment URL anonymously, and
 diff --git a/docs/tools/reference.md b/docs/tools/reference.md
 index b9ec0229d..c808c8da5 100644
 --- a/docs/tools/reference.md
@@ -195,10 +216,10 @@ index 000000000..bfd68a2c7
 +if (import.meta.main) void main();
 diff --git a/src/entrypoints/tools/mcp/lib/github-public/read-thread.ts b/src/entrypoints/tools/mcp/lib/github-public/read-thread.ts
 new file mode 100644
-index 000000000..83fc0b987
+index 000000000..db39a17ad
 --- /dev/null
 +++ b/src/entrypoints/tools/mcp/lib/github-public/read-thread.ts
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,224 @@
 +/**
 + * read-thread.ts — `read_public_thread`: one thread of somebody else's repository,
 + * whole.
@@ -357,9 +378,14 @@ index 000000000..83fc0b987
 +
 +  const all = listComments(repo, number);
 +  const total = all.length;
-+  // `from` alone is that one comment, exactly as on `get_issue_comments`; neither named
-+  // is the beginning of the thread.
-+  const from = a.from ?? 1;
++  // The three cases are `get_issue_comments`': `from` alone is that one comment, `to`
++  // alone is the window ENDING there, neither is the beginning of the thread.
++  //
++  // `from` stays undefined when only `to` was named, because the window is what
++  // `selectCommentRange` computes from an absent `from`. Filling in 1 made `{to: 40}`
++  // read comments 1-40, where the same call on `get_issue_comments` reads 36-40 — and
++  // the description here says the window.
++  const from = a.from ?? (a.to === undefined ? 1 : undefined);
 +  const to = a.to ?? (a.from === undefined ? COMMENTS_SHOWN : a.from);
 +  const range = selectCommentRange(total, from, to);
 +
@@ -706,10 +732,10 @@ index 1ae134324..e2e43a96d 100644
  export function getPr(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
    const pr = readPullRequestOrThrow<{ body?: unknown }>(REPO, prContextNumber(a), [
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index abd867ce9..b58c6515f 100644
+index abd867ce9..eca9e4178 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
-@@ -10012,3 +10012,287 @@ describe("mcp/attachments.ts", () => {
+@@ -10012,3 +10012,316 @@ describe("mcp/attachments.ts", () => {
      }
    }, 60_000);
  });
@@ -896,6 +922,35 @@ index abd867ce9..b58c6515f 100644
 +      const answer = JSON.parse(response.result.content[0].text);
 +      expect(answer.showing).toBe("comment(s) 1-10 of 42; pass from/to to read the rest");
 +      expect(answer.comments.map((c: { index: number }) => c.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  /**
++   * `to` alone is the window ENDING there, which is `get_issue_comments`' contract and
++   * what this tool's description promises. It read `1..to` instead for a while: the
++   * default `from` of 1 filled in an argument `selectCommentRange` needs absent to
++   * compute the window, so `{to: 40}` answered 40 comments on a long thread where the
++   * other tool answers 5. Nothing failed — a caller just got a different answer from the
++   * tool whose description says the answers are the same.
++   */
++  test("`to` alone reads the window ending at that comment, not the thread from 1", async () => {
++    const { dir, log } = fakeDir();
++    try {
++      const page = Array.from({ length: 42 }, (_, i) => ({ body: `reply ${i + 1}`, created_at: "2023-01-02T00:00:00Z", user: { login: "a" } }));
++      const response = await call(
++        "read_public_thread",
++        { repo: "microsoft/TypeScript", number: 56912, to: 40 },
++        envFor(dir, log, [
++          { match: ["repos/microsoft/TypeScript/issues/56912/comments"], stdout: JSON.stringify(page) },
++          { match: ["repos/microsoft/TypeScript/issues/56912"], stdout: JSON.stringify({ ...ISSUE, comments: 42 }) },
++        ]),
++      );
++      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
++      const answer = JSON.parse(response.result.content[0].text);
++      expect(answer.showing).toBe("comment(s) 36-40 of 42; pass from/to to read the rest");
++      expect(answer.comments.map((c: { index: number }) => c.index)).toEqual([36, 37, 38, 39, 40]);
 +    } finally {
 +      removeTemp(dir);
 +    }
