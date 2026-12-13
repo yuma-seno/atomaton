@@ -38,6 +38,19 @@ describe("splitBody", () => {
       expect(parts.every((p) => p.length <= 700)).toBe(true);
     });
 
+    // A chunk boundary that lands between the halves of a surrogate pair would
+    // strand a lone half, which JSON.stringify writes as a bare \udXXX escape
+    // that jq and Python refuse on the published index.
+    test("does not cut a surrogate pair in half", () => {
+      const parts = splitBody("x".repeat(699) + "🎉" + "y".repeat(100));
+      for (const part of parts) {
+        for (const ch of part) {
+          const unit = ch.codePointAt(0)!;
+          expect(unit < 0xd800 || unit > 0xdfff, `chunk holds a lone surrogate`).toBe(true);
+        }
+      }
+    });
+
     // The property that matters. A section with no heading and no blank line
     // inside it is ordinary in a long issue, and everything past the first chunk
     // was absent from the index entirely -- so a search for a phrase near the end
@@ -71,6 +84,22 @@ describe("tokenize", () => {
 
   test("ignores punctuation and case", () => {
     expect(tokenize("A-B")).toEqual(tokenize("a b"));
+  });
+
+  // JSON.stringify writes a lone surrogate half as a bare \udXXX escape, which
+  // strict parsers (jq, Python) refuse -- and the index is published for exactly
+  // those readers. Every token must therefore be whole code points.
+  test("never produces a lone surrogate, because the index must survive jq", () => {
+    const tokens = tokenize("emoji 🎉 here and 🇯🇵 too");
+    // The emoji rides with the characters either side of it, since the space
+    // around it is stripped before the bigram walk.
+    expect(tokens).toContain("i🎉");
+    for (const token of tokens) {
+      for (const ch of token) {
+        const unit = ch.codePointAt(0)!;
+        expect(unit < 0xd800 || unit > 0xdfff, `${JSON.stringify(token)} holds a lone surrogate`).toBe(true);
+      }
+    }
   });
 });
 
