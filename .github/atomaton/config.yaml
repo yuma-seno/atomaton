@@ -32,9 +32,30 @@ environment:
 # the list that runs. Naming no `secrets` runs a job in the pull request's tree,
 # with no secret slots in the job at all.
 checks:
+<<<<<<< .github/atomaton/config.yaml (ours)
   # Nothing here needs a credential: an entry that named one would run in the
   # default branch's tree instead, where its relative paths are the released
   # files and the pull request sits as data at $ATOMATON_PR_TREE, not to execute.
+=======
+  # Each entry is its own job: it picks its own runner, they run in parallel, and a
+  # failure names itself. `commands` run in order, stopping at the first failure.
+  #
+  # `wave` groups them: entries in the same wave run at the same time, and a wave
+  # starts when the one before it has finished. Default 1, so a list that never
+  # mentions it is one wave and everything in it runs together. Use it when one
+  # check has to see what another left behind. Number the waves from 1 with no
+  # gaps, and no higher than 5 — the workflow has one job per wave.
+  #
+  # `timeout_minutes` is that entry's own job ceiling, in whole minutes from 1 to
+  # 360. Default 30. Raise it for a check that is slow, not for one that hangs:
+  # the validation waits for the whole plan, and a check whose total would outlast
+  # a waiting job is refused rather than waited for.
+  #
+  # `secrets` is optional, and it decides which tree the commands run in.
+  #
+  # Naming none runs them in the pull request's tree, with no secret slots in the job
+  # at all — where most checks belong, because `bun test` should read the change.
+>>>>>>> .github/atomaton/config.yaml (theirs)
   jobs:
     # One job, because these run in order and each needs what the one before it
     # built: `synth` writes what `test` reads. Splitting them would mean building
@@ -57,10 +78,26 @@ checks:
 
 # How a merged change ships. One list per event that ships it.
 #
+<<<<<<< .github/atomaton/config.yaml (ours)
 # In two halves on purpose. The merge puts the tag on; the TAG publishes. One
 # script did both, which meant this repository shipped `on_tag` and never used it
 # — and the path that carries a tag into a deployment had no traffic on it to
 # show that it was broken. Now every release goes through it.
+=======
+# Every entry is a name, the commands that ship it, and — like a check — its own
+# runner, its own `wave` and its own `timeout_minutes` (default 60).
+#
+# Entries in the same wave run at the same time; a wave starts when the one before
+# it has finished, and nothing after a failed wave runs. One failure inside a wave
+# does NOT cancel its siblings: they are different deployments, and half a wave
+# shipped is the state this is arranged to avoid. Wave 1 is the default, so a list
+# that never mentions waves is one wave and everything in it runs together.
+#
+# That is a change from declared order, which is what these lists used to run in.
+# When this release arrives, a list whose order was load-bearing has to say so with
+# `wave` in the same change — see docs/pipeline/reference.md, "Migrating a
+# repository to waves".
+>>>>>>> .github/atomaton/config.yaml (theirs)
 deploy:
   # Bump the version, merge, and this tags. Idempotent: it runs after every merge
   # and stops at once when the version already has a release.
