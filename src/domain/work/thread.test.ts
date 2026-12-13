@@ -593,6 +593,25 @@ describe("latestRequest", () => {
     ).toBeUndefined();
   });
 
+  // The other half of the patrol's shape (#986/#1207): the request a pass dispatches can
+  // itself be a dispatch MARKER — the dead claim `holdHealed` frees, which
+  // `refuseOutstandingRequest` settles with a `wrapped-up` record and never with
+  // `answers`. A marker is a request like any other here: linked, it is spent, and
+  // without that the old marker stood again once the pass's run ended — the parked
+  // verdict returned it and its agent ran a second time for one ask.
+  test("a marker that dispatched an older marker spends it", () => {
+    const older = machineAt("DISPATCH engineer");
+    const dead = { ...older, body: `${older.body}\nCLAIM ${older.id} RUN 2` };
+    const marker = machineAt(`DISPATCH engineer FULFILS ${older.id}`);
+    expect(
+      latestRequest(
+        "",
+        [dead, marker, machineAt(`CLAIM ${marker.id} RUN 3`), machineAt(`RESULT waiting ANSWERS ${marker.id}`)],
+        markerReaders,
+      ),
+    ).toBeUndefined();
+  });
+
   /**
    * The link is believed only where the thread bears it out: the request is older than
    * the marker and asks for the same agent, and the marker is the machinery's own. An
@@ -650,6 +669,25 @@ describe("latestRequest", () => {
         markerReaders,
       ),
     ).toEqual({ agent: "engineer", claim: { kind: "comment", id: handoff.id } });
+  });
+
+  // A machinery comment that is not a dispatch marker carries no dispatch record, even
+  // where it quotes the tag: a result comment, a hand-over record, a report ABOUT this
+  // field. Read as one, it spent the request standing in front of it and the thread was
+  // left with nothing to dispatch.
+  test("a machinery comment that is not a dispatch marker carries no dispatch record", () => {
+    const command = humanAt("/engineer");
+    const report = machineAt(`/engineer\n\nFULFILS ${command.id}`);
+    expect(
+      latestRequest("", [command, report, machineAt(`RESULT done ANSWERS ${report.id}`)], markerReaders),
+    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: command.id } });
+  });
+
+  test("a machinery report quoting the body's link is not a dispatch record either", () => {
+    const report = machineAt("/engineer\n\nFULFILS 0");
+    expect(
+      latestRequest("/engineer", [report, machineAt(`RESULT done ANSWERS ${report.id}`)], markerReaders),
+    ).toEqual({ agent: "engineer", claim: { kind: "body", agent: "engineer" } });
   });
 
   // A marker a run claimed IN PLACE and never answered is the dead claim `holdHealed`

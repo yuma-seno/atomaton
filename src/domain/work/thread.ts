@@ -953,12 +953,12 @@ export function latestRequest(
     if (entry.quoted) continue;
     const agent = readers.requestedAgent(entry.body);
     if (agent === "") continue;
-    if (readers.isDispatchMarker(entry.body)) {
-      // The marker is itself a request, and spends only when a run answered it. What it
-      // dispatched is another request's business (`dispatchedBy`), never its own.
-      if (!answered.has(entry.id)) return { agent, claim: { kind: "comment", id: entry.id } };
-      continue;
-    }
+    // A request is spent by the ending that answers it, or by a later marker that records
+    // having dispatched it (#1299). A dispatch marker is a request like any other here,
+    // and that second record is what spends it: a dead claim is settled with a
+    // `wrapped-up` record and never with `answers`, so only the link can say the patrol's
+    // pass served it (#986/#1207) — without it the old marker stood again once that
+    // pass's run ended, and a parked verdict started its agent a second time for one ask.
     if (answered.has(entry.id) || dispatched.comments.has(entry.id)) continue;
     return { agent, claim: { kind: "comment", id: entry.id } };
   }
@@ -976,8 +976,9 @@ export function latestRequest(
  * out. Three facts, and a link that fails any of them is DROPPED — never repaired from
  * the shape of the thread, which is the inference this field replaced:
  *
- *   - the marker is the machinery's own (a person's comment is prose, and a quotation
- *     of a marker is the removed author's words), and names an agent;
+ *   - the comment IS a dispatch marker the machinery wrote — a person's prose, a result
+ *     comment, a hand-over record and a quotation all carry tags without being a
+ *     dispatch — and it names an agent;
  *   - the linked comment is on this thread, OLDER than the marker, and asks for that
  *     same agent — a dispatch serves the request in front of it, for the agent it
  *     starts, never a later one or another agent's;
@@ -1000,10 +1001,13 @@ function dispatchedBy(
   for (const entry of kept) {
     if (entry.quoted) continue;
     const agent = readers.requestedAgent(entry.body);
-    // A quotation's tags are the removed author's and a person's marker is not a
-    // dispatch, so neither is read — but both stay in `before` as targets: a person's
-    // command is the request a dispatch most often serves.
-    const link = entry.isHuman ? undefined : readers.dispatches(entry.body);
+    // The link is a DISPATCH record, so only a dispatch marker carries one: a person's
+    // comment is prose, a result comment or a hand-over record that quotes the tag is
+    // reporting on it, and reading either as a record spends a request the thread still
+    // holds. Both stay in `before` as targets — a person's command is the request a
+    // dispatch most often serves.
+    const link =
+      entry.isHuman || !readers.isDispatchMarker(entry.body) ? undefined : readers.dispatches(entry.body);
     if (link !== undefined && agent !== "") {
       if (link.kind === "body") {
         if (readers.requestedAgent(body) === agent) spentBody = true;
