@@ -1,0 +1,684 @@
+diff --git a/.github/atomaton/scripts/publish-release.sh b/.github/atomaton/scripts/publish-release.sh
+index ae31e59ba..aba64acb9 100755
+--- a/.github/atomaton/scripts/publish-release.sh
++++ b/.github/atomaton/scripts/publish-release.sh
+@@ -117,8 +117,11 @@ unzip -l atomaton-delivery.zip | tail -1
+ # the agreement instead of trusting it, and names what breaks it: a path the manifest
+ # lists and the archive lacks, a path the archive carries and the manifest does not, a
+ # manifest inside the archive that is not the one checked (a stale zip), an entry that
+-# is not UTF-8 text, and an entry carrying a NUL. Any of them fails the publish rather
+-# than being unpacked by an adopter.
++# is not UTF-8 text, an entry carrying a NUL, and an entry whose BYTES are not what
++# `dist/` holds. That last one is the only check that looks at content, and it is what
++# an asset taken from a different tree gets caught by: every path agrees, and the
++# file that came back hard-wrapped, re-encoded or otherwise rewritten does not. Any of
++# them fails the publish rather than being unpacked by an adopter.
+ #
+ # `git rev-parse --show-toplevel` rather than a count of `..`, for the reason
+ # check-live-tools.sh records: a path derived from where a file lives is a claim about
+@@ -127,7 +130,8 @@ REPO_ROOT="$(git rev-parse --show-toplevel)"
+ bun "$REPO_ROOT/src/verify-release-archive.ts" \
+   --tag "$TAG" \
+   --manifest dist/.github/atomaton-release.json \
+-  --archive atomaton-delivery.zip
++  --archive atomaton-delivery.zip \
++  --dist dist
+ 
+ # `--verify-tag` rather than `--target`: the tag already exists and is what started
+ # this run, so creating it here would be a second place deciding which commit the
+diff --git a/src/verify-release-archive.ts b/src/verify-release-archive.ts
+index 35a131a6c..30a79ab8c 100644
+--- a/src/verify-release-archive.ts
++++ b/src/verify-release-archive.ts
+@@ -27,7 +27,15 @@
+  * - every entry is UTF-8 text and holds no NUL byte. That is a property of the
+  *   deliverable — it is text an adopter diffs, merges and reviews — and it is
+  *   asserted only on the producing side. The consumer keeps reading whatever an
+- *   earlier release shipped.
++ *   earlier release shipped;
++ * - every entry's bytes are the bytes the build holds at the same path, with the
++ *   two sizes named. The manifest is the build's own inventory, so it cannot notice
++ *   an asset taken from a DIFFERENT tree: a zip rewritten after it was taken, or a
++ *   member that came back re-encoded, agrees about every path and is still not what
++ *   this checkout built. #1328 is the measured cost — a release whose YAML came back
++ *   hard-wrapped at 500 characters, invalid to every YAML parser, published with
++ *   nothing reporting it. The sizes are printed because a re-wrap is a few bytes
++ *   longer at the same path, not a different file.
+  *
+  * Each finding is printed as a `::error::` line, so CI annotates the path it is
+  * about, and any finding fails the run. A clean asset prints nothing at all: the
+@@ -41,15 +49,17 @@
+  *
+  * Usage:
+  *   bun src/verify-release-archive.ts --tag v0.1.0 \
+- *     --manifest dist/.github/atomaton-release.json --archive atomaton-delivery.zip
++ *     --manifest dist/.github/atomaton-release.json --archive atomaton-delivery.zip \
++ *     --dist dist
+  */
+-import { readFileSync } from "node:fs";
++import { readFileSync, readdirSync } from "node:fs";
++import { join } from "node:path";
+ import { parseArgs } from "node:util";
+ import { RELEASE_MANIFEST } from "./domain/machinery/machinery-layout.ts";
+ import type { ReleaseManifest } from "./domain/machinery/release-manifest.ts";
+ import { zipRawEntries } from "./entrypoints/machinery/lib/zip-read.ts";
+ 
+-/** Everything the check is given: the tag, the manifest's bytes, the archive's entries. */
++/** Everything the check is given: the tag, the manifest's bytes, the archive's entries, the build's. */
+ export interface ReleaseArchive {
+   /** The tag being published, `v` included — the name the release will carry. */
+   readonly tag: string;
+@@ -57,16 +67,41 @@ export interface ReleaseArchive {
+   readonly manifest: Uint8Array;
+   /** The archive's file entries, name → bytes as the archive holds them. */
+   readonly entries: Map<string, Uint8Array>;
++  /** The tree the archive was taken from, keyed as the archive keys it. */
++  readonly built: Map<string, Uint8Array>;
++}
++
++/**
++ * Every file under `root`, keyed the way the archive keys them: `root`-relative and
++ * POSIX, so `dist/.github/config.yaml` is `.github/config.yaml` on every platform.
++ *
++ * Exported because the tests assemble a release the way `publish-release.sh` does and
++ * then have to hand the check the same three things it is handed there; a second
++ * walk of the tree in the test would be this file's idea of `dist/` rather than the
++ * one it reads.
++ */
++export function readTree(root: string): Map<string, Uint8Array> {
++  const files = new Map<string, Uint8Array>();
++  const collect = (dir: string, prefix: string): void => {
++    for (const entry of readdirSync(dir, { withFileTypes: true })) {
++      const at = join(dir, entry.name);
++      const name = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
++      if (entry.isDirectory()) collect(at, name);
++      else files.set(name, readFileSync(at));
++    }
++  };
++  collect(root, "");
++  return files;
+ }
+ 
+ /**
+  * Everything wrong with the archive — one line per finding, empty when the asset is
+  * what the manifest says it is.
+  *
+- * Pure, and given bytes rather than paths: the caller reads the two files, so the
++ * Pure, and given bytes rather than paths: the caller reads the three files, so the
+  * check itself can be run against a fixture without writing one to disk first.
+  */
+-export function verify({ tag, manifest, entries }: ReleaseArchive): string[] {
++export function verify({ tag, manifest, entries, built }: ReleaseArchive): string[] {
+   const parsed = parseManifest(manifest);
+   if ("why" in parsed) return [parsed.why];
+   const { version, files } = parsed;
+@@ -94,6 +129,21 @@ export function verify({ tag, manifest, entries }: ReleaseArchive): string[] {
+     if (!listed.has(path)) problems.push(`${path} is in the archive and not in ${RELEASE_MANIFEST}`);
+   }
+ 
++  // Content, not only the inventory: an asset taken from a tree other than this one
++  // agrees about every path and is still not what was built. Only the archive's side
++  // needs naming — a path the build has and the archive lacks is already a finding
++  // above, because the manifest is the build's own list.
++  for (const [path, bytes] of entries) {
++    const atBuild = built.get(path);
++    if (atBuild === undefined) {
++      problems.push(`${path} is in the archive and not in the build`);
++    } else if (Buffer.compare(bytes, atBuild) !== 0) {
++      problems.push(
++        `${path} in the archive is not the bytes the build holds (archive ${bytes.length} B, build ${atBuild.length} B)`,
++      );
++    }
++  }
++
+   for (const [path, bytes] of entries) {
+     try {
+       new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+@@ -135,9 +185,10 @@ function report(problems: string[]): void {
+ }
+ 
+ function main(): void {
+-  const usage = "usage: verify-release-archive.ts --tag v0.1.0 --manifest <path> --archive <path>";
++  const usage =
++    "usage: verify-release-archive.ts --tag v0.1.0 --manifest <path> --archive <path> --dist <path>";
+ 
+-  let values: { tag?: string; manifest?: string; archive?: string };
++  let values: { tag?: string; manifest?: string; archive?: string; dist?: string };
+   try {
+     ({ values } = parseArgs({
+       args: Bun.argv.slice(2),
+@@ -145,6 +196,7 @@ function main(): void {
+         tag: { type: "string" },
+         manifest: { type: "string" },
+         archive: { type: "string" },
++        dist: { type: "string" },
+       },
+       strict: true,
+     }));
+@@ -155,7 +207,13 @@ function main(): void {
+   const tag = values.tag ?? "";
+   const manifestPath = values.manifest ?? "";
+   const archivePath = values.archive ?? "";
+-  const absent = [!tag && "--tag", !manifestPath && "--manifest", !archivePath && "--archive"].filter(Boolean);
++  const distPath = values.dist ?? "";
++  const absent = [
++    !tag && "--tag",
++    !manifestPath && "--manifest",
++    !archivePath && "--archive",
++    !distPath && "--dist",
++  ].filter(Boolean);
+   if (absent.length > 0) {
+     return report([`${absent.join(", ")} must be given; ${usage}`]);
+   }
+@@ -167,10 +225,19 @@ function main(): void {
+     return report([`could not read the manifest at ${manifestPath}: ${(error as Error).message}`]);
+   }
+ 
++  // Required rather than optional, so a caller that forgets it fails here instead of
++  // publishing an asset nothing compared to the build.
++  let built: Map<string, Uint8Array>;
++  try {
++    built = readTree(distPath);
++  } catch (error) {
++    return report([`could not read the build at ${distPath}: ${(error as Error).message}`]);
++  }
++
+   const archive = zipRawEntries(archivePath);
+   if ("why" in archive) return report([archive.why]);
+ 
+-  return report(verify({ tag, manifest, entries: archive.entries }));
++  return report(verify({ tag, manifest, entries: archive.entries, built }));
+ }
+ 
+ if (import.meta.main) main();
+diff --git a/tests/contract/generated-workflow-syntax.test.ts b/tests/contract/generated-workflow-syntax.test.ts
+new file mode 100644
+index 000000000..aa4986558
+--- /dev/null
++++ b/tests/contract/generated-workflow-syntax.test.ts
+@@ -0,0 +1,99 @@
++/**
++ * generated-workflow-syntax.test.ts — every workflow `bun run synth` writes is YAML.
++ *
++ * ## What it pins, and what it is defending against
++ *
++ * The workflows in `dist/.github/workflows/` are the deliverable's own pipeline: they
++ * are shipped to adopters and they are what THIS repository runs. `dist/` is the
++ * release, so a file here that no YAML parser accepts is a release whose workflow is
++ * rejected at load time — GitHub then creates a run with no jobs and fails it, with
++ * nothing in the log pointing at the file. That is #1328, and it happened on a release
++ * whose generated `if:` lines had come back hard-wrapped at 500 characters.
++ *
++ * The tests below hold both ends: that the files this tree generates parse, and that
++ * the same call rejects the damage when it is put back in. The second half is what
++ * makes the first worth anything — a parser that accepts everything would pass the
++ * first half on the incident's own asset.
++ *
++ * ## Why `js-yaml` and not the parser already in the tree
++ *
++ * `Bun.YAML` is the runtime's own parser, and `bun run synth` is the runtime's own
++ * writer: one reading the other is the arrangement that lets a shared blind spot
++ * through unnoticed. `js-yaml` is an independent YAML 1.2 implementation, and it is
++ * already in `node_modules` through the workflow generator (`@github-actions-workflow-ts/cli`).
++ *
++ * GitHub Actions itself parses with the go-yaml family, which this is not — so this
++ * check cannot claim to accept exactly what GitHub accepts. It rejects what the
++ * incident shipped, which is the thing it was written for; anything go-yaml is
++ * stricter about and this is not remains unmeasured here.
++ */
++import { describe, expect, test } from "bun:test";
++import { readFileSync, readdirSync } from "node:fs";
++import { join } from "node:path";
++import { loadAll } from "js-yaml";
++import { hardWrap, WRAP_COLUMN } from "./hard-wrap.ts";
++
++const WORKFLOWS = "dist/.github/workflows";
++
++/** The generated workflows, sorted so a failure reads the same way twice. */
++function generated(): string[] {
++  return readdirSync(WORKFLOWS)
++    .filter((name) => name.endsWith(".yml"))
++    .sort();
++}
++
++/** What a YAML parser finds wrong with `text`, as one line naming the file. */
++function problems(name: string, text: string): string[] {
++  try {
++    loadAll(text, { filename: name });
++    return [];
++  } catch (error) {
++    return [`${name}: ${(error as Error).message}`];
++  }
++}
++
++/**
++ * A workflow in the shape the incident broke, reduced to the one thing about it that
++ * mattered: one job whose `if:` is longer than the wrap column, in a file that is
++ * otherwise unremarkable. Derived from the real `atomaton-deploy.yml` condition that
++ * came back as `needs.plan-deploy.out` + `puts.w5 == '[]')))`.
++ */
++const WORKFLOW = [
++  "name: atomaton-deploy",
++  "on:",
++  "  workflow_call:",
++  "jobs:",
++  "  dispatch-new-tags:",
++  `    if: \${{ always() && (${Array.from({ length: 12 }, (_, wave) => `(needs.plan-deploy.outputs.w${wave} == '[]')`).join(" && ")}) }}`,
++  "    runs-on: ubuntu-latest",
++  "    steps:",
++  "      - run: echo dispatch",
++  "",
++].join("\n");
++
++describe("the workflows this tree generates", () => {
++  test("every one of them parses as YAML", () => {
++    const files = generated();
++    expect(files.length, "no workflows in dist/; run `bun run synth` first").toBeGreaterThan(0);
++    for (const file of files) {
++      expect(problems(file, readFileSync(join(WORKFLOWS, file), "utf8")), file).toEqual([]);
++    }
++  });
++
++  /**
++   * The reversed half, and the reason the check above is not decoration: put the
++   * incident's damage back into a valid workflow and this parser has to refuse it. The
++   * fixture is not a copy of the asset that shipped — that file is not in the tree —
++   * but the damage is the incident's: a newline at column 500, the continuation at
++   * column 0, inside a long `if:`.
++   */
++  test("a line hard-wrapped at 500 characters is refused", () => {
++    const long = WORKFLOW.split("\n").some((line) => line.length > WRAP_COLUMN);
++    expect(long, `the fixture must be longer than ${WRAP_COLUMN} characters to be wrapped`).toBe(true);
++    expect(problems("fixture.yml", WORKFLOW), "the fixture is valid YAML before the damage").toEqual([]);
++
++    const damaged = problems("damaged.yml", hardWrap(WORKFLOW));
++    expect(damaged.length, "a workflow hard-wrapped at 500 characters was accepted as YAML").toBeGreaterThan(0);
++    expect(damaged[0], "the finding names the file it is about").toStartWith("damaged.yml:");
++  });
++});
+diff --git a/tests/contract/hard-wrap.ts b/tests/contract/hard-wrap.ts
+new file mode 100644
+index 000000000..dfb0c90e9
+--- /dev/null
++++ b/tests/contract/hard-wrap.ts
+@@ -0,0 +1,33 @@
++/**
++ * hard-wrap.ts — the damage #1328 shipped, as a fixture two checks are held against.
++ *
++ * v0.42.0's release asset carried generated workflows and bundled scripts whose long
++ * lines had been broken every 500 characters. `atomaton-deploy.yml`'s `if:` came back
++ * as two lines with the continuation at column 0, which is invalid YAML to go-yaml and
++ * to PyYAML alike — so GitHub created the run with no jobs and failed it. The break
++ * falls on a column rather than on a token boundary, and that is the whole of the
++ * damage: a fold YAML performs itself keeps the indentation and stays readable.
++ *
++ * Not a test file, and not production code either: two different checks have to be
++ * shown to catch this, and a second copy of the damage would be a second idea of what
++ * the incident was.
++ */
++
++/** The column the incident's breaks fell on. */
++export const WRAP_COLUMN = 500;
++
++/**
++ * `text` with a newline every `column` characters, each continuation starting at
++ * column 0 — the shape the damaged files had. A text with no line that long comes back
++ * unchanged, which is what makes "the wrap changed something" a checkable precondition.
++ */
++export function hardWrap(text: string, column = WRAP_COLUMN): string {
++  return text
++    .split("\n")
++    .flatMap((line) => {
++      const pieces: string[] = [];
++      for (let at = 0; at < line.length; at += column) pieces.push(line.slice(at, at + column));
++      return pieces;
++    })
++    .join("\n");
++}
+diff --git a/tests/contract/synth-determinism.test.ts b/tests/contract/synth-determinism.test.ts
+new file mode 100644
+index 000000000..5ae89ecc4
+--- /dev/null
++++ b/tests/contract/synth-determinism.test.ts
+@@ -0,0 +1,150 @@
++/**
++ * synth-determinism.test.ts — the same source builds the same bytes, twice.
++ *
++ * ## What it pins, and what it is defending against
++ *
++ * `bun run synth` is the release: `dist/` is what `publish-release.sh` zips and what
++ * the update machinery writes onto an adopter's `.github/`. A build that reads the
++ * clock, a random name or the machine it happens to be on produces an artifact that
++ * differs on every run, so "the bytes in the asset are the bytes this checkout built"
++ * stops being a claim anybody can check — the comparison fails on every release and
++ * the check is turned off. That is how a check gets muted rather than fixed, and the
++ * cheapest insurance against it is this: build twice, compare.
++ *
++ * ## What two builds in one place can and cannot see
++ *
++ * Twice, in the SAME throwaway tree, is what is measured: it catches a build that
++ * writes the time, a counter, a temporary name or anything else that is not a function
++ * of `src/`. It cannot catch a build that varies with the ENVIRONMENT — bun's version,
++ * the OS, a cache — because both runs share one. That difference is #1328's open
++ * question, not this file's claim.
++ *
++ * ## Why the build runs in a copy
++ *
++ * `bun test` runs files in parallel and a dozen of them read `dist/`. Rebuilding the
++ * real one under them hands an occasional `ENOENT` to a file running beside this one,
++ * which is the flaky failure `test-builds-first.test.ts` records; the copy holds this
++ * tree's `package.json`, `wac.config.ts` and `src/`, so the command measured is this
++ * tree's command and only the tree it writes into is a throwaway one.
++ */
++import { describe, expect, test } from "bun:test";
++import { spawnSync } from "node:child_process";
++import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { dirname, join } from "node:path";
++import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
++
++/** Every file under `root`, `root`-relative and POSIX, path → bytes. */
++function tree(root: string): Map<string, Uint8Array> {
++  const files = new Map<string, Uint8Array>();
++  const collect = (dir: string, prefix: string): void => {
++    for (const entry of readdirSync(dir, { withFileTypes: true })) {
++      const at = join(dir, entry.name);
++      const name = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
++      if (entry.isDirectory()) collect(at, name);
++      else files.set(name, readFileSync(at));
++    }
++  };
++  collect(root, "");
++  return files;
++}
++
++/**
++ * The paths the two trees disagree about — a file only one of them has, or one whose
++ * bytes differ. Empty means the two builds are the same artifact.
++ *
++ * A function with its own test below, because it is the only thing standing between
++ * "this suite passes" and "this suite would notice": a comparison that returned `[]`
++ * whatever it was given would leave the determinism test green forever.
++ */
++function differences(first: Map<string, Uint8Array>, second: Map<string, Uint8Array>): string[] {
++  const out: string[] = [];
++  for (const [path, bytes] of first) {
++    const other = second.get(path);
++    if (other === undefined) out.push(`${path} is in the first build and not in the second`);
++    else if (Buffer.compare(bytes, other) !== 0) out.push(`${path} is not the same bytes in both builds`);
++  }
++  for (const path of second.keys()) {
++    if (!first.has(path)) out.push(`${path} is in the second build and not in the first`);
++  }
++  return out.sort();
++}
++
++/** This tree's build inputs in a directory of their own; `node_modules` is a symlink. */
++function throwawayTree(): string {
++  const dir = mkdtempSync(join(tmpdir(), "atomaton-determinism-"));
++  cpSync("package.json", join(dir, "package.json"));
++  cpSync("wac.config.ts", join(dir, "wac.config.ts"));
++  cpSync("src", join(dir, "src"), { recursive: true });
++  // "junction" for the reason `test-builds-first.test.ts` records: a directory symlink
++  // needs one on Windows, where this repository is also developed.
++  symlinkSync(join(process.cwd(), "node_modules"), join(dir, "node_modules"), "junction");
++  return dir;
++}
++
++/** `bun run synth` in `dir` — the command the release runs, from `package.json`. */
++function synth(dir: string): void {
++  const run = spawnSync("bun", ["run", "synth"], { encoding: "utf8", cwd: dir, env: hermeticEnv(), timeout: 300_000 });
++  expect(run.status, `\`bun run synth\` failed in the throwaway tree:\n${run.stdout}\n${run.stderr}`).toBe(0);
++}
++
++/** Writes `files` under `root`, fixture-relative. */
++function place(root: string, files: Record<string, string>): void {
++  for (const [path, content] of Object.entries(files)) {
++    const at = join(root, path);
++    mkdirSync(dirname(at), { recursive: true });
++    writeFileSync(at, content);
++  }
++}
++
++describe("two builds of this tree", () => {
++  test("write the same bytes, so a release is a function of the source", () => {
++    const dir = throwawayTree();
++    try {
++      synth(dir);
++      const first = tree(join(dir, "dist"));
++      expect(first.size, "the build wrote nothing").toBeGreaterThan(0);
++
++      synth(dir);
++      const second = tree(join(dir, "dist"));
++
++      // Named rather than counted: whichever file started carrying the clock has to be
++      // the thing a reader sees, because the fix is in that file, not in this one.
++      expect(differences(first, second)).toEqual([]);
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  }, 600_000);
++
++  /**
++   * The comparison itself, against a build that is not a function of its source. The
++   * fixture is what nothing in this tree does today — write the time, write a file one
++   * run and not the other — and all three findings are here because a path that
++   * disappeared is as much a difference as one that changed.
++   */
++  test("are told apart when the build varies between runs", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-determinism-fixture-"));
++    try {
++      const first = join(dir, "first");
++      const second = join(dir, "second");
++      place(first, {
++        "workflows/atomaton-deploy.yml": "name: atomaton-deploy\n",
++        "atomaton-runtime/now.txt": "2026-12-13T00:00:00Z\n",
++        "atomaton-runtime/gone.txt": "only the first build wrote this\n",
++      });
++      place(second, {
++        "workflows/atomaton-deploy.yml": "name: atomaton-deploy\n",
++        "atomaton-runtime/now.txt": "2026-12-13T00:00:01Z\n",
++        "atomaton-runtime/extra.json": "{}\n",
++      });
++
++      expect(differences(tree(first), tree(second))).toEqual([
++        "atomaton-runtime/extra.json is in the second build and not in the first",
++        "atomaton-runtime/gone.txt is in the first build and not in the second",
++        "atomaton-runtime/now.txt is not the same bytes in both builds",
++      ]);
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++});
+diff --git a/tests/contract/verify-release-archive.test.ts b/tests/contract/verify-release-archive.test.ts
+index 0750e2d55..73c5064e9 100644
+--- a/tests/contract/verify-release-archive.test.ts
++++ b/tests/contract/verify-release-archive.test.ts
+@@ -21,14 +21,15 @@
+  */
+ import { describe, expect, test } from "bun:test";
+ import { spawnSync } from "node:child_process";
+-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
++import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { dirname, join } from "node:path";
+ import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
+ import { RELEASE_MANIFEST } from "../../src/domain/machinery/machinery-layout.ts";
+ import { buildManifest } from "../../src/domain/machinery/release-manifest.ts";
+ import { zipRawEntries } from "../../src/entrypoints/machinery/lib/zip-read.ts";
+-import { verify } from "../../src/verify-release-archive.ts";
++import { readTree, verify } from "../../src/verify-release-archive.ts";
++import { hardWrap, WRAP_COLUMN } from "./hard-wrap.ts";
+ 
+ const TAG = "v0.33.0";
+ 
+@@ -106,16 +107,40 @@ function entriesOf(path: string): Map<string, Uint8Array> {
+   return read.entries;
+ }
+ 
++/**
++ * The archive `zip` would produce from a tree whose copy of `edits`' paths holds those
++ * bytes instead of the build's — the build as it is, and an asset that came back
++ * different. `publish-release.sh` zips `dist/` itself, so the copy has to sit beside it
++ * rather than inside it: editing `dist/` between the two would move the build as well,
++ * and the comparison would be against the damage.
++ */
++function otherArchive(r: Release, edits: Record<string, string>): string {
++  const copy = join(r.dir, "copy");
++  cpSync(r.dist, copy, { recursive: true });
++  for (const [path, content] of Object.entries(edits)) writeFileSync(join(copy, path), content);
++  return zipDist(r.dir, copy);
++}
++
+ /** The check, against one assembled release, asking for the release whose tag it is. */
+ function problems(r: Release): string[] {
+-  return verify({ tag: TAG, manifest: r.manifest, entries: entriesOf(r.archive) });
++  return verify({ tag: TAG, manifest: r.manifest, entries: entriesOf(r.archive), built: readTree(r.dist) });
+ }
+ 
+ /** What `publish-release.sh` runs, with the arguments it passes. */
+-function cli(r: { manifestPath: string; archive: string }): { status: number | null; stdout: string } {
++function cli(r: { dist: string; manifestPath: string; archive: string }): { status: number | null; stdout: string } {
+   const run = spawnSync(
+     process.execPath,
+-    ["src/verify-release-archive.ts", "--tag", TAG, "--manifest", r.manifestPath, "--archive", r.archive],
++    [
++      "src/verify-release-archive.ts",
++      "--tag",
++      TAG,
++      "--manifest",
++      r.manifestPath,
++      "--archive",
++      r.archive,
++      "--dist",
++      r.dist,
++    ],
+     { encoding: "utf8", env: hermeticEnv() },
+   );
+   return { status: run.status, stdout: run.stdout };
+@@ -165,7 +190,9 @@ describe("an archive that disagrees with the manifest", () => {
+   test.skipIf(NO_ZIP)("names a manifest inside the archive that is not the one checked", () => {
+     const r = release({ "atomaton/config.yaml": "model: x\n" });
+     const rewritten = Buffer.concat([r.manifest, Buffer.from("\n")]);
+-    return expect(verify({ tag: TAG, manifest: rewritten, entries: entriesOf(r.archive) })).toEqual([
++    return expect(
++      verify({ tag: TAG, manifest: rewritten, entries: entriesOf(r.archive), built: readTree(r.dist) }),
++    ).toEqual([
+       `${RELEASE_MANIFEST} inside the archive is not the manifest checked here: the archive was taken before the manifest it ships was written`,
+     ]);
+   });
+@@ -194,6 +221,46 @@ describe("an archive that is not all UTF-8 text", () => {
+   });
+ });
+ 
++describe("an archive that holds something other than the build", () => {
++  /**
++   * A workflow whose one job condition is longer than a wrap, in the shape #1328
++   * shipped: the damage lands inside a line that YAML keeps whole, so a broken file is
++   * not a shorter file — it is a file of the same paths, a few bytes longer, that no
++   * parser accepts. Nothing about the manifest can see it; only the bytes can.
++   */
++  const workflow = [
++    "name: atomaton-deploy",
++    "on:",
++    "  workflow_call:",
++    "jobs:",
++    "  dispatch-new-tags:",
++    `    if: \${{ always() && (${"needs.plan-deploy.outputs.w5 == '[]' && ".repeat(15)}true) }}`,
++    "    runs-on: ubuntu-latest",
++    "    steps:",
++    "      - run: echo dispatch",
++    "",
++  ].join("\n");
++
++  test.skipIf(NO_ZIP)("names an entry whose bytes are not the build's", () => {
++    const r = release({ "workflows/atomaton-deploy.yml": workflow, "atomaton/config.yaml": "model: x\n" });
++    const damaged = hardWrap(workflow);
++    expect(damaged, `the fixture has a line longer than ${WRAP_COLUMN} characters`).not.toBe(workflow);
++
++    const archive = otherArchive(r, { ".github/workflows/atomaton-deploy.yml": damaged });
++    return expect(problems({ ...r, archive })).toEqual([
++      `.github/workflows/atomaton-deploy.yml in the archive is not the bytes the build holds ` +
++        `(archive ${Buffer.byteLength(damaged)} B, build ${Buffer.byteLength(workflow)} B)`,
++    ]);
++  });
++
++  /** A path the archive carries and `dist/` does not: the file was removed after it was zipped. */
++  test.skipIf(NO_ZIP)("names an entry the build does not have", () => {
++    const r = release({ "atomaton/config.yaml": "model: x\n" });
++    const archive = otherArchive(r, { ".github/atomaton/added.md": "# added after the manifest was written\n" });
++    expect(problems({ ...r, archive })).toContain(".github/atomaton/added.md is in the archive and not in the build");
++  });
++});
++
+ describe("the script publish-release.sh runs", () => {
+   /**
+    * The exit code and the annotation, not only the findings: `publish-release.sh` is
+@@ -214,6 +281,19 @@ describe("the script publish-release.sh runs", () => {
+     expect(fail.stdout).toContain(`::error::.github/atomaton/unlisted.md is in the archive and not in ${RELEASE_MANIFEST}`);
+   });
+ 
++  /**
++   * The layer below the manifest's list: the asset is the build's bytes. Same two
++   * halves — the exit code `publish-release.sh` reads, and the annotation a person
++   * reads — because a check that found the damage and returned 0 would publish it.
++   */
++  test.skipIf(NO_ZIP)("exits 1 with an annotation naming an entry that is not the build's bytes", () => {
++    const r = release({ "atomaton/config.yaml": "model: x\n" });
++    const archive = otherArchive(r, { ".github/atomaton/config.yaml": "model: y\n" });
++    const fail = cli({ ...r, archive });
++    expect(fail.status).toBe(1);
++    expect(fail.stdout).toContain("::error::.github/atomaton/config.yaml in the archive is not the bytes the build holds");
++  });
++
+   /**
+    * Where it is wired, which is the half a passing unit test does not prove: the check
+    * has to run after the archive exists and before the release does, or the failure can
+@@ -232,10 +312,13 @@ describe("the script publish-release.sh runs", () => {
+     expect(zipped, "there is no archive to check before it is taken").toBeLessThan(checked);
+     expect(checked, "a failure after the publish withholds nothing").toBeLessThan(published);
+ 
+-    // And it is given the three things the check cannot derive: the tag it is claiming
+-    // to be, the manifest to compare against, and the archive to compare it with.
++    // And it is given the four things the check cannot derive: the tag it is claiming
++    // to be, the manifest to compare against, the archive to compare it with, and the
++    // build the archive's bytes are held against. The last one is required by the
++    // check, so a run that lost it would fail rather than compare nothing.
+     expect(source).toContain('--tag "$TAG"');
+     expect(source).toContain(`--manifest dist/${RELEASE_MANIFEST}`);
+     expect(source).toContain("--archive atomaton-delivery.zip");
++    expect(source).toContain("--dist dist");
+   });
+ });
+diff --git a/types/js-yaml.d.ts b/types/js-yaml.d.ts
+new file mode 100644
+index 000000000..6a5e694c2
+--- /dev/null
++++ b/types/js-yaml.d.ts
+@@ -0,0 +1,25 @@
++/**
++ * Types for `js-yaml`, declared rather than depended on.
++ *
++ * The package has no bundled types, and the only thing this repository asks of it is a
++ * parse that either succeeds or throws — so the shape is written here instead of a
++ * `@types/js-yaml` devDependency that would be installed on every CI run to type-check
++ * one call. Same trade `huggingface-transformers.d.ts` records.
++ *
++ * `js-yaml` itself is not declared in `package.json` and is not a dependency this
++ * repository added: `@github-actions-workflow-ts/cli` depends on it, so bun installs it
++ * beside everything else and `tests/contract/generated-workflow-syntax.test.ts` imports
++ * it. That is deliberate — a parser other than the one that WROTE the file is what makes
++ * the check worth running, and Bun's own built-in parser is not one. If the workflow
++ * generator ever drops the dependency, that test fails at its import, which is the
++ * signal to declare it properly.
++ */
++declare module "js-yaml" {
++  /**
++   * Every document in `text`, or a thrown `YAMLException` when the text is not YAML.
++   *
++   * The options are narrowed to what is passed here; `filename` is only for the error
++   * message.
++   */
++  export function loadAll(text: string, options?: { filename?: string }): unknown[];
++}
