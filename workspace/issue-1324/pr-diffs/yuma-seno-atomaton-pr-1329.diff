@@ -1,0 +1,1049 @@
+diff --git a/docs/tools/boundaries.md b/docs/tools/boundaries.md
+index 5f21ad418..1453d947f 100644
+--- a/docs/tools/boundaries.md
++++ b/docs/tools/boundaries.md
+@@ -57,16 +57,16 @@ documented limit rather than a guarantee.
+ **The provider API key.** It is never in a tool server at all. Atoma holds it, and
+ makes itself unreadable to processes of the same user, so no tool can reach it.
+ 
+-**Credentials in the servers this project ships** — `files`, `github`, `web`,
+-`search`, `atomaton`, `attachments`, `delegate`. They run as `atomaton-tools`; the
+-shell and third-party servers run as `atomaton-untrusted` and cannot read their
+-environment blocks or the 0700 credentials directory. Within the trusted class,
+-every server makes itself unreadable at startup and removes world-writable
+-directories from its own PATH, so neither reading its environment nor planting a
+-binary it would run works from a peer there either. That is a condition of serving
+-rather than a habit of each entry file: the call records itself, and the boundary a
+-server is served from refuses every tool call from a process that cannot show it
+-made the call — and from one whose PATH had nothing safe left to narrow to. A
++**Credentials in the servers this project ships** — `files`, `github`,
++`github_public`, `web`, `search`, `atomaton`, `attachments`, `delegate`. They run as
++`atomaton-tools`; the shell and third-party servers run as `atomaton-untrusted` and
++cannot read their environment blocks or the 0700 credentials directory. Within the
++trusted class, every server makes itself unreadable at startup and removes
++world-writable directories from its own PATH, so neither reading its environment nor
++planting a binary it would run works from a peer there either. That is a condition of
++serving rather than a habit of each entry file: the call records itself, and the
++boundary a server is served from refuses every tool call from a process that cannot
++show it made the call — and from one whose PATH had nothing safe left to narrow to. A
+ server that could not become unreadable is reported and keeps serving, because what
+ that leaves open is the peers of its own user. The shell is the one program here
+ that serves without the hardening at all: it holds no credential, and its serve call
+diff --git a/docs/tools/reference.md b/docs/tools/reference.md
+index b9ec0229d..c808c8da5 100644
+--- a/docs/tools/reference.md
++++ b/docs/tools/reference.md
+@@ -12,6 +12,7 @@ already starts with.
+ | `files_readonly` | The same server started `--mode readonly`: it offers `read`, `grep`, `glob` and `list`, does not have `edit` or `write` in it, and refuses them if they are called. For agents that must not change anything. | none |
+ | `shell` | Runs one foreground command. Guarded, and holds no credentials of its own. | none |
+ | `github` | Issues, pull requests, comments, and every Git mutation. | the run's GitHub token |
++| `github_public` | Another repository's issues and pull requests: `search_public_issues` finds one by keyword, `read_public_thread` reads a thread whole — body, comments, and a pull request's reviews. Read-only by construction: it runs `gh api <path>` and nothing else, so no write path exists on it. | the run's GitHub token |
+ | `web` | Fetches a URL, and returns what it fetched. Searching the web is a skill rather than a tool — see [change or remove web fetching and search](tasks/change-or-remove-web-fetching-and-search.md). | none |
+ | `search` | Ranked search over your repository's issues and code. | the run's GitHub token |
+ | `atomaton` | Atomaton's own operations: sub-issues, handoffs, stopping a run. | the run's GitHub token |
+@@ -20,7 +21,7 @@ already starts with.
+ | `delegate` | Runs one small piece of work in a sub-run and returns what it found. Offers `delegate` and `delegate_large`. | the run's provider key |
+ | `delegate_readonly` | The same, with a sub-run that reads and searches and cannot change anything. Offers `delegate_readonly` and `delegate_readonly_large`. | the run's provider key |
+ 
+-Why five of them declare a credential rather than inheriting it, and why the
++Why six of them declare a credential rather than inheriting it, and why the
+ other four cannot see it, is
+ [how a credential reaches a tool](how-it-works/routing-a-credential.md).
+ 
+diff --git a/src/content/README.md b/src/content/README.md
+index 4252f1734..5fcf09651 100644
+--- a/src/content/README.md
++++ b/src/content/README.md
+@@ -116,6 +116,7 @@ added.
+ | `files_readonly` | The same server started `--mode readonly`, which leaves out the two that write and refuses them, for agents that must not change anything. |
+ | `shell` | Runs one foreground command. Guarded, and holds no credentials of its own. |
+ | `github` | Issues, pull requests, comments, and every Git mutation. |
++| `github_public` | Another repository's issues and pull requests: `search_public_issues` finds one by keyword, `read_public_thread` reads a thread whole — body, comments, and a pull request's reviews. Read-only by construction: it runs `gh api <path>` and nothing else, so no write path exists on it. |
+ | `web` | Fetches a URL. Searching the web is a skill, not a tool. |
+ | `search` | Ranked search over this repository's issues and code. |
+ | `atomaton` | Atomaton's own operations: sub-issues, handoffs, stopping a run. |
+diff --git a/src/content/agent-definitions/engineer.md b/src/content/agent-definitions/engineer.md
+index 47d2f7af8..55ecb290d 100644
+--- a/src/content/agent-definitions/engineer.md
++++ b/src/content/agent-definitions/engineer.md
+@@ -22,6 +22,13 @@ mcp_servers:
+   - files
+   - shell
+   - github
++  # Somebody else's repository, for the work this issue is usually solved by reading:
++  # how the project upstream of this one fixed the same thing, what a library's
++  # maintainers said about the behaviour being relied on. `search` and `github` answer
++  # for THIS repository only, so without this line the only external thread reachable
++  # is one fetched as a web page. It reads and cannot write, and a server nobody names
++  # is never started, so this line is what makes the two tools callable at all.
++  - github_public
+   - web
+   - search
+   # Where a document a person attached to an issue comes in, and where one this run
+diff --git a/src/entrypoints/tools/defaults.yaml b/src/entrypoints/tools/defaults.yaml
+index 19951f2b1..a783a7c90 100644
+--- a/src/entrypoints/tools/defaults.yaml
++++ b/src/entrypoints/tools/defaults.yaml
+@@ -118,6 +118,29 @@ servers:
+       GH_TOKEN: "${GH_TOKEN}"
+     hooks:
+       {}
++  # Somebody ELSE's repository, read and never written. A second entry rather than two
++  # more tools on `github` because that server's subject is this repository: `REPO` is
++  # resolved once for every tool on it, most of them mutate, and a slug argument would
++  # make "which repository" a property of the call instead of of the server.
++  #
++  # It declares `GH_TOKEN`, the credential the runner already holds for `github`, and
++  # spends it on reads: `lib/github-public/read.ts` composes its own argvs and refuses
++  # any that could carry `-X`, `-f` or an input body, and the conversation comes from
++  # `adapters/github/thread.ts`'s `listComments`, whose `--paginate` is the only flag
++  # this server runs anywhere. That is what "read-only" means here — not a permission
++  # on the token, which is the run's own and carries whatever the run carries, but the
++  # absence of a call that could write.
++  github_public:
++    description: "Another repository's issues and pull requests: `search_public_issues` finds one by keyword, `read_public_thread` reads a thread whole — body, comments, and a pull request's reviews. Read-only by construction: this is the server to reach for when the repository is not the one this run is working on."
++    unprefixed: true
++    command: bun
++    args:
++      - run
++      - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/github-public.ts"
++    env:
++      GH_TOKEN: "${GH_TOKEN}"
++    hooks:
++      {}
+   web:
+     description: "Fetches a URL. Searching the web is a skill, not a tool."
+     unprefixed: true
+diff --git a/src/entrypoints/tools/mcp/github-public.ts b/src/entrypoints/tools/mcp/github-public.ts
+new file mode 100644
+index 000000000..bfd68a2c7
+--- /dev/null
++++ b/src/entrypoints/tools/mcp/github-public.ts
+@@ -0,0 +1,73 @@
++#!/usr/bin/env bun
++/**
++ * github-public.ts — reading OTHER repositories' issues and pull requests.
++ *
++ * ## Why this is a server of its own rather than three tools on `github`
++ *
++ * The `github` server's subject is the repository this run is working on, and that is
++ * built into it: `REPO` is resolved once at startup and every tool reaches it
++ * implicitly, several of them mutate it, and its schemas take a number without a
++ * repository because there is only ever one. A tool there that took a slug would sit
++ * beside twenty that do not, and the one thing an agent must never be wrong about —
++ * which repository a call writes to — would become a property of the argument rather
++ * than of the server.
++ *
++ * So this is a separate program with two tools, no repository of its own, and no
++ * write path: `restGet` in `lib/github-public/read.ts` is the only thing here that
++ * starts a process, and it runs `gh api <path>` with no flags at all.
++ *
++ * ## The credential
++ *
++ * `GH_TOKEN`, which the runner already holds for the github server — an Actions
++ * installation token. It is passed in by this server's `env:` block in
++ * `tools/defaults.yaml`, which is how a tool server receives a credential, and it
++ * reaches nothing else: `hardenCredentialHolder` below is what makes this process
++ * unreadable to its peers before a tool is registered.
++ *
++ * ## Where the two tools live
++ *
++ * This file is the server and nothing else: the hardening, the two tool definitions,
++ * and the entry. What each tool does is under `lib/github-public/` — one module per
++ * tool, `search-issues.ts` and `read-thread.ts`, with what they share in `read.ts`.
++ * `lib/` is excluded from the bundle walk (`src/build-dist.ts`), so a module there is
++ * inlined into this server rather than shipped as a second script nobody runs.
++ */
++import { buildMcpTools, defineMcpTool, serveMcpServer } from "../../../adapters/mcp/mcp-tool.ts";
++import { hardenCredentialHolder } from "../lib/harden.ts";
++import {
++  SEARCH_PUBLIC_ISSUES_DESCRIPTION,
++  SEARCH_PUBLIC_ISSUES_SCHEMA,
++  searchPublicIssues,
++} from "./lib/github-public/search-issues.ts";
++import {
++  READ_PUBLIC_THREAD_DESCRIPTION,
++  READ_PUBLIC_THREAD_SCHEMA,
++  readPublicThread,
++} from "./lib/github-public/read-thread.ts";
++import { log } from "./lib/github-public/read.ts";
++
++// On the trusted OS user: this process holds a credential, and the shell and every
++// third-party server run as a different one, so neither can read its environment.
++// Within this class it still makes itself unreadable to its peers and drops
++// writable directories from its PATH. See `../lib/harden.ts`.
++hardenCredentialHolder(log);
++
++const { tools, dispatch } = buildMcpTools([
++  defineMcpTool({
++    name: "search_public_issues",
++    description: SEARCH_PUBLIC_ISSUES_DESCRIPTION,
++    schema: SEARCH_PUBLIC_ISSUES_SCHEMA,
++    handler: searchPublicIssues,
++  }),
++  defineMcpTool({
++    name: "read_public_thread",
++    description: READ_PUBLIC_THREAD_DESCRIPTION,
++    schema: READ_PUBLIC_THREAD_SCHEMA,
++    handler: readPublicThread,
++  }),
++]);
++
++async function main(): Promise<void> {
++  await serveMcpServer({ name: "atomaton-github-public-mcp", version: "1.0.0", tools, dispatch, log });
++}
++if (import.meta.main) void main();
+diff --git a/src/entrypoints/tools/mcp/lib/github-public/read-thread.ts b/src/entrypoints/tools/mcp/lib/github-public/read-thread.ts
+new file mode 100644
+index 000000000..83fc0b987
+--- /dev/null
++++ b/src/entrypoints/tools/mcp/lib/github-public/read-thread.ts
+@@ -0,0 +1,219 @@
++/**
++ * read-thread.ts — `read_public_thread`: one thread of somebody else's repository,
++ * whole.
++ *
++ * ## What "whole" costs, and how it is bounded
++ *
++ * A result is resent on every later turn of the session, so a read that returned an
++ * entire conversation would be rent charged for the rest of the run. The answer is
++ * split three ways out of the one budget: a quarter for the opening body, half for the
++ * conversation, a quarter for the reviews — the last of which is what a pull request is
++ * read for, and which an unbounded comment read would leave nothing for. Each part says
++ * what it dropped, in the text where the cut is, so a truncated read cannot be mistaken
++ * for a complete one.
++ *
++ * ## The range contract is `get_issue_comments`'
++ *
++ * Same argument names, same meanings: `from` alone is that one comment, `to` alone is
++ * the window ending there, a comment over its share comes back as a marked segment
++ * naming the `body_offset` that reads the rest, and `body_offset` itself is refused
++ * unless the range names exactly one comment. The one difference is the default, and it
++ * follows from what the tool is for: `get_issue_comments` with no range starts at the
++ * END of a conversation, because a caller who names no comment wants to know where
++ * things stand on a thread they are already working. This tool is reading a stranger's
++ * thread for the first time, so it starts at the BEGINNING — the opening body and the
++ * first replies are where the context is, and `showing` says which comments those were
++ * and how to read the rest.
++ *
++ * ## Why the conversation comes from `listComments`
++ *
++ * It reads the whole conversation, including the pages a named range never reaches, and
++ * that waste is deliberate: `adapters/github/thread.ts` is the one reader of a node's
++ * comments, and `tests/contract/comment-read-sites.test.ts` exists because nine
++ * spellings of "every comment on this node" had four different page strategies, two of
++ * which could not read a long thread at all. A tenth — even a leaner one that fetched
++ * only the pages its range needed — is the defect that test was written against. So the
++ * range is cut from a complete read, and `total` is the length of one.
++ */
++import { positiveInt, z } from "../../../../../adapters/mcp/mcp-tool.ts";
++import { listComments } from "../../../../../adapters/github/thread.ts";
++import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
++import { selectCommentRange } from "../../../../../domain/work/comment-range.ts";
++import { MIN_COMMENT_BUDGET, TOOL_OUTPUT_BUDGET, capText } from "../../../../../shared/tool-output.ts";
++import { EXTERNAL_REPO_ARG, fail, restGet } from "./read.ts";
++
++export const READ_PUBLIC_THREAD_DESCRIPTION =
++  "Read one issue or pull request from ANOTHER repository in full: the object itself — title, state, URL, author, " +
++  "whether a pull request was merged — and its conversation. A pull request carries its reviews as well. `repo` is " +
++  "`owner/name` and `number` shares one number space between the two kinds, so `kind` in the answer says which one " +
++  "the number named. `from` and `to` select comments exactly as `get_issue_comments` selects them — `from` alone " +
++  "reads that one comment, `to` alone the window ending there — and naming neither reads the beginning of the " +
++  "thread as far as one result's budget carries; `showing` always says which comments those were and of how many, " +
++  "so pass `from` to read the rest. A comment longer than its share comes back as a marked segment naming the " +
++  "`body_offset` that reads the rest, which needs `from` naming that one comment. Reads only: nothing here writes " +
++  "to that repository.";
++
++export const READ_PUBLIC_THREAD_SCHEMA = z.object({
++  repo: EXTERNAL_REPO_ARG,
++  number: positiveInt("Positive issue or pull request number in `repo`, without a leading '#'."),
++  from: positiveInt(
++    "First comment to return, counting from 1 in the order they were posted. " +
++      "Omit to start at the beginning of the thread.",
++  ).optional(),
++  to: positiveInt("Last comment to return, inclusive. Defaults to `from`, so passing only `from` reads one comment.").optional(),
++  // A character offset, not a comment number, so it is not `positiveInt`: 0 is a valid
++  // offset and means the beginning.
++  body_offset: z.coerce
++    .number()
++    .int()
++    .min(0)
++    .describe(
++      "Character offset into ONE comment's body, 0-based. Set it to the offset a cut body's marker named to read " +
++        "the rest. Only valid when the range selects exactly one comment: pass `from` naming that comment, and `to` " +
++        "equal to it or omitted.",
++    )
++    .optional(),
++});
++
++/**
++ * How the read's budget is split between the three parts of the answer.
++ *
++ * As shares of the one budget rather than as three numbers, because the property that
++ * matters is that they still add up: a body allowed its own budget beside a conversation
++ * allowed the whole of one is how a single answer outgrows what the session should pay
++ * for it.
++ */
++const BODY_SHARE = Math.floor(TOOL_OUTPUT_BUDGET / 4);
++const COMMENTS_SHARE = Math.floor(TOOL_OUTPUT_BUDGET / 2);
++const REVIEWS_SHARE = TOOL_OUTPUT_BUDGET - BODY_SHARE - COMMENTS_SHARE;
++
++/** How many comments the conversation's share holds at the per-comment floor — the default read. */
++const COMMENTS_SHOWN = Math.floor(COMMENTS_SHARE / MIN_COMMENT_BUDGET);
++
++/** How many review bodies the reviews' share holds at the same floor. */
++const REVIEWS_SHOWN = Math.floor(REVIEWS_SHARE / MIN_COMMENT_BUDGET);
++
++/**
++ * The fields of each REST object this tool reads, and nothing else.
++ *
++ * `gh api` answers the whole object: the author's avatar URL, the label objects, the
++ * reactions URL, the repository the row belongs to. None of it is what a caller reading
++ * a thread came for, and all of it is resent on every later turn.
++ */
++interface RestIssue {
++  number?: number;
++  title?: string;
++  state?: string;
++  body?: string | null;
++  html_url?: string;
++  created_at?: string;
++  closed_at?: string | null;
++  user?: { login?: string };
++  pull_request?: { merged_at?: string | null };
++}
++
++interface RestReview {
++  state?: string;
++  body?: string | null;
++  submitted_at?: string;
++  user?: { login?: string };
++}
++
++/**
++ * A pull request's reviews, and whether there are more than were shown.
++ *
++ * One row past what is shown is fetched on purpose: a page that came back exactly full
++ * says nothing about what is behind it, while a row past the cut is GitHub saying there
++ * is at least one more. So "there are more" is measured rather than hedged.
++ *
++ * One page, not `--paginate`: a review list is short, and the only question about its
++ * length is whether it ran past what this read shows.
++ */
++function reviewsOf(repo: string, number: number): { shown: Record<string, unknown>[]; showing: string } {
++  const rows = restGet<RestReview[]>(`repos/${repo}/pulls/${number}/reviews?per_page=${REVIEWS_SHOWN + 1}`);
++  if (!Array.isArray(rows)) fail(`GitHub returned no review list for #${number}.`);
++  return {
++    shown: rows.slice(0, REVIEWS_SHOWN).map((review) => ({
++      state: review.state,
++      author: review.user?.login,
++      submitted_at: review.submitted_at,
++      // A review's body is its verdict in prose, and `capText`'s marker says how much
++      // was dropped — not `readCommentBody`'s, whose continuation names a `from` and a
++      // `body_offset` this tool reads COMMENTS with, which a review is not.
++      body: typeof review.body === "string" ? capText(review.body, MIN_COMMENT_BUDGET).text : "",
++    })),
++    showing:
++      rows.length > REVIEWS_SHOWN ? `the first ${REVIEWS_SHOWN} review(s); there are more` : `all ${rows.length} review(s)`,
++  };
++}
++
++export function readPublicThread(a: z.infer<typeof READ_PUBLIC_THREAD_SCHEMA>): string {
++  const { repo, number } = a;
++  const issue = restGet<RestIssue>(`repos/${repo}/issues/${number}`);
++  // The issue endpoint answers a pull request too, with a `pull_request` object — that
++  // is the only thing that tells the two apart at a shared number.
++  const pr = issue.pull_request;
++
++  const all = listComments(repo, number);
++  const total = all.length;
++  // `from` alone is that one comment, exactly as on `get_issue_comments`; neither named
++  // is the beginning of the thread.
++  const from = a.from ?? 1;
++  const to = a.to ?? (a.from === undefined ? COMMENTS_SHOWN : a.from);
++  const range = selectCommentRange(total, from, to);
++
++  // A continuation names ONE comment, because a character offset has no meaning across
++  // several — the same refusal, and for the same reason, as `get_issue_comments`.
++  if (a.body_offset !== undefined && range.count !== 1) {
++    fail(
++      "`body_offset` continues ONE comment, so the range has to name exactly one: " +
++        (range.count === 0 ? `${range.showing}.` : `this read selects comment(s) ${range.from}-${range.to} of ${total}.`) +
++        " Pass `from` naming the comment whose cut marker gave the offset.",
++    );
++  }
++
++  const budget = Math.max(MIN_COMMENT_BUDGET, Math.floor(COMMENTS_SHARE / Math.max(1, range.count)));
++  const comments = all.slice(range.from - 1, range.to).map((comment, i) => {
++    const index = range.from + i;
++    const body = comment.body ?? "";
++    // Only a one-comment range can carry an offset, so no comment in a wider range is
++    // ever read mid-body.
++    const offset = range.count === 1 ? (a.body_offset ?? 0) : 0;
++    if (offset > 0 && offset >= body.length) {
++      fail(
++        `Comment ${index} is ${body.length} characters long; \`body_offset\` ${offset} is past its end. ` +
++          "Pass the offset its cut marker named, or omit it to read from the beginning.",
++      );
++    }
++    return {
++      index,
++      author: comment.user?.login,
++      created_at: comment.created_at,
++      body: readCommentBody(body, { index, budget, offset }).text,
++    };
++  });
++
++  const reviews = pr === undefined ? undefined : reviewsOf(repo, number);
++  const body = typeof issue.body === "string" ? issue.body : "";
++  return JSON.stringify({
++    repo,
++    number,
++    kind: pr === undefined ? "issue" : "pull_request",
++    title: issue.title,
++    state: issue.state,
++    url: issue.html_url,
++    author: issue.user?.login,
++    created_at: issue.created_at,
++    closed_at: issue.closed_at ?? null,
++    // A merged pull request is `state: "closed"` like any abandoned one, and which of
++    // the two it was is the first thing a reader of somebody else's thread asks.
++    ...(pr === undefined ? {} : { merged: pr.merged_at != null }),
++    body: capText(body, BODY_SHARE).text,
++    total_comments: total,
++    // Always stated, never implied: an empty selection has to say why it is empty, or
++    // it reads as "there is nothing there".
++    showing: range.showing,
++    comments,
++    ...(reviews === undefined ? {} : { reviews: reviews.shown, reviews_showing: reviews.showing }),
++  });
++}
+diff --git a/src/entrypoints/tools/mcp/lib/github-public/read.ts b/src/entrypoints/tools/mcp/lib/github-public/read.ts
+new file mode 100644
+index 000000000..d6d4572c9
+--- /dev/null
++++ b/src/entrypoints/tools/mcp/lib/github-public/read.ts
+@@ -0,0 +1,99 @@
++/**
++ * read.ts — what this server reaches GitHub with, and the one argument every call is
++ * composed from.
++ *
++ * ## Why not `lib/github/plumbing.ts`
++ *
++ * That module's first act resolves THIS repository into `REPO` and hardens the
++ * process for a credential already in its environment. Both are right for a server
++ * whose subject is one repository and wrong for one whose subject is somebody else's:
++ * `REPO` sitting beside an argument that names another repository is a second answer
++ * to "which repository", and the hardening is a once-per-process record, so a copy of
++ * it here would be a record of a call this process cannot make twice. So `gh` comes
++ * from the adapter directly and the three helpers this server needs are below.
++ *
++ * ## Where the read-only promise is kept
++ *
++ * Two things in this server reach GitHub, and both are read-shaped. `restGet` below
++ * builds exactly one argv: `gh api <path>`, with no flag at all. The conversation comes
++ * from `listComments`, the repository's single reader of a node's comments
++ * (`adapters/github/thread.ts`), which runs `gh api <path> --paginate` — `--paginate` is
++ * the only flag the server runs anywhere, and it cannot write.
++ *
++ * What can write through `gh api` is `--method`/`-X`, `-f`/`-F`/`--field` (a field makes
++ * the request a POST without saying so) and `--input`, which carries a whole request
++ * body. `refuseWrite` refuses all four by name, at the one function here that composes
++ * an argv — because a structure is what the next edit keeps while changing the call. The
++ * test over what the fake `gh` actually received is the other half: it asserts the
++ * shape of every call this server made, the adapter's included.
++ */
++import { gh } from "../../../../../adapters/github/gh.ts";
++import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
++
++export function log(msg: string): void {
++  console.error(`[atomaton-github-public] ${msg}`);
++}
++
++export function fail(message: string): never {
++  throw new Error(message);
++}
++
++/**
++ * `owner/name` of somebody else's repository.
++ *
++ * Checked here rather than in each tool, because this is the one string from a caller
++ * that becomes part of a REST path — `repos/<repo>/issues/<number>`. A slug carrying
++ * `..` would address a different endpoint, and one carrying `?` would arrive with
++ * query parameters of its own. The pattern is GitHub's own shape: an owner is letters,
++ * digits and hyphens; a name adds dots and underscores. The lookahead is what keeps
++ * `.` and `..` out, which are the two names a traversal is spelled with.
++ */
++export const EXTERNAL_REPO_ARG = z
++  .string()
++  .regex(/^[A-Za-z0-9-]+\/(?!\.\.?$)[A-Za-z0-9._-]+$/, "must be an owner/name pair, such as microsoft/TypeScript")
++  .describe(
++    "The repository to read, as `owner/name` — for example `microsoft/TypeScript`. " +
++      "Another repository, not the one this run is working on.",
++  );
++
++/** The flags that would turn `gh api <path>` from a read into something else. */
++const WRITE_FLAGS = ["-X", "--method", "-f", "--raw-field", "--field", "-F", "--input", "--field-file"];
++
++/**
++ * Refuse an argv that is not one bare REST path.
++ *
++ * Exported because it is the whole of the read-only promise and a test has to be able
++ * to hand it the argv the promise is about — `["api", "x", "-X", "POST"]` — rather than
++ * trusting that no caller builds one.
++ */
++export function refuseWrite(argv: readonly string[]): void {
++  const [command, path, ...rest] = argv;
++  const flag = argv.find((arg) => WRITE_FLAGS.includes(arg.split("=", 1)[0]!));
++  if (command === "api" && rest.length === 0 && path !== undefined && !path.startsWith("-") && flag === undefined) return;
++  fail(
++    `Refusing \`gh ${argv.join(" ")}\`: this server reads other repositories and holds no write path. ` +
++      "It runs `gh api <path>` and nothing else, because a GET cannot write — " +
++      (flag === undefined
++        ? "and that argv is not one path after `api`."
++        : `${flag} is what makes the request a write rather than a read.`),
++  );
++}
++
++/**
++ * One REST read, or a tool error.
++ *
++ * A failed read is an error rather than an empty answer: "that repository has no
++ * issues" and "that repository could not be read" are the two answers a caller must
++ * never have to tell apart from the same shape, and an empty list is how the second
++ * one gets read as the first.
++ */
++export function restGet<T>(path: string): T {
++  const argv = ["api", path];
++  refuseWrite(argv);
++  const { code, stdout, stderr } = gh(...argv);
++  // The path is in the message because the question "which repository" is exactly what
++  // an external read gets wrong: `gh: Not Found (HTTP 404)` on its own says nothing
++  // about whether the repository is missing, the number is, or neither is.
++  if (code) fail(`\`gh api ${path}\` failed: ${stderr || stdout}`);
++  return (stdout ? JSON.parse(stdout) : null) as T;
++}
+diff --git a/src/entrypoints/tools/mcp/lib/github-public/search-issues.ts b/src/entrypoints/tools/mcp/lib/github-public/search-issues.ts
+new file mode 100644
+index 000000000..bacd06e76
+--- /dev/null
++++ b/src/entrypoints/tools/mcp/lib/github-public/search-issues.ts
+@@ -0,0 +1,95 @@
++/**
++ * search-issues.ts — `search_public_issues`: another repository's issues and pull
++ * requests, found by keyword.
++ *
++ * GitHub's issue search is `GET /search/issues`, and it is one endpoint for both kinds
++ * — a result says which it is by carrying a `pull_request` object. That is the fact
++ * this tool's answer is built on: the two share one number space, so a caller that
++ * does not know which it found cannot know what `read_public_thread` will return.
++ *
++ * A single page, deliberately. `per_page` is the caller's `limit`, and `total_count` is
++ * GitHub's own count of the same query — so the answer can say "20 of 1,806" instead
++ * of leaving a page's length to be read as the number of matches. Paging further is
++ * not what a search is for: the caller narrows the query, which is the tool it already
++ * has, or reads the one thread it wants.
++ */
++import { positiveInt, z } from "../../../../../adapters/mcp/mcp-tool.ts";
++import { EXTERNAL_REPO_ARG, fail, restGet } from "./read.ts";
++
++export const SEARCH_PUBLIC_ISSUES_DESCRIPTION =
++  "Search ANOTHER repository's issues and pull requests by keyword. This is the search to reach for when the " +
++  "repository is not the one this run is working on: `search_issues` and `search_remote_code` answer for this " +
++  "repository only. Results are summaries — `number`, `title`, `kind`, `state`, `url` — and `kind` is \"issue\" or " +
++  "\"pull_request\", because the two share one number space and a thread is read differently depending on which " +
++  "it is. GitHub's search syntax works in `query`, so `is:issue`, `is:pr`, `label:x`, `-word` and quoted phrases " +
++  "all narrow it. `total` is GitHub's count of the same query and `returned` is how many are in `results`, so a " +
++  "`total` above `returned` means this is one page of them. Reads only: nothing here writes to that repository.";
++
++export const SEARCH_PUBLIC_ISSUES_SCHEMA = z.object({
++  repo: EXTERNAL_REPO_ARG,
++  query: z
++    .string()
++    .min(1)
++    .describe(
++      "What to look for, in GitHub's issue-search syntax: words, `\"a quoted phrase\"`, `is:issue`, `is:pr`, " +
++        "`label:bug`, `-excluded`.",
++    ),
++  limit: positiveInt("Maximum results to return. Defaults to 20; maximum 100.").max(100).optional(),
++});
++
++/** What one search returns when the caller named no limit: a screenful of titles. */
++const DEFAULT_LIMIT = 20;
++
++/**
++ * The fields of one result, and nothing else.
++ *
++ * `gh api` answers the whole REST object, which carries the author's avatar URL, the
++ * label objects, the reactions URL and more — none of which a caller deciding which
++ * thread to open needs, and all of which is resent on every later turn of the session.
++ */
++interface SearchAnswer {
++  total_count?: number;
++  incomplete_results?: boolean;
++  items?: {
++    number?: number;
++    title?: string;
++    state?: string;
++    html_url?: string;
++    pull_request?: unknown;
++  }[];
++}
++
++export function searchPublicIssues(a: z.infer<typeof SEARCH_PUBLIC_ISSUES_SCHEMA>): string {
++  const limit = a.limit ?? DEFAULT_LIMIT;
++  // `repo:` is the scope, and the whole of what stops a keyword search from being a
++  // search of GitHub: the qualifier goes through the same encoding as the words, so a
++  // query cannot close it and name somewhere else.
++  const q = `repo:${a.repo} ${a.query.trim()}`;
++  const answer = restGet<SearchAnswer>(`search/issues?q=${encodeURIComponent(q)}&per_page=${limit}`);
++  // A missing `items` is not "no results": every successful search answers with the
++  // array, empty or not, so its absence means the request reached something else.
++  if (!Array.isArray(answer.items)) {
++    fail("GitHub returned no `items` for that search — the answer is not an issue search, so nothing can be read from it.");
++  }
++  if (typeof answer.total_count !== "number") {
++    fail("GitHub returned no `total_count` for that search, so how many matched is unknown and this page would read as all of them.");
++  }
++  const results = answer.items.map((item) => ({
++    number: item.number,
++    title: item.title,
++    kind: item.pull_request === undefined ? "issue" : "pull_request",
++    state: item.state,
++    url: item.html_url,
++  }));
++  return JSON.stringify({
++    repo: a.repo,
++    query: a.query.trim(),
++    total: answer.total_count,
++    returned: results.length,
++    results,
++    // GitHub's own warning that the search hit its time limit and the count is a
++    // floor rather than a count. Said only when it is true, because it is the one
++    // thing that makes `total` mean something other than what it says.
++    ...(answer.incomplete_results === true ? { incomplete_results: true } : {}),
++  });
++}
+diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
+index d01298457..21139da47 100644
+--- a/src/entrypoints/tools/mcp/lib/github/issues.ts
++++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
+@@ -22,7 +22,7 @@ import { endingIdentity } from "../../../lib/turn-identity.ts";
+ import { actorOfIsBot } from "../../../../../adapters/github/actor.ts";
+ import type { GhIssueAuthor } from "../../../../../adapters/github/wire-types.ts";
+ import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
+-import { capText, TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
++import { capText, MIN_COMMENT_BUDGET, TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
+ import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
+ import { issueLinks } from "../../../../../adapters/github/issue-links.ts";
+ import { commentCount, readComments } from "../../../../../adapters/github/issue-comments.ts";
+@@ -35,7 +35,7 @@ import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts"
+ import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
+ import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
+ import type { ReportingRun } from "../../../../../domain/work/filed-issue.ts";
+-import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA, MIN_COMMENT_BUDGET } from "./plumbing.ts";
++import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
+ import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
+ 
+ /**
+diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
+index a1ee8320c..b275b1bc1 100644
+--- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
++++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
+@@ -19,7 +19,6 @@
+ import { gh, ghGraphql, ghGraphqlRead, splitConcatenatedJson } from "../../../../../adapters/github/gh.ts";
+ import { resolveRepoSlug } from "../../../../../adapters/github/repo-slug.ts";
+ import { positiveInt, stringArray, z } from "../../../../../adapters/mcp/mcp-tool.ts";
+-import { TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
+ import { isIssueRun, isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
+ import { hardenCredentialHolder } from "../../../lib/harden.ts";
+ 
+@@ -422,32 +421,6 @@ export const OPEN_BASE_EDIT_PR_SCHEMA = z.object({
+     ),
+ });
+ 
+-
+-/**
+- * The most one item of a list may contribute.
+- *
+- * A fifth of the whole, so five long comments fill the budget rather than the
+- * first one doing it alone. A count limit is not a volume limit: `get_issue_comments`
+- * bounds how MANY comments it returns and said nothing about how big one may be, so
+- * a single comment with a pasted log in it filled the window while the tool
+- * reported having shown three of forty.
+- */
+-export const PER_ITEM_BUDGET = Math.floor(TOOL_OUTPUT_BUDGET / 5);
+-
+-/**
+- * The least one comment may be allotted when a read's budget is split among the
+- * comments it selects.
+- *
+- * `get_issue_comments` divides the budget by how many comments came back, so a
+- * read of ONE comment gets the whole of it instead of `PER_ITEM_BUDGET`'s fifth —
+- * the fifth is what cut a long comment at 1,600 characters, and the tail was the
+- * part a reader was looking for. A range wide enough to push the split below this
+- * keeps 400 rather than shrinking toward a footnote; such a read already costs
+- * more than the budget at twenty comments, and `showing` says how many there are
+- * and that a narrower range reads the rest.
+- */
+-export const MIN_COMMENT_BUDGET = 400;
+-
+ /**
+  * Fields of one REST object, and nothing else.
+  *
+diff --git a/src/entrypoints/tools/mcp/lib/github/pr-read.ts b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
+index 1ae134324..e2e43a96d 100644
+--- a/src/entrypoints/tools/mcp/lib/github/pr-read.ts
++++ b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
+@@ -17,7 +17,8 @@ import { mergeInputOn, type MergeInput } from "../../../../../adapters/github/me
+ import { readTargetState } from "../../../../../adapters/github/target-state.ts";
+ import { logOp } from "../../../../../adapters/runner/ops-log.ts";
+ import { endingIdentity } from "../../../lib/turn-identity.ts";
+-import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
++import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, pick } from "./plumbing.ts";
++import { PER_ITEM_BUDGET } from "../../../../../shared/tool-output.ts";
+ 
+ export function getPr(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
+   const pr = readPullRequestOrThrow<{ body?: unknown }>(REPO, prContextNumber(a), [
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index abd867ce9..b58c6515f 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -10012,3 +10012,287 @@ describe("mcp/attachments.ts", () => {
+     }
+   }, 60_000);
+ });
++
++/**
++ * Reading somebody else's repository.
++ *
++ * Two things are under test and they are different questions. One is the answer: what
++ * a caller gets back for a search and for a thread, and that it says which parts of the
++ * thread it did not show. The other is the boundary the server exists for — that no
++ * call it makes can write — and that is asserted against the argv the fake `gh`
++ * actually received rather than against a promise in a comment.
++ */
++describe("mcp/github-public.ts", () => {
++  /** A directory for the fake `gh`: its response script and the argv log it writes. */
++  function fakeDir(): { dir: string; log: string } {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-public-gh-"));
++    return { dir, log: join(dir, "gh.log") };
++  }
++
++  function envFor(dir: string, log: string, rules: unknown[]): Record<string, string> {
++    return {
++      ...fakeGhSeam(),
++      FAKE_GH_LOG: log,
++      FAKE_GH_RESPONSES: JSON.stringify(rules),
++    };
++  }
++
++  function call(name: string, args: Record<string, unknown>, env: Record<string, string>, id = 77): Promise<any> {
++    return sendRequest("github-public.ts", { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }, env);
++  }
++
++  /** Every argv the fake was handed, as word lists. */
++  function ghCalls(log: string): string[][] {
++    if (!existsSync(log)) return [];
++    return readFileSync(log, "utf8")
++      .split("\n")
++      .filter((line) => line.trim())
++      .map((line) => JSON.parse(line) as string[]);
++  }
++
++  const SEARCH = {
++    total_count: 1806,
++    incomplete_results: false,
++    items: [
++      {
++        number: 65366,
++        title: "Fix constraint of indexed access on intersections",
++        state: "open",
++        html_url: "https://github.com/microsoft/TypeScript/pull/65366",
++        pull_request: { merged_at: null },
++      },
++      {
++        number: 56912,
++        title: "Generic constraint wipes out precise key type",
++        state: "closed",
++        html_url: "https://github.com/microsoft/TypeScript/issues/56912",
++      },
++    ],
++  };
++
++  test("initialize names the server, and it is not the github one", async () => {
++    const r = await sendRequest("github-public.ts", { jsonrpc: "2.0", id: 1, method: "initialize", params: INIT_PARAMS });
++    expect(r.result.serverInfo.name).toBe("atomaton-github-public-mcp");
++  });
++
++  test("tools/list offers the two reads and nothing that writes", async () => {
++    const r = await sendRequest("github-public.ts", { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
++    expect(r.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["read_public_thread", "search_public_issues"]);
++  });
++
++  test("a keyword search answers with number, title, kind, state and url", async () => {
++    const { dir, log } = fakeDir();
++    try {
++      const response = await call("search_public_issues", { repo: "microsoft/TypeScript", query: "generic constraint" }, envFor(dir, log, [{ match: ["search/issues"], stdout: JSON.stringify(SEARCH) }]));
++      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
++      expect(JSON.parse(response.result.content[0].text)).toEqual({
++        repo: "microsoft/TypeScript",
++        query: "generic constraint",
++        total: 1806,
++        returned: 2,
++        results: [
++          { number: 65366, title: "Fix constraint of indexed access on intersections", kind: "pull_request", state: "open", url: "https://github.com/microsoft/TypeScript/pull/65366" },
++          { number: 56912, title: "Generic constraint wipes out precise key type", kind: "issue", state: "closed", url: "https://github.com/microsoft/TypeScript/issues/56912" },
++        ],
++      });
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  /**
++   * The scope is `repo:`, and it is the only thing between a keyword search and a
++   * search of all of GitHub. It goes into the `q` the fake sees, encoded.
++   */
++  test("the search is scoped to the named repository", async () => {
++    const { dir, log } = fakeDir();
++    try {
++      await call("search_public_issues", { repo: "microsoft/TypeScript", query: "windows" }, envFor(dir, log, [{ match: ["search/issues"], stdout: JSON.stringify(SEARCH) }]));
++      const [argv] = ghCalls(log);
++      expect(argv!.slice(0, 2)).toEqual(["api", "search/issues?q=repo%3Amicrosoft%2FTypeScript%20windows&per_page=20"]);
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  const ISSUE = {
++    number: 56912,
++    title: "Generic constraint wipes out precise key type",
++    state: "closed",
++    body: "Opening body.",
++    html_url: "https://github.com/microsoft/TypeScript/issues/56912",
++    created_at: "2023-01-01T00:00:00Z",
++    closed_at: "2023-02-01T00:00:00Z",
++    comments: 2,
++    user: { login: "xixixao" },
++  };
++
++  const COMMENTS = [
++    { body: "first reply", html_url: "https://x/1", created_at: "2023-01-02T00:00:00Z", user: { login: "a" } },
++    { body: "second reply", html_url: "https://x/2", created_at: "2023-01-03T00:00:00Z", user: { login: "b" } },
++  ];
++
++  test("a thread read answers the body and the conversation, and says which comments it showed", async () => {
++    const { dir, log } = fakeDir();
++    try {
++      const response = await call("read_public_thread", { repo: "microsoft/TypeScript", number: 56912 }, envFor(dir, log, [
++        { match: ["repos/microsoft/TypeScript/issues/56912/comments"], stdout: JSON.stringify(COMMENTS) },
++        { match: ["repos/microsoft/TypeScript/issues/56912"], stdout: JSON.stringify(ISSUE) },
++      ]));
++      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
++      const answer = JSON.parse(response.result.content[0].text);
++      expect(answer.kind).toBe("issue");
++      expect(answer.title).toBe(ISSUE.title);
++      expect(answer.body).toBe("Opening body.");
++      expect(answer.total_comments).toBe(2);
++      expect(answer.showing).toBe("all 2 comment(s)");
++      expect(answer.comments.map((c: { index: number; author: string; body: string }) => [c.index, c.author, c.body])).toEqual([
++        [1, "a", "first reply"],
++        [2, "b", "second reply"],
++      ]);
++      // No review read: the number named an issue, and the pulls endpoint would have 404ed.
++      expect(answer.reviews).toBeUndefined();
++      expect(ghCalls(log).some((argv) => argv[1]!.includes("/pulls/"))).toBe(false);
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  test("a pull request's thread carries its reviews and whether it was merged", async () => {
++    const { dir, log } = fakeDir();
++    try {
++      const PR = { ...ISSUE, state: "closed", comments: 0, pull_request: { merged_at: "2024-01-01T00:00:00Z" } };
++      const response = await call("read_public_thread", { repo: "microsoft/TypeScript", number: 65366 }, envFor(dir, log, [
++        { match: ["repos/microsoft/TypeScript/pulls/65366/reviews"], stdout: JSON.stringify([{ state: "APPROVED", user: { login: "r" }, submitted_at: "2024-01-02T00:00:00Z", body: "Looks right." }]) },
++        { match: ["repos/microsoft/TypeScript/issues/65366"], stdout: JSON.stringify(PR) },
++      ]));
++      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
++      const answer = JSON.parse(response.result.content[0].text);
++      expect(answer.kind).toBe("pull_request");
++      expect(answer.merged).toBe(true);
++      expect(answer.showing).toBe("this issue has no comments");
++      expect(answer.reviews).toEqual([{ state: "APPROVED", author: "r", submitted_at: "2024-01-02T00:00:00Z", body: "Looks right." }]);
++      expect(answer.reviews_showing).toBe("all 1 review(s)");
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  /**
++   * The read starts at the beginning, which is the one place this tool's default
++   * differs from `get_issue_comments` — and the difference has to be stated, because a
++   * caller who has read a stranger's thread believes they have seen all of it.
++   */
++  test("a long thread is cut at the budget and says so", async () => {
++    const { dir, log } = fakeDir();
++    try {
++      const many = { ...ISSUE, comments: 42 };
++      const page = Array.from({ length: 42 }, (_, i) => ({ body: `reply ${i + 1}`, html_url: `https://x/${i + 1}`, created_at: "2023-01-02T00:00:00Z", user: { login: "a" } }));
++      const response = await call("read_public_thread", { repo: "microsoft/TypeScript", number: 56912 }, envFor(dir, log, [
++        { match: ["repos/microsoft/TypeScript/issues/56912/comments"], stdout: JSON.stringify(page) },
++        { match: ["repos/microsoft/TypeScript/issues/56912"], stdout: JSON.stringify(many) },
++      ]));
++      const answer = JSON.parse(response.result.content[0].text);
++      expect(answer.showing).toBe("comment(s) 1-10 of 42; pass from/to to read the rest");
++      expect(answer.comments.map((c: { index: number }) => c.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  test("a long comment carries the offset that reads the rest", async () => {
++    const { dir, log } = fakeDir();
++    try {
++      const long = "x".repeat(5_000);
++      const response = await call(
++        "read_public_thread",
++        { repo: "microsoft/TypeScript", number: 56912, from: 1 },
++        envFor(dir, log, [
++          { match: ["repos/microsoft/TypeScript/issues/56912/comments"], stdout: JSON.stringify([{ body: long, user: { login: "a" } }, ...COMMENTS]) },
++          { match: ["repos/microsoft/TypeScript/issues/56912"], stdout: JSON.stringify({ ...ISSUE, comments: 3 }) },
++        ]),
++      );
++      const answer = JSON.parse(response.result.content[0].text);
++      expect(answer.showing).toBe("comment(s) 1-1 of 3; pass from/to to read the rest");
++      const body = answer.comments[0].body as string;
++      expect(body.length).toBeLessThan(long.length);
++      const marker = /body_offset: (\d+)\]/.exec(body);
++      expect(marker, body.slice(-200)).not.toBeNull();
++      const rest = await call(
++        "read_public_thread",
++        { repo: "microsoft/TypeScript", number: 56912, from: 1, body_offset: Number(marker![1]) },
++        envFor(dir, log, [
++          { match: ["repos/microsoft/TypeScript/issues/56912/comments"], stdout: JSON.stringify([{ body: long, user: { login: "a" } }, ...COMMENTS]) },
++          { match: ["repos/microsoft/TypeScript/issues/56912"], stdout: JSON.stringify({ ...ISSUE, comments: 3 }) },
++        ]),
++      );
++      const continued = JSON.parse(rest.result.content[0].text);
++      expect(continued.comments[0].body).toContain("this is the last part");
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  /** A slug becomes part of a REST path, so what is not an owner/name pair is refused before it can. */
++  test.each(["microsoft", "microsoft/TypeScript/../..", "../TypeScript", "microsoft/..", "micro soft/TypeScript", "microsoft/TypeScript?x=1"])(
++    "`%s` is not a repository to read",
++    async (repo) => {
++      const { dir, log } = fakeDir();
++      try {
++        const response = await call("read_public_thread", { repo, number: 1 }, envFor(dir, log, []));
++        expect(response.result.isError).toBe(true);
++        expect(response.result.content[0].text).toContain("owner/name");
++        expect(ghCalls(log)).toEqual([]);
++      } finally {
++        removeTemp(dir);
++      }
++    },
++  );
++
++  /**
++   * The read-only promise, asserted rather than described.
++   *
++   * `gh api <path>` with no flag is a GET; `-X`, `-f`/`--field` and `--input` are the
++   * four spellings of a shape that is not, and they are refused at the one function
++   * that builds an argv. Two of them are driven directly, because a call site that
++   * grows one would keep the shape the fake above would happily answer.
++   */
++  describe("the boundary that makes it read-only", () => {
++    test("every call the two tools make is a REST read, with no flag that could carry a write", async () => {
++      const { dir, log } = fakeDir();
++      try {
++        await call("search_public_issues", { repo: "microsoft/TypeScript", query: "windows" }, envFor(dir, log, [{ match: ["search/issues"], stdout: JSON.stringify(SEARCH) }]));
++        await call("read_public_thread", { repo: "microsoft/TypeScript", number: 56912 }, envFor(dir, log, [
++          { match: ["repos/microsoft/TypeScript/issues/56912/comments"], stdout: JSON.stringify(COMMENTS) },
++          { match: ["repos/microsoft/TypeScript/issues/56912"], stdout: JSON.stringify(ISSUE) },
++        ]));
++        const calls = ghCalls(log);
++        expect(calls.length).toBeGreaterThan(0);
++        for (const argv of calls) {
++          expect(argv[0]).toBe("api");
++          // `--paginate` is the only flag allowed, and it is the adapter's: it reads more
++          // pages of the same GET, and it cannot write. Anything else — a method, a
++          // field, an input — is a shape this server must not produce.
++          const flags = argv.filter((arg) => arg.startsWith("-"));
++          expect(flags.every((flag) => flag === "--paginate"), `every call is \`api <path> [--paginate]\`: ${argv.join(" ")}`).toBe(true);
++          expect(argv.length - flags.length, `one path: ${argv.join(" ")}`).toBe(2);
++          expect(argv[1]!.startsWith("-"), argv[1]).toBe(false);
++        }
++      } finally {
++        removeTemp(dir);
++      }
++    });
++
++    test("the argv check refuses a method, a field, and an input", async () => {
++      const { refuseWrite } = await import("./lib/github-public/read.ts");
++      expect(() => refuseWrite(["api", "repos/o/r/issues"])).not.toThrow();
++      expect(() => refuseWrite(["api", "repos/o/r/issues", "-X", "POST"])).toThrow(/-X is what makes the request a write/);
++      expect(() => refuseWrite(["api", "repos/o/r/issues", "--field", "body=x"])).toThrow(/--field is what makes the request a write/);
++      expect(() => refuseWrite(["api", "repos/o/r/issues", "--input", "x.json"])).toThrow(/--input is what makes the request a write/);
++      // `-f` and `--field` are one flag, and the `=` form has to be caught as well.
++      expect(() => refuseWrite(["api", "repos/o/r/issues", "--field=body=x"])).toThrow(/--field/);
++      expect(() => refuseWrite(["api", "repos/o/r/issues", "-XPOST"])).toThrow(/not one path after/);
++      expect(() => refuseWrite(["--hostname", "api", "repos/o/r"])).toThrow(/not one path after/);
++    });
++  });
++});
+diff --git a/src/shared/tool-output.ts b/src/shared/tool-output.ts
+index c8aeee8e5..15de3ff87 100644
+--- a/src/shared/tool-output.ts
++++ b/src/shared/tool-output.ts
+@@ -204,3 +204,32 @@ export function fitItems<T>(items: readonly T[], budget: number = TOOL_OUTPUT_BU
+   }
+   return { kept, omitted: items.length - kept.length };
+ }
++
++/**
++ * The most one item of a list may contribute.
++ *
++ * A fifth of the whole, so five long comments fill the budget rather than the
++ * first one doing it alone. A count limit is not a volume limit: `get_issue_comments`
++ * bounds how MANY comments it returns and said nothing about how big one may be, so
++ * a single comment with a pasted log in it filled the window while the tool
++ * reported having shown three of forty.
++ *
++ * Here rather than beside `get_issue_comments`, which used to declare it: the second
++ * server that reads a conversation needs the same number, and a copy of it in each
++ * would be two answers to "how much of one item may this read spend".
++ */
++export const PER_ITEM_BUDGET = Math.floor(TOOL_OUTPUT_BUDGET / 5);
++
++/**
++ * The least one comment may be allotted when a read's budget is split among the
++ * comments it selects.
++ *
++ * `get_issue_comments` divides the budget by how many comments came back, so a
++ * read of ONE comment gets the whole of it instead of `PER_ITEM_BUDGET`'s fifth —
++ * the fifth is what cut a long comment at 1,600 characters, and the tail was the
++ * part a reader was looking for. A range wide enough to push the split below this
++ * keeps 400 rather than shrinking toward a footnote; such a read already costs
++ * more than the budget at twenty comments, and `showing` says how many there are
++ * and that a narrower range reads the rest.
++ */
++export const MIN_COMMENT_BUDGET = 400;
+diff --git a/tests/contract/pr-read-sites.test.ts b/tests/contract/pr-read-sites.test.ts
+index a9676fbca..80f74a9d3 100644
+--- a/tests/contract/pr-read-sites.test.ts
++++ b/tests/contract/pr-read-sites.test.ts
+@@ -51,6 +51,8 @@ const NOT_A_READ: Record<string, string> = {
+     "reads the reviews and the inline review comments (`pulls/<n>/reviews`, `pulls/<n>/comments`) — lists of review objects, not the pull request",
+   "src/entrypoints/tools/mcp/lib/github/pr-read.ts":
+     "reads the inline review comments this pull request's review carries — a comment list, paged, which is a different question from the pull request",
++  "src/entrypoints/tools/mcp/lib/github-public/read-thread.ts":
++    "reads the reviews (`pulls/<n>/reviews`) of somebody else's pull request — a list of review objects, the same sub-resource `fetch-events.ts` reads, and not the pull request",
+ };
+ 
+ /** Every `.ts` under `src/`, excluding tests. */
