@@ -12,6 +12,7 @@ import { ref as validatePullRequestRef } from "../entrypoints/machinery/validate
 import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate-deliverable.ts";
 import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch-agent.ts";
 import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
+import { WAIT_CEILING_MINUTES, WAIT_MARGIN_MINUTES } from "../domain/delivery/wave-plan.ts";
 
 // Runs CI against an agent's pull request and decides who works next.
 //
@@ -224,11 +225,13 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
     "validate",
     {
       "runs-on": "ubuntu-latest",
-      // Long enough for a slow CI run, short enough that a hung one does not
-      // occupy a runner all day. The script's own deadline is shorter still, so
-      // it reports "no conclusion" and writes a failing check rather than being
-      // killed here with nothing recorded.
-      "timeout-minutes": 45,
+      // The longest wait a check plan can be given, plus what this job does either side
+      // of it. Both numbers are `domain/delivery/wave-plan.ts`'s: the script's own
+      // deadline is derived from `checks.jobs` and clamped to `WAIT_CEILING_MINUTES`, so
+      // this is always the longer of the two and the wait is reported as "no
+      // conclusion" (with a failing check written) rather than the job being killed here
+      // with nothing recorded.
+      "timeout-minutes": WAIT_CEILING_MINUTES + WAIT_MARGIN_MINUTES,
       // One validation per pull request at a time. A second push while the first
       // is still polling would otherwise race to write the same check.
       concurrency: {

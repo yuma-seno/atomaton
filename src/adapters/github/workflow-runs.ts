@@ -49,10 +49,11 @@ export interface RunWaitOptions {
 /**
  * Test seam and operational bound, in the same shape as `ATOMATON_FAKE_GH`.
  *
- * The default is calibrated against a release publish: the tag deployment has a
- * sixty-minute job timeout, and the merge-side run holds its runner while it waits.
- * A test sets both to one attempt and no interval, so it exercises the answer
- * rather than the clock.
+ * The default is calibrated against a release publish: a deployment gets sixty minutes
+ * unless its entry says otherwise, and the merge-side run holds its runner while it
+ * waits. `dispatch-new-tags` does not rely on it — it sets this from the plan, so a
+ * project that raised a `timeout_minutes` moves the budget with it — and a test sets
+ * both to one attempt and no interval, so it exercises the answer rather than the clock.
  */
 export const RUN_WAIT_ATTEMPTS_VAR = "ATOMATON_RUN_WAIT_ATTEMPTS";
 export const RUN_WAIT_INTERVAL_MS_VAR = "ATOMATON_RUN_WAIT_INTERVAL_MS";

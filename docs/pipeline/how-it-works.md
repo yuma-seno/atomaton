@@ -84,9 +84,20 @@ tags would start itself forever.
 
 ## Ordering, and what a merge makes reachable
 
-Deployments run **one at a time, in declared order**, and the first failure stops
-the rest: with one deployment already broken, continuing puts more of your estate
-in an unknown state rather than less.
+Deployments run in **waves**. Everything in one wave runs at the same time, and the
+next wave starts when that one has finished — so a release says "build on all three
+platforms at once, then publish" with `wave: 2` and `wave: 3` rather than by writing
+one long script. A list that never mentions waves is one wave: everything at once.
+
+A failure stops the run at the wave boundary. It does **not** cancel the entries
+beside it, because they are separate deployments and half a wave shipped is worse
+than a wave that failed loudly. Nothing after the failed wave runs, and neither does
+the tag dispatch.
+
+Each entry also carries its own `timeout_minutes` (30 for a check, 60 for a
+deployment by default), so a slow build gets the ceiling it needs without giving the
+same one to everything else. See
+[waves and timeouts](reference.md#waves-and-timeout_minutes).
 
 A push nothing claimed deploys nothing and stays green, so tagging and pushing
 for other reasons costs you a few seconds and no red run.

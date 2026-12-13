@@ -75,7 +75,7 @@ describe("reserved names match the workflows they describe", () => {
    * put one back.
    */
   test("the step for a check with no credentials carries none at all", () => {
-    const keys = carrierEnvKeys("atomaton-check.yml", "checks", "Run this check's commands");
+    const keys = carrierEnvKeys("atomaton-check.yml", "checks-w1", "Run this check's commands");
     expect(keys.filter((key) => key.startsWith("ATOMATON_SECRET"))).toEqual([]);
   });
 
@@ -83,7 +83,7 @@ describe("reserved names match the workflows they describe", () => {
     expectAllReserved(
       "a `checks.jobs` entry's `secrets`",
       CHECK_JOB_RESERVED,
-      carrierEnvKeys("atomaton-check.yml", "credentialled-checks", "Run this check's commands"),
+      carrierEnvKeys("atomaton-check.yml", "credentialled-checks-w1", "Run this check's commands"),
     );
   });
 
@@ -91,7 +91,7 @@ describe("reserved names match the workflows they describe", () => {
     expectAllReserved(
       "a `deploy` entry's `secrets`",
       DEPLOY_JOB_RESERVED,
-      carrierEnvKeys("atomaton-deploy.yml", "deploy", "Run this deployment's commands"),
+      carrierEnvKeys("atomaton-deploy.yml", "deploy-w1", "Run this deployment's commands"),
     );
   });
 

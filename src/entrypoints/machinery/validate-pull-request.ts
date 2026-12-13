@@ -135,7 +135,7 @@
  * Usage:
  *   validate-pull-request.ts --repo owner/name --number N --branch atomaton/issue-N
  *     --def-dir DIR --deliverable-report FILE --cannot-check FILE --head-tree DIR
- *     [--asked-by-person true] [--ask ID] [--timeout-seconds 2400]
+ *     [--asked-by-person true] [--ask ID] [--timeout-seconds SECONDS]
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -159,7 +159,7 @@ import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { closeAsk, takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
-import { getWorkflowName } from "../../adapters/runner/config.ts";
+import { checksWaitMinutes, getWorkflowName } from "../../adapters/runner/config.ts";
 import { DEFAULT_CI_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { isTrue } from "./lib/flags.ts";
@@ -238,14 +238,16 @@ export interface ValidatePullRequestArgs {
    */
   ask?: string;
   /**
-   * Defaults to 2400. The check the wait is for has its own ceiling
-   * (`timeout-minutes: 30` in the generated check workflow), but a run's wall clock is
-   * that ceiling PLUS the minutes the job waited for a runner: measured at 34m18s on
-   * run 46879864483, against the 1800 this used to say — six verdicts in one window
-   * reported no conclusion while the run they dispatched was still going green. The
-   * validate job's own `timeout-minutes: 45` still clears everything before the wait
-   * resets, so a stall is reported as "no conclusion" here rather than killed there
-   * with nothing written.
+   * Defaults to this project's own wait, derived from `checks.jobs` — see
+   * `checksWaitMinutes` in `adapters/runner/config.ts`.
+   *
+   * Not a constant any more, and the reason is the same measurement that produced the
+   * old one: a run's wall clock is its `timeout-minutes` PLUS the minutes the job waited
+   * for a runner (34m18s against a 30-minute ceiling, run 46879864483). A project that
+   * raises a check's timeout would outgrow a fixed wait, and the verdict would report
+   * no conclusion against a check still going green. The validate job's own
+   * `timeout-minutes` is the ceiling over this, and it is that same derived number plus
+   * what runs around the wait, so the wait is always the shorter of the two.
    */
   "timeout-seconds"?: string;
 }
@@ -1259,7 +1261,7 @@ function main(): void {
           workflow,
           branch,
           headSha,
-          Number(values["timeout-seconds"] ?? "2400"),
+          Number(values["timeout-seconds"] ?? "") || checksWaitMinutes() * 60,
           isTrue(values["asked-by-person"]),
         );
   const { conclusion, runId, runStatus, runUrl } = ci;

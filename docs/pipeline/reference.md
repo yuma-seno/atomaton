@@ -14,6 +14,8 @@ picks its own runner and a failure names itself.
 - name: cloud-names          # its job name; lowercase, digits and hyphens
   runs_on: ubuntu-latest     # a label, or a list of labels one runner must have
   secrets: [AWS_ROLE_ARN]    # repository secrets this entry — and only it — receives
+  wave: 1                    # which batch it runs with; default 1
+  timeout_minutes: 30        # its job's ceiling; default 30 for a check, 60 for a deployment
   commands:                  # in order, stopping at the first failure
     - ./scripts/check-env-names.sh
 ```
@@ -144,6 +146,117 @@ each one a name and a failure of its own.
 
 This applies to the jobs that run **your** commands. The agent's own run
 [stays on Linux](../tools/boundaries.md#why-the-agents-own-run-is-linux).
+
+## Waves and `timeout_minutes`
+
+Two keys on every entry, in both sections, and they answer two different questions.
+
+**`wave` says what runs at the same time.** Entries in the same wave run together; a
+wave starts when the one before it has finished. It is how an entry says it has to
+come after another one without giving up the parallelism everywhere else:
+
+```yaml
+deploy:
+  on_tag:
+    - name: release-prepare
+      tags: ["v*"]
+      commands: ["./scripts/release.sh prepare"]
+    - name: release-linux
+      wave: 2
+      tags: ["v*"]
+      commands: ["./scripts/release.sh linux"]
+    - name: release-macos
+      wave: 2
+      tags: ["v*"]
+      commands: ["./scripts/release.sh macos"]
+    - name: release-windows
+      wave: 2
+      tags: ["v*"]
+      commands: ["./scripts/release.sh windows"]
+    - name: release-publish
+      wave: 3
+      tags: ["v*"]
+      commands: ["./scripts/release.sh publish"]
+```
+
+Wave 1 prepares, the three platform builds run at the same time in wave 2, and wave 3
+publishes what they produced. Omit the key and an entry is in wave 1, so a list that
+never mentions waves behaves as one wave: everything at once.
+
+Number the waves from **1 with no gaps**, and no higher than **5**. The shipped
+workflow carries one job per wave, so a sixth would be entries no job reads; a missing
+wave is a wait nothing fills. Both are reported where you write them, not at run time.
+
+**A failure inside a wave does not cancel the entries beside it.** They are separate
+deployments on separate machines, and a cancelled sibling is a half-shipped estate
+nobody chose. What a failure does stop is everything after it: the next wave never
+starts, and the tag dispatch does not run.
+
+**A run's waves are packed again.** Selection can take part of the list — `on_demand`
+one target, `on_tag` the entries whose pattern claims the tag — so wave 2 can be
+selected while wave 1 is not. The run closes the gap and starts its first selected
+wave first; a run never waits for a wave it is not running.
+
+**`timeout_minutes` is that entry's own job ceiling**, in whole minutes from 1 to 360:
+30 for a check and 60 for a deployment when it is not written. It replaces what used
+to be one number for the whole list, which was wrong for both a two-minute lint and a
+forty-minute platform build.
+
+The 360 is the key's own range. What a plan can actually use is lower, because
+something waits for all of it: a validation waits for the whole check plan and a tag
+dispatch waits for the whole deployment run, and each wait is derived from the entries
+it waits for rather than written as a constant. A wait lasts at most 330 minutes —
+six hours is GitHub's ceiling for one job, and the rest is the waiter's own steps — and
+it is spent as each wave's slowest entry plus 15 minutes of queue per wave. So one
+wave can hold an entry of up to 315 minutes, two waves of 30 minutes each leave 240
+minutes of entry time between them, and a plan that does not fit is refused where it is
+written rather than waited for and reported as a failure nobody caused.
+
+## Migrating a repository to waves
+
+Nothing here is needed to keep a repository working: an entry with no `wave` is in wave
+1, and a list that names no waves runs exactly as it did. The one thing to know before
+taking the upgrade is that a repository that **relied on the old order** now depends on
+the waves it does not have.
+
+**Order the two steps.** An older Atomaton refuses `wave` at validation time as an
+unknown key, so `wave` cannot go into a repository's `config.yaml` before the release
+reaches its default branch. Applying the release first is safe for a list that never
+needed an order and is a behaviour change for one that did.
+
+**So write the waves in the change that takes the upgrade.** Before, every deployment in
+a list ran one at a time in declared order and the first failure stopped the rest.
+After, everything in wave 1 runs at once. A list whose order was load-bearing — a
+prepare step, three platform builds, a publish — has to say so in the same change:
+
+```yaml
+  on_tag:
+    - name: release-prepare
+      tags: ["v*"]
+      commands: ["./scripts/release.sh prepare"]
+    - name: release-linux
+      wave: 2
+      tags: ["v*"]
+      commands: ["./scripts/release.sh linux"]
+    - name: release-macos
+      wave: 2
+      tags: ["v*"]
+      commands: ["./scripts/release.sh macos"]
+    - name: release-windows
+      wave: 2
+      tags: ["v*"]
+      commands: ["./scripts/release.sh windows"]
+    - name: release-publish
+      wave: 3
+      tags: ["v*"]
+      commands: ["./scripts/release.sh publish"]
+```
+
+Atomaton's own repository is the worked example: its release pipeline is
+`release-prepare` → `release-linux` / `release-macos` / `release-windows` →
+`release-publish`, so those three waves have to arrive with the release that introduces
+them, not after it. A list of one entry, or of entries that never read each other's
+output, needs no change at all — they were serial for no reason and are now parallel.
 
 ## `checks.your_workflow`
 

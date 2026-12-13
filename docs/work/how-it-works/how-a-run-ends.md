@@ -371,8 +371,11 @@ runs from the saved session.
 **Why a comment does not resume a pre-claim death.** An ask that no claim, no answer
 and no settlement covers is the machinery's, not a person's: the guard removes a
 person's comment under it and suppresses the dispatch, until the ask is past the
-grace — fifty minutes — when it reads as stranded and a comment starts a run like any
-other. A death that did leave a settlement, which is the ordinary pre-claim failure
+grace when it reads as stranded and a comment starts a run like any other. That grace
+is the validation's own wait derived from the checks the project declared — the
+default check's thirty minutes, plus the queue in front of it, plus what the
+validation does around the wait — so a project that raised a `timeout_minutes` waits
+longer before the ask is called stranded. A death that did leave a settlement, which is the ordinary pre-claim failure
 reported from inside the run or from the watch, has already put the ball with a
 person, and a comment there starts a run at once. The patrol re-dispatches the same
 ask once the grace has passed, without anybody asking.
