@@ -188,9 +188,11 @@ async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult>
     if (!over) return { text };
 
     // Over the budget the head is returned and the text goes to a file the caller can read, as much
-    // of it as one workspace file holds. The head ends where a line of that file begins, so the
-    // `read` the note names resumes at the next character — nothing dropped between them and nothing
-    // repeated. What the file could not hold is named there too, rather than counted as saved.
+    // of it as one workspace file holds. The file is the response's own characters, so what it holds
+    // is byte-for-byte what arrived. The head is cut at the budget and the note names the character
+    // after it exactly — a line and a column when the cut falls inside a line — so the `read` it
+    // names resumes at the next character, with nothing dropped between them and nothing repeated.
+    // What the file could not hold is named there too, rather than counted as saved.
     const saved = saveFetchBody({ url: a.url, method: a.method, body: a.body }, text, MAX_TEXT_CHARS);
     log(
       `fetch: saved ${saved.saved} of ${saved.chars} chars to ${saved.saved_to}, ${saved.lines} lines` +
