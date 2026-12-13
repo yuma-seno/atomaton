@@ -21,14 +21,15 @@
  */
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
 import { RELEASE_MANIFEST } from "../../src/domain/machinery/machinery-layout.ts";
 import { buildManifest } from "../../src/domain/machinery/release-manifest.ts";
 import { zipRawEntries } from "../../src/entrypoints/machinery/lib/zip-read.ts";
-import { verify } from "../../src/verify-release-archive.ts";
+import { readTree, verify } from "../../src/verify-release-archive.ts";
+import { hardWrap, WRAP_COLUMN } from "./hard-wrap.ts";
 
 const TAG = "v0.33.0";
 
@@ -106,16 +107,40 @@ function entriesOf(path: string): Map<string, Uint8Array> {
   return read.entries;
 }
 
+/**
+ * The archive `zip` would produce from a tree whose copy of `edits`' paths holds those
+ * bytes instead of the build's — the build as it is, and an asset that came back
+ * different. `publish-release.sh` zips `dist/` itself, so the copy has to sit beside it
+ * rather than inside it: editing `dist/` between the two would move the build as well,
+ * and the comparison would be against the damage.
+ */
+function otherArchive(r: Release, edits: Record<string, string>): string {
+  const copy = join(r.dir, "copy");
+  cpSync(r.dist, copy, { recursive: true });
+  for (const [path, content] of Object.entries(edits)) writeFileSync(join(copy, path), content);
+  return zipDist(r.dir, copy);
+}
+
 /** The check, against one assembled release, asking for the release whose tag it is. */
 function problems(r: Release): string[] {
-  return verify({ tag: TAG, manifest: r.manifest, entries: entriesOf(r.archive) });
+  return verify({ tag: TAG, manifest: r.manifest, entries: entriesOf(r.archive), built: readTree(r.dist) });
 }
 
 /** What `publish-release.sh` runs, with the arguments it passes. */
-function cli(r: { manifestPath: string; archive: string }): { status: number | null; stdout: string } {
+function cli(r: { dist: string; manifestPath: string; archive: string }): { status: number | null; stdout: string } {
   const run = spawnSync(
     process.execPath,
-    ["src/verify-release-archive.ts", "--tag", TAG, "--manifest", r.manifestPath, "--archive", r.archive],
+    [
+      "src/verify-release-archive.ts",
+      "--tag",
+      TAG,
+      "--manifest",
+      r.manifestPath,
+      "--archive",
+      r.archive,
+      "--dist",
+      r.dist,
+    ],
     { encoding: "utf8", env: hermeticEnv() },
   );
   return { status: run.status, stdout: run.stdout };
@@ -165,7 +190,9 @@ describe("an archive that disagrees with the manifest", () => {
   test.skipIf(NO_ZIP)("names a manifest inside the archive that is not the one checked", () => {
     const r = release({ "atomaton/config.yaml": "model: x\n" });
     const rewritten = Buffer.concat([r.manifest, Buffer.from("\n")]);
-    return expect(verify({ tag: TAG, manifest: rewritten, entries: entriesOf(r.archive) })).toEqual([
+    return expect(
+      verify({ tag: TAG, manifest: rewritten, entries: entriesOf(r.archive), built: readTree(r.dist) }),
+    ).toEqual([
       `${RELEASE_MANIFEST} inside the archive is not the manifest checked here: the archive was taken before the manifest it ships was written`,
     ]);
   });
@@ -194,6 +221,46 @@ describe("an archive that is not all UTF-8 text", () => {
   });
 });
 
+describe("an archive that holds something other than the build", () => {
+  /**
+   * A workflow whose one job condition is longer than a wrap, in the shape #1328
+   * shipped: the damage lands inside a line that YAML keeps whole, so a broken file is
+   * not a shorter file — it is a file of the same paths, a few bytes longer, that no
+   * parser accepts. Nothing about the manifest can see it; only the bytes can.
+   */
+  const workflow = [
+    "name: atomaton-deploy",
+    "on:",
+    "  workflow_call:",
+    "jobs:",
+    "  dispatch-new-tags:",
+    `    if: \${{ always() && (${"needs.plan-deploy.outputs.w5 == '[]' && ".repeat(15)}true) }}`,
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - run: echo dispatch",
+    "",
+  ].join("\n");
+
+  test.skipIf(NO_ZIP)("names an entry whose bytes are not the build's", () => {
+    const r = release({ "workflows/atomaton-deploy.yml": workflow, "atomaton/config.yaml": "model: x\n" });
+    const damaged = hardWrap(workflow);
+    expect(damaged, `the fixture has a line longer than ${WRAP_COLUMN} characters`).not.toBe(workflow);
+
+    const archive = otherArchive(r, { ".github/workflows/atomaton-deploy.yml": damaged });
+    return expect(problems({ ...r, archive })).toEqual([
+      `.github/workflows/atomaton-deploy.yml in the archive is not the bytes the build holds ` +
+        `(archive ${Buffer.byteLength(damaged)} B, build ${Buffer.byteLength(workflow)} B)`,
+    ]);
+  });
+
+  /** A path the archive carries and `dist/` does not: the file was removed after it was zipped. */
+  test.skipIf(NO_ZIP)("names an entry the build does not have", () => {
+    const r = release({ "atomaton/config.yaml": "model: x\n" });
+    const archive = otherArchive(r, { ".github/atomaton/added.md": "# added after the manifest was written\n" });
+    expect(problems({ ...r, archive })).toContain(".github/atomaton/added.md is in the archive and not in the build");
+  });
+});
+
 describe("the script publish-release.sh runs", () => {
   /**
    * The exit code and the annotation, not only the findings: `publish-release.sh` is
@@ -215,6 +282,19 @@ describe("the script publish-release.sh runs", () => {
   });
 
   /**
+   * The layer below the manifest's list: the asset is the build's bytes. Same two
+   * halves — the exit code `publish-release.sh` reads, and the annotation a person
+   * reads — because a check that found the damage and returned 0 would publish it.
+   */
+  test.skipIf(NO_ZIP)("exits 1 with an annotation naming an entry that is not the build's bytes", () => {
+    const r = release({ "atomaton/config.yaml": "model: x\n" });
+    const archive = otherArchive(r, { ".github/atomaton/config.yaml": "model: y\n" });
+    const fail = cli({ ...r, archive });
+    expect(fail.status).toBe(1);
+    expect(fail.stdout).toContain("::error::.github/atomaton/config.yaml in the archive is not the bytes the build holds");
+  });
+
+  /**
    * Where it is wired, which is the half a passing unit test does not prove: the check
    * has to run after the archive exists and before the release does, or the failure can
    * withhold nothing.
@@ -232,10 +312,13 @@ describe("the script publish-release.sh runs", () => {
     expect(zipped, "there is no archive to check before it is taken").toBeLessThan(checked);
     expect(checked, "a failure after the publish withholds nothing").toBeLessThan(published);
 
-    // And it is given the three things the check cannot derive: the tag it is claiming
-    // to be, the manifest to compare against, and the archive to compare it with.
+    // And it is given the four things the check cannot derive: the tag it is claiming
+    // to be, the manifest to compare against, the archive to compare it with, and the
+    // build the archive's bytes are held against. The last one is required by the
+    // check, so a run that lost it would fail rather than compare nothing.
     expect(source).toContain('--tag "$TAG"');
     expect(source).toContain(`--manifest dist/${RELEASE_MANIFEST}`);
     expect(source).toContain("--archive atomaton-delivery.zip");
+    expect(source).toContain("--dist dist");
   });
 });

@@ -1,21 +1,28 @@
 /**
- * Pins the pull-request checkout to the tip it fetches itself (#301).
+ * Pins the pull-request checkout to the script that owns it (#301).
  *
- * The step fetches the head branch and then re-labels a commit with its name. When
- * the re-label target was the job-start snapshot (`HEAD`, the detached
- * `refs/pull/N/head` that `actions/checkout` took), a push landing between job start
- * and this step left the worktree on the stale head while `fetch-events` built the
- * diff from the API's current head — the reviewer's two halves of one evidence base,
- * disagreeing within one run. The re-label target must be the tip this step fetched,
- * the same shape the issue path's checkout has always used.
+ * The re-label target must be the tip the step fetched, not the job-start snapshot: when
+ * it was the snapshot (`HEAD`, the detached `refs/pull/N/head` that `actions/checkout` took),
+ * a push landing between job start and this step left the worktree on the stale head while
+ * `fetch-events` built the diff from the API's current head — the reviewer's two halves of
+ * one evidence base, disagreeing within one run.
+ *
+ * That behaviour lives in `checkout-pr-branch.ts` now, and it is measured there against a
+ * real remote: `src/entrypoints/machinery/checkout-branch.test.ts` builds a clone detached
+ * one commit behind its origin and requires the checkout to come out one commit ahead, on
+ * a named branch. A `toContain` over a shell body could only ever have asserted the shape
+ * of the command that did it.
+ *
+ * What is left for this file is the half only the generated workflow can answer: that the
+ * step runs that script, from the machinery checkout, with the resolution feeding it.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-type Step = { name?: string; run?: string };
+type Step = { name?: string; run?: string; env?: Record<string, string> };
 type WorkflowDocument = { jobs?: Record<string, { steps?: Step[] }> };
 
-describe("the pull-request checkout matches the diff it will be read against (#301)", () => {
+describe("the pull-request checkout is the script its behaviour is tested in (#301)", () => {
   const workflow = Bun.YAML.parse(
     readFileSync("dist/.github/workflows/atomaton-runner.yml", "utf8"),
   ) as WorkflowDocument;
@@ -23,13 +30,18 @@ describe("the pull-request checkout matches the diff it will be read against (#3
   const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []);
   const checkout = steps.find((s) => s.name === "Check out the pull request's head branch");
 
-  test("the re-label target is the fetched tip, not the job-start snapshot", () => {
+  test("the step runs checkout-pr-branch.ts from the machinery", () => {
     expect(checkout, "the PR checkout step must exist").toBeDefined();
-    expect(checkout?.run ?? "").toContain(
-      'git checkout -B "${BRANCH_NAME}" "refs/remotes/origin/${BRANCH_NAME}"',
-    );
-    expect(checkout?.run ?? "").not.toContain('git checkout -B "${BRANCH_NAME}" HEAD');
-    // The fetch that feeds the re-label is the step's own, against the same branch.
-    expect(checkout?.run ?? "").toContain('git fetch origin "refs/heads/${BRANCH_NAME}');
+    expect(checkout?.run ?? "").toContain(".github/atomaton-runtime/scripts/checkout-pr-branch.ts");
+  });
+
+  test("and no longer carries a git invocation of its own", () => {
+    for (const command of ["git fetch", "git checkout", "GITHUB_ENV"]) {
+      expect(checkout?.run ?? "", `${command} belongs to the script`).not.toContain(command);
+    }
+  });
+
+  test("the branch it is given is the one the resolution step read", () => {
+    expect(checkout?.env?.BRANCH_NAME ?? "", "fed by resolve-pr-branch.ts").toContain("steps.pr-branch.outputs.branch");
   });
 });

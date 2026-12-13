@@ -25,6 +25,8 @@ import { ref as saveWorkspaceRef } from "../entrypoints/machinery/save-workspace
 import { ref as writeMetricsReportRef } from "../entrypoints/machinery/write-metrics-report.ts";
 import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
 import { ref as mergeToolPackagesRef } from "../entrypoints/machinery/merge-tool-packages.ts";
+import { ref as checkoutIssueBranchRef } from "../entrypoints/machinery/checkout-issue-branch.ts";
+import { ref as checkoutPrBranchRef } from "../entrypoints/machinery/checkout-pr-branch.ts";
 import { ref as cloneDeclaredRepositoriesRef } from "../entrypoints/machinery/clone-declared-repositories.ts";
 import { NODE_TYPES } from "../domain/work/node-type.ts";
 import { SESSION_MODES } from "../domain/work/comment-command.ts";
@@ -218,15 +220,10 @@ echo "this run's files: ${RUN_DIR}"
     // is what `create_pr` reads as the head branch, and naming the base there
     // would open a pull request from the base onto itself. With it unset, the
     // branch `commit_and_push` creates is read back from HEAD.
-    run: `if [ -z "\${BRANCH_NAME}" ]; then
-  BRANCH_NAME="\${BASE_BRANCH}"
-  [ -n "\${BRANCH_NAME}" ] || exit 0
-else
-  echo "BRANCH=\${BRANCH_NAME}" >> $GITHUB_ENV
-fi
-git fetch origin "refs/heads/\${BRANCH_NAME}:refs/remotes/origin/\${BRANCH_NAME}"
-git checkout -B "\${BRANCH_NAME}" "refs/remotes/origin/\${BRANCH_NAME}"
-`,
+    // The checkout itself is `checkout-issue-branch.ts`, which is where the choice
+    // between the two values above, and whether `BRANCH` is published, is written down
+    // and can be tested.
+    run: scriptCommand(EXPORTED_MACHINERY, checkoutIssueBranchRef),
   }),
   // ── The branch a `pr` run pushes to ─────────────────────────────────────────
   //
@@ -254,36 +251,10 @@ git checkout -B "\${BRANCH_NAME}" "refs/remotes/origin/\${BRANCH_NAME}"
     // `actions/checkout` already persisted into the local git config. The `gh`
     // read that names the branch is the step above.
     env: { BRANCH_NAME: resolvePrBranchStep.outputs.branch },
-    run: `if [ -z "\${BRANCH_NAME}" ]; then
-  echo "no pull request head branch to check out; this run stays on the detached checkout"
-  exit 0
-fi
-
-# The remote-tracking ref as well, so a later \`sync_branch\` compares against
-# something current rather than against nothing.
-if ! git fetch origin "refs/heads/\${BRANCH_NAME}:refs/remotes/origin/\${BRANCH_NAME}"; then
-  echo "::warning::could not fetch \${BRANCH_NAME} from origin; this run stays on the detached checkout"
-  exit 0
-fi
-
-# \`HEAD\`, and deliberately not \`\$GITHUB_SHA\`, used to be the re-label target
-# here -- and that was the defect #301 records: \`actions/checkout\` snapshot
-# \`refs/pull/N/head\` at job start, and a push landing between that moment and
-# this step left this checkout re-labelling the STALE pull head while the
-# freshly fetched remote ref sat one commit ahead. The diff \`fetch-events\`
-# builds moments later comes from the API's CURRENT head, so the worktree and
-# the diff -- the reviewer's two halves of one evidence base -- disagreed within
-# one run. The tip fetched HERE is what the diff will be fetched against, so
-# re-labelling THAT is what makes the two agree by construction; the issue
-# path's checkout above has always worked this way. \`\$GITHUB_SHA\` stays
-# avoided for the reason below.
-if ! git checkout -B "\${BRANCH_NAME}" "refs/remotes/origin/\${BRANCH_NAME}"; then
-  echo "::warning::could not check out \${BRANCH_NAME}; this run stays on the detached checkout"
-  exit 0
-fi
-echo "BRANCH=\${BRANCH_NAME}" >> $GITHUB_ENV
-echo "on the pull request's head branch: \${BRANCH_NAME}"
-`,
+    // The fetch, the re-label and both best-effort paths are `checkout-pr-branch.ts`,
+    // which carries why the tip fetched there — and not `HEAD` — is the re-label target
+    // (#301).
+    run: scriptCommand(EXPORTED_MACHINERY, checkoutPrBranchRef),
   }),
   // MCP サーバーパッケージのキャッシュ + グローバルインストール
   // npm のダウンロードキャッシュを保存し、`npm install -g` を高速化

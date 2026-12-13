@@ -77,7 +77,7 @@ import { parseAcrossReleases } from "./lib/cli.ts";
 import { publishWaves } from "./lib/publish-matrix.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
-import { waitFor } from "../../domain/delivery/wave-plan.ts";
+import { waitAttempts, waitFor } from "../../domain/delivery/wave-plan.ts";
 
 export interface PlanDeployArgs {
   /** The ref this run is for; `refs/tags/<name>` selects the tag list. */
@@ -215,7 +215,10 @@ function publishTagsBefore(
 function publishWait(all: readonly DeployJob[]): void {
   // Written even when nothing is selected: a job's `timeout-minutes` is read from this
   // output, and a job whose condition skips it still has the expression evaluated.
-  writeStepOutput({ wait_minutes: String(waitFor(all)) }, { stdout: true });
+  // `wait_attempts` is the same wait as a poll budget — derived here rather than in the
+  // workflow file, because a GitHub expression cannot multiply (#1330).
+  const minutes = waitFor(all);
+  writeStepOutput({ wait_minutes: String(minutes), wait_attempts: String(waitAttempts(minutes)) }, { stdout: true });
 }
 
 /**

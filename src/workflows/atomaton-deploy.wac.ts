@@ -6,9 +6,15 @@ import {
   matrixJob,
   matrixSecretEnv,
   RUN_DECLARED_COMMANDS,
-  type WavePrerequisite,
 } from "./actions/declared-job.ts";
-import { DEFAULT_DEPLOY_WAIT_MINUTES, WAVE_SLOTS, waveOutput } from "../domain/delivery/wave-plan.ts";
+import {
+  DEFAULT_DEPLOY_TIMEOUT_MINUTES,
+  DEFAULT_DEPLOY_WAIT_MINUTES,
+  WAVE_SLOTS,
+  waitAttempts,
+  waveOutput,
+} from "../domain/delivery/wave-plan.ts";
+import { waveFallbackRun } from "./actions/wave-fallback.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs, scriptFile } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
@@ -111,6 +117,46 @@ const DISPATCH_TAGS_JOB = "dispatch-new-tags";
 const PLAN_STEP_ID = "plan";
 
 /**
+ * What the plan step does when the default branch's planner predates the waves.
+ *
+ * Its one list becomes wave 1, with the timeout the single-job arrangement gave every
+ * deployment, and the slots after it are empty — so every entry an older planner
+ * selected still gets a job, and the wave jobs read values instead of the empty string.
+ * One wave is NOT the pre-wave deploy job's own arrangement: that job was serial with
+ * `fail-fast: true`, and a wave job is concurrent with `fail-fast: false` — see
+ * `actions/wave-fallback.ts` for what that costs, and for why this is repacked rather
+ * than degraded. Why the step asks its own output file is there too.
+ *
+ * `wait_minutes` is `DEFAULT_DEPLOY_WAIT_MINUTES` because that is the wait the previous
+ * release wrote into its own tag-dispatch job — it had the number in the file rather than
+ * deriving it from the entries, so a flat plan waits exactly as long as it used to.
+ * `wait_attempts` is that wait as the poll budget the tag dispatch spends, which a
+ * wave-capable planner derives because a workflow expression cannot multiply; a pre-wave
+ * one has no such output, and the dispatch job's `fromJSON` of the empty string would
+ * fail the update run this exists to keep green.
+ */
+function deployWaveFallback(): string {
+  return waveFallbackRun({
+    probe: deployOutput(WAVE_SLOTS[0]),
+    slots: WAVE_SLOTS.map((slot) => ({
+      output: deployOutput(slot),
+      repack:
+        slot === WAVE_SLOTS[0]
+          ? `map(. + {timeout_minutes: (.timeout_minutes // ${DEFAULT_DEPLOY_TIMEOUT_MINUTES})})`
+          : undefined,
+    })),
+    fixed: {
+      wait_minutes: String(DEFAULT_DEPLOY_WAIT_MINUTES),
+      wait_attempts: String(waitAttempts(DEFAULT_DEPLOY_WAIT_MINUTES)),
+    },
+    repacked:
+      "The planner on the default branch predates the wave outputs; its one list was repacked as wave 1, so these deployments run at the same time in an order GitHub picks rather than one at a time as the previous release ran them, and one failing does not stop the others. This clears once the upgrade reaches the default branch.",
+    unrepackable:
+      "The planner on the default branch predates the wave outputs and published no list to repack, so nothing could be planned and nothing was deployed. This clears once the upgrade reaches the default branch.",
+  });
+}
+
+/**
  * Read `deploy` from the DEFAULT BRANCH and publish what this run deploys.
  *
  * Its own job with its own checkout, and that separation is the security story of
@@ -124,7 +170,7 @@ const PLAN_STEP_ID = "plan";
  * deployed supplies only what the commands operate on. It is the same split
  * `plan-checks` makes, for the same reason.
  */
-const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_minutes", string>>(
+const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_minutes" | "wait_attempts", string>>(
   PLAN_JOB,
   {
     "runs-on": "ubuntu-latest",
@@ -148,6 +194,10 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
       // one would otherwise have the wait give up while the deployment is still running.
       // Read by the tag dispatch below, for both its own ceiling and its poll budget.
       wait_minutes: `\${{ steps.${PLAN_STEP_ID}.outputs.wait_minutes }}`,
+      // The poll budget the tag dispatch spends, already multiplied out: a GitHub
+      // expression has no arithmetic, so `wait_minutes * 6` in the workflow file would
+      // fail the whole file to parse (#1330). Derived where `wait_minutes` is.
+      wait_attempts: `\${{ steps.${PLAN_STEP_ID}.outputs.wait_attempts }}`,
     },
   },
   [
@@ -206,6 +256,7 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
         // cannot be left out. A default project's wait: nothing was planned, so there is
         // nothing to derive it from, and nothing to wait for either.
         `  echo "wait_minutes=${DEFAULT_DEPLOY_WAIT_MINUTES}" >> "\$GITHUB_OUTPUT"`,
+        `  echo "wait_attempts=${waitAttempts(DEFAULT_DEPLOY_WAIT_MINUTES)}" >> "\$GITHUB_OUTPUT"`,
         "  exit 0",
         "fi",
         scriptCommandWithArgs(WORKTREE_MACHINERY, planDeployRef, {
@@ -217,7 +268,9 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
           before: "${ATOMATON_PUSH_BEFORE}",
           after: "${ATOMATON_PUSH_AFTER}",
         }),
-        "",
+        // The planner is read from the default branch and this file is not, so during
+        // an upgrade the two can be different releases. See `deployWaveFallback`.
+        deployWaveFallback(),
       ].join("\n"),
     }),
   ],
@@ -296,7 +349,7 @@ const DEPLOY_PERMISSIONS = {
  */
 const deployWaveJobs: DefinedJob[] = [];
 {
-  let after: readonly WavePrerequisite[] = [];
+  let after: readonly DefinedJob<Record<string, string>>[] = [];
   for (const slot of WAVE_SLOTS) {
     const job = matrixJob(
       `${DEPLOY_JOB}-w${slot}`,
@@ -310,30 +363,35 @@ const deployWaveJobs: DefinedJob[] = [];
       deploySteps(),
     );
     deployWaveJobs.push(job);
-    after = [{ job, output: deployOutput(slot) }];
+    after = [job];
   }
 }
 
 /**
- * Why the tag dispatch may run: every wave it waits for either ran or had nothing in it.
+ * Why the tag dispatch may run: nothing before it failed, and there is a tag to watch.
  *
- * Read per slot rather than as `no result was a failure`, so a wave that was selected
- * and skipped — the chain stopping behind a failure — is not taken for an empty one. A
- * wave that failed is neither of the two, so the dispatch does not run: a tag from a run
- * that did not finish is not one to build on.
+ * Two terms, where the per-slot form needed a pair of references per wave. A wave that was
+ * selected, ran and failed stops the dispatch, and so does a wave that was selected and
+ * never ran because the chain stopped behind a failure — the two cases the per-slot form
+ * existed to tell apart from an empty wave. `!failure()` covers both and is neither of the
+ * others: `failure()` is GitHub's own aggregation over the CHAIN, documented as returning
+ * true "if any ancestor job fails", so a wave the chain stopped is behind a failure this
+ * sees. An unselected wave is `skipped`, which is not a failure, so it still passes.
+ *
+ * There is deliberately no plan output saying so. A `waves_succeeded` published by the
+ * planning job cannot exist: the planner runs BEFORE the waves, so nothing it writes can
+ * say how they went. The near miss is `!contains(toJSON(needs), 'failure')`, which is a
+ * substring test over the whole context — a job's name or an output holding the word
+ * would satisfy it — and a job-level condition reading `failure()` is the only place this
+ * answer exists in a form the workflow engine evaluates.
+ *
+ * `always()` is what makes the job evaluated at all rather than skipped on a
+ * dependency's result; `!cancelled()` keeps a cancelled run from starting a dispatch.
  */
-function deployWavesSucceeded() {
-  let condition = JobCondition.isNot(planJob.rawOutputs.tags_before, "");
-  for (const slot of WAVE_SLOTS) {
-    condition = condition.and(
-      JobCondition.is((deployWaveJobs[slot - 1] as DefinedJob).rawResult, "success").or(
-        JobCondition.is(planJob.rawOutputs[deployOutput(slot)], "[]"),
-      ),
-    );
-  }
-  // A skipped dependency would otherwise skip this job whatever its own condition says,
-  // which is why every term above is written out and `always()` makes it evaluated.
-  return JobCondition.of("always() && !cancelled()").and(condition);
+function deployWavesSucceeded(): JobCondition {
+  return JobCondition.of("always() && !cancelled() && !failure()").and(
+    JobCondition.isNot(planJob.rawOutputs.tags_before, ""),
+  );
 }
 
 /**
@@ -362,9 +420,10 @@ function deployWavesSucceeded() {
  * nothing to watch for — no `on_tag` entry, nothing deploying, or a run that was
  * itself started by a tag and so must not start another.
  *
- * Skipped too when any wave did not finish. `deployWavesSucceeded` is the whole of that
- * condition, and it is per wave rather than per job: a tag from a run that did not
- * finish is not one to build on.
+ * Skipped too when any wave did not finish — `deployWavesSucceeded` is the whole of that
+ * condition, and it reads `!failure()`, which covers every wave before this job rather
+ * than a named one: a tag from a run that did not finish is not one to build on, and a
+ * wave the chain stopped behind a failure is behind a failure this sees.
  */
 const dispatchNewTagsJob = new DefinedJob(
   DISPATCH_TAGS_JOB,
@@ -393,7 +452,7 @@ const dispatchNewTagsJob = new DefinedJob(
         // budget written here would stop asking while the deployment was still running,
         // and `adapters/github/workflow-runs.ts` would report a wait that gave up as an
         // unreadable run. One read every ten seconds.
-        ATOMATON_RUN_WAIT_ATTEMPTS: `\${{ fromJSON(needs.${PLAN_JOB}.outputs.wait_minutes) * 6 }}`,
+        ATOMATON_RUN_WAIT_ATTEMPTS: `\${{ fromJSON(needs.${PLAN_JOB}.outputs.wait_attempts) }}`,
         // Read from here rather than passed as an argument: it is a list, and a
         // repository with five hundred tags would otherwise be a five-hundred
         // element argv. See the script.

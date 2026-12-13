@@ -126,5 +126,55 @@ export function scriptCommandWithArgs<TArgs extends object>(
   args: TArgs,
 ): string {
   const argv = toArgv(args as Record<string, string | number | boolean | undefined>);
-  return `${scriptCommand(tree, { runtimePath: ref.runtimePath })} ${argv.join(" ")}`;
+  return foldCommand([scriptCommand(tree, { runtimePath: ref.runtimePath }), ...flagValueUnits(argv)]);
+}
+
+/**
+ * `argv` as the units a fold may not break: one `--flag "value"` per named argument.
+ *
+ * `toArgv` writes a flag and its value as two entries of one pair, so a fold between
+ * them is legal shell -- `\` joins the lines before bash reads them -- and still the
+ * wrong break to take: a reader of the generated workflow has to reassemble the
+ * argument, and `atomaton-runner.test.ts` reads `--defaults "<path>"` as one thing
+ * because that is what it is. The fold lands between arguments instead.
+ */
+function flagValueUnits(argv: readonly string[]): string[] {
+  const units: string[] = [];
+  for (let index = 0; index < argv.length; index += 2) units.push(`${argv[index]} ${argv[index + 1]}`);
+  return units;
+}
+
+/**
+ * How much of one command may sit on one line of the generated YAML.
+ *
+ * A `run:` block's text is indented by ten columns in every step these functions serve,
+ * so this keeps the longest generated line under 300 — the bound #1332 sets, and the
+ * whole reason this folding exists. A tool that round-trips a workflow may fold a line
+ * it considers too long, and the fold lands mid-expression: one release's
+ * `atomaton-deploy.yml` came back with a 518-character `if:` split at column 500, which
+ * no YAML parser accepts and which gives a run with zero jobs (#1328).
+ */
+const COMMAND_COLUMNS = 240;
+
+/**
+ * `units` as shell, folded with `\` continuations so that no line exceeds
+ * [`COMMAND_COLUMNS`].
+ *
+ * Only between units: a break inside a quoted value would change what the shell reads,
+ * and a break between a flag and its value is a pair a reader has to reassemble, so a
+ * unit longer than the limit stays long. No unit these functions emit is near it.
+ */
+function foldCommand(units: readonly string[]): string {
+  const lines: string[] = [];
+  let line = "";
+  for (const unit of units) {
+    if (line !== "" && line.length + 1 + unit.length > COMMAND_COLUMNS) {
+      lines.push(`${line} \\`);
+      line = `  ${unit}`;
+    } else {
+      line = line === "" ? unit : `${line} ${unit}`;
+    }
+  }
+  lines.push(line);
+  return lines.join("\n");
 }

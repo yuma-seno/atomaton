@@ -60,13 +60,6 @@ export function matrixSecretEnv(): Record<string, string> {
   };
 }
 
-/** One earlier wave's job, and the plan output that says whether it had anything to do. */
-export interface WavePrerequisite {
-  readonly job: DefinedJob<Record<string, string>>;
-  /** The planning job's output this job's matrix was published under. */
-  readonly output: string;
-}
-
 /**
  * One GitHub job per entry a planning job published — one per wave slot.
  *
@@ -88,11 +81,17 @@ export interface WavePrerequisite {
  * and without saying so the second wave would be skipped behind it and a pull request
  * would go green having run nothing.
  *
- * So each prerequisite contributes `needs.<job>.result == 'success' ||
- * needs.<plan>.outputs.<wave> == '[]'`: either the wave before this one ran, or it had
- * nothing to run. A failed wave is neither, so the chain stops there — and `always()`
- * is what makes the job evaluated at all rather than skipped on its predecessor's
- * result. `!cancelled()` keeps a cancelled run from starting more work.
+ * So a wave after the first is `always() && !cancelled() && !failure() && <not empty>`:
+ * `always()` is what makes the job evaluated at all rather than skipped on its
+ * predecessor's result, `!failure()` is "no job before this one failed" — GitHub's own
+ * aggregation over the chain, documented as "returns true if any ancestor job fails" —
+ * and a wave that was not selected is `skipped`, which is not a failure, so it passes
+ * through. `!cancelled()` keeps a cancelled run from starting more work.
+ *
+ * The per-prerequisite spelling (`needs.<job>.result == 'success' || …outputs.w<n> ==
+ * '[]'`) said the same thing in a line per wave, and the line grew with the chain: one
+ * of them reached 518 characters in `atomaton-deploy.yml`, came back from a YAML tool
+ * folded at column 500, and was the invalid workflow behind #1328.
  *
  * `planJob` is the job itself, not its name. It was a name, and a name is a string
  * that nothing checks: a `needs:` entry naming nothing is not an error to GitHub,
@@ -114,12 +113,11 @@ export function matrixJob(
      */
     readonly output: string;
     /**
-     * The wave before this one, whose jobs this one waits for — one entry per job, with
-     * the plan output that says whether that job had an entry to run.
+     * The wave before this one, whose jobs this one waits for.
      *
      * Empty for the first wave, which waits for the planning job alone.
      */
-    readonly after?: readonly WavePrerequisite[];
+    readonly after?: readonly DefinedJob<Record<string, string>>[];
     readonly failFast: boolean;
     readonly permissions: Readonly<Record<string, string>>;
   },
@@ -131,30 +129,17 @@ export function matrixJob(
   }
   const after = options.after ?? [];
   let condition = JobCondition.isNot(published, "[]");
-  for (const prerequisite of after) {
-    const planned = planJob.rawOutputs[prerequisite.output];
-    if (planned === undefined) {
-      throw new Error(
-        `${jobName}: the planning job ${planJob.name} publishes no \`${prerequisite.output}\` output, ` +
-          `so whether ${prerequisite.job.name} had anything to run cannot be read`,
-      );
-    }
-    condition = condition.and(
-      JobCondition.is(prerequisite.job.rawResult, "success").or(JobCondition.is(planned, "[]")),
-    );
-  }
   // Only once there is something to chain: a first wave keeps the plain condition, and
   // with it the implicit `success()` GitHub applies — the planning job must have run.
   //
   // After that the condition is evaluated whatever the dependencies did, which is what
-  // makes a skipped wave a pass and a failed one a stop. The planning job's own result
-  // is then written out rather than left implicit: `always()` switches the implicit
-  // `success()` off, and a plan that failed publishes no matrices — so without this the
-  // job would run against an empty output and fail on `fromJSON` instead of skipping.
+  // makes a skipped wave a pass and a failed one a stop. `!failure()` is then the
+  // planning job's own result AND every wave before this one: `always()` switches the
+  // implicit `success()` off, and a plan that failed publishes no matrices — so without
+  // it the job would run against an empty output and fail on `fromJSON` instead of
+  // skipping.
   if (after.length > 0) {
-    condition = JobCondition.of("always() && !cancelled()")
-      .and(JobCondition.is(planJob.rawResult, "success"))
-      .and(condition);
+    condition = JobCondition.of("always() && !cancelled() && !failure()").and(condition);
   }
 
   return new DefinedJob(
@@ -170,7 +155,7 @@ export function matrixJob(
       // failing job reports itself as, so it is the whole of what somebody sees when
       // they are looking for which one went wrong.
       name: `${jobName} (\${{ matrix.name }})`,
-      needs: [planJob, ...after.map((prerequisite) => prerequisite.job)],
+      needs: [planJob, ...after],
       if: condition,
       "runs-on": "${{ fromJSON(matrix.runs_on) }}" as unknown as string,
       "timeout-minutes": "${{ fromJSON(matrix.timeout_minutes) }}" as unknown as number,

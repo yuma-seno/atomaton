@@ -6,10 +6,10 @@ import {
   matrixJob,
   matrixSecretEnv,
   RUN_DECLARED_COMMANDS,
-  type WavePrerequisite,
 } from "./actions/declared-job.ts";
-import { WAVE_SLOTS, waveOutput } from "../domain/delivery/wave-plan.ts";
-import { EXPORTED_MACHINERY, WORKTREE_MACHINERY } from "./actions/script-call.ts";
+import { DEFAULT_CHECK_TIMEOUT_MINUTES, WAVE_SLOTS, waveOutput } from "../domain/delivery/wave-plan.ts";
+import { waveFallbackRun } from "./actions/wave-fallback.ts";
+import { EXPORTED_MACHINERY, scriptCommand, WORKTREE_MACHINERY } from "./actions/script-call.ts";
 import { dataCheckout, defaultBranchCheckout, machinerySteps } from "./actions/machinery-checkout.ts";
 import { scriptArrivalRun } from "./actions/script-arrival.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
@@ -20,6 +20,7 @@ import { SetupBunAction } from "./actions/third-party.ts";
 import { environmentSetupStep } from "./actions/environment-setup.ts";
 import { ref as checkLiveToolsRef } from "../entrypoints/machinery/check-live-tools.ts";
 import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
+import { ref as checkVerdictRef } from "../entrypoints/machinery/check-verdict.ts";
 
 // Runs whatever config.yaml's `checks` says verifies this project.
 //
@@ -117,6 +118,43 @@ const waveOutputNames = WAVE_SLOTS.flatMap((slot) => [
   checkOutput(slot, "SECRET"),
 ]);
 
+/** The `jq` over a pre-wave list that keeps the entries of one kind, with a timeout. */
+const legacyKind = (named: "== 0" | "> 0"): string =>
+  `[.[] | select((.secrets // []) | length ${named})] | map(. + {timeout_minutes: (.timeout_minutes // ${DEFAULT_CHECK_TIMEOUT_MINUTES})})`;
+
+/**
+ * What the plan step does when the default branch's planner predates the waves.
+ *
+ * The pre-wave planner published one list and the workflow split it by whether an entry
+ * named a secret — the rule `CHECK_SPLITS` applies to a wave-capable planner's entries,
+ * written here as `jq` again because the list arrives from a release this tree cannot
+ * call into, and `jq` is what the pre-wave workflow split it with. Both say the same
+ * thing: no secret slots means the pull request's own tree, a named secret means the
+ * default branch's. See `actions/wave-fallback.ts` for the rest.
+ */
+function checkWaveFallback(): string {
+  return waveFallbackRun({
+    probe: checkOutput(WAVE_SLOTS[0], "PLAIN"),
+    slots: [
+      { output: checkOutput(WAVE_SLOTS[0], "PLAIN"), repack: legacyKind("== 0") },
+      { output: checkOutput(WAVE_SLOTS[0], "SECRET"), repack: legacyKind("> 0") },
+      ...WAVE_SLOTS.slice(1).flatMap((slot) => [
+        { output: checkOutput(slot, "PLAIN") },
+        { output: checkOutput(slot, "SECRET") },
+      ]),
+    ],
+    degraded: {
+      output: "degraded",
+      // Counted by the verdict, whose wording this continues: what did not run, and why.
+      value: "the default branch's planner predates the wave outputs and published no list to repack",
+    },
+    repacked:
+      "The planner on the default branch predates the wave outputs; its one list was repacked into wave 1, split by whether an entry named a secret, and the checks run as the previous release ran them. This clears once the upgrade reaches the default branch.",
+    unrepackable:
+      "The planner on the default branch predates the wave outputs and published no list to repack, so no check could be planned. The verdict counts this run as degraded, and it clears once the upgrade reaches the default branch.",
+  });
+}
+
 /** One output per wave slot and kind, plus the degrade record. */
 type CheckWaveOutput =
   | `w${1 | 2 | 3 | 4 | 5}_uncredentialled`
@@ -186,16 +224,20 @@ const planStep = new TypedOutputsStep(
     id: PLAN_STEP_ID,
     shell: "bash",
     env: { [PR_HEAD_VAR]: PR_HEAD_REF },
-    run: scriptArrivalRun(WORKTREE_MACHINERY, planChecksRef, {
-      prHeadVar: PR_HEAD_VAR,
-      blocked: "no check could be planned",
-      reason: "this change carries it",
-      output: "degraded",
-      // The permitted skip publishes every slot as empty, not only the degrade: the
-      // wave jobs read those outputs to decide whether they run, and `fromJSON` of a
-      // value that was never written is not an empty matrix.
-      degraded: waveOutputNames.map((name) => `echo "${name}=[]" >> "\$GITHUB_OUTPUT"`),
-    }),
+    run:
+      scriptArrivalRun(WORKTREE_MACHINERY, planChecksRef, {
+        prHeadVar: PR_HEAD_VAR,
+        blocked: "no check could be planned",
+        reason: "this change carries it",
+        output: "degraded",
+        // The permitted skip publishes every slot as empty, not only the degrade: the
+        // wave jobs read those outputs to decide whether they run, and `fromJSON` of a
+        // value that was never written is not an empty matrix.
+        degraded: waveOutputNames.map((name) => `echo "${name}=[]" >> "\$GITHUB_OUTPUT"`),
+      }) +
+      // The planner is read from the default branch and this file is not, so during an
+      // upgrade the two can be different releases. See `checkWaveFallback`.
+      checkWaveFallback(),
   },
   [...waveOutputNames, "degraded"],
 );
@@ -336,7 +378,7 @@ function credentialledCheckSteps(): readonly unknown[] {
  */
 const waveJobs: DefinedJob[] = [];
 {
-  let after: readonly WavePrerequisite[] = [];
+  let after: readonly DefinedJob<Record<string, string>>[] = [];
   for (const slot of WAVE_SLOTS) {
     const plain = matrixJob(
       `${CHECKS_JOB_PREFIX}-w${slot}`,
@@ -351,10 +393,7 @@ const waveJobs: DefinedJob[] = [];
       credentialledCheckSteps(),
     );
     waveJobs.push(plain, credentialled);
-    after = [
-      { job: plain, output: checkOutput(slot, "PLAIN") },
-      { job: credentialled, output: checkOutput(slot, "SECRET") },
-    ];
+    after = [plain, credentialled];
   }
 }
 
@@ -505,6 +544,10 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
  * machinery root publishes `degraded`, and the numbers below are how many jobs did —
  * zero on an ordinary run, which is what makes "none of this ran" a state that can be
  * read rather than a warning to be remembered.
+ *
+ * The decision itself is `entrypoints/machinery/check-verdict.ts`, which is why this job
+ * checks a tree out where it used to need none: the branch structure above is not
+ * expressible in an expression, and a step is the one place it could not be tested.
  */
 export const checkResultJob = new DefinedJob(
   CHECK_JOB_NAME,
@@ -519,72 +562,47 @@ export const checkResultJob = new DefinedJob(
     permissions: { contents: "read" },
   },
   [
-    new TypedOutputsStep({
-      name: "Report the verdict of every check job",
-      shell: "bash",
-      env: {
-        PLAN_RESULT: `\${{ needs.${PLAN_JOB}.result }}`,
-        TOOLS_RESULT: `\${{ needs.${TOOLS_JOB_NAME}.result }}`,
-        // Empty unless that job skipped for a measured reason, so the two numbers below
-        // are zero on every ordinary run and one on exactly the runs that degraded.
-        PLAN_DEGRADED: planChecksJob.outputs.degraded,
-        TOOLS_DEGRADED: toolsJob.outputs.degraded,
-        // Per wave and kind: was there anything to run (`PLANNED`), and what did the job
-        // report (`RESULT`). Read together, because the result alone cannot tell an
-        // empty wave from one the chain stopped.
-        ...Object.fromEntries(
-          WAVE_SLOTS.flatMap((slot) =>
-            (["PLAIN", "SECRET"] as const).flatMap((kind) => {
-              const job = waveJobAt(slot, kind);
-              return [
-                [`W${slot}_${kind}_PLANNED`, `\${{ ${planChecksJob.rawOutputs[checkOutput(slot, kind)]} != '[]' }}`],
-                [`W${slot}_${kind}_RESULT`, `\${{ ${job.rawResult} }}`],
-              ] as const;
-            }),
+    defaultBranchCheckout("Checkout the default branch, which holds the verdict"),
+    new SetupBunAction({ name: "Setup Bun" }),
+    new TypedOutputsStep(
+      {
+        name: "Report the verdict of every check job",
+        id: "verdict",
+        shell: "bash",
+        env: {
+          PLAN_RESULT: `\${{ needs.${PLAN_JOB}.result }}`,
+          TOOLS_RESULT: `\${{ needs.${TOOLS_JOB_NAME}.result }}`,
+          // Empty unless that job skipped for a measured reason, so the two numbers it
+          // prints are zero on every ordinary run and one on exactly the runs that
+          // degraded.
+          PLAN_DEGRADED: planChecksJob.outputs.degraded,
+          TOOLS_DEGRADED: toolsJob.outputs.degraded,
+          // Per wave and kind: was there anything to run (`PLANNED`), and what did the
+          // job report (`RESULT`). Read together, because the result alone cannot tell an
+          // empty wave from one the chain stopped.
+          ...Object.fromEntries(
+            WAVE_SLOTS.flatMap((slot) =>
+              (["PLAIN", "SECRET"] as const).flatMap((kind) => {
+                const job = waveJobAt(slot, kind);
+                return [
+                  [`W${slot}_${kind}_PLANNED`, `\${{ ${planChecksJob.rawOutputs[checkOutput(slot, kind)]} != '[]' }}`],
+                  [`W${slot}_${kind}_RESULT`, `\${{ ${job.rawResult} }}`],
+                ] as const;
+              }),
+            ),
           ),
-        ),
+        },
+        // The verdict itself is `check-verdict.ts`: which of these states is a pass is a
+        // decision with branches, and a step is the one place it cannot be tested in.
+        //
+        // Not `scriptArrivalRun`, which the two steps above use: a degrade there is counted
+        // by this verdict, and a verdict that cannot be given has nothing above it to count
+        // it. A missing script fails the step instead — the file and this checkout are the
+        // same tree by construction (`ciDispatchArgs` refuses a dispatch that would make
+        // them differ), so the absence is a fault and not the release window.
+        run: scriptCommand(WORKTREE_MACHINERY, checkVerdictRef),
       },
-      run: [
-        'echo "reading the list of checks:      $PLAN_RESULT"',
-        'echo "Atomaton\'s own tool check:        $TOOLS_RESULT"',
-        "plans_degraded=0",
-        'if [ -n "$PLAN_DEGRADED" ]; then plans_degraded=1; fi',
-        "tools_degraded=0",
-        'if [ -n "$TOOLS_DEGRADED" ]; then tools_degraded=1; fi',
-        'echo "degraded plans:       $plans_degraded${PLAN_DEGRADED:+ ($PLAN_DEGRADED)}"',
-        'echo "degraded tool checks: $tools_degraded${TOOLS_DEGRADED:+ ($TOOLS_DEGRADED)}"',
-        'fail=0',
-        'for result in "$PLAN_RESULT" "$TOOLS_RESULT"; do',
-        '  case "$result" in',
-        "    success|skipped) ;;",
-        '    *) echo "::error::a check job reported \'$result\'"; fail=1 ;;',
-        "  esac",
-        "done",
-        // A wave that was planned and did not run is not an empty wave. The chain stops
-        // the waves after a failure and they report `skipped`, which is the same word an
-        // empty wave reports — so the planned list is what tells the two apart.
-        `for slot in ${WAVE_SLOTS.join(" ")}; do`,
-        "  for kind in PLAIN SECRET; do",
-        '    name="W${slot}_${kind}_PLANNED"; planned="${!name}"',
-        '    name="W${slot}_${kind}_RESULT"; result="${!name}"',
-        '    echo "wave $slot ($kind): planned: $planned, reported: $result"',
-        '    if [ "$planned" != "true" ]; then',
-        '      case "$result" in',
-        "        skipped|success) ;;",
-        '        *) echo "::error::wave $slot ($kind) had nothing to run and reported \'$result\'"; fail=1 ;;',
-        "      esac",
-        "      continue",
-        "    fi",
-        '    if [ "$result" != "success" ]; then',
-        '      echo "::error::wave $slot ($kind) had checks to run and reported \'$result\'"',
-        "      fail=1",
-        "    fi",
-        "  done",
-        "done",
-        'exit "$fail"',
-        "",
-      ].join("\n"),
-    }),
+    ),
   ],
 );
 
