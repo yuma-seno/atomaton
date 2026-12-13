@@ -414,9 +414,12 @@ describe("claim-turn.ts with no ask comment (a body-started run mints its ask)",
     }
   }
 
+  // The body `mintMarker` writes, verbatim: a marker for a run that had no ask comment,
+  // which is why it records the node's BODY as the request it dispatched (#1299).
   const MINTED = [
     LLM_CONTEXT_TAG.write("exclude"),
     DISPATCH_TAG.write("atomaton"),
+    "<!-- atomaton:dispatches=0 -->",
     "Atomaton: `atomaton` starting on this issue.",
   ].join("\n");
   const MINTED_CLAIMED = claimOnMarkerBody(MINTED, { ask: 90, run: 7 });

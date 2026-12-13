@@ -9,6 +9,7 @@
  */
 import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
 import type { WrappedUpHandover } from "../../domain/work/handover.ts";
+import type { DispatchedRequest } from "../../domain/work/thread.ts";
 import { LOGIN_PATTERN } from "../../domain/work/mention.ts";
 import { fenceSegments } from "../../shared/fence.ts";
 
@@ -417,6 +418,37 @@ export const DISPATCH_TAG = stringTag("dispatch", AGENT_NAME_PATTERN);
  * as — the cost that rewrite pays, and the reason it is a fact rather than a fallback.
  */
 export const DISPATCHED_BY_TAG = stringTag("dispatched-by", AGENT_NAME_PATTERN);
+
+/**
+ * The request a dispatch marker went out for (#1299).
+ *
+ * A marker says "a run was started here"; it did not say WHICH request that run was
+ * started for. The run claims the marker (`atomaton:took=<marker>`) and its ending
+ * answers the marker, so the request that named the agent — a hand-off comment, a
+ * person's command, the node's own body — kept no record of having been served, and
+ * readers inferred it from "a newer marker for the same agent", which was wrong
+ * whenever two requests for one agent stood on one thread.
+ *
+ * Three values, one per way a dispatch is made:
+ *
+ *   - a comment id — the request lives on that comment, OLDER than the marker.
+ *   - `0` — there is no request comment: the node's body asked, and the run minted its
+ *     own marker at claim time (`claim-turn.ts`, #636).
+ *   - `self` — the marker's comment IS the request: the caller wrote the directive and
+ *     handed its id over as the marker (`markerCommentId`), so one comment carries
+ *     both halves.
+ *
+ * Read by `domain/work/thread.ts`'s `latestRequest`, which believes the link only where
+ * the thread bears it out. Absent on every marker written before this field existed:
+ * those spend nothing, and the request they dispatched can read as standing again —
+ * the cost accepted in #1299.
+ */
+export const DISPATCHES_TAG = makeTag<DispatchedRequest>(
+  "dispatches",
+  String.raw`\d+|self`,
+  (raw) => (raw === "self" ? { kind: "self" } : Number(raw) === 0 ? { kind: "body" } : { kind: "comment", id: Number(raw) }),
+  (value) => (value.kind === "self" ? "self" : value.kind === "body" ? "0" : String(value.id)),
+);
 
 /**
  * The agent a run's ENDING handed this node to (#1122).
