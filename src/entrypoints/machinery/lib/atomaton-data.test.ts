@@ -20,7 +20,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hermeticEnv, removeTemp, scriptPath } from "../testing/harness.ts";
@@ -250,6 +250,70 @@ describe("saveWorkspace", () => {
       ).toContain("workspace/issue-7/notes.md");
     },
   );
+
+  /**
+   * The defect palm #1313 reports: two runs on one issue's tree run at the same time,
+   * each restores the same snapshot, and the later save replaced the prefix whole --
+   * deleting the files the earlier run wrote that the later one never saw. Measured on
+   * palm #252: designer's 08:18 save held 43 v3 files; engineer's 08:27 save, which
+   * had restored the 08:07 snapshot, removed every one of them.
+   *
+   * The fix carries the restore's branch tip through to the save. A tip that moved
+   * means a sibling saved mid-run, and the save is the union of the two workspaces;
+   * an unchanged tip means nothing else ran, and replace semantics hold.
+   */
+  test("a sibling's mid-run save survives this run's save, and a quiet branch still replaces", () => {
+    // This run restores from the tip as it stands: notes.md is the whole workspace.
+    fileAt(join(workspace, "notes.md"), "this run's notes\n");
+    expect(save().status).toBe(0);
+    const tipAtRestore = git(origin, "rev-parse", "atomaton-data");
+
+    // A sibling saves while this run works: its workspace holds a file this run's
+    // copy will never see, because the restore has already happened.
+    fileAt(join(workspace, "notes.md"), "sibling overwrote nothing here\n");
+    git(origin, "worktree", "add", "--quiet", "--detach", join(root, "sib"), "atomaton-data");
+    const sib = join(root, "sib");
+    git(sib, "config", "user.email", "test@example.com");
+    git(sib, "config", "user.name", "Test");
+    fileAt(join(sib, "workspace/issue-7/sibling.md"), "the sibling's work\n");
+    git(sib, "add", "--all");
+    git(sib, "commit", "--quiet", "-m", "sibling's save");
+    // The sibling pushes: in the fixture the bare origin has no remotes of its own,
+    // so the push is the sibling's commit recorded on the origin's branch directly.
+    git(origin, "update-ref", "refs/heads/atomaton-data", git(sib, "rev-parse", "HEAD"));
+    git(origin, "worktree", "remove", "--force", sib);
+    rmSync(sib, { recursive: true, force: true });
+    // Back to what THIS run's workspace holds -- the sibling's save touched the
+    // branch, not this /tmp copy.
+    fileAt(join(workspace, "notes.md"), "this run's notes\n");
+
+    // The save carrying the tip it restored from merges rather than replaces.
+    const merged = spawnSync(
+      "bun",
+      ["run", scriptPath("save-workspace.ts"), "--root-issue", "7", "--source", workspace,
+        "--restored-head", tipAtRestore],
+      { encoding: "utf8", cwd: repo, env: hermeticEnv() },
+    );
+    expect(merged.status, `save-workspace.ts exited ${merged.status}:\n${merged.stderr}`).toBe(0);
+    const tree = snapshot();
+    expect(tree, "the sibling's file was never in this run's copy and must survive the save")
+      .toContain("workspace/issue-7/sibling.md");
+    expect(tree, "this run's own work is still saved").toContain("workspace/issue-7/notes.md");
+
+    // And without the tip -- or with an unchanged one -- a deletion still takes:
+    // the replace semantics the workspace's whole design rests on are not lost.
+    rmSync(join(workspace, "notes.md"));
+    const replace = spawnSync(
+      "bun",
+      ["run", scriptPath("save-workspace.ts"), "--root-issue", "7", "--source", workspace],
+      { encoding: "utf8", cwd: repo, env: hermeticEnv() },
+    );
+    expect(replace.status).toBe(0);
+    expect(
+      snapshot(),
+      "a file the agent deleted is gone when no sibling saved in between",
+    ).not.toContain("workspace/issue-7/notes.md");
+  });
 });
 
 /**

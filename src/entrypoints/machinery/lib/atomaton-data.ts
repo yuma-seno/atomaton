@@ -434,14 +434,20 @@ export function workspaceTargetPrefix(rootIssue: string | number): string {
  * index and no branch switch, which is the same property that makes
  * `restoreSession` safe to call in the middle of a run.
  *
- * Returns false when there is nothing stored yet -- the ordinary case on the first
- * run for an issue, not a failure.
+ * The returned head is the branch tip the unpack read from, or undefined when
+ * nothing was stored -- the ordinary case on the first run for an issue, not a
+ * failure. The save step carries it back: when the tip has moved by then, a
+ * concurrent sibling's save happened while this run worked, and the save must
+ * merge that sibling's files instead of replacing the prefix whole.
  */
-export function restoreWorkspace(prefix: string, destDir: string): boolean {
-  if (gitRun("fetch", "origin", DATA_BRANCH, "--depth=1").code !== 0) return false;
+export function restoreWorkspace(prefix: string, destDir: string): { restored: boolean; head?: string } {
+  if (gitRun("fetch", "origin", DATA_BRANCH, "--depth=1").code !== 0) return { restored: false };
   // `cat-file -e` on a tree tells us whether anything was ever saved, and keeps a
   // missing workspace from looking like a failed extraction.
-  if (gitRun("cat-file", "-e", `origin/${DATA_BRANCH}:${prefix}`).code !== 0) return false;
+  if (gitRun("cat-file", "-e", `origin/${DATA_BRANCH}:${prefix}`).code !== 0) return { restored: false };
+
+  // Read after the fetch, before the archive, so it describes the tree restored.
+  const head = gitRun("rev-parse", `origin/${DATA_BRANCH}`).stdout;
 
   mkdirSync(destDir, { recursive: true });
   const archive = Bun.spawnSync({
@@ -451,7 +457,7 @@ export function restoreWorkspace(prefix: string, destDir: string): boolean {
   });
   if (archive.exitCode !== 0) {
     console.error(`[atomaton-data] git archive failed: ${archive.stderr.toString().trim()}`);
-    return false;
+    return { restored: false };
   }
   const extract = Bun.spawnSync({
     cmd: ["tar", "-x", "-C", destDir],
@@ -461,9 +467,9 @@ export function restoreWorkspace(prefix: string, destDir: string): boolean {
   });
   if (extract.exitCode !== 0) {
     console.error(`[atomaton-data] tar failed: ${extract.stderr.toString().trim()}`);
-    return false;
+    return { restored: false };
   }
-  return true;
+  return { restored: true, head };
 }
 
 /** A copied directory: writable, because the worktree it is staged from is removed again. */
@@ -575,7 +581,12 @@ function copyWorkspace(source: string, destination: string): string[] | undefine
  * decomposed issues push to this branch concurrently, and a rejected push means
  * someone else got there first rather than that anything is wrong.
  */
-export function saveWorkspace(prefix: string, sourceDir: string, commitMessage: string): boolean {
+export function saveWorkspace(
+  prefix: string,
+  sourceDir: string,
+  commitMessage: string,
+  restoredHead?: string,
+): boolean {
   if (!existsSync(sourceDir)) return true;
   if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code !== 0) {
     // No branch yet means no session has ever been saved either. Leave creating it
@@ -612,6 +623,31 @@ export function saveWorkspace(prefix: string, sourceDir: string, commitMessage: 
         console.error(
           `::warning::workspace snapshot: left ${path} out, because the user saving it cannot read it`,
         );
+      }
+      // A sibling saved while this run was working: its run restored the same snapshot
+      // this one did, wrote its own files, and saved whole -- so its files are not in
+      // this run's copy, and a plain replace would delete them. Measured on palm #252:
+      // designer saved 43 v3 files at 08:18, engineer's save at 08:27 removed every
+      // one, because engineer had restored the 08:07 snapshot and never had the v3
+      // files to carry forward. Bring the stored tree's paths this run's copy does not
+      // hold back into the staged tree -- the union -- rather than dropping them. When
+      // nobody saved in between (the tip is still what this run restored from), the
+      // staged tree is this run's whole workspace and replace semantics hold: a file
+      // the agent deleted stays deleted, and no merge machinery runs at all.
+      //
+      // The staged copy's deletions survive: a file this run deleted from its own
+      // workspace is absent from the staged tree at the same path, and the checkout
+      // below only restores paths that do not exist in the worktree.
+      if (restoredHead !== undefined && gitIn(worktreeDir, "rev-parse", "HEAD").stdout !== restoredHead) {
+        console.error(`[${DATA_BRANCH}] the snapshot moved while this run worked (a sibling saved); merging its files in`);
+        for (const stored of gitIn(worktreeDir, "ls-tree", "-r", "--name-only", "HEAD", "--", prefix).stdout
+          .split("\n")
+          .filter(Boolean)) {
+          if (existsSync(join(worktreeDir, stored))) continue;
+          // `checkout HEAD --` rather than a re-copy, so a symlink or the execute bit
+          // is restored exactly as git holds it.
+          gitIn(worktreeDir, "checkout", "HEAD", "--", stored);
+        }
       }
       // Clear the index's entries for the prefix before staging the new tree.
       //

@@ -12,10 +12,11 @@
  *   restore-workspace.ts --type issue|pr --number N --dest /tmp/atomaton-workspace
  *     [--repo owner/name]
  *
- * Writes `root_issue` and `restored` to $GITHUB_OUTPUT so the save step at the end
- * of the run writes back to the same place without resolving the chain twice --
- * a second resolution could disagree with the first if a parent tag changed
- * mid-run, and then the run would read from one workspace and write to another.
+ * Writes `root_issue`, `restored` and `restored_head` to $GITHUB_OUTPUT. The head SHA
+ * is what the save step at the end of the run passes back to `saveWorkspace`: when the
+ * branch tip has moved since this restore, a concurrent sibling's save happened while
+ * this run worked, and the save merges that sibling's files instead of replacing the
+ * prefix whole -- which would drop work this run never saw. See `saveWorkspace`.
  */
 import { mkdirSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -57,9 +58,9 @@ function main(): void {
   // restore. The agent is told this path exists; a missing directory would make
   // that sentence false on every first run.
   mkdirSync(values.dest, { recursive: true });
-  const restored = restoreWorkspace(prefix, values.dest);
+  const { restored, head } = restoreWorkspace(prefix, values.dest);
 
-  writeStepOutput({ root_issue: scope.rootIssue, restored });
+  writeStepOutput({ root_issue: scope.rootIssue, restored, restored_head: head });
   console.error(
     restored
       ? `[atomaton-workspace] restored ${prefix} into ${values.dest}`
