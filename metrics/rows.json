@@ -30848,6 +30848,48 @@
     ]
   },
   {
+    "path": "sessions/issue-1305/atomaton.json",
+    "agent": "atomaton",
+    "messages": 15,
+    "calls": 5,
+    "failed": 0,
+    "refused": 0,
+    "skills": [
+      "conventions"
+    ],
+    "reported": false,
+    "tools": {
+      "load_skill": 1,
+      "search_code": 1,
+      "create_sub_issue": 2,
+      "launch_sub_agent": 1
+    },
+    "acts": {},
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-13T04:52:12Z",
+        "ended_because": "completed",
+        "iterations": 3,
+        "loop_recoveries": 0,
+        "messages": 15,
+        "seconds": 85,
+        "server_calls": {
+          "atomaton": {
+            "launch_sub_agent": 1
+          },
+          "github": {
+            "create_sub_issue": 2
+          },
+          "search": {
+            "search_code": 1
+          }
+        },
+        "started": "2026-12-13T04:50:47Z"
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-1305/designer.json",
     "agent": "designer",
     "messages": 147,
