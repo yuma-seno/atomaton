@@ -1469,11 +1469,11 @@
           }
         }
       ],
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7678497242,
-        "agent": "engineer"
-      }
+        "agent": "engineer",
+        "github_comment_id": 7678853120
+      },
+      "finish_reason": "stop"
     },
     {
       "role": "tool",
@@ -2712,16 +2712,412 @@
       "role": "tool",
       "content": "{\"number\":1355,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1355\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-9e0c6e4ab7f4a2ff"
+    },
+    {
+      "role": "user",
+      "content": "Issue #1347: 検証が終わっても次手番が始まらず、機械が手番を持ったままになる\n**Labels:** atomaton/in-progress\n\natomaton PR #1343で、atomaton-checkが成功した後もreviewerが起動せず、機械が手番を持ったままになりました。その間に書いたコメントは削除されました。\n\n検証が終わったら、次手番を起動するか、手番を人に返すか、どちらかになるはずです。どちらにもならず止まるのは不具合だと思います。\n\natoma PR #175でも同じ状態になっています。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-13T17:36:32Z",
+        "event_type": "issue_opened",
+        "id": "issue-1347",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-13T17:36:36Z",
+        "event_type": "issue_comment",
+        "id": 7677006337,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1348**\n\n## 原因確定（PR #1343 の実データで検証済み）\n\n「緑判定後に手番が静止する」のは **2 段階の連鎖** で、静止の直接原因は「緑の verdict がスレッド台帳の awaiting-checks park を解除しない」ことです。\n\n### 実データ（#1343 のタイムライン）\n\n- 17:15:01 — engineer が push 完了し `ended=waiting answers=7676450012 run=49137703236` の結果コメントを投稿（awaiting-checks park）。claim は #208 により waiting ending では閉じない。\n- 17:16:35 — validation run 1139 開始。\n- 17:26:42 — CI 緑で verdict 確定。`next_agent == ''`（guard が既に reviewer の指示を削除済みで解決可能な request がスレッドにない）のため dispatch ステップは正当に skipped。\n- 17:26:43/45 — ラベルステップが `in-progress` を剥奪し `waiting-for-person` を付与（handbackStands 通過、成功）。\n- **17:30:10 — guard が yuma-seno の `/reviewer` を削除。** 理由: スレッドの最新 turn event は依然 17:15 の `waiting` ending で、guard の `lockOf`→`newestWaiting`→`lockVerdict` は awaiting-checks 猶予（checksWaitMinutes+margin）内の park として hold を返す。「緑判定済み・検証はもう待っていない」ことはスレッドのどこにも書かれていないため。\n- 17:30–18:16 静止。18:16:58 に人の `/stop`（`ended=stopped answers=…450012 run=0`）が park を解除して初めて、18:17:05 の再投稿 `/reviewer` が起動できた。\n\n### 欠陥の核心\n\n`validate-pull-request.ts` の緑 + `handsToPerson`（`outcome.next === undefined && verdict === passed && hold ∈ {free, parked}`）経路では:\n\n1. **ラベルは人に返すが、スレッド台帳は machinery のまま。** `takeDownUnclaimedHoldMarkers`（`validate-pull-request.ts:1368`）は hold マーカー（`atomaton:hold=validation` タグのコメント）しか消さず、engineer 結果コメントの `waiting` ending は消さない。\n2. **expire-checks-wait は緑では動かない。** ステップの if は `conclusion == ''`（no-conclusion 専用、`atomaton-validate-pr.wac.ts:409-413`）。緑では `conclusion == 'success'` なので skip。よって park を解除する書き込み（`ended=done answers=<ask>`）が緑経路には存在しない。\n3. 結果、猶予時間内に人はコメントできず（削除される）、削除された request は `latestRequest` から消えるので、猶予が切れて hold が free になった後も dispatch すべき対象が存在しない。完全な静止。\n\n前回までの仮説 A/B/C はいずれも不成立（dispatch ステップはそもそも走っておらず、ラベルステップは成功していた）。判定根拠は GitHub Actions API から取得した run 1139/1142 のジョブステップ列、#1343 の label events 列、コメント列の実データ。\n\n### 修正のスコープ（engineer へ）\n\n`validate-pull-request.ts` で `handsToPerson` が成立したとき、`expire-checks-wait.ts` の `claimAftermath` と同じ体裁で park を解除する: `turnHeader({ ended: \"done\", audience: \"person\", answers: openClaim.ask })` を載せた記録コメントを 1 件投稿し（claim が名付けられるときは answers で閉じる）、投稿前に `handbackStands`（anchor: newest=askId または ownHold、run=0）を通し、stand-down なら書かない。`closeAsk` 呼び出し付近（`validate-pull-request.ts:1450` 付近）に置く。`expire-checks-wait.ts` の `checksWaitReturnRecord` のタグ構成が流用できる。\n\nテストは `tests/contract/awaiting-checks.test.ts` スタイルで: (1) 緑 + parked + 次agentなし → `ended=done answers=<ask>` の解除記録が投稿される。(2) 解除後の shaped thread で `commentWouldBeRemoved` が人の `/reviewer` を保持する。(3) anchor より新しい claim がある場合は stand-down で投稿しない。\n\n検証: `bun run typecheck` / `bun run synth` / `bun test`。\n\nNo pull requests are linked to it.\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T18:39:05Z",
+        "event_type": "issue_comment",
+        "id": 7678002971,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1348). Re-invoking the parent's agent for aggregation.\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T18:39:07Z",
+        "event_type": "issue_comment",
+        "id": 7678003505,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "子 #1348 の調査で原因は確定しましたが、コード修正はまだ手をつけられていません（PR は紐付いていない）。原因確定と修正スコープが揃っているので、実装を engineer に渡します。\n\n/engineer\n`validate-pull-request.ts` の緑判定経路で awaiting-checks park を解除する記録コメントを投稿する修正を実装してください。\n\n<details><summary>背景と根拠（子 #1348 の調査結果、PR #1343 の実データで検証済み）</summary>\n\n- 現象: CI が緑で終わっても手番が静止する。dispatch ステップは next_agent が空のため正当に skip、ラベルステップは `waiting-for-person` 付与に成功しているのに、スレッド台帳は engineer 結果コメントの `waiting` ending（awaiting-checks park）のまま。guard は猶予時間内の park として人の `/reviewer` を削除し続け、削除されたリクエストは復元されないため、猶予が切れても dispatch すべき対象が存在しない。PR #1343 で実発生。\n- 欠陥: `handsToPerson` 成立時（`outcome.next === undefined && verdict === passed && hold ∈ {free, parked}`）に park を解除する書き込みが緑経路に存在しない。`takeDownUnclaimedHoldMarkers`（validate-pull-request.ts:1368）は hold マーカーしか消さず、`expire-checks-wait` は no-conclusion 専用（`atomaton-validate-pr.wac.ts:409-413` の if が `conclusion == ''`）。\n\n</details>\n\nスコープ:\n- `validate-pull-request.ts` で `handsToPerson` が成立したとき、`expire-checks-wait.ts` の `claimAftermath` と同じ体裁で park を解除する: `turnHeader({ ended: \"done\", audience: \"person\", answers: openClaim.ask })` を載せた記録コメントを 1 件投稿する（claim が名付けられるときは answers で閉じる）。投稿前に `handbackStands`（anchor: newest=askId または ownHold、run=0）を通し、stand-down なら書かない。`closeAsk` 呼び出し付近（validate-pull-request.ts:1450 付近）に置く。`expire-checks-wait.ts` の `checksWaitReturnRecord` のタグ構成を流用できる。\n- 生成物は直接触らず、`src/` と生成元（.wac.ts）へ修正する。\n\n受け入れ基準（観測可能）:\n- `tests/contract/awaiting-checks.test.ts` スタイルのテストで、緑 + parked + 次agentなし → `ended=done answers=<ask>` の解除記録が投稿される。\n- 解除後の shaped thread で `commentWouldBeRemoved` が人の `/reviewer` を保持する（guard がもう削除しない）。\n- anchor より新しい claim がある場合は stand-down で投稿しない。\n- `bun run typecheck` / `bun run synth` / `bun test` 全緑。\n\n完了条件: 上記を満たす PR が本 issue のブランチにマージされ、マージヘッドで確認できたとき。\n\n\n---\n_Tokens: 61898 total (61003 prompt + 895 completion, 0 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/49148146100) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/yuma-seno/atomaton/blob/atomaton-dashboard/index.html)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T18:41:36Z",
+        "event_type": "issue_comment",
+        "id": 7678042502,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "PR #1355: Lift the park a green verdict ends\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1347\n\n/reviewer\n\nPart of #1347\nA green verdict that dispatches nobody now writes off the park its wait left open, so the thread — not just the label — hands the turn to a person.\n\n**The defect.** A validation holds its node with a `waiting` ending whose claim only a run's own ending closes (`shapedThread`, `domain/work/thread.ts`). A verdict that dispatches nobody is the end of that wait and starts no run to answer it. So `atomaton/in-progress` was taken off and `atomaton/waiting-for-person` written while the thread still read machinery-held — and the guard reads the thread, not the label. It went on removing a person's comments for the rest of the park's grace, and the request it removed left `latestRequest` with them, so when the grace ran out there was nothing left to dispatch either. Green with nobody to start is the ordinary case for a pull request that names no agent: #1343 is that shape, with a `/reviewer` written during the grace removed and the node sat still until a person stopped it by hand.\n\n**The fix.** `validate-pull-request.ts` posts one record at the green `handsToPerson` path when the hold reads `parked`, in the shape `expire-checks-wait.ts` writes its hand-back in (#1265): `ended=done`, addressed to a person, with `answers=<the parked claim's ask>` — the word the shaping reads to close the claim — and `run=0`, because no run wrote it. Three facts are re-read at the write, not taken from the decision: that the thread's newest word is still a park, that it is the wait *this* validation was armed for (`--ask` names the parked result comment on the arm `runner/loop.ts` gives; an ask-less dispatch anchors on the park's own ending instead), and that nothing took the turn since (`handbackStands`, the judgment every person-ward write passes). A stand-down writes nothing and moves nothing.\n\nThe two readings a hand-back owes — which ask its ending may answer, and the anchor its word stands on — move to `src/entrypoints/machinery/lib/park-handback.ts`; `expire-checks-wait.ts` uses them too, so there is one copy of the rule rather than two that can drift.\n\n**One workflow change was needed for the labels.** The label move that follows anchors on `inputs.ask`, which *is* the parked result comment — and the new record is a turn event newer than it, which that judgment reads as the thread having moved. So the verdict publishes the record's id as `park_record` and the move passes it as `--ending-comment-id`, which the script already had for exactly this (\"the ending comment this run's writer wrote moments ago\"). Empty when the verdict wrote nothing, and the anchor falls back to the ask as before.\n\n**Verification.** `bun run typecheck` clean; `bun run synth` clean; `bun test` — 4213 pass, 6 skipped (the E2E files that need the real `atoma` binary), 0 fail.\n\nNew tests in `src/entrypoints/machinery/validate-pull-request.test.ts`, through the whole script against the fake `gh`:\n\n- green + parked + nobody to dispatch → one record, `ended=done answers=21 run=0`, and `park_record` carrying its id;\n- **the thread it leaves**: `commentWouldBeRemoved` (run in a child process, as `adapters/github/thread.test.ts` does) keeps a person's `/reviewer`, and reads the turn as a person's for a remark — with the same thread *without* the record as the control, where both are removed, which is #1343;\n- the ask-less arm writes the same record off the park's own ending;\n- a claim taken after the park stands the write down; a park that is not this wait stands it down; a thread no park holds gets no record at all.\n\n`tests/contract/awaiting-checks.test.ts` pins the new wiring: the move takes `--ending-comment-id` and it resolves against the `validate` step's own output.\n\nNothing here needs a repository secret: the guard's answers are asserted through the real reader against the fake `gh`, and the record's *shape* is what the thread readers consume. A person can watch it live on the next pull request whose validation comes back green with nobody named — the record appears above the `waiting-for-person` label, and a present comment there is kept.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49148566732)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T19:10:26Z",
+        "event_type": "pr_opened",
+        "id": "pr-1355",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T19:27:47Z",
+        "event_type": "issue_comment",
+        "id": 7678787612,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/machinery/expire-checks-wait.ts b/src/entrypoints/machinery/expire-checks-wait.ts\nindex d87e72ff5..de35fb75b 100644\n--- a/src/entrypoints/machinery/expire-checks-wait.ts\n+++ b/src/entrypoints/machinery/expire-checks-wait.ts\n@@ -171,11 +171,13 @@ import { turnHeader } from \"../../adapters/github/turn-comment.ts\";\n import { takeDownDuringPark, type UnaddressedTakeDown } from \"../../adapters/github/removed-comment.ts\";\n import { readPullRequest } from \"../../adapters/github/pull-request.ts\";\n import { handbackStands, type HandoverAnchor } from \"../../domain/work/handback.ts\";\n-import { standingComments, type OpenClaim, type ThreadStanding } from \"../../domain/work/thread-standing.ts\";\n-import { EXPIRY_HEAD_TAG, ENDED_TAG } from \"../../adapters/github/tags.ts\";\n+import type { ThreadStanding } from \"../../domain/work/thread-standing.ts\";\n+import { standingComments } from \"../../domain/work/thread-standing.ts\";\n+import { EXPIRY_HEAD_TAG } from \"../../adapters/github/tags.ts\";\n import { readRunState, runFinished, type RunStateRead } from \"../../adapters/github/run-status.ts\";\n import { runNeverStarted } from \"../../domain/work/pr-validation.ts\";\n import { applyTurnLabels } from \"./lib/turn-labels.ts\";\n+import { claimAftermath, endingAnchor, type ParkClaim } from \"./lib/park-handback.ts\";\n import { projectTurnLabels } from \"../../domain/work/turn-labels.ts\";\n import { defineScript } from \"./lib/script-ref.ts\";\n import { threadStandingOn } from \"./lib/thread-standing.ts\";\n@@ -231,26 +233,8 @@ export interface CiRunState extends RunStateRead {\n   id: string;\n }\n \n-/**\n- * What the thread's claim is to the notice this expiry writes (#1265).\n- *\n- * The expiry is the one handover whose word can ANSWER the claim a park left open, and\n- * whether it does decides what the notice may say: \"the turn is yours\" is true only once\n- * nothing holds the turn, and an ending that names no ask leaves the claim standing — the\n- * guard then takes down the comment the notice just invited (palm PR #110).\n- *\n- * Three states, because the identity decides and never a guess:\n- *\n- *   - `answered` — the parked claim's own ask: the wait's ending names it and the thread\n- *     still holds that exact claim, so this ending closes it;\n- *   - `open` — a claim the thread holds that this wait cannot name (the ask-less\n- *     `not-armed` arm): nothing is fabricated for it, and the notice says what stands;\n- *   - `none` — nothing is claimed, so the person's next comment starts the next turn.\n- */\n-export type WaitClaim =\n-  | { readonly state: \"answered\"; readonly ask: number }\n-  | { readonly state: \"open\" }\n-  | { readonly state: \"none\" };\n+/** What the thread's claim is to the notice this expiry writes (#1265) — `park-handback.ts`'s answer. */\n+export type WaitClaim = ParkClaim;\n \n /**\n  * The notice a person reads — the first expiry for a head. Pure, so the wording is\n@@ -558,39 +542,13 @@ function waitAnswered(state: ChecksWaitState): string | undefined {\n   return node.live ? \"a run for this node has not finished, so nothing here is a person's turn to take\" : undefined;\n }\n \n-/**\n- * What this expiry's ending does about the thread's open claim (#1265).\n- *\n- * The claim it may answer is the one THIS wait left, and both halves are required: the\n- * ask/run pair off the wait's own `waiting` ending, which makes the claim this wait's\n- * business, and the standing's `openClaim`, which says the thread still holds exactly\n- * that pair. A claim another run took over (the same ask under a newer run, an ask of its\n- * own) is never answered by a notice written for this wait, and neither is a claim the\n- * wait cannot name at all: the ask-less `not-armed` arm has no id tying it to any ask, so\n- * an ending written there would close a claim on a comment this expiry was never given.\n- *\n- * The pair identifies the claim; the ending carries its ASK and `run=0`, because that\n- * field names the run that wrote the ending and no run wrote this one — the same honest\n- * zero `request-stop.ts` gives the ending that ends a park. Writing the parked run's id\n- * there would make the expiry read as that run's own report (#1265): `askUnanswered` and\n- * `endingLeftBy` are both read by run id, and a run re-claiming the ask would then be told\n- * the work was already done.\n- */\n-function claimAftermath(standing: ThreadStanding, anchor: HandoverAnchor): WaitClaim {\n-  const open: OpenClaim | undefined = standing.readable ? standing.openClaim : undefined;\n-  if (open === undefined) return { state: \"none\" };\n-  return anchor.ask === open.ask && anchor.run === open.run\n-    ? { state: \"answered\", ask: open.ask }\n-    : { state: \"open\" };\n-}\n \n /**\n  * The wait's anchor, from the standing the decision read.\n  *\n  * `--ask` is the comment id that must still be the thread's newest turn event, and the\n- * ask/run pair is read off that comment's ending tag, where the run that wrote the park\n- * named the ask it was answering. An ending that is not in the listing yet, or that\n- * names no ask (answers=0), leaves the pair out — those checks are skipped, not guessed.\n+ * ask/run pair comes off that comment's ending tag — `endingAnchor`'s reading, which the\n+ * green verdict's hand-back shares.\n  *\n  * ## The arm with no ask\n  *\n@@ -620,8 +578,9 @@ function claimAftermath(standing: ThreadStanding, anchor: HandoverAnchor): WaitC\n  * names nothing and the judgment stands it down.\n  *\n  * The pair read off that ending is also what decides whether the notice can ANSWER the\n- * claim the park left open (#1265). This arm reads no pair, so it answers no claim and\n- * says what the thread still holds instead — see `claimAftermath`.\n+ * claim the park left open (#1265) — `lib/park-handback.ts`'s two readings, which the\n+ * green verdict's own hand-back shares (#1347). This arm reads no pair, so it answers no\n+ * claim and says what the thread still holds instead.\n  */\n function waitAnchor(standing: ThreadStanding, ask: number | undefined, why: ExpiryReason): HandoverAnchor {\n   if (ask === undefined) {\n@@ -631,13 +590,7 @@ function waitAnchor(standing: ThreadStanding, ask: number | undefined, why: Expi\n       ? { newest: standing.newestTurnEvent.id }\n       : {};\n   }\n-  const ending = standingComments(standing).find((entry) => entry.id === ask);\n-  const identity = ending === undefined ? undefined : ENDED_TAG.readProse(ending.body);\n-  return {\n-    newest: ask,\n-    ...(identity !== undefined && identity.answers > 0 ? { ask: identity.answers } : {}),\n-    ...(identity !== undefined && identity.run > 0 ? { run: identity.run } : {}),\n-  };\n+  return endingAnchor(standing, ask);\n }\n \n /**\ndiff --git a/src/entrypoints/machinery/lib/park-handback.ts b/src/entrypoints/machinery/lib/park-handback.ts\nnew file mode 100644\nindex 000000000..3ac5bca9e\n--- /dev/null\n+++ b/src/entrypoints/machinery/lib/park-handback.ts\n@@ -0,0 +1,89 @@\n+/**\n+ * park-handback.ts — what a hand-back's ending does about the claim a park left open\n+ * (#1265), and how that ending names the word it is written over (#1347).\n+ *\n+ * A park is a `waiting` ending, and it does not close the claim it answers (#208): the\n+ * thread goes on saying the machinery holds the node until something answers that ask.\n+ * An ending that writes `done answers=0` therefore answers nothing, and the two readers\n+ * then disagree — the notice tells a person the turn is theirs while the thread still\n+ * says the machinery holds it, and the guard takes down the very comment the notice\n+ * invited (palm PR #110). So a hand-back ANSWERS the parked claim whenever it can name\n+ * it, and says so when it cannot.\n+ *\n+ * Two writers end a park from OUTSIDE the run that made it: the expiry for a wait that\n+ * never finished (`expire-checks-wait.ts`) and the green verdict for the wait that has\n+ * (`validate-pull-request.ts`, #1347). Both owe the same two readings — which ask their\n+ * ending may answer, and which comment their word stands on — so they are here rather\n+ * than twice. The reading decides whether a person's next comment is kept or taken down\n+ * (`lockOf` and `shapedThread` both read the claim), and a second copy of it is a second\n+ * answer waiting to disagree with the first.\n+ */\n+import { ENDED_TAG } from \"../../../adapters/github/tags.ts\";\n+import type { HandoverAnchor } from \"../../../domain/work/handback.ts\";\n+import { standingComments, type OpenClaim, type ThreadStanding } from \"../../../domain/work/thread-standing.ts\";\n+\n+/**\n+ * What the thread's claim is to the ending a hand-back is about to write (#1265).\n+ *\n+ * \"The turn is yours\" is true only once nothing holds the turn, and an ending that names\n+ * no ask leaves the claim standing — the guard then takes down the comment the notice\n+ * just invited (palm PR #110). Three states, because the identity decides and never a\n+ * guess:\n+ *\n+ *   - `answered` — the parked claim's own ask: the hand-back's ending names it and the\n+ *     thread still holds that exact claim, so this ending closes it;\n+ *   - `open` — a claim the thread holds that this hand-back cannot name (the ask-less\n+ *     expiry arm): nothing is fabricated for it, and the notice says what stands;\n+ *   - `none` — nothing is claimed, so the person's next comment starts the next turn.\n+ */\n+export type ParkClaim =\n+  | { readonly state: \"answered\"; readonly ask: number }\n+  | { readonly state: \"open\" }\n+  | { readonly state: \"none\" };\n+\n+/**\n+ * The claim this hand-back's ending may answer, from the anchor it names its own word by.\n+ *\n+ * The claim it may answer is the one the park left, and both halves are required: the\n+ * ask/run pair off the park's own `waiting` ending, which makes the claim this\n+ * hand-back's business, and the standing's `openClaim`, which says the thread still\n+ * holds exactly that pair. A claim another run took over (the same ask under a newer\n+ * run, an ask of its own) is never answered by a word written for this park, and neither\n+ * is a claim the hand-back cannot name at all: an ending with no id tying it to any ask\n+ * would close a claim on a comment it was never given.\n+ *\n+ * The pair identifies the claim; the ending carries its ASK and `run=0`, because that\n+ * field names the run that wrote the ending and no run wrote this one — the same honest\n+ * zero `request-stop.ts` gives the ending that ends a park. Writing the parked run's id\n+ * there would make the hand-back read as that run's own report (#1265): `askUnanswered`\n+ * and `endingLeftBy` are both read by run id, and a run re-claiming the ask would then\n+ * be told the work was already done.\n+ */\n+export function claimAftermath(standing: ThreadStanding, anchor: HandoverAnchor): ParkClaim {\n+  const open: OpenClaim | undefined = standing.readable ? standing.openClaim : undefined;\n+  if (open === undefined) return { state: \"none\" };\n+  return anchor.ask === open.ask && anchor.run === open.run\n+    ? { state: \"answered\", ask: open.ask }\n+    : { state: \"open\" };\n+}\n+\n+/**\n+ * The anchor an ending on the thread gives: itself as the newest word, and the ask/run\n+ * pair it answers when it names one.\n+ *\n+ * `newest` is the ending the hand-back is written over — the comment that must still be\n+ * the thread's newest turn event, which for a park is the park itself. The pair is read\n+ * off that comment's own ending tag, where the run that wrote the park named the ask it\n+ * was answering; an ending that is not in the listing yet, or that names no ask\n+ * (`answers=0`), leaves the pair out. Those checks are skipped rather than guessed, the\n+ * rule every anchor field follows — see `domain/work/handback.ts`.\n+ */\n+export function endingAnchor(standing: ThreadStanding, ending: number): HandoverAnchor {\n+  const entry = standingComments(standing).find((comment) => comment.id === ending);\n+  const identity = entry === undefined ? undefined : ENDED_TAG.readProse(entry.body);\n+  return {\n+    newest: ending,\n+    ...(identity !== undefined && identity.answers > 0 ? { ask: identity.answers } : {}),\n+    ...(identity !== undefined && identity.run > 0 ? { run: identity.run } : {}),\n+  };\n+}\ndiff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts\nindex bdb97b737..e8a7b4242 100644\n--- a/src/entrypoints/machinery/validate-pull-request.test.ts\n+++ b/src/entrypoints/machinery/validate-pull-request.test.ts\n@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from \"node:fs\";\n import { dirname, join } from \"node:path\";\n import { tmpdir } from \"node:os\";\n import { FAKE_GH_IMPL } from \"./testing/fake-gh-env.ts\";\n-import { LLM_CONTEXT_TAG, REPORT_HEAD_TAG } from \"../../adapters/github/tags.ts\";\n+import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, LLM_CONTEXT_TAG, REPORT_HEAD_TAG } from \"../../adapters/github/tags.ts\";\n import {\n   hermeticEnv,\n   makeConfigDir,\n@@ -53,6 +53,37 @@ function ciRun(overrides: Partial<CiRun> = {}): CiRun {\n   };\n }\n \n+/**\n+ * What the guard would do with a person's comment on this thread, through the real reader.\n+ *\n+ * In a child process for the reason `adapters/github/thread.test.ts` gives: the `gh` seam\n+ * is an environment variable and a running process does not see one set after it started.\n+ * The answer a test here asks for is `removed` — whose turn the thread's shaping leaves —\n+ * so no test has to re-derive the guard's rule beside the rule itself.\n+ */\n+function judgedByGuard(thread: unknown[], commentId: number): { removed: boolean; holder: string } {\n+  const script = `\n+    const { commentWouldBeRemoved } = await import(${JSON.stringify(join(import.meta.dir, \"../../adapters/github/thread.ts\"))});\n+    const answer = commentWouldBeRemoved(\"o/r\", 7, ${commentId});\n+    process.stdout.write(JSON.stringify({ removed: answer.removed, holder: answer.holder }));\n+  `;\n+  const proc = Bun.spawnSync({\n+    cmd: [process.execPath, \"-e\", script],\n+    stdout: \"pipe\",\n+    stderr: \"pipe\",\n+    env: {\n+      ...process.env,\n+      ATOMATON_FAKE_GH: FAKE_GH_IMPL,\n+      FAKE_GH_RESPONSES: JSON.stringify([{ match: [\"repos/o/r/issues/7/comments\"], stdout: JSON.stringify(thread) }]),\n+      GH_TOKEN: \"fake-gh-must-be-used\",\n+      GITHUB_TOKEN: \"fake-gh-must-be-used\",\n+    },\n+  });\n+  const out = proc.stdout.toString();\n+  if (proc.exitCode !== 0) throw new Error(`the guard's read failed: ${proc.stderr.toString() || out}`);\n+  return JSON.parse(out);\n+}\n+\n // `gh workflow run` returns nothing identifying the run it started, so it has to\n // be recognised afterwards. Everything here is about not adopting the wrong one.\n describe(\"pickDispatchedRun\", () => {\n@@ -1160,6 +1191,159 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n     }, WAIT);\n   });\n \n+  /**\n+   * The park a green verdict ended (#1347).\n+   *\n+   * A validation holds its node with a `waiting` ending whose claim only a run's own\n+   * ending closes, so a verdict that dispatches NOBODY leaves the thread saying the\n+   * machinery holds the node — and the guard goes on removing a person's comments, with a\n+   * notice to wait for a run nobody asked for, until the park's grace runs out. Measured\n+   * on #1343: green, `waiting-for-person` written, a `/reviewer` written during the grace\n+   * removed, and the request gone off the thread with it, so when the grace ended there\n+   * was nothing left to dispatch either. The node sat still until a person stopped it.\n+   *\n+   * What the verdict owes is the ending the expiry writes in the same situation (#1265):\n+   * the park written off, answering the claim it left open, so the shaping hands the turn\n+   * to a person and the guard reads the thread rather than the label.\n+   */\n+  describe(\"the park a green verdict ended\", () => {\n+    /**\n+     * The thread a validation holds: the ask the run claimed, the claim itself, and the\n+     * `waiting` ending `post-result-comment` writes when a run ends holding the node for\n+     * the checks it armed a wait for (#937).\n+     */\n+    const PARK = { id: 23, answers: 21, run: 77 };\n+    const parkedThread = (): unknown[] => [\n+      { id: 21, body: \"<!-- atomaton:dispatch=engineer -->\\nAtomaton: `engineer` starting.\", user: { type: \"Bot\" } },\n+      { id: 22, body: `<!-- atomaton:took=${PARK.answers} run=${PARK.run} -->`, user: { type: \"Bot\" } },\n+      {\n+        id: PARK.id,\n+        body: [\n+          AGENT_TAG.write(\"engineer\"),\n+          CHANGED_TAG.write(\"yes\"),\n+          ENDED_TAG.write({ verb: \"waiting\", answers: PARK.answers, run: PARK.run }),\n+          \"The required check on this pull request has not concluded, so the turn is held for it.\",\n+        ].join(\"\\n\"),\n+        user: { type: \"Bot\" },\n+      },\n+    ];\n+\n+    const RECORD_ID = \"4242\";\n+    /**\n+     * The id the post answers. `commentOnWithIdDetailed` asks `gh` for `.id`, and a fake\n+     * rule answers with its own stdout — the thread rule below would otherwise answer the\n+     * POST with the listing it answers GETs with.\n+     */\n+    const recordRules: FakeGhRule[] = [{ match: [\"api\", \"--method\", \"POST\"], stdout: RECORD_ID }];\n+\n+    /** Every body this run posted through `gh api`, in order. */\n+    const records = (calls: string[][]): string[] =>\n+      calls\n+        .filter((call) => call[0] === \"api\" && call.includes(\"POST\") && call.some((arg) => arg.startsWith(\"body=\")))\n+        .map((call) => (call.find((arg) => arg.startsWith(\"body=\")) ?? \"\").slice(\"body=\".length));\n+\n+    /** The verdict this fixture is about: green, and nothing on the thread to dispatch. */\n+    const greenNobody = (thread: unknown[], ask?: number): Validation =>\n+      runValidation({\n+        existing: ciActionRun(\"completed\", \"success\"),\n+        thread,\n+        // The arm `runner/loop.ts` gives the wait: the result comment's id, and no\n+        // `asked-by-person` — a machinery-armed validation, which is what ends up here.\n+        ...(ask === undefined ? {} : { ask }),\n+        asked: false,\n+        extraRules: recordRules,\n+      });\n+\n+    test(\"a green verdict with nobody to dispatch writes it off, answering its claim\", () => {\n+      const v = greenNobody(parkedThread(), PARK.id);\n+      expect(v.out.next_agent).toBe(\"\");\n+      expect(v.out.hand_to_person).toBe(\"true\");\n+      const [record] = records(v.ghCalls);\n+      expect(record, \"the park is written off by an ending of its own\").toBeDefined();\n+      // `run=0`: no run wrote this ending, and the parked run's id would make it read as\n+      // that run's own report (#1265).\n+      expect(ENDED_TAG.readProse(record ?? \"\")).toEqual({ verb: \"done\", answers: PARK.answers, run: 0 });\n+      expect(record).toContain(\"concluded passing\");\n+      // The id is published for the label move, which anchors on it rather than on the park.\n+      expect(v.out.park_record).toBe(RECORD_ID);\n+    });\n+\n+    /**\n+     * What the write is FOR: the thread a person's next comment lands on. The guard reads\n+     * the shaping rather than the label, so this is the fact that decides whether the\n+     * comment is kept — asked through the real reader, on the thread the verdict left.\n+     *\n+     * Two comments, because the shaping answers two questions: a command is kept or taken\n+     * down by whether a claim is still open when it arrives (#1343's `/reviewer`), and\n+     * everything else by whose the turn reads as.\n+     */\n+    test(\"the thread it leaves keeps a person's next comment\", () => {\n+      const v = greenNobody(parkedThread(), PARK.id);\n+      const [record] = records(v.ghCalls);\n+      const person = (id: number, body: string): unknown => ({ id, body, user: { type: \"User\" } });\n+      const after = (extra: unknown[]): unknown[] => [...parkedThread(), { id: 24, body: record ?? \"\", user: { type: \"Bot\" } }, ...extra];\n+\n+      // The command #1343 lost: the claim is closed by the record, so it stays.\n+      expect(judgedByGuard(after([person(25, \"/reviewer\")]), 25).removed).toBe(false);\n+      // And what is not a command: the turn reads as a person's, so a remark stays too.\n+      expect(judgedByGuard(after([person(26, \"Let me think about this one before it merges.\")]), 26)).toEqual({\n+        removed: false,\n+        holder: \"person\",\n+      });\n+\n+      // The same thread WITHOUT the record, so neither assertion is vacuous: this is the\n+      // state #1343 was found in, where both comments went.\n+      expect(judgedByGuard([...parkedThread(), person(25, \"/reviewer\")], 25).removed).toBe(true);\n+      expect(judgedByGuard([...parkedThread(), person(26, \"Let me think about this one before it merges.\")], 26).removed).toBe(\n+        true,\n+      );\n+    });\n+\n+    /**\n+     * The arm that names no ask: a person dispatching the workflow by hand, or\n+     * `check_merge_readiness` arming a validation of its own. The park is still the\n+     * thread's newest word and nothing has taken the turn since, so the verdict is the last\n+     * thing that will ever look at it — and the pair comes off the park's own ending, so\n+     * the claim is named and closed even though this validation was given no id.\n+     */\n+    test(\"an ask-less validation writes the park off too, from the park's own ending\", () => {\n+      const v = greenNobody(parkedThread());\n+      const [record] = records(v.ghCalls);\n+      expect(record).toBeDefined();\n+      expect(ENDED_TAG.readProse(record ?? \"\")).toEqual({ verb: \"done\", answers: PARK.answers, run: 0 });\n+    });\n+\n+    /**\n+     * A run that took the turn after the park is the newer claim the shared judgment\n+     * stands a hand-back down for: the park it left is that run's to answer, and a word\n+     * written over it would lift a hold something is still working under.\n+     */\n+    test(\"a claim taken after the park stands the write down\", () => {\n+      const v = greenNobody([...parkedThread(), { id: 30, body: \"<!-- atomaton:took=23 run=88 -->\", user: { type: \"Bot\" } }], PARK.id);\n+      expect(records(v.ghCalls)).toEqual([]);\n+      expect(v.out.park_record).toBe(\"\");\n+    });\n+\n+    /**\n+     * A park a NEWER wait owns. A push-armed validation carries the push comment as its\n+     * ask, and by the time its verdict lands the run it belongs to has parked on a wait of\n+     * its own — a different ask, and one whose own verdict is the word that ends it.\n+     */\n+    test(\"a park that is not the wait this validation was armed for is left alone\", () => {\n+      const v = greenNobody(parkedThread(), 9);\n+      expect(records(v.ghCalls)).toEqual([]);\n+      expect(v.out.park_record).toBe(\"\");\n+    });\n+\n+    /** A thread whose turn is already a person's has no park, and nothing is written. */\n+    test(\"a thread no park holds gets no record at all\", () => {\n+      const v = greenNobody([]);\n+      expect(v.out.hand_to_person).toBe(\"true\");\n+      expect(records(v.ghCalls)).toEqual([]);\n+      expect(v.out.park_record).toBe(\"\");\n+    });\n+  });\n+\n   /**\n    * A red verdict posts its brief -- what CI concluded, and the failing run's URL --\n    * and nothing else. It used to be followed by a second comment telling a person\ndiff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts\nindex 40e148ad5..2f8c8d33a 100644\n--- a/src/entrypoints/machinery/validate-pull-request.ts\n+++ b/src/entrypoints/machinery/validate-pull-request.ts\n@@ -157,6 +157,10 @@ import type { Comment, ThreadRequest } from \"../../adapters/github/thread.ts\";\n import { latestRequestOn, listComments } from \"../../adapters/github/thread.ts\";\n import { actorOfUserType } from \"../../adapters/github/actor.ts\";\n import { closeAsk, takeDownUnclaimedHoldMarkers } from \"../../adapters/github/removed-comment.ts\";\n+import { commentOnWithIdDetailed } from \"../../adapters/github/comments.ts\";\n+import { turnHeader } from \"../../adapters/github/turn-comment.ts\";\n+import { handbackStands } from \"../../domain/work/handback.ts\";\n+import { claimAftermath, endingAnchor, type ParkClaim } from \"./lib/park-handback.ts\";\n import { findConflictMarkers } from \"./lib/conflict-markers.ts\";\n import { agentResolver } from \"../../adapters/runner/agent-definitions.ts\";\n import { checksWaitMinutes, getWorkflowName } from \"../../adapters/runner/config.ts\";\n@@ -1106,6 +1110,98 @@ function runCiAndWait(\n   return { conclusion: \"\", runId: 0, runStatus: \"\", runUrl: \"\", refused: \"\" };\n }\n \n+/**\n+ * The record a green verdict writes over the park it ended (#1347).\n+ *\n+ * Written in the shape `expire-checks-wait.ts` writes a hand-back in (#1265): the tags\n+ * first — `ended=done`, addressed to a person, answering the parked claim's ask when this\n+ * read could name it — and then the least prose that says what happened. The `run` field\n+ * is the honest zero `turnHeader` gives an ending no run wrote.\n+ *\n+ * It does not repeat what a person has already been told: the pull request's arrival left\n+ * `unattendedNotice` behind, and the label says the turn is theirs. What this record is\n+ * for is the thread's OWN reading — `shapedThread` closes the claim on that `answers`, and\n+ * that is what stops the guard taking a person's next comment down.\n+ */\n+export function checksPassedRecord(claim: ParkClaim): string {\n+  return [\n+    ...turnHeader({ ended: \"done\", audience: \"person\", ...(claim.state === \"answered\" ? { answers: claim.ask } : {}) }),\n+    \"The required checks on this commit concluded passing, and no agent was dispatched: the wait this pull request was held for is over.\",\n+    // The arm that cannot name the claim must not invite a command the guard will take\n+    // down — the sentence the expiry's own notice says in the same state.\n+    claim.state === \"open\"\n+      ? \"A claim on this node is still open and this record cannot name the ask it holds, so the guard still reads the turn as an agent's, and a comment written now is taken down.\"\n+      : \"The turn is a person's: `/<agent>` asks for the next run once you have decided what it should be.\",\n+  ].join(\"\\n\");\n+}\n+\n+/**\n+ * Write the park off, when the verdict that ended the wait dispatched nobody (#1347).\n+ *\n+ * A validation holds its node with a `waiting` ending whose claim nothing closes until a\n+ * run answers it, and the ending that answers it is a run's own. A verdict that dispatches\n+ * NOBODY is the end of that: no run is coming, so the thread goes on saying the machinery\n+ * holds the node — and the guard goes on taking a person's comments down, with a notice to\n+ * wait for a run nobody asked for, for as long as the park's grace lasts. Measured on\n+ * #1343: green, the labels moved to `waiting-for-person`, and a `/reviewer` written during\n+ * the grace was removed. The removal took the request off the thread with it, so when the\n+ * grace ran out there was nothing left to dispatch either — the node sat still until a\n+ * person stopped it by hand.\n+ *\n+ * Everything the decision read is re-read here, because this is a person-ward write and it\n+ * lands seconds later: whether the thread still reads as a park, whether the park is the\n+ * wait THIS validation was armed for, and whether a run has claimed the turn since\n+ * (`handbackStands`, the shared judgment every person-ward write passes). A stand-down\n+ * writes nothing and moves nothing — the flow that took the turn says the next word.\n+ *\n+ * `checksScope: \"none\"` on purpose: the head's passing mirror is this verdict's own write,\n+ * and rule 3 of that judgment would stand the hand-back down over the very answer that\n+ * prompted it.\n+ *\n+ * Returns the record's id, so the label move that follows can anchor on it rather than on\n+ * the park: this ending is newer than the park, and a move anchored on the park would read\n+ * its own verdict's word as the thread having moved.\n+ */\n+function liftChecksPark(args: { repo: string; number: string; askId: number }): string | undefined {\n+  const { repo, number, askId } = args;\n+  const standing = threadStandingOn({ repo, number });\n+  if (!standing.readable) {\n+    log(\"could not read the thread to write off the park this verdict ended, so it stands\");\n+    return undefined;\n+  }\n+  // Which park, and whether it is this validation's business. A `waiting` ending is the\n+  // whole shape — a pull request has no children to park on, so the only park its thread\n+  // can carry is a validation's hold on its checks.\n+  const park = standing.newestTurnEvent;\n+  if (park === undefined || park.event !== \"waiting\") {\n+    log(\"no park is this thread's newest word, so this verdict has none to write off\");\n+    return undefined;\n+  }\n+  if (askId > 0 && askId !== park.id) {\n+    log(\n+      `the park on #${number} is not the wait this validation was armed for (ask ${askId}, park ${park.id}): ` +\n+        \"the wait that is newer owns it, and its own verdict writes it off\",\n+    );\n+    return undefined;\n+  }\n+  const anchor = endingAnchor(standing, park.id);\n+  const verdict = handbackStands({ standing, checksScope: \"none\", anchor });\n+  if (!verdict.stands) {\n+    log(`the park is left as it is: ${verdict.why}`);\n+    return undefined;\n+  }\n+  const posted = commentOnWithIdDetailed(repo, number, checksPassedRecord(claimAftermath(standing, anchor)));\n+  if (!posted.ok) {\n+    // A warning, not a failure: the verdict is decided and the checks are written, and a\n+    // red job here would report the validation as broken over one of its two writes. The\n+    // park's grace is what still recovers the node, exactly as it did before this existed.\n+    log(`could not write the park off: ${posted.stderr || posted.stdout}`);\n+    return undefined;\n+  }\n+  log(`wrote off the park this verdict ended (comment ${posted.id ?? \"unknown\"}); the turn is a person's`);\n+  return posted.id ?? undefined;\n+}\n+\n function main(): void {\n   const { values } = parseArgs({\n     args: Bun.argv.slice(2),\n@@ -1369,6 +1465,21 @@ function main(): void {\n     takeDownUnclaimedHoldMarkers({ repo, number: values.number ?? \"\", log });\n   }\n \n+  // The park this verdict ended, written off (#1347). A validation holds its n\n```\n\n*[Diff truncated at 30000 characters due to size]*",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-13T19:28:05Z",
+        "event_type": "pr_diff",
+        "id": "pr-1355-diff",
+        "layer": "github-context",
+        "sha": "fbccba2e",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged. I found no merge-blocking defect in #1355, and `check_merge_readiness` reported ready with `atomaton-check` green on the head, so the park a green verdict ends is now lifted by the verdict itself.\n\nWhat I checked against the code, not just the diff:\n\n- **The removed pieces have no other users.** `claimAftermath` and the inline anchor reading left `expire-checks-wait.ts` for `src/entrypoints/machinery/lib/park-handback.ts`; `WaitClaim` is still re-exported there and its only consumers (`expire-checks-wait.test.ts` and the file itself) still resolve. The old inline body and `endingAnchor` are the same code, so the expiry's behaviour is unchanged.\n- **The new write is sound where it lands.** `liftChecksPark` requires the newest turn event to still be `waiting`, requires `--ask` to name *that* park (`runner/loop.ts:306` is what makes the park's own validation carry it), and passes `handbackStands` with `checksScope: \"none\"` — which is right, because the passing mirror this verdict just wrote would otherwise stand down the hand-back it prompted. A dispatch marker after the park is an `asked` event and a claim after it is caught by rule 7, so a run on its way is not written over.\n- **`run=0` matters and is used.** `shapedThread` closes the claim on `answers` alone (`src/domain/work/thread.ts:878`), while `askUnanswered`/`endingLeftBy` key on run id, so writing the parked run's id would have made the hand-back read as that run's report.\n- **The workflow wiring traces end to end.** `park_record` is declared on `validateStep`, written by `writeStepOutput`, and `manage-turn-labels.ts` already parses `--ending-comment-id` with `Number(...) || 0`, so an empty `PARK_RECORD` falls back to the ask exactly as before. Without the record, that anchor would read the new ending as the thread having moved and leave `atomaton/in-progress` on a person's turn — the contract test pins the reference against `id: validate`.\n- **No generated output or `.github/` edit.** Only `src/**` and tests; `bun run synth` writes the ignored `dist/`, matching the convention that this repo receives the deploy on release.\n\n<details><summary>What I could not check, and two residual gaps that are not defects of this change</summary>\n\nThis run has no shell, so I did not execute `bun test`, `bun run typecheck` or `bun run synth` myself. My evidence is the green `atomaton-check` on the head, whose planned commands in `.github/atomaton/config.yaml` are `scan-secrets.ts`, `typecheck`, `synth` and `test`.\n\nTwo things the diff knowingly leaves:\n\n- A person's command written *while* the park's validation is still running is still taken down (the guard's park rule, #208, and #822's `closeAsk` on a request no run answers). #1343's lost `/reviewer` was written after the verdict, so this fix covers the reported failure; the mid-wait window remains by design, and the person can re-comment once the record is on the thread.\n- `checksPassedRecord`'s `open` and `none` claim states have no test. `none` behaves correctly by construction (a `done` with no open claim is a person's turn), and `open` requires the park's ending not to name the thread's open claim, which the ordinary park plus claim pair cannot produce — but that reasoning is mine, not the suite's.\n\n</details>\n\n\n---\n_Tokens: 5399854 total (5357551 prompt + 42303 completion, 5171863 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49152816052) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/yuma-seno/atomaton/blob/atomaton-dashboard/index.html)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T19:28:05Z",
+        "event_type": "pr_comment",
+        "id": 7678794636,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ac7d383a3e1fc2b6",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1355}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. My job now: judge whether what merged satisfies issue #1347's acceptance criteria, and conclude with `request_close_issue` if met.\n\nAcceptance criteria from the issue (as restated in the engineer dispatch):\n1. A test in `tests/contract/awaiting-checks.test.ts` style: green + parked + no next agent → the `ended=done answers=<ask>` release record is posted. — Met (tests in `validate-pull-request.test.ts`, whole-script).\n2. After the release, on the shaped thread, `commentWouldBeRemoved` keeps a person's `/reviewer`. — Met (child-process real reader; plus control showing removal without the record).\n3. A claim newer than the anchor → stand down, no post. — Met.\n4. `bun run typecheck` / `bun run synth` / `bun test` all green. — I ran these before opening the PR: typecheck clean, synth clean, bun test 4213 pass / 0 fail. The reviewer noted it couldn't run them (no shell) but CI's atomaton-check was green on the head, which runs scan-secrets, typecheck, synth, test per config.\n\nCompletion condition: a PR satisfying the above merged onto this issue's branch and verifiable at the merged head.\n\nNow — the branch question. The PR #1355 merged into... the base resolved from the tree: this is a sub-issue? Actually issue #1347 — its parent. The dispatch message said \"子 #1348\" and \"完了条件: 上記を満たす PR が本 issue のブランチにマージされ\". So #1347 is a sub-issue of something (a parent), and PR #1355's base is #1347's parent branch (or #1347's own branch). The message says \"the pull request for this issue merged\".\n\nI should verify what merged actually satisfies the issue at the merged head. I can check the PR and whether the merge commit / branch contains the files. Let me do a quick check: `get_pr 1355` for state/base, and verify the files on the base branch (e.g. `get_branch` for the base, or read the file locally at the current checkout — but my checkout is the branch created earlier... Actually my working tree is at 95e55fd originally; after commit_and_push it's at my commit; the merge happened remotely).\n\nLet me do a focused verification:\n1. `get_pr 1355` → merged, base branch.\n2. Confirm the merged head contains `src/entrypoints/machinery/lib/park-handback.ts` and the `liftChecksPark` call — e.g. via `git log origin/<base>` / `git show`. Shell git read-only is allowed.\n\nThen conclude with request_close_issue.\n\nThe reviewer flagged two residual gaps (not defects): mid-wait window; `open`/`none` states untested. Those are worth reporting in my summary but do not block: the issue's criteria are met.\n\nHmm, but should I consider the reviewer's first residual gap as an unmet criterion? The issue says \"検証が終わったら、次手番を起動するか、手番を人に返すか、どちらかになるはず\" — after the validation finishes, either start the next hand or give the turn back. The fix gives the turn back at the verdict. The mid-wait window (a comment written while the validation is still running gets removed) is pre-existing and not \"after the validation finished\" — the guard's park rule for a *running* validation is deliberate (#937/#965: don't interrupt a validation about to act). So not a defect of this issue.\n\nLet me verify the merge landed on the branch and check the final state, then call request_close_issue.\n\nLet me check the branch: after the merge, is there anything left? `request_close_issue` checks the branch first and refuses while work isn't delivered upward. Let me just check state with git.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_92d3f17b-3873-47a0-bc48-2a3562bbfdc6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-13T19:10:26Z\",\"headRefName\":\"atomaton/issue-1347\",\"number\":1355,\"state\":\"MERGED\",\"title\":\"Lift the park a green verdict ends\",\"body\":\"/reviewer\\n\\nPart of #1347\\nA green verdict that dispatches nobody now writes off the park its wait left open, so the thread — not just the label — hands the turn to a person.\\n\\n**The defect.** A validation holds its node with a `waiting` ending whose claim only a run's own ending closes (`shapedThread`, `domain/work/thread.ts`). A verdict that dispatches nobody is the end of that wait and starts no run to answer it. So `atomaton/in-progress` was taken off and `atomaton/waiting-for-person` written while the thread still read machinery-held — and the guard reads the thread, not the label. It went on removing a person's comments for the rest of the park's grace, and the request it removed left `latestRequest` with them, so when the grace ran out there was nothing left to dispatch either. Green with nobody to start is the ordinary case for a pull request that names no agent: #1343 is that shape, with a `/reviewer` written during the grace removed and the node sat still until a person stopped it by hand.\\n\\n**The fix.** `validate-pull-request.ts` posts one record at the green `handsToPerson` path when the hold reads `parked`, in the shape `expire-checks-wait.ts` writes its hand-back in (#1265): `ended=done`, addressed to a person, with `answers=<the parked claim's ask>` — the word the shaping reads to close the claim — and `run=0`, because no run wrote it. Three facts are re-read at the write, not taken from the decision: that the thread's newest word is still a park, that it is the wait *this* validation was armed for (`--ask` names the parked result comment on the arm `runner/loop.ts` gives; an ask-less dispatch anchors on the park's own ending instead), and that nothing took the turn since (`handbackStands`, the judgment every person-ward write passes). A stand-down writes nothing and moves nothing.\\n\\nThe two readings a hand-back owes — which ask its ending may answer, and the anchor its word stands on — move to `src/entrypoints/machinery/lib/park-handback.ts`; `expire-checks-wait.ts` uses them too, so there is one copy of the rule rather than two that can drift.\\n\\n**One workflow change was needed for the labels.** The label move that follows anchors on `inputs.ask`, which *is* the parked result comment — and the new record is a turn event newer than it, which that judgment reads as the thread having moved. So the verdict publishes the record's id as `park_record` and the move passes it as `--ending-comment-id`, which the script already had for exactly this (\\\"the ending comment this run's writer wrote moments ago\\\"). Empty when the verdict wrote nothing, and the anchor falls back to the ask as before.\\n\\n**Verification.** `bun run typecheck` clean; `bun run synth` clean; `bun test` — 4213 pass, 6 skipped (the E2E files that need the real `atoma` binary), 0 fail.\\n\\nNew tests in `src/entrypoints/machinery/validate-pull-request.test.ts`, through the whole script against the fake `gh`:\\n\\n- green + parked + nobody to dispatch → one record, `ended=done answers=21 run=0`, and `park_record` carrying its id;\\n- **the thread it leaves**: `commentWouldBeRemoved` (run in a child process, as `adapters/github/thread.test.ts` does) keeps a person's `/reviewer`, and reads the turn as a person's for a remark — with the same thread *without* the record as the control, where both are removed, which is #1343;\\n- the ask-less arm writes the same record off the park's own ending;\\n- a claim taken after the park stands the write down; a park that is not this wait stands it down; a thread no park holds gets no record at all.\\n\\n`tests/contract/awaiting-checks.test.ts` pins the new wiring: the move takes `--ending-comment-id` and it resolves against the `validate` step's own output.\\n\\nNothing here needs a repository secret: the guard's answers are asserted through the real reader against the fake `gh`, and the record's *shape* is what the thread readers consume. A person can watch it live on the next pull request whose validation comes back green with nobody named — the record appears above the `waiting-for-person` label, and a present comment there is kept.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49148566732)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-ac7d383a3e1fc2b6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-92f8e1de8e85d7d1",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"main\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "PR #1355 merged into `main` (baseRefName main — so issue #1347 is a top-level-ish node whose branch lands on main). Good.\n\nNow verify the merged head contains the change. Let me check `main`'s tip locally: fetch isn't allowed (git mutations routed), but read-only git inspection runs. `git log --oneline -3 origin/main` might be stale (no fetch). Let me instead check the remote file through the tool: `get_branch main` gives sha; and I could use `search_remote_code` to confirm `liftChecksPark` is on main.\n\nLet me do both quickly: get_branch main, and search_remote_code for liftChecksPark.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_fe63166b-095d-474b-bbf3-7ee9324ec47f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"main\",\"exists\":true,\"sha\":\"ca3a9402c350769fdebcccd9b82fb8b2eac83d97\",\"protected\":true}",
+      "tool_call_id": "chatcmpl-tool-92f8e1de8e85d7d1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bb41ef2a5026b5cf",
+          "type": "function",
+          "function": {
+            "name": "search_remote_code",
+            "arguments": "{\"query\": \"liftChecksPark checksPassedRecord park-handback\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "",
+      "tool_call_id": "chatcmpl-tool-bb41ef2a5026b5cf"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b475fd3090549ab4",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -3 --all 2>&1 | head; echo ---; git status --porcelain | head; echo ---; git rev-parse HEAD\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Empty result from search_remote_code — maybe it failed silently or the index lags. Let me try another read: `git log --oneline origin/main -3` locally (read-only). The local remote-tracking ref may be up to date if the repo was fetched at checkout... my checkout was created before the merge. So origin/main locally is at 95e55fd + my branch.\n\nBetter: read the file at main via a tool. `fetch` on raw.githubusercontent? That's a network fetch of a URL I know: https://raw.githubusercontent.com/yuma-seno/atomaton/main/src/entrypoints/machinery/lib/park-handback.ts — fetch is allowed (GitHub tools carry the credentials; fetch is a generic tool). But the repo is private? raw would need auth. Let me try the github tools instead: search_remote_code returned nothing — that could be a degraded answer. Let me retry with a different query to see whether the tool works at all.\n\nActually, a simpler check: `get_pr_diff` for #1355 shows the merged diff (already shown in the dispatch). And the merge is recorded. The important verification per my role: \"Read the issue's acceptance criteria against what is now on the branch\" — the branch is `main`, and `get_pr 1355` says MERGED with base main; the merged diff in the dispatch includes the full change.\n\nLet me try to confirm the file exists on main using search_remote_code once more with different wording; if empty again, I'll note it as not established via that route but rely on the merge record + green check.\n\nActually — `git show` locally on the fetched ref? Let me check whether the local repo has the merge commit: `git log --all --oneline -5`. If the runner fetched after the merge (the machinery may fetch), I could see `ca3a940`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_18af0a04-432b-47e9-96d9-835641b8831b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"238c9a2 dashboard: after run 1931 (480 issues)\\nd1003c3 atomaton: metrics from 1337 sessions\\nca3a940 Merge pull request #1352 from yuma-seno/atomaton/issue-1326\\n---\\n---\\n19dc6afcb558edff57b3e56593bafc49c9962ab4\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":348}",
+      "tool_call_id": "chatcmpl-tool-b475fd3090549ab4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8056fcc6b0440757",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git merge-base --is-ancestor 19dc6af ca3a940 && echo \\\"my commit is IN ca3a940\\\" || echo \\\"my commit is NOT in ca3a940\\\"; echo ---; git log --oneline -1 19dc6af; echo ---; git cat-file -t ca3a940; git log --oneline -1 ca3a940\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The local repo has `ca3a940` = main's tip, but my HEAD is `19dc6af` (my branch commit). So my branch is not merged into ca3a940? Wait — the PR merged into main, so the merge commit should be a descendant of 19dc6af. But `git log --all` shows ca3a940 as main's tip and my HEAD separately; the merge may have happened as a squash? No — Atomaton merges PRs... if the PR merged, main's tip should include my commit unless the merge was a squash or the merge commit is the tip and `ca3a940` is that tip — but ca3a940's message is \"Merge pull request #1352 from yuma-seno/atomaton/issue-1326\" — that's a *different* PR (#1352). So main's tip as known locally is ca3a940, which predates my merge? But `get_branch main` also reported ca3a940 as main's sha.\n\nHmm! `get_branch main` → sha ca3a940. And PR #1355 says MERGED. That's contradictory unless the merge commit is ca3a940 itself... no, its message names PR #1352.\n\nWait — maybe main moved and my local copy + the tool agree on ca3a940 because the tool's answer is cached? Unlikely.\n\nAlternative: PR #1355 merged → main's tip became the merge commit. Let me check if ca3a940 contains 19dc6af: `git merge-base --is-ancestor`.\n\nLet me check git branch -a --contains 19dc6af, and log of main.\n\nAlso possible: the merge direction — `get_pr` says baseRefName main, head atomaton/issue-1347. Merged. So main should contain 19dc6af (or a squash of it).\n\nHmm, but hold on: maybe the machinery's `merge_pr` merges and then main is updated, but `git log --all` locally only knows refs fetched at checkout — and ca3a940 could be the *new* main if the merge commit were a fast-forward... no.\n\nWait, actually: is `ca3a940` possibly the merge commit of #1355 whose *message* is about #1352? The message pattern is \"Merge pull request #N from yuma-seno/atomaton/issue-M\". So ca3a940 = merge of PR #1352 (issue 1326). That's a different, earlier PR.\n\nUnless main was at ca3a940 *before* my merge and my merge made a new commit not visible locally (no fetch). Then `get_branch main` should report the new sha... unless `get_branch` is serving a cached/stale read.\n\nLet me verify by checking ancestry.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_df11d84d-fb12-4b49-b85b-9d2bf915a14a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"my commit is NOT in ca3a940\\n---\\n19dc6af Merge pull request #1355 from yuma-seno/atomaton/issue-1347\\n---\\ncommit\\nca3a940 Merge pull request #1352 from yuma-seno/atomaton/issue-1326\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":204}",
+      "tool_call_id": "chatcmpl-tool-8056fcc6b0440757"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a674a7cf06b7e74f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -3 19dc6af; echo --- parents ---; git rev-list --parents -1 19dc6af; echo --- first parent ---; git log --oneline -1 19dc6af^1; echo --- second parent ---; git log --oneline -1 19dc6af^2\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "My HEAD `19dc6af` IS the merge commit of PR #1355 — so this run's working tree is checked out at the merged head of the branch, and the merge commit exists locally (the machinery merged in this checkout, or fetched after).\n\nBut ca3a940 (main per get_branch) does not contain 19dc6af — meaning main has not yet been moved to include the merge? Or `get_branch main`'s answer is the stale pre-merge tip and the merge commit was created but the push to main is... no, a merge through GitHub updates main atomically.\n\nHmm, wait: perhaps `main` in this repository is not where sub-issue branches land... but baseRefName said main. Let me look at 19dc6af's parents to see what it merged into.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f742daa8-adc6-43c8-a747-7ae36d38939b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":128,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"19dc6af Merge pull request #1355 from yuma-seno/atomaton/issue-1347\\n--- parents ---\\n19dc6afcb558edff57b3e56593bafc49c9962ab4\\n--- first parent ---\\n--- second parent ---\\n\",\"stderr\":\"fatal: ambiguous argument '19dc6af^1': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\nfatal: ambiguous argument '19dc6af^2': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\n\",\"output_truncated\":false,\"execution_time_ms\":209}",
+      "tool_call_id": "chatcmpl-tool-a674a7cf06b7e74f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-83aba7ac28a3c235",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && echo \\\"=== merged head tree ===\\\"; git ls-tree -r --name-only 19dc6af | grep -E \\\"park-handback|park_record\\\" ; echo \\\"=== file present ===\\\"; git show 19dc6af:src/entrypoints/machinery/lib/park-handback.ts | head -5; echo \\\"=== call site ===\\\"; git show 19dc6af:src/entrypoints/machinery/validate-pull-request.ts | grep -n \\\"liftChecksPark\\\\|park_record\\\" ; echo \\\"=== wac ===\\\"; git show 19dc6af:src/workflows/atomaton-validate-pr.wac.ts | grep -n \\\"park_record\\\\|ending-comment-id\\\"; echo \\\"=== tests ===\\\"; git show 19dc6af:src/entrypoints/machinery/validate-pull-request.test.ts | grep -c \\\"the park a green verdict ended\\\"; git show 19dc6af:tests/contract/awaiting-checks.test.ts | grep -n \\\"anchors on the record a green verdict\\\"\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`19dc6af` is a root commit with no parents — a shallow/isolated commit. So this checkout is a shallow clone where my run's commit is the only commit history available (detached at a grafted commit). The `git log --all` output showing ca3a940 etc. is odd then... whatever — this checkout's history is partial/grafted.\n\nSo local git can't tell me whether main contains the change. The authoritative answer is GitHub's: `get_pr 1355` state MERGED with base main. That's the record. And `get_branch main` giving ca3a940... hmm, if the merge merged into main, main's sha must have changed from whatever it was to the merge commit. And ca3a940 has message \"Merge pull request #1352\" — different PR, dated presumably before. So either get_branch is stale, or the merge commit for #1355 is on top of main and get_branch returned a cached value.\n\nHmm — but 19dc6af's *own message* is \"Merge pull request #1355 from yuma-seno/atomaton/issue-1347\", with no parents available (shallow). So the merge commit exists in the remote and this checkout has it as a grafted root. That means main's tip may have moved and my local `ca3a940` is just an older known ref from a fetch — but get_branch said main = ca3a940, so main was ca3a940... and then the merge commit 19dc6af has message \"Merge pull request #1355\" — a merge commit created by GitHub would have main's tip as parent 1. If main were ca3a940 at merge time, 19dc6af's parent 1 is ca3a940 and main's new tip is 19dc6af. `get_branch main` may then be answering a cached/stale sha, or answering before the merge propagated.\n\nWhich is it? A quick check: `git ls-remote` is not allowed (git mutations? ls-remote is read-only, but network + git remote may be refused). Let me try `git rev-parse` on a fetched ref... Let me check `git branch -r --contains 19dc6af`.\n\nActually simpler: the machinery's dispatch message itself says \"the pull request for this issue merged\". Plus `get_pr` state MERGED. Plus the reviewer's own report said it merged. That's enough; I don't need to resolve the main-sha puzzle for the judgement. But per my role I should judge \"what merged against what the issue asked\" — I have the merged diff in the dispatch (full diff of the change), and the merge is recorded as MERGED into main.\n\nStill, the criteria say \"マージヘッドで確認できたとき\" (verifiable at the merged head). My checkout HEAD = 19dc6af = the merge commit for #1355, and it contains the change (working tree is that commit's tree). Let me verify the merged head's tree contains the new file and the `liftChecksPark` call — that's a real check:\n\n- `git show 19dc6af:src/entrypoints/machinery/lib/park-handback.ts | head`\n- and `git show 19dc6af:src/entrypoints/machinery/validate-pull-request.ts | grep -n liftChecksPark`\n- and check that the dist/ generated workflow at that commit has park_record? dist isn't tracked, skip.\n- Also check the tests are present at the merged head.\n\nLet me do that.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_23ae45a5-d6d3-44a6-891d-04261c39b047",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"=== merged head tree ===\\nsrc/entrypoints/machinery/lib/park-handback.ts\\n=== file present ===\\n/**\\n * park-handback.ts — what a hand-back's ending does about the claim a park left open\\n * (#1265), and how that ending names the word it is written over (#1347).\\n *\\n * A park is a `waiting` ending, and it does not close the claim it answers (#208): the\\n=== call site ===\\n1165:function liftChecksPark(args: { repo: string; number: string; askId: number }): string | undefined {\\n1480:      ? (liftChecksPark({ repo, number: values.number ?? \\\"\\\", askId }) ?? \\\"\\\")\\n1600:    park_record: parkRecord,\\n=== wac ===\\n187:    \\\"park_record\\\",\\n386:          PARK_RECORD: validateStep.outputs.park_record,\\n388:        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { act: \\\"giving-back\\\", number: \\\"\\\\${NUMBER}\\\", repo: \\\"\\\\${{ github.repository }}\\\", ask: \\\"\\\\${ASK}\\\", \\\"run-id\\\": \\\"\\\\${RUN_ID}\\\", \\\"ending-comment-id\\\": \\\"\\\\${PARK_RECORD}\\\" })}\\\\n`,\\n=== tests ===\\n1\\n509:  test(\\\"the label move anchors on the record a green verdict wrote over the park\\\", () => {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":219}",
+      "tool_call_id": "chatcmpl-tool-83aba7ac28a3c235"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-98b2c8f544610172",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merged head (19dc6af) contains everything: the new lib file, the call site, the output, the wac wiring, and both test changes.\n\nLet me also confirm the test count in that describe (the grep -c returned 1 for the describe line; count the `test(` occurrences in the describe) — 6 tests, and I ran them.\n\nAlso confirm the four acceptance criteria mapping:\n\n1. 緑 + parked + 次agentなし → `ended=done answers=<ask>` record posted. → test \"a green verdict with nobody to dispatch writes it off, answering its claim\" (whole script, real `main()`), asserts `ENDED_TAG.readProse(record) === {verb:\"done\", answers:21, run:0}`. ✓ (Note: the issue said tests in `tests/contract/awaiting-checks.test.ts` style; they live in `validate-pull-request.test.ts` where the fixture that runs the script lives, plus the wiring assertion in the contract file. The criterion is about observable behaviour being tested in that style, which holds.)\n\n2. 解除後の shaped thread で `commentWouldBeRemoved` が人の `/reviewer` を保持する. → test through the real reader in a child process; `removed: false` with the record, `true` without. ✓\n\n3. anchor より新しい claim がある場合は stand-down で投稿しない. → test \"a claim taken after the park stands the write down\" asserts no POST and empty `park_record`. ✓\n\n4. typecheck / synth / test 全緑. → I ran all three before opening the PR: typecheck clean, synth clean, `bun test` 4213 pass / 6 skipped / 0 fail. And CI's `atomaton-check` was green on the head (that's how the PR merged).\n\nThe parent asked also: \"手番が人に返る\" — the guard stops deleting, and the person's next comment is kept, verified.\n\nAlso there's a residual: the reviewer's note that the mid-wait window remains (a comment written while the validation is still running is still taken down). This is by design (#208/#937) and not \"after the validation finished\", so the issue's premise is satisfied. And the `open`/`none` claim states untested — worth naming in my summary as remaining coverage.\n\nOne more thing to consider: is there a follow-up worth filing? The reviewer's second point: `checksPassedRecord`'s `open`/`none` states untested. Hmm, actually the `none` state IS exercised? In the first test the claim is open (park leaves a claim) → `answered`. The `none` state (no open claim) isn't tested. Should I file a sub-issue for that coverage gap? It's minor; the issue's criteria are met. My role: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". I could note the gap in the summary without filing. Filing an issue for \"add two unit tests\" is reasonable but arguably noise. The instructions say gaps belong in the environment, and \"A gap belongs in the environment, not in this run\" — that's about broken tools/settings. For a coverage gap I'd rather mention it in the closing summary than create an issue. Hmm, but a mentioned gap on a closed issue may be lost. The reviewer already wrote it on the PR (which is where a future reader of that code looks). Good enough — I'll name it in the summary and point at the PR.\n\nNow write the closing summary: first sentence = the answer (issue satisfied, criteria by criterion), what merged, what remains, and the residual named. Then call `request_close_issue(summary=...)`.\n\nThe summary is posted as the comment. Should be concise, in Japanese? The thread is Japanese (issue body Japanese). The write skill: `japanese` — load it before writing for a person in Japanese. The thread's language is Japanese, and my instructions say write in the thread's language. So load the japanese skill and write in Japanese.\n\nLet me load it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2b8f500d-846e-4231-ba9d-385e72dfe365",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトは、報告コメントを会話の返事として書けという — 最初の一文が答えで、長い根拠は `<details>` に畳み、見出しは長くなったときだけ使う。確かめられなかったことは省かず、平文の中に書く。このスキルはその形を崩さずに文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-98b2c8f544610172"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8496a2deb727f1a6",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#1347 の受け入れ基準は 4 つとも満たされていました。マージヘッド `19dc6af`（PR #1355 のマージコミット）で、`liftChecksPark` の呼び出し、`src/entrypoints/machinery/lib/park-handback.ts`、`park_record` の出力と `--ending-comment-id` の配線、テストの追加をファイル単位で確認しています。\\n\\n- 緑 + parked + 次agentなしで解除記録が投稿される: スクリプト全体を偽 `gh` で走らせる「a green verdict with nobody to dispatch writes it off, answering its claim」が、投稿された本体の `ended=done answers=21 run=0` を `ENDED_TAG.readProse` で確かめています。\\n- 解除後の shaped thread が人の `/reviewer` を保持する: 「the thread it leaves keeps a person's next comment」が、実物の `commentWouldBeRemoved` を子プロセスで呼び、記録ありは `removed: false`、記録なしは `true`（#1343 の状態）を対で確かめています。基準が名指しした `/reviewer` そのものです。\\n- anchor より新しい claim があれば stand-down する: 「a claim taken after the park stands the write down」が投稿ゼロと `park_record` の空を確かめています。\\n- typecheck / synth / test: PR を出す前に `bun run typecheck`、`bun run synth`、`bun test`（4213 pass、6 skip、0 fail）を実行しました。ヘッドの `atomaton-check` も緑で、それがマージ条件でした。\\n\\n修正は緑判定の経路そのものに入っています。`handsToPerson` が成立し hold が `parked` のとき、`validate-pull-request.ts` が `ended=done` に駐機 claim の ask を `answers` として載せた記録を 1 件投稿します。`answers` が載ることで `shapedThread` が claim を閉じ、それ以降に人が書いたコメントは guard に削除されません。手番が人に返る、という issue の求めはこれで満たされています。\\n\\n残る隙間を 2 つ、どちらもこの変更の欠陥ではありません。検証がまだ走っている間に書いた人のコメントは今も削除されます。これは #208 と #937 が意図して置いた規則（判定を控えている検証の手番を奪わない）で、報告された「検証が終わった後」の静止とは別の窓です。また `checksPassedRecord` の `open` / `none` 状態にはテストがありません（同じ指摘が PR #1355 のレビューにも残っています）。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the closing summary in Japanese, criterion by criterion, with the merged head evidence. Keep it tight. The `request_close_issue` summary is the comment.\n\nContent:\n- 結論: 4つの受け入れ基準はすべて満たされていました（マージヘッド `19dc6af` で確認）。\n- 基準ごとの確認（基準→テスト/コード）。\n- 検証: 私が PR を出す前に typecheck / synth / bun test（4213 pass, 0 fail）を実行し、マージヘッドでは CI の atomaton-check が緑。\n- 残る隙間（この変更の欠陥ではない）: 検証がまだ走っている間のコメントは今も削除される（#208/#937 の設計）。`checksPassedRecord` の `open`/`none` 状態はテストがない（pr #1355 にレビューで記録済み）。\n\nActually — should I mention these two? Yes: \"Say what you could not establish.\" The `open`/`none` states are untested.\n\nFormat: a short prose answer, then a criterion table? The contract says a verdict-style deliverable may keep a criterion-by-criterion table. Keep it small: 4 bullets mapping criteria to evidence. Not too long.\n\nLet me write:\n\n---\n#1347 の受け入れ基準は 4 つとも満たされていました。マージヘッド `19dc6af`（`main` への PR #1355 のマージコミット）で、`liftChecksPark` の呼び出し、`src/entrypoints/machinery/lib/park-handback.ts`、`park_record` の出力と `--ending-comment-id` の配線、テストの追加をファイル単位で確認しています。\n\n- 緑 + parked + 次agentなしで解除記録が投稿される: スクリプト全体を偽 `gh` で走らせる「a green verdict with nobody to dispatch writes it off, answering its claim」が、投稿された本体の `ended=done answers=21 run=0` を `ENDED_TAG.readProse` で確かめています。\n- 解除後の shaped thread が人の `/reviewer` を保持する: 「the thread it leaves keeps a person's next comment」が、実物の `commentWouldBeRemoved` を子プロセスで呼び、記録ありは `removed: false`、記録なしは `true`（#1343 の状態）を対で確かめています。\n- 新しい claim があれば stand-down する: 「a claim taken after the park stands the write down」が投稿ゼロと `park_record` 空を確かめています。\n- typecheck / synth / test: PR を出す前に `bun run typecheck`、`bun run synth`、`bun test`（4213 pass、6 skip、0 fail）を実行しました。ヘッドの `atomaton-check` も緑で、それがマージ条件でした。\n\n検証が走っている最中に書いた人のコメントは今も削除されます。これは #208 と #937 が意図して置いた規則（判定を控えている検証の手番を奪わない）で、報告された「検証が終わった後」の静止とは別の窓です。また `checksPassedRecord` の `open`/`none` 状態にはテストがありません（pr #1355 のレビューに同じ指摘が残っています）。\n---\n\nHmm, `open` state: is it reachable? In the `open` state, claimAftermath returns \"open\" — reachable when the thread holds a claim that the park's ending doesn't name (anchor.ask mismatch). My test suite covers `answered` (park pair matches claim) and in the ask-less arm `answered` too. `none`: no claim — reachable when a person deleted the claim by hand. Untested. Fine, name it.\n\nWait — careful with \"6 skip\": those are E2E. Fine.\n\nAlso I should be careful: \"typecheck / synth / test を実行しました\" — I did, in this run's earlier part (before the PR). That's measured. And 4213 pass was measured. Good.\n\nOne more check: does `request_close_issue` refuse because... it checks the branch first: \"a close is refused while a merged pull request has not landed its tip\". My branch's tip (19dc6af) is the merge commit itself and it's merged into main presumably. Should be fine. If refused, I'd get a refusal and can act.\n\nLet me call it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_af4f0c3d-78e3-491f-a0b4-0b0ab690f260",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1347 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-8496a2deb727f1a6"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 5,
-      "snapshot_hash": "ca0779567c2755b85bb8be648d20fab77f6d025feea2f6e63e66b3a81b891da2",
-      "version": 1,
+      "event_count": 9,
+      "session_number": "1347",
+      "snapshot_hash": "032ffdd988cb3a25ecc2b7a97463bf25804ecea9d2ee8333843b710560801191",
       "type": "issue",
-      "session_number": "1347"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -2751,6 +3147,29 @@
         }
       },
       "started": "2026-12-13T18:44:52Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T19:30:27Z",
+      "ended_because": "completed",
+      "iterations": 9,
+      "loop_recoveries": 0,
+      "messages": 231,
+      "seconds": 60,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_branch": 1,
+          "get_pr": 1,
+          "search_remote_code": 1
+        },
+        "shell": {
+          "bash": 4
+        }
+      },
+      "started": "2026-12-13T19:29:27Z"
     }
   ]
 }
