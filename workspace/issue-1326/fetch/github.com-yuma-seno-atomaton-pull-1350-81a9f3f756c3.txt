@@ -1,0 +1,412 @@
+[Skip to content](#start-of-content)
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+-
+-
+-
+-
+-
+-
+
+## Navigation Menu
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatomaton%2Fpull%2F1350)
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatomaton%2Fpull%2F1350)
+
+[Sign up](/signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E%2Fvoltron%2Fpull_requests_fragments%2Fpull_request_layout&source=header-repo&source_repo=yuma-seno%2Fatomaton)Appearance settings
+
+ You signed in with another tab or window. Reload to refresh your session.
+ You signed out in another tab or window. Reload to refresh your session.
+ You switched accounts on another tab or window. Reload to refresh your session.
+
+ Dismiss alert
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+## Repository navigation
+
+# Defaults file becomes the general defaults declaration, with clone-at-run-start repositories - #1350
+
+#1350
+
+Merged
+
+[yuma-seno](/yuma-seno) merged 4 commits into[main](/yuma-seno/atomaton/tree/main)yuma-seno/atomaton:mainfrom [atomaton/issue-1325](/yuma-seno/atomaton/tree/atomaton/issue-1325)yuma-seno/atomaton:atomaton/issue-1325Copy head branch name
+
+Dec 13, 2026
+
+Merged
+
+## [Defaults file becomes the general defaults declaration, with clone-at-run-start repositories](#top)#1350
+
+[yuma-seno](/yuma-seno) merged 4 commits into[main](/yuma-seno/atomaton/tree/main)yuma-seno/atomaton:mainfrom [atomaton/issue-1325](/yuma-seno/atomaton/tree/atomaton/issue-1325)yuma-seno/atomaton:atomaton/issue-1325Copy head branch name
+
+## Conversation
+
+###
+
+ [image: @github-actions]
+
+ **
+ [github-actions](/apps/github-actions)
+ Bot
+
+ **
+
+ commented
+
+ [Dec 13, 2026](#issue-6984442727)
+
+ Copy link
+
+ Copy Markdown
+
+ Contributor
+
+ /reviewer
+
+Part of [#1325](https://github.com/yuma-seno/atomaton/issues/1325)
+
+Part of [#1325](https://github.com/yuma-seno/atomaton/issues/1325).
+
+Delivers the issue in two merged child PRs:
+
+- **[Make defaults.yaml the general defaults file, at the runtime root #1346](https://github.com/yuma-seno/atomaton/pull/1346)** — `tools/defaults.yaml` moved up to `src/entrypoints/defaults.yaml` (deployed at `.github/atomaton-runtime/defaults.yaml`) and restructured as the general defaults-declaration file: tool servers and file-wide hooks now live under its `tools:` section, other top-level sections (including array-typed ones) parse cleanly and are passed over untouched by the tools reader. Override/merge semantics unchanged; deployed-tree resolution is held by `tests/contract/deployment-contract.test.ts`.
+
+- **[Clone the repositories defaults.yaml declares before an agent starts #1349](https://github.com/yuma-seno/atomaton/pull/1349)** — a `repositories:` section in the defaults file declares repos to clone before an agent run; the generated runner workflow gains a "Clone declared repositories" step between environment setup and git identity, running `clone-declared-repositories.ts` with `--defaults` and `--dest "${RUNNER_TEMP}/atomaton-repositories"` (fixed path outside the work tree). It ships `yuma-seno/awesome-atomaton`, clones `--depth 1` over https with no credential, and every failure path is a `::warning::` with exit 0 — a failed clone never stops the run. The list is read from the machinery tree, so a pull request cannot redirect its own run's clones.
+
+## CI (`verify`: scan-secrets, typecheck, synth, test) is green on the branch head per the children's runs.
+
+*Opened by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/49144202786)*
+
+ [actions-user](/actions-user)
+
+and others
+ added 4 commits
+ [December 13, 2026 16:54](#commits-pushed-d27f779)
+
+ `
+ [Move the tool servers file to the runtime root as the general default…](/yuma-seno/atomaton/pull/1350/commits/d27f779e0784d988623cfb4a136141b16ea15c43)
+ `
+
+ `
+ [d27f779](/yuma-seno/atomaton/pull/1350/commits/d27f779e0784d988623cfb4a136141b16ea15c43)
+ `
+
+```
+…s file
+
+`defaults.yaml` declares more than tools now — a later section lists the
+repositories a run clones — so its top-level keys are sections, and `tools:`
+holds the servers and the file-wide hooks that used to be the whole file.
+
+It moves from `tools/` up to the runtime root, beside the scripts that read
+it. `tools/` is what `BUILT_FROM` builds for `entrypoints/tools/`, and this
+file was never one of them: giving it its own entry mapping the one source
+file to the one deployed file is what `build-dist.ts` copies, and what
+`defaultPath()` derives from, instead of slicing a directory name that no
+longer matches the source tree.
+
+`toolDefaults()` now reads the `tools` section and passes over the rest, so
+a defaults file carrying a section this release does not know parses rather
+than being refused — which is what lets that section be added without every
+older reader having to learn it first.
+
+`DEFAULTS_FILE`/`DEFAULTS_PATH` replace `TOOL_DEFAULTS_FILE`/
+`TOOL_DEFAULTS_PATH`: the constant names the file it holds, and the file is
+no longer only about tools.
+```
+
+ `
+ [Merge pull request](/yuma-seno/atomaton/pull/1350/commits/f2eb921898721966ebb9d4392dd76c3734d9ecb2) [#1346](https://github.com/yuma-seno/atomaton/pull/1346) [from yuma-seno/atomaton/issue-1341](/yuma-seno/atomaton/pull/1350/commits/f2eb921898721966ebb9d4392dd76c3734d9ecb2)
+ `
+
+ `
+ [f2eb921](/yuma-seno/atomaton/pull/1350/commits/f2eb921898721966ebb9d4392dd76c3734d9ecb2)
+ `
+
+```
+Make defaults.yaml the general defaults file, at the runtime root
+```
+
+ `
+ [Clone the repositories defaults.yaml declares before an agent starts](/yuma-seno/atomaton/pull/1350/commits/35aeb21da30098a9d10b10acc2df6c5b576b7f33)
+ `
+
+ `
+ [35aeb21](/yuma-seno/atomaton/pull/1350/commits/35aeb21da30098a9d10b10acc2df6c5b576b7f33)
+ `
+
+```
+`defaults.yaml` gains a `repositories:` section — a list of `{ repo, path }` — and
+the runner fetches it as the last step before the agent's own turn. The shipped
+entry is `yuma-seno/awesome-atomaton`, into `${RUNNER_TEMP}/atomaton-repositories`,
+outside the work tree so nothing a run does can commit a clone.
+
+The list is read from the machinery tree and not from the job's checkout, the same
+trust rule as `environment.setup_commands`: a pull request must not be able to
+point the fetch at a repository of its choosing. The fetch is a plain https
+`git clone --depth 1` with no credential, and `GIT_TERMINAL_PROMPT=0` so a
+repository that is not public fails at once rather than waiting on a prompt.
+
+A failure is a `::warning::` and exit 0. A repository a run wanted to consult is a
+convenience; losing the turn over it is not a trade the section makes. An absent
+section — the deployed file until a release carries this — clones nothing rather
+than reporting a problem.
+```
+
+ `
+ [Merge pull request](/yuma-seno/atomaton/pull/1350/commits/84483c29750f021ac305d2496236d97e7460c47a) [#1349](https://github.com/yuma-seno/atomaton/pull/1349) [from yuma-seno/atomaton/issue-1342](/yuma-seno/atomaton/pull/1350/commits/84483c29750f021ac305d2496236d97e7460c47a)
+ `
+
+ `
+ [84483c2](/yuma-seno/atomaton/pull/1350/commits/84483c29750f021ac305d2496236d97e7460c47a)
+ `
+
+```
+Clone the repositories defaults.yaml declares before an agent starts
+```
+
+[github-actions](/apps/github-actions)
+Bot
+
+ mentioned this pull request
+ [Dec 13, 2026](#ref-issue-6981368923)
+
+ [defaults.yamlをtoolsから1つ上に移し、クローン対象などの既定値も扱えるようにする #1325](/yuma-seno/atomaton/issues/1325)
+
+ Closed
+
+###
+
+ **
+ [github-actions](/apps/github-actions)
+ Bot
+
+ **
+
+ commented
+
+ [Dec 13, 2026](#issuecomment-7677432414)
+
+ Copy link
+
+ Copy Markdown
+
+ Contributor
+
+ Author
+
+Atomaton: CI is running on this pull request; the result routes what happens next.
+
+###
+
+ **
+ [github-actions](/apps/github-actions)
+ Bot
+
+ **
+
+ commented
+
+ [Dec 13, 2026](#issuecomment-7677656955)
+
+ •
+
+ edited
+
+ Loading
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+ Copy link
+
+ Copy Markdown
+
+ Contributor
+
+ Author
+
+Atomaton: `reviewer` starting on this pull request.
+
+[github-actions](/apps/github-actions)
+Bot
+
+ added
+ the [atomaton/in-progress](/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3Aatomaton%2Fin-progress)
+ Issue is being worked on by an Atomaton agent
+ label
+
+ [Dec 13, 2026](#event-39214247713)
+
+###
+
+ **
+ [github-actions](/apps/github-actions)
+ Bot
+
+ **
+
+ commented
+
+ [Dec 13, 2026](#issuecomment-7677704325)
+
+ Copy link
+
+ Copy Markdown
+
+ Contributor
+
+ Author
+
+No merge-blocking defect found. What blocks the merge is only that the diff touches a governed path, which makes the merge a person's.
+
+**Verdict:** sound as written, and ready for you to merge — `check_merge_readiness` reports one blocker, `governance-change` (`.github/atomaton/scripts/check-live-tools.sh`), and `atomaton-check` is `success` on the head commit (`refs/pull/1350/head`). I did not call `merge_pr`, because that row is the human's.
+
+The two mandatory removals are clean: nothing under `src/`, `tests/`, `docs/` or `.github/atomaton/` still names `TOOL_DEFAULTS_FILE`, `TOOL_DEFAULTS_PATH` or `tools/defaults.yaml`. The bundled copies under `.github/atomaton-runtime/**` and `.github/workflows/atomaton-runner.yml:955` still use the old path, and that is correct — both belong to the release currently applied, which ships as one unit until a release replaces it (`atomaton-release.json:85` lists the old file for the same reason).
+
+What I checked, and what the diff does not show
+
+- **The move itself.** All twelve shipped server entries survive with the same key order and the same values in the `tools:` section (`files`, `files_readonly`, `shell`, `github`, `github_public`, `web`, `search`, `atomaton`, `attachments`, `atomaton_env`, `delegate`, `delegate_readonly`), the file-wide `watch:` hooks are intact, and `repositories:` sits beside `tools:` at the top level. `toolDefaults()` takes `parsed.tools` and passes the rest over (`src/domain/machinery/shipped-servers.ts:95`), which is what lets a later section be added without refusing the file.
+
+- **`BUILT_FROM` gaining a file entry.** `sourceOf` matches the deployed path exactly and the only callers are `build-dist.ts`, `shipped-servers.ts` and four tests; none of them walks a `BUILT_FROM` source as a directory. `src/build-dist.ts:217` copies `entrypoints/defaults.yaml` to the runtime root, and `tests/contract/deployment-contract.test.ts:322` holds both ends — the file present at `DEFAULTS_FILE` in `dist/`, listed in the manifest, absent from `dist/…/tools/defaults.yaml`, and the bundled writer reading it from an unrelated cwd.
+
+- **The clone step.** It reads `${ATOMATON_MACHINERY_ROOT:?…}/.github/atomaton-runtime/defaults.yaml` — the default-branch machinery tree, not the job's checkout, so a pull request cannot choose what its own run clones — and writes to `${RUNNER_TEMP}/atomaton-repositories`, outside the work tree. `git clone --depth 1` over https with `GIT_TERMINAL_PROMPT=0` and no token; a missing file, an unparsable section, a rejected entry, a non-zero `git` and an exception each end in a `::warning::` and exit 0, and a failed entry does not stop the next.
+
+- **The step order.** It sits after `Run configured environment setup` and before `Configure git identity` (`src/workflows/atomaton-runner.wac.ts:504`), and the export it depends on is established earlier in the same job — `providerCredentialCheckStep` and the environment step already take `EXPORTED_MACHINERY`.
+
+- **The script exists in the deployed tree.** `src/entrypoints/machinery/**` builds `.github/atomaton-runtime/scripts/`, so `clone-declared-repositories.ts` and its `ref` land at the path the step invokes.
+
+I did not run the suite myself; this run has no shell, so the evidence is CI's `atomaton-check` on the head commit plus reading the branch head in the checkout (which is the PR head: `src/entrypoints/defaults.yaml` is present and `src/entrypoints/tools/defaults.yaml` is gone).
+
+Four things are left, none of them this PR's to fix and none of them blocking:
+
+- **No agent is told the clones exist.** The clone root is outside both `files` roots and no prompt or skill names `${RUNNER_TEMP}/atomaton-repositories`, so a run reaches it only through `shell` by absolute path that it has no reason to guess. [Clone awesome-atomaton at agent run start from a defaults-file declaration (failure = warning) #1342](https://github.com/yuma-seno/atomaton/issues/1342) recorded this as the parent's to inherit; if the reason for the whole change is that runs consult `awesome-atomaton`, that one line is what makes it true.
+
+- **Reading a clone as the untrusted tool user is unverified.** It rests on the default umask and the traverse ACL that already reaches `RUNNER_TEMP`; no `setfacl` pass names the clone root, and no runner job has exercised it. The first real run will say.
+
+- `docs/template/architecture.md` still describes `.github/atomaton-runtime/` as `scripts/` + `tools/`, and the paragraph on `BUILT_FROM` omits the `entrypoints/defaults.yaml` row.
+
+- `src/synth-workflows.ts:34` still says "build-dist.ts walks the three trees in `BUILT_FROM`" — there are now four entries and one of them is a file.
+
+[@yuma-seno](https://github.com/yuma-seno)
+
+---
+
+*Tokens: 1613533 total (1583863 prompt + 29670 completion, 1492721 of the prompt cached)*
+
+*run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49145754898) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/yuma-seno/atomaton/blob/atomaton-dashboard/index.html)*
+
+[github-actions](/apps/github-actions)
+Bot
+
+ added
+ [atomaton/waiting-for-person](/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3Aatomaton%2Fwaiting-for-person)
+ The turn is with a person on this issue or pull request
+
+ and removed
+ [atomaton/in-progress](/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3Aatomaton%2Fin-progress)
+ Issue is being worked on by an Atomaton agent
+
+ labels
+
+ [Dec 13, 2026](#event-39214484318)
+
+ [yuma-seno](/yuma-seno)
+
+ merged commit [95e55fd](/yuma-seno/atomaton/commit/95e55fdfd90427441b8d0331c1dd2ed0d229baa6)
+ into
+
+ main
+
+ [Dec 13, 2026](https://github.com/yuma-seno/atomaton/pull/1350#event-39214684905)
+
+ 1 check passed
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+ [yuma-seno](/yuma-seno)
+
+ deleted the
+
+ atomaton/issue-1325
+
+ branch
+
+ [December 13, 2026 18:26](#event-39214686965)
+
+[github-actions](/apps/github-actions)
+Bot
+
+ removed
+ the [atomaton/waiting-for-person](/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3Aatomaton%2Fwaiting-for-person)
+ The turn is with a person on this issue or pull request
+ label
+
+ [Dec 13, 2026](#event-39214694044)
+
+ [Sign up for free](/join?source=comment-repo)
+ **to join this conversation on GitHub**.
+ Already have an account?
+ [Sign in to comment](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatomaton%2Fpull%2F1350)
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+###
+ Labels
+
+ None yet
+
+###
+ 2 participants
+
+Add this suggestion to a batch that can be applied as a single commit.This suggestion is invalid because no changes were made to the code.Suggestions cannot be applied while the pull request is closed.Suggestions cannot be applied while viewing a subset of changes.Only one suggestion per line can be applied in a batch.Add this suggestion to a batch that can be applied as a single commit.Applying suggestions on deleted lines is not supported.You must change the existing code in this line in order to create a valid suggestion.Outdated suggestions cannot be applied.This suggestion has been applied or marked resolved.Suggestions cannot be applied from pending reviews.Suggestions cannot be applied on multi-line comments.Suggestions cannot be applied while the pull request is queued to merge.Suggestion cannot be applied right now. Please check back later.
+
+ You can’t perform that action at this time.
