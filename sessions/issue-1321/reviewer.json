@@ -30,7 +30,7 @@
     },
     {
       "role": "user",
-      "content": "PR #1322: Bump atoma pin to v0.10.1\n**Linked Issue:** #1321\n\n/reviewer\n\nPart of #1321\n## What\n\n`ATOMA_DEFAULT_VERSION` in src/workflows/actions/atoma-cli.ts:245 goes v0.10.0 → v0.10.1.\n\n## Why there is only one line to review\n\nThe pin is the single declaration of which binary runs — `tests/contract/live-tools-check.test.ts:74` enforces that the check reads it rather than hardcoding its own version. Three workflows install the CLI through `installAtomaCliStep(ATOMA_DEFAULT_VERSION)` (atomaton-check.wac.ts:405, atomaton-validate-pr.wac.ts:264) or read it as the runner input default (atomaton-runner.wac.ts:977, 990), so the regenerated YAML carries v0.10.1 into all of them:\n\n- `dist/.github/workflows/atomaton-check.yml:788` → `VERSION=\"v0.10.1\"`\n- `dist/.github/workflows/atomaton-validate-pr.yml:72` → `VERSION=\"v0.10.1\"`\n- `dist/.github/workflows/atomaton-runner.yml:44,94` → `default: v0.10.1`\n\n`docs/agents/reference.md` keeps v0.10.0 as the version the `antigravity` and `codex` providers arrived in (that fact does not change) but no longer calls it the default.\n\n`.github/workflows/*.yml` on this branch is the tracked adoption copy and stays on v0.10.0 until the release carrying this is applied — that lag is deliberate per conventions.\n\n## Validation\n\n- `bun run synth` — regenerated, dist workflows show v0.10.1\n- `bun run typecheck` — clean\n- `bun test ./tests/contract` — 708 pass, 0 fail\n- `bun test ./src/workflows` — 19 pass, 0 fail\n\nPart of #1321\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/49112790062)_\n",
+      "content": "PR #1322: Bump atoma pin to v0.10.1\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1321\n\n/reviewer\n\nPart of #1321\n## What\n\n`ATOMA_DEFAULT_VERSION` in src/workflows/actions/atoma-cli.ts:245 goes v0.10.0 → v0.10.1.\n\n## Why there is only one line to review\n\nThe pin is the single declaration of which binary runs — `tests/contract/live-tools-check.test.ts:74` enforces that the check reads it rather than hardcoding its own version. Three workflows install the CLI through `installAtomaCliStep(ATOMA_DEFAULT_VERSION)` (atomaton-check.wac.ts:405, atomaton-validate-pr.wac.ts:264) or read it as the runner input default (atomaton-runner.wac.ts:977, 990), so the regenerated YAML carries v0.10.1 into all of them:\n\n- `dist/.github/workflows/atomaton-check.yml:788` → `VERSION=\"v0.10.1\"`\n- `dist/.github/workflows/atomaton-validate-pr.yml:72` → `VERSION=\"v0.10.1\"`\n- `dist/.github/workflows/atomaton-runner.yml:44,94` → `default: v0.10.1`\n\n`docs/agents/reference.md` keeps v0.10.0 as the version the `antigravity` and `codex` providers arrived in (that fact does not change) but no longer calls it the default.\n\n`.github/workflows/*.yml` on this branch is the tracked adoption copy and stays on v0.10.0 until the release carrying this is applied — that lag is deliberate per conventions.\n\n## Validation\n\n- `bun run synth` — regenerated, dist workflows show v0.10.1\n- `bun run typecheck` — clean\n- `bun test ./tests/contract` — 708 pass, 0 fail\n- `bun test ./src/workflows` — 19 pass, 0 fail\n\nPart of #1321\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/49112790062)_\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-13T13:08:49Z",
@@ -42,14 +42,14 @@
     },
     {
       "role": "user",
-      "content": "```diff\ndiff --git a/docs/agents/reference.md b/docs/agents/reference.md\nindex e4d65ea1..5b0d2123 100644\n--- a/docs/agents/reference.md\n+++ b/docs/agents/reference.md\n@@ -70,7 +70,7 @@ second half is `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`: optional, and absent is a\n real answer, which is why only a unified login registers it — GitHub cannot store\n an empty secret. A definition that names this provider may set neither\n `extra_body` nor `extra_headers`, for the reason given above. The provider\n-arrived in atoma v0.10.0, which is the release this template installs by default.\n+arrived in atoma v0.10.0; the release this template installs by default is v0.10.1.\n \n `codex` runs OpenAI's Codex CLI the same way — one `codex exec` process per\n completion, carrying the run's tool servers — so it has no endpoint of its own\n@@ -81,7 +81,6 @@ exported in the run's shell cannot become the account that pays. A run holding\n both credentials is the ambiguity auto-detection refuses, so name the provider\n rather than leaving it to be detected. A definition that selects it may set\n neither `extra_body` nor `extra_headers`, for the reason given above. The\n-provider arrived in atoma v0.10.0, which is the release this template installs by\n default; a repository that pinned an older `atoma_version` has a binary with no\n such provider, and a definition naming it there is refused by the core before the\n run starts. Unlike the two above, the binary is **not** installed for you — atoma\ndiff --git a/src/workflows/actions/atoma-cli.ts b/src/workflows/actions/atoma-cli.ts\nindex 4359d5da..7c18b350 100644\n--- a/src/workflows/actions/atoma-cli.ts\n+++ b/src/workflows/actions/atoma-cli.ts\n@@ -242,7 +242,7 @@ import { TypedOutputsStep } from \"./base.ts\";\n  * CLI's environment, because each bills an API account rather than the subscription\n  * this provider spends.\n  */\n-export const ATOMA_DEFAULT_VERSION = \"v0.10.0\";\n+export const ATOMA_DEFAULT_VERSION = \"v0.10.1\";\n \n export const ATOMA_VERSION_DESC =\n   \"Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.\";\n```",
+      "content": "```diff\ndiff --git a/docs/agents/reference.md b/docs/agents/reference.md\nindex e4d65ea13..d1fc1cdfe 100644\n--- a/docs/agents/reference.md\n+++ b/docs/agents/reference.md\n@@ -70,7 +70,7 @@ second half is `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`: optional, and absent is a\n real answer, which is why only a unified login registers it — GitHub cannot store\n an empty secret. A definition that names this provider may set neither\n `extra_body` nor `extra_headers`, for the reason given above. The provider\n-arrived in atoma v0.10.0, which is the release this template installs by default.\n+arrived in atoma v0.10.0; the release this template installs by default is v0.10.1.\n \n `codex` runs OpenAI's Codex CLI the same way — one `codex exec` process per\n completion, carrying the run's tool servers — so it has no endpoint of its own\n@@ -81,10 +81,9 @@ exported in the run's shell cannot become the account that pays. A run holding\n both credentials is the ambiguity auto-detection refuses, so name the provider\n rather than leaving it to be detected. A definition that selects it may set\n neither `extra_body` nor `extra_headers`, for the reason given above. The\n-provider arrived in atoma v0.10.0, which is the release this template installs by\n-default; a repository that pinned an older `atoma_version` has a binary with no\n-such provider, and a definition naming it there is refused by the core before the\n-run starts. Unlike the two above, the binary is **not** installed for you — atoma\n+provider arrived in atoma v0.10.0; a repository that pinned an older\n+`atoma_version` has a binary with no such provider, and a definition naming it\n+there is refused by the core before the run starts. Unlike the two above, the binary is **not** installed for you — atoma\n starts `/usr/local/bin/codex`, so put it there, or set the `ATOMA_CODEX_BIN`\n repository variable to where it is.\n \ndiff --git a/src/workflows/actions/atoma-cli.ts b/src/workflows/actions/atoma-cli.ts\nindex 4359d5da5..7c18b3502 100644\n--- a/src/workflows/actions/atoma-cli.ts\n+++ b/src/workflows/actions/atoma-cli.ts\n@@ -242,7 +242,7 @@ import { TypedOutputsStep } from \"./base.ts\";\n  * CLI's environment, because each bills an API account rather than the subscription\n  * this provider spends.\n  */\n-export const ATOMA_DEFAULT_VERSION = \"v0.10.0\";\n+export const ATOMA_DEFAULT_VERSION = \"v0.10.1\";\n \n export const ATOMA_VERSION_DESC =\n   \"Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.\";\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-13T13:08:52Z",
+        "created_at": "2026-12-13T13:28:20Z",
         "event_type": "pr_diff",
         "id": "pr-1322-diff",
         "layer": "github-context",
-        "sha": "70c51f21",
+        "sha": "e1fde8c2",
         "source": "github"
       }
     },
@@ -638,6 +638,10 @@
     {
       "role": "assistant",
       "content": "/atomaton\n\nThe bump is right; the one merge-blocking defect is in the docs edit — `docs/agents/reference.md:83-84` no longer reads as a sentence and no longer says which release `codex` arrived in.\n\nThe second hunk deleted more than the default-version claim. What is there now:\n\n> ...for the reason given above. The\n> default; a repository that pinned an older `atoma_version` has a binary with no\n> such provider, and a definition naming it there is refused by the core before the\n> run starts.\n\n\"provider arrived in atoma v0.10.0,\" went out together with \"which is the release this template installs by\", so \"The\" is left without a subject and the arrival-version fact the PR body says is kept is gone (the fact lives in `src/domain/delivery/declared-secrets.ts:143-147`). Correction required: keep the arrival clause and drop only the default claim, e.g. \"The provider arrived in atoma v0.10.0; a repository that pinned an older `atoma_version` has a binary with no such provider...\" — the same shape the `antigravity` paragraph got at line 73.\n\nThe rest of the diff holds up. `ATOMA_DEFAULT_VERSION` at `src/workflows/actions/atoma-cli.ts:245` is the only declaration: the two install steps and the runner's input default read it (`atomaton-check.wac.ts:405`, `atomaton-validate-pr.wac.ts:264`, `atomaton-runner.wac.ts:977,990`), and `.github/atomaton/scripts/check-live-tools.sh:121` greps it rather than restating it. The `v0.10.0` strings left in `src/` and `docs/` are arrival-version facts that do not change. `dist/` is gitignored (`.gitignore:15`), so regenerating without committing is correct, and the tracked `.github/workflows/*.yml` staying on v0.10.0 is the adoption lag the conventions call for. `package.json` is untouched.\n\n<details><summary>What CI on this head did not cover</summary>\n\nThe required `atomaton-check` run concluded success, but it installed v0.10.0: `.github/workflows/atomaton-check.yml:246` is the tracked adoption copy and hardcodes `VERSION=\"v0.10.0\"`, and the PR-time check deliberately does not run `check-live-tools.sh` (`src/workflows/atomaton-check.wac.ts:465`). So no step here exercised the v0.10.1 binary. I checked the release itself through the GitHub API instead: `v0.10.1` is published, not a draft, with an `atoma-linux-x86_64` asset.\n\n</details>",
+      "atoma_metadata": {
+        "agent": "reviewer",
+        "github_comment_id": 7673082436
+      },
       "provider_items": [
         {
           "content": [
@@ -652,9 +656,205 @@
           "type": "reasoning"
         }
       ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "レビュー指摘を修正しました。`docs/agents/reference.md:83-86` の `codex` 段落を、`antigravity` 段落と同じ形に戻しました。到着バージョンに関する記述（「The provider arrived in atoma v0.10.0」）を維持し、デフォルトバージョンに関する記述のみを削除しました。修正を PR #1322 にプッシュ済みです。再レビューをお願いします。\n\n/reviewer\n\n\n---\n_Tokens: 378356 total (377443 prompt + 913 completion, 329472 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/49115079262) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T13:27:00Z",
+        "event_type": "pr_comment",
+        "id": 7673138460,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-95f7e7e23e21ef17",
+          "type": "function",
+          "function": {
+            "name": "get_pr_diff",
+            "arguments": "{\"pull_number\": 1322}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8900f52caba45517",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"docs/agents/reference.md:68-92\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b37e82302f24e3c3",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/issue-1321\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now round 2 review. I need to check the new diff: docs/agents/reference.md codex paragraph fix. Let me fetch the current diff and read the file section, plus check comment count for rounds.\n\nLet me get_pr_diff, read docs/agents/reference.md:70-95, and check check runs.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b2359444-bdfb-43d0-bf20-18a551d655ee",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"saved_to\":\"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1322.diff\",\"files_changed\":2,\"insertions\":5,\"deletions\":6,\"truncated\":false,\"dropped\":0}",
+      "tool_call_id": "chatcmpl-tool-95f7e7e23e21ef17"
+    },
+    {
+      "role": "tool",
+      "content": "docs/agents/reference.md lines 68-92 of 201\n\n68\tfinds the credential under the names both shapes use whichever it was. The pair's\n69\tsecond half is `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`: optional, and absent is a\n70\treal answer, which is why only a unified login registers it — GitHub cannot store\n71\tan empty secret. A definition that names this provider may set neither\n72\t`extra_body` nor `extra_headers`, for the reason given above. The provider\n73\tarrived in atoma v0.10.0; the release this template installs by default is v0.10.1.\n74\t\n75\t`codex` runs OpenAI's Codex CLI the same way — one `codex exec` process per\n76\tcompletion, carrying the run's tool servers — so it has no endpoint of its own\n77\teither. Its credential is `CODEX_API_KEY`, the name the CLI's own non-interactive\n78\tdocumentation gives, and `OPENAI_API_KEY` is **not** it: that key authenticates\n79\tthe `openai` provider, and atoma removes it from the CLI's environment so a key\n80\texported in the run's shell cannot become the account that pays. A run holding\n81\tboth credentials is the ambiguity auto-detection refuses, so name the provider\n82\trather than leaving it to be detected. A definition that selects it may set\n83\tneither `extra_body` nor `extra_headers`, for the reason given above. The\n84\tprovider arrived in atoma v0.10.0; a repository that pinned an older\n85\t`atoma_version` has a binary with no such provider, and a definition naming it\n86\tthere is refused by the core before the run starts. Unlike the two above, the binary is **not** installed for you — atoma\n87\tstarts `/usr/local/bin/codex`, so put it there, or set the `ATOMA_CODEX_BIN`\n88\trepository variable to where it is.\n89\t\n90\tThree things follow from who does the work, as they do for `claude-code`:\n91\t\n92\t1. Atoma's in-process tools do not arrive. `load_skill` has no server behind it,\n\n[109 more lines. Continue with read(path: \"docs/agents/reference.md:93\"), or add offset: 93 to this call.]",
+      "tool_call_id": "chatcmpl-tool-8900f52caba45517"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-b37e82302f24e3c3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-914fea42f49ad5fe",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1322.diff\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-bf2ed402a78fd2ea",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1322}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The doc now reads correctly: \"The provider arrived in atoma v0.10.0; a repository that pinned an older `atoma_version` has a binary with no such provider...\" Good.\n\nLine 86 is long: \"there is refused by the core before the run starts. Unlike the two above, the binary is **not** installed for you — atoma\" — a line of ~113 chars, breaking the semantic-line-break style of the surrounding ~80-char lines. Is that a merge blocker? No — style only. But it's an artifact of the edit: the author joined two lines. The original had:\n\n```\nsuch provider, and a definition naming it there is refused by the core before the\nrun starts. Unlike the two above, the binary is **not** installed for you — atoma\nstarts `/usr/local/bin/codex`, so put it there, or set the `ATOMA_CODEX_BIN`\n```\n\nNow line 86 is long. Pure formatting; docs in this repo appear to wrap at ~80. Not merge-blocking per role (style preference). Hmm, but is it \"unreadable\"? It's one long line in markdown, renders identically. Not a defect worth blocking on. I could mention it as a non-blocking nit... The role says \"Do not reject for style preference\". I can note it in one sentence as optional, but careful: adding noise. I'll mention briefly as non-blocking? The instruction says list only defects I have evidence for. A note that it's cosmetic is fine but maybe better to leave it; actually mentioning it could invite another round. The review gate is about merge-blocking defects. I'd rather merge.\n\nWait — check_runs returned `[]` for the branch ref. Maybe new commit's check runs are on the commit and not branch? The branch head changed; the check run may still be running/queued, or get_check_runs with branch needs the head SHA. Let me get PR head sha via get_pr, then check runs on the SHA. Also, validate CI: the PR's check is required. Let me call check_merge_readiness — it reports required check state and dispatches if missing.\n\nRound count: previous machinery comments — now there are additional comments (this is round 2 of review). Fine, under 5.\n\nLet me check the diff file to see exactly what changed in this round (the full diff now), then check_merge_readiness.\n\nActually let me just read the diff file to confirm only the docs hunk changed and the src line is still v0.10.1.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_043e926c-26eb-47cd-9316-a8b8ca371648",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1322.diff lines 1-40 of 40\n\n1\tdiff --git a/docs/agents/reference.md b/docs/agents/reference.md\n2\tindex e4d65ea1..d1fc1cdf 100644\n3\t--- a/docs/agents/reference.md\n4\t+++ b/docs/agents/reference.md\n5\t@@ -70,7 +70,7 @@ second half is `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`: optional, and absent is a\n6\t real answer, which is why only a unified login registers it — GitHub cannot store\n7\t an empty secret. A definition that names this provider may set neither\n8\t `extra_body` nor `extra_headers`, for the reason given above. The provider\n9\t-arrived in atoma v0.10.0, which is the release this template installs by default.\n10\t+arrived in atoma v0.10.0; the release this template installs by default is v0.10.1.\n11\t \n12\t `codex` runs OpenAI's Codex CLI the same way — one `codex exec` process per\n13\t completion, carrying the run's tool servers — so it has no endpoint of its own\n14\t@@ -81,10 +81,9 @@ exported in the run's shell cannot become the account that pays. A run holding\n15\t both credentials is the ambiguity auto-detection refuses, so name the provider\n16\t rather than leaving it to be detected. A definition that selects it may set\n17\t neither `extra_body` nor `extra_headers`, for the reason given above. The\n18\t-provider arrived in atoma v0.10.0, which is the release this template installs by\n19\t-default; a repository that pinned an older `atoma_version` has a binary with no\n20\t-such provider, and a definition naming it there is refused by the core before the\n21\t-run starts. Unlike the two above, the binary is **not** installed for you — atoma\n22\t+provider arrived in atoma v0.10.0; a repository that pinned an older\n23\t+`atoma_version` has a binary with no such provider, and a definition naming it\n24\t+there is refused by the core before the run starts. Unlike the two above, the binary is **not** installed for you — atoma\n25\t starts `/usr/local/bin/codex`, so put it there, or set the `ATOMA_CODEX_BIN`\n26\t repository variable to where it is.\n27\t \n28\tdiff --git a/src/workflows/actions/atoma-cli.ts b/src/workflows/actions/atoma-cli.ts\n29\tindex 4359d5da..7c18b350 100644\n30\t--- a/src/workflows/actions/atoma-cli.ts\n31\t+++ b/src/workflows/actions/atoma-cli.ts\n32\t@@ -242,7 +242,7 @@ import { TypedOutputsStep } from \"./base.ts\";\n33\t  * CLI's environment, because each bills an API account rather than the subscription\n34\t  * this provider spends.\n35\t  */\n36\t-export const ATOMA_DEFAULT_VERSION = \"v0.10.0\";\n37\t+export const ATOMA_DEFAULT_VERSION = \"v0.10.1\";\n38\t \n39\t export const ATOMA_VERSION_DESC =\n40\t   \"Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.\";",
+      "tool_call_id": "chatcmpl-tool-914fea42f49ad5fe"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1322,\"ready\":false,\"blockers\":[{\"kind\":\"checks-pending\",\"detail\":\"required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check on e1fde8c203a9d1d8ac3db2b25d99e55b52e7d48a\\\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it\"}],\"stacked_merge\":false,\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-pending] required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check on e1fde8c203a9d1d8ac3db2b25d99e55b52e7d48a\\\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it\"}",
+      "tool_call_id": "chatcmpl-tool-bf2ed402a78fd2ea"
+    },
+    {
+      "role": "assistant",
+      "content": "The docs fix is right: `docs/agents/reference.md:83-86` now keeps \"The provider arrived in atoma v0.10.0\" and drops only the default claim, and `src/workflows/actions/atoma-cli.ts:245` remains the single v0.10.1 declaration that the three workflows and `check-live-tools.sh` read. No merge-blocking defect is left in the change.\n\nThe merge is held on CI alone: the required `atomaton-check` has not registered on head `e1fde8c` — its workflow run is still in progress. I cannot wait inside this run, so the machinery holds the pull request and calls this review back when the check lands. Nothing is needed from the author in the meantime.",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The doc fix is correct: arrival version kept, only the default claim removed. The diff is now 5 insertions / 6 deletions (was 2/3 — the +3/-3 lines account for the reformat). Wording reads fine.\n\nRemaining: `checks-pending` — the required check `atomaton-check` is in progress on head commit e1fde8c. Per the outcome table: report which check and end, with no directive line; the machinery holds the PR and calls me back when the check lands.\n\nAlso the long line 86 — style, not blocking. I won't block on it; might mention it as a one-line non-blocking note? The role says don't reject for style preference. I could mention it since it's a visible diff artifact, but it risks an extra round. I'll leave it as a brief non-blocking observation? Hmm. The report should be the review verdict. Keeping it short: \"the fix is correct; only the required check is pending, so I can't merge yet.\" Maybe one clause noting the rewrapped line 86 is over-long but harmless — that's optional polish; the instructions say the review should not broaden into optional polish. I'll skip it. Actually, mentioning non-blocking polish is allowed but adds noise; the instruction \"Do not reject for style preference... Do not accept while a known ... defect remains\" — line length is not a defect. Skip.\n\nSo end with a report, no directive line. The machinery will call me back when the check lands.\n\nWait, outcome table: \"checks-pending — the same [as checks-missing]: report which one and end, with no directive line. The machinery holds the pull request and calls you back when the check lands.\"\n\nSo my message: no `/atomaton`, no @mention. Just report.\n\nShould I try get_check_runs on the head sha to see status? The readiness said in_progress. I cannot wait. Report.\n\nWrite concisely in Japanese? The previous review was English, and the re-review request came in Japanese (from atomaton). The thread's language... The PR body is English, prior comment English, the last message Japanese. Hmm. The instruction: \"write in the thread's language\". The thread (PR) body/comments are English; the recent message is Japanese from atomaton (agent). Prior reviewer output English. I'll write in English for consistency with the PR thread and the review history on it. Hmm, but the person this belongs to is Japanese-speaking (@yuma-seno) and wrote the issue in Japanese. The PR thread machinery comments are English. Mixed. My previous comment was English and it was accepted/fine. I'll stay English — the deliverable PR docs are English too.\n\nDraft:\n\nThe docs fix is right: `docs/agents/reference.md:83-86` now keeps \"The provider arrived in atoma v0.10.0\" and drops only the default claim, and the pin is still the single v0.10.1 declaration. No merge-blocking defect remains.\n\nThe merge is held on CI alone: the required `atomaton-check` has not registered on head e1fde8c — the workflow run is in progress. I cannot wait for it inside this run, and the machinery calls this review back when the check lands; nothing is needed from the author.\n\nAdd small note about CI didn't exercise v0.10.1? Already said last round; no need. Maybe mention again briefly? No.\n\nThat's it. No directive line.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a2ab2c9c-6e2b-4550-983b-697baa2a1967",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "Your last message ended the run, and this run changed nothing: no commit was pushed, and no pull request was opened or merged.\n\nA message that calls no tool ends the run, so a step your message announced never happened. If work remains, make that tool call now.\n\nIf the run is complete without a change -- you investigated and nothing needs editing -- say so and give the grounds: that is a finished report. Do not end on a sentence that introduces a next step."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-abb47c4e9d9133bd",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1322}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The machinery is telling me my previous message ended the run without a tool call, and it's reminding me. But that's correct behavior per the role: `checks-pending` → report which check and end with no directive line. The machinery holds the PR and calls me back when the check lands. So there's nothing to do now.\n\nBut now this new turn prompts me: \"If the run is complete without a change -- you investigated and nothing needs editing -- say so and give the grounds: that is a finished report. Do not end on a sentence that introduces a next step.\"\n\nSo I should re-check the check state once (maybe it has landed now — a new turn means time has passed). Let me call check_merge_readiness again; if the check has landed and is green, merge_pr. That would be productive. If still pending, report and end.\n\nLet me check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_579d74bc-46a8-4c2a-98a5-1e73046da601",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1322,\"ready\":false,\"blockers\":[{\"kind\":\"checks-pending\",\"detail\":\"required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check on e1fde8c203a9d1d8ac3db2b25d99e55b52e7d48a\\\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it\"}],\"stacked_merge\":false,\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-pending] required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check on e1fde8c203a9d1d8ac3db2b25d99e55b52e7d48a\\\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it\"}",
+      "tool_call_id": "chatcmpl-tool-abb47c4e9d9133bd"
+    },
+    {
+      "role": "assistant",
+      "content": "No change was needed, and none is blocked on the author: the code and docs are sound, and the only thing standing between this pull request and merge is CI that has not finished.\n\nRe-checked at this head (`e1fde8c`): `check_merge_readiness` still reports `checks-pending` — the required `atomaton-check` has not registered because the workflow run on this commit is in progress. That is the whole of the blocker list. The docs fix from the last round reads correctly (`docs/agents/reference.md:83-86` keeps the v0.10.0 arrival fact for `codex` and drops only the default claim), and `src/workflows/actions/atoma-cli.ts:245` is still the single v0.10.1 declaration the two install steps, the runner's input default and `.github/atomaton/scripts/check-live-tools.sh:121` all read. The regenerated `dist/` output stays uncommitted because it is gitignored, and the tracked adoption copy under `.github/workflows/` lags by design until the release is applied.\n\nNothing in this run can advance it: the check cannot be waited on from inside a run, and dispatching CI again would only duplicate the run already in flight.",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Still pending. Nothing to merge, nothing to edit. Per the role: report which check and end, no directive line. The machinery holds the PR and calls me back when it lands.\n\nI should end with a finished report — no sentence introducing a next step. So say: no blockers in the change; the merge waits on the required check, which is still in progress; nothing to do in this run.\n\nNo tool calls to end with (no directive line, no mention). That is the finished report per the role.\n\nCareful: The machinery's warning says a message with no tool call ends the run — that's intended here; checks-pending says end with no directive line.\n\nWrite the final message.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6cbac585-7c8c-4e70-ac32-61e78ce21d19",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7673082436,
+        "github_comment_id": 7673187283,
         "agent": "reviewer"
       }
     }
@@ -662,11 +862,11 @@
   "metadata": {
     "github_context": {
       "agent": "reviewer",
-      "event_count": 4,
-      "snapshot_hash": "aa85aa2c1f5a250cf7460bdfccdd30e1d75b65dceae70f8b1e897d2ce0e6c1b5",
-      "version": 1,
+      "event_count": 5,
+      "session_number": "1321",
+      "snapshot_hash": "4015f1040bf96420468da6d48a1cb37b8f8e77fc867a4158dd5cce182f8dde5c",
       "type": "issue",
-      "session_number": "1321"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -697,6 +897,41 @@
         }
       },
       "started": "2026-12-13T13:22:04Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T13:30:03Z",
+      "ended_because": "completed",
+      "iterations": 3,
+      "loop_recoveries": 0,
+      "messages": 55,
+      "seconds": 14,
+      "server_calls": {
+        "files_readonly": {
+          "read": 2
+        },
+        "github": {
+          "check_merge_readiness": 1,
+          "get_check_runs": 1,
+          "get_pr_diff": 1
+        }
+      },
+      "started": "2026-12-13T13:29:49Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T13:30:14Z",
+      "ended_because": "completed",
+      "iterations": 2,
+      "loop_recoveries": 0,
+      "messages": 59,
+      "seconds": 10,
+      "server_calls": {
+        "github": {
+          "check_merge_readiness": 1
+        }
+      },
+      "started": "2026-12-13T13:30:04Z"
     }
   ]
 }
