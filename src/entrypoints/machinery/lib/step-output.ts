@@ -14,6 +14,10 @@
  *
  * The bytes are the contract with the workflow: one `name=value` line per output, in
  * the order given.
+ *
+ * `writeGitHubEnv` is the same idea for the other file a step writes: `$GITHUB_ENV`
+ * carries a value to the LATER STEPS of the job, where `$GITHUB_OUTPUT` carries it to the
+ * next step as an expression.
  */
 import { appendFileSync } from "node:fs";
 
@@ -76,4 +80,17 @@ function block(name: string, value: string): string {
   // delimiter; GitHub strips the newline it is given and keeps the rest.
   const body = value === "" || value.endsWith("\n") ? value : `${value}\n`;
   return `${name}<<${delimiter}\n${body}${delimiter}\n`;
+}
+
+/**
+ * Append variables to `$GITHUB_ENV`, in the order given.
+ *
+ * Nothing is written outside a workflow, exactly as for the outputs: a script a person
+ * runs by hand has no later step to hand anything to, and a missing variable read there
+ * as `undefined` would otherwise be a crash in the middle of a working script.
+ */
+export function writeGitHubEnv(variables: Readonly<Record<string, string>>): void {
+  const path = process.env.GITHUB_ENV;
+  if (!path) return;
+  appendFileSync(path, Object.entries(variables).map(([name, value]) => `${name}=${value}\n`).join(""));
 }
