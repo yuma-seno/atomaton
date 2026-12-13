@@ -70,7 +70,7 @@ second half is `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`: optional, and absent is a
 real answer, which is why only a unified login registers it — GitHub cannot store
 an empty secret. A definition that names this provider may set neither
 `extra_body` nor `extra_headers`, for the reason given above. The provider
-arrived in atoma v0.10.0, which is the release this template installs by default.
+arrived in atoma v0.10.0; the release this template installs by default is v0.10.1.
 
 `codex` runs OpenAI's Codex CLI the same way — one `codex exec` process per
 completion, carrying the run's tool servers — so it has no endpoint of its own
@@ -81,10 +81,9 @@ exported in the run's shell cannot become the account that pays. A run holding
 both credentials is the ambiguity auto-detection refuses, so name the provider
 rather than leaving it to be detected. A definition that selects it may set
 neither `extra_body` nor `extra_headers`, for the reason given above. The
-provider arrived in atoma v0.10.0, which is the release this template installs by
-default; a repository that pinned an older `atoma_version` has a binary with no
-such provider, and a definition naming it there is refused by the core before the
-run starts. Unlike the two above, the binary is **not** installed for you — atoma
+provider arrived in atoma v0.10.0; a repository that pinned an older
+`atoma_version` has a binary with no such provider, and a definition naming it
+there is refused by the core before the run starts. Unlike the two above, the binary is **not** installed for you — atoma
 starts `/usr/local/bin/codex`, so put it there, or set the `ATOMA_CODEX_BIN`
 repository variable to where it is.
 
