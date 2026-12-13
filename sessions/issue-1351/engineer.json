@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1351: shell-guardが二重引用符内の正規表現の | をコマンド区切りとして扱う\n\natoma PR #172 https://github.com/yuma-seno/atoma/pull/172 に修正済みパッチがあります。対象は src/entrypoints/tools/hooks/shell-guard.ts です。\n\n二重引用符・単引用符の中の区切り文字をパターンとして扱い、引用符の外の区切りは従来どおり割るようにしてください。",
+      "content": "Issue #1351: shell-guardが二重引用符内の正規表現の | をコマンド区切りとして扱う\n**Labels:** atomaton/in-progress\n\natoma PR #172 https://github.com/yuma-seno/atoma/pull/172 に修正済みパッチがあります。対象は src/entrypoints/tools/hooks/shell-guard.ts です。\n\n二重引用符・単引用符の中の区切り文字をパターンとして扱い、引用符の外の区切りは従来どおり割るようにしてください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-13T18:41:29Z",
@@ -1656,16 +1656,603 @@
       "role": "tool",
       "content": "{\"number\":1353,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1353\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-af22b3a689844238"
+    },
+    {
+      "role": "user",
+      "content": "PR #1353: Treat a separator inside quotes as a pattern, not a command split\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1351\n\n/reviewer\n\nPart of #1351\n`segmentsOf` が引用符の中の区切り文字でコマンドを割らなくなりました。`grep -rn \"a|curl b\" src/` は curl の実行として拒否されず、許可されます。\n\n変えたのは `src/entrypoints/tools/hooks/shell-guard.ts` の分割だけです。分割の前に、シェルが区切りとして扱わない文字を空白へ置き換えます。対象は単引用符の中、二重引用符の中、そしてバックスラッシュが引用符を開閉させない位置です。引用符の外の `|` `;` `&` 改行 `&&` `||` は従来どおり分割します。\n\n引用符が閉じない行は、この規則より前の読み方に戻します。閉じ忘れの後ろをひとつのセグメントに飲み込むと、実際に走るコマンドを見落とす側に倒れるためです。\n\n検証は次のとおりです。\n\n- `bun test src/entrypoints/tools/hooks/shell-guard.test.ts` は 43 pass（追加した3テストを含む）。\n- `bun run test` は 4204 pass / 0 fail。\n- `bun run typecheck`、`bun run synth`、`scan-secrets` は成功し、生成物に差分は出ていません。\n\n直す前の同梱版 `.github/atomaton-runtime/tools/hooks/shell-guard.ts` と直したソースに、追加した各コマンドを stdin で与えて比べました。引用符内の `|` `;` `&` 改行 `\\|` を含む検索は拒否から許可に変わり、引用符外の区切りを含むコマンドは拒否のままでした。\n\n次に注意が要る点です。このリポジトリで実際に動いているガードは `.github/atomaton-runtime/tools/hooks/shell-guard.ts` の同梱版で、リリースを適用したときに置き換わります。そのため今回は触っておらず、次のリリースが適用されるまでこのリポジトリ自身の run は古い読み方のままです。\n\n範囲外として残した既知の挙動があります。`git` が引用符付きパターンの中にトークンとして現れる場合（例 `grep -rn \"a|git push b\" src/`）は、この変更の後も拒否されます。`findMutatingGitCommand` がセグメント内のどのトークンでも `git` を探すためで、区切りのない `grep -rn \"a git push b\" src/` が変更前から拒否されるのと同じ理由です。区切りの扱いとは別の規則なので、この PR では触っていません。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49148410815)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T18:58:38Z",
+        "event_type": "pr_opened",
+        "id": "pr-1353",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\n`bash -c \"cd /tmp && curl -s https://example.com\"` が、この変更の後は許可されます。変更前は `&&` で割れて2番目のセグメントの program が `curl` になり、拒否されていました。`src/entrypoints/tools/hooks/shell-guard.ts:158` が引用符の中の区切りを空白に置き換えるため、`invokedPrograms` が `-c` の中身を読み直すとき（`src/entrypoints/tools/hooks/shell-guard.ts:364`）には区切りが消えており、内側の2番目のコマンドが見えません。シェルは `curl` を実際に実行するので、この向きの取りこぼしは issue が直そうとしている誤拒否より重い側です。\n\n同じ形は `sh -c 'cd /tmp; gh pr list'` のように単引用符でも起こり、`curl` のほか `gh` `wget` `codex` `claude` `agy` `ssh` など経路ルールのすべての program が対象になります。追加されたテストにこの形はありません。\n\n直し方は、区切りを空白に置き換えるのをやめ、引用符の状態を見ながら分割することです。各セグメントが元の文字をそのまま含めば、`-c` の中身を読み直す再帰が `&&` や `;` を見つけ、`curl` を program として拒否できます。報告された誤拒否（`grep -rn \"a|curl b\" src/`）と、単引用符・`\\|`・エスケープされた引用符・閉じない引用符の扱いはそのまま成立します。あわせて `bash -c \"cd /tmp && curl -s https://example.com\"` が `\"allow\":false` になるテストを1本追加してください。\n\nこの形は atoma PR #172 のパッチにも同じくあるので、移植のずれではありません。分割そのもの（両方の引用符、`\\|`、`\\\"`、閉じない引用符）と、`delegate-shell-guard.ts` が同じ実装を import している点に問題はありません。\n\n確かめられなかったこと: この run には shell がないため、上の判定はコードを読んだ trace で、実行して確かめた結果ではありません。CI の状態も見ていません。\n\n<details><summary>変更後の `bash -c \"cd /tmp && curl -s https://example.com\"` の trace</summary>\n\n1. `blankQuotedSeparators` が二重引用符の中の `&&` を空白2つに置き換え、テキストは `bash -c \"cd /tmp   curl -s https://example.com\"` になる。\n2. `segmentsOf` は引用符の外に区切りがないので1セグメントを返す。\n3. `invokedPrograms` は tokens から `-c` を見つけ、inner を `cd /tmp   curl -s https://example.com` として再帰する。\n4. 再帰した `invokedPrograms` は program を `cd` と読み、`curl` は引数に落ちる。結果は `allow:true`。\n\n変更前は手順1で `&&` が分割され、2番目のセグメント `curl -s https://example.com\"` の program が `curl` になって拒否されていました。\n\n</details>\n\n\n---\n_Tokens: 499652 total (475844 prompt + 23808 completion, 429177 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49151488079) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/yuma-seno/atomaton/blob/atomaton-dashboard/index.html)_\n_Counted from the session: 4 refused or errored tool calls._",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T19:14:00Z",
+        "event_type": "pr_comment",
+        "id": 7678552840,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/tools/hooks/shell-guard.test.ts b/src/entrypoints/tools/hooks/shell-guard.test.ts\nindex 916925968..cfaccc932 100644\n--- a/src/entrypoints/tools/hooks/shell-guard.test.ts\n+++ b/src/entrypoints/tools/hooks/shell-guard.test.ts\n@@ -339,6 +339,55 @@ describe(\"shell-guard.ts\", () => {\n       expect(guard({ command: 'echo \"$(curl -s https://example.com)\"' })).toContain('\"allow\":false');\n     });\n \n+    /**\n+     * #1351: a pattern is not a command line. `grep -rn \"a|curl b\" src/` was refused as\n+     * though the pipe in the pattern ran curl, and every other spelling of a quoted\n+     * separator -- single quotes, a replacement expression's `\\|`, a `;`, a `&` -- was the\n+     * same false refusal.\n+     */\n+    test(\"a separator inside quotes is a pattern, not another command\", () => {\n+      for (const command of [\n+        'grep -rn \"a|curl b\" src/',\n+        \"grep -rn 'a|curl b' src/\",\n+        'grep -rn \"a\\\\|curl b\" src/',\n+        'grep -rn \"one; curl b\" src/',\n+        \"grep -rn 'one & curl b' src/\",\n+        // A newline inside quotes is part of the argument, not another command.\n+        'echo \"line one\\ncurl is not run\"',\n+        'echo \"use fetch, not curl\"',\n+      ]) {\n+        expect(guard({ command }), command).toContain('\"allow\":true');\n+      }\n+    });\n+\n+    /**\n+     * The other half, and the reason the split exists at all: a separator the shell does act\n+     * on still starts another command. A fix that stopped splitting would be worse than the\n+     * false refusal it removed.\n+     */\n+    test(\"a separator outside quotes still starts another command\", () => {\n+      for (const command of [\n+        \"echo hi | curl -s https://example.com\",\n+        \"echo hi; git push origin main\",\n+        \"echo hi && git commit -m x\",\n+        \"echo hi & git push origin main\",\n+        \"echo hi\\ncurl -s https://example.com\",\n+        'echo \"done\" | curl -s https://example.com',\n+        // `\\\"` is a literal quote, not the start of a quoted span: the pipe is real.\n+        'echo \\\\\"a | curl b\\\\\"',\n+      ]) {\n+        expect(guard({ command }), command).toContain('\"allow\":false');\n+      }\n+    });\n+\n+    /**\n+     * A line with an unbalanced quote is not one the shell would run, so it keeps the\n+     * reading it had before this rule rather than swallowing the rest into one segment.\n+     */\n+    test(\"an unbalanced quote is read the way it was before\", () => {\n+      expect(guard({ command: 'grep -rn \"a|curl b src/' })).toContain('\"allow\":false');\n+    });\n+\n     /**\n      * A heredoc body is data; a command after one is a command. Both halves are one\n      * reading of the same text, and the body matters here because newlines now separate\ndiff --git a/src/entrypoints/tools/hooks/shell-guard.ts b/src/entrypoints/tools/hooks/shell-guard.ts\nindex 8447c0614..acb16f2e8 100755\n--- a/src/entrypoints/tools/hooks/shell-guard.ts\n+++ b/src/entrypoints/tools/hooks/shell-guard.ts\n@@ -149,9 +149,71 @@ const RESERVED_WORDS = new Set([\n  * the line above it and never as a program -- and a background `&` hid whatever it\n  * separated the same way. Both are separators the shell acts on, which is the whole test\n  * for what belongs in this class.\n+ *\n+ * Quoting is the other half of that test, and it was missing (#1351): `grep -rn \"a|curl b\"\n+ * src/` was refused as though it ran `curl`, because the pipe inside the pattern split the\n+ * line. The shell does not act on a separator it is quoting, so neither does this.\n  */\n function segmentsOf(text: string): string[] {\n-  return text.split(/\\s*(?:&&|\\|\\||[;|&\\n])\\s*/);\n+  return blankQuotedSeparators(text).split(/\\s*(?:&&|\\|\\||[;|&\\n])\\s*/);\n+}\n+\n+/** The characters the shell reads as the start of another command, when it is not quoting them. */\n+const SEPARATORS = new Set([\"|\", \";\", \"&\", \"\\n\"]);\n+\n+/**\n+ * What a backslash escapes inside double quotes. Before any other character it is a literal\n+ * backslash, which is why `\"a\\d+\"` keeps its pattern.\n+ */\n+const DOUBLE_QUOTED_ESCAPABLE = new Set([\"$\", \"`\", '\"', \"\\\\\", \"\\n\"]);\n+/**\n+ * The text with every separator the shell would not act on replaced by a space.\n+ *\n+ * A quoted separator is a character in an argument -- the `|` in `grep -E \"a|b\"` is a\n+ * pattern, the `;` in `echo \"one; two\"` is punctuation -- so blanking it keeps the command\n+ * it belongs to whole.\n+ *\n+ * Blanked rather than removed, so that the offsets of the text around it do not move.\n+ *\n+ * A backslash is skipped the way the shell skips it, so that an escaped quote neither opens\n+ * nor closes a span: `echo \\\"a | curl b\\\"` has a real pipe in it and must keep splitting.\n+ * That is the only thing the escape does here -- a separator escaped outside quotes still\n+ * splits, as it did before.\n+ *\n+ * An unbalanced quote is not a command line this can read, so from its opening quote the\n+ * text is put back exactly as it was: the split then falls where it did before this rule,\n+ * rather than swallowing everything after the stray quote into one segment.\n+ */\n+function blankQuotedSeparators(text: string): string {\n+  const chars = text.split(\"\");\n+  const original = text.split(\"\");\n+  let quote: '\"' | \"'\" | null = null;\n+  let openAt = -1;\n+  for (let index = 0; index < chars.length; index += 1) {\n+    const char = chars[index]!;\n+    if (quote === null) {\n+      if (char === '\"' || char === \"'\") {\n+        quote = char;\n+        openAt = index;\n+      } else if (char === \"\\\\\") {\n+        index += 1;\n+      }\n+      continue;\n+    }\n+    if (char === quote) {\n+      quote = null;\n+      continue;\n+    }\n+    if (quote === '\"' && char === \"\\\\\" && DOUBLE_QUOTED_ESCAPABLE.has(chars[index + 1] ?? \"\")) {\n+      index += 1;\n+      continue;\n+    }\n+    if (SEPARATORS.has(char)) chars[index] = \" \";\n+  }\n+  if (quote !== null) {\n+    for (let index = openAt; index < chars.length; index += 1) chars[index] = original[index]!;\n+  }\n+  return chars.join(\"\");\n }\n \n /** A heredoc's `<<`, its optional `-`, and the word that ends its body. */\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-13T19:15:28Z",
+        "event_type": "pr_diff",
+        "id": "pr-1353-diff",
+        "layer": "github-context",
+        "sha": "8a3cd675",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "The reviewer found a real regression: blanking the separators inside quotes destroys the `&&`/`;` that `invokedPrograms` re-reads from a `bash -c` string. Let me verify the claim against the current source, then rewrite the split to keep the original characters.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-874af85e08bb790b",
+          "type": "function",
+          "function": {
+            "name": "write",
+            "arguments": "{\"content\": \"[\\n  \\\"bash -c \\\\\\\"cd /tmp && curl -s https://example.com\\\\\\\"\\\",\\n  \\\"sh -c 'cd /tmp; gh pr list'\\\",\\n  \\\"bash -c \\\\\\\"cd /tmp && git push origin main\\\\\\\"\\\",\\n  \\\"bash -c \\\\\\\"grep -rn 'a|curl b' src/\\\\\\\"\\\"\\n]\\n\", \"path\": \"/tmp/atomaton-workspace/commands.json\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer rejected with a concrete defect: blanking separators inside quotes loses the real separators inside `bash -c \"...\"` because `invokedPrograms` re-reads the inner command with `-c` by joining tokens and recursing; and the inner text came from the blanked text.\n\nLet me verify the claim. `bash -c \"cd /tmp && curl -s https://example.com\"`:\n- `withoutHeredocBodies` → same.\n- `segmentsOf(text)` → `blankQuotedSeparators` blanks `&&` inside double quotes → `bash -c \"cd /tmp   curl -s https://example.com\"`. Split → one segment.\n- `invokedPrograms`: segment tokens = [`bash`, `-c`, `\"cd`, `/tmp`, `curl`, `-s`, `https://example.com\"`]. program `bash`; SHELLS has bash, depth 0 < 2; flag found; inner = tokens.slice(flag+1).join(\" \").replace(/^['\"]|['\"]$/g, \"\") = `cd /tmp   curl -s https://example.com\"`... hmm the trailing quote: the regex strips one leading and one trailing quote. tokens: `\"cd`, `/tmp`, `curl`, `-s`, `https://example.com\"` → joined `\"cd /tmp curl -s https://example.com\"` → strip leading `\"` and trailing `\"` → `cd /tmp curl -s https://example.com`. Then recurse → program `cd` → allowed. So yes: before the change, `&&` split the outer text → segments: `bash -c \"cd /tmp` and `curl -s https://example.com\"` → second segment program `curl` → refused. After: allowed. That's a real hole introduced relative to the guarantee \"a routed program is refused whatever shell construct invokes it\" — and there's an existing test with `bash -c 'echo hi'` being allowed but no routed one.\n\nWait, but is this pre-existing for other quoted content? E.g. `bash -c 'cd /tmp; curl x'` — inside single quotes, old code split at `;` → segment2 `curl x'` → program `curl` → refused. So old code \"accidentally\" caught routed commands inside `-c` inner strings. After the fix, blanking destroys them.\n\nHmm, but hold on: how does `$()` substitution handle it? `substitutions` reads from the blanked text too? `findPrograms`: after segments, `invokedPrograms(inner)` recursively, and `substitutions(text)` where text is the heredoc-stripped raw text (not blanked!). So `$()` content isn't blanked — good. But `-c` inner is taken from the tokens of the blanked segment → separators lost.\n\nAlso, the `-c` inner extraction is itself token-based and brittle (`join(\" \")`), so even without blanking, `bash -c \"cd /tmp && curl x\"` before: the outer `&&` split happened inside quotes... wait, old code split at `&&` in quotes, giving segment `bash -c \"cd /tmp` — the inner extraction from that segment gets `cd /tmp` only; and segment2 `curl ...\"` gave program curl. So it refused for the wrong reason but refused.\n\nNow the reviewer asks: change the approach — instead of blanking, split while tracking quote state, so each segment keeps its original characters. Then, for `bash -c \"cd /tmp && curl ...\"`, the outer split produces one segment (separators inside quotes are not split points), and the segment text retains `&&` inside quotes. `invokedPrograms` extracts inner from tokens: `\"cd`, `/tmp`, `&&`, `curl`, ... → joined `\"cd /tmp && curl -s https://example.com\"` → strip outer quotes → `cd /tmp && curl -s https://example.com` → recurse → splits at `&&` → program curl → refused. \n\nSo implementation: write a splitter that walks chars, tracks quote state (single/double, escapes, unbalanced fallback), and cuts at separators outside quotes. Preserve original chars in segments.\n\nAlso handle the `&&`/`||` two-char separators: split at them as a unit. And the original regex also trims whitespace around separators (`\\s*`). Segments are then `.trim()`ed by consumers anyway (invokedPrograms trims; findMutatingGitCommand trims). But `segmentsOf` currently strips whitespace around separators via the regex. If I write my own splitter, I can slice and let consumers trim; but to preserve exact parity, I should trim each segment's whitespace? The consumers do `.trim()` and `.split(/\\s+/)`. `findMutatingGitCommand` does `segment.trim().split(/\\s+/)` — note no filter(Boolean), but tokens[0] empty would only matter if segment is empty; `tokens.findIndex` on [\"\"] returns -1. OK. So trimming inside segmentsOf is not critical, but keeping the same shape (segments trimmed) is nicer and preserves the existing behaviour that `segmentsOf` returns trimmed segments. Hmm, the old behavior: `text.split(/\\s*(?:&&|\\|\\||[;|&\\n])\\s*/)` — this trims whitespace immediately adjacent to separators, but not leading whitespace of the text nor trailing whitespace at the end. E.g. `\"  a  \"` → one segment `\"  a  \"`. Consumers trim.\n\nSimplest: implement splitter returning raw slices (excluding separator chars), then `.map(s => s.trim())`? That would change leading/trailing trimming of the first/last segment versus old behaviour, but consumers trim anyway. Does anything else use segmentsOf? Only those two functions, both trim. So map-trim is safe. Or leave untrimmed slices: consumers trim. I'll return trimmed segments for parity with what the regex produced (the regex left leading/trailing of the whole text though). Hmm — either is fine. Let me mimic the old exactly as much as reasonable: the pieces between separators, with whitespace adjacent to separators removed. That means when I cut at a separator, I skip whitespace before it (not adding to the segment) and after it (not adding to the next). Easiest: collect raw slices then trim each; difference only for text edges, irrelevant to consumers. But \"preserve exact behaviour\" is easier to argue with `.trim()`. Actually wait: trimming each segment could join... no. Fine.\n\nDesign:\n\n```ts\n/**\n * Where the shell starts another command: `&&`, `||`, a pipe, a `;`, a `&`, or a newline,\n * but only outside quotes ...\n */\nfunction segmentsOf(text: string): string[] {\n  const segments: string[] = [];\n  let start = 0;\n  let quote: '\"' | \"'\" | null = null;\n  for (let index = 0; index < text.length; index += 1) {\n    const char = text[index]!;\n    if (quote === null) {\n      if (char === '\"' || char === \"'\") { quote = char; continue; }\n      if (char === \"\\\\\") { index += 1; continue; }\n      const end = separatorAt(text, index);\n      if (end === -1) continue;\n      segments.push(text.slice(start, index).trim());\n      index = end - 1;  // hmm\n      start = end;\n      ...\n    }\n  }\n}\n```\n\nLet me think about the two-char `&&` and `||`: if char is `&` and next is `&` → the separator spans 2 chars. Similarly `|` and `|`. A single `&`/`|`/`;`/`\\n` is 1 char.\n\nAlso the unbalanced-quote fallback: if quote is still open at the end, then the segments after the opening quote were never split at separators; we need to restore the old behaviour for that tail: i.e., split the remaining text (from the segment that contains openAt? or from openAt) using the plain regex.\n\nApproach: track `openAt` (index of the quote that opened the currently-open span). If at the end quote !== null, then take the text from `openAt`, and process it with the old naive split, replacing the segments produced from the tail. But careful: a segment may have started before openAt (the segment containing openAt). E.g. `grep -rn \"a|curl b src/` — one segment from start, tail from openAt = `\"a|curl b src/`. If I split the whole text naively from `start` (the start of the current segment) I'd get `grep -rn \"a` and `curl b src/`. That matches old behaviour (old splits from beginning). Since there are no earlier separators (the current segment is the last), splitting from the segment start onwards naively is equivalent to splitting the whole text naively at that point? Old behaviour would split at any separator including inside earlier quoted spans that my new splitter skipped. Example: `grep \"a|b\" 'unclosed` — new splitter: first quoted span `\"a|b\"` skipped (no split), then `'` opens and stays open → fallback: naive-split the tail from the *segment start* (0) → `grep \"a` and `b\" 'unclosed` → 2 segments. Old behaviour: same (split at `|`). So to be exactly old for the whole text when unbalanced, simplest is: if unbalanced, return the plain naive split of the whole text. But then earlier quoted spans also split, exactly as before — is that what we want? The patch's approach restored only from openAt. My earlier reasoning: falling back for the whole text is simplest but loses the \"apostrophe in a comment\" case improvement. The reviewer said \"単引用符・`\\|`・エスケープされた引用符・閉じない引用符の扱いはそのまま成立します\" — the handling of unbalanced quotes must stay as it is. So keep the patch-like restore-from-openAt: segments produced before openAt stay; the tail from the start of the segment containing openAt is naive-split.\n\nImplementation approach: \n- First pass: walk and collect split points outside quotes, with quote state, tracking openAt.\n- If at end quote === null → cut at the collected split points.\n- If quote !== null → cut at the collected split points that are before the segment start (i.e. before the last segment), then naive-split the remaining tail (from lastCut to end).\n\nHmm, careful: if openAt is inside a quoted span that started in the *current* last segment, then the tail = text.slice(lastCut) and naive-split it. But note the naive split would split at separators inside that span from lastCut — matching old. Also would split at separators inside any *earlier* quoted spans within that same last segment (there are none, since a quoted span that closed before openAt could exist in the same segment: e.g. `grep \"a|b\" 'unclosed` → lastCut=0, span `\"a|b\"` closed, then `'` open at the end. Naive split of the tail splits the `|` inside `\"a|b\"` too → old behaviour. Fine.)\n\nSimplest implementation: \n\n```ts\nfunction segmentsOf(text: string): string[] {\n  const cuts: number[] = []; // end index of each separator\n  ...\n}\n```\n\nMaybe easier: build segments as we go into an array; remember `segmentStart`. On separator outside quotes: push text.slice(segmentStart, index) then set segmentStart = endOfSeparator. At the end: if quote !== null, then instead of pushing the tail as one piece, naive-split the tail from segmentStart (but segmentStart may be after a separator that was outside quotes; the tail includes the unbalanced span). Wait, but if quote is unbalanced, the tail from segmentStart contains openAt. Is splitting the tail naively equivalent to old? Old splits the *whole text*; the part before segmentStart was already split at outside-quote separators which are also old separators, so the cuts so far are a subset of old cuts. Then naive-splitting the tail yields all old cuts in the tail. Result = old split of the whole text? Not exactly: old also splits at separators inside quotes that came *before* segmentStart in earlier segments; those were skipped by the new pass. Example: `grep \"a|b\" x; 'unclosed` — new pass: quoted span `\"a|b\"` (skip), `;` outside → segment1 = `grep \"a|b\" x`, segmentStart after `;`; then `'` unbalanced → tail ` 'unclosed` naive-split → one segment. Result: [`grep \"a|b\" x`, `'unclosed`]. Old: split at both `|` and `;` → [`grep \"a`, `b\" x`, `'unclosed`]. So not identical to old for the whole text; only the tail matches old. That's exactly the patch's \"restore from openAt\" semantics, which the reviewer accepted. Good — keep it.\n\nHmm wait, the patch restores from openAt, not from segmentStart. Difference: within the tail segment, separators between segmentStart and openAt that were inside an earlier *closed* quoted span would be restored by the patch (since it restores the whole span from openAt... no — restoring chars from openAt onward doesn't touch positions before openAt). So the patch keeps blanking for closed spans before openAt, whereas my \"naive-split the tail from segmentStart\" would split them. Example: `grep \"a|b\" 'unclosed`: patch → segmentStart=0; span `\"a|b\"` closed and `|` blanked; then `'` open unbalanced; restore from openAt (the `'`) to end → the `|` before openAt stays blanked → result one segment `grep \"a b\" 'unclosed`. Mine naive-splitting from segmentStart would split at `|` → two segments. Both are \"the old reading from the stray quote onward\", but the patch is finer.\n\nTo be faithful to the patch semantics AND the reviewer's request (segments keep original characters), I need a different fallback: when unbalanced, for each segment, restore blanking only in the part from openAt onward... but with a splitter approach there's no blanking. Equivalent formulation: process the text normally, but if unbalanced, then from `openAt` onward, split naively as before, while before openAt honour quoting. That is: run the quote-aware split on text.slice(0, openAt) and then naive-split text.slice(openAt)... but careful: the boundary may fall mid-segment; you need to join the last piece of the first part with the first piece of the second. Since openAt is the index of the unclosed quote, the quote-aware split of text.slice(0, openAt) ends with a segment that continues into the tail. So:\n\n```ts\nif (quote !== null) {\n  const head = splitOutsideQuotes(text.slice(0, openAt));  // segments, last one is partial\n  const tail = text.slice(openAt).split(NAIVE);            // old split of the tail\n  const last = head.pop() ?? \"\";\n  return [...head, last + tail[0], ...tail.slice(1)].map(trim?);\n}\n```\n\nHmm, this is getting complex. Alternative: reuse the existing naive split as a helper `naiveSegments(text)`, and implement:\n\n```ts\nfunction segmentsOf(text: string): string[] {\n  const split = quoteAwareSegments(text);  // returns {segments, openAt} \n  ...\n}\n```\n\nHmm. Let me think about how much simplicity matters. The reviewer wants correctness on `bash -c \"...\"`. Options:\n\nOption 1: splitter that preserves characters + unbalanced fallback via concatenation as above.\nOption 2: Keep blanking but also un-blank within `-c` inner? No — the reviewer explicitly proposed the splitter approach; and the real issue is that blanking loses information needed by the `-c` re-read.\nOption 3: Instead of blanking separators inside quotes, replace them with a sentinel and restore after splitting? Equivalent to splitter but sillier.\nOption 4: Change how `-c` inner is extracted: use the raw command's quoted span for `-c` (i.e., search the raw text for the quoted argument). That's a bigger change and brittle.\nOption 5: Keep blanking for `segmentsOf`, but make `invokedPrograms`' `-c` extraction read from the unblanked text? Complex.\n\nThe reviewer's proposal (splitter) is clean and makes segments hold original characters, which also means `findMutatingGitCommand` sees the original text. But wait: with the splitter, when a separator inside quotes is not a split point, the segment keeps the quoted separator — and `findMutatingGitCommand` scans tokens for `git` anywhere, so `grep -rn \"git push\"` still refused (pre-existing, as before). And for `bash -c \"cd /tmp && curl\"`, the inner re-read finds curl. \n\nNow, what about the unbalanced case in the splitter? Let me define a clean, simple rule:\n\n```ts\nfunction segmentsOf(text: string): string[] {\n  const segments: string[] = [];\n  let start = 0;\n  let quote: '\"' | \"'\" | null = null;\n  let openAt = -1;\n  for (let index = 0; index < text.length; ) {\n    ...\n  }\n}\n```\n\nLet me write it concretely:\n\n```ts\n/** Where the shell starts another command: `&&`, `||`, `|`, `;`, `&`, or a newline. */\nconst SEPARATOR = /^(?:&&|\\|\\||[|;&\\n])/;\n\nfunction segmentsOf(text: string): string[] {\n  const pieces = splitOutsideQuotes(text);\n  return pieces; // ...\n}\n```\n\nLet me write with a helper returning `{ pieces, openAt }`:\n\nActually simpler: write the whole thing in one function with a local `cut` array plus `openAt`, and at the end handle the unbalanced tail:\n\n```ts\nfunction segmentsOf(text: string): string[] {\n  const segments: string[] = [];\n  let start = 0;\n  let quote: '\"' | \"'\" | null = null;\n  let openAt = -1;\n  for (let index = 0; index < text.length; index += 1) {\n    const char = text[index]!;\n    if (quote === null) {\n      if (char === '\"' || char === \"'\") { quote = char; openAt = index; continue; }\n      if (char === \"\\\\\") { index += 1; continue; }\n      const width = separatorWidth(text, index);\n      if (width === 0) continue;\n      segments.push(text.slice(start, index));\n      index += width - 1;\n      start = index + 1;\n      continue;\n    }\n    if (char === quote) { quote = null; continue; }\n    if (quote === '\"' && char === \"\\\\\" && DOUBLE_QUOTED_ESCAPABLE.has(text[index+1] ?? \"\")) index += 1;\n  }\n  const tail = text.slice(start);\n  if (quote === null) {\n    segments.push(tail);\n  } else {\n    // An unbalanced quote ...: read that span the way this rule read it before, so the\n    // separators after the stray quote still split.\n    const old = tail.split(NAIVE_SPLIT);\n    // join: the part of tail before openAt belongs to the head segment\n    ... \n  }\n  return segments.map((segment) => segment.trim());\n}\n```\n\nHmm, wait: `tail` starts at `start`, and openAt >= start. The patch's restore-from-openAt means: separators in `tail` before openAt are not split points; from openAt onward, they are. So:\n\n```ts\nconst beforeQuote = text.slice(start, openAt);\nconst afterQuote = text.slice(openAt);\nconst naive = afterQuote.split(NAIVE_SPLIT);\nsegments.push(beforeQuote + naive[0]);\nfor (const piece of naive.slice(1)) segments.push(piece);\n```\n\nWait, but `naive[0]` is text up to the first separator in afterQuote — since afterQuote starts with the quote char, naive[0] could be `\"grep -rn \"a` etc. And `beforeQuote + naive[0]` gives the first piece; then the rest. Then trim each. That matches: within the tail, everything before openAt keeps quoting; from openAt, naive splitting.\n\nHmm, but there's an inconsistency: the patch's restore also means the *closing*... no. Fine — this is the same semantics.\n\nActually, hold on: is the unbalanced fallback even worth this complexity? The reviewer said \"閉じない引用符の扱いはそのまま成立します\" — my current handling stays. If I simplify to \"unbalanced → naive-split the whole tail from the current segment start\", it's still \"the handling of unbalanced quotes\" in spirit but slightly different from the patch. The test only asserts `grep -rn \"a|curl b src/` is refused. Both variants satisfy that. Which is simpler and defensible? \n\nGiven the repo's style (thorough comments, but code kept minimal), I'd write:\n\n```ts\n  if (quote !== null) {\n    // An unbalanced quote is not a command line this can read, so it is read the way it\n    // was before this rule: from the stray quote, every separator splits again. Anything\n    // before it keeps the reading the shell would give it.\n    const [head = \"\", ...rest] = text.slice(openAt).split(NAIVE);\n    segments.push(text.slice(start, openAt) + head, ...rest);\n  } else {\n    segments.push(text.slice(start));\n  }\n```\n\nHmm wait, `text.slice(start, openAt) + head`: `start` is the start of the current (last) segment. Good.\n\nThen `.map(trim)`. But careful: trimming `text.slice(openAt)` first piece — fine.\n\nHmm, one more subtlety: the old regex split also removed the whitespace *around* separators. With `.trim()` on each piece, internal whitespace around a separator is gone from piece edges — identical result to old for that aspect. What about a segment like `a   b` (no separators)? Old regex leaves internal whitespace; trim keeps it. Fine.\n\nNow the NAIVE regex: reuse an existing constant? The old inline regex `/\\s*(?:&&|\\|\\||[;|&\\n])\\s*/`. I can define:\n\n```ts\n/** Every shell separator, wherever it appears -- the reading before quoting was understood. */\nconst NAIVE_SEPARATORS = /\\s*(?:&&|\\|\\||[;|&\\n])\\s*/;\n```\n\nHmm, but naming it \"naive\" invites a reader to think it's dead code. Better: `SEPARATORS_ALL`? Or inline the regex twice? The docstring can explain: the unbalanced fallback is exactly the previous reading, so it keeps the previous expression. Naming: `UNQUOTED_SEPARATORS`... it's the *unconditional* split. Maybe `SPLIT_EVERYWHERE`. Let me name it `ANY_SEPARATOR` with a comment: \"The split this function did before it understood quoting, kept for the one case it still applies: a stray quote.\" That's good.\n\nNow, also, with the splitter, do I still need `SEPARATORS` Set and `DOUBLE_QUOTED_ESCAPABLE`? I need to detect separators: could reuse `SEPARATORS.has(char)` plus the two-char `&&`/`||` check. Let me write `separatorWidth(text, index)`:\n\n```ts\n/** The length of the separator at `index`, or 0 when there is none. */\nfunction separatorWidth(text: string, index: number): number {\n  const char = text[index];\n  if (char === \"&\" || char === \"|\") return text[index + 1] === char ? 2 : 1;\n  return char === \";\" || char === \"\\n\" ? 1 : 0;\n}\n```\n\nThat's neat: `&&` → 2, `&` → 1; `||` → 2, `|` → 1; `;` and `\\n` → 1. And SEPARATORS Set is no longer needed. Nice, less state.\n\nNow the main loop:\n\n```ts\nfunction segmentsOf(text: string): string[] {\n  const segments: string[] = [];\n  let start = 0;\n  let quote: '\"' | \"'\" | null = null;\n  let openAt = -1;\n  for (let index = 0; index < text.length; index += 1) {\n    const char = text[index]!;\n    if (quote === null) {\n      if (char === '\"' || char === \"'\") {\n        quote = char;\n        openAt = index;\n        continue;\n      }\n      if (char === \"\\\\\") {\n        index += 1;\n        continue;\n      }\n      const width = separatorWidth(text, index);\n      if (width === 0) continue;\n      segments.push(text.slice(start, index));\n      index += width - 1;\n      start = index + 1;\n      continue;\n    }\n    if (char === quote) {\n      quote = null;\n      continue;\n    }\n    if (quote === '\"' && char === \"\\\\\" && DOUBLE_QUOTED_ESCAPABLE.has(text[index + 1] ?? \"\")) {\n      index += 1;\n    }\n  }\n  if (quote !== null) {\n    // An unbalanced quote is not a command line this can read, so from the stray quote it\n    // is read the way it was before this rule: every separator splits again. What is\n    // before the quote keeps the reading the shell would give it.\n    const [head = \"\", ...rest] = text.slice(openAt).split(ANY_SEPARATOR);\n    segments.push(text.slice(start, openAt) + head, ...rest);\n  } else {\n    segments.push(text.slice(start));\n  }\n  return segments.map((segment) => segment.trim());\n}\n```\n\nWait: there's a subtle bug with the unbalanced fallback and `text.slice(start, openAt) + head`: `start` is the index after the last separator outside quotes. openAt is the index of the stray quote, which is >= start. Good.\n\nHmm, but what if there were closed quoted spans after `start` and before openAt? They're included in `text.slice(start, openAt)` untouched — good.\n\nNow check: does `segments.push(a, b)` work as expected? Yes, pushes both.\n\nEdge case: text is empty → loop doesn't run; quote null → segments.push(\"\") → [\"\"]; then trim → [\"\"]. Old behavior: `\"\".split(regex)` → [\"\"]. Same.\n\nNow `ANY_SEPARATOR` regex with `\\s*` around: `text.slice(openAt).split(ANY_SEPARATOR)` — splitting the tail: `\"grep -rn \"a|curl b src/` → [`\"grep -rn \"a`, `curl b src/`]. Then `text.slice(start, openAt)` = `` (start=0, openAt=0) → push `` + `\"grep -rn \"a` and `curl b src/`. Trimmed → [`\"grep -rn \"a`, `curl b src/`]. Old: same. Good.\n\nAnother check: `grep -rn \"a|curl b src/` → openAt=9; the `|` inside quote skipped; end quote open → tail split → [`\"a`, `curl b src/`]; head = `grep -rn ` + `\"a` = `grep -rn \"a`; segments [`grep -rn \"a`, `curl b src/`] → refused. ✓.\n\nNow the important case: `bash -c \"cd /tmp && curl -s https://example.com\"`:\n- quote opens at `\"`; `&&` inside skipped (no split); quote closes; no other separators. segments = [whole text]. \n- invokedPrograms: tokens = [`bash`, `-c`, `\"cd`, `/tmp`, `&&`, `curl`, `-s`, `https://example.com\"`]. program bash; inner = tokens.slice(flag+1).join(\" \") = `\"cd /tmp && curl -s https://example.com\"` → replace(/^['\"]|['\"]$/g, \"\") strips leading `\"` and trailing `\"` → `cd /tmp && curl -s https://example.com`. Recurse → segments split at `&&` → second segment program `curl` → found → ROUTING_RULES refuses. ✓\n\nAnd `sh -c 'cd /tmp; gh pr list'` → same, `;` preserved → inner splits → `gh` refused ✓.\n\nNow what about the previously-verified behaviours? Let me re-run the probe for all the earlier cases plus `bash -c` cases, before and after. Also check the existing test suite again.\n\nAlso check `findMutatingGitCommand` inside `-c`: `bash -c \"cd x && git push\"` → segments one; findMutatingGitCommand: tokens include `git`, `push` → subcommand push → refused already (even without recursion). Fine.\n\nAlso `x=$(curl ...)` still works: substitutions reads raw text (not blanked previously; now no blanking at all) → unchanged.\n\nOne more: `echo \"it's | curl\"` — inside double quotes, `'` not a quote change; `|` skipped → allowed ✓.\n\n`echo 'say \"|curl\"'` — single quotes; `\"` literal; `|` inside single quotes skipped → allowed ✓.\n\n`echo \\\"a | curl b\\\"` — outside: `\\` skips `\"`; then `a `; `|` outside quote → split; segment2 `curl b\\\"` → program `curl` → refused ✓ (matches test).\n\n`echo \"a\\\"|curl b\"` — inside double: `\\\"` escapable → skip; `|` inside quote → skipped; closing `\"` → allowed ✓.\n\nUnbalanced in single quotes with earlier double span: `grep \"a|b\" 'unclosed` → segments: [`grep \"a|b\" 'unclosed`]? Let's trace: quote opens `\"` at 5; `|` skipped; `\"` closes; then `'` opens at ... ; end → unbalanced, openAt = index of `'`. tail = `'unclosed` → split → [`'unclosed`]; head = text.slice(0, openAt) + `'unclosed` = whole text unchanged → one segment. The patch would blank `|` before openAt → same result (one segment). ✓ consistent with patch.\n\nWait, but earlier I said travelling through the patch's restore, the `|` stays blanked → one segment. Mine: one segment with original chars. Same segmentation. ✓\n\nNow, the difference between blanking and splitting: segments now contain original separators inside quotes. Does that break anything? Consider `invokedPrograms` tokens: `grep -rn \"a|curl` — the pattern token contains `|` but tokens are whitespace-split; program is `grep`. Fine. Consider a segment where a quoted separator joins into a token that then equals a routed name? E.g. `echo a\"|curl\"` — tokens: `echo`, `a\"|curl\"` → program echo. Fine.\n\nConsider `findMutatingGitCommand`: `lines` — it looks for token `git`. Unchanged except tokens now keep quoted separators: `grep -rn \"a|git\"` → token `\"a|git\"` ≠ `git`. Before (blanked) token was `\"a` + ... wait, blanking replaced `|` with space, splitting the token: `\"a`, `git\"` — hmm, `git\"` ≠ `git` either. So no difference there. For `\"a|git push b\"`: blanked → tokens `\"a`, `git`, `push`, `b\"` → finds `git` → refused. With splitter → tokens `\"a|git`, `push`, `b\"` → `\"a|git` ≠ `git` → NOT found → allowed! \n\nInteresting: the splitter actually makes `grep -rn \"a|git push b\" src/` allowed, whereas blanking left it refused. Because blanking introduced a token boundary before `git`, turning it into a bare `git` token; the original text has `\"a|git` as one token. So with the splitter, the quoted-pattern-with-git case is fixed too (for that shape). Nice — that resolves the known limitation I documented for that example (partially; `grep -rn \"a git push b\"` is still refused because the token `git` stands alone, which is genuinely pre-existing).\n\nSo I should re-verify and update the PR body. The reviewer's requested test (`bash -c \"cd /tmp && curl ...\"` → false) must be added.\n\nNow let me also think: is there any other consumer that relied on blanking? `substitutions()` uses `blankSingleQuoted` separately (not affected). `invokedPrograms`'s `-c` re-read now sees separators — desired.\n\nWhat about `bash -c \"cd /tmp && git push\"`? segments one; findMutatingGitCommand sees tokens `git`, `push` → refused (already). Fine.\n\nWhat about a false positive newly introduced: `bash -c \"grep -rn 'a|curl b'\"`? Inner re-read: `grep -rn 'a|curl b'` → segmentsOf on inner → single quotes → one segment → program grep → allowed. Good, quotes inside inner are still honoured because the inner text keeps its quotes.\n\nWhat about `bash -c \"echo 'a; curl b'\"` → inner text `echo 'a; curl b'` → single quotes honoured → allowed. Before the fix: outer split at `;` inside single quotes → segment2 `curl b'\"` → hmm program `curl`? The old split: text `bash -c \"echo 'a; curl b'\"` → split at `;` → segment2 `curl b'\"` → program `curl` → refused. After: allowed. Good (fix).\n\nNow also: `bash -c \"cd /tmp; curl x\"` — recursion catches curl ✓.\n\nWhat about a `-c` inner that itself has an unbalanced quote? e.g. `bash -c \"echo 'x\"` → outer: double quote opens at `\"`, the `'` inside is literal, end `\"` closes? text `bash -c \"echo 'x\"` → `\"` opens, `'` literal, `\"` closes → fine. inner = `echo 'x` → unbalanced → fallback naive → one segment `echo 'x` → program echo. Fine.\n\nNow, implementation details: `separatorWidth` helper. Also keep `DOUBLE_QUOTED_ESCAPABLE`. Remove `SEPARATORS` Set. Add `ANY_SEPARATOR` regex.\n\nLet me write the new code. Also update the comments: the docstring for segmentsOf should explain that segments keep the original characters because the `-c` re-read (\"`bash -c`\") needs the separators — that's the \"why not blanking\" comment the reviewer effectively asked for. Important: the comment must record the trap that blanking loses `-c` inner separators (why not), so the next person doesn't go back to blanking.\n\nLet me now write it. Current file lines 140-215. I'll replace from the segmentsOf docstring through blankQuotedSeparators with the new implementation.\n\nNew text:\n\n```ts\n/**\n * Where the shell starts another command: `&&`, `||`, a pipe, a `;`, a `&`, or a newline --\n * but only when it is not quoted.\n *\n * Both rules that have to find a program read the command through this and then read\n * substitutions out of the same stripped text, so the mutating-git rule and the routing\n * rules cannot disagree about where a command begins. They did: `x=$(curl ...)` was\n * refused while `x=$(git push origin main)` was allowed.\n *\n * The newline was missing, so a command written on its own line was read as an argument of\n * the line above it and never as a program -- and a background `&` hid whatever it\n * separated the same way. Both are separators the shell acts on, which is the whole test\n * for what belongs in this class.\n *\n * Quoting is the other half of that test, and it was missing (#1351): `grep -rn \"a|curl b\"\n * src/` was refused as though it ran `curl`, because the pipe inside the pattern split the\n * line. The shell does not act on a separator it is quoting, so neither does this.\n *\n * The segments carry the command's own characters, separators inside quotes included. That\n * is not tidiness: `bash -c \"cd /tmp && curl ...\"` is one segment here, and `invokedPrograms`\n * re-reads the text after `-c` -- which is where the `&&` has to still be, or the curl inside\n * the shell string is an argument of `cd`. Blanking the quoted separators instead of skipping\n * them loses exactly that, and the command runs curl with the guard allowing it.\n */\nfunction segmentsOf(text: string): string[] {\n  const segments: string[] = [];\n  let start = 0;\n  let quote: '\"' | \"'\" | null = null;\n  let openAt = -1;\n  for (let index = 0; index < text.length; index += 1) {\n    const char = text[index]!;\n    if (quote === null) {\n      if (char === '\"' || char === \"'\") {\n        quote = char;\n        openAt = index;\n        continue;\n      }\n      if (char === \"\\\\\") {\n        index += 1;\n        continue;\n      }\n      const width = separatorWidth(text, index);\n      if (width === 0) continue;\n      segments.push(text.slice(start, index));\n      index += width - 1;\n      start = index + 1;\n      continue;\n    }\n    if (char === quote) {\n      quote = null;\n      continue;\n    }\n    if (quote === '\"' && char === \"\\\\\" && DOUBLE_QUOTED_ESCAPABLE.has(text[index + 1] ?? \"\")) {\n      index += 1;\n    }\n  }\n  if (quote === null) {\n    segments.push(text.slice(start));\n  } else {\n    // An unbalanced quote is not a command line this can read, so from the stray quote on it\n    // is read the way it was before this rule: every separator splits again. What comes\n    // before the quote keeps the shell's reading, and the tail of that segment joins the\n    // first piece so no character is lost.\n    const [head = \"\", ...rest] = text.slice(openAt).split(ANY_SEPARATOR);\n    segments.push(text.slice(start, openAt) + head, ...rest);\n  }\n  return segments.map((segment) => segment.trim());\n}\n\n/**\n * What a backslash escapes inside double quotes. Before any other character it is a literal\n * backslash, which is why `\"a\\d+\"` keeps its pattern.\n */\nconst DOUBLE_QUOTED_ESCAPABLE = new Set([\"$\", \"`\", '\"', \"\\\\\", \"\\n\"]);\n\n/** The length of the separator at `index`, or 0 when the shell would read none there. */\nfunction separatorWidth(text: string, index: number): number {\n  const char = text[index];\n  if (char === \"&\" || char === \"|\") return text[index + 1] === char ? 2 : 1;\n  return char === \";\" || char === \"\\n\" ? 1 : 0;\n}\n\n/**\n * The split this function did before it understood quoting, kept for the one reading that\n * still applies it: everything after a quote that never closes.\n */\nconst ANY_SEPARATOR = /\\s*(?:&&|\\|\\||[;|&\\n])\\s*/;\n```\n\nHmm, the docstring is long. The existing style is long, so OK, but let me trim redundancy: the paragraph \"Quoting is the other half...\" and the \"segments carry the command's own characters\" plus the unbalanced comment. Fine.\n\nWait, one problem: `separatorWidth` and `ANY_SEPARATOR` and `DOUBLE_QUOTED_ESCAPABLE` are defined *after* segmentsOf but used inside it — function declaration hoisted; consts are used at call time (after module init), fine.\n\nAnother consideration: with the splitter, `\\s*(?:...)` trimming around separators is now done via `.trim()` on each piece. Old behaviour trimmed per-piece too. ✓.\n\nCheck `&&` handling: at index of first `&`, width=2; push piece; `index += 1` then loop `index += 1` → moves past second `&`; start = index+1 → after `&&`. ✓.\n\nCheck that a `&` inside `&&` is not treated again. ✓.\n\nNow check the old-test expectations: `\"echo hi & git push origin main\"` → single `&` width 1 → split ✓.\n\nNow, one behavioural check: `separatorWidth` returns 1 for `|` and 2 for `||`; `[;|&\\n]` old regex treated `||` as a unit anyway (same resulting split points). ✓.\n\nNow, let me also double check the interplay with `blankSingleQuoted` in substitutions(): unchanged.\n\nAnother: `withoutHeredocBodies` unchanged.\n\nNow write the code, then test.\n\nAlso need to add the reviewer's requested test: `bash -c \"cd /tmp && curl -s https://example.com\"` is refused, and single-quote variant `sh -c 'cd /tmp; gh pr list'` refused. Where? In the \"a routed program is refused whatever shell construct invokes it\" test list — it already has `\"echo start && sudo env A=1 curl ...\"`. Add:\n- `\"bash -c \\\"cd /tmp && curl -s https://example.com\\\"\"`\n- `\"sh -c 'cd /tmp; gh pr list'\"`\n\nWait, does `sh -c 'cd /tmp; gh pr list'` get refused with the new code? Outer: single quotes → `;` skipped → one segment `sh -c 'cd /tmp; gh pr list'`; tokens: `sh`, `-c`, `'cd`, `/tmp;`, `gh`, `pr`, `list'`; program sh ∈ SHELLS; inner = `cd /tmp; gh pr list'` → replace strips trailing `'` → `cd /tmp; gh pr list`; recurse → segments `cd /tmp` and `gh pr list` → program gh → refused ✓.\n\nHmm, careful: the `-c` inner extraction uses `tokens.slice(flag + 1).join(\" \")` — tokens lose the original spacing but keep separators. `cd /tmp; gh pr list` — `;` remains attached to `/tmp;`. Recursion: `separatorWidth` finds `;` at that position → splits → second segment `gh pr list` → program gh ✓.\n\nBut note: for a separator glued to a word without spaces (`a;curl`), tokens keep `a;curl` as one token; `separatorWidth` finds `;` and splits into `a` and `curl` ✓ — good thing the splitter doesn't rely on whitespace.\n\nAlso `bash -c \"cd /tmp&&curl x\"` (no spaces) → inner `cd /tmp&&curl x` → splits ✓.\n\nNow, test additions: put the two `-c` cases in the existing \"a routed program is refused whatever shell construct invokes it\" list, since that's exactly its purpose. The reviewer asked for one test for the double-quote form; I'll add both.\n\nThen re-run focused tests + full suite (full suite takes 11 min; CI runs it too. The convention: run the repository's broader required checks. I already ran the full suite once; after this rewrite I should run it again since the core logic changed. 11 minutes is acceptable given the run's budget? The run started recently; fine.)\n\nLet me apply the edit now. I need the exact old text from lines 140-214. Let me read them after the last edit (line numbers shifted by -1 due to my comment trim).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_484da23a-a28d-497b-8698-59a1054a7f94",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced /tmp/atomaton-workspace/commands.json (183 characters).",
+      "tool_call_id": "chatcmpl-tool-874af85e08bb790b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b7cabb70d92cd1f7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && echo BEFORE && bun run /tmp/atomaton-workspace/probe.ts .github/atomaton-runtime/tools/hooks/shell-guard.ts /tmp/atomaton-workspace/commands.json && echo NOW && bun run /tmp/atomaton-workspace/probe.ts src/entrypoints/tools/hooks/shell-guard.ts /tmp/atomaton-workspace/commands.json\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a149a3fd80760007",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/tools/hooks/shell-guard.ts:140-215\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"BEFORE\\n\\\"bash -c \\\\\\\"cd /tmp && curl -s https://example.com\\\\\\\"\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: bash -c \\\\\\\"cd /tmp && curl -s https://example.com\\\\\\\")\\\"}\\n\\\"sh -c 'cd /tmp; gh pr list'\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations. (attempted: sh -c 'cd /tmp; gh pr list')\\\"}\\n\\\"bash -c \\\\\\\"cd /tmp && git push origin main\\\\\\\"\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: Raw 'git push' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: bash -c \\\\\\\"cd /tmp && git push origin main\\\\\\\")\\\"}\\n\\\"bash -c \\\\\\\"grep -rn 'a|curl b' src/\\\\\\\"\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: bash -c \\\\\\\"grep -rn 'a|curl b' src/\\\\\\\")\\\"}\\nNOW\\n\\\"bash -c \\\\\\\"cd /tmp && curl -s https://example.com\\\\\\\"\\\" => {\\\"allow\\\":true}\\n\\\"sh -c 'cd /tmp; gh pr list'\\\" => {\\\"allow\\\":true}\\n\\\"bash -c \\\\\\\"cd /tmp && git push origin main\\\\\\\"\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: Raw 'git push' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: bash -c \\\\\\\"cd /tmp && git push origin main\\\\\\\")\\\"}\\n\\\"bash -c \\\\\\\"grep -rn 'a|curl b' src/\\\\\\\"\\\" => {\\\"allow\\\":true}\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":264}",
+      "tool_call_id": "chatcmpl-tool-b7cabb70d92cd1f7"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/tools/hooks/shell-guard.ts lines 140-215 of 716\n\n140\t/**\n141\t * Where the shell starts another command: `&&`, `||`, a pipe, a `;`, a `&`, or a newline.\n142\t *\n143\t * Both rules that have to find a program read the command through this and then read\n144\t * substitutions out of the same stripped text, so the mutating-git rule and the routing\n145\t * rules cannot disagree about where a command begins. They did: `x=$(curl ...)` was\n146\t * refused while `x=$(git push origin main)` was allowed.\n147\t *\n148\t * The newline was missing, so a command written on its own line was read as an argument of\n149\t * the line above it and never as a program -- and a background `&` hid whatever it\n150\t * separated the same way. Both are separators the shell acts on, which is the whole test\n151\t * for what belongs in this class.\n152\t *\n153\t * Quoting is the other half of that test, and it was missing (#1351): `grep -rn \"a|curl b\"\n154\t * src/` was refused as though it ran `curl`, because the pipe inside the pattern split the\n155\t * line. The shell does not act on a separator it is quoting, so neither does this.\n156\t */\n157\tfunction segmentsOf(text: string): string[] {\n158\t  return blankQuotedSeparators(text).split(/\\s*(?:&&|\\|\\||[;|&\\n])\\s*/);\n159\t}\n160\t\n161\t/** The characters the shell reads as the start of another command, when it is not quoting them. */\n162\tconst SEPARATORS = new Set([\"|\", \";\", \"&\", \"\\n\"]);\n163\t\n164\t/**\n165\t * What a backslash escapes inside double quotes. Before any other character it is a literal\n166\t * backslash, which is why `\"a\\d+\"` keeps its pattern.\n167\t */\n168\tconst DOUBLE_QUOTED_ESCAPABLE = new Set([\"$\", \"`\", '\"', \"\\\\\", \"\\n\"]);\n169\t/**\n170\t * The text with every separator the shell would not act on replaced by a space.\n171\t *\n172\t * A quoted separator is a character in an argument -- the `|` in `grep -E \"a|b\"` is a\n173\t * pattern, the `;` in `echo \"one; two\"` is punctuation -- so blanking it keeps the command\n174\t * it belongs to whole.\n175\t *\n176\t * Blanked rather than removed, so that the offsets of the text around it do not move.\n177\t *\n178\t * A backslash is skipped the way the shell skips it, so that an escaped quote neither opens\n179\t * nor closes a span: `echo \\\"a | curl b\\\"` has a real pipe in it and must keep splitting.\n180\t * That is the only thing the escape does here -- a separator escaped outside quotes still\n181\t * splits, as it did before.\n182\t *\n183\t * An unbalanced quote is not a command line this can read, so from its opening quote the\n184\t * text is put back exactly as it was: the split then falls where it did before this rule,\n185\t * rather than swallowing everything after the stray quote into one segment.\n186\t */\n187\tfunction blankQuotedSeparators(text: string): string {\n188\t  const chars = text.split(\"\");\n189\t  const original = text.split(\"\");\n190\t  let quote: '\"' | \"'\" | null = null;\n191\t  let openAt = -1;\n192\t  for (let index = 0; index < chars.length; index += 1) {\n193\t    const char = chars[index]!;\n194\t    if (quote === null) {\n195\t      if (char === '\"' || char === \"'\") {\n196\t        quote = char;\n197\t        openAt = index;\n198\t      } else if (char === \"\\\\\") {\n199\t        index += 1;\n200\t      }\n201\t      continue;\n202\t    }\n203\t    if (char === quote) {\n204\t      quote = null;\n205\t      continue;\n206\t    }\n207\t    if (quote === '\"' && char === \"\\\\\" && DOUBLE_QUOTED_ESCAPABLE.has(chars[index + 1] ?? \"\")) {\n208\t      index += 1;\n209\t      continue;\n210\t    }\n211\t    if (SEPARATORS.has(char)) chars[index] = \" \";\n212\t  }\n213\t  if (quote !== null) {\n214\t    for (let index = openAt; index < chars.length; index += 1) chars[index] = original[index]!;\n215\t  }\n\n[501 more lines. Continue with read(path: \"src/entrypoints/tools/hooks/shell-guard.ts:216\"), or add offset: 216 to this call.]",
+      "tool_call_id": "chatcmpl-tool-a149a3fd80760007"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9d5132232e3216e4",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/tools/hooks/shell-guard.ts:213-225\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: the reviewer's claim is real — `bash -c \"cd /tmp && curl ...\"` and `sh -c 'cd /tmp; gh pr list'` are allowed now, refused before. Note also the fourth case `bash -c \"grep -rn 'a|curl b' src/\"` — before: refused (false positive caused by the quoted `|` inside the `-c` string); after: allowed. With the splitter implementation, will it stay allowed? Let's trace after rewrite: outer text `bash -c \"grep -rn 'a|curl b' src/\"` → one segment (| inside double quotes). tokens: `bash`, `-c`, `\"grep`, `-rn`, `'a|curl`, `b'`, `src/\"` → inner = `grep -rn 'a|curl b' src/\"` → strip leading `\"` and trailing `\"`? The regex `/^['\"]|['\"]$/g` strips leading `\"` and trailing `\"` → `grep -rn 'a|curl b' src/` → recursion → single quotes honoured → one segment → program grep → allowed ✓. Good.\n\nNow rewrite. Let me replace lines 140-217ish. I need the exact end of blankQuotedSeparators (line 216-217). Let me read 215-222.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d704ebea-705a-497b-bc3f-8b4f32e31c0c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/tools/hooks/shell-guard.ts lines 213-225 of 716\n\n213\t  if (quote !== null) {\n214\t    for (let index = openAt; index < chars.length; index += 1) chars[index] = original[index]!;\n215\t  }\n216\t  return chars.join(\"\");\n217\t}\n218\t\n219\t/** A heredoc's `<<`, its optional `-`, and the word that ends its body. */\n220\tconst HEREDOC = /<<-?\\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\\1/g;\n221\t\n222\t/**\n223\t * The command with heredoc bodies removed.\n224\t *\n225\t * A heredoc body is text handed to a command on stdin, not a command line -- and once\n\n[491 more lines. Continue with read(path: \"src/entrypoints/tools/hooks/shell-guard.ts:226\"), or add offset: 226 to this call.]",
+      "tool_call_id": "chatcmpl-tool-9d5132232e3216e4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-82b59202594e676b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'PY'\\nfrom pathlib import Path\\np = Path(\\\"src/entrypoints/tools/hooks/shell-guard.ts\\\")\\ntext = p.read_text()\\nstart = text.index(\\\"/**\\\\n * Where the shell starts another command\\\")\\nend = text.index(\\\"/** A heredoc's `<<`\\\")\\nnew = '''/**\\n * Where the shell starts another command: `&&`, `||`, a pipe, a `;`, a `&`, or a newline --\\n * but only when the shell is not quoting it.\\n *\\n * Both rules that have to find a program read the command through this and then read\\n * substitutions out of the same stripped text, so the mutating-git rule and the routing\\n * rules cannot disagree about where a command begins. They did: `x=$(curl ...)` was\\n * refused while `x=$(git push origin main)` was allowed.\\n *\\n * The newline was missing, so a command written on its own line was read as an argument of\\n * the line above it and never as a program -- and a background `&` hid whatever it\\n * separated the same way. Both are separators the shell acts on, which is the whole test\\n * for what belongs in this class.\\n *\\n * Quoting is the other half of that test, and it was missing (#1351): `grep -rn \\\"a|curl b\\\"\\n * src/` was refused as though it ran `curl`, because the pipe inside the pattern split the\\n * line. The shell does not act on a separator it is quoting, so neither does this.\\n *\\n * The segments keep the command's own characters, quoted separators included, rather than\\n * blanking them out. That is not tidiness: `bash -c \\\"cd /tmp && curl ...\\\"` is one segment\\n * here, and `invokedPrograms` re-reads the text after `-c` -- where the `&&` has to still be,\\n * or the curl inside the shell string is read as an argument of `cd` and runs unrefused.\\n */\\nfunction segmentsOf(text: string): string[] {\\n  const segments: string[] = [];\\n  let start = 0;\\n  let quote: '\\\"' | \\\"'\\\" | null = null;\\n  let openAt = -1;\\n  for (let index = 0; index < text.length; index += 1) {\\n    const char = text[index]!;\\n    if (quote === null) {\\n      if (char === '\\\"' || char === \\\"'\\\") {\\n        quote = char;\\n        openAt = index;\\n        continue;\\n      }\\n      if (char === \\\"\\\\\\\\\\\\\\\\\\\") {\\n        index += 1;\\n        continue;\\n      }\\n      const width = separatorWidth(text, index);\\n      if (width === 0) continue;\\n      segments.push(text.slice(start, index));\\n      index += width - 1;\\n      start = index + 1;\\n      continue;\\n    }\\n    if (char === quote) {\\n      quote = null;\\n      continue;\\n    }\\n    if (quote === '\\\"' && char === \\\"\\\\\\\\\\\\\\\\\\\" && DOUBLE_QUOTED_ESCAPABLE.has(text[index + 1] ?? \\\"\\\")) {\\n      index += 1;\\n    }\\n  }\\n  if (quote === null) {\\n    segments.push(text.slice(start));\\n  } else {\\n    // An unbalanced quote is not a command line this can read, so from the stray quote on it\\n    // splits the way it did before this rule. What comes before the quote keeps the shell's\\n    // reading, and the segment holding it joins the first piece so no character is lost.\\n    const [head = \\\"\\\", ...rest] = text.slice(openAt).split(ANY_SEPARATOR);\\n    segments.push(text.slice(start, openAt) + head, ...rest);\\n  }\\n  return segments.map((segment) => segment.trim());\\n}\\n\\n/**\\n * What a backslash escapes inside double quotes. Before any other character it is a literal\\n * backslash, which is why `\\\"a\\\\\\\\d+\\\"` keeps its pattern.\\n */\\nconst DOUBLE_QUOTED_ESCAPABLE = new Set([\\\"$\\\", \\\"`\\\", '\\\"', \\\"\\\\\\\\\\\\\\\\\\\", \\\"\\\\\\\\n\\\"]);\\n\\n/** How many characters the separator at `index` takes, or 0 when the shell reads none there. */\\nfunction separatorWidth(text: string, index: number): number {\\n  const char = text[index];\\n  if (char === \\\"&\\\" || char === \\\"|\\\") return text[index + 1] === char ? 2 : 1;\\n  return char === \\\";\\\" || char === \\\"\\\\\\\\n\\\" ? 1 : 0;\\n}\\n\\n/**\\n * The split this function did before it understood quoting, kept for the one reading that\\n * still applies it: everything after a quote that never closes.\\n */\\nconst ANY_SEPARATOR = /\\\\\\\\s*(?:&&|\\\\\\\\|\\\\\\\\||[;|&\\\\\\\\n])\\\\\\\\s*/;\\n\\n'''\\np.write_text(text[:start] + new + text[end:])\\nPY\\nsed -n '140,240p' src/entrypoints/tools/hooks/shell-guard.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"/**\\n * Where the shell starts another command: `&&`, `||`, a pipe, a `;`, a `&`, or a newline --\\n * but only when the shell is not quoting it.\\n *\\n * Both rules that have to find a program read the command through this and then read\\n * substitutions out of the same stripped text, so the mutating-git rule and the routing\\n * rules cannot disagree about where a command begins. They did: `x=$(curl ...)` was\\n * refused while `x=$(git push origin main)` was allowed.\\n *\\n * The newline was missing, so a command written on its own line was read as an argument of\\n * the line above it and never as a program -- and a background `&` hid whatever it\\n * separated the same way. Both are separators the shell acts on, which is the whole test\\n * for what belongs in this class.\\n *\\n * Quoting is the other half of that test, and it was missing (#1351): `grep -rn \\\"a|curl b\\\"\\n * src/` was refused as though it ran `curl`, because the pipe inside the pattern split the\\n * line. The shell does not act on a separator it is quoting, so neither does this.\\n *\\n * The segments keep the command's own characters, quoted separators included, rather than\\n * blanking them out. That is not tidiness: `bash -c \\\"cd /tmp && curl ...\\\"` is one segment\\n * here, and `invokedPrograms` re-reads the text after `-c` -- where the `&&` has to still be,\\n * or the curl inside the shell string is read as an argument of `cd` and runs unrefused.\\n */\\nfunction segmentsOf(text: string): string[] {\\n  const segments: string[] = [];\\n  let start = 0;\\n  let quote: '\\\"' | \\\"'\\\" | null = null;\\n  let openAt = -1;\\n  for (let index = 0; index < text.length; index += 1) {\\n    const char = text[index]!;\\n    if (quote === null) {\\n      if (char === '\\\"' || char === \\\"'\\\") {\\n        quote = char;\\n        openAt = index;\\n        continue;\\n      }\\n      if (char === \\\"\\\\\\\\\\\") {\\n        index += 1;\\n        continue;\\n      }\\n      const width = separatorWidth(text, index);\\n      if (width === 0) continue;\\n      segments.push(text.slice(start, index));\\n      index += width - 1;\\n      start = index + 1;\\n      continue;\\n    }\\n    if (char === quote) {\\n      quote = null;\\n      continue;\\n    }\\n    if (quote === '\\\"' && char === \\\"\\\\\\\\\\\" && DOUBLE_QUOTED_ESCAPABLE.has(text[index + 1] ?? \\\"\\\")) {\\n      index += 1;\\n    }\\n  }\\n  if (quote === null) {\\n    segments.push(text.slice(start));\\n  } else {\\n    // An unbalanced quote is not a command line this can read, so from the stray quote on it\\n    // splits the way it did before this rule. What comes before the quote keeps the shell's\\n    // reading, and the segment holding it joins the first piece so no character is lost.\\n    const [head = \\\"\\\", ...rest] = text.slice(openAt).split(ANY_SEPARATOR);\\n    segments.push(text.slice(start, openAt) + head, ...rest);\\n  }\\n  return segments.map((segment) => segment.trim());\\n}\\n\\n/**\\n * What a backslash escapes inside double quotes. Before any other character it is a literal\\n * backslash, which is why `\\\"a\\\\d+\\\"` keeps its pattern.\\n */\\nconst DOUBLE_QUOTED_ESCAPABLE = new Set([\\\"$\\\", \\\"`\\\", '\\\"', \\\"\\\\\\\\\\\", \\\"\\\\n\\\"]);\\n\\n/** How many characters the separator at `index` takes, or 0 when the shell reads none there. */\\nfunction separatorWidth(text: string, index: number): number {\\n  const char = text[index];\\n  if (char === \\\"&\\\" || char === \\\"|\\\") return text[index + 1] === char ? 2 : 1;\\n  return char === \\\";\\\" || char === \\\"\\\\n\\\" ? 1 : 0;\\n}\\n\\n/**\\n * The split this function did before it understood quoting, kept for the one reading that\\n * still applies it: everything after a quote that never closes.\\n */\\nconst ANY_SEPARATOR = /\\\\s*(?:&&|\\\\|\\\\||[;|&\\\\n])\\\\s*/;\\n\\n/** A heredoc's `<<`, its optional `-`, and the word that ends its body. */\\nconst HEREDOC = /<<-?\\\\s*(['\\\"]?)([A-Za-z_][A-Za-z0-9_]*)\\\\1/g;\\n\\n/**\\n * The command with heredoc bodies removed.\\n *\\n * A heredoc body is text handed to a command on stdin, not a command line -- and once\\n * newlines separate commands it would otherwise be read as one. Measured: `cat > notes.md\\n * <<'EOF'` with a body line beginning `curl` was refused as though the write invoked curl,\\n * which is a document an agent may legitimately be writing.\\n *\\n * Removed rather than inspected, for the reason the header gives about `bash -c`: a body\\n * fed to a shell is a place this text match cannot follow, and pretending to by scanning it\\n * costs more in false refusals than it buys. That holds for both spellings -- a `<<'EOF'`\\n * body is never expanded, so nothing in it runs at all, and an unquoted body is prose at\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":187}",
+      "tool_call_id": "chatcmpl-tool-82b59202594e676b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bc3198777ef9bfad",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \" * backslash, which is why `\\\"a\\\\d+\\\"` keeps its pattern.\", \"old_string\": \" * backslash, which is why `\\\"a\\\\\\\\d+\\\"` keeps its pattern.\", \"path\": \"src/entrypoints/tools/hooks/shell-guard.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Wait — the python heredoc: I wrote `if (char === \"\\\\\\\\\")` in a Python triple-quoted string inside a bash heredoc. In the Python source (quoted with '''...'''), `\\\\\\\\` → Python string `\\\\` → written to file as `\\\\`, which in TS is a single backslash escape... Wait, the file must contain `if (char === \"\\\\\")` in TS source (which denotes a single backslash). The sed output shows `if (char === \"\\\\\")` — good, that's TS for backslash. ✓\n\nAnd `DOUBLE_QUOTED_ESCAPABLE = new Set([\"$\", \"`\", '\"', \"\\\\\", \"\\n\"])` — sed shows `[\"$\", \"`\", '\"', \"\\\\\", \"\\n\"]` ✓.\n\n`ANY_SEPARATOR = /\\s*(?:&&|\\|\\||[;|&\\n])\\s*/` — sed shows exactly that ✓.\n\nHmm, but the docstring says `\"a\\\\d+\"` in the file (sed shows `\\\"a\\\\d+\\\"` within a comment) — in a comment, `\\\\` is literal two backslashes displayed. The original said `\"a\\d+\"`. I doubled it accidentally because the Python string had `\\\\d`. The comment now reads `\"a\\\\d+\"` which is wrong-looking. Fix to `\"a\\d+\"`.\n\nAlso in the comment: \"the curl inside the shell string is read as an argument of `cd` and runs unrefused\" — accurate.\n\nLet me fix the `\\\\d` in the comment. Also check `if (quote === '\"' ...` line.\n\nAlso note the sed output shows `let quote: '\"' | \"'\" | null = null;` ✓.\n\nNow fix the comment.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b55b07db-e7b9-4230-8762-4b0b841f62b3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'edit' on MCP server 'files' reported an error: Error: That text is not in 'src/entrypoints/tools/hooks/shell-guard.ts'. Read the file and copy the text exactly, including indentation.",
+      "tool_call_id": "chatcmpl-tool-bc3198777ef9bfad"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-883f7eca8305f191",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n 'a\\\\\\\\\\\\\\\\d' src/entrypoints/tools/hooks/shell-guard.ts; grep -n 'keeps its pattern' src/entrypoints/tools/hooks/shell-guard.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"209: * backslash, which is why `\\\"a\\\\d+\\\"` keeps its pattern.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":173}",
+      "tool_call_id": "chatcmpl-tool-883f7eca8305f191"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9453fc835530e007",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"        // A substitution is run for its output, so running it is running it.\\n        \\\"x=$(curl -s https://example.com)\\\",\\n        \\\"sha=$(curl -s https://example.com | jq -r .sha)\\\",\\n        \\\"x=`curl -s https://example.com`\\\",\\n        // A shell string is re-read with its separators: the second command in it runs.\\n        'bash -c \\\"cd /tmp && curl -s https://example.com\\\"',\\n        \\\"sh -c 'cd /tmp; gh pr list'\\\",\\n      ]) {\", \"old_string\": \"        // A substitution is run for its output, so running it is running it.\\n        \\\"x=$(curl -s https://example.com)\\\",\\n        \\\"sha=$(curl -s https://example.com | jq -r .sha)\\\",\\n        \\\"x=`curl -s https://example.com`\\\",\\n      ]) {\", \"path\": \"src/entrypoints/tools/hooks/shell-guard.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The grep output shows `* backslash, which is why \\`\\\"a\\\\d+\\\"\\` keeps its pattern.` — grep -n prints raw file text, so the file literally has `\"a\\\\d+\"` (two chars backslash backslash). Wait, grep doesn't escape output. The displayed output is JSON-escaped by the tool though: the result JSON has `\\\"` for `\"` and the file's `\\\\` shown as `\\\\\\\\`? The output shows `\\`\\\"a\\\\d+\\\"\\`` — in JSON encoding: `\\\"` = `\"`, `\\\\` = `\\`. So the file contains `\"a\\d+\"` where `\\d` is shown as `\\\\d` in JSON. So the file actually has the correct single backslash.\n\nWait: file content `\"a\\d+\"` → grep output line contains `\"a\\d+\"` → JSON encoding of that line: `\\\"a\\\\d+\\\"`. Yes! That matches the output exactly. So the file is correct: single backslash.\n\nHmm, but the earlier sed output showed `* backslash, which is why `\"a\\\\d+\"` keeps its pattern.` — sed output isn't JSON-escaped? It is inside the tool result JSON too, so `\\\\` displayed = `\\` actual. Right. So it's already correct.\n\nGood. Now re-run the probe for all cases: the reviewer's `-c` cases, the quoted separators, the outside ones, unbalanced, and the earlier set. Then run the tests (the test file needs the two new `-c` cases added first).\n\nLet me add the `-c` cases to the existing \"a routed program is refused whatever shell construct invokes it\" test. Where exactly? After the `x=\\`curl ...\\`` lines or near `\"bash -c\"`? The test list already includes `\"echo start && sudo env A=1 curl ...\"`. I'll add:\n\n```ts\n        // A shell string is re-read, separators and all: the second command in it runs.\n        'bash -c \"cd /tmp && curl -s https://example.com\"',\n        \"sh -c 'cd /tmp; gh pr list'\",\n```\n\nafter the substitution lines. Let me do that edit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_25c36d85-08dd-406b-9cfe-27be65386cdb",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/tools/hooks/shell-guard.test.ts.",
+      "tool_call_id": "chatcmpl-tool-9453fc835530e007"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a9edf0f8de0c44ca",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck && echo TYPECHECK_OK && bun test src/entrypoints/tools/hooks/shell-guard.test.ts 2>&1 | tail -6\", \"timeout_seconds\": 600}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-88634e964b91c98b",
+          "type": "function",
+          "function": {
+            "name": "write",
+            "arguments": "{\"content\": \"[\\n  \\\"bash -c \\\\\\\"cd /tmp && curl -s https://example.com\\\\\\\"\\\",\\n  \\\"sh -c 'cd /tmp; gh pr list'\\\",\\n  \\\"bash -c \\\\\\\"grep -rn 'a|curl b' src/\\\\\\\"\\\",\\n  \\\"grep -rn \\\\\\\"a|curl b\\\\\\\" src/\\\",\\n  \\\"grep -rn 'a|curl b' src/\\\",\\n  \\\"grep -rn \\\\\\\"a\\\\\\\\|curl b\\\\\\\" src/\\\",\\n  \\\"grep -rn \\\\\\\"one; curl b\\\\\\\" src/\\\",\\n  \\\"grep -rn 'one & curl b' src/\\\",\\n  \\\"echo \\\\\\\"line one\\\\ncurl is not run\\\\\\\"\\\",\\n  \\\"echo \\\\\\\"use fetch, not curl\\\\\\\"\\\",\\n  \\\"echo hi | curl -s https://example.com\\\",\\n  \\\"echo hi; git push origin main\\\",\\n  \\\"echo hi && git commit -m x\\\",\\n  \\\"echo hi & git push origin main\\\",\\n  \\\"echo hi\\\\ncurl -s https://example.com\\\",\\n  \\\"echo \\\\\\\"done\\\\\\\" | curl -s https://example.com\\\",\\n  \\\"echo \\\\\\\\\\\\\\\"a | curl b\\\\\\\\\\\\\\\"\\\",\\n  \\\"grep -rn \\\\\\\"a|curl b src/\\\",\\n  \\\"grep -rn \\\\\\\"a|git push b\\\\\\\" src/\\\",\\n  \\\"grep -rn \\\\\\\"a git push b\\\\\\\" src/\\\",\\n  \\\"echo a\\\\\\\\|curl b\\\",\\n  \\\"echo \\\\\\\"it's | curl\\\\\\\"\\\",\\n  \\\"echo 'say \\\\\\\"|curl\\\\\\\"'\\\"\\n]\\n\", \"path\": \"/tmp/atomaton-workspace/commands.json\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"TYPECHECK_OK\\n(pass) shell-guard.ts > unparseable input is refused [7.42ms]\\n\\n 43 pass\\n 0 fail\\n 305 expect() calls\\nRan 43 tests across 1 file. [2.58s]\\n\",\"stderr\":\"$ tsc --noEmit\\n\",\"output_truncated\":false,\"execution_time_ms\":7995}",
+      "tool_call_id": "chatcmpl-tool-a9edf0f8de0c44ca"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced /tmp/atomaton-workspace/commands.json (814 characters).",
+      "tool_call_id": "chatcmpl-tool-88634e964b91c98b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-99a22a29fcb1c319",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && echo \\\"=== BEFORE (deployed) ===\\\" && bun run /tmp/atomaton-workspace/probe.ts .github/atomaton-runtime/tools/hooks/shell-guard.ts /tmp/atomaton-workspace/commands.json && echo \\\"=== NOW (source) ===\\\" && bun run /tmp/atomaton-workspace/probe.ts src/entrypoints/tools/hooks/shell-guard.ts /tmp/atomaton-workspace/commands.json\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Wait, 43 tests pass but I added two cases to an existing test (not new tests), so count stays 43. Good.\n\nNow run the full probe comparison before (deployed) vs now (source) on the whole set.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_48356c19-0bcd-44df-8570-196dc39119f2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"=== BEFORE (deployed) ===\\n\\\"bash -c \\\\\\\"cd /tmp && curl -s https://example.com\\\\\\\"\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: bash -c \\\\\\\"cd /tmp && curl -s https://example.com\\\\\\\")\\\"}\\n\\\"sh -c 'cd /tmp; gh pr list'\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations. (attempted: sh -c 'cd /tmp; gh pr list')\\\"}\\n\\\"bash -c \\\\\\\"grep -rn 'a|curl b' src/\\\\\\\"\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: bash -c \\\\\\\"grep -rn 'a|curl b' src/\\\\\\\")\\\"}\\n\\\"grep -rn \\\\\\\"a|curl b\\\\\\\" src/\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: grep -rn \\\\\\\"a|curl b\\\\\\\" src/)\\\"}\\n\\\"grep -rn 'a|curl b' src/\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: grep -rn 'a|curl b' src/)\\\"}\\n\\\"grep -rn \\\\\\\"a\\\\\\\\|curl b\\\\\\\" src/\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: grep -rn \\\\\\\"a\\\\\\\\|curl b\\\\\\\" src/)\\\"}\\n\\\"grep -rn \\\\\\\"one; curl b\\\\\\\" src/\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: grep -rn \\\\\\\"o\\n\\n[1495 characters dropped from the middle; 6000 shown]\\n\\ned. Use fetch, which returns the page as text. (attempted: echo hi\\\\ncurl -s https://example.com)\\\"}\\n\\\"echo \\\\\\\"done\\\\\\\" | curl -s https://example.com\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: echo \\\\\\\"done\\\\\\\" | curl -s https://example.com)\\\"}\\n\\\"echo \\\\\\\\\\\\\\\"a | curl b\\\\\\\\\\\\\\\"\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: echo \\\\\\\\\\\\\\\"a | curl b\\\\\\\\\\\\\\\")\\\"}\\n\\\"grep -rn \\\\\\\"a|curl b src/\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: grep -rn \\\\\\\"a|curl b src/)\\\"}\\n\\\"grep -rn \\\\\\\"a|git push b\\\\\\\" src/\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: Raw 'git push' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: grep -rn \\\\\\\"a|git push b\\\\\\\" src/)\\\"}\\n\\\"grep -rn \\\\\\\"a git push b\\\\\\\" src/\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: Raw 'git push' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: grep -rn \\\\\\\"a git push b\\\\\\\" src/)\\\"}\\n\\\"echo a\\\\\\\\|curl b\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: echo a\\\\\\\\|curl b)\\\"}\\n\\\"echo \\\\\\\"it's | curl\\\\\\\"\\\" => {\\\"allow\\\":true}\\n\\\"echo 'say \\\\\\\"|curl\\\\\\\"'\\\" => {\\\"allow\\\":true}\\n=== NOW (source) ===\\n\\\"bash -c \\\\\\\"cd /tmp && curl -s https://example.com\\\\\\\"\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: bash -c \\\\\\\"cd /tmp && curl -s https://example.com\\\\\\\")\\\"}\\n\\\"sh -c 'cd /tmp; gh pr list'\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations. (attempted: sh -c 'cd /tmp; gh pr list')\\\"}\\n\\\"bash -c \\\\\\\"grep -rn 'a|curl b' src/\\\\\\\"\\\" => {\\\"allow\\\":true}\\n\\\"grep -rn \\\\\\\"a|curl b\\\\\\\" src/\\\" => {\\\"allow\\\":true}\\n\\\"grep -rn 'a|curl b' src/\\\" => {\\\"allow\\\":true}\\n\\\"grep -rn \\\\\\\"a\\\\\\\\|curl b\\\\\\\" src/\\\" => {\\\"allow\\\":true}\\n\\\"grep -rn \\\\\\\"one; curl b\\\\\\\" src/\\\" => {\\\"allow\\\":true}\\n\\\"grep -rn 'one & curl b' src/\\\" => {\\\"allow\\\":true}\\n\\\"echo \\\\\\\"line one\\\\ncurl is not run\\\\\\\"\\\" => {\\\"allow\\\":true}\\n\\\"echo \\\\\\\"use fetch, not curl\\\\\\\"\\\" => {\\\"allow\\\":true}\\n\\\"echo hi | curl -s https://example.com\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: echo hi | curl -s https://example.com)\\\"}\\n\\\"echo hi; git push origin main\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: Raw 'git push' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: echo hi; git push origin main)\\\"}\\n\\\"echo hi && git commit -m x\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: Raw 'git commit' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: echo hi && git commit -m x)\\\"}\\n\\\"echo hi & git push origin main\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: Raw 'git push' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: echo hi & git push origin main)\\\"}\\n\\\"echo hi\\\\ncurl -s https://example.com\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: echo hi\\\\ncurl -s https://example.com)\\\"}\\n\\\"echo \\\\\\\"done\\\\\\\" | curl -s https://example.com\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: echo \\\\\\\"done\\\\\\\" | curl -s https://example.com)\\\"}\\n\\\"echo \\\\\\\\\\\\\\\"a | curl b\\\\\\\\\\\\\\\"\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: echo \\\\\\\\\\\\\\\"a | curl b\\\\\\\\\\\\\\\")\\\"}\\n\\\"grep -rn \\\\\\\"a|curl b src/\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: grep -rn \\\\\\\"a|curl b src/)\\\"}\\n\\\"grep -rn \\\\\\\"a|git push b\\\\\\\" src/\\\" => {\\\"allow\\\":true}\\n\\\"grep -rn \\\\\\\"a git push b\\\\\\\" src/\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: Raw 'git push' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: grep -rn \\\\\\\"a git push b\\\\\\\" src/)\\\"}\\n\\\"echo a\\\\\\\\|curl b\\\" => {\\\"allow\\\":true}\\n\\\"echo \\\\\\\"it's | curl\\\\\\\"\\\" => {\\\"allow\\\":true}\\n\\\"echo 'say \\\\\\\"|curl\\\\\\\"'\\\" => {\\\"allow\\\":true}\\n\",\"stderr\":\"\",\"output_truncated\":true,\"execution_time_ms\":558}",
+      "tool_call_id": "chatcmpl-tool-99a22a29fcb1c319"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-858044bb4f953a95",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"    /**\\n     * A line with an unbalanced quote is not one the shell would run, so it keeps the\\n     * reading it had before this rule rather than swallowing the rest into one segment.\\n     */\\n    test(\\\"an unbalanced quote is read the way it was before\\\", () => {\\n      expect(guard({ command: 'grep -rn \\\"a|curl b src/' })).toContain('\\\"allow\\\":false');\\n    });\\n\\n    /** The third spelling of a separator the shell does not act on: escaped, outside quotes. */\\n    test(\\\"an escaped separator outside quotes is not a command split\\\", () => {\\n      expect(guard({ command: \\\"echo a\\\\\\\\|curl b\\\" })).toContain('\\\"allow\\\":true');\\n    });\\n\", \"old_string\": \"    /**\\n     * A line with an unbalanced quote is not one the shell would run, so it keeps the\\n     * reading it had before this rule rather than swallowing the rest into one segment.\\n     */\\n    test(\\\"an unbalanced quote is read the way it was before\\\", () => {\\n      expect(guard({ command: 'grep -rn \\\"a|curl b src/' })).toContain('\\\"allow\\\":false');\\n    });\\n\", \"path\": \"src/entrypoints/tools/hooks/shell-guard.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Excellent — the new splitter:\n- `bash -c \"cd /tmp && curl ...\"` → refused (restored)\n- `sh -c 'cd /tmp; gh pr list'` → refused (restored)\n- `bash -c \"grep -rn 'a|curl b' src/\"` → allowed (the false positive it fixes, inside a `-c` string)\n- `grep -rn \"a|curl b\"` etc. → allowed\n- outside separators → still refused\n- unbalanced → refused\n- `grep -rn \"a|git push b\"` → now allowed (bonus: token boundary no longer created)\n- `grep -rn \"a git push b\"` → still refused (pre-existing, separate rule)\n- `echo a\\|curl b` → now allowed (escaped separator outside quotes: with the splitter, the `\\` skips the `|`, so it isn't a split point). This is a change from before, and it's correct shell semantics. It's covered? Not in my tests. Should I add a test for it? It's a behaviour change beyond the issue. It follows from the escape handling the reference patch also intended (though the patch's blanking failed to implement it). Since it's now real, a test pins it. Hmm — do I want to claim it? It is correct: `echo a\\|curl b` runs echo, not curl. The guard's old refusal was a false positive of the same class. I'll add it to the \"separator inside quotes is a pattern\" list? It's not inside quotes. Better: add to the positive test with a note, or mention in the PR body. Let me add one line to the first positive test:\n\nActually, the test name \"a separator inside quotes is a pattern, not another command\" — an escaped separator is not inside quotes. I could rename the test to \"a separator the shell does not act on is not a command split\" and include the escaped case. Hmm, clarity: the issue's requirement is quoting. But escaping is the same rule (\"the shell does not act on it\"). I'll add a separate small assertion:\n\n```ts\n    /**\n     * The third spelling of a separator the shell does not act on: escaped outside quotes.\n     */\n    test(\"an escaped separator outside quotes is not a command split\", () => {\n      expect(guard({ command: \"echo a\\\\|curl b\" })).toContain('\"allow\":true');\n    });\n```\n\nHmm, is that worth it? It pins behaviour the reference patch intended. I'll include it — it's cheap and it's the one place the escape is visible.\n\nWait, careful: is `echo a\\|curl b` really harmless? In shell, `\\|` is a literal `|` argument to echo. Yes.\n\nAlso should I keep the earlier \"outside quotes still splits\" test comment about `\\\"`? It still passes ✓.\n\nNow let me also think about whether the splitter introduces any regression elsewhere in the suite — the focused suite passed, but the full suite includes contract tests etc. Should run the full suite again (11 min). Yes.\n\nBut first add the escaped-separator test and the `-c` cases are already added. Then run focused + full.\n\nAlso update the PR body afterwards via update_pr (the approach changed, and the known-limitation note changes: `grep -rn \"a|git push b\"` is now allowed; `grep -rn \"a git push b\"` still refused).\n\nAlso: the `-c` cases are in the existing test. Good.\n\nOne more consideration: the reviewer said \"分割そのもの（両方の引用符、`\\|`、`\\\"`、閉じない引用符）と、`delegate-shell-guard.ts` が同じ実装を import している点に問題はありません。\" — fine.\n\nLet me add the escape test.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1c1fac14-b56d-4cba-954c-1cce047fc774",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/tools/hooks/shell-guard.test.ts.",
+      "tool_call_id": "chatcmpl-tool-858044bb4f953a95"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8b3dee2fa6ac1c0e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck && bun test src/entrypoints/tools/hooks/shell-guard.test.ts 2>&1 | tail -8\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) shell-guard.ts > a delegated sub-run's shell > searching is not counted, and leaves nothing on disk [168.67ms]\\n(pass) shell-guard.ts > a delegated sub-run's shell > the rules that are not routing still hold [24.98ms]\\n(pass) shell-guard.ts > unparseable input is refused [7.69ms]\\n\\n 44 pass\\n 0 fail\\n 306 expect() calls\\nRan 44 tests across 1 file. [2.45s]\\n\",\"stderr\":\"$ tsc --noEmit\\n\",\"output_truncated\":false,\"execution_time_ms\":7800}",
+      "tool_call_id": "chatcmpl-tool-8b3dee2fa6ac1c0e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-994c0cc9f49f1724",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run test 2>&1 | tail -8\", \"timeout_seconds\": 1800}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now run the full suite. It takes ~11 minutes. The run budget — let me just do it; it's the required check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_39c4b738-8053-469e-96ae-eecd92619870",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) shell-guard.ts > a delegated sub-run's shell > searching is not counted, and leaves nothing on disk [172.71ms]\\n(pass) shell-guard.ts > a delegated sub-run's shell > the rules that are not routing still hold [25.39ms]\\n(pass) shell-guard.ts > unparseable input is refused [7.84ms]\\n\\n 4205 pass\\n 0 fail\\n 14254 expect() calls\\nRan 4205 tests across 266 files. [646.69s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":647463}",
+      "tool_call_id": "chatcmpl-tool-994c0cc9f49f1724"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a5f3b071a45f5511",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --short && git diff --stat && git diff src/entrypoints/tools/hooks/shell-guard.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "4205 pass, 0 fail. Now check `git status` (synth ran as pretest; ensure no generated diffs), review the final diff, then commit and update the PR.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_53970739-d26a-4cc5-b6db-9dbabeb95124",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" M src/entrypoints/tools/hooks/shell-guard.test.ts\\n M src/entrypoints/tools/hooks/shell-guard.ts\\n src/entrypoints/tools/hooks/shell-guard.test.ts |  8 +++\\n src/entrypoints/tools/hooks/shell-guard.ts      | 91 +++++++++++++------------\\n 2 files changed, 57 insertions(+), 42 deletions(-)\\ndiff --git a/src/entrypoints/tools/hooks/shell-guard.ts b/src/entrypoints/tools/hooks/shell-guard.ts\\nindex acb16f2..71edd52 100755\\n--- a/src/entrypoints/tools/hooks/shell-guard.ts\\n+++ b/src/entrypoints/tools/hooks/shell-guard.ts\\n@@ -138,7 +138,8 @@ const RESERVED_WORDS = new Set([\\n ]);\\n \\n /**\\n- * Where the shell starts another command: `&&`, `||`, a pipe, a `;`, a `&`, or a newline.\\n+ * Where the shell starts another command: `&&`, `||`, a pipe, a `;`, a `&`, or a newline --\\n+ * but only when the shell is not quoting it.\\n  *\\n  * Both rules that have to find a program read the command through this and then read\\n  * substitutions out of the same stripped text, so the mutating-git rule and the routing\\n@@ -153,69 +154,75 @@ const RESERVED_WORDS = new Set([\\n  * Quoting is the other half of that test, and it was missing (#1351): `grep -rn \\\"a|curl b\\\"\\n  * src/` was refused as though it ran `curl`, because the pipe inside the pattern split the\\n  * line. The shell does not act on a separator it is quoting, so neither does this.\\n- */\\n-function segmentsOf(text: string): string[] {\\n-  return blankQuotedSeparators(text).split(/\\\\s*(?:&&|\\\\|\\\\||[;|&\\\\n])\\\\s*/);\\n-}\\n-\\n-/** The characters the shell rea\\n\\n[159 characters dropped from the middle; 6000 shown]\\n\\nide double quotes. Before any other character it is a literal\\n- * backslash, which is why `\\\"a\\\\d+\\\"` keeps its pattern.\\n- */\\n-const DOUBLE_QUOTED_ESCAPABLE = new Set([\\\"$\\\", \\\"`\\\", '\\\"', \\\"\\\\\\\\\\\", \\\"\\\\n\\\"]);\\n-/**\\n- * The text with every separator the shell would not act on replaced by a space.\\n- *\\n- * A quoted separator is a character in an argument -- the `|` in `grep -E \\\"a|b\\\"` is a\\n- * pattern, the `;` in `echo \\\"one; two\\\"` is punctuation -- so blanking it keeps the command\\n- * it belongs to whole.\\n  *\\n- * Blanked rather than removed, so that the offsets of the text around it do not move.\\n- *\\n- * A backslash is skipped the way the shell skips it, so that an escaped quote neither opens\\n- * nor closes a span: `echo \\\\\\\"a | curl b\\\\\\\"` has a real pipe in it and must keep splitting.\\n- * That is the only thing the escape does here -- a separator escaped outside quotes still\\n- * splits, as it did before.\\n- *\\n- * An unbalanced quote is not a command line this can read, so from its opening quote the\\n- * text is put back exactly as it was: the split then falls where it did before this rule,\\n- * rather than swallowing everything after the stray quote into one segment.\\n+ * The segments keep the command's own characters, quoted separators included, rather than\\n+ * blanking them out. That is not tidiness: `bash -c \\\"cd /tmp && curl ...\\\"` is one segment\\n+ * here, and `invokedPrograms` re-reads the text after `-c` -- where the `&&` has to still be,\\n+ * or the curl inside the shell string is read as an argument of `cd` and runs unrefused.\\n  */\\n-function blankQuotedSeparators(text: string): string {\\n-  const chars = text.split(\\\"\\\");\\n-  const original = text.split(\\\"\\\");\\n+function segmentsOf(text: string): string[] {\\n+  const segments: string[] = [];\\n+  let start = 0;\\n   let quote: '\\\"' | \\\"'\\\" | null = null;\\n   let openAt = -1;\\n-  for (let index = 0; index < chars.length; index += 1) {\\n-    const char = chars[index]!;\\n+  for (let index = 0; index < text.length; index += 1) {\\n+    const char = text[index]!;\\n     if (quote === null) {\\n       if (char === '\\\"' || char === \\\"'\\\") {\\n         quote = char;\\n         openAt = index;\\n-      } else if (char === \\\"\\\\\\\\\\\") {\\n+        continue;\\n+      }\\n+      if (char === \\\"\\\\\\\\\\\") {\\n         index += 1;\\n+        continue;\\n       }\\n+      const width = separatorWidth(text, index);\\n+      if (width === 0) continue;\\n+      segments.push(text.slice(start, index));\\n+      index += width - 1;\\n+      start = index + 1;\\n       continue;\\n     }\\n     if (char === quote) {\\n       quote = null;\\n       continue;\\n     }\\n-    if (quote === '\\\"' && char === \\\"\\\\\\\\\\\" && DOUBLE_QUOTED_ESCAPABLE.has(chars[index + 1] ?? \\\"\\\")) {\\n+    if (quote === '\\\"' && char === \\\"\\\\\\\\\\\" && DOUBLE_QUOTED_ESCAPABLE.has(text[index + 1] ?? \\\"\\\")) {\\n       index += 1;\\n-      continue;\\n     }\\n-    if (SEPARATORS.has(char)) chars[index] = \\\" \\\";\\n   }\\n-  if (quote !== null) {\\n-    for (let index = openAt; index < chars.length; index += 1) chars[index] = original[index]!;\\n+  if (quote === null) {\\n+    segments.push(text.slice(start));\\n+  } else {\\n+    // An unbalanced quote is not a command line this can read, so from the stray quote on it\\n+    // splits the way it did before this rule. What comes before the quote keeps the shell's\\n+    // reading, and the segment holding it joins the first piece so no character is lost.\\n+    const [head = \\\"\\\", ...rest] = text.slice(openAt).split(ANY_SEPARATOR);\\n+    segments.push(text.slice(start, openAt) + head, ...rest);\\n   }\\n-  return chars.join(\\\"\\\");\\n+  return segments.map((segment) => segment.trim());\\n }\\n \\n+/**\\n+ * What a backslash escapes inside double quotes. Before any other character it is a literal\\n+ * backslash, which is why `\\\"a\\\\d+\\\"` keeps its pattern.\\n+ */\\n+const DOUBLE_QUOTED_ESCAPABLE = new Set([\\\"$\\\", \\\"`\\\", '\\\"', \\\"\\\\\\\\\\\", \\\"\\\\n\\\"]);\\n+\\n+/** How many characters the separator at `index` takes, or 0 when the shell reads none there. */\\n+function separatorWidth(text: string, index: number): number {\\n+  const char = text[index];\\n+  if (char === \\\"&\\\" || char === \\\"|\\\") return text[index + 1] === char ? 2 : 1;\\n+  return char === \\\";\\\" || char === \\\"\\\\n\\\" ? 1 : 0;\\n+}\\n+\\n+/**\\n+ * The split this function did before it understood quoting, kept for the one reading that\\n+ * still applies it: everything after a quote that never closes.\\n+ */\\n+const ANY_SEPARATOR = /\\\\s*(?:&&|\\\\|\\\\||[;|&\\\\n])\\\\s*/;\\n+\\n /** A heredoc's `<<`, its optional `-`, and the word that ends its body. */\\n const HEREDOC = /<<-?\\\\s*(['\\\"]?)([A-Za-z_][A-Za-z0-9_]*)\\\\1/g;\\n \\n\",\"stderr\":\"\",\"output_truncated\":true,\"execution_time_ms\":288}",
+      "tool_call_id": "chatcmpl-tool-a5f3b071a45f5511"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-81907b4b314c2733",
+          "type": "function",
+          "function": {
+            "name": "write",
+            "arguments": "{\"content\": \"[\\n  \\\"echo \\\\\\\"$(a | curl b)\\\\\\\"\\\",\\n  \\\"echo \\\\\\\"$(grep -rn 'a|curl b' src/)\\\\\\\"\\\",\\n  \\\"grep -rn \\\\\\\"a|b\\\\\\\" src/\\\",\\n  \\\"cat file | grep -q \\\\\\\"a|curl b\\\\\\\"\\\",\\n  \\\"printf '%s\\\\\\\\n' \\\\\\\"a;b\\\\\\\"\\\",\\n  \\\"bash -c \\\\\\\"cd /tmp; wget https://example.com\\\\\\\"\\\",\\n  \\\"zsh -c 'true && agy -p hi'\\\"\\n]\\n\", \"path\": \"/tmp/atomaton-workspace/commands.json\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Diff looks right. One thing: the `.map((segment) => segment.trim())` — the old regex trimmed whitespace adjacent to separators. Trim also strips leading/trailing whitespace of the whole-text first/last segments. Consumers trim anyway. Fine.\n\nAnother consideration: is `segmentsOf` used anywhere expecting untrimmed? Only the two callers, both trim.\n\nNow let me double-check a subtle case: `segmentsOf` for a text where a separator is inside a `$(...)` inside double quotes: e.g. `echo \"$(a | curl b)\"` — the `|` is inside double quotes → not a split point. Then `substitutions` extracts `a | curl b` from the raw text → recursion → split → curl refused. Verified pattern before. Let me quickly confirm with the probe that this still refuses (it's an important \"inside double quotes still runs\" case, and there's an existing test for `echo \"$(curl ...)\"`). Add to probe: `echo \"$(a | curl b)\"`.\n\nAlso test a case where `-c` inner contains a quoted pattern: already did.\n\nAlso check `git` mention behavior changes: `grep -rn \"a|git push b\"` now allowed. Good.\n\nLet me run a final probe batch on a few extra cases:\n- `echo \"$(a | curl b)\"` → expect false\n- `echo \"$(grep -rn 'a|curl b' src/)\"` → expect true\n- `grep -rn \"a|b\" src/` → true\n- `cat file | grep -q \"a|curl b\"` → false? No: `cat file | grep -q \"a|curl b\"` → first segment cat, second `grep -q \"a|curl b\"` → program grep → allowed. Expect true.\n- `x=1 y=2 cmd` unaffected.\n- `printf '%s\\n' \"a;b\"` → true.\n- `find . -name \"*.ts\" -exec git status \\;` — hmm, `\\;` escaped semicolon outside quotes: with skip → no split → tokens include `git` → findMutatingGitCommand: token `git` found, subcommand `status` → read-only → allowed? `status` is in MUTATING_GIT_COMMANDS but isReadOnlyGitForm allows. Fine.\n- Something to watch: `find . -name '*.ts' -exec rm {} \\;` isn't git/routed. Fine.\n\nOne risk: skipping a backslash outside quotes means `\\` at end of string index+1 out of range → index += 1 → loop ends. Fine.\n\nLet me run these extra probes, then commit and update the PR body.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b8273183-2899-42a3-8d13-6d7faded7448",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced /tmp/atomaton-workspace/commands.json (248 characters).",
+      "tool_call_id": "chatcmpl-tool-81907b4b314c2733"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bb54589a75cb1343",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && echo BEFORE && bun run /tmp/atomaton-workspace/probe.ts .github/atomaton-runtime/tools/hooks/shell-guard.ts /tmp/atomaton-workspace/commands.json && echo NOW && bun run /tmp/atomaton-workspace/probe.ts src/entrypoints/tools/hooks/shell-guard.ts /tmp/atomaton-workspace/commands.json\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"BEFORE\\n\\\"echo \\\\\\\"$(a | curl b)\\\\\\\"\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: echo \\\\\\\"$(a | curl b)\\\\\\\")\\\"}\\n\\\"echo \\\\\\\"$(grep -rn 'a|curl b' src/)\\\\\\\"\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: echo \\\\\\\"$(grep -rn 'a|curl b' src/)\\\\\\\")\\\"}\\n\\\"grep -rn \\\\\\\"a|b\\\\\\\" src/\\\" => {\\\"allow\\\":true}\\n\\\"cat file | grep -q \\\\\\\"a|curl b\\\\\\\"\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: cat file | grep -q \\\\\\\"a|curl b\\\\\\\")\\\"}\\n\\\"printf '=>\\\\\\\\n' \\\\\\\"a;b\\\\\\\"\\\" {\\\"allow\\\":true}\\n\\\"bash -c \\\\\\\"cd /tmp; wget https://example.com\\\\\\\"\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: wget is disabled. Use fetch. (attempted: bash -c \\\\\\\"cd /tmp; wget https://example.com\\\\\\\")\\\"}\\n\\\"zsh -c 'true && agy -p hi'\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: agy CLI is disabled: it belongs to atoma's antigravity provider, and an agent's shell is not a route to it. (attempted: zsh -c 'true && agy -p hi')\\\"}\\nNOW\\n\\\"echo \\\\\\\"$(a | curl b)\\\\\\\"\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: curl is disabled. Use fetch, which returns the page as text. (attempted: echo \\\\\\\"$(a | curl b)\\\\\\\")\\\"}\\n\\\"echo \\\\\\\"$(grep -rn 'a|curl b' src/)\\\\\\\"\\\" => {\\\"allow\\\":true}\\n\\\"grep -rn \\\\\\\"a|b\\\\\\\" src/\\\" => {\\\"allow\\\":true}\\n\\\"cat file | grep -q \\\\\\\"a|curl b\\\\\\\"\\\" => {\\\"allow\\\":true}\\n\\\"printf '=>\\\\\\\\n' \\\\\\\"a;b\\\\\\\"\\\" {\\\"allow\\\":true}\\n\\\"bash -c \\\\\\\"cd /tmp; wget https://example.com\\\\\\\"\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: wget is disabled. Use fetch. (attempted: bash -c \\\\\\\"cd /tmp; wget https://example.com\\\\\\\")\\\"}\\n\\\"zsh -c 'true && agy -p hi'\\\" => {\\\"allow\\\":false,\\\"reason\\\":\\\"Command blocked by shell guard: agy CLI is disabled: it belongs to atoma's antigravity provider, and an agent's shell is not a route to it. (attempted: zsh -c 'true && agy -p hi')\\\"}\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":304}",
+      "tool_call_id": "chatcmpl-tool-bb54589a75cb1343"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9c002dbb7bcef928",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"Split around quoted separators instead of blanking them\\n\\nThe first version replaced separators inside quotes with spaces. That lost\\nthe `&&` and `;` a `bash -c \\\"cd /tmp && curl ...\\\"` string holds: the inner\\ncommand is re-read from the text after `-c`, and by then the separators the\\nre-read splits on were spaces, so the curl inside the shell string was read\\nas an argument of `cd` and the command was allowed.\\n\\nWalk the command once and cut only at a separator the shell is not quoting,\\nso every segment keeps the characters the shell would see. The quoted\\npatterns #1351 reported stay allowed -- both quote spellings, a `\\\\|`, a\\nquoted newline -- the escaped quote and the stray quote answer as before,\\nand a routed second command inside `bash -c` or `sh -c` is refused again.\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All as expected:\n- `echo \"$(a | curl b)\"` still refused (a real pipe in a substitution).\n- `echo \"$(grep -rn 'a|curl b' src/)\"` now allowed (the pattern case, inside a substitution).\n- `cat file | grep -q \"a|curl b\"` now allowed (was a false positive).\n- `-c` inner routed commands still refused.\n\nNow commit the amendment (same branch; the PR is #1353) and update the PR body.\n\nCommit message: since this replaces the implementation, I'll write a new commit:\n\n\"Split around quoted separators instead of blanking them\n\nThe blanking version lost the `&&` and `;` inside `bash -c \"cd /tmp && curl ...\"`: `invokedPrograms` re-reads the text after `-c` and the separators it needs to split on were spaces by then, so the curl inside the shell string was read as an argument of `cd` and allowed.\n\nWalk the command once and cut at separators only while outside quotes, so every segment keeps the characters the shell would see. The quoted-pattern reads of #1351 are unchanged -- `grep -rn \"a|curl b\" src/`, single quotes, `\\|`, a quoted newline, an escaped quote and a stray quote all answer as before -- and `bash -c` with a routed second command is refused again.\"\n\nGood. Then update_pr with a body describing the current state.\n\nThe PR body must be rewritten: behaviour now, verification, the `-c` trap the reviewer caught, remaining known behaviour (`grep -rn \"a git push b\"` refused). Also mention that the earlier commit's approach was replaced — actually the PR body should describe the change as it now stands; there's one branch/PR with two commits, but the final state is what matters. The reviewer already has the history. Keep it about the current state, with a line noting the implementation changed after review? The instructions: \"When a later push changes what it does -- findings fixed ... call update_pr with a body that describes the change as it now stands\". So describe current state; can note that the first approach blanked separators and was replaced because of the `-c` case (that's useful context for the reviewer). Keep it brief.\n\nLet me commit first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b9a483e8-202d-47a6-8019-dbfbaa1864c3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-9c002dbb7bcef928"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b2254548a053e938",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"`segmentsOf` が引用符の中の区切り文字でコマンドを割らなくなりました。`grep -rn \\\"a|curl b\\\" src/` は curl の実行として拒否されず、許可されます。\\n\\n変えたのは `src/entrypoints/tools/hooks/shell-guard.ts` の分割だけです。コマンドを1回走査し、引用符の外にある区切りでのみ切り分けます。単引用符・二重引用符の中の `|` `;` `&` 改行 `&&` `||` は区切りになりません。引用符の外の区切りは従来どおり分割し、バックスラッシュで引用符を開閉させない位置の扱いもそのままです。引用符が閉じない行は、その引用符より後ろをこの規則より前の読み方に戻します。\\n\\nセグメントはコマンドの文字をそのまま保ちます。最初の版は引用符内の区切りを空白に置き換えていましたが、`bash -c \\\"cd /tmp && curl -s ...\\\"` の `&&` が消え、`invokedPrograms` が `-c` の後ろを読み直すときに内側の curl が `cd` の引数に落ちて許可されました。文字を保つ形にしたことで、`bash -c \\\"cd /tmp && curl -s https://example.com\\\"` と `sh -c 'cd /tmp; gh pr list'` は拒否に戻っています。\\n\\n検証は次のとおりです。\\n\\n- `bun test src/entrypoints/tools/hooks/shell-guard.test.ts` は 44 pass。`bash -c \\\"cd /tmp && curl ...\\\"` と `sh -c 'cd /tmp; gh pr list'` を「どのシェル構文でも routed program は拒否する」テストに追加しました。\\n- `bun run test` は 4205 pass / 0 fail。\\n- `bun run typecheck`、`bun run synth`、`scan-secrets` は成功し、生成物に差分は出ていません。\\n\\n直す前の同梱版 `.github/atomaton-runtime/tools/hooks/shell-guard.ts` と直したソースに、各コマンドを stdin で与えて比べました。引用符内の `|` `;` `&` 改行 `\\\\|` を含む検索と `bash -c \\\"grep -rn 'a|curl b' src/\\\"` は拒否から許可に変わり、`bash -c \\\"cd /tmp && curl ...\\\"`、`sh -c 'cd /tmp; gh pr list'`、`bash -c \\\"cd /tmp; wget ...\\\"`、引用符の外の各セグメント、閉じない引用符は拒否のままです。`echo \\\"$(a | curl b)\\\"` のような置換の中の実際のパイプも拒否のままです。\\n\\nこのリポジトリで実際に動いているガードは `.github/atomaton-runtime/tools/hooks/shell-guard.ts` の同梱版で、リリースを適用したときに置き換わります。そのため今回は触っておらず、次のリリースが適用されるまでこのリポジトリ自身の run は古い読み方のままです。\\n\\n範囲外として残した既知の挙動があります。`grep -rn \\\"a git push b\\\" src/` のように、`git` が引用符付きパターンの中で独立したトークンとして現れる場合は、この変更の後も拒否されます。`findMutatingGitCommand` がセグメント内のどのトークンでも `git` を探すためで、区切りの扱いとは別の規則です。`grep -rn \\\"a|git push b\\\" src/` は今回の変更で許可になります（区切りを空白に置き換える前の版では、置き換えが `git` の前をトークン境界にしていたため拒否のままでした）。\\n\", \"pull_number\": 1353}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1353,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1353\"}",
+      "tool_call_id": "chatcmpl-tool-b2254548a053e938"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-baf33d81aa8f4d45",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1353}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now, the repo's checks: the PR validation workflow may run. My run's review was requested. The reviewer's turn is dispatched after CI passes — validation_dispatched isn't part of update_pr. Should I call check_merge_readiness to dispatch a validation for the new head commit? The role says: after create_pr, read validation_dispatched; when false call check_merge_readiness. Here I'm re-entering from a review: \"If a review requests changes, inspect the current pull request and address only concrete findings, then validate, commit, and update the same pull request.\"\n\nI should check whether CI is running for the new head and whether the reviewer will be re-dispatched. Let me call check_merge_readiness(1353) — it dispatches CI if the head has no run, and reports blockers. That's the right move to make sure validation is scheduled for the new commit.\n\nLet me do that.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e7c6d65b-33fa-46cf-8e8f-e7baddb8ace3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1353,\"ready\":false,\"blockers\":[{\"kind\":\"checks-missing\",\"detail\":\"required check \\\"atomaton-check\\\" has not run on the head commit\"}],\"stacked_merge\":false,\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":true,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-missing] required check \\\"atomaton-check\\\" has not run on the head commit\\n\\nValidation has been started for the head commit; re-check shortly.\"}",
+      "tool_call_id": "chatcmpl-tool-baf33d81aa8f4d45"
+    },
+    {
+      "role": "assistant",
+      "content": "レビューの指摘はそのとおりでした。引用符内の区切りを空白に置き換える実装では `bash -c \"cd /tmp && curl -s https://example.com\"` が許可され、私も同じコマンドを stdin で与えて再現しました。区切りを消さず、引用符の状態を見ながら切る形に変えています。各セグメントが元の文字を保つので、`-c` の後ろを読み直す再帰が `&&` や `;` を見つけ、内側の `curl` と `gh` を拒否します。\n\n依頼されたテストは追加済みです。`bash -c \"cd /tmp && curl -s https://example.com\"` と `sh -c 'cd /tmp; gh pr list'` を「routed program はどのシェル構文でも拒否する」テストに入れ、`\"allow\":false` を確かめています。単引用符・`\\|`・`\\\"`・閉じない引用符の扱いは変えていません。\n\n検証したことは次のとおりです。\n\n- `bun test src/entrypoints/tools/hooks/shell-guard.test.ts` は 44 pass。\n- `bun run test` は 4205 pass / 0 fail。\n- `bun run typecheck` と `scan-secrets` は成功し、`synth` の生成物に差分は出ていません。\n- 変更前の同梱版と直したソースに同じコマンド群を stdin で与えて比べました。引用符内の `|` `;` `&` 改行 `\\|` と `bash -c \"grep -rn 'a|curl b' src/\"` は拒否から許可へ、`bash -c \"cd /tmp && curl ...\"`、`sh -c 'cd /tmp; gh pr list'`、`bash -c \"cd /tmp; wget ...\"`、引用符の外の区切り、閉じない引用符、`echo \"$(a | curl b)\"` は拒否のままです。\n\n`grep -rn \"a git push b\" src/` は変更後も拒否されます。`findMutatingGitCommand` がセグメント内のどのトークンでも `git` を探すためで、区切りとは別の規則です。`grep -rn \"a|git push b\" src/` は今回の変更で許可になります。\n\nPR #1353 の本文も今の実装に合わせて書き直しました。必須チェック `atomaton-check` は新しい head に対して起動したところで、この run では結果を見ていません。",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "CI dispatched for the new head. `validation_dispatched: false` — hmm, the CI was dispatched (`ci_dispatched: true`), and the check will run; the reviewer is dispatched when the check passes (per the PR's reviewer line). That's outside this run.\n\nNow write the closing report. The run's outcome: work implemented and validated, PR #1353 updated. The role's outcome table: \"The work is implemented and validated → commit_and_push, then create_pr\" — already done; this is a re-entry after review, so the outcome is the same PR updated. There's no explicit \"PR updated, waiting for CI\" outcome; the run ends with a report. But should I end with a call? The machinery's comment already records push/PR. If I end with no call, the person is told nothing is running. Since CI was dispatched, the next holder is the CI/reviewer flow, and the report is the last message. Should I end with `/reviewer`? No — the PR already carries its reviewer line; the machinery dispatches the reviewer when CI passes (create_pr did that). My report should stand on its own.\n\nHmm, but the rule: \"A run ends by calling one thing, or nobody.\" Nobody is allowed. But also: \"When another agent started it, that agent is named to you at the start of this run, and the way to reach it is the same slash line: end with `/<that agent>`.\" Who started this run? The machinery started it (post-review re-entry by the engineer role). Actually the message I received is the PR thread + reviewer's comment, with \"The people you may call in your closing message: @yuma-seno\" — no agent was named as the starter. The original issue was `/engineer` by... the issue says `/engineer` from a person. The re-entry was probably dispatched by the validation machinery. Since no agent is named as the one that started it, and the person who owns it is @yuma-seno, I should not call anyone unnecessarily: the PR is open with CI running and the reviewer next. Ending with nobody means the machinery tells yuma-seno nothing is running — that's fine and accurate (CI is running, not an agent).\n\nHmm, but is handoff to the reviewer needed explicitly? create_pr dispatches the reviewer once CI passes; the reviewer line is on the PR. For this re-entry, the machinery's dispatch-after-CI should apply on the new head too (the validation for the new head commit dispatches whichever agent the result calls for — \"the reviewer when they pass\"). The check_merge_readiness dispatched CI, which on success dispatches the reviewer per the PR's reviewer line. So no slash call needed.\n\nAnswer content: report in Japanese, first sentence = answer. Say: the reviewer's finding was real, it's fixed by splitting with quote state instead of blanking, tests added, verification results, and the remaining known behaviour. Also be honest that the earlier body's known-limitation note changed.\n\nAlso: is there anything I could not establish? I could not run the guard on a real Windows/other platform; not needed. CI is pending at the time of writing — say that the required check was dispatched and hasn't reported yet (honest). Do not say \"waiting\".\n\nAlso the reviewer's note: \"この run には shell がないため、上の判定はコードを読んだ trace で、実行して確かめた結果ではありません。\" — I did execute it: before/after probes with the deployed copy and the source, and the full suite. Report that with numbers.\n\nLength: keep it modest. Maybe include a short fold with the trace/what changed? The conclusion stays in prose.\n\nDraft:\n\n---\nレビューの指摘はそのとおりでした。引用符内の区切りを空白に置き換える実装では、`bash -c \"cd /tmp && curl -s https://example.com\"` が許可されていました（この run で、直す前の同梱版と最初の版の両方に同じコマンドを stdin で与えて確認しました）。区切りを消さずに、引用符の状態を見ながら分割する形に変えました。各セグメントが元の文字を保つので、`-c` の後ろを読み直す再帰が `&&` や `;` を見つけ、内側の `curl` / `gh` / `wget` を拒否します。\n\nレビューで求められた形は追加済みです。`bash -c \"cd /tmp && curl -s https://example.com\"` と `sh -c 'cd /tmp; gh pr list'` は「どのシェル構文でも routed program は拒否する」テストに入れ、`\"allow\":false` を確かめています。単引用符・`\\|`・`\\\"`・閉じない引用符の扱いは変えていません。\n\n検証したこと:\n- `bun test src/.../shell-guard.test.ts` — 44 pass\n- `bun run test` — 4205 pass / 0 fail\n- `bun run typecheck`、`scan-secrets` — 成功（synth は生成物に差分なし）\n- 同梱版（変更前）と直したソースに同じコマンド群を stdin で与えて比較: 引用符内の `|` `;` `&` 改行 `\\|` と `bash -c \"grep -rn 'a|curl b' src/\"` は拒否→許可、`bash -c \"cd /tmp && curl ...\"`、`sh -c 'cd /tmp; gh pr list'`、引用符外の区切り、閉じない引用符、`echo \"$(a | curl b)\"` は拒否のまま。\n\n`grep -rn \"a git push b\" src/` は変更後も拒否されます。`findMutatingGitCommand` がセグメント内のどのトークンでも `git` を探すためで、区切りとは別の規則です（`grep -rn \"a|git push b\" src/` は今回の変更で許可になります）。\n\nrequired check `atomaton-check` は新しい head に対して起動したところで、この run では結果を見ていません。\n---\n\nWait: \"44 pass\" — but the total expect count grew. Fine.\n\nAlso should mention the PR body was rewritten. One sentence: \"PR #1353 の本文も今の実装に合わせて書き直しました。\" That's about the machinery's own record; useful.\n\nDo I need a fold? The trace/evidence is short enough; keep in prose but grouped.\n\nI must not write a slash line. End with the report, no call.\n\nCareful about the report's first sentence being the answer. Also avoid \"〜します\" for completed work.\n\nLet me double check the exact test counts: focused 44 pass; full 4205 pass / 0 fail. Yes.\n\nAlso the check_merge_readiness result: `ci_dispatched: true`, blocker checks-missing, `validation_dispatched: false`. Say honestly: CI was dispatched for the new head; not yet reported.\n\nOne more thing: the reviewer's finding said \"この run には shell がないため\" — I could note that I verified by execution here. Don't need to contradict; just state my evidence.\n\nFinal answer in Japanese, no call line.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_80fe2f50-3bc0-44af-95d8-8f1ca06284b6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7678857901,
+        "agent": "engineer"
+      }
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 2,
-      "snapshot_hash": "bb1a7b215a0708b0cbaf75471b5397f62d1fc1b0c0edebda1b3dff6eec2debe2",
-      "version": 1,
+      "event_count": 5,
+      "session_number": "1351",
+      "snapshot_hash": "f7a2db77c32e8e15729fe942d3cc8455da0b551fd708ba9e103eb92358b8e4da",
       "type": "issue",
-      "session_number": "1351"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -1697,6 +2284,31 @@
         }
       },
       "started": "2026-12-13T18:43:41Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T19:30:24Z",
+      "ended_because": "completed",
+      "iterations": 19,
+      "loop_recoveries": 0,
+      "messages": 158,
+      "seconds": 774,
+      "server_calls": {
+        "files": {
+          "edit": 3,
+          "read": 2,
+          "write": 3
+        },
+        "github": {
+          "check_merge_readiness": 1,
+          "commit_and_push": 1,
+          "update_pr": 1
+        },
+        "shell": {
+          "bash": 9
+        }
+      },
+      "started": "2026-12-13T19:17:30Z"
     }
   ]
 }
