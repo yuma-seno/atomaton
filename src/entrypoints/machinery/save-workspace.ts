@@ -9,7 +9,12 @@
  *
  * Usage:
  *   save-workspace.ts --root-issue N --source /tmp/atomaton-workspace [--agent NAME]
+ *     [--restored-tree TREE-ID]
  *
+ * --restored-tree is the id of the workspace prefix's tree at the tip the run's
+ * restore step read from. When the prefix's tree has changed since, a concurrent
+ * sibling's save landed while this run worked, and the snapshot is merged rather
+ * than replaced -- see `saveWorkspace`.
  * Best effort. A failure costs the next run its notes, and must not cost this run
  * its result -- the work is already committed and the report already posted by the
  * time this runs. It says so and exits 0.
@@ -23,6 +28,7 @@ export interface SaveWorkspaceArgs {
   "root-issue": string | number;
   source: string;
   agent?: string;
+  "restored-tree"?: string;
 }
 
 export const ref = defineScript<SaveWorkspaceArgs>(import.meta.url);
@@ -34,6 +40,7 @@ function main(): void {
       "root-issue": { type: "string" },
       source: { type: "string" },
       agent: { type: "string" },
+      "restored-tree": { type: "string" },
     },
   });
 
@@ -66,6 +73,7 @@ function main(): void {
       prefix,
       source,
       `atomaton: workspace for issue #${root}${values.agent ? ` (${values.agent})` : ""} — ${count} entries`,
+      values["restored-tree"] || undefined,
     );
   } catch (error) {
     console.error(`[atomaton-workspace] could not save ${prefix}: ${(error as Error).message}`);

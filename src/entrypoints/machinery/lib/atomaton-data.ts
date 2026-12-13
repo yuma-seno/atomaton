@@ -434,14 +434,27 @@ export function workspaceTargetPrefix(rootIssue: string | number): string {
  * index and no branch switch, which is the same property that makes
  * `restoreSession` safe to call in the middle of a run.
  *
- * Returns false when there is nothing stored yet -- the ordinary case on the first
- * run for an issue, not a failure.
+ * The returned tree id is the id of the workspace prefix's tree at the branch tip the
+ * unpack read from, or undefined when nothing was stored -- the ordinary case on the
+ * first run for an issue, not a failure. The save step carries it back: when the
+ * prefix's tree has changed by then, a concurrent sibling's save happened while this
+ * run worked, and the save must merge that sibling's files instead of replacing the
+ * prefix whole.
+ *
+ * The PREFIX's tree rather than the branch tip: the same run's session save pushes to
+ * `atomaton-data` between restore and save -- the save steps run in that order -- so
+ * the tip always moves and a tip comparison would fire the merge on every run, which
+ * would resurrect files the agent deleted. Only a change to the workspace itself is
+ * a sibling's save.
  */
-export function restoreWorkspace(prefix: string, destDir: string): boolean {
-  if (gitRun("fetch", "origin", DATA_BRANCH, "--depth=1").code !== 0) return false;
+export function restoreWorkspace(prefix: string, destDir: string): { restored: boolean; tree?: string } {
+  if (gitRun("fetch", "origin", DATA_BRANCH, "--depth=1").code !== 0) return { restored: false };
   // `cat-file -e` on a tree tells us whether anything was ever saved, and keeps a
   // missing workspace from looking like a failed extraction.
-  if (gitRun("cat-file", "-e", `origin/${DATA_BRANCH}:${prefix}`).code !== 0) return false;
+  if (gitRun("cat-file", "-e", `origin/${DATA_BRANCH}:${prefix}`).code !== 0) return { restored: false };
+
+  // Read after the fetch, before the archive, so it describes the tree restored.
+  const tree = gitRun("rev-parse", `origin/${DATA_BRANCH}:${prefix}`).stdout;
 
   mkdirSync(destDir, { recursive: true });
   const archive = Bun.spawnSync({
@@ -451,7 +464,7 @@ export function restoreWorkspace(prefix: string, destDir: string): boolean {
   });
   if (archive.exitCode !== 0) {
     console.error(`[atomaton-data] git archive failed: ${archive.stderr.toString().trim()}`);
-    return false;
+    return { restored: false };
   }
   const extract = Bun.spawnSync({
     cmd: ["tar", "-x", "-C", destDir],
@@ -461,9 +474,9 @@ export function restoreWorkspace(prefix: string, destDir: string): boolean {
   });
   if (extract.exitCode !== 0) {
     console.error(`[atomaton-data] tar failed: ${extract.stderr.toString().trim()}`);
-    return false;
+    return { restored: false };
   }
-  return true;
+  return { restored: true, tree };
 }
 
 /** A copied directory: writable, because the worktree it is staged from is removed again. */
@@ -575,7 +588,18 @@ function copyWorkspace(source: string, destination: string): string[] | undefine
  * decomposed issues push to this branch concurrently, and a rejected push means
  * someone else got there first rather than that anything is wrong.
  */
-export function saveWorkspace(prefix: string, sourceDir: string, commitMessage: string): boolean {
+export function saveWorkspace(
+  prefix: string,
+  sourceDir: string,
+  commitMessage: string,
+  // The id of the workspace prefix's tree at the tip this run's restore read from.
+  // Defined and the prefix's tree has changed since: a concurrent sibling saved, and
+  // the save is the union rather than a replacement -- the loop below carries the
+  // sibling's files this run never saw. Undefined or unchanged: replace whole, so the
+  // agent's deletions take effect. The PREFIX's tree, not the branch tip -- the tip
+  // moves on every run because this run's own session save pushes first.
+  restoredTree?: string,
+): boolean {
   if (!existsSync(sourceDir)) return true;
   if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code !== 0) {
     // No branch yet means no session has ever been saved either. Leave creating it
@@ -612,6 +636,47 @@ export function saveWorkspace(prefix: string, sourceDir: string, commitMessage: 
         console.error(
           `::warning::workspace snapshot: left ${path} out, because the user saving it cannot read it`,
         );
+      }
+      // A sibling saved while this run was working: its run restored the same snapshot
+      // this one did, wrote its own files, and saved whole -- so its files are not in
+      // this run's copy, and a plain replace would delete them. Measured on palm #252:
+      // designer saved 43 v3 files at 08:18, engineer's save at 08:27 removed every
+      // one, because engineer had restored the 08:07 snapshot and never had the v3
+      // files to carry forward. Bring the stored tree's paths this run's copy does not
+      // hold back into the staged tree -- the union -- rather than dropping them.
+      //
+      // The comparison is the PREFIX's tree id, not the branch tip: this run's own
+      // session save pushed to `atomaton-data` in the step before this one, so the tip
+      // has always moved by here and a tip comparison would fire on every run --
+      // resurrecting every file the agent deleted. Only a change to the workspace
+      // tree itself is a sibling's save. When nothing else touched the prefix, the
+      // staged tree is this run's whole workspace and replace semantics hold.
+      //
+      // Known limit, stated rather than hidden: when a sibling DID save mid-run, the
+      // paths it holds are brought back wholesale, so a file this run deleted from a
+      // path the sibling still carries comes back too. A true three-way merge would
+      // need the path list at restore time carried alongside the tree id, which is
+      // more state in the workflow outputs than the defect has so far earned.
+      //
+      // `-z` and the NUL split: git quotes unusual pathnames without it, and a quoted
+      // `"\346\227\245..."` matches nothing in `existsSync` and nothing in `checkout` --
+      // the sibling's non-ASCII files would be exactly the ones dropped. A checkout
+      // that fails is warned, not silent, so a dropped path has a place to be read.
+      const currentTree = gitIn(worktreeDir, "rev-parse", `HEAD:${prefix}`);
+      if (restoredTree !== undefined && currentTree.code === 0 && currentTree.stdout !== restoredTree) {
+        console.error(`[${DATA_BRANCH}] the workspace moved while this run worked (a sibling saved); merging its files in`);
+        const listed = gitIn(worktreeDir, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", prefix);
+        for (const stored of listed.stdout.split("\0").filter(Boolean)) {
+          if (existsSync(join(worktreeDir, stored))) continue;
+          // `checkout HEAD --` rather than a re-copy, so a symlink or the execute bit
+          // is restored exactly as git holds it.
+          const back = gitIn(worktreeDir, "checkout", "HEAD", "--", stored);
+          if (back.code !== 0) {
+            console.error(
+              `::warning::workspace snapshot: could not bring back ${stored}: ${back.stderr || back.stdout || "(no output)"}`,
+            );
+          }
+        }
       }
       // Clear the index's entries for the prefix before staging the new tree.
       //

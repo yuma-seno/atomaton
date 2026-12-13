@@ -22,7 +22,7 @@ export const restoreWorkspaceStep = new TypedOutputsStep(
       repo: "${{ github.repository }}",
     })}\n`,
   },
-  ["root_issue", "restored"] as const,
+  ["root_issue", "restored", "restored_tree"] as const,
 );
 
 export const resolveIssueBranchStep = new TypedOutputsStep(
