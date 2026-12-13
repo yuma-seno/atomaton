@@ -119,7 +119,7 @@ if [ "$REASK" != "" ]; then
   sudo chown ${TOOL_USER} "${CREDENTIALS_FILE}"
   # The reason travels in rather than being looked for again: \`decide-reask.ts\` is
   # where two turns and no more is held.
-  ASK_RESULT=$(${scriptCommandWithArgs(EXPORTED_MACHINERY, askAgainRef, {
+  if ! ASK_RESULT=$(${scriptCommandWithArgs(EXPORTED_MACHINERY, askAgainRef, {
     "run-dir": `${RUN_DIR}`,
     "tool-cache": `${TOOL_CACHE}`,
     "tools-file": `${RUN_DIR}/tools.yaml`,
@@ -128,7 +128,10 @@ if [ "$REASK" != "" ]; then
     reask: "\${REASK}",
     "budget-secs": "\${REASK_BUDGET}",
     "exit-code": "\${EXIT_CODE}",
-  })}) || { echo "::error::the second turn could not be run; the run's ending is unknown"; exit 1; }
+  })}); then
+    echo "::error::the second turn could not be run; the run's ending is unknown"
+    exit 1
+  fi
   EXIT_CODE=$(printf '%s' "$ASK_RESULT" | sed -n 's/^exit_code=//p')
   ENDING_INVALID=$(printf '%s' "$ASK_RESULT" | sed -n 's/^ending_invalid=//p')
 fi

@@ -13,6 +13,7 @@ import { MODEL_CACHE_DIR } from "../../src/domain/machinery/model-cache.ts";
 import { toolDefaults } from "../../src/domain/machinery/shipped-servers.ts";
 import { buildAgentEnv } from "../../src/entrypoints/machinery/lib/agent-env.ts";
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
+import { verdict as checkVerdict } from "../../src/entrypoints/machinery/check-verdict.ts";
 import { CHECK_JOB_NAME } from "../../src/domain/delivery/required-check.ts";
 import { mainRuleset } from "../../src/domain/delivery/main-ruleset.ts";
 import {
@@ -1715,8 +1716,14 @@ describe("generated workflows", () => {
    *
    * That is what one job running a bash loop provided, and the two things a matrix
    * takes away by default: an order, and a stop. The order is the `needs` chain between
-   * the wave jobs, and the stop is that each wave's condition requires the one before it
-   * to have succeeded — while a wave that was not selected is `[]` and passes through.
+   * the wave jobs, and the stop is `!failure()` in a wave's condition — "no job before
+   * this one failed", which GitHub aggregates over the chain — while a wave that was not
+   * selected is `skipped`, which is not a failure, and passes through.
+   *
+   * Written to a property rather than a shape, because the shape was the defect: the
+   * condition used to name every wave twice, and the deploy one reached 518 characters,
+   * which came back folded at column 500 and made the file unparseable (#1328). What the
+   * dispatch must NOT go back to is enumerating the waves.
    *
    * `fail-fast: false` is the deliberate opposite of the loop: a failure inside a wave
    * must not cancel the entries beside it, because they are different deployments.
@@ -1732,16 +1739,21 @@ describe("generated workflows", () => {
       const previous = index === 0 ? [] : [waveNames[index - 1] as string];
       expect(jobs[job]?.needs).toEqual(["plan-deploy", ...previous]);
       if (index > 0) {
-        expect(String(jobs[job]?.if), `${job} must stop behind a wave that failed`).toContain(
-          `needs.${previous[0]}.result == 'success'`,
-        );
+        expect(String(jobs[job]?.if), `${job} must stop behind a wave that failed`).toContain("!failure()");
       }
     }
-    // The tag dispatch is the one job that would build on a failed wave, so its
-    // condition reads every wave rather than just the last.
+    // The tag dispatch is the one job that would build on a failed wave, so its condition
+    // is the same "nothing before me failed" — and one comparison against the plan, never
+    // a term per wave.
     const dispatchCondition = String(jobs["dispatch-new-tags"]?.if);
+    expect(dispatchCondition, "the tag dispatch stops behind a wave that failed").toContain("!failure()");
+    expect(dispatchCondition, "and runs only when the plan says there is a tag to watch").toContain(
+      "needs.plan-deploy.outputs.tags_before != ''",
+    );
     for (const job of waveNames) {
-      expect(dispatchCondition, `dispatch-new-tags must read ${job}`).toContain(`needs.${job}.result == 'success'`);
+      expect(dispatchCondition, `dispatch-new-tags must not name ${job}: that is what grew past the line bound`).not.toContain(
+        `needs.${job}.result`,
+      );
     }
   });
 
@@ -2397,11 +2409,15 @@ describe("a script the machinery is missing is measured against the pull request
         ),
       );
 
-    const counted = (env: Record<string, string>): { status: number | null; stdout: string } =>
-      spawnSync("bash", ["-e", "-o", "pipefail", "-c", verdict.run ?? ""], {
-        encoding: "utf8",
-        env: { ...hermeticEnv(), ...idleWaves(), ...env },
-      });
+    // The decision is `check-verdict.ts`, so this runs it rather than the step's shell:
+    // the environment IS its whole input, which is what makes each state above a
+    // measurement instead of a workflow run. The step is asserted below to be that
+    // script and nothing else.
+    expect(verdict.run, "the verdict is the machinery's script").toContain("check-verdict.ts");
+    const counted = (env: Record<string, string>): { status: number; stdout: string } => {
+      const { status, lines } = checkVerdict({ ...idleWaves(), ...env });
+      return { status, stdout: lines.map((line) => line.text).join("\n") };
+    };
 
     const ordinary = counted({
       PLAN_RESULT: "success",
@@ -2434,7 +2450,8 @@ describe("a script the machinery is missing is measured against the pull request
   test("a wave that was planned and did not run fails the verdict, and an empty wave does not", () => {
     const jobs = load("atomaton-check.yml").jobs;
     const verdict = step(jobs?.[CHECK_JOB_NAME]?.steps ?? [], "Report the verdict of every check job");
-    const counted = (env: Record<string, string>): { status: number | null; stdout: string } => {
+    expect(verdict.run, "the verdict is the machinery's script").toContain("check-verdict.ts");
+    const counted = (env: Record<string, string>): { status: number; stdout: string } => {
       const idle = Object.fromEntries(
         WAVE_SLOTS.flatMap((slot) =>
           ["PLAIN", "SECRET"].flatMap((kind) => [
@@ -2443,10 +2460,8 @@ describe("a script the machinery is missing is measured against the pull request
           ]),
         ),
       );
-      return spawnSync("bash", ["-e", "-o", "pipefail", "-c", verdict.run ?? ""], {
-        encoding: "utf8",
-        env: { ...hermeticEnv(), ...idle, ...env },
-      });
+      const { status, lines } = checkVerdict({ ...idle, ...env });
+      return { status, stdout: lines.map((line) => line.text).join("\n") };
     };
 
     const empty = counted({ PLAN_RESULT: "success", TOOLS_RESULT: "success" });

@@ -124,10 +124,10 @@ export function waveFallbackRun(policy: WaveFallbackPolicy): string {
     // name after it is ignored — a planner writes this output once.
     `  LEGACY="$(sed -n 's/^${LEGACY_OUTPUT}=//p' "$PLAN_OUTPUT" | head -n 1)"`,
     `  if printf '%s' "$LEGACY" | jq -e 'type == "array"' > /dev/null 2>&1; then`,
-    `    echo "::warning::${policy.repacked}"`,
+    indent(warning(policy.repacked)),
     ...[...repacked, ...fixed].map((line) => `    ${line}`),
     "  else",
-    `    echo "::warning::${policy.unrepackable}"`,
+    indent(warning(policy.unrepackable)),
     ...[...policy.slots.map((slot) => append(slot.output, "[]")), ...fixed, ...degraded].map(
       (line) => `    ${line}`,
     ),
@@ -135,4 +135,44 @@ export function waveFallbackRun(policy: WaveFallbackPolicy): string {
     "fi",
     "",
   ].join("\n");
+}
+
+/** The most of one message one chunk of a generated `echo` carries. */
+const MESSAGE_COLUMNS = 180;
+
+/**
+ * One `echo "::warning::…"`, folded so that the YAML line it reaches stays short.
+ *
+ * The messages these carry are paragraphs — the deploy one explains what a repacked flat
+ * plan changes about ordering — and one of them reached 355 characters, past the bound a
+ * tool that round-trips a workflow folds at (#1328).
+ *
+ * The fold is `echo "…" "…"`: adjacent quoted strings are one ARGUMENT each, and `echo`
+ * puts exactly one space between arguments — which is the space the word boundary had.
+ * No chunk carries a trailing space of its own, because that is a second separator on top
+ * of the one echo writes, and the message then prints with two spaces at every fold.
+ */
+function warning(text: string): string {
+  const parts: string[] = [];
+  let part = "";
+  for (const word of text.split(" ")) {
+    if (part !== "" && part.length + 1 + word.length > MESSAGE_COLUMNS) {
+      parts.push(part);
+      part = word;
+    } else {
+      part = part === "" ? word : `${part} ${word}`;
+    }
+  }
+  parts.push(part);
+  return parts
+    .map((chunk, index) => `${index === 0 ? "echo " : "  "}"${index === 0 ? "::warning::" : ""}${chunk}"`)
+    .join(" \\\n");
+}
+
+/** Four spaces, so a statement sits one level in from the `if` that holds it. */
+function indent(statement: string): string {
+  return statement
+    .split("\n")
+    .map((line) => `    ${line}`)
+    .join("\n");
 }
