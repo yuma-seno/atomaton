@@ -187,18 +187,20 @@ describe("ciDispatchArgs' refusals", () => {
  */
 describe("dispatchPrValidation, one validation per head", () => {
   const HOLD_AT = "2026-10-24T09:00:00Z";
-  /** The hold a dispatch path posts before it starts anything, naming the head. */
-  const hold = (head: string, createdAt = HOLD_AT): FakeGhRule => ({
+  /** The holds on the pull request, oldest first, as `--paginate` hands the thread over. */
+  const holds = (...marks: { head: string; at?: string }[]): FakeGhRule => ({
     match: ["api", "repos/o/r/issues/7/comments"],
-    stdout: JSON.stringify([
-      {
-        id: 900,
-        body: `<!-- atomaton:hold=validation head=${head} ask=12 run=34 -->\nAtomaton: CI is running.`,
-        created_at: createdAt,
+    stdout: JSON.stringify(
+      marks.map((mark, index) => ({
+        id: 900 + index,
+        body: `<!-- atomaton:hold=validation head=${mark.head} ask=12 run=34 -->\nAtomaton: CI is running.`,
+        created_at: mark.at ?? HOLD_AT,
         user: { type: "Bot" },
-      },
-    ]),
+      })),
+    ),
   });
+  /** One hold: what a dispatch path posts before it starts anything, naming the head. */
+  const hold = (head: string, at = HOLD_AT): FakeGhRule => holds({ head, at });
   /** A validation run for the pull request that has not finished, created at `at`. */
   const validating = (at: string): FakeGhRule => ({
     match: ["run", "list", "atomaton-validate-pr.yml"],
@@ -262,5 +264,23 @@ console.log(JSON.stringify(started));
   test("a caller that names no head always dispatches", () => {
     const answer = once({}, [hold(SHA), validating("2026-10-24T09:00:05Z")]);
     expect(answer.calls).toHaveLength(1);
+  });
+
+  /**
+   * The reuse's own hold (#1320's review). A path that reuses a validation still posts a
+   * hold, because "a validation is on its way" is true either way — and that hold is
+   * newer than the run it is reusing. Anchored on the newest hold, the head's second
+   * announcement made the live run look older than the head, and the next dispatch started
+   * a run that cancelled it: the cancellation this rule exists to prevent, caused by the
+   * rule itself. The earliest hold naming the head is the anchor, and a later one cannot
+   * move it.
+   */
+  test("a second hold for the same head does not make the live run look older than it", () => {
+    const answer = once({ head: SHA }, [
+      holds({ head: SHA, at: "2026-10-24T09:00:00Z" }, { head: SHA, at: "2026-10-24T09:00:10Z" }),
+      validating("2026-10-24T09:00:05Z"),
+    ]);
+    expect(answer.dispatched).toBe(true);
+    expect(answer.calls).toEqual([]);
   });
 });

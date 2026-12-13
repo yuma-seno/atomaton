@@ -64,7 +64,7 @@ export async function mergePr(): Promise<string> {
     // ruleset reads is behind it.
     const dispatched =
       (readiness.needsCiDispatch || readiness.needsValidationDispatch) && headRefName
-        ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false })
+        ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false, head: refs.headRefOid })
         : false;
     return JSON.stringify({
       merged: false,

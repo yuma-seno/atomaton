@@ -272,21 +272,19 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
       let pushAsk: string | undefined;
       let pushBody: string | undefined;
       let pushHold: string | undefined;
-      let pushHead = "";
       if (pr) {
         const sha = gitRun("rev-parse", "HEAD");
         const head = sha.code === 0 ? sha.stdout.trim() : "";
-        pushHead = head;
         // The hold (#965): while the validation this comment dispatches is running,
         // nothing has claimed anything ON the pull request — the run it starts claims
         // this comment — so without this the pull request's thread reads as a person's
         // and a comment there is kept for a run that is already going. See
         // `adapters/github/tags.ts`'s `HOLD_TAG`.
         //
-        // It carries the head this push is validating and this run's own #285 identity
-        // (#1318): the head is what makes a later dispatch for the same commit reuse
-        // this validation instead of starting one that cancels it, and the identity is
-        // what keeps the hold from standing this run's own result comment down.
+        // It names the head this push is validating and this run's own #285 identity
+        // (#1318): the head is what a later dispatch for the same commit recognises the
+        // validation by, and the identity is what keeps the hold from standing this run's
+        // own result comment down.
         const run = endingIdentity();
         pushHold = HOLD_TAG.write({ ...(head === "" ? {} : { head }), ask: run.answers, run: run.run });
         pushBody = withLLMContext(
@@ -336,7 +334,10 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
         // for, and the agent hand-off this push was starting comes back with it — for a
         // pull request whose thread names somebody. A body that names nobody still needs
         // the person, which is what the warning below says.
-        if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk, head: pushHead })) {
+        // No `head`: this dispatch is the first word about the commit it just pushed, so
+        // there is nothing an earlier run could be validating for it — the hold above is
+        // newer than any run that exists. See `dispatchPrValidation`'s `head`.
+        if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk })) {
           // The hold comes off with the dispatch that never happened (#965): the marker
           // says the machinery holds this pull request for a validation, and there is
           // none. Left standing it would be the newest turn event for good, and the

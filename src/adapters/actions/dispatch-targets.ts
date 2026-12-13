@@ -181,31 +181,40 @@ export function dispatchPrValidation(
  * Two facts, both read rather than remembered, because this answer decides whether a
  * dispatch starts anything at all:
  *
- *   - the newest machinery hold on the pull request — every path that starts a validation
- *     posts one, and it names the head it is for (`adapters/github/tags.ts`'s `HOLD_TAG`);
+ *   - a machinery hold on the pull request that names this head — every path that starts a
+ *     validation posts one, and it names the head it is for (`adapters/github/tags.ts`'s
+ *     `HOLD_TAG`);
  *   - a validation run for this pull request that has not finished, and when GitHub
  *     created it (`adapters/github/run-status.ts`'s `liveValidationRun`).
  *
  * The run must have been created AFTER that hold was written. A hold written now cannot
  * vouch for a run started before it: that run is validating an older head, and a push
  * that moved the head is exactly the case where the old validation should be cancelled
- * and a new one started. Anything this cannot read — an unreadable thread, a hold with no
- * head, an unreadable listing, a time GitHub did not answer — is NOT "already validating":
- * the cost of a spare run is a cancellation, and the cost of a wrongly skipped one is a
- * commit nothing validates.
+ * and a new one started. Anything this cannot read — an unreadable thread, no hold naming
+ * this head, an unreadable listing, a time GitHub did not answer — is NOT "already
+ * validating": the cost of a spare run is a cancellation, and the cost of a wrongly
+ * skipped one is a commit nothing validates.
+ *
+ * The EARLIEST hold naming the head, not the newest. A path that reuses a validation still
+ * posts its own hold (`pr-read.ts` and `pr-write.ts` write one under `if (dispatched)`,
+ * and a reuse answers `true`), and that hold is newer than the run it is reusing. Anchored
+ * on the newest, the reuse's own hold would make the live run look older than the head's
+ * announcement, and the next dispatch would start the run that cancels it — the very
+ * cancellation this rule exists to stop. The earliest hold is the one that first said
+ * "this head is being validated", and no later hold can move it.
  */
 function validationAlreadyRunning(repo: string, prNumber: number, head: string): boolean {
-  const hold = newestHoldOn(repo, prNumber);
-  if (hold === undefined || hold.head === "" || hold.head !== head) return false;
+  const holdAt = holdAnnouncing(repo, prNumber, head);
+  if (holdAt === undefined) return false;
   const live = liveValidationRun(repo, prNumber, askingRunId());
   if (!live.read || !live.live) return false;
-  const holdAt = Date.parse(hold.createdAt);
+  const announcedAt = Date.parse(holdAt);
   const runAt = Date.parse(live.createdAt);
-  return Number.isFinite(holdAt) && Number.isFinite(runAt) && runAt > holdAt;
+  return Number.isFinite(announcedAt) && Number.isFinite(runAt) && runAt > announcedAt;
 }
 
-/** The newest machinery hold on a pull request, and when it was written — or `undefined`. */
-function newestHoldOn(repo: string, prNumber: number): { head: string; createdAt: string } | undefined {
+/** When the earliest hold naming `head` was written, or `undefined` if no hold names it. */
+function holdAnnouncing(repo: string, prNumber: number, head: string): string | undefined {
   let comments: readonly Comment[];
   try {
     comments = listComments(repo, prNumber);
@@ -215,10 +224,11 @@ function newestHoldOn(repo: string, prNumber: number): { head: string; createdAt
     // it had before this rule existed.
     return undefined;
   }
-  for (let index = comments.length - 1; index >= 0; index -= 1) {
-    const comment = comments[index];
-    if (comment === undefined || !HOLD_TAG.hasProse(comment.body ?? "")) continue;
-    return { head: HOLD_TAG.readProse(comment.body ?? "")?.head ?? "", createdAt: comment.created_at ?? "" };
+  for (const comment of comments) {
+    const body = comment.body ?? "";
+    if (!HOLD_TAG.hasProse(body)) continue;
+    if (HOLD_TAG.readProse(body)?.head !== head) continue;
+    return comment.created_at ?? "";
   }
   return undefined;
 }
