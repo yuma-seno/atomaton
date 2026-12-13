@@ -865,6 +865,16 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read
  * body case had nothing to name: an empty `ask` that every reader then treated as "no
  * request at all". Making the two answers one value is what removes that state.
  *
+ * A DISPATCH MARKER a run has CONSUMED is not a standing request (#1302): the scan
+ * skips one a claim took up or an ending answered, and falls past it to the next
+ * request older — a person's command, or the body's line. The marker's run ended;
+ * what it asked for was taken up once, and a validation that reads it as the
+ * newest call dispatches an agent for a run that already happened — while the
+ * dispatch that verifies the same marker answers `run-coming` or supersession
+ * off the ask's own record, so nobody starts at all and the hold comes down
+ * (#1299). UNCONSUMED markers keep their place: a marker whose run has not
+ * claimed it yet is a run on its way, and a person's command is never a marker.
+ *
  * `undefined` when nothing in the thread asks for an agent.
  */
 export function latestRequest(
@@ -873,11 +883,24 @@ export function latestRequest(
   readers: TurnReaders,
 ): LatestRequest | undefined {
   const { comments: kept } = shapedThread(comments, readers);
+  // The asks a run took up or an ending answered, one walk over the kept comments.
+  // Machinery writes both records, and the shaping keeps machinery comments, so the
+  // consumption record of a marker is always inside `kept` with it.
+  const consumed = new Set<number>();
+  for (const entry of kept) {
+    if (entry.quoted) continue;
+    const claim = readers.claim(entry.body);
+    if (claim !== undefined) consumed.add(claim.ask);
+    const answer = readers.answeredAsk(entry.body);
+    if (answer !== undefined && answer > 0) consumed.add(answer);
+  }
   for (let index = kept.length - 1; index >= 0; index -= 1) {
     const entry = kept[index]!;
     if (entry.quoted) continue;
     const agent = readers.requestedAgent(entry.body);
-    if (agent !== "") return { agent, claim: { kind: "comment", id: entry.id } };
+    if (agent === "") continue;
+    if (readers.isDispatchMarker(entry.body) && consumed.has(entry.id)) continue;
+    return { agent, claim: { kind: "comment", id: entry.id } };
   }
   const agent = readers.requestedAgent(body);
   return agent === "" ? undefined : { agent, claim: { kind: "body", agent } };
