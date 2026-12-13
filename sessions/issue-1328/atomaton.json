@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1328: v0.42.0取り込み後、atomaton-deployワークフローがジョブなしで失敗する\n\nv0.42.0の取り込みブランチ（atomaton/update-v0.42.0）へのpushで、atomaton-deployワークフローのrunがジョブを1つも作らずにfailureになります。全リポジトリで起きています。\n\nwave対応で生成されたデプロイワークフローの形に問題がある疑いがあります。原因を特定して直してください。",
+      "content": "Issue #1328: v0.42.0取り込み後、atomaton-deployワークフローがジョブなしで失敗する\n**Labels:** atomaton/waiting-for-person\n\nv0.42.0の取り込みブランチ（atomaton/update-v0.42.0）へのpushで、atomaton-deployワークフローのrunがジョブを1つも作らずにfailureになります。全リポジトリで起きています。\n\nwave対応で生成されたデプロイワークフローの形に問題がある疑いがあります。原因を特定して直してください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-13T14:03:11Z",
@@ -4184,21 +4184,122 @@
     {
       "role": "assistant",
       "content": "原因を特定しました。結論と、確かめられたこと・確かめられなかったことをまとめます。\n\n## 原因\n\n`atomaton-deploy.yml`（および更新ブランチに載った他の生成ワークフロー・ランタイムスクリプト）に、**ちょうど500文字で行が硬折り返しされた不正なYAML**が混入しています。ジョブが1つも立たずにrunがfailureになるのはこのためです。\n\n- `dispatch-new-tags` ジョブの `if:` 行（518文字のはずの1行）が `needs.plan-deploy.out` ＋ `puts.w5 == '[]')))` の2行に折り返されており、YAMLパーサーが拒否します。go-yaml（yq v4.54.3）でも PyYAML でも再現して拒否されます。「ワークフローファイルが不正 → run が即failure・ジョブ0件」はこの症状と正確に一致します。\n- 折り返しは1ファイルだけではありません。`atomaton-runner.yml` に7か所、ランタイムスクリプト（`scan-secrets.ts`、`plan-deploy.ts` 等）にも同様の折り返しがあります。いずれも **500文字ちょうどで折れている** 点が共通しています。\n\n## 確かめたこと\n\n- ローカルで `bun run synth`（bun 1.4.2、タグ v0.42.0 と同一コミット 9c54050）をビルドした `dist/` は**折り返しなし**で、更新ブランチの内容と「折り返しの改行1つ」を除いてバイト一致します。つまり `src/` の生成ロジック（`wac.config.ts` の `lineWidth: -1` 含む）は正しく、折り返しはビルド後〜更新コミット（fc98384、作者 atomaton[bot）の間のどこかで入りました。\n- 折り返しの起因は特定しきれていません。v0.42.0 のリリース資産 `atomaton-delivery.zip`（2.4MB）はこの環境から読めず（fetch が先頭しか保存しない、curl/gh はシェルガードで禁止）、資産そのものに折り返しがあるのか、更新機構の書き込み時に混入したのかを切り分けられませんでした。静的コンテンツ（`engineer.md` の625文字行など）は折り返されずバイト一致しているため、生成物（バンドルスクリプトとYAML）だけが対象です。実行環境のbunがピンと違うバージョンでバンドルした（Bun.build のプリンタが ~500 で折る）可能性が残りますが、検証できていません。\n\n## 修正に必要なこと（提案）\n\n1. まずPR #1327 の更新ブランチを直す：ローカルで `bun run synth` して作った `dist/` の内容で `.github/workflows/*.yml` と `.github/atomaton-runtime/scripts/*.ts` を書き戻し（= 折り返し除去）、`config.yaml` のコンフリクトを解消してpush。これでチェックが回り、マージできます。\n2. 恒久対策として2件：\n   - 折り返しの混入経路を特定し、リリース資産がローカルビルドとバイト一致することを検証するチェック（`verify-release-archive.ts` に「500文字超の行が折り返されていない」検査を足すのが手早いと思います）。\n   - 潜在的な設計の隙間：新しいwave対応ワークフローは `w1`〜`w5` 出力を読みますが、plan ステップは**デフォルトブランチの** planner（現行はv0.41、`jobs` を出力）を実行します。`script-arrival` は「スクリプトが存在しない」場合だけ扱い、「古いスクリプトが存在する」場合（アップデートPRのrunがまさにこれ）を扱っていないため、折り返しを直しても更新PR上の deploy／check のrunが `fromJSON('')` で失敗する恐れがあります。v0.42.0 を adopter に配る前に、 planner のバージョン不一致時の出力（旧 `jobs` 形式の読み替え、または degrade 扱い）を `src/` 側で決める必要があります。\n\nなお本run中に GitHub API の anonymous レート制限に繰り返し当たり、run 詳細の一部（更新ブランチへのpushで deploy.yml が push イベントで起きた経路の確認など）は読めませんでした。\n\n修正方針（PR #1327 を直接直すか、折り返し経路の調査を含めて v0.42.1 として出し直すか）は yuma-seno の判断です。\n\n@yuma-seno 原因は上の通りです。PR #1327 の即時修正（dist で書き戻し＋config.yaml解消）と、恒久対策2点（リリース資産のバイト一致検証、旧plannerとの出力形式不一致の扱い）をどう進めるかご指示ください。",
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7674372495,
+        "agent": "atomaton",
+        "github_comment_id": 7674372495
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n修正してv0.42.1として出し直してください。\n\nあわせて、この失敗は前にも起きているので、CIで捕まえられるようにしてください。生成ワークフローやランタイムスクリプトに500文字折り返しのような破損が混入したら落ちる検証を入れてください。\n\nそもそも、ワークフロー内のコマンドがそんなに長くなるなら、スクリプトとしてファイルに起こすべきです。その方向で整理してください。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-13T15:00:31Z",
+        "event_type": "issue_comment",
+        "id": 7674582619,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "前回の調査結果を踏まえ、4つの作業に分割します。v0.42.1の再リリースに必要な修正（折り返し混入の根因、CI検査、長いコマンドのスクリプト化）、加えて前回指摘した「旧plannerと新ワークフローの出力形式不一致」（これを直さないとv0.42.1の適用PR上でチェックが回らない）を含めます。",
+      "tool_calls": [
+        {
+          "id": "call_a6b085892be645c79f6309c3",
+          "type": "function",
+          "function": {
+            "name": "create_sub_issue",
+            "arguments": "{\"body\":\"## 背景\\n\\nIssue #1328の調査で、v0.42.0のリリース資産 `atomaton-delivery.zip` 由来のファイル（生成ワークフロー `.github/workflows/*.yml` とバンドル済みランタイムスクリプト `.github/atomaton-runtime/scripts/*.ts`、`tools/mcp/*.ts`）に、**ちょうど500文字で行を硬折り返しする改行**が混入していたことが確定しています。`atomaton-deploy.yml` の `dispatch-new-tags` の `if:` 行は `needs.plan-deploy.out` ＋ `puts.w5 == '[]')))` に折れており、go-yaml・PyYAML のどちらも不正なYAMLとして拒否します。これが「ジョブ0件でrunがfailure」の直接原因です。\\n\\n既知の事実（前回runで検証済み）：\\n\\n- ローカルで `bun run synth`（bun 1.4.2、タグ v0.42.0 = コミット 9c54050 と同一）をビルドした `dist/` は折り返しなし。更新ブランチ `atomaton/update-v0.42.0` のコミット fc98384 は「dist に対し500文字位置に改行を挿入しただけ」の差分でバイト一致する。\\n- 折り返しは生成物のみ。静的コンテンツ（`engineer.md` の625文字行など）は無傷でバイト一致。\\n- 折り返しの混入経路は未特定。リリース資産2.4MBを読めなかったため、(a) リリースランナー上のビルドが折り返した資産を作った、(b) zipは正常で更新機構の書き込み時に混入、のどちらも排除できていない。bunのバンドラ出力が500で折れる例はローカルでは再現せず（3回連続で531文字の行を出力）。\\n\\n## 仕事\\n\\n1. 折り返しがどこで入るかを突き止める。候補：リリースランナーでの `bun run synth`（`check-live-tools.sh` が実行する）が環境差で違う出力を出す／`zip`・`gh release download` 経路での変換／更新機構（`update-atomaton.ts` の zip-read → applyPlan → commit）での変換。検証手段：リリース資産を取得してエントリを展開し dist とバイト比較する（CIの外で手動でもよい）。`tests/contract/verify-release-archive.test.ts` と `src/verify-release-archive.ts`、`.github/atomaton/scripts/publish-release.sh`、`src/build-dist.ts`、`src/entrypoints/machinery/update-atomaton.ts` が出発点。\\n2. 突き止めた箇所を修正する。根因が環境差（例：bunバージョン）なら、ビルドの再現性を保証する形で固定する。根因が特定できない場合でも、publish 時に資産と dist をバイト比較する検査（別サブIssue #1329 で入れる）が漏れを拾うため、修正は「発見可能にする」レベルまで必ず到達すること。\\n\\n## 制約とインタフェース\\n\\n- `package.json` の `version` は編集しない。v0.42.1 のバージョン宣言は Release ワークフローが開くPRで行う（リポジトリ規約）。\\n- `src/**` のみ変更。`dist/**`、`.github/workflows/**` を直接編集しない。\\n- `wac.config.ts` の `dumpOptions.lineWidth: -1` は正しいので触らない。\\n\\n## 検証\\n\\n- `bun run synth` を2回実行して dist がバイト一致すること（決定論の確認）。\\n- `bun run typecheck` と `bun test` が通ること。\\n\\n## 完了条件（close condition）\\n\\n折り返しが混入する箇所を特定し、その箇所を修正した上で、原因と証拠（比較結果）を本Issueに報告すること。特定できない場合は、排除した候補と残る候補を明示して報告し、closeはしない（#1329 の検査が保険として入った状態で、残る調査を人に返す）。\\n\",\"title\":\"v0.42.0リリース資産の500文字折り返し混入の根因を特定して修正する\"}"
+          }
+        },
+        {
+          "id": "call_eb710f72296e4799b65567da",
+          "type": "function",
+          "function": {
+            "name": "create_sub_issue",
+            "arguments": "{\"body\":\"## 背景\\n\\nIssue #1328：v0.42.0のリリース資産に500文字硬折り返しが混入し、`atomaton-deploy.yml` が不正YAMLになって「ジョブ0件でfailure」した。同じ破損は前にも起きており、CIで捕まえられるようにするのがこのIssueの目的。根因特定は #1327（兄弟サブIssue）が担うが、この検査は根因に依存しない形で入れる。\\n\\n## 仕事（3層の検査）\\n\\n1. **生成YAMLの構文検査（tests/contract）**：`bun run synth` 後、`dist/.github/workflows/*.yml` をすべてYAMLパーサーで読み、1件でも構文エラーなら落ちるテスト。パーサーは `js-yaml`（依存に既にある）を使う。GitHub Actionsが使うのはgo-yaml系なので、可能なら go-yaml 相当の厳しさを意識するが、js-yaml でも今回の折り返し破損は検出できることを `tests/contract` に破損フィクスチャで確認する。\\n2. **synthの決定論検査（tests/contract）**：`bun run synth` を2回実行し、`dist/` がバイト一致することを確認するテスト。ビルドが純関数でない場合（環境差で出力が変わる場合）に落ちる。注意：`build-dist.ts` はタイムスタンプ等を書かないこと（書くようになったらこの検査は修正対象）。\\n3. **リリース資産の内容検査（publish-release.sh + src/verify-release-archive.ts）**：zip作成後、アーカイブの各エントリを展開して `dist/` の対応ファイルとバイト比較し、1つでも不一致なら publish を失敗させる。既存の `verify-release-archive.ts`（`--tag --manifest --archive`）に検査を追加する形。これで「dist は正常だがzip以降で破損」をpublishの段で止める。\\n\\n## 制約とインタフェース\\n\\n- `src/**` と `.github/atomaton/scripts/publish-release.sh`（このリポジトリ固有ファイル、リリースに含まれない）のみ変更。\\n- `tests/contract/verify-release-archive.test.ts`、`tests/contract/workflow-sources.test.ts`、`tests/contract/test-builds-first.test.ts` の既存パターンに倣う。\\n- `package.json` の `version` は編集しない。\\n\\n## 検証\\n\\n- 破損フィクスチャ（500文字折り返し入りYAML、非決定論を模したビルド、zip改変）を各テストに注入し、确实に落ちること。正常系では通ること。\\n- `bun run typecheck` と `bun test` が通ること。\\n\\n## 完了条件（close condition）\\n\\n3検査が tests/contract と publish-release.sh に入り、破損フィクスチャで各検査が落ちること（落ちる様子をテスト自体が証明する形、すなわち「壊れた入力を与えると失敗する」アサーション）が確認され、`bun test` が緑であること。マージされたPRのヘッドで確認する。\\n\",\"title\":\"生成ワークフロー・リリース資産の破損（500文字折り返し等）をCIで検出する検査を入れる\"}"
+          }
+        },
+        {
+          "id": "call_b186eb2c79594b199f98099b",
+          "type": "function",
+          "function": {
+            "name": "create_sub_issue",
+            "arguments": "{\"body\":\"## 背景\\n\\nIssue #1328 で指摘：ワークフローの `run:` 内コマンドが長大化すると、YAMLとしての長行が破損（v0.42.0の500文字折り返し）の温床になり、読みやすさも落とす。リポジトリの既存方針は「ワークフローは固定の殻、中身はスクリプト」（`src/workflows/atomaton-deploy.wac.ts` 冒頭のコメント、`src/workflows/actions/script-call.ts`）なので、この方向に整理する。\\n\\n## 仕事\\n\\n生成ワークフロー（`src/workflows/*.wac.ts`）の `run:` ブロックのうち、実質的にスクリプトになっている長いものを `.github/atomaton-runtime/scripts/`（実体は `src/entrypoints/machinery/`）のスクリプトファイルに起こす。対象と基準：\\n\\n- **起こす**：`atomaton-check.wac.ts` の verdict 報告ステップ、`atomaton-runner.wac.ts` の入力検証・ターン処理ステップ等、複数行のロジックを持つ `run:`。\\n- **起こさない**：1〜3行の呼び出し（`bun run \\\".../xxx.ts\\\" --args` は既にスクリプト呼び出しなのでそのまま）、`script-arrival.ts` が生成する存在確認シェル（これは生成ロジックの一部）、環境変数のexportだけのブロック。\\n- **条件式について**：`atomaton-deploy.wac.ts` の `dispatch-new-tags` の `if:`（518文字、今回破損した行）はコマンドではなく式なので、ファイルに起こせない。代わりに式自体を短くする（例：waveごとの成功条件を `needs.*.result` の列挙から、plan が出力する1つの集約出力に置き換える等）。出力の追加は `plan-deploy.ts`（`src/entrypoints/machinery/plan-deploy.ts`）と `publishWaves`（`src/entrypoints/machinery/lib/publish-matrix.ts`）側で行う。生成後の各行が **300文字以内** に収まることを目標にする。\\n\\n## 制約とインタフェース\\n\\n- スクリプトの追加は `src/entrypoints/machinery/` に置き、`build-dist.ts` のバンドル対象に自動で入る（entrypoints配下の規約に従う）。`.github/atomaton-release.json` はビルドで再生成されるので手編集しない。\\n- ワークフローからスクリプトを呼ぶ形は `scriptCommandWithArgs` / `scriptFile`（`src/workflows/actions/script-call.ts`）と `scriptArrivalRun`（`src/workflows/actions/script-arrival.ts`）の既存経路を使う。\\n- スクリプトの入出力は `GITHUB_OUTPUT` と環境変数で行う（既存の `step-output.ts`、`writeStepOutput` を使う）。\\n- `package.json` の `version` は編集しない。\\n- 動作を変えないリファクタリングであること。セマンティクスを変える変更（条件式の集約化）は、挙動が同一になることを既存テストで確認する。\\n\\n## 検証\\n\\n- `bun run typecheck`、`bun test`、`bun run synth` が通ること。\\n- `tests/contract/script-refs.test.ts`、`tests/contract/workflow-sources.test.ts`、`tests/contract/runner-layout.test.ts` が通ること。\\n- 生成後の `dist/.github/workflows/*.yml` の全行が300文字以内であることをテストで担保する（#1329 の検査と重複してもよい、このリファクタの受け入れ条件として）。\\n\\n## 完了条件（close condition）\\n\\n`src/workflows/` の `run:` ブロックからロジックがスクリプトに移され、生成後のすべてのワークフローYAMLの行長が300文字以内であること。マージされたPRのヘッドの dist（`bun run synth` で再生成）で確認する。\\n\",\"title\":\"ワークフローの長いrunコマンドをランタイムスクリプトファイルに起こし、長行をなくす\"}"
+          }
+        },
+        {
+          "id": "call_889276bfced44a60b3ce5fae",
+          "type": "function",
+          "function": {
+            "name": "create_sub_issue",
+            "arguments": "{\"body\":\"## 背景\\n\\nIssue #1328 の調査で判明した設計の隙間。v0.42.0 の生成ワークフローはwave対応で `plan-deploy.outputs.w1〜w5`（および check の `w1_uncredentialled` 等）を読むが、plan ステップは**デフォルトブランチの** planner を実行する（`plan-deploy` の checkout は `github.event.repository.default_branch`）。そのため、リリース適用PR（update PR）のrunでは「新ワークフロー + 旧planner（`jobs` のみ出力）」という組み合わせになり、読み先の出力が未書き込み（空文字）になる。`fromJSON('')` は実行時にエラーになり、更新PR上の deploy／check が失敗する。`script-arrival.ts` の仕組みは「スクリプトが存在しない」場合のみを扱い、「古いスクリプトが存在する」場合を扱っていない。これを直さないと v0.42.1 の適用PR自体が緑にならない。\\n\\n## 仕事\\n\\n生成ワークフローが、デフォルトブランチの planner が **旧形式（`jobs` のみ）** を出力した場合でも動くようにする。既存の degrade パターン（`script-arrival.ts` + `atomaton-check.wac.ts` の `degraded` 出力、`plan-checks.ts` の warnWhenEmpty）に倣う：\\n\\n- `plan-deploy.ts` / `plan-checks.ts`（`src/entrypoints/machinery/`）は、自分が新形式（wave出力）を書けない古いplannerとして実行されている場合を検出できない（スクリプト自身が新旧を知らないため）。**検出はワークフロー側で行う**：plan ステップの後、`jobs` 出力が空でなく `w1` が未書き込みなら旧plannerと判定し、旧 `jobs` の内容をwaveスロットに詰め直す（旧リストはwave1本分として `w1` に入れる、残りスロットは `[]`）か、あるいは degrade として全スロット `[]` + warning にする。**どちらか挙動を選び、選んだ理由を `src/workflows/actions/` 配下の新しい生成ヘルパー（例：`wave-fallback.ts`）にコメントで書く。** 推奨は前者（詰め直し）——チェックもデプロイも「旧動作のまま動き続ける」ほうが、更新PRを緑にできるため。ただし旧形式に `timeout_minutes` がない等、matrix項目の欠落がある場合は既定値で補う。\\n- `atomaton-check.wac.ts` は `w1_uncredentialled` / `w1_credentialled` の2出力に分かれているため、旧 `jobs` から secrets の有無で split するロジックがワークフロー側に必要になる。これは旧生成ワークフロー（v0.41の `.github/workflows/atomaton-check.yml`、mainブランチにある）に存在した `Split the list by whether an entry names a secret` ステップの復活に近い。そのステップを生成ヘルパーとして復活させ、旧planner検出時にだけ走らせる。\\n- degrade になった場合（詰め直しもできないケース）、verdict job が degraded を数える既存機構に接続する。\\n\\n## 制約とインタフェース\\n\\n- `src/workflows/**`、`src/entrypoints/machinery/**` のみ変更。\\n- 新形式（v0.42以降のplanner）のときは挙動を一切変えないこと。フォールバックは旧 `jobs` 出力が検出されたときだけ発火する。\\n- `parseAcrossReleases`（`plan-deploy.ts` 内）の「古いスクリプトが新しいフラグを無視する」仕組みとの整合を保つこと。\\n- `package.json` の `version` は編集しない。\\n\\n## 検証\\n\\n- 単体テスト：旧 `jobs` 出力（secrets有無混在）を入力に、詰め直されたwave出力が正しいこと（`src/entrypoints/machinery/plan-deploy.ts`、`plan-checks.ts` の既存テストに追加）。\\n- contract テスト：生成ワークフロー内のフォールバックステップの存在と構造。\\n- `bun run typecheck`、`bun test`、`bun run synth` が通ること。\\n\\n## 完了条件（close condition）\\n\\n「旧planner出力での動作」を再現するテストが追加され、緑であること。つまり、`jobs` のみを出力するplannerと新ワークフローの組み合わせが、テスト上で wave ジョブに正しく詰め替え（または degrade）され、ジョブが立つことが証明されていること。マージされたPRのヘッドで確認する。\\n\",\"title\":\"更新PR上で旧planner（jobsのみ出力）と新waveワークフローの組み合わせが動くようにする\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Task: fix and re-release as v0.42.1, plus add CI guard against 500-char folding corruption, plus refactor long workflow commands into script files. This is substantial work — decompose into sub-issues and dispatch.\n\nLet me think about the decomposition. First establish what's known from prior session:\n1. Fold origin unknown — the release asset had 500-char hard folds; local dist build is clean. Need investigation to find the folding step in release/update pipeline (could be bun version difference on runner, or something in the pipeline).\n2. Fix: re-release v0.42.1 with correct assets.\n3. CI guard: add a verification (verify-release-archive check for folded lines / max line integrity, plus maybe a synth determinism check).\n4. Refactor: long workflow `run:` commands → script files under runtime scripts.\n\nActually the refactor direction: workflow commands that get long should be script files. The deploy.yml's dispatch-new-tags `if:` line is a condition, not a command — that can't move to a script, but it can be shortened. The condition is genuinely long because 5 waves × conditions. Could simplify. But that's engineer/architect territory.\n\nVersion bump: never touch version in package.json myself — Release opens that PR. But the user explicitly asked to re-release as v0.42.1. The convention says version changes belong on the Release-opened PR; work PR must not carry version change. So: engineer fixes src, adds guard, refactors; then release machinery (person dispatches Release or the release workflow) cuts v0.42.1. I should not edit package.json in the work PR.\n\nPlan decomposition:\n1. Investigate fold origin (where the 500-char wrap enters the pipeline) — leaf-ish investigation, needs to inform the fix. Actually engineer can do investigation+fix together? Better separate: investigation informs guard placement. But we can define guard independent of origin: verify release archive integrity (compare zip content to freshly built dist byte-for-byte, or check no hard-fold at 500 in generated files). Byte-compare zip vs local dist in publish-release.sh — that catches ANY divergence, stronger than a fold-specific check.\n\nActually publish-release.sh already runs verify-release-archive.ts. Adding a check there: rebuild-independent... The check compares manifest vs archive but not content equality with fresh build. Add: build dist, zip, then re-extract and compare each entry to dist file bytes → catches any fold introduced between build and zip. But if fold happens at zip-build time? The zip is made from dist, so comparing zip entries to dist files catches folding after dist. If fold happens during synth on the runner (i.e., dist itself folded), comparison passes. So also need a check on dist itself: no generated file line broken at exactly 500 with continuation... A robust invariant: workflow YAML files must parse AND the synth must be deterministic — run synth twice and compare bytes. Determinism check catches non-pure builds.\n\nGuard ideas (tests/contract + release script):\n- test: all generated workflow YAML parses (js-yaml / a YAML parser) — catches invalid YAML like the folded if: line. This runs in CI (`bun run synth` + parse). Strong and simple.\n- test: synth runs twice → byte-identical (determinism).\n- publish-release.sh: after zip, extract and byte-compare against dist.\n\n2. Refactor long commands into scripts: the plan-deploy plan step shell, dispatch-new-tags condition (condition, not command — shorten differently), check.yml's verdict job script etc. Scope: workflow `run:` blocks that got long. Engineer judgment.\n\n3. The planner version-skew gap (w1..w5 vs old `jobs` output on update PRs) — I flagged it; user didn't explicitly ask, but fixing re-release should probably address it since update PR runs will fail. Hmm — user said \"修正してv0.42.1として出し直してください\" — fix the failure. The failure = fold corruption. The skew gap is a separate latent defect I flagged. Should include? It affects the v0.42.1 update PR itself (deploy run on update branch fails even after fold fix). But deploy on update branch failing isn't fatal — checks matter. Actually check workflow on update PR also reads w1_* from old planner → fails. That blocks the v0.42.1 update PR merge! So yes, must handle the skew for v0.42.1 to be applicable. Include it.\n\nDecomposition into sub-issues:\n1. Investigate fold origin + fix release pipeline (root cause so it doesn't recur) — atomaton or engineer? It's investigation then fix. Give to atomaton (needs investigation first, may find non-obvious cause).\n2. CI guard: YAML-parse + determinism tests + archive content check in publish — engineer leaf (interfaces known once I specify).\n3. Refactor long workflow commands into script files — engineer leaf.\n4. Planner version-skew handling in generated workflows (read both old `jobs` output? or degrade) — this has a design decision... The options: (a) generated workflows detect old planner and degrade (skip, like script-arrival degraded path); (b) workflows read both outputs and map. Decision needed but engineer can implement (a) consistently with script-arrival's existing degrade pattern — that's derivable from repo precedent. Give to engineer with clear criteria? The choice between degrade-vs-compat affects behavior on update PRs. script-arrival precedent: degrade with warning and count it. So derivable — engineer.\n\nDependencies: 1 (root cause) may alter what 2 needs, but guard as specified is independent. 3 independent. 4 independent.\n\nAlso the immediate fix of PR #1327's branch (unfold) — once v0.42.1 release is cut, the update machinery will open a new update PR; #1327 would be declined. Actually the machinery: if #1327 stays open on same branch name atomaton/update-v0.42.0... updateBranchFor(targetTag) probably includes tag name — v0.42.1 → different branch. #1327 should be closed/declined or resolved. Hmm: branch is `atomaton/update-v0.42.0` (includes tag). So v0.42.1 update opens fresh PR. #1327 becomes stale — person can close it. Mention in report.\n\nParent issue #1328: create 4 sub-issues, launch all (1,2,3,4 — but 2 depends on 1's finding? The guard I specified is origin-independent: parse+determinism+archive compare. Launch all together).\n\nWait — also engineer-ready check: does sub-issue 1 reduce to a leaf? \"Find where the fold enters\" is investigation with unclear outcome; give to atomaton per policy. But could also fold investigation into the guard work: the guard (determinism check in CI) would have caught it and pinning bun. Actually a simpler root-cause hypothesis worth testing: the release runner's bun. Can't verify without runner access. Sub-issue 1: investigate + apply fix (e.g., pin exact behavior / add archive byte-compare which detects regardless).\n\nHmm, guard issue 2 already includes archive byte-compare in publish-release.sh which catches the fold before publish. That plus YAML-parse test catches most. Root-cause investigation still valuable to prevent at source. Keep as separate atomaton child.\n\nInterfaces to share: dist build process, verify-release-archive.ts, publish-release.sh path, the v0.42.1 release procedure (version via Release workflow, not hand edit).\n\nWrite sub-issues with close conditions, then launch_sub_agent for all four in one call.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1330,\"url\":\"https://github.com/yuma-seno/atomaton/issues/1330\",\"parent\":1328}",
+      "tool_call_id": "call_a6b085892be645c79f6309c3"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1331,\"url\":\"https://github.com/yuma-seno/atomaton/issues/1331\",\"parent\":1328}",
+      "tool_call_id": "call_eb710f72296e4799b65567da"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1332,\"url\":\"https://github.com/yuma-seno/atomaton/issues/1332\",\"parent\":1328}",
+      "tool_call_id": "call_b186eb2c79594b199f98099b"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1333,\"url\":\"https://github.com/yuma-seno/atomaton/issues/1333\",\"parent\":1328}",
+      "tool_call_id": "call_889276bfced44a60b3ce5fae"
+    },
+    {
+      "role": "assistant",
+      "content": "4つのサブIssueを作成しました。#1332（スクリプト化リファクタ）と #1333（旧plannerフォールバック）は同じ `src/workflows/*.wac.ts` を触るため依存関係として順序付けし、#1333 を先に、#1332 を後段で起動します。#1330（根因特定）、#1331（CI検査）、#1333 を今起動します。",
+      "tool_calls": [
+        {
+          "id": "call_d26a7feb58004e738b014ab3",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\": \"atomaton\", \"issue\": 1330}, {\"agent\": \"atomaton\", \"issue\": 1331}, {\"agent\": \"atomaton\", \"issue\": 1333}]}"
+          }
+        }
+      ],
+      "reasoning_content": "Dependencies: #1330 (root cause) informs #1331 partially but #1331 can be built independent (detection checks). #1332 and #1333 both touch workflows; #1332's line-length reduction and #1333's fallback both land in src/workflows — #1333 should probably come after or can be parallel-ish, but they touch the same files (atomaton-check/deploy wac). To be safe, launch #1330 and #1331 in parallel now; #1332 and #1333 depend on each other's edits (same wac files) — sequence: #1333 first (it fixes the update-PR blocker), then #1332 (refactor + line length). Actually #1332 reduces lines that #1333 might fold into conditions... #1333 adds fallback steps which could create new long lines — #1332's 300-char acceptance would catch. Better: launch 1330 + 1331 now, and 1333 now too (independent files? both modify src/workflows/atomaton-check.wac.ts and atomaton-deploy.wac.ts). Conflict risk. I'll launch 1330, 1331 now, and hold 1332/1333 — but 1332 (script extraction) changes the same files as 1333. Launch 1333 now, 1332 after. Actually all four eventually merge into this branch sequentially. Launch 1330, 1331, 1333 together; 1332 after 1333 lands.\n\nWait — do sub-branches conflict? Each sub-issue branches from parent and merges back; siblings see siblings' work as it lands. Sequential merging avoids conflicts but parallel sub-branches cut from same point may conflict. Guidance: launch independent children together; dependent pending. 1332 and 1333 both edit atomaton-check.wac.ts — treat as dependent: 1333 first, then 1332. Launch 1330, 1331, 1333.",
+      "finish_reason": "tool_calls",
+      "atoma_metadata": {
+        "github_comment_id": 7674657942,
         "agent": "atomaton"
       }
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1330→atomaton\",\"#1331→atomaton\",\"#1333→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_d26a7feb58004e738b014ab3"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "39b26e2a7ada14b4fc03676d4058e184904ef4d7625c8950ebd17800f646dd93",
-      "version": 1,
+      "event_count": 3,
+      "session_number": "1328",
+      "snapshot_hash": "c86b06e26561aa67093e03bd8e4bfe4abd5913c666a28c94829e186814be5fcc",
       "type": "issue",
-      "session_number": "1328"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -4231,6 +4332,24 @@
         }
       },
       "started": "2026-12-13T14:05:07Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T15:05:21Z",
+      "ended_because": "completed",
+      "iterations": 2,
+      "loop_recoveries": 0,
+      "messages": 445,
+      "seconds": 163,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "github": {
+          "create_sub_issue": 4
+        }
+      },
+      "started": "2026-12-13T15:02:38Z"
     }
   ]
 }
