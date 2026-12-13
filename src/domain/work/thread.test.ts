@@ -437,6 +437,95 @@ describe("latestRequest", () => {
       claim: { kind: "body", agent: "engineer" },
     });
   });
+
+  // The stub above reads a request off `/agent` prose only; a real dispatch marker
+  // carries the name in its tag and IS a request (`requestedAgent` reads both). These
+  // tests are about markers, so they read the marker name locally. `claim` is read the
+  // same way: a marker a run claimed carries the line in its OWN body (edited in
+  // place), so the stub reads it there rather than only at the start.
+  const markerReaders: TurnReaders = {
+    ...readers,
+    requestedAgent: (body) => {
+      const m = /^DISPATCH (\S+)/.exec(body);
+      return m ? m[1]! : readers.requestedAgent(body);
+    },
+    claim: (body) => {
+      const m = /CLAIM (\d+) RUN (\d+)/.exec(body);
+      return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;
+    },
+  };
+
+  // #1299: a dispatch marker a run already took up is not a standing request. The
+  // marker's run claimed it and answered it; reading it as the newest call made a
+  // validation dispatch the marker's agent over, while the dispatch that verified
+  // the same marker refused itself (`run-coming` on the unclaimed twin shape) —
+  // nobody started and the hold came down. The scan falls past it to the older
+  // request that is still standing.
+  test("a dispatch marker a run claimed and answered does not name the next agent", () => {
+    const command = humanAt("/reviewer");
+    const marker = { id: 8, body: "DISPATCH engineer", isHuman: false };
+    expect(
+      latestRequest(
+        "",
+        [command, marker, machineAt("CLAIM 8 RUN 3"), machineAt("RESULT done ANSWERS 8")],
+        markerReaders,
+      ),
+    ).toEqual({ agent: "reviewer", claim: { kind: "comment", id: command.id } });
+  });
+
+  // The marker itself is the ask (`CLAIM 8` names the marker's id), so the same
+  // consumption record is what the scan reads — and a marker whose run has not
+  // claimed it yet is untouched: a run is on its way for it.
+  test("an unclaimed dispatch marker still stands", () => {
+    const marker = { id: 8, body: "DISPATCH engineer", isHuman: false };
+    expect(latestRequest("", [marker], markerReaders)).toEqual({
+      agent: "engineer",
+      claim: { kind: "comment", id: 8 },
+    });
+  });
+
+  // Nothing older is standing either, so the consumed marker leaves the thread with
+  // no request at all — the answer that starts nobody, rather than a dead ask.
+  test("a consumed dispatch marker with no older request falls to the body", () => {
+    expect(
+      latestRequest(
+        "/engineer",
+        [{ id: 7, body: "DISPATCH reviewer", isHuman: false }, machineAt("CLAIM 7 RUN 2"), machineAt("RESULT done ANSWERS 7")],
+        markerReaders,
+      ),
+    ).toEqual({ agent: "engineer", claim: { kind: "body", agent: "engineer" } });
+  });
+
+  // #1299: a hand-off's request is spent by the dispatch marker that goes out for it.
+  // The run that marker starts claims the MARKER (the non-claim path names the marker as
+  // the ask), so the hand-off comment itself keeps no record of the run that served it.
+  // Reading it as still standing dispatched the agent of a run that had already happened
+  // — the next head's review lost to a second run of the work that had just been done.
+  test("a hand-off's request is spent by the dispatch marker it was started with", () => {
+    const command = humanAt("/reviewer");
+    const handoff = humanAt("/engineer");
+    const marker = machineAt("DISPATCH engineer");
+    expect(
+      latestRequest(
+        "",
+        [command, handoff, marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT waiting ANSWERS ${marker.id}`)],
+        markerReaders,
+      ),
+    ).toEqual({ agent: "reviewer", claim: { kind: "comment", id: command.id } });
+  });
+
+  // A marker a run claimed IN PLACE and never answered is the dead claim `holdHealed`
+  // frees and `claim-turn` retakes: the marker is still the request the next run is
+  // started for — `claim-turn` re-claims the marker it finds the dead line on (#1194,
+  // #1207) — and the claim inside its own body is not consumption.
+  test("a marker whose run claimed it and never ended still stands", () => {
+    const marker = machineAt("DISPATCH engineer");
+    const claimed = { ...marker, body: `${marker.body}\nCLAIM ${marker.id} RUN 2` };
+    expect(latestRequest("", [claimed], markerReaders)).toEqual({
+      agent: "engineer",
+      claim: { kind: "comment", id: marker.id },
+    });
+  });
 });
 
 /**
@@ -650,6 +739,24 @@ describe("askSuperseded", () => {
       at(117, machine("RESULT handoff ANSWERS 9")),
     ];
     expect(askSuperseded(thread, readers, A, "reviewer")).toBe("newer-open-ask");
+  });
+
+  // #1299: a newer ask a run has CLAIMED and not answered is not an open request. The
+  // older ask is refused — the thread moved past it — but its own fate is not this
+  // dispatch's to settle: a claim no ending answers is the dead turn `holdHealed` frees
+  // and `claim-turn` retakes (#1207), and closing the older ask there removed the one
+  // request that turn could still be re-started for.
+  test("a newer ask a run has claimed and not answered is refused without closing the older one", () => {
+    const thread = [
+      at(A, human("/engineer")),
+      at(newer, machine("DISPATCH engineer")),
+      at(newer + 1, machine(`CLAIM ${newer} RUN 7`)),
+    ];
+    expect(askSuperseded(thread, readers, A, "engineer")).toBe("newer-claimed-ask");
+    // The same thread once that run ended hands the older ask's fate back to the
+    // thread, the way it always did: answered is not claimed.
+    const answered = [...thread, at(newer + 2, machine(`RESULT waiting ANSWERS ${newer}`))];
+    expect(askSuperseded(answered, readers, A, "engineer")).toBeUndefined();
   });
 
   test("the dispatched agent's own verdict already on the thread is superseded (#282)", () => {

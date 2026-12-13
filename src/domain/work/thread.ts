@@ -567,10 +567,15 @@ export interface ResolvedRequest {
  *     Another agent's `returned` never lands here: the fix push that answers a
  *     reviewer's directive is the engineer's verdict on the engineer's own ask, and
  *     the reviewer this dispatch would start has not spoken on that work at all.
- *   - An ask NEWER than the quoted one is still open — no ending answers it. Someone
- *     else's request is live (a marker from a dispatch that went out mid-wait, a
- *     command posted during it), and answering the older ask now would act on a
- *     request the thread has moved past. Superseded.
+ *   - An ask NEWER than the quoted one is still open — no ending answers it, and no run
+ *     has claimed it. Someone else's request is live (a marker from a dispatch that
+ *     went out mid-wait, a command posted during it), and answering the older ask now
+ *     would act on a request the thread has moved past. Superseded.
+ *   - An ask NEWER than the quoted one a run has CLAIMED and not answered. The turn is
+ *     taken, and a claim no ending answers may be the dead turn `holdHealed` frees and
+ *     `claim-turn` retakes (#1207), so this dispatch is refused without settling the
+ *     older ask's fate — `newer-claimed-ask`, the one reason the caller does not close
+ *     (#1299). Closing it there removed the request whose turn the dead claim held.
  *
  * Not a supersession: an ending answers the quoted ask with the engineer's own
  * `returned` while this dispatch starts the reviewer — the fix cycle. The ask was
@@ -590,7 +595,7 @@ export function askSuperseded(
   agent: string,
   /** What the caller's own verdict said about the work; `undefined` when it supplies none. */
   verdictPassed?: boolean,
-): "run-coming" | "handed-off" | "waiting" | "own-verdict" | "newer-open-ask" | undefined {
+): "run-coming" | "handed-off" | "waiting" | "own-verdict" | "newer-open-ask" | "newer-claimed-ask" | undefined {
   let answeredHere: "returned" | "handed-off" | "waiting" | undefined;
   let answeredBy = "";
   const answeredAsks = new Set<number>();
@@ -612,7 +617,6 @@ export function askSuperseded(
       }
     }
   }
-
   // The quoted ask is the machinery's own unclaimed marker: the dispatch that posted
   // it has a run on its way (per-node concurrency queues it, the runner claims it at
   // start), and a second dispatch for the same ask would be a second run on one
@@ -631,7 +635,13 @@ export function askSuperseded(
   for (let index = asks.length - 1; index >= 0; index -= 1) {
     const ask = asks[index]!;
     if (ask.id <= askId) break;
-    if (!answeredAsks.has(ask.id)) return "newer-open-ask";
+    if (answeredAsks.has(ask.id)) continue;
+    // A newer ask a run has taken up and not answered yet is not an OPEN request, and
+    // the older ask's fate is not this dispatch's to settle (#1299). The claim may be
+    // the dead turn `holdHealed` frees and `claim-turn` retakes (#1207): closing the
+    // older ask here removed the one request that turn could still be re-started for.
+    if (claimedAsks.has(ask.id)) return "newer-claimed-ask";
+    return "newer-open-ask";
   }
   return undefined;
 }
@@ -865,6 +875,22 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read
  * body case had nothing to name: an empty `ask` that every reader then treated as "no
  * request at all". Making the two answers one value is what removes that state.
  *
+ * A request the thread has SPENT is not a standing request (#1299). Two records spend
+ * one, and neither needs a claim:
+ *
+ *   - an ending ANSWERS it — a run took the request up and delivered its turn.
+ *   - a dispatch marker FOR THE SAME AGENT was posted after it. The marker is that
+ *     request's dispatch going out: the run it starts claims the marker, and the ending
+ *     answers the marker, so the request itself keeps no record of its own. Without
+ *     this, every hand-off left a request naming the successor that no run would ever
+ *     quote, and the next validation dispatched that agent again — the second run for
+ *     work a run had already done.
+ *
+ * A CLAIM spends nothing: a claim no ending answers is the dead turn `holdHealed` frees
+ * and `claim-turn` retakes, so that request is still what a run must be started for
+ * (#1207). The scan falls past what is spent to the next request older — a person's
+ * command, a request no run has reached, or the body's line.
+ *
  * `undefined` when nothing in the thread asks for an agent.
  */
 export function latestRequest(
@@ -873,11 +899,31 @@ export function latestRequest(
   readers: TurnReaders,
 ): LatestRequest | undefined {
   const { comments: kept } = shapedThread(comments, readers);
+  // What the thread has already spent, from the shaped comments: the asks an ending
+  // answered, and the agents a dispatch marker newer than this point was posted for.
+  // Machinery writes both records, and the shaping keeps machinery comments, so the
+  // record of a request is always inside `kept` with it.
+  const answered = new Set<number>();
+  for (const entry of kept) {
+    if (entry.quoted) continue;
+    const answer = readers.answeredAsk(entry.body);
+    if (answer !== undefined && answer > 0) answered.add(answer);
+  }
+  const dispatched = new Set<string>();
   for (let index = kept.length - 1; index >= 0; index -= 1) {
     const entry = kept[index]!;
     if (entry.quoted) continue;
     const agent = readers.requestedAgent(entry.body);
-    if (agent !== "") return { agent, claim: { kind: "comment", id: entry.id } };
+    if (agent === "") continue;
+    if (readers.isDispatchMarker(entry.body)) {
+      // The marker is itself a request, and spends only when a run answered it. It is
+      // read before its agent joins `dispatched`: the dispatch is not for itself.
+      if (!answered.has(entry.id)) return { agent, claim: { kind: "comment", id: entry.id } };
+      dispatched.add(agent);
+      continue;
+    }
+    if (answered.has(entry.id) || dispatched.has(agent)) continue;
+    return { agent, claim: { kind: "comment", id: entry.id } };
   }
   const agent = readers.requestedAgent(body);
   return agent === "" ? undefined : { agent, claim: { kind: "body", agent } };

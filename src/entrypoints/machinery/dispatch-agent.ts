@@ -102,13 +102,15 @@ export interface DispatchAgentArgs {
    */
   "run-id"?: string;
   /**
-   * The ask comment this dispatch's run should claim, when the dispatch is NOT
-   * answering a request (#285).
+   * The ask a REFUSAL by this dispatch answers (#194), when the dispatch is not answering
+   * a request with a claim.
    *
    * The runner's hand-off names its own result comment — the comment carrying the
-   * directive, which is also the ask the successor answers back. A marker dispatch
-   * omits it and the marker it posts becomes the ask. Ignored when `--claim-kind` is
-   * given: the claim lives on its own comment, and that comment is the ask.
+   * directive, which is also the ask the successor was to claim — so a dispatch that
+   * cannot start its run settles that ask instead of leaving the promise open. The run's
+   * OWN ask is the marker the dispatch posts, never this id (#1299): one comment carries
+   * the dispatch, the claim and the ending that answers it. Ignored when `--claim-kind`
+   * is given: the claim lives on its own comment, and that comment is the ask.
    */
   ask?: string;
   /**

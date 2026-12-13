@@ -1097,6 +1097,67 @@ describe("notifyCiWaiting, through the whole script", () => {
       expect(v.out.next_agent).toBe("reviewer");
       expect(deleted(v.ghCalls, 11)).toBe(false);
     }, WAIT);
+
+    // #1299: a dispatch marker an ENDED run consumed is not the standing request.
+    // The green verdict read the dead marker as the newest call and dispatched its
+    // agent; the dispatch quoting that marker refused itself (the ask's own record
+    // says the run already happened), so nobody started and the hold came down.
+    // The marker is skipped and the older request that is still standing — the
+    // person's command — is the one the verdict acts on.
+    test("a consumed dispatch marker is not the call the verdict dispatches", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [
+          { id: 9, body: "/reviewer", user: { type: "User" } },
+          { id: 10, body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: started engineer on this ask.", user: { type: "Bot" } },
+          { id: 11, body: "<!-- atomaton:took=10 run=4 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } },
+          { id: 12, body: "<!-- atomaton:ended=done answers=10 run=4 -->\nAtomaton: engineer finished.", user: { type: "Bot" } },
+          HOLD(20),
+        ],
+        agents: ["engineer", "reviewer"],
+        extraRules: askingRules,
+      });
+      expect(v.out.next_agent).toBe("reviewer");
+      expect(deleted(v.ghCalls, 20)).toBe(false);
+    }, WAIT);
+
+    // #1299 as the thread actually was (PR #1298): the reviewer handed off with
+    // `/engineer` in its result comment, and the hand-off's dispatch posted its marker
+    // beside it. That run CLAIMED the dispatch and then died — the claim stands, nothing
+    // answers it, and the hand-off comment it named is answered by nothing either. With
+    // the marker read as spent, the verdict fell past it to the hand-off comment and
+    // dispatched `engineer` for work a run had already done; the dispatch that then
+    // quoted that ask refused it (`run-coming`) and the turn the new head needed was
+    // lost. The marker is what a run is started for — the dead claim is what `claim-turn`
+    // retakes — so the verdict names it, and the hold stays.
+    test("a marker a run claimed and never answered is still the call the verdict dispatches", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [
+          { id: 8, body: "/engineer\n\nOne defect is left, and it is documentation.", user: { type: "Bot" } },
+          {
+            id: 9,
+            body:
+              "<!-- atomaton:dispatch=engineer -->\n" +
+              "<!-- atomaton:took=9 run=2 -->\n" +
+              "Atomaton: `engineer` starting on this pull request.",
+            user: { type: "Bot" },
+          },
+          HOLD(20),
+        ],
+        agents: ["engineer", "reviewer"],
+        extraRules: [
+          // The run the dead claim names has finished, so the claim is not a live run
+          // holding the node: `holdHealed` answers the dead turn a retake is for.
+          { match: ["api", "repos/o/r/actions/runs/2"], stdout: JSON.stringify({ status: "completed", conclusion: "cancelled" }) },
+          ...askingRules,
+        ],
+      });
+      expect(v.out.next_agent).toBe("engineer");
+      expect(v.out.next_claim_kind).toBe("comment");
+      expect(v.out.next_claim_id).toBe("9");
+      expect(deleted(v.ghCalls, 20)).toBe(false);
+    }, WAIT);
   });
 
   /**
