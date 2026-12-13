@@ -81,9 +81,9 @@ exported in the run's shell cannot become the account that pays. A run holding
 both credentials is the ambiguity auto-detection refuses, so name the provider
 rather than leaving it to be detected. A definition that selects it may set
 neither `extra_body` nor `extra_headers`, for the reason given above. The
-default; a repository that pinned an older `atoma_version` has a binary with no
-such provider, and a definition naming it there is refused by the core before the
-run starts. Unlike the two above, the binary is **not** installed for you — atoma
+provider arrived in atoma v0.10.0; a repository that pinned an older
+`atoma_version` has a binary with no such provider, and a definition naming it
+there is refused by the core before the run starts. Unlike the two above, the binary is **not** installed for you — atoma
 starts `/usr/local/bin/codex`, so put it there, or set the `ATOMA_CODEX_BIN`
 repository variable to where it is.
 
