@@ -10012,3 +10012,316 @@ describe("mcp/attachments.ts", () => {
     }
   }, 60_000);
 });
+
+/**
+ * Reading somebody else's repository.
+ *
+ * Two things are under test and they are different questions. One is the answer: what
+ * a caller gets back for a search and for a thread, and that it says which parts of the
+ * thread it did not show. The other is the boundary the server exists for — that no
+ * call it makes can write — and that is asserted against the argv the fake `gh`
+ * actually received rather than against a promise in a comment.
+ */
+describe("mcp/github-public.ts", () => {
+  /** A directory for the fake `gh`: its response script and the argv log it writes. */
+  function fakeDir(): { dir: string; log: string } {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-public-gh-"));
+    return { dir, log: join(dir, "gh.log") };
+  }
+
+  function envFor(dir: string, log: string, rules: unknown[]): Record<string, string> {
+    return {
+      ...fakeGhSeam(),
+      FAKE_GH_LOG: log,
+      FAKE_GH_RESPONSES: JSON.stringify(rules),
+    };
+  }
+
+  function call(name: string, args: Record<string, unknown>, env: Record<string, string>, id = 77): Promise<any> {
+    return sendRequest("github-public.ts", { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }, env);
+  }
+
+  /** Every argv the fake was handed, as word lists. */
+  function ghCalls(log: string): string[][] {
+    if (!existsSync(log)) return [];
+    return readFileSync(log, "utf8")
+      .split("\n")
+      .filter((line) => line.trim())
+      .map((line) => JSON.parse(line) as string[]);
+  }
+
+  const SEARCH = {
+    total_count: 1806,
+    incomplete_results: false,
+    items: [
+      {
+        number: 65366,
+        title: "Fix constraint of indexed access on intersections",
+        state: "open",
+        html_url: "https://github.com/microsoft/TypeScript/pull/65366",
+        pull_request: { merged_at: null },
+      },
+      {
+        number: 56912,
+        title: "Generic constraint wipes out precise key type",
+        state: "closed",
+        html_url: "https://github.com/microsoft/TypeScript/issues/56912",
+      },
+    ],
+  };
+
+  test("initialize names the server, and it is not the github one", async () => {
+    const r = await sendRequest("github-public.ts", { jsonrpc: "2.0", id: 1, method: "initialize", params: INIT_PARAMS });
+    expect(r.result.serverInfo.name).toBe("atomaton-github-public-mcp");
+  });
+
+  test("tools/list offers the two reads and nothing that writes", async () => {
+    const r = await sendRequest("github-public.ts", { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
+    expect(r.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["read_public_thread", "search_public_issues"]);
+  });
+
+  test("a keyword search answers with number, title, kind, state and url", async () => {
+    const { dir, log } = fakeDir();
+    try {
+      const response = await call("search_public_issues", { repo: "microsoft/TypeScript", query: "generic constraint" }, envFor(dir, log, [{ match: ["search/issues"], stdout: JSON.stringify(SEARCH) }]));
+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(response.result.content[0].text)).toEqual({
+        repo: "microsoft/TypeScript",
+        query: "generic constraint",
+        total: 1806,
+        returned: 2,
+        results: [
+          { number: 65366, title: "Fix constraint of indexed access on intersections", kind: "pull_request", state: "open", url: "https://github.com/microsoft/TypeScript/pull/65366" },
+          { number: 56912, title: "Generic constraint wipes out precise key type", kind: "issue", state: "closed", url: "https://github.com/microsoft/TypeScript/issues/56912" },
+        ],
+      });
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
+   * The scope is `repo:`, and it is the only thing between a keyword search and a
+   * search of all of GitHub. It goes into the `q` the fake sees, encoded.
+   */
+  test("the search is scoped to the named repository", async () => {
+    const { dir, log } = fakeDir();
+    try {
+      await call("search_public_issues", { repo: "microsoft/TypeScript", query: "windows" }, envFor(dir, log, [{ match: ["search/issues"], stdout: JSON.stringify(SEARCH) }]));
+      const [argv] = ghCalls(log);
+      expect(argv!.slice(0, 2)).toEqual(["api", "search/issues?q=repo%3Amicrosoft%2FTypeScript%20windows&per_page=20"]);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  const ISSUE = {
+    number: 56912,
+    title: "Generic constraint wipes out precise key type",
+    state: "closed",
+    body: "Opening body.",
+    html_url: "https://github.com/microsoft/TypeScript/issues/56912",
+    created_at: "2023-01-01T00:00:00Z",
+    closed_at: "2023-02-01T00:00:00Z",
+    comments: 2,
+    user: { login: "xixixao" },
+  };
+
+  const COMMENTS = [
+    { body: "first reply", html_url: "https://x/1", created_at: "2023-01-02T00:00:00Z", user: { login: "a" } },
+    { body: "second reply", html_url: "https://x/2", created_at: "2023-01-03T00:00:00Z", user: { login: "b" } },
+  ];
+
+  test("a thread read answers the body and the conversation, and says which comments it showed", async () => {
+    const { dir, log } = fakeDir();
+    try {
+      const response = await call("read_public_thread", { repo: "microsoft/TypeScript", number: 56912 }, envFor(dir, log, [
+        { match: ["repos/microsoft/TypeScript/issues/56912/comments"], stdout: JSON.stringify(COMMENTS) },
+        { match: ["repos/microsoft/TypeScript/issues/56912"], stdout: JSON.stringify(ISSUE) },
+      ]));
+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+      const answer = JSON.parse(response.result.content[0].text);
+      expect(answer.kind).toBe("issue");
+      expect(answer.title).toBe(ISSUE.title);
+      expect(answer.body).toBe("Opening body.");
+      expect(answer.total_comments).toBe(2);
+      expect(answer.showing).toBe("all 2 comment(s)");
+      expect(answer.comments.map((c: { index: number; author: string; body: string }) => [c.index, c.author, c.body])).toEqual([
+        [1, "a", "first reply"],
+        [2, "b", "second reply"],
+      ]);
+      // No review read: the number named an issue, and the pulls endpoint would have 404ed.
+      expect(answer.reviews).toBeUndefined();
+      expect(ghCalls(log).some((argv) => argv[1]!.includes("/pulls/"))).toBe(false);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  test("a pull request's thread carries its reviews and whether it was merged", async () => {
+    const { dir, log } = fakeDir();
+    try {
+      const PR = { ...ISSUE, state: "closed", comments: 0, pull_request: { merged_at: "2024-01-01T00:00:00Z" } };
+      const response = await call("read_public_thread", { repo: "microsoft/TypeScript", number: 65366 }, envFor(dir, log, [
+        { match: ["repos/microsoft/TypeScript/pulls/65366/reviews"], stdout: JSON.stringify([{ state: "APPROVED", user: { login: "r" }, submitted_at: "2024-01-02T00:00:00Z", body: "Looks right." }]) },
+        { match: ["repos/microsoft/TypeScript/issues/65366"], stdout: JSON.stringify(PR) },
+      ]));
+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+      const answer = JSON.parse(response.result.content[0].text);
+      expect(answer.kind).toBe("pull_request");
+      expect(answer.merged).toBe(true);
+      expect(answer.showing).toBe("this issue has no comments");
+      expect(answer.reviews).toEqual([{ state: "APPROVED", author: "r", submitted_at: "2024-01-02T00:00:00Z", body: "Looks right." }]);
+      expect(answer.reviews_showing).toBe("all 1 review(s)");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
+   * The read starts at the beginning, which is the one place this tool's default
+   * differs from `get_issue_comments` — and the difference has to be stated, because a
+   * caller who has read a stranger's thread believes they have seen all of it.
+   */
+  test("a long thread is cut at the budget and says so", async () => {
+    const { dir, log } = fakeDir();
+    try {
+      const many = { ...ISSUE, comments: 42 };
+      const page = Array.from({ length: 42 }, (_, i) => ({ body: `reply ${i + 1}`, html_url: `https://x/${i + 1}`, created_at: "2023-01-02T00:00:00Z", user: { login: "a" } }));
+      const response = await call("read_public_thread", { repo: "microsoft/TypeScript", number: 56912 }, envFor(dir, log, [
+        { match: ["repos/microsoft/TypeScript/issues/56912/comments"], stdout: JSON.stringify(page) },
+        { match: ["repos/microsoft/TypeScript/issues/56912"], stdout: JSON.stringify(many) },
+      ]));
+      const answer = JSON.parse(response.result.content[0].text);
+      expect(answer.showing).toBe("comment(s) 1-10 of 42; pass from/to to read the rest");
+      expect(answer.comments.map((c: { index: number }) => c.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
+   * `to` alone is the window ENDING there, which is `get_issue_comments`' contract and
+   * what this tool's description promises. It read `1..to` instead for a while: the
+   * default `from` of 1 filled in an argument `selectCommentRange` needs absent to
+   * compute the window, so `{to: 40}` answered 40 comments on a long thread where the
+   * other tool answers 5. Nothing failed — a caller just got a different answer from the
+   * tool whose description says the answers are the same.
+   */
+  test("`to` alone reads the window ending at that comment, not the thread from 1", async () => {
+    const { dir, log } = fakeDir();
+    try {
+      const page = Array.from({ length: 42 }, (_, i) => ({ body: `reply ${i + 1}`, created_at: "2023-01-02T00:00:00Z", user: { login: "a" } }));
+      const response = await call(
+        "read_public_thread",
+        { repo: "microsoft/TypeScript", number: 56912, to: 40 },
+        envFor(dir, log, [
+          { match: ["repos/microsoft/TypeScript/issues/56912/comments"], stdout: JSON.stringify(page) },
+          { match: ["repos/microsoft/TypeScript/issues/56912"], stdout: JSON.stringify({ ...ISSUE, comments: 42 }) },
+        ]),
+      );
+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+      const answer = JSON.parse(response.result.content[0].text);
+      expect(answer.showing).toBe("comment(s) 36-40 of 42; pass from/to to read the rest");
+      expect(answer.comments.map((c: { index: number }) => c.index)).toEqual([36, 37, 38, 39, 40]);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  test("a long comment carries the offset that reads the rest", async () => {
+    const { dir, log } = fakeDir();
+    try {
+      const long = "x".repeat(5_000);
+      const response = await call(
+        "read_public_thread",
+        { repo: "microsoft/TypeScript", number: 56912, from: 1 },
+        envFor(dir, log, [
+          { match: ["repos/microsoft/TypeScript/issues/56912/comments"], stdout: JSON.stringify([{ body: long, user: { login: "a" } }, ...COMMENTS]) },
+          { match: ["repos/microsoft/TypeScript/issues/56912"], stdout: JSON.stringify({ ...ISSUE, comments: 3 }) },
+        ]),
+      );
+      const answer = JSON.parse(response.result.content[0].text);
+      expect(answer.showing).toBe("comment(s) 1-1 of 3; pass from/to to read the rest");
+      const body = answer.comments[0].body as string;
+      expect(body.length).toBeLessThan(long.length);
+      const marker = /body_offset: (\d+)\]/.exec(body);
+      expect(marker, body.slice(-200)).not.toBeNull();
+      const rest = await call(
+        "read_public_thread",
+        { repo: "microsoft/TypeScript", number: 56912, from: 1, body_offset: Number(marker![1]) },
+        envFor(dir, log, [
+          { match: ["repos/microsoft/TypeScript/issues/56912/comments"], stdout: JSON.stringify([{ body: long, user: { login: "a" } }, ...COMMENTS]) },
+          { match: ["repos/microsoft/TypeScript/issues/56912"], stdout: JSON.stringify({ ...ISSUE, comments: 3 }) },
+        ]),
+      );
+      const continued = JSON.parse(rest.result.content[0].text);
+      expect(continued.comments[0].body).toContain("this is the last part");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /** A slug becomes part of a REST path, so what is not an owner/name pair is refused before it can. */
+  test.each(["microsoft", "microsoft/TypeScript/../..", "../TypeScript", "microsoft/..", "micro soft/TypeScript", "microsoft/TypeScript?x=1"])(
+    "`%s` is not a repository to read",
+    async (repo) => {
+      const { dir, log } = fakeDir();
+      try {
+        const response = await call("read_public_thread", { repo, number: 1 }, envFor(dir, log, []));
+        expect(response.result.isError).toBe(true);
+        expect(response.result.content[0].text).toContain("owner/name");
+        expect(ghCalls(log)).toEqual([]);
+      } finally {
+        removeTemp(dir);
+      }
+    },
+  );
+
+  /**
+   * The read-only promise, asserted rather than described.
+   *
+   * `gh api <path>` with no flag is a GET; `-X`, `-f`/`--field` and `--input` are the
+   * four spellings of a shape that is not, and they are refused at the one function
+   * that builds an argv. Two of them are driven directly, because a call site that
+   * grows one would keep the shape the fake above would happily answer.
+   */
+  describe("the boundary that makes it read-only", () => {
+    test("every call the two tools make is a REST read, with no flag that could carry a write", async () => {
+      const { dir, log } = fakeDir();
+      try {
+        await call("search_public_issues", { repo: "microsoft/TypeScript", query: "windows" }, envFor(dir, log, [{ match: ["search/issues"], stdout: JSON.stringify(SEARCH) }]));
+        await call("read_public_thread", { repo: "microsoft/TypeScript", number: 56912 }, envFor(dir, log, [
+          { match: ["repos/microsoft/TypeScript/issues/56912/comments"], stdout: JSON.stringify(COMMENTS) },
+          { match: ["repos/microsoft/TypeScript/issues/56912"], stdout: JSON.stringify(ISSUE) },
+        ]));
+        const calls = ghCalls(log);
+        expect(calls.length).toBeGreaterThan(0);
+        for (const argv of calls) {
+          expect(argv[0]).toBe("api");
+          // `--paginate` is the only flag allowed, and it is the adapter's: it reads more
+          // pages of the same GET, and it cannot write. Anything else — a method, a
+          // field, an input — is a shape this server must not produce.
+          const flags = argv.filter((arg) => arg.startsWith("-"));
+          expect(flags.every((flag) => flag === "--paginate"), `every call is \`api <path> [--paginate]\`: ${argv.join(" ")}`).toBe(true);
+          expect(argv.length - flags.length, `one path: ${argv.join(" ")}`).toBe(2);
+          expect(argv[1]!.startsWith("-"), argv[1]).toBe(false);
+        }
+      } finally {
+        removeTemp(dir);
+      }
+    });
+
+    test("the argv check refuses a method, a field, and an input", async () => {
+      const { refuseWrite } = await import("./lib/github-public/read.ts");
+      expect(() => refuseWrite(["api", "repos/o/r/issues"])).not.toThrow();
+      expect(() => refuseWrite(["api", "repos/o/r/issues", "-X", "POST"])).toThrow(/-X is what makes the request a write/);
+      expect(() => refuseWrite(["api", "repos/o/r/issues", "--field", "body=x"])).toThrow(/--field is what makes the request a write/);
+      expect(() => refuseWrite(["api", "repos/o/r/issues", "--input", "x.json"])).toThrow(/--input is what makes the request a write/);
+      // `-f` and `--field` are one flag, and the `=` form has to be caught as well.
+      expect(() => refuseWrite(["api", "repos/o/r/issues", "--field=body=x"])).toThrow(/--field/);
+      expect(() => refuseWrite(["api", "repos/o/r/issues", "-XPOST"])).toThrow(/not one path after/);
+      expect(() => refuseWrite(["--hostname", "api", "repos/o/r"])).toThrow(/not one path after/);
+    });
+  });
+});

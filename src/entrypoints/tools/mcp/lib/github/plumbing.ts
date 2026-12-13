@@ -19,7 +19,6 @@
 import { gh, ghGraphql, ghGraphqlRead, splitConcatenatedJson } from "../../../../../adapters/github/gh.ts";
 import { resolveRepoSlug } from "../../../../../adapters/github/repo-slug.ts";
 import { positiveInt, stringArray, z } from "../../../../../adapters/mcp/mcp-tool.ts";
-import { TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
 import { isIssueRun, isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
 import { hardenCredentialHolder } from "../../../lib/harden.ts";
 
@@ -421,32 +420,6 @@ export const OPEN_BASE_EDIT_PR_SCHEMA = z.object({
         "is refused, and the error lists the agents that have one.",
     ),
 });
-
-
-/**
- * The most one item of a list may contribute.
- *
- * A fifth of the whole, so five long comments fill the budget rather than the
- * first one doing it alone. A count limit is not a volume limit: `get_issue_comments`
- * bounds how MANY comments it returns and said nothing about how big one may be, so
- * a single comment with a pasted log in it filled the window while the tool
- * reported having shown three of forty.
- */
-export const PER_ITEM_BUDGET = Math.floor(TOOL_OUTPUT_BUDGET / 5);
-
-/**
- * The least one comment may be allotted when a read's budget is split among the
- * comments it selects.
- *
- * `get_issue_comments` divides the budget by how many comments came back, so a
- * read of ONE comment gets the whole of it instead of `PER_ITEM_BUDGET`'s fifth —
- * the fifth is what cut a long comment at 1,600 characters, and the tail was the
- * part a reader was looking for. A range wide enough to push the split below this
- * keeps 400 rather than shrinking toward a footnote; such a read already costs
- * more than the budget at twenty comments, and `showing` says how many there are
- * and that a narrower range reads the rest.
- */
-export const MIN_COMMENT_BUDGET = 400;
 
 /**
  * Fields of one REST object, and nothing else.

@@ -116,6 +116,7 @@ added.
 | `files_readonly` | The same server started `--mode readonly`, which leaves out the two that write and refuses them, for agents that must not change anything. |
 | `shell` | Runs one foreground command. Guarded, and holds no credentials of its own. |
 | `github` | Issues, pull requests, comments, and every Git mutation. |
+| `github_public` | Another repository's issues and pull requests: `search_public_issues` finds one by keyword, `read_public_thread` reads a thread whole — body, comments, and a pull request's reviews. Read-only by construction: it runs `gh api <path>` and nothing else, so no write path exists on it. |
 | `web` | Fetches a URL. Searching the web is a skill, not a tool. |
 | `search` | Ranked search over this repository's issues and code. |
 | `atomaton` | Atomaton's own operations: sub-issues, handoffs, stopping a run. |
