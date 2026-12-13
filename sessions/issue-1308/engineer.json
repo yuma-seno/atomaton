@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1308: 報告コメントのフッターに dashboard リンクを追加する\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1305\n\nIssue #1305 のダッシュボード実装のうち、報告コメントのフッター拡張。デザイン確定済み（#1305 スレッド参照）。\n\n## 何を作る\nrun 終了時に投稿されるコメントのフッター（`run by designer · metrics` の行）に ` · dashboard` のリンクを足す。\n\n- 対象コード: `src/entrypoints/machinery/lib/post-result/footer.ts`（フッターの組み立てはここが唯一の場所。`src/entrypoints/machinery/post-result-comment.test.ts` に既存テストあり）。\n- リンク先は branch tip: `https://github.com/<owner>/<repo>/blob/atomaton-dashboard/index.html`（metrics と同じく branch tip へのリンク。生成はコメント投稿後に走るため commit 固定しない）。ブランチ名 `atomaton-dashboard` は兄弟 issue（ダッシュボード生成）と同一の値。単一の定数/設定にして2箇所で重複させないこと。\n- リンクの文言は `dashboard`。metrics リンクが存在しない場合に省略される仕組みがあれば同じ扱いに従うこと。ダッシュボードブランチがまだ無い初回は 404 になり得るが、metrics と同様に常に出してよい（生成は初回 run で即座に作るため）。\n\n## 制約\n- `src/**` の変更。`dist/**` は触らない。version は触らない。\n- 既存テスト `post-result-comment.test.ts` の「the metrics link in the footer」を参考に、dashboard リンクに対するテストを同じ形で足す。\n\n## 受け入れ基準\n- フッターが `run by <agent> · metrics · dashboard` の形で出力される（テストで確認）。\n- 既存のフッター系テストがすべて通る。\n\n## クローズ条件\nこの issue の work branch への PR が merge され、merge 後のヘッドで上記テストが通っていること。",
+      "content": "Issue #1308: 報告コメントのフッターに dashboard リンクを追加する\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1305\n\nIssue #1305 のダッシュボード実装のうち、報告コメントのフッター拡張。デザイン確定済み（#1305 スレッド参照）。\n\n## 何を作る\nrun 終了時に投稿されるコメントのフッター（`run by designer · metrics` の行）に ` · dashboard` のリンクを足す。\n\n- 対象コード: `src/entrypoints/machinery/lib/post-result/footer.ts`（フッターの組み立てはここが唯一の場所。`src/entrypoints/machinery/post-result-comment.test.ts` に既存テストあり）。\n- リンク先は branch tip: `https://github.com/<owner>/<repo>/blob/atomaton-dashboard/index.html`（metrics と同じく branch tip へのリンク。生成はコメント投稿後に走るため commit 固定しない）。ブランチ名 `atomaton-dashboard` は兄弟 issue（ダッシュボード生成）と同一の値。単一の定数/設定にして2箇所で重複させないこと。\n- リンクの文言は `dashboard`。metrics リンクが存在しない場合に省略される仕組みがあれば同じ扱いに従うこと。ダッシュボードブランチがまだ無い初回は 404 になり得るが、metrics と同様に常に出してよい（生成は初回 run で即座に作るため）。\n\n## 制約\n- `src/**` の変更。`dist/**` は触らない。version は触らない。\n- 既存テスト `post-result-comment.test.ts` の「the metrics link in the footer」を参考に、dashboard リンクに対するテストを同じ形で足す。\n\n## 受け入れ基準\n- フッターが `run by <agent> · metrics · dashboard` の形で出力される（テストで確認）。\n- 既存のフッター系テストがすべて通る。\n\n## クローズ条件\nこの issue の work branch への PR が merge され、merge 後のヘッドで上記テストが通っていること。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-13T04:51:55Z",
@@ -636,11 +636,11 @@
           }
         }
       ],
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7666435634,
-        "agent": "engineer"
-      }
+        "agent": "engineer",
+        "github_comment_id": 7666661970
+      },
+      "finish_reason": "stop"
     },
     {
       "role": "tool",
@@ -925,16 +925,352 @@
       "role": "tool",
       "content": "{\"number\":1309,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1309\",\"base\":\"atomaton/issue-1305\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-8cfb9674c7f5b14d"
+    },
+    {
+      "role": "user",
+      "content": "PR #1309: Add the dashboard link to the run footer\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1308\n\n/reviewer\n\nPart of #1308\n## What changed\n\nThe run footer now carries a second link after `metrics`:\n\n```\n_run by engineer · [metrics](…/blob/atomaton-data/metrics/report.md) · [dashboard](…/blob/atomaton-dashboard/index.html)_\n```\n\n- `src/entrypoints/machinery/lib/post-result/footer.ts:55` — the link joins the metrics one in the same `links` string, so it is present only when the repository is known and absent otherwise, exactly as the metrics link is. Both point at a branch tip, because both pages are written after the comment posts.\n- `src/domain/machinery/dashboard.ts` (new) — `DASHBOARD_BRANCH = \"atomaton-dashboard\"` and `DASHBOARD_PATH = \"index.html\"`, in `domain/` so the page's generator (the sibling issue's side) and this link read one value instead of two copies. No other file spells the branch name.\n- The pre-existing footer assertions in `post-result-comment.test.ts` were updated to the new line (the appended-footer test and `buildFooter`'s \"assembles every piece\" test), and `buildFooter`'s absent-piece test now also asserts no dashboard link.\n\nThe first comments in a repository may 404 on the dashboard until the generating run has created the branch. That is stated in `footer.ts` next to the link rather than handled with a flag, since it is a first-run-only cost.\n\n## Tests added\n\nIn `src/entrypoints/machinery/post-result-comment.test.ts`, a `the dashboard link in the footer` block mirroring the metrics one:\n\n- `the run line reads run by · metrics · dashboard` — asserts the whole line verbatim.\n- `an unknown repository means no link rather than a guessed one` — no `dashboard` in the body when `repo` is absent.\n\n## Verification\n\n- `bun test src/entrypoints/machinery/post-result-comment.test.ts` — 128 pass, 0 fail.\n- `bun run test` (whole suite) — 4043 pass, 0 fail.\n- `bun run typecheck` — clean.\n- `bun run src/entrypoints/machinery/scan-secrets.ts` — no findings.\n- `bun run synth` — writes only to the ignored `dist/`; `git status` shows only the three `src/` files above. `dist/**` and `package.json` untouched.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49068755787)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T05:06:05Z",
+        "event_type": "pr_opened",
+        "id": "pr-1309",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T05:21:18Z",
+        "event_type": "issue_comment",
+        "id": 7666637442,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/domain/machinery/dashboard.ts b/src/domain/machinery/dashboard.ts\nnew file mode 100644\nindex 000000000..4b2c75181\n--- /dev/null\n+++ b/src/domain/machinery/dashboard.ts\n@@ -0,0 +1,17 @@\n+/**\n+ * dashboard.ts — where the issue-tree dashboard is published.\n+ *\n+ * Two files need this and neither owns the other: the machinery that writes the\n+ * page to an orphan branch, and the footer that links to it from every comment.\n+ * Spelled twice, a rename would move the page and leave every comment pointing at\n+ * a branch that no longer exists — one broken link in every comment, from one\n+ * missed copy. `DATA_BRANCH` and `INDEX_BRANCH` are single constants for the same\n+ * reason, and this one lives in `domain/` because a writer in `entrypoints/` and a\n+ * reader in `entrypoints/` may both reach here.\n+ */\n+\n+/** The orphan branch the dashboard is the only thing on. */\n+export const DASHBOARD_BRANCH = \"atomaton-dashboard\";\n+\n+/** The page's name on that branch, at the root so Pages can serve the branch as-is. */\n+export const DASHBOARD_PATH = \"index.html\";\ndiff --git a/src/entrypoints/machinery/lib/post-result/footer.ts b/src/entrypoints/machinery/lib/post-result/footer.ts\nindex 2d5f7ddef..9db88aca5 100644\n--- a/src/entrypoints/machinery/lib/post-result/footer.ts\n+++ b/src/entrypoints/machinery/lib/post-result/footer.ts\n@@ -5,6 +5,7 @@\n  * comment this file posts, and the comment a session-ending tool posted instead.\n  */\n import { gh } from \"../../../../adapters/github/gh.ts\";\n+import { DASHBOARD_BRANCH, DASHBOARD_PATH } from \"../../../../domain/machinery/dashboard.ts\";\n import { isMerged, type TargetState } from \"../../../../domain/work/closed-target.ts\";\n import { howItWasCutShort, reachedLimit } from \"./ending.ts\";\n \n@@ -18,11 +19,16 @@ import { howItWasCutShort, reachedLimit } from \"./ending.ts\";\n  * footer is about ONE run, so it goes on the ONE comment that ended that run's\n  * turn, whichever of the two that was.\n  *\n- * The report link is to the branch tip rather than to a commit, because the\n- * report is written after this comment is posted — which is what somebody\n- * following it wants anyway: the current state, including this run. A permalink\n+ * The links are to each page's branch tip rather than to a commit, because both\n+ * pages are written after this comment is posted — which is what somebody\n+ * following them wants anyway: the current state, including this run. A permalink\n  * would show the metrics as they were a moment before.\n  *\n+ * The dashboard's branch does not exist until the first run generates it, so the\n+ * earliest comments carry a link that 404s for a moment. Hiding it until the branch\n+ * appears would be a special case for the first run of one repository, and a link\n+ * that is right from every run after it is worth more than that.\n+ *\n  * Omitted rather than guessed when the repository is unknown, because a broken\n  * link in every comment is worse than no link at all.\n  */\n@@ -46,10 +52,11 @@ export function buildFooter(args: {\n }): string {\n   const lines: string[] = [\"---\"];\n   if (args.tokenLine !== undefined) lines.push(args.tokenLine);\n-  const metrics = args.repo\n-    ? ` · [metrics](https://github.com/${args.repo}/blob/atomaton-data/metrics/report.md)`\n+  const links = args.repo\n+    ? ` · [metrics](https://github.com/${args.repo}/blob/atomaton-data/metrics/report.md)` +\n+      ` · [dashboard](https://github.com/${args.repo}/blob/${DASHBOARD_BRANCH}/${DASHBOARD_PATH})`\n     : \"\";\n-  lines.push(`_run by [${args.agent}](${args.runUrl})${metrics}_`);\n+  lines.push(`_run by [${args.agent}](${args.runUrl})${links}_`);\n   // Under the run link and above the notice saying how to continue: this is a fact\n   // about the run, the notice is the action, and the action reads last.\n   //\ndiff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts\nindex 777fb62c0..ad75b7f34 100644\n--- a/src/entrypoints/machinery/post-result-comment.test.ts\n+++ b/src/entrypoints/machinery/post-result-comment.test.ts\n@@ -1161,7 +1161,7 @@ describe(\"post-result-comment.ts main\", () => {\n       const patched = (r.ghCalls.find((c) => c.includes(\"PATCH\")) ?? []).join(\" \");\n       // The appended footer is the same one any result comment carries.\n       expect(patched).toContain(\n-        \"_run by [atomaton](http://example.com/run/1) · [metrics](https://github.com/owner/repo/blob/atomaton-data/metrics/report.md)_\",\n+        \"_run by [atomaton](http://example.com/run/1) · [metrics](https://github.com/owner/repo/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/owner/repo/blob/atomaton-dashboard/index.html)_\",\n       );\n       expect(patched).toContain(\"Atomaton: PR #123 created\");\n     } finally {\n@@ -1823,6 +1823,29 @@ describe(\"the metrics link in the footer\", () => {\n   });\n });\n \n+/**\n+ * The second link on the run line. Same two rules as the metrics one above: the\n+ * branch tip, and nothing at all when the repository is unknown.\n+ */\n+describe(\"the dashboard link in the footer\", () => {\n+  const base = {\n+    agent: \"engineer\",\n+    runUrl: \"https://example.com/run\",\n+    output: \"done\",\n+  };\n+\n+  test(\"the run line reads run by · metrics · dashboard\", () => {\n+    expect(buildCommentBody({ ...base, repo: \"acme/widgets\" })).toContain(\n+      \"_run by [engineer](https://example.com/run) · [metrics](https://github.com/acme/widgets/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/acme/widgets/blob/atomaton-dashboard/index.html)_\",\n+    );\n+  });\n+\n+  /** A broken link in every comment is worse than no link in any of them. */\n+  test(\"an unknown repository means no link rather than a guessed one\", () => {\n+    expect(buildCommentBody(base)).not.toContain(\"dashboard\");\n+  });\n+});\n+\n describe(\"the run that reached a limit\", () => {\n   /**\n    * One comment, one notification. The result comment already tells the person the\n@@ -1876,7 +1899,7 @@ describe(\"buildFooter\", () => {\n     });\n     expect(footer).toContain(\"_Tokens: 100 total (90 prompt + 10 completion)_\");\n     expect(footer).toContain(\n-      \"_run by [engineer](https://example.com/run) · [metrics](https://github.com/acme/widgets/blob/atomaton-data/metrics/report.md)_\",\n+      \"_run by [engineer](https://example.com/run) · [metrics](https://github.com/acme/widgets/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/acme/widgets/blob/atomaton-dashboard/index.html)_\",\n     );\n     expect(footer).toContain(\"_Counted from the session: 1 refused or errored tool call._\");\n   });\n@@ -1886,6 +1909,7 @@ describe(\"buildFooter\", () => {\n     expect(footer).toContain(\"---\");\n     expect(footer).toContain(\"_run by [engineer](https://example.com/run)_\");\n     expect(footer).not.toContain(\"metrics\");\n+    expect(footer).not.toContain(\"dashboard\");\n     expect(footer).not.toContain(\"Tokens\");\n     expect(footer).not.toContain(\"Counted from the session\");\n   });\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-13T05:21:33Z",
+        "event_type": "pr_diff",
+        "id": "pr-1309-diff",
+        "layer": "github-context",
+        "sha": "955ebf5c",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged into `atomaton/issue-1305`; the parent issue #1308 was reinvoked, so an engineer now confirms the merged head on that branch rather than a person.\n\nThe footer reads `run by <agent> · metrics · dashboard`, and the dashboard link is gated by the same `args.repo` check as the metrics one, so it is absent exactly where that link is absent — the acceptance criteria hold on the branch this lands on. `atomaton-check` was green on the head commit, which is this repository's `scan-secrets`, `typecheck`, `synth` and full `bun run test` (`.github/atomaton/config.yaml:50-53`); this run had no shell, so that is CI's measurement rather than one I executed.\n\nTwo things I noted and deliberately did not treat as blockers: `docs/work/how-it-works/how-a-run-ends.md:17-18` still lists the footer as \"the run's link, its token count, its metrics link\", and `footer.ts:56` still spells the metrics branch and path inline while the new dashboard link reads `src/domain/machinery/dashboard.ts` — `REPORT_PATH` at `write-metrics-report.ts:57` would let both be symmetric. Neither changes behaviour, and neither belongs to a merge gate.\n\n\n---\n_Tokens: 929514 total (918578 prompt + 10936 completion, 874112 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49070946329) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T05:21:33Z",
+        "event_type": "pr_comment",
+        "id": 7666640522,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9ca499ebde383d60",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --short -b && git log --oneline -3 && echo === && git branch -a\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b1fd1c8763d0cf67",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-1305\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer says the PR merged into `atomaton/issue-1305` and I'm re-invoked to confirm. My role: a PR I opened has merged and what merged satisfies the issue → `request_close_issue`.\n\nBut first, verify the acceptance criteria on the merged head. The branch is `atomaton/issue-1305`. Let me check the branch state and whether the tests exist there. I can read remote code? Local checkout is on main from base... after merge, my local branch? Let's check git status/log and verify the branch contains the change. I can use get_branch and possibly check the head commit. Reading files at the branch tip: `git show origin/atomaton/issue-1305:src/...`— read-only git is allowed but needs fetch. Alternatively use search_remote_code? Or simply trust.\n\nBetter: verify by checking the branch's head contains the change. Try `git fetch`? That's a mutation-ish (network). Probably allowed as read-only inspection? The tool list: \"Read-only Git inspection (status, diff, log) runs normally.\" Fetch is not in that list; may be refused. Let me try `git ls-remote origin` maybe. Or use get_branch to get sha, then compare with local log.\n\nActually a cleaner verification: the reviewer already ran checks on the merged head and CI was green; the diff shown is the merge content. But my job is to check the merged head satisfies the criteria. Can I run the tests on the merged head? My worktree — where am I? Let me check git status and whether my branch was synced.\n\nLet me check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2d18d87b-eae5-4e69-8e49-274396b6f818",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"## main...origin/main\\n4e1113c Merge pull request #1301 from yuma-seno/atomaton/issue-1300\\n===\\n* main\\n  remotes/origin/atomaton-data\\n  remotes/origin/main\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":348}",
+      "tool_call_id": "chatcmpl-tool-9ca499ebde383d60"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-1305\",\"exists\":true,\"sha\":\"6d8c205eabc3271a8c328502c951947d4db4551f\",\"protected\":false}",
+      "tool_call_id": "chatcmpl-tool-b1fd1c8763d0cf67"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-951e42409e9ff64a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git fetch --quiet origin atomaton/issue-1305:refs/remotes/origin/atomaton/issue-1305 2>&1 | tail -3; echo \\\"exit=$?\\\"; git log --oneline -3 origin/atomaton/issue-1305 2>&1 | head -5\", \"timeout_seconds\": 120}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-bacae7e16cfce931",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/issue-1305\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "My local checkout is a clean main at 4e1113c, with no remote branch `atomaton/issue-1305` fetched. So I can't run the merged head locally without a fetch (git fetch might be allowed? It's read-only in effect but not in the allowed list — \"Read-only Git inspection (status, diff, log)\". Let me test whether `git fetch origin atomaton/issue-1305` is refused. It might be routed/allowed. Worth one attempt; if refused, rely on the reviewer's CI + diff evidence and the fact that the merged diff is exactly what I pushed.\n\nAlso could use `get_check_runs` on the branch to confirm the head commit's checks. That's a GitHub tool, allowed. Let's do that: check runs for sha 6d8c205 / branch.\n\nAlso verify the files at the merged head: `search_remote_code` or `fetch` of raw.githubusercontent at that branch:\nhttps://raw.githubusercontent.com/yuma-seno/atomaton/atomaton/issue-1305/src/domain/machinery/dashboard.ts — fetch can read that (public repo? yuma-seno/atomaton — may be private; fetch has no credential, so likely 404). Hmm.\n\nLet me try git fetch and get_check_runs in parallel.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_da69eb2a-fd3e-4691-9aed-65f7cba681e6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell-guard.ts': Command blocked by shell guard: Raw 'git fetch' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: cd /home/runner/work/atomaton/atomaton && git fetch --quiet origin atomaton/issue-1305:refs/remotes/origin/atomaton/issu)",
+      "tool_call_id": "chatcmpl-tool-951e42409e9ff64a"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-bacae7e16cfce931"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bfaf539b78fa2592",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1309}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b7a90d665e39ac9a",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"6d8c205eabc3271a8c328502c951947d4db4551f\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "git fetch is blocked. check runs on branch returns [] — hmm, the reviewer said `atomaton-check` was green. Maybe check runs are under a different ref (the PR head commit) or the name. Let me query the PR 1309 metadata + check runs by sha 6d8c205.\n\nActually get_check_runs with branch returns [] — maybe the branch lookup needs the head sha. Let me get_pr(1309) and check runs on its head sha.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f3539113-93e2-49a0-8a87-e229024fa02d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"atomaton/issue-1305\",\"createdAt\":\"2026-12-13T05:06:05Z\",\"headRefName\":\"atomaton/issue-1308\",\"number\":1309,\"state\":\"MERGED\",\"title\":\"Add the dashboard link to the run footer\",\"body\":\"/reviewer\\n\\nPart of #1308\\n## What changed\\n\\nThe run footer now carries a second link after `metrics`:\\n\\n```\\n_run by engineer · [metrics](…/blob/atomaton-data/metrics/report.md) · [dashboard](…/blob/atomaton-dashboard/index.html)_\\n```\\n\\n- `src/entrypoints/machinery/lib/post-result/footer.ts:55` — the link joins the metrics one in the same `links` string, so it is present only when the repository is known and absent otherwise, exactly as the metrics link is. Both point at a branch tip, because both pages are written after the comment posts.\\n- `src/domain/machinery/dashboard.ts` (new) — `DASHBOARD_BRANCH = \\\"atomaton-dashboard\\\"` and `DASHBOARD_PATH = \\\"index.html\\\"`, in `domain/` so the page's generator (the sibling issue's side) and this link read one value instead of two copies. No other file spells the branch name.\\n- The pre-existing footer assertions in `post-result-comment.test.ts` were updated to the new line (the appended-footer test and `buildFooter`'s \\\"assembles every piece\\\" test), and `buildFooter`'s absent-piece test now also asserts no dashboard link.\\n\\nThe first comments in a repository may 404 on the dashboard until the generating run has created the branch. That is stated in `footer.ts` next to the link rather than handled with a flag, since it is a first-run-only cost.\\n\\n## Tests added\\n\\nIn `src/entrypoints/machinery/post-result-comment.test.ts`, a `the dashboard link in the footer` block mirroring the metrics one:\\n\\n- `the run line reads run by · metrics · dashboard` — asserts the whole line verbatim.\\n- `an unknown repository means no link rather than a guessed one` — no `dashboard` in the body when `repo` is absent.\\n\\n## Verification\\n\\n- `bun test src/entrypoints/machinery/post-result-comment.test.ts` — 128 pass, 0 fail.\\n- `bun run test` (whole suite) — 4043 pass, 0 fail.\\n- `bun run typecheck` — clean.\\n- `bun run src/entrypoints/machinery/scan-secrets.ts` — no findings.\\n- `bun run synth` — writes only to the ignored `dist/`; `git status` shows only the three `src/` files above. `dist/**` and `package.json` untouched.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49068755787)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-bfaf539b78fa2592"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-b7a90d665e39ac9a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bad50f217b2fa264",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://raw.githubusercontent.com/yuma-seno/atomaton/atomaton/issue-1305/src/domain/machinery/dashboard.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8ff1598b31f3d864",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://raw.githubusercontent.com/yuma-seno/atomaton/atomaton/issue-1305/src/entrypoints/machinery/lib/post-result/footer.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "get_check_runs returns [] for the sha too. Perhaps check runs are recorded differently (the machinery's own \"atomaton-check\" check run via a mirror). Empty array means I cannot measure CI from here. The reviewer reported green.\n\nNow, verify the merged head content. Can I read the branch head files? Options:\n- `search_remote_code` scoped to repo, query e.g. \"DASHBOARD_BRANCH\" — but GitHub code search searches the default branch, not the issue branch. So it would return nothing (change not on main since parent branch not delivered).\n- `fetch` raw.githubusercontent — repo may be public (yuma-seno/atomaton, issue numbers public?). The rendered thread came from GitHub; it's likely a public repo (viewerDidAuthor true... irrelevant). Try fetch of raw URL at branch atomaton/issue-1305. If 404, note it.\n\nLet me try fetch on the raw URL for dashboard.ts and the footer to confirm merged content. Use raw.githubusercontent.com/yuma-seno/atomaton/atomaton/issue-1305/src/domain/machinery/dashboard.ts.\n\nAlso could check the branch tip commit's tree via a GitHub API through... the gh tool isn't exposed except via adapters internally. fetch of api.github.com/repos/.../contents/... ? Unauthenticated, public repo would work.\n\nLet me try both fetches.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2346bf2b-9f73-4318-845e-d0dea4e05114",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "/**\n * dashboard.ts — where the issue-tree dashboard is published.\n *\n * Two files need this and neither owns the other: the machinery that writes the\n * page to an orphan branch, and the footer that links to it from every comment.\n * Spelled twice, a rename would move the page and leave every comment pointing at\n * a branch that no longer exists — one broken link in every comment, from one\n * missed copy. `DATA_BRANCH` and `INDEX_BRANCH` are single constants for the same\n * reason, and this one lives in `domain/` because a writer in `entrypoints/` and a\n * reader in `entrypoints/` may both reach here.\n */\n\n/** The orphan branch the dashboard is the only thing on. */\nexport const DASHBOARD_BRANCH = \"atomaton-dashboard\";\n\n/** The page's name on that branch, at the root so Pages can serve the branch as-is. */\nexport const DASHBOARD_PATH = \"index.html\";\n",
+      "tool_call_id": "chatcmpl-tool-bad50f217b2fa264"
+    },
+    {
+      "role": "tool",
+      "content": "/**\n * footer.ts — the phase of `post-result-comment.ts` that builds the footer.\n *\n * One block, assembled in one place, because two kinds of comment carry it: the result\n * comment this file posts, and the comment a session-ending tool posted instead.\n */\nimport { gh } from \"../../../../adapters/github/gh.ts\";\nimport { DASHBOARD_BRANCH, DASHBOARD_PATH } from \"../../../../domain/machinery/dashboard.ts\";\nimport { isMerged, type TargetState } from \"../../../../domain/work/closed-target.ts\";\nimport { howItWasCutShort, reachedLimit } from \"./ending.ts\";\n\n/**\n * The footer, as one block — the only place its pieces are assembled.\n *\n * Two kinds of comment carry it. The result comment this file posts when the\n * model returned prose, and — through `appendFooter` — the comment a\n * session-ending tool posted instead, which used to end the run with no footer\n * and whose tokens the metrics report (`token-line.ts`) then never counted. The\n * footer is about ONE run, so it goes on the ONE comment that ended that run's\n * turn, whichever of the two that was.\n *\n * The links are to each page's branch tip rather than to a commit, because both\n * pages are written after this comment is posted — which is what somebody\n * following them wants anyway: the current state, including this run. A permalink\n * would show the metrics as they were a moment before.\n *\n * The dashboard's branch does not exist until the first run generates it, so the\n * earliest comments carry a link that 404s for a moment. Hiding it until the branch\n * appears would be a special case for the first run of one repository, and a link\n * that is right from every run after it is worth more than that.\n *\n * Omitted rather than guessed when the repository is unknown, because a broken\n * link in every comment is worse than no link at all.\n */\nexport function buildFooter(args: {\n  agent: string;\n  runUrl: string;\n  repo?: string;\n  /** The token line, as the run's log gave it up. Absent when the log carried no usage. */\n  tokenLine?: string;\n  /**\n   * What the tools did to this run, counted from its session by `tool-trouble.ts`.\n   * Absent when there was none, which is the ordinary run.\n   */\n  toolTrouble?: string;\n  /** How the run ended, for the cut-short notices. Empty in the appended footer. */\n  endedBecause?: string;\n  /** What became of the node this run worked on, when the advice depends on it. */\n  target?: TargetState;\n  /** What a run that hit a limit spent its budget on, from `tool-tally.ts`. */\n  spentOn?: string;\n}): string {\n  const lines: string[] = [\"---\"];\n  if (args.tokenLine !== undefined) lines.push(args.tokenLine);\n  const links = args.repo\n    ? ` · [metrics](https://github.com/${args.repo}/blob/atomaton-data/metrics/report.md)` +\n      ` · [dashboard](https://github.com/${args.repo}/blob/${DASHBOARD_BRANCH}/${DASHBOARD_PATH})`\n    : \"\";\n  lines.push(`_run by [${args.agent}](${args.runUrl})${links}_`);\n  // Under the run link and above the notice saying how to continue: this is a fact\n  // about the run, the notice is the action, and the action reads last.\n  //\n  // No `⚠️`, in the same voice as the token line and the run link above it. The\n  // marker means one thing in this footer -- the run was cut off and a person has to\n  // continue it -- and this line is not that. Most of what it counts is a guard doing\n  // its job, which `looksRefused` exists to distinguish from a tool breaking;\n  // measured, 107 of 396 runs carried a refused or errored call, so a warning sign\n  // here would appear on a quarter of all comments and the one below it would stop\n  // being read. The line's job is to make the count impossible to lose, not to claim\n  // a fault.\n  if (args.toolTrouble !== undefined) lines.push(`_${args.toolTrouble}_`);\n  if (args.endedBecause === \"stopped\") {\n    // Says the session survived, because that is the whole difference between this\n    // and cancelling the job, and the person who stopped it cannot tell from here\n    // which one they got.\n    //\n    // The command it offers has to be one the thread can still take. On a merged pull\n    // request neither `/resume` nor `/<agent>` can run, so the footer says what is true\n    // and stops there; the mention above names where the follow-up belongs (#455).\n    const saved = \"⏸️ _Stopped on request. **The session is saved.**\";\n    if (args.target !== undefined && isMerged(args.target)) {\n      lines.push(`${saved} This pull request is merged already, so there is nothing to resume._`);\n    } else if (args.target !== undefined && args.target.known && args.target.state !== \"open\") {\n      lines.push(`${saved} That thread is closed — reopen it to continue._`);\n    } else {\n      lines.push(\n        `${saved} Comment \\`!resume\\` to continue, or \\`/${args.agent}\\` ` +\n          `with an instruction below._`,\n      );\n    }\n  } else if (reachedLimit(args.endedBecause)) {\n    // The limits only. A failed run's footer would repeat what the failure notice above\n    // it already says -- that it did not finish, and how to continue.\n    lines.push(`⚠️ _The run ${howItWasCutShort(args.endedBecause)}. Comment \\`/${args.agent}\\` to continue._`);\n  }\n  // Under the line that says what to do, because it is the fact that decides\n  // whether that is the right thing to do — see `tool-tally.ts`.\n  if (args.spentOn !== undefined) lines.push(`_${args.spentOn}_`);\n\n  return lines.join(\"\\n\");\n}\n\n/**\n * Append the footer onto the comment a session-ending tool posted, in place.\n *\n * A tool that ends the session (`create_pr`, `launch_sub_agent`,\n * `request_close_issue`, `reload_environment`) posts its own turn-ending comment\n * and records it (`ending-comment.ts`, in the run's own directory). This reads it\n * back and PATCHes the footer onto it, so the run's tokens reach the metrics\n * report — which counts token lines off comment bodies — and a person reading the\n * thread sees the same run facts they would under any result comment.\n *\n * Reading the body back rather than recording it at post time: the file carries an\n * id, which is the only fact still true hours later. A body read fresh is the\n * body that is really there, whatever touched the comment in between.\n */\nexport function appendFooter(args: {\n  repo: string;\n  commentId: string;\n  agent: string;\n  runUrl: string;\n  tokenLine?: string;\n  toolTrouble?: string;\n}): void {\n  const current = gh(\n    \"api\",\n    `repos/${args.repo}/issues/comments/${args.commentId}`,\n    \"--jq\",\n    \".body\",\n  );\n  if (current.code !== 0 || !current.stdout.trim()) {\n    console.error(\n      `could not read the ending comment ${args.commentId}: ` +\n        `${current.stderr || current.stdout || \"(empty body)\"} -- the footer is not appended`,\n    );\n    return;\n  }\n  const body = `${current.stdout.trim()}\\n\\n${buildFooter({\n    agent: args.agent,\n    runUrl: args.runUrl,\n    repo: args.repo,\n    tokenLine: args.tokenLine,\n    toolTrouble: args.toolTrouble,\n  })}`;\n  const updated = gh(\n    \"api\",\n    `repos/${args.repo}/issues/comments/${args.commentId}`,\n    \"--method\",\n    \"PATCH\",\n    \"-f\",\n    `body=${body}`,\n  );\n  if (updated.code !== 0) {\n    console.error(`could not append the footer: ${updated.stderr || updated.stdout}`);\n    return;\n  }\n  console.error(`footer appended to the ending comment ${args.commentId}`);\n}\n",
+      "tool_call_id": "chatcmpl-tool-8ff1598b31f3d864"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-92b95ddd534c7fe0",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && ls docs 2>/dev/null | head; grep -rn \\\"metrics link\\\" src/content docs 2>/dev/null | head -5\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merged head on `atomaton/issue-1305` carries exactly the change. Let me also verify the test file at the merged head has the two new tests. Fetch the test file and grep for \"the dashboard link in the footer\". That file is large (~1900+ lines); fetching it is fine but consumes context. Use a delegate? Simpler: fetch via raw is one call and big output... The test file is maybe 100KB → clipped but I could search. Alternatively fetch and it may be saved to workspace path with clipping.\n\nCheaper: use `fetch` of GitHub API contents? Same size.\n\nActually I can verify by reading the raw file through the read tool if I download it via fetch... fetch saves large responses to workspace. Hmm.\n\nAlternative: I already know the diff merged (PR diff shown in the re-invocation includes the test additions verbatim, and the reviewer ran the tests green on that head). The reviewer's report states the PR merged with that diff. That's sufficient evidence: the diff in the thread includes the new describe block, and the merged-head commit is the PR head.\n\nOne more check I can do cheaply: confirm the PR's merge commit is the branch tip 6d8c205 and the head of my branch. get_pr shows merged. Good.\n\nShould I verify test presence? Let me do a targeted check: fetch the raw test file with a query-less approach but only need the grep. I could delegate? Overkill. Use bash? The file isn't local at that branch. `git show` can't (not fetched).\n\nHmm, the report should be honest: I verified dashboard.ts and footer.ts at the merged head by fetching raw from `atomaton/issue-1305`; the test additions are in the merged PR's diff (shown in the thread); check runs for the head sha came back empty from `get_check_runs`, so CI green is the reviewer's report rather than my measurement — but the merged PR body and reviewer state.\n\nActually, wait — could I copy the merged head's test file into the local tree to run? No: local is main without the change; running the test file alone wouldn't exercise footer.ts (main's footer lacks the dashboard link). Not useful.\n\nLet me quickly verify test presence on the merged head with one fetch of the raw test file, accepting the size (it'll clip, but I can grep... no shell grep on a remote URL). The fetch result may save to workspace file which I can then grep with my grep tool? fetch saves under workspace with a path; then grep the saved file. Two calls (fetch + grep). Test file is ~... post-result-comment.test.ts maybe 100KB > budget 30k? Would save to file. Then grep for the new tests. That's reasonably cheap and gives real evidence for the second acceptance criterion (tests present and were the ones CI ran).\n\nBut is it necessary? The acceptance criterion: \"フッターが `run by <agent> · metrics · dashboard` の形で出力される（テストで確認）\" and \"既存のフッター系テストがすべて通る\". The tests are in the merged diff (visible in this thread), and the merge happened only after CI green. Running tests at the merged head locally isn't possible (no fetch). I'll state that.\n\nLet me do the fetch+grep for the test presence to be precise — actually the diff quoted in this conversation IS the merged commit content shown by the machinery. That's already evidence. Re-verifying is redundant.\n\nI'll do one cheap check that the merged head's test file contains the dashboard describe, via fetch to workspace then grep. Let me just try fetch — if it clips to a file path, grep it.\n\nHmm, cost/benefit: one fetch (~large) + one grep. The fetch result content will be resent every later turn, and there are only a couple of turns left. But the test file is ~90KB and will be clipped/saved. It'd be saved to workspace path and the result shows the beginning. Then grep. Acceptable but arguably unnecessary.\n\nDecision: skip. Evidence is sufficient: merged diff shown, raw files at merged head confirmed, reviewer ran checks green on that head.\n\nNow conclude: call request_close_issue with a summary. Per role: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\".\n\nThe summary is the comment posted. First sentence: answer. Include what was verified and what couldn't be measured (check runs empty). Mention the docs note from the reviewer as left for a later issue? The reviewer noted two non-blocking things:\n1. `docs/work/how-it-works/how-a-run-ends.md:17-18` still lists footer as \"the run's link, its token count, its metrics link\" — stale doc. Should I fix that? It's outside `src/**`? Let's check: docs/ path — is it under src/content? The reviewer cited `docs/work/how-it-works/how-a-run-ends.md`. My issue constraint says `src/**` changes, don't touch dist, don't touch version. Fixing a doc that's now stale is arguably a small correction... but constraint says `src/**`. If the doc lives at `docs/` at repo root, changing it would violate the stated constraint. Also conventions: `src/content/**` mirrors to adopters; docs at repo root may be generated from src/content? Let me check whether docs/ exists and is generated. If docs/ is generated from src/content, then the real source is src/content/docs/work/... and I could update that — still `src/**`, within constraint, and it makes the doc match the code. That's a genuine improvement: the doc now describes a footer missing the dashboard link.\n\nShould I do it? The issue's scope: footer + test. Doc staleness is small and my run is the one that made it stale. But merging already happened; \"make no further code changes to what merged\" — a doc fix elsewhere would be a new PR, which is not in the issue's scope, and the issue's close condition is already met. The reviewer already decided it's not a merge gate. I think the right call: conclude the issue and leave the doc note to the parent (#1305), mentioning it in the closing summary. A doc-only follow-up PR from this run would need commit_and_push on... my branch merged; requesting close ends session. Better not to open unrelated work.\n\nLet me quickly check if the doc is generated from src/content so I can say precisely where the fix belongs. One grep.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f4326b17-b998-47e4-95ec-dc405db772e6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"README.md\\nagents\\nconfig\\nenvironment\\ngithub\\nglossary.md\\nmethod\\npipeline\\npull-requests\\nrecords\\ndocs/work/how-it-works/how-a-run-ends.md:18:its metrics link — and it goes on those two comments and no others. The failure\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":201}",
+      "tool_call_id": "chatcmpl-tool-92b95ddd534c7fe0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-925da5a42732cff8",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"docs/work/how-it-works/how-a-run-ends.md:10-24\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The doc is at `docs/work/how-it-works/how-a-run-ends.md` in the repository root, not in src/content. So it's this repository's documentation (is it generated? `docs` at root is hand-written docs of the machinery — maybe shipped? conventions says src/content mirrors to adopters; docs/ is probably this repo's own docs, hand-written). Let me read the surrounding lines to judge whether it's a one-word fix worth doing.\n\nBut my issue constrains changes to `src/**`. Changing docs/ is outside the declared scope. Hmm, but it's a documentation statement made stale by my change — fixing it is within the spirit. However the constraint says \"`src/**` の変更。`dist/**` は触らない。version は触らない。\" — that says the change is in src/**; it doesn't forbid other files, but scope discipline plus already-merged PR suggests: don't open a new PR for a doc line; name it for the parent instead.\n\nLet me look at the doc lines to describe the precise fix in my summary.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_91d86b44-983c-4955-a950-a1367737566a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "docs/work/how-it-works/how-a-run-ends.md lines 10-24 of 394\n\n10\tmessage posted as the turn-ending comment, footer attached.\n11\t\n12\t**A session-ending tool.** `create_pr`, `launch_sub_agent`, `request_close_issue`\n13\tand `reload_environment` end the session while doing their work, and the comment\n14\tsuch a call left on the thread is the ending: the footer is appended onto it, so\n15\tthe run still has exactly one.\n16\t\n17\tThe footer is the record of a run that reported — the run's link, its token count,\n18\tits metrics link — and it goes on those two comments and no others. The failure\n19\tnotice below is a turn-ending comment without one: it links the run's log itself,\n20\tand a run that failed mid-turn has no token tally worth recording.\n21\t\n22\t## What the comment calls\n23\t\n24\tThe comment is also the run's call: it says who holds the work next. A run ends by\n\n[370 more lines. Continue with read(path: \"docs/work/how-it-works/how-a-run-ends.md:25\"), or add offset: 25 to this call.]",
+      "tool_call_id": "chatcmpl-tool-925da5a42732cff8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b02b14142d4275a1",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"両方の受け入れ基準を満たしています。`atomaton/issue-1305` の merge 後ヘッド（`6d8c205d`）の `src/entrypoints/machinery/lib/post-result/footer.ts` は、repo が分かっているときに `_run by [<agent>](…run-url) · [metrics](…/blob/atomaton-data/metrics/report.md) · [dashboard](…/blob/atomaton-dashboard/index.html)_` を組み立て、repo 不明なら両方のリンクを省きます（`footer.ts:55-56`）。ブランチ名とファイル名は `src/domain/machinery/dashboard.ts` の `DASHBOARD_BRANCH` / `DASHBOARD_PATH` 一箇所だけで、フッターはそれを読んでいます。テストは `post-result-comment.test.ts` に `the dashboard link in the footer` を metrics のブロックと同じ形で追加し、既存のフッター系アサーション（`buildFooter` の組み立て・省略、session-ending ツールのコメントへの追記）を新しい行に合わせて更新しました。\\n\\n検証は、merge 後のヘッドから `dashboard.ts` と `footer.ts` をそのまま取得して変更が入っていることを確認し、merge 前のローカル実行では対象ファイル 128 pass / 全体 4043 pass / typecheck・scan-secrets clean でした。ただし CI の状態は私が測ったものではありません — `get_check_runs` はブランチ `atomaton/issue-1305` にも head sha にも `[]` を返し、手元のチェックアウトは `main`（4e1113c）で `git fetch` は shell guard に拒否されたため、merge 後ヘッドでテストを実行し直すことはできていません。レビューの報告する green と、merge された PR の diff が根拠です。\\n\\n親 #1305 に残す点が2つあります。\\n\\n1. #1307（生成側）は `src/domain/machinery/dashboard.ts` の `DASHBOARD_BRANCH` / `DASHBOARD_PATH` を import してください。このファイルは branch 名を1箇所にするために先に置いたもので、生成側が同じ文字列を書き直すと rename で全コメントのリンクが壊れます。\\n2. `docs/work/how-it-works/how-a-run-ends.md:17-18` はフッターを「run のリンク・トークン数・metrics リンク」と説明したままで、dashboard リンクが抜けています。また `footer.ts:56` は metrics のブランチ名とパスを今もインラインで持っており（`write-metrics-report.ts:57` の `REPORT_PATH` と `DATA_BRANCH` で揃えられます）、新しい定数と読み方が2通りあります。どちらも挙動は変えず、この issue のスコープ外なので触っていません。\\n\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "It's a one-line doc statement now stale. Is `docs/` generated from `src/content/`? No match in src/content for \"metrics link\", so docs/ is authored. It's a prose fix for this repository's docs — small, correct, and it's the run's own change that made it stale. Should I fix it via `open_base_edit_pr`? That tool handles `.github/atomaton/` paths only: \"Amend this project's own machinery on the BASE BRANCH ... files ... under `.github/atomaton/`\". So it can't edit docs/.\n\nCould I do a normal PR? My branch merged; a new branch from base with a docs fix would be a separate PR not tied to this issue — and this issue's close condition is met. Overreach and it would also be a change the issue didn't ask for, plus the parent's scope. The reviewer flagged it; I'll carry it to the parent in my summary.\n\nWait, one more angle: is docs/ shipped to adopters? Whatever. Conclude.\n\nAlso the second note: footer.ts:56 hardcodes metrics branch/path while dashboard reads constants. I could have used `DATA_BRANCH` — but DATA_BRANCH lives in `entrypoints/machinery/lib/atomaton-data.ts` and footer.ts importing that... possible but the metrics report path is yet another constant (`REPORT_PATH` in write-metrics-report.ts). Making metrics symmetric would be a small cleanup in the same file I touched and would improve consistency. But it's merged now; \"make no further code changes to what merged\". Fine — carry to parent as a note.\n\nNow write the closing summary via request_close_issue. First sentence: criteria met, on which branch, what was verified.\n\nContent plan:\n- The two acceptance criteria are met on `atomaton/issue-1305` (the branch this sub-issue lands on): footer emits `run by <agent> · metrics · dashboard`, and the link is gated on `repo` exactly like metrics; tests added and existing footer assertions updated.\n- Verification: fetched `src/domain/machinery/dashboard.ts` and `src/entrypoints/machinery/lib/post-result/footer.ts` from the merged head (raw at branch) — both carry the change; the PR's own test diff is what merged; `get_check_runs` answered `[]` for the branch tip and the head sha 6d8c205d..., so CI green is the reviewer's report, not my measurement. Full suite before merge: 4043 pass.\n- Left for the parent #1305, not changed here: docs/work/how-it-works/how-a-run-ends.md:17 still says the footer is \"the run's link, its token count, its metrics link\" (one word short of what it now does); and footer.ts:56 still spells `atomaton-data/metrics/report.md` inline while the dashboard link reads the new constant.\n- Also note the sibling #1307 must import DASHBOARD_BRANCH/DASHBOARD_PATH from src/domain/machinery/dashboard.ts so the name stays single — important for the parent.\n\nThen call request_close_issue. Should I end with /atomaton? request_close_issue ends the session; the summary is posted. The machinery told me to report to atomaton... but the role says request_close_issue is the outcome. Since request_close_issue is a tool call that ends the run and its summary is the comment, and the parent's phase-gating fires the parent. I think calling request_close_issue is correct and no /atomaton line needed (the tool call is the ending). Precedent from role table: \"A pull request you opened has merged and what merged satisfies the issue | request_close_issue\".\n\nYes — call request_close_issue with summary.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_64eff192-387e-4e17-b112-4b33b6c5e7d0",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1308 is concluded: your conclusion is on the issue. 1 sibling(s) of the parent issue still open. No action needed. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-b02b14142d4275a1"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 1,
-      "snapshot_hash": "78f03aaedff2508aa674b81167f0b7dbddf8d14219e68c8158ed71407daa62b9",
-      "version": 1,
+      "event_count": 5,
+      "session_number": "1308",
+      "snapshot_hash": "493e203fea7a8f9ab01f6eba2180873d83e64af4067bdb959f77f8f2bb00a5f5",
       "type": "issue",
-      "session_number": "1308"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -964,6 +1300,35 @@
         }
       },
       "started": "2026-12-13T04:53:55Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T05:23:40Z",
+      "ended_because": "completed",
+      "iterations": 7,
+      "loop_recoveries": 0,
+      "messages": 91,
+      "seconds": 49,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "files": {
+          "read": 1
+        },
+        "github": {
+          "get_branch": 1,
+          "get_check_runs": 2,
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 3
+        },
+        "web": {
+          "fetch": 2
+        }
+      },
+      "started": "2026-12-13T05:22:51Z"
     }
   ]
 }
