@@ -166,6 +166,20 @@ export const DEFAULT_CHECK_WAIT_MINUTES = DEFAULT_CHECK_TIMEOUT_MINUTES + WAVE_Q
 export const DEFAULT_DEPLOY_WAIT_MINUTES = DEFAULT_DEPLOY_TIMEOUT_MINUTES + WAVE_QUEUE_MINUTES;
 
 /**
+ * How many polls a minute the tag dispatcher's wait makes: one read every ten seconds
+ * (`adapters/github/workflow-runs.ts`). GitHub Actions expressions have no arithmetic,
+ * so the attempts count is derived here and published as its own plan output rather
+ * than computed in the workflow file — an expression like `wait_minutes * 6` fails the
+ * whole workflow to parse (#1330).
+ */
+export const POLLS_PER_MINUTE = 6;
+
+/** The poll budget, in attempts, for a wait of this many minutes. */
+export function waitAttempts(totalMinutes: number): number {
+  return totalMinutes * POLLS_PER_MINUTE;
+}
+
+/**
  * Why this plan cannot be waited for, or "" when it can.
  *
  * Reported rather than clamped where the caller can act on it: a wait that gives up
