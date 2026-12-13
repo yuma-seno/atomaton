@@ -9,8 +9,11 @@
  *   - `src/entrypoints/machinery/**` (the glue a `*.wac.ts` file's `run:` step invokes)
  *     -> `dist/.github/atomaton-runtime/scripts/`.
  *   - `src/entrypoints/tools/**` (the MCP servers and hooks `atoma` starts)
- *     -> `dist/.github/atomaton-runtime/tools/`, with `defaults.yaml` and
- *     `packages.json` copied beside them.
+ *     -> `dist/.github/atomaton-runtime/tools/`, with `packages.json` and
+ *     `run_as_untrusted.sh` copied beside them.
+ *   - `src/entrypoints/defaults.yaml` (the defaults, in sections; `tools:` is the
+ *     one the servers come from) -> `dist/.github/atomaton-runtime/defaults.yaml`,
+ *     beside the scripts that read it.
  *   - `src/content/**` (config, prompt template, agent definitions, skills)
  *     -> `dist/.github/atomaton/`, copied verbatim -- except the shipped ruleset,
  *     which is written from `domain/delivery/main-ruleset.ts` so that the context it
@@ -42,6 +45,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CONFIG_DECLARATION,
+  DEFAULTS_FILE,
   RELEASE_MANIFEST,
   SCRIPTS_DIR,
   sourceOf,
@@ -191,18 +195,27 @@ function copyStaticAtomatonContent(): void {
   mkdirSync(distRulesets, { recursive: true });
   writeFileSync(join(distRulesets, "main.json"), mainRuleset());
 
-  // The runtime's own data, beside the scripts that read it and outside the directory
-  // an adopter edits. `defaults.yaml` is read by `write-tools-file.ts` at the start of
-  // every run and by `validate-deliverable.ts` on every pull request; `packages.json`
+  // The runtime's own data, outside the directory an adopter edits. `packages.json`
   // is what the install step reads. `run_as_untrusted.sh` is the wrapper the generated
   // tools file names for every server on the untrusted user; it has to be beside the
-  // servers it starts. None is a copy of anything in `.github/atomaton/`.
+  // servers it starts. Neither is a copy of anything in `.github/atomaton/`.
   const srcRuntimeTools = from(TOOLS_DIR);
   const distRuntimeTools = into(TOOLS_DIR);
   mkdirSync(distRuntimeTools, { recursive: true });
-  for (const file of ["defaults.yaml", "packages.json", "run_as_untrusted.sh"]) {
+  for (const file of ["packages.json", "run_as_untrusted.sh"]) {
     cpSync(join(srcRuntimeTools, file), join(distRuntimeTools, file));
   }
+  // And the defaults file, which is nobody's to edit at runtime and is read by
+  // `write-tools-file.ts` at the start of every run and by `validate-deliverable.ts`
+  // on every pull request.
+  //
+  // It lands at the runtime ROOT rather than in `tools/`, and it is the one path in
+  // `BUILT_FROM` that is a file rather than a tree: the servers and their hooks are
+  // what `entrypoints/tools/` builds, and this file has never been one of them. A
+  // release that moves it without moving this copy ships a tree where every run
+  // starts with no servers.
+  mkdirSync(dirname(into(DEFAULTS_FILE)), { recursive: true });
+  cpSync(from(DEFAULTS_FILE), into(DEFAULTS_FILE));
   // The delegate's own files: the roster, and each definition's `agent.md` and
   // `tools.yaml`. Copied rather than bundled, because they are data the server reads
   // at run time.

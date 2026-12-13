@@ -169,10 +169,10 @@ function validateAgentDefinition(atoma: string, agentDef: string, toolsFile: str
  * Write the tools file this tree's config describes, and return its path.
  *
  * Both halves come from the tree under review: the project's own `tools.servers`
- * from `.github/atomaton/config.yaml`, and the shipped servers from
- * `.github/atomaton-runtime/tools/defaults.yaml`. The hook base is that same runtime
- * directory, so the paths the core then checks for existence point at the scripts
- * this pull request would deploy — which is the thing being validated.
+ * from `.github/atomaton/config.yaml`, and the shipped servers from the `tools:`
+ * section of `.github/atomaton-runtime/defaults.yaml`. The hook base is the runtime's
+ * `tools/` directory, so the paths the core then checks for existence point at the
+ * scripts this pull request would deploy — which is the thing being validated.
  *
  * Spelled out rather than taken from `domain/machinery/machinery-layout.ts`, like every other
  * path in this file and for the reason its header gives: these describe the tree
@@ -180,7 +180,8 @@ function validateAgentDefinition(atoma: string, agentDef: string, toolsFile: str
  */
 function writeToolsFileFor(root: string): string {
   const atomaDir = join(root, ".github", "atomaton");
-  const runtimeTools = join(root, ".github", "atomaton-runtime", "tools");
+  const runtime = join(root, ".github", "atomaton-runtime");
+  const runtimeTools = join(runtime, "tools");
 
   const config = readConfigFile(join(atomaDir, "config.yaml"));
   if (config.status !== "read") {
@@ -197,7 +198,7 @@ function writeToolsFileFor(root: string): string {
   writeFileSync(
     out,
     Bun.YAML.stringify(
-      toolsFileFrom(tools, runtimeTools, join(runtimeTools, "defaults.yaml")),
+      toolsFileFrom(tools, runtimeTools, join(runtime, "defaults.yaml")),
       null,
       2,
     ),

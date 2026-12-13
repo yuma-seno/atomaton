@@ -113,7 +113,17 @@ export const SKILLS_DIR = `${USER_ROOT}/skills`;
 export const TOOLS_DIR = `${RUNTIME_ROOT}/tools`;
 
 /**
- * The servers a run starts with, and the packages they need, as data.
+ * The defaults every run starts with: one file of sections, each with its own reader.
+ *
+ * `tools:` is the section a run's tools file is written from -- the servers Atomaton
+ * ships, and the file-wide hooks that watch all of them. It sits under a key rather
+ * than at the top level because the file is not only about tools, and a section a
+ * reader does not know is ignored rather than refused: that is what lets a later
+ * release add one without an older file failing to parse.
+ *
+ * Under [`RUNTIME_ROOT`] rather than under [`TOOLS_DIR`], beside the scripts that
+ * read it. It is what Atomaton runs, not a setting a project tunes: a project
+ * overrides an entry in `config.yaml`, and it does not edit this.
  *
  * Shipped rather than compiled in. It was a TypeScript constant for one release,
  * which meant the only way to see what `github`'s `env` actually held was to grep a
@@ -123,7 +133,7 @@ export const TOOLS_DIR = `${RUNTIME_ROOT}/tools`;
  * and one merge to understand. A project's entry with the same name overrides this
  * one field by field; a name that is not here is added.
  */
-export const TOOL_DEFAULTS_FILE = `${TOOLS_DIR}/defaults.yaml`;
+export const DEFAULTS_FILE = `${RUNTIME_ROOT}/defaults.yaml`;
 
 /**
  * The delegate definitions, their tools files, and the roster that names them.
@@ -140,7 +150,7 @@ export const TOOL_DEFAULTS_FILE = `${TOOLS_DIR}/defaults.yaml`;
  * `tools.yaml`, so neither is derived from the other's name.
  *
  * The roster is under [`USER_ROOT`] with the definitions rather than in
- * `tools/defaults.yaml`, because which delegates exist and what they run on is one
+ * [`DEFAULTS_FILE`], because which delegates exist and what they run on is one
  * decision made in one place, and that place is a project's.
  */
 export const DELEGATES_DIR = `${USER_ROOT}/delegates`;
@@ -265,7 +275,7 @@ export const TOOL_USER = "atomaton-tools";
 export const UNTRUSTED_USER = "atomaton-untrusted";
 
 /**
- * Which directory under `src/` builds each deployed tree.
+ * Which source under `src/` builds each deployed path.
  *
  * The deployed layout above is a published interface: an adopter's tree is replaced
  * by position, so a path there is one this repository may not move on a whim. The
@@ -280,6 +290,12 @@ export const UNTRUSTED_USER = "atomaton-untrusted";
  * `entrypoints/tools/` is what the core starts, and none of those three words appears
  * in the path it lands at.
  *
+ * Mostly trees, and one path that is a single file: the defaults file belongs to no
+ * tree the runtime root holds whole — `entrypoints/tools/` builds the servers and
+ * their hooks, and the defaults file sits beside them, one level up. Naming the file
+ * rather than the whole of `entrypoints/` keeps the copy honest: a second file
+ * dropped into that directory is not shipped by having been put there.
+ *
  * `tests/contract/deployment-contract.test.ts` holds both ends of it to the trees
  * that exist.
  */
@@ -287,6 +303,7 @@ export const BUILT_FROM: ReadonlyArray<readonly [deployed: string, source: strin
   [USER_ROOT, "content"],
   [SCRIPTS_DIR, "entrypoints/machinery"],
   [TOOLS_DIR, "entrypoints/tools"],
+  [DEFAULTS_FILE, "entrypoints/defaults.yaml"],
 ];
 
 /** Where `deployed` is built from, relative to `src/`. */

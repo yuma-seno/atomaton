@@ -18,11 +18,16 @@
  * switching tools.yaml to a binary that only that file installs.
  */
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
 import {
   CONFIG_DECLARATION,
+  DEFAULTS_FILE,
   RELEASE_MANIFEST,
+  SCRIPTS_DIR,
   sourceOf,
   TOOLS_DIR,
   USER_ROOT,
@@ -33,6 +38,7 @@ import {
 // itself reads, and this file is about the two of them agreeing.
 const ATOMA_SRC = join(process.cwd(), "src", sourceOf(USER_ROOT));
 const RUNTIME_TOOLS = join(process.cwd(), "src", sourceOf(TOOLS_DIR));
+const DEFAULTS_SRC = join(process.cwd(), "src", sourceOf(DEFAULTS_FILE));
 const BUILD_DIST = join(process.cwd(), "src/build-dist.ts");
 
 /** Filenames in build-dist.ts's verbatim-copy list. */
@@ -154,10 +160,10 @@ describe("deployment contract", () => {
     // From the shipped defaults, which is where a server's `command` lives now. A
     // project's own servers are not checked here: this is about what the deliverable
     // promises to install for the servers IT ships.
-    const defaults = Bun.YAML.parse(readFileSync(join(RUNTIME_TOOLS, "defaults.yaml"), "utf8")) as {
-      servers?: Record<string, { command?: unknown }>;
+    const defaults = Bun.YAML.parse(readFileSync(DEFAULTS_SRC, "utf8")) as {
+      tools?: { servers?: Record<string, { command?: unknown }> };
     };
-    const commands = Object.values(defaults.servers ?? {})
+    const commands = Object.values(defaults.tools?.servers ?? {})
       .map((server) => server.command)
       .filter((command): command is string => typeof command === "string");
     const external = [...new Set(commands.filter((c) => c !== "bun" && c !== "npx"))];
@@ -297,5 +303,69 @@ describe("the machinery layout is declared once", () => {
 
     // And it did ship: `pretest` runs synth first, so dist/ is the current build.
     expect(existsSync(join(process.cwd(), "dist/.github/atomaton-runtime/tools/run_as_untrusted.sh"))).toBe(true);
+  });
+});
+
+/**
+ * The defaults file, at the path a run reads it in a deployed tree.
+ *
+ * It sat in `tools/` and was reached from `shipped-servers.ts` by walking up from the
+ * module — which, in a bundled script, is the SCRIPT's directory, so the walk doubled
+ * the runtime root and every agent run died on `atomaton-runtime/atomaton-runtime/...`.
+ * The fix was to have the caller pass the path. This is the other half of it: the
+ * release ships the file at the path the caller passes. Neither half is worth
+ * anything alone, and the two live in different files, which is why the check is here
+ * rather than beside the reader.
+ */
+describe("the defaults file in a deployed tree", () => {
+  const dist = join(process.cwd(), "dist");
+  const distDefaults = join(dist, DEFAULTS_FILE);
+
+  test("it ships at the path the runner names, and nowhere else", () => {
+    expect(existsSync(distDefaults), `${DEFAULTS_FILE} is not in the release`).toBe(true);
+
+    const manifest = JSON.parse(readFileSync(join(dist, RELEASE_MANIFEST), "utf8")) as { files: string[] };
+    expect(manifest.files, "the archive lists a path it does not carry").toContain(DEFAULTS_FILE);
+
+    // The old position, which a build copying both would leave in the archive: a
+    // second file an adopter would find and read as configuration, describing the
+    // servers of whichever release wrote it last.
+    expect(
+      existsSync(join(dist, TOOLS_DIR, "defaults.yaml")),
+      "the defaults ship in tools/ as well, so there are two files a reader can find",
+    ).toBe(false);
+  });
+
+  test("the bundled writer resolves it from an unrelated directory", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-deployed-defaults-"));
+    try {
+      const out = join(dir, "tools.yaml");
+      // The call the deployed runner makes: the writer from the released scripts, and
+      // `--defaults` resolved against the machinery root rather than derived from
+      // wherever the bundle happens to sit.
+      const run = spawnSync(
+        "bun",
+        [
+          "run",
+          join(dist, SCRIPTS_DIR, "write-tools-file.ts"),
+          "--config",
+          join(dist, USER_ROOT, "config.yaml"),
+          "--defaults",
+          distDefaults,
+          "--out",
+          out,
+          "--hook-base",
+          join(dist, TOOLS_DIR),
+        ],
+        { encoding: "utf8", cwd: dir, env: hermeticEnv() },
+      );
+      expect(run.status, run.stderr).toBe(0);
+
+      const written = Bun.YAML.parse(readFileSync(out, "utf8")) as Record<string, unknown>;
+      expect(Object.keys(written), "the servers every run starts with are missing").toContain("files");
+      expect(written.hooks, "the file-wide hooks did not come from the tools section").toBeDefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

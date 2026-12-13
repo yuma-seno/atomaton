@@ -161,7 +161,7 @@ describe("where it is wired", () => {
    * reader believes they have.
    */
   test("what ships does not promise the reader a check only Atomaton's release runs", () => {
-    const shipped = body("src/entrypoints/tools/defaults.yaml");
+    const shipped = body("src/entrypoints/defaults.yaml");
     expect(
       shipped.includes("before a release ships"),
       "a shipped file must not say the reader's release checks this: theirs ships with " +
