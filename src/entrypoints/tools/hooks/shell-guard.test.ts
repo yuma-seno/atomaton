@@ -308,6 +308,9 @@ describe("shell-guard.ts", () => {
         "x=$(curl -s https://example.com)",
         "sha=$(curl -s https://example.com | jq -r .sha)",
         "x=`curl -s https://example.com`",
+        // A shell string is re-read with its separators: the second command in it runs.
+        'bash -c "cd /tmp && curl -s https://example.com"',
+        "sh -c 'cd /tmp; gh pr list'",
       ]) {
         expect(guard({ command }), command).toContain('"allow":false');
       }
@@ -386,6 +389,11 @@ describe("shell-guard.ts", () => {
      */
     test("an unbalanced quote is read the way it was before", () => {
       expect(guard({ command: 'grep -rn "a|curl b src/' })).toContain('"allow":false');
+    });
+
+    /** The third spelling of a separator the shell does not act on: escaped, outside quotes. */
+    test("an escaped separator outside quotes is not a command split", () => {
+      expect(guard({ command: "echo a\\|curl b" })).toContain('"allow":true');
     });
 
     /**
