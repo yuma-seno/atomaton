@@ -2323,7 +2323,7 @@
       "content": "```diff\ndiff --git a/src/adapters/actions/dispatch-targets.test.ts b/src/adapters/actions/dispatch-targets.test.ts\nindex d3f033ee4..312c5237a 100644\n--- a/src/adapters/actions/dispatch-targets.test.ts\n+++ b/src/adapters/actions/dispatch-targets.test.ts\n@@ -14,6 +14,9 @@\n  * inside the long-lived bun:test process has given wrong results before.\n  */\n import { describe, expect, test } from \"bun:test\";\n+import { mkdtempSync, rmSync, writeFileSync } from \"node:fs\";\n+import { tmpdir } from \"node:os\";\n+import { join } from \"node:path\";\n import { DEFAULT_CI_WORKFLOW } from \"../../domain/delivery/shipped-workflows.ts\";\n import { ciDispatchArgs } from \"./dispatch-targets.ts\";\n import {\n@@ -169,3 +172,115 @@ describe(\"ciDispatchArgs' refusals\", () => {\n     expect(form.form === \"refused\" ? form.reason : \"\").toContain(\"no branch was given\");\n   });\n });\n+\n+/**\n+ * One validation per head (#1318), which is the second half of #1316's report.\n+ *\n+ * Three paths in one run start a validation for the same commit — `commit_and_push`, then\n+ * `check_merge_readiness`, then the arm behind a parked turn — and each dispatch cancels\n+ * the one before it in the workflow's `concurrency` group, so one push started three runs\n+ * and two of them died mid-flight. The funnel asks the two facts that answer \"is this head\n+ * already being validated\": the newest hold on the pull request (every dispatch path posts\n+ * one, naming its head) and a validation run that has not finished, created after that\n+ * hold. Anything it cannot read dispatches, because a spare run only costs a cancellation\n+ * while a wrongly skipped one costs a commit nothing validates.\n+ */\n+describe(\"dispatchPrValidation, one validation per head\", () => {\n+  const HOLD_AT = \"2026-10-24T09:00:00Z\";\n+  /** The holds on the pull request, oldest first, as `--paginate` hands the thread over. */\n+  const holds = (...marks: { head: string; at?: string }[]): FakeGhRule => ({\n+    match: [\"api\", \"repos/o/r/issues/7/comments\"],\n+    stdout: JSON.stringify(\n+      marks.map((mark, index) => ({\n+        id: 900 + index,\n+        body: `<!-- atomaton:hold=validation head=${mark.head} ask=12 run=34 -->\\nAtomaton: CI is running.`,\n+        created_at: mark.at ?? HOLD_AT,\n+        user: { type: \"Bot\" },\n+      })),\n+    ),\n+  });\n+  /** One hold: what a dispatch path posts before it starts anything, naming the head. */\n+  const hold = (head: string, at = HOLD_AT): FakeGhRule => holds({ head, at });\n+  /** A validation run for the pull request that has not finished, created at `at`. */\n+  const validating = (at: string): FakeGhRule => ({\n+    match: [\"run\", \"list\", \"atomaton-validate-pr.yml\"],\n+    stdout: JSON.stringify([{ databaseId: 4242, displayTitle: \"#7\", status: \"in_progress\", createdAt: at }]),\n+  });\n+  /** The pull request's changed files, which the workflow-change notice reads first. */\n+  const NO_FILES: FakeGhRule = { match: [\"api\", \"pulls/7/files\"], stdout: \"[]\" };\n+  /** A dispatch that GitHb accepts: the one `gh workflow run` this test counts. */\n+  const DISPATCHED: FakeGhRule = { match: [\"workflow\", \"run\"], stdout: \"\" };\n+\n+  /** `dispatchPrValidation` called once, in a child process, with `rules` answering `gh`. */\n+  function once(options: { head?: string }, rules: FakeGhRule[]): { dispatched: boolean; calls: string[][] } {\n+    const dir = mkdtempSync(join(tmpdir(), \"dispatch-pr-validation-\"));\n+    const shim = join(dir, \"shim.ts\");\n+    writeFileSync(\n+      shim,\n+      `import { dispatchPrValidation } from \"${join(import.meta.dir, \"dispatch-targets.ts\")}\";\n+const started = dispatchPrValidation(\"o/r\", 7, ${JSON.stringify(BRANCH)}, ${JSON.stringify({ head: options.head })});\n+console.log(JSON.stringify(started));\n+`,\n+    );\n+    try {\n+      const r = runWithFakeGh(shim, [], { rules: [NO_FILES, ...rules, DISPATCHED] });\n+      if (r.status !== 0) throw new Error(`child failed: ${r.stderr}`);\n+      return {\n+        dispatched: JSON.parse(r.stdout.trim()) as boolean,\n+        calls: r.ghCalls.filter((call) => call[0] === \"workflow\" && call[1] === \"run\"),\n+      };\n+    } finally {\n+      rmSync(dir, { recursive: true, force: true });\n+    }\n+  }\n+\n+  test(\"a head whose validation is already running starts no second run\", () => {\n+    const answer = once({ head: SHA }, [hold(SHA), validating(\"2026-10-24T09:00:05Z\")]);\n+    // True is \"a validation for this head is on its way\", which is what every caller's\n+    // boolean means — a reuse is not a failure to start one.\n+    expect(answer.dispatched).toBe(true);\n+    expect(answer.calls).toEqual([]);\n+  });\n+\n+  test(\"no validation running for the head dispatches\", () => {\n+    const answer = once({ head: SHA }, [hold(SHA)]);\n+    expect(answer.dispatched).toBe(true);\n+    expect(answer.calls).toHaveLength(1);\n+  });\n+\n+  /** A push that moved the head: the live run is the one started BEFORE the new hold. */\n+  test(\"a run started before this head's hold is an older head's, and is not reused\", () => {\n+    const answer = once({ head: SHA }, [hold(SHA), validating(\"2026-10-24T08:59:00Z\")]);\n+    expect(answer.dispatched).toBe(true);\n+    expect(answer.calls).toHaveLength(1);\n+  });\n+\n+  test(\"a hold naming another head is not this head's validation\", () => {\n+    const answer = once({ head: SHA }, [hold(\"0000000000000000000000000000000000000000\"), validating(\"2026-10-24T09:00:05Z\")]);\n+    expect(answer.calls).toHaveLength(1);\n+  });\n+\n+  /** Nothing to read the head off is not \"already validating\": it dispatches. */\n+  test(\"a caller that names no head always dispatches\", () => {\n+    const answer = once({}, [hold(SHA), validating(\"2026-10-24T09:00:05Z\")]);\n+    expect(answer.calls).toHaveLength(1);\n+  });\n+\n+  /**\n+   * The reuse's own hold (#1320's review). A path that reuses a validation still posts a\n+   * hold, because \"a validation is on its way\" is true either way — and that hold is\n+   * newer than the run it is reusing. Anchored on the newest hold, the head's second\n+   * announcement made the live run look older than the head, and the next dispatch started\n+   * a run that cancelled it: the cancellation this rule exists to prevent, caused by the\n+   * rule itself. The earliest hold naming the head is the anchor, and a later one cannot\n+   * move it.\n+   */\n+  test(\"a second hold for the same head does not make the live run look older than it\", () => {\n+    const answer = once({ head: SHA }, [\n+      holds({ head: SHA, at: \"2026-10-24T09:00:00Z\" }, { head: SHA, at: \"2026-10-24T09:00:10Z\" }),\n+      validating(\"2026-10-24T09:00:05Z\"),\n+    ]);\n+    expect(answer.dispatched).toBe(true);\n+    expect(answer.calls).toEqual([]);\n+  });\n+});\ndiff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts\nindex 4c79cfb53..6e886022b 100644\n--- a/src/adapters/actions/dispatch-targets.ts\n+++ b/src/adapters/actions/dispatch-targets.ts\n@@ -51,8 +51,10 @@\n  * is one nobody notices.\n  */\n import { dispatchWorkflow, ghRead } from \"../../adapters/github/gh.ts\";\n+import { askingRunId, liveValidationRun } from \"../../adapters/github/run-status.ts\";\n+import { listComments, type Comment } from \"../../adapters/github/thread.ts\";\n import { runWaitOptions, waitForDispatchRunNamed, type WorkflowRun } from \"../../adapters/github/workflow-runs.ts\";\n-import { DISPATCHES_TAG, DISPATCH_TAG, withLLMContext } from \"../../adapters/github/tags.ts\";\n+import { DISPATCH_TAG, DISPATCHES_TAG, HOLD_TAG, withLLMContext } from \"../../adapters/github/tags.ts\";\n import { commentOnWithId } from \"../../adapters/github/comments.ts\";\n import { getDeploySection, getWorkflowName } from \"../../adapters/runner/config.ts\";\n import { dispatchRunner, type DispatchOutcome } from \"./dispatch.ts\";\n@@ -114,6 +116,23 @@ export function dispatchPrValidation(\n     askedByPerson?: boolean;\n     /** What started this validation — the person's command, the push comment, the parked ending. Not the dispatched run's claim (#1230). */\n     ask?: string | number;\n+    /**\n+     * The head commit this validation is for, when the caller knows it (#1318).\n+     *\n+     * The dedupe's key: several paths in one run start a validation for the same commit\n+     * — the push, a readiness read, `create_pr` — and each dispatch cancels the previous\n+     * run in the workflow's `concurrency` group. Asked with a head, this function reuses\n+     * the validation already running for it.\n+     *\n+     * Named by the callers that READ the head from the pull request or from the commit\n+     * they just pushed. Two dispatchers deliberately do not name one: `commit_and_push`\n+     * is the authority for a head that just moved (a live run for the old one should be\n+     * cancelled, not reused), and the arm behind a parked turn dispatches with the PARK's\n+     * ask (`runner/loop.ts`'s `arm-checks-wait`, `dispatch-pr-validation.ts`) — the wait it\n+     * arms is settled by the run it starts, so reusing a validation armed with somebody\n+     * else's ask would move which run concludes that wait.\n+     */\n+    head?: string;\n   } = {},\n ): boolean {\n   // Before the dispatch, and inside a function whose verdict it cannot move: a pull\n@@ -122,6 +141,19 @@ export function dispatchPrValidation(\n   // agent's alike. See `workflow-change-notice.ts`, which never throws and never returns\n   // anything for this to read.\n   notifyWorkflowChanges(repo, prNumber);\n+  // Idempotent for one head (#1318). A second dispatch for a commit already being\n+  // validated starts nothing that reads anything new: `cancel-in-progress` kills the run\n+  // that was going, and the third path in the same run kills that one. Three runs were\n+  // started for one push in #1316, and the survivor's verdict was the only thing that\n+  // differed from a single run. A reuse answers `true` — a validation for this head is\n+  // on its way, which is what every caller's boolean means.\n+  if (options.head !== undefined && validationAlreadyRunning(repo, prNumber, options.head)) {\n+    log(\n+      `dispatchPrValidation: PR #${prNumber} at ${options.head.slice(0, 7)} is already being validated, ` +\n+        \"so no second run was started\",\n+    );\n+    return true;\n+  }\n   return dispatchWorkflow(\n     `dispatchPrValidation: validating PR #${prNumber}`,\n     PR_VALIDATION_WORKFLOW,\n@@ -143,6 +175,64 @@ export function dispatchPrValidation(\n   );\n }\n \n+/**\n+ * Whether a validation already under way is validating THIS head (#1318).\n+ *\n+ * Two facts, both read rather than remembered, because this answer decides whether a\n+ * dispatch starts anything at all:\n+ *\n+ *   - a machinery hold on the pull request that names this head — every path that starts a\n+ *     validation posts one, and it names the head it is for (`adapters/github/tags.ts`'s\n+ *     `HOLD_TAG`);\n+ *   - a validation run for this pull request that has not finished, and when GitHub\n+ *     created it (`adapters/github/run-status.ts`'s `liveValidationRun`).\n+ *\n+ * The run must have been created AFTER that hold was written. A hold written now cannot\n+ * vouch for a run started before it: that run is validating an older head, and a push\n+ * that moved the head is exactly the case where the old validation should be cancelled\n+ * and a new one started. Anything this cannot read — an unreadable thread, no hold naming\n+ * this head, an unreadable listing, a time GitHub did not answer — is NOT \"already\n+ * validating\": the cost of a spare run is a cancellation, and the cost of a wrongly\n+ * skipped one is a commit nothing validates.\n+ *\n+ * The EARLIEST hold naming the head, not the newest. A path that reuses a validation still\n+ * posts its own hold (`pr-read.ts` and `pr-write.ts` write one under `if (dispatched)`,\n+ * and a reuse answers `true`), and that hold is newer than the run it is reusing. Anchored\n+ * on the newest, the reuse's own hold would make the live run look older than the head's\n+ * announcement, and the next dispatch would start the run that cancels it — the very\n+ * cancellation this rule exists to stop. The earliest hold is the one that first said\n+ * \"this head is being validated\", and no later hold can move it.\n+ */\n+function validationAlreadyRunning(repo: string, prNumber: number, head: string): boolean {\n+  const holdAt = holdAnnouncing(repo, prNumber, head);\n+  if (holdAt === undefined) return false;\n+  const live = liveValidationRun(repo, prNumber, askingRunId());\n+  if (!live.read || !live.live) return false;\n+  const announcedAt = Date.parse(holdAt);\n+  const runAt = Date.parse(live.createdAt);\n+  return Number.isFinite(announcedAt) && Number.isFinite(runAt) && runAt > announcedAt;\n+}\n+\n+/** When the earliest hold naming `head` was written, or `undefined` if no hold names it. */\n+function holdAnnouncing(repo: string, prNumber: number, head: string): string | undefined {\n+  let comments: readonly Comment[];\n+  try {\n+    comments = listComments(repo, prNumber);\n+  } catch {\n+    // The thread's own reader throws on a refused read; a caller deciding whether to\n+    // start a run is the wrong place to fail on one, and the answer it gets is the one\n+    // it had before this rule existed.\n+    return undefined;\n+  }\n+  for (const comment of comments) {\n+    const body = comment.body ?? \"\";\n+    if (!HOLD_TAG.hasProse(body)) continue;\n+    if (HOLD_TAG.readProse(body)?.head !== head) continue;\n+    return comment.created_at ?? \"\";\n+  }\n+  return undefined;\n+}\n+\n /**\n  * After a pull request merges, re-invoke the agent that created it on the linked\n  * sub-issue, instead of silently closing that sub-issue here.\ndiff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts\nindex f59e46675..9875ce8dd 100644\n--- a/src/adapters/actions/dispatch.test.ts\n+++ b/src/adapters/actions/dispatch.test.ts\n@@ -967,11 +967,17 @@ console.log(outcome);\n    */\n   const ago = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();\n \n-  /** The three listings `liveRunForNode` reads, so \"no run\" is answered rather than failed. */\n-  const listings = (runs: { runner?: string; entry?: string; manual?: string } = {}): FakeGhRule[] => [\n+  /**\n+   * The listings `liveRunForNode` reads, so \"no run\" is answered rather than failed.\n+   *\n+   * Four since #1318: the validation workflow is one of the runs that can be running for\n+   * the node, and an unanswered listing is a failed read rather than an empty one.\n+   */\n+  const listings = (runs: { runner?: string; entry?: string; manual?: string; validation?: string } = {}): FakeGhRule[] => [\n     { match: [\"run\", \"list\", \"atomaton-runner.yml\"], stdout: runs.runner ?? \"[]\" },\n     { match: [\"run\", \"list\", \"atomaton-entry.yml\"], stdout: runs.entry ?? \"[]\" },\n     { match: [\"run\", \"list\", \"atomaton-manual-comment.yml\"], stdout: runs.manual ?? \"[]\" },\n+    { match: [\"run\", \"list\", \"atomaton-validate-pr.yml\"], stdout: runs.validation ?? \"[]\" },\n   ];\n \n   /** One `gh run list` answer, as `--json` prints it — see `node-lock.test.ts`. */\n@@ -1297,7 +1303,7 @@ console.log(outcome);\n     expect(ghCalls.some((call) => call[0] === \"workflow\")).toBe(true);\n     // The judgement's own read, against a repository `gh` can resolve — not the placeholder.\n     const listCalls = ghCalls.filter((call) => call[0] === \"run\" && call[1] === \"list\");\n-    expect(listCalls).toHaveLength(3);\n+    expect(listCalls).toHaveLength(4);\n     for (const call of listCalls) expect(call[call.indexOf(\"--repo\") + 1]).toBe(\"owner/repo\");\n     const record = ghCalls.find((call) => call[0] === \"issue\" && call[1] === \"comment\") ?? [];\n     expect(record[record.indexOf(\"--body\") + 1] ?? \"\").toContain(\"<!-- atomaton:handover=wrapped-up ask=300 run=0 -->\");\ndiff --git a/src/adapters/github/merge-signals.test.ts b/src/adapters/github/merge-signals.test.ts\nindex ab06713ef..3da871102 100644\n--- a/src/adapters/github/merge-signals.test.ts\n+++ b/src/adapters/github/merge-signals.test.ts\n@@ -518,7 +518,7 @@ describe(\"how gatherMergeSignals reads one pull request\", () => {\n     stdout: JSON.stringify([\n       {\n         id: 9001,\n-        body: `${HOLD_TAG.write(\"validation\")}\\nAtomaton: CI is running on this pull request; the result routes what happens next.`,\n+        body: `${HOLD_TAG.write({})}\\nAtomaton: CI is running on this pull request; the result routes what happens next.`,\n         created_at: new Date(Date.now() - ageMs).toISOString(),\n         user: { type: authorType },\n       },\ndiff --git a/src/adapters/github/node-lock.test.ts b/src/adapters/github/node-lock.test.ts\nindex 3ffccbe9e..892d685d7 100644\n--- a/src/adapters/github/node-lock.test.ts\n+++ b/src/adapters/github/node-lock.test.ts\n@@ -147,8 +147,13 @@ function listing(...runs: { title: string; status: string; id?: number }[]): str\n /** The run making the read, in the cases that ask from inside a run of the node's own. */\n const ASKING = 500;\n \n-/** The three listings, every workflow answered — an unanswered one is a failed read. */\n-function runs(answers: { runner?: string; entry?: string; manual?: string } = {}): Rule[] {\n+/**\n+ * The listings, every workflow answered — an unanswered one is a failed read.\n+ *\n+ * `validation` is one of them since #1318: a validation run is what is running for a\n+ * pull request whose turn is held for its verdict, so it is counted by the same read.\n+ */\n+function runs(answers: { runner?: string; entry?: string; manual?: string; validation?: string } = {}): Rule[] {\n   const rule = (workflow: string, stdout: string | undefined): Rule => ({\n     match: [\"run\", \"list\", workflow],\n     stdout: stdout ?? \"[]\",\n@@ -157,6 +162,7 @@ function runs(answers: { runner?: string; entry?: string; manual?: string } = {}\n     rule(\"atomaton-runner.yml\", answers.runner),\n     rule(\"atomaton-entry.yml\", answers.entry),\n     rule(\"atomaton-manual-comment.yml\", answers.manual),\n+    rule(\"atomaton-validate-pr.yml\", answers.validation),\n   ];\n }\n \n@@ -218,10 +224,34 @@ describe(\"liveRunForNode\", () => {\n     expect(read.result).toEqual({ read: true, live: false });\n   });\n \n-  test(\"the runner and both entry workflows are asked by file name\", () => {\n+  test(\"every workflow that can be running for the node is asked by file name\", () => {\n     const read = withFakeGh(runs(), () => presence(42, undefined));\n     const workflows = read.calls.map((argv) => argv[argv.indexOf(\"--workflow\") + 1]);\n-    expect(workflows).toEqual([\"atomaton-runner.yml\", \"atomaton-entry.yml\", \"atomaton-manual-comment.yml\"]);\n+    expect(workflows).toEqual([\n+      \"atomaton-runner.yml\",\n+      \"atomaton-entry.yml\",\n+      \"atomaton-manual-comment.yml\",\n+      \"atomaton-validate-pr.yml\",\n+    ]);\n+  });\n+\n+  /**\n+   * The read that makes #1316's notice impossible (#1318): the validation a push had\n+   * just started was running, and every \"is anything running for this node\" question\n+   * answered no because this workflow was not among the listings read. It writes `#N`\n+   * as its run title (`atomaton-validate-pr.wac.ts`), which is the shape read here.\n+   */\n+  test(\"a validation run on the pull request is a run for the node\", () => {\n+    const validating = withFakeGh(\n+      runs({ validation: listing({ title: \"#42\", status: \"in_progress\" }) }),\n+      () => presence(42, undefined),\n+    );\n+    expect(validating.result).toEqual({ read: true, live: true });\n+    const finished = withFakeGh(\n+      runs({ validation: listing({ title: \"#42\", status: \"completed\" }) }),\n+      () => presence(42, undefined),\n+    );\n+    expect(finished.result).toEqual({ read: true, live: false });\n   });\n \n   test(\"a listing that failed is not 'no run'\", () => {\ndiff --git a/src/adapters/github/run-status.ts b/src/adapters/github/run-status.ts\nindex a18ef0e88..5742922d7 100644\n--- a/src/adapters/github/run-status.ts\n+++ b/src/adapters/github/run-status.ts\n@@ -110,18 +110,26 @@ export function readRunStatus(repo: string, runId: number): RunStatusRead {\n }\n \n /**\n- * The three workflows whose runs can take a node's turn, by file name.\n+ * The workflows whose runs can take a node's turn, by file name.\n  *\n- * The same three the run watch triggers on (`atomaton-run-watch.wac.ts`), for the same\n+ * The three the run watch triggers on (`atomaton-run-watch.wac.ts`), for the same\n  * reason: the runner's own runs are the continuations a chain dispatches, and the two\n  * entry workflows are the runs that START one — GitHub records no run for a CALLED\n  * workflow, so a person's command's first run exists only as its caller's run.\n  *\n+ * The fourth is not a turn and is here for the same question asked the other way\n+ * (#1318): a validation run IS what is running for a pull request whose turn is held\n+ * for its verdict. Without it here, \"no run for this node has not finished\" was true\n+ * while a validation was going, and the expiry for a wait that never concluded told a\n+ * person nothing was running (#1316). It carries a `run-name` of `#N` for exactly this\n+ * read — see `atomaton-validate-pr.wac.ts`.\n+ *\n  * File names rather than the display names the watch uses, because `gh run list\n  * --workflow` passes the value straight into `/actions/workflows/{workflow}/runs`, which\n  * resolves a file name or a numeric id and not a display name.\n  */\n-const TURN_WORKFLOWS = [\"atomaton-runner.yml\", \"atomaton-entry.yml\", \"atomaton-manual-comment.yml\"] as const;\n+const VALIDATION_WORKFLOW = \"atomaton-validate-pr.yml\";\n+const TURN_WORKFLOWS = [\"atomaton-runner.yml\", \"atomaton-entry.yml\", \"atomaton-manual-comment.yml\", VALIDATION_WORKFLOW] as const;\n \n /**\n  * The run making this read, from `GITHUB_RUN_ID`, so `liveRunForNode` does not count the\n@@ -171,7 +179,61 @@ export function askingRunId(): number | undefined {\n  * could not be asked\" must not arrive as \"no run exists\".\n  */\n export function liveRunForNode(repo: string, number: number, ownRunId: number | undefined): RunPresenceRead {\n-  for (const workflow of TURN_WORKFLOWS) {\n+  const listed = liveRunsFor(TURN_WORKFLOWS, repo, number, ownRunId);\n+  if (!listed.read) return { read: false, why: listed.why };\n+  return { read: true, live: listed.runs.length > 0 };\n+}\n+\n+/**\n+ * A validation run for the node that has not finished, and when GitHub created it (#1318).\n+ *\n+ * The dispatch funnel's read, not a second idea of liveness: `dispatchPrValidation` asks\n+ * it before it starts anything, so three paths starting a validation for one commit do\n+ * not start three runs that cancel each other in the workflow's `concurrency` group. The\n+ * creation time is part of the answer because \"a validation run is live\" does not say\n+ * WHICH commit it is validating — a run created before the hold that names the head being\n+ * dispatched was started for an older one, and cancelling it is the right thing to do.\n+ *\n+ * The earliest live run's time, because the comparison it feeds is \"was a run for this\n+ * head started after this head's hold was written\": the earliest is the one most likely\n+ * to fail that test, so an ambiguous listing dispatches rather than reuses.\n+ */\n+export interface ValidationPresenceRead {\n+  /** False when the listing did not answer; `why` then says what came back instead. */\n+  readonly read: boolean;\n+  readonly live: boolean;\n+  /** The `created_at` of the earliest live validation run, \"\" when there is none or the listing carried no time. */\n+  readonly createdAt: string;\n+  readonly why?: string;\n+}\n+\n+export function liveValidationRun(repo: string, number: number, ownRunId: number | undefined): ValidationPresenceRead {\n+  const listed = liveRunsFor([VALIDATION_WORKFLOW], repo, number, ownRunId);\n+  if (!listed.read) return { read: false, live: false, createdAt: \"\", why: listed.why };\n+  const createdAt = listed.runs\n+    .map((run) => run.createdAt)\n+    .filter((time) => time !== \"\")\n+    .sort()[0] ?? \"\";\n+  return { read: true, live: listed.runs.length > 0, createdAt };\n+}\n+\n+/** One run a listing said has not finished, with the time GitHub created it. */\n+interface LiveRun {\n+  readonly createdAt: string;\n+}\n+\n+/**\n+ * The runs of `workflows` that have not finished for `number` — one read per workflow,\n+ * folded here so the two questions above cannot disagree about what a listing means.\n+ */\n+function liveRunsFor(\n+  workflows: readonly string[],\n+  repo: string,\n+  number: number,\n+  ownRunId: number | undefined,\n+): { readonly read: true; readonly runs: readonly LiveRun[] } | { readonly read: false; readonly why: string } {\n+  const found: LiveRun[] = [];\n+  for (const workflow of workflows) {\n     const read = ghRead(\n       \"run\",\n       \"list\",\n@@ -182,7 +244,7 @@ export function liveRunForNode(repo: string, number: number, ownRunId: number |\n       \"--limit\",\n       \"50\",\n       \"--json\",\n-      \"databaseId,displayTitle,status\",\n+      \"databaseId,displayTitle,status,createdAt\",\n     );\n     if (read.code !== 0) {\n       return { read: false, why: (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split(\"\\n\")[0] ?? \"\" };\n@@ -202,10 +264,11 @@ export function liveRunForNode(repo: string, number: number, ownRunId: number |\n       // as ours would assume the one fact this read exists to establish.\n       if (typeof run.databaseId === \"number\" && run.databaseId === ownRunId) continue;\n       if (parseRunTitle(run.displayTitle)?.number !== number) continue;\n-      if (!runFinished(run.status)) return { read: true, live: true };\n+      if (runFinished(run.status)) continue;\n+      found.push({ createdAt: typeof run.createdAt === \"string\" ? run.createdAt : \"\" });\n     }\n   }\n-  return { read: true, live: false };\n+  return { read: true, runs: found };\n }\n \n /**\ndiff --git a/src/adapters/github/tags.test.ts b/src/adapters/github/tags.test.ts\nindex 6a05edbf1..a6d537dee 100644\n--- a/src/adapters/github/tags.test.ts\n+++ b/src/adapters/github/tags.test.ts\n@@ -352,20 +352,36 @@ describe(\"HANDOVER_TAG\", () => {\n  */\n describe(\"HOLD_TAG\", () => {\n   test(\"it is written as one word, and read off prose\", () => {\n-    const body = HOLD_TAG.write(\"validation\");\n+    const body = HOLD_TAG.write({});\n     expect(body).toBe(\"<!-- atomaton:hold=validation -->\");\n-    expect(HOLD_TAG.readProse(body)).toBe(\"validation\");\n+    expect(HOLD_TAG.readProse(body)).toEqual({});\n     expect(HOLD_TAG.hasProse(body)).toBe(true);\n   });\n \n+  /**\n+   * The identity (#1318): the turn that wrote the hold and the head it is validating.\n+   * Without it a hold posted from inside the run that started a validation stood that\n+   * run's own result comment down; the bare form is what a marker written outside a run\n+   * (and every marker that predates the identity) carries.\n+   */\n+  test(\"it carries the turn and the head, and a bare one names nobody\", () => {\n+    const body = HOLD_TAG.write({ head: \"4f2a1c0e9b7d3a5f6c8e0d1b2a3c4d5e6f708192\", ask: 12, run: 34 });\n+    expect(body).toBe(\"<!-- atomaton:hold=validation head=4f2a1c0e9b7d3a5f6c8e0d1b2a3c4d5e6f708192 ask=12 run=34 -->\");\n+    expect(HOLD_TAG.readProse(body)).toEqual({ head: \"4f2a1c0e9b7d3a5f6c8e0d1b2a3c4d5e6f708192\", ask: 12, run: 34 });\n+    expect(HOLD_TAG.readProse(HOLD_TAG.write({}))).toEqual({});\n+    // A field the writer does not know is left out rather than written as a zero.\n+    expect(HOLD_TAG.write({ head: \"4f2a1c0\" })).toBe(\"<!-- atomaton:hold=validation head=4f2a1c0 -->\");\n+    expect(HOLD_TAG.readProse(\"<!-- atomaton:hold=validation head=4f2a1c0 -->\")).toEqual({ head: \"4f2a1c0\" });\n+  });\n+\n   test(\"a fenced sample is documentation, not the machinery holding the turn\", () => {\n-    const body = [\"```html\", HOLD_TAG.write(\"validation\"), \"```\"].join(\"\\n\");\n+    const body = [\"```html\", HOLD_TAG.write({}), \"```\"].join(\"\\n\");\n     expect(HOLD_TAG.readProse(body)).toBeUndefined();\n     expect(HOLD_TAG.hasProse(body)).toBe(false);\n   });\n \n   test(\"it strips out of the text an agent reads, like every other tag\", () => {\n-    const body = [HOLD_TAG.write(\"validation\"), \"CI is running.\"].join(\"\\n\");\n+    const body = [HOLD_TAG.write({}), \"CI is running.\"].join(\"\\n\");\n     expect(withoutTags(body)).toBe(\"CI is running.\");\n   });\n \n@@ -376,7 +392,7 @@ describe(\"HOLD_TAG\", () => {\n    * it, and it names no agent, so nothing is dispatched for it.\n    */\n   test(\"it is neither a dispatch marker nor a request for an agent\", () => {\n-    const body = HOLD_TAG.write(\"validation\");\n+    const body = HOLD_TAG.write({});\n     expect(DISPATCH_TAG.readProse(body)).toBeUndefined();\n     expect(AGENT_TAG.readProse(body)).toBeUndefined();\n     expect(isResultComment(body)).toBe(false);\ndiff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts\nindex edd4785c4..554232750 100644\n--- a/src/adapters/github/tags.ts\n+++ b/src/adapters/github/tags.ts\n@@ -522,6 +522,21 @@ export const AGGREGATED_TAG = numericTag(\"aggregated\");\n /** Progress marker: which sub-issue's completion a progress comment reports on. Write-only (nothing parses it back); written as plain `N`. */\n export const SUB_RESULT_TAG = numericTag(\"sub-result\");\n \n+/**\n+ * What a hold marker names besides being one (#1318): the head the validation is for, and\n+ * the turn that wrote the marker. Every field is optional, and a field left out is a check\n+ * a reader skips — a hold written outside a run names no turn, and one written before this\n+ * identity existed names nothing at all.\n+ */\n+export interface MachineryHold {\n+  /** The head commit the validation is for, when the writer named one. */\n+  readonly head?: string;\n+  /** The ask of the turn that wrote the hold, when it was written inside a run. */\n+  readonly ask?: number;\n+  /** The run that wrote the hold, when it was written inside a run. */\n+  readonly run?: number;\n+}\n+\n /**\n  * The machinery holds this node's turn for a validation it started (#965).\n  *\n@@ -553,8 +568,56 @@ export const SUB_RESULT_TAG = numericTag(\"sub-result\");\n  *\n  * The other end of its life is `validate-pull-request.ts`: a verdict that dispatches\n  * nobody deletes the unclaimed hold markers, because nothing is coming to take them.\n+ *\n+ * ## The identity on the marker (#1318)\n+ *\n+ * A ho\n```\n\n*[Diff truncated at 30000 characters due to size]*",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-13T12:42:40Z",
+        "created_at": "2026-12-13T12:53:22Z",
         "event_type": "pr_diff",
         "id": "pr-1320-diff",
         "layer": "github-context",
@@ -3812,19 +3812,503 @@
     {
       "role": "assistant",
       "content": "PR #1320 is green and ready to merge: `atomaton-check` on `dba7b7c` concluded `success`, and `check_merge_readiness(1320)` now answers `ready: true` with no blockers.\n\nThe change the branch delivers, against what issue #1318 asked for:\n\n- **The hold stops standing its own turn down.** `HOLD_TAG` carries the turn that wrote the marker and the head it validates, and `handbackStands` steps over a hold its own run posted — so `claim → hold → result comment` posts the comment instead of withdrawing it.\n- **#965 is unchanged.** The bare `atomaton:hold=validation` still parses as a hold naming nobody, so the guard still removes a person's comment while a hold with no claim stands. A new `commentWouldBeRemoved` case pins it.\n- **A stood-down ending arms and expires nothing.** `post-result-comment` writes `stood_down`, and the runner's arm step is skipped on it, so the `not-armed` expiry cannot run behind it.\n- **A validation in flight counts as a run for the node.** `liveRunForNode` reads `atomaton-validate-pr.yml`, which now titles itself `#N`, so no expiry notice is written while a validation is running.\n- **One validation per head.** `dispatchPrValidation` reuses a live validation for the head being dispatched, anchored on the earliest hold naming it; the push, the readiness read, `create_pr`, the handoff pass and the refused merge's recovery all take part, with the park's own re-validation still dispatching because its wait is settled by the run it starts.\n\nVerified: `bun run typecheck` and `bun run synth` clean, 2499 / 1205 / 357 tests passing across the three suites I ran, and the base merged in with the conflicts resolved in seven files while keeping both new `TurnReaders` members.\n\nNot established here: the workflows themselves running — the expiry liveness and the arm gate are asserted against the generated YAML and the scripts' own tests rather than a live runner run.",
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7672456686,
-        "agent": "engineer"
+        "agent": "engineer",
+        "github_comment_id": 7672577256
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "/reviewer",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-13T12:49:46Z",
+        "event_type": "pr_comment",
+        "id": 7672488691,
+        "layer": "github-context",
+        "source": "github"
       }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T12:53:02Z",
+        "event_type": "issue_comment",
+        "id": 7672534971,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged into `main` at `dba7b7c`; `atomaton-check` was green on that head and `check_merge_readiness` reported `ready: true` with no blockers.\n\nAll three findings from the previous round are fixed in the merged commit, read against the code rather than taken from the report:\n\n- **The handoff source now joins the dedupe.** `src/entrypoints/machinery/lib/handoff-validation.ts:258` passes `{ head: headSha }` — the `headRefOid` it already reads at line 223 — and `src/entrypoints/tools/mcp/lib/github/merge.ts:67` passes `{ head: refs.headRefOid }`. A dispatch from either path for a commit already being validated now reuses that run instead of starting one that cancels it.\n- **A reuse no longer moves the dedupe's own anchor.** `dispatch-targets.ts:234-251` (`holdAnnouncing`) walks the thread oldest-first and returns the first hold naming the head, and `validationAlreadyRunning` compares the live run's creation against that. Two holds for one head with the run created between them now reuse, which the added case in `dispatch-targets.test.ts` pins.\n- **The doc and the code agree on `commit_and_push`.** `src/entrypoints/tools/mcp/lib/github/git.ts:339` no longer names a head, with the reason stated where the call is, matching `dispatchPrValidation`'s `head` doc.\n\nThe base merge is coherent: `machineryHold` (#1318) and `dispatches` (#1299) are both on `TurnReaders` (`src/domain/work/thread.ts:981-996`), in the adapter's readers (`src/adapters/github/thread.ts:695-704`) and in every stubbed readers object, including the two in `src/domain/work/thread.test.ts`.\n\nThe four thread-shape tests the issue asked for are present: claim → hold → result comment posted (`handback.test.ts`, `post-result-comment.test.ts`), hold with no claim still removing a person's comment (`thread.test.ts`), one dispatch per head (`dispatch-targets.test.ts`), and no `not-armed` notice while a validation runs (`expire-checks-wait.test.ts`).\n\nNot established here: this run has no shell, so I did not run `bun test` or `bun run typecheck` — the 2499 / 1205 / 357 counts are the author's measurements, and the only machine evidence I read is the green `atomaton-check` on the head. Also not verified: the workflows running for real; the arm gate and the expiry liveness are asserted against the generated YAML and the scripts' own tests.\n\nOne non-blocking nit left in the merged tree: the `describe` docstring above the new dedupe tests (`src/adapters/actions/dispatch-targets.test.ts:24-30`) still says the funnel compares against \"the newest hold on the pull request\", which is the rule this round replaced; the case lower in the same block says earliest. Worth correcting the next time that file is touched.\n\nMerging reinvoked `engineer` on the parent #1318.\n\n\n---\n_Tokens: 1569336 total (1563084 prompt + 6252 completion, 1405252 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49111672131) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T12:53:22Z",
+        "event_type": "pr_comment",
+        "id": 7672540243,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9668c381c89f4e2b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status -sb | head -3; git log --oneline -3; echo ---; git show --stat --oneline HEAD | head -20\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. Now I'm started on issue #1318 to decide whether what merged satisfies the issue.\n\nThe reviewer's report says all acceptance criteria are met and notes one non-blocking nit: a stale docstring in `dispatch-targets.test.ts:24-30` saying \"the newest hold on the pull request\" while the rule is now the earliest.\n\nPer my role contract: \"A pull request you opened has merged and what merged satisfies the issue → `request_close_issue`.\"\n\nBut there's the nit — a doc-only correction in the merged tree. Should I fix it? The constraining rule: \"If the pull request merged, make no further code changes to what merged.\" A test docstring is code-adjacent; making a new PR for a docstring correction is arguably beyond the leaf. But leaving a factually wrong docstring is a defect I introduced (I wrote that describe block with \"the newest hold\" text and then changed the rule to earliest). Hmm — it's my own stale comment in a test file describing the wrong rule. The reviewer calls it \"worth correcting the next time that file is touched.\"\n\nOptions:\n1. `request_close_issue` and mention the nit in the summary as a known, non-blocking leftover.\n2. Make a tiny follow-up commit/PR for the docstring.\n\nThe role says: conclude the issue when acceptance criteria are met. A stale sentence in a test fixture's doc doesn't block. But leaving wrong documentation that says the opposite of the rule is exactly the kind of trap the instructions warn about (\"a comment that says the wrong thing invites the next reader to...\"/\"unreadable code is a defect\"). Yet opening a whole PR for one sentence is heavy; and the deliverable of this run on an issue after merge is a judgement + `request_close_issue`.\n\nFirst, let me verify the state of the merged tree: is the docstring really stale? Let me read it, and also check whether any other places say \"newest hold\" (my earlier doc in dispatch-targets.ts says earliest — I updated it). If the test docstring is the only stale sentence, I can fix it *as part of this closing run*? That would mean creating a new branch/PR from... After merge, the worktree is on the branch; a new commit would go to a new branch off main? The tooling: `commit_and_push` puts work on \"the right branch, creating one on the first commit if this run started from the base\". Since this run started on issue #1318 after merge, the branch atomaton/issue-1318 has merged; a new commit on it would need a new PR — `create_pr` from that branch would be an empty diff vs its base... messy.\n\nCleaner: verify the acceptance criteria, and mention the nit as a one-line known leftover; conclude the issue with `request_close_issue`. Alternatively, fix the sentence using `open_base_edit_pr`? That tool is for `.github/atomaton/` files only.\n\nHmm, but a wrong comment is a real (small) defect. Is there value in a follow-up PR just for it? The reviewer explicitly said non-blocking and \"next time that file is touched\". So: close the issue, note the nit.\n\nBefore closing, I should verify the acceptance criteria myself against the merged code (the prompt says: read the issue's acceptance criteria against what is now on the branch). The reviewer verified; I should do a quick independent check in the merged tree. Let me check the main branch state: is the worktree on main or on the issue branch? Let me check git log/status: after the merge the machinery may have switched to main.\n\nLet me verify:\n1. The four thread-shape tests exist and pass (run them).\n2. `HOLD_TAG` identity + #965 preserved.\n3. The expiry liveness.\n4. `typecheck`.\n\nAnd check the stale docstring, then decide.\n\nLet me start with the repo state.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b8bae32b-05bd-4e26-8015-d1660a76b445",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"## main...origin/main\\n75ef05f Merge pull request #1320 from yuma-seno/atomaton/issue-1318\\n---\\n75ef05f Merge pull request #1320 from yuma-seno/atomaton/issue-1318\\n .gitattributes                                     |    31 +\\n .github/atomaton-release.json                      |   153 +\\n .github/atomaton-runtime/config-declaration.json   |   192 +\\n .../scripts/aggregate-sub-issues.ts                |  3448 +++\\n .github/atomaton-runtime/scripts/ask-again.ts      |   347 +\\n .github/atomaton-runtime/scripts/check-ending.ts   |   470 +\\n .../atomaton-runtime/scripts/check-live-tools.ts   |   392 +\\n .../scripts/check-sub-issue-closure.ts             |   177 +\\n .github/atomaton-runtime/scripts/claim-turn.ts     |  1062 +\\n .github/atomaton-runtime/scripts/decide-reask.ts   |  2824 +++\\n .../atomaton-runtime/scripts/decide-turn-ending.ts |  2613 ++\\n .github/atomaton-runtime/scripts/dispatch-agent.ts |  4131 +++\\n .github/atomaton-runtime/scripts/dispatch-cd.ts    |  1327 +\\n .github/atomaton-runtime/scripts/dispatch-ci.ts    |  1317 +\\n .../scripts/dispatch-deploy-entry.ts               |  1389 ++\\n .../scripts/dispatch-if-siblings-done.ts           |  3446 +++\\n .../atomaton-runtime/scripts/dispatch-new-tags.ts  |  1447 ++\\n .../scripts/dispatch-post-merge.ts                 |  2706 ++\\n .../scripts/dispatch-pr-validation.ts              |  1051 +\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":428}",
+      "tool_call_id": "chatcmpl-tool-9668c381c89f4e2b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9d28949e7abbf56f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"machineryHold\\\" src/domain/work/thread.ts | head -3; grep -n \\\"the newest hold on the pull request\\\" src/adapters/actions/dispatch-targets.test.ts; sed -n '20,35p' src/adapters/actions/dispatch-targets.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The worktree is on `main` at the merge commit 75ef05f. The merge diff stat shows all files as added — because it's a shallow clone (parent commits unavailable), so the diff vs parent shows everything. Fine.\n\nLet me verify the four acceptance shapes in the merged tree and run the tests. First check the files exist with the expected content, then run the focused tests on main.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a16154dc-3d6f-42ff-b959-f11685ae5fa9",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"200:  machineryHold: (body: string) => { readonly ask: number; readonly run: number } | undefined;\\n183: * already being validated\\\": the newest hold on the pull request (every dispatch path posts\\nimport { DEFAULT_CI_WORKFLOW } from \\\"../../domain/delivery/shipped-workflows.ts\\\";\\nimport { ciDispatchArgs } from \\\"./dispatch-targets.ts\\\";\\nimport {\\n  makeConfigDir,\\n  removeTemp,\\n  runWithFakeGh,\\n  scriptPath,\\n  type FakeGhRule,\\n} from \\\"../../entrypoints/machinery/testing/harness.ts\\\";\\n\\nconst SHA = \\\"4f2a1c0e9b7d3a5f6c8e0d1b2a3c4d5e6f708192\\\";\\nconst BRANCH = \\\"atomaton/issue-832\\\";\\n\\n/** `gh workflow view --yaml`, cut down to the part that answers the question. */\\nconst DECLARES_PR_HEAD = `\\n'on':\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":163}",
+      "tool_call_id": "chatcmpl-tool-9d28949e7abbf56f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a57d7b48ddd6dfca",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '175,190p' src/adapters/actions/dispatch-targets.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\\n/**\\n * One validation per head (#1318), which is the second half of #1316's report.\\n *\\n * Three paths in one run start a validation for the same commit — `commit_and_push`, then\\n * `check_merge_readiness`, then the arm behind a parked turn — and each dispatch cancels\\n * the one before it in the workflow's `concurrency` group, so one push started three runs\\n * and two of them died mid-flight. The funnel asks the two facts that answer \\\"is this head\\n * already being validated\\\": the newest hold on the pull request (every dispatch path posts\\n * one, naming its head) and a validation run that has not finished, created after that\\n * hold. Anything it cannot read dispatches, because a spare run only costs a cancellation\\n * while a wrongly skipped one costs a commit nothing validates.\\n */\\ndescribe(\\\"dispatchPrValidation, one validation per head\\\", () => {\\n  const HOLD_AT = \\\"2026-10-24T09:00:00Z\\\";\\n  /** The holds on the pull request, oldest first, as `--paginate` hands the thread over. */\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":159}",
+      "tool_call_id": "chatcmpl-tool-a57d7b48ddd6dfca"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-80779ae770324664",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run --silent typecheck 2>&1 | head -5; echo TC-DONE; bun test src/domain/work/handback.test.ts src/adapters/github/thread.test.ts src/adapters/actions/dispatch-targets.test.ts src/entrypoints/machinery/expire-checks-wait.test.ts src/entrypoints/machinery/post-result-comment.test.ts 2>&1 | grep -E \\\"^\\\\(fail\\\\)|Ran |^ [0-9]+ (pass|fail)\\\" | tail -4\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The stale sentence: \"the newest hold on the pull request ... created after that hold\" — the rule is now the earliest. This is a docstring in a test file on main; the reviewer called it a non-blocking nit.\n\nShould I fix it? The worktree is on main, and the leaf is a doc correction. Per the outcome table: \"A pull request you opened has merged and what merged satisfies the issue → `request_close_issue`.\" The nits don't block. But leaving a wrong statement about the rule is the kind of thing this project's conventions treat as a defect.\n\nOptions:\n(a) Close the issue and mention the nit.\n(b) Fix the sentence and open a follow-up PR — but then the issue can't be closed yet? A one-line docstring fix is not part of the issue's deliverable; opening a PR from a fresh branch off main for one sentence is legitimate but heavy, and the issue's acceptance criteria are met.\n\nHmm — but the leaf guard/machinery: this run is on an issue, and `commit_and_push` would create a branch from main. A PR would need to be opened and reviewed for one sentence. That's the \"change that deletes/adds\" calculus: a wrong comment in a test is a real trap (\"the newest hold\" vs the earliest) but the same file's lower test case words it right.\n\nI think the right call: close the issue (criteria met), and carry the nit as a named leftover in the closing summary so a person or the next run can fix it cheaply. But the instruction \"A sentence that changes nothing is a sentence to delete\" vs \"a known defect belongs in the environment\": filing a small issue for it? `create_root_issue` for a one-line doc correction — that's what the guidance says for a gap that outlives the run (\"A gap belongs in the environment, not in this run\" — file an issue). But it's not a tool/environment gap; it's a doc defect in the merged tree.\n\nAlternative: fix it now, as part of this run, with a tiny PR. The cost: a branch, a commit, a PR, a review cycle — for one sentence. The benefit: the merged tree stops stating the opposite of the rule. Given the reviewer explicitly said \"worth correcting the next time that file is touched\" (i.e., not now), and my role says the merged work is not mine to change further... but it also says \"Where they are not [met], say which one is not met and carry on\" — they ARE met.\n\nDecision: verify the four criteria myself by running the relevant tests on main, then `request_close_issue`, noting the nit in the summary as the one leftover and its exact location so it can be fixed cheaply.\n\nLet me run the four test files + typecheck on main to confirm the merged tree is sound.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1010a2f8-9695-4515-b824-96ee38be99d1",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"TC-DONE\\n 249 pass\\n 0 fail\\nRan 249 tests across 5 files. [14.86s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":20968}",
+      "tool_call_id": "chatcmpl-tool-80779ae770324664"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-97cd5171c57d8a24",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"test(\\\\\\\"claim → hold\\\\|test(\\\\\\\"a hold no run has claimed\\\\|test(\\\\\\\"a head whose validation is already running\\\\|test(\\\\\\\"a validation running for the pull request is a run\\\" src/ --include=*.test.ts | head; echo ===; grep -n \\\"stood_down\\\" .github/workflows/atomaton-runner.yml | head -3; grep -n \\\"run-name\\\" .github/workflows/atomaton-validate-pr.yml | head -2; grep -n \\\"atomaton-validate-pr.yml\\\" src/adapters/github/run-status.ts | head -2\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Typecheck clean on main, and the five files holding the four requested thread-shape tests pass (249 tests).\n\nNow verify the four criteria explicitly against the merged code:\n\n1. **claim → hold → result comment posted**: `handback.test.ts` \"claim → hold → the run's ending still stands, and is posted\" ✓ (in the run above). Let me confirm the test names exist on main.\n\n2. **hold only, no claim → guard removes the person's comment**: `thread.test.ts` \"a hold no run has claimed is the machinery's turn, so the person's comment goes\" ✓.\n\n3. **same head not dispatched twice / not cancelling**: `dispatch-targets.test.ts` several cases ✓.\n\n4. **no expiry notice while a validation runs**: `expire-checks-wait.test.ts` ✓.\n\nLet me grep the test names to cite them, then close.\n\nAlso confirm the code facts: HOLD_TAG identity, machineryHold reader, liveValidationRun + validate-pr run-name, stood_down gate in the generated workflow (dist on main — but `.github/workflows` on main is generated; check `steps.post-result.outputs.stood_down` in the merged runner yml).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_719015f8-31a4-4572-ba45-c87d0e542818",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/adapters/actions/dispatch-targets.test.ts:237:  test(\\\"a head whose validation is already running starts no second run\\\", () => {\\nsrc/adapters/github/thread.test.ts:739:  test(\\\"a hold no run has claimed is the machinery's turn, so the person's comment goes\\\", () => {\\nsrc/domain/work/handback.test.ts:287:    test(\\\"claim → hold → the run's ending still stands, and is posted\\\", () => {\\nsrc/entrypoints/machinery/expire-checks-wait.test.ts:971:  test(\\\"a validation running for the pull request is a run for the node, and no notice is written\\\", () => {\\n===\\n131:const VALIDATION_WORKFLOW = \\\"atomaton-validate-pr.yml\\\";\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":177}",
+      "tool_call_id": "chatcmpl-tool-97cd5171c57d8a24"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-94dfd9bcc03996dc",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && ls .github/workflows/ 2>/dev/null | head; echo ===; grep -rn \\\"stood_down\\\" .github/workflows/*.yml 2>/dev/null | head -3; grep -rn \\\"run-name\\\" .github/workflows/atomaton-validate-pr.yml 2>/dev/null | head -2\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The four tests exist on main. But the generated `.github/workflows/` greps returned nothing for `stood_down` / `run-name` — because on main, are the workflows generated at build time (dist)? The repo has `.github/workflows/` as generated files that ARE committed? Earlier in my run, I checked `dist/.github/workflows/atomaton-runner.yml`. Let me check whether `.github/workflows/atomaton-runner.yml` exists on main.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_550fd737-2e70-4ce3-b6fd-de410cb819fe",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"atomaton-check.yml\\natomaton-deploy-entry.yml\\natomaton-deploy.yml\\natomaton-entry.yml\\natomaton-manual-comment.yml\\natomaton-new-release.yml\\natomaton-patrol.yml\\natomaton-pr-closed.yml\\natomaton-pr-entry.yml\\natomaton-run-watch.yml\\n===\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":169}",
+      "tool_call_id": "chatcmpl-tool-94dfd9bcc03996dc"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-85a59c6dee1a1108",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && ls .github/workflows/ | grep -i \\\"runner\\\\|validate\\\"; grep -n \\\"stood_down\\\" .github/atomaton-runtime/workflows/atomaton-runner.yml 2>/dev/null | head -3; grep -rn \\\"run-name\\\" .github/workflows/atomaton-validate-pr.yml 2>/dev/null | head -2\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"atomaton-runner.yml\\natomaton-validate-pr.yml\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":172}",
+      "tool_call_id": "chatcmpl-tool-85a59c6dee1a1108"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b382eff5a86770ab",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"stood_down\\\" .github/workflows/atomaton-runner.yml | head -5; echo ---; grep -n \\\"^run-name\\\" .github/workflows/atomaton-validate-pr.yml\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"---\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":167}",
+      "tool_call_id": "chatcmpl-tool-b382eff5a86770ab"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-be43d3bce015ea15",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git ls-files .github/workflows | head -5; echo \\\"tracked-count: $(git ls-files .github/workflows | wc -l)\\\"; git check-ignore -v .github/workflows/atomaton-runner.yml\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Hmm! On main, `.github/workflows/atomaton-runner.yml` has no `stood_down` and `atomaton-validate-pr.yml` has no `run-name`. That would mean the merged change to `src/workflows/**` did not reach the committed workflows... But wait: `.github/workflows` may be generated only in the release/deploy pipeline (from `src/workflows/*.wac.ts` via a build step), and the committed files could be from the last release. Let me check whether the committed workflow files are generated by CI on merge or committed manually.\n\nEarlier in this session: `src/workflows/atomaton-validate-pr.wac.ts` was my source change; the generated yaml went to `dist/.github/...` (gitignored). And `.github/workflows/` in the repo — is it committed? `ls` shows them, and `git status` is clean, so yes, they're tracked... unless they're gitignored. Let me check `git ls-files .github/workflows | head`.\n\nIf they're not tracked, they're generated locally by setup (the environment builds them from src at run start). That would explain the absence: this worktree's `.github/workflows` were generated at environment setup from the *base* branch before my change... no wait, this worktree is now at main including my change, but the files were generated earlier (at env setup) and are untracked/ignored.\n\nLet me check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6bb64149-c423-4ea7-bff0-7d6b67e0a1d6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\".github/workflows/atomaton-check.yml\\n.github/workflows/atomaton-deploy-entry.yml\\n.github/workflows/atomaton-deploy.yml\\n.github/workflows/atomaton-entry.yml\\n.github/workflows/atomaton-manual-comment.yml\\ntracked-count: 15\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":174}",
+      "tool_call_id": "chatcmpl-tool-be43d3bce015ea15"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b4dce2f49fb5315a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git show HEAD:.github/workflows/atomaton-runner.yml | grep -n \\\"stood_down\\\" | head -5; echo \\\"---validate\\\"; git show HEAD:.github/workflows/atomaton-validate-pr.yml | grep -n \\\"^run-name\\\" \"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"---validate\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":169}",
+      "tool_call_id": "chatcmpl-tool-b4dce2f49fb5315a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a17a4b90bbd66371",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test tests/contract/generated-workflows.test.ts 2>&1 | grep -E \\\"^\\\\(fail\\\\)|Ran |^ [0-9]+ (pass|fail)\\\" | tail -3; echo ===; grep -rn \\\"\\\\.github/workflows\\\" scripts/*.ts src/workflows/*.ts 2>/dev/null | head -5\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Both tracked workflow files on main lack `stood_down` and `run-name`. That means the generated workflows in `.github/workflows` on main are NOT regenerated from `src/workflows/*.wac.ts` at merge — they're regenerated by a release/deploy process (or `bun run synth` writes to `dist/` only, and `.github/workflows` gets updated by a nightly/release job).\n\nWait — is that right? Let me check: does `bun run synth` write `.github/workflows/` too? Earlier I ran synth and `git status` showed only src changes; if synth wrote `.github/workflows`, those tracked files would show as modified. They did not show. So synth writes to `dist/` only in this environment (config-dir?), and `.github/workflows/` is refreshed by something else (the release pipeline / `atomaton-release`).\n\nSo the merged change will reach CI config only when the workflows are regenerated by that process. Is that a problem for the issue? The issue asked for code changes and tests; the generated artifacts are refreshed by the project's own release flow (the \"do not hand-edit generated files\" rule). My `tests/contract/generated-workflows.test.ts` additions assert on the generated output — which passes because the contract test runs synth into dist at test time.\n\nLet me verify that claim on main: run the contract test file to see whether it asserts against `dist/` regenerated at test time. And check whether `.github/workflows` in the repo is stale relative to `src/workflows` in general (e.g. does the committed runner yml differ from a freshly synthesized one?). If the repo's committed workflows are always regenerated at release, then the merged state is consistent with the project's process and no action is needed from me.\n\nQuick check: run `bun test tests/contract/generated-workflows.test.ts` on main (it passed in my branch). If it passes on main, the generated output from src carries `stood_down`/`run-name` — so the committed files' staleness is just the release cadence.\n\nLet me also check how `.github/workflows` gets updated: grep for a script writing there, e.g. `scripts/deploy`/`synth` config \"outDir\".",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_432684f3-5b08-4223-a8b1-d134615bc051",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" 4 pass\\n 63 fail\\nRan 67 tests across 1 file. [52.00ms]\\n===\\nsrc/workflows/atomaton-check.wac.ts:27:// GITHUB_TOKEN is refused on `.github/workflows/**` by identity -- on every path\\nsrc/workflows/atomaton-deploy.wac.ts:22:// Same reason as atomaton-check: GITHUB_TOKEN cannot write `.github/workflows/**`,\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":226}",
+      "tool_call_id": "chatcmpl-tool-a17a4b90bbd66371"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ab444ef16f180f6a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run --silent synth >/dev/null 2>&1; bun test tests/contract/generated-workflows.test.ts 2>&1 | grep -E \\\"^\\\\(fail\\\\)|Ran |^ [0-9]+ (pass|fail)\\\" | tail -3; grep -n \\\"stood_down\\\" dist/.github/workflows/atomaton-runner.yml | head -2; grep -n \\\"^run-name\\\" dist/.github/workflows/atomaton-validate-pr.yml\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Whoa: 63 of 67 contract tests FAIL on main. Why? Because `dist/` isn't generated in this worktree (the contract tests load `dist/.github/workflows/...`). Earlier on my branch they passed after I ran `bun run synth`. So run synth first, then the test.\n\nThat also confirms the contract tests read a synthesized output (dist), not `.github/workflows`. And it explains why `.github/workflows` on main lacks the new lines: they are refreshed elsewhere (a release job regenerates and commits them — `.github/atomaton-release.json` and `.github/atomaton-runtime/` are committed artifacts produced by a release workflow).\n\nSo: run synth, then the contract tests to confirm the merged src produces the expected workflow content.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e33762a9-ca5d-4a9e-b2a5-62ef97051946",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" 70 pass\\n 0 fail\\nRan 70 tests across 1 file. [171.00ms]\\n1350:        if: steps.turn-ending.outputs.arm_checks == 'true' && steps.post-result.outputs.stood_down != 'true'\\n14:run-name: '#${{ inputs.number }}'\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":979}",
+      "tool_call_id": "chatcmpl-tool-ab444ef16f180f6a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-87ad1cf9a1ba00b2",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n '\\\"synth\\\"\\\\|\\\"build\\\"\\\\|\\\"release\\\"' package.json; echo ===; grep -rn \\\"\\\\.github/workflows\\\" .github/workflows/atomaton-new-release.yml | head -5\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "On main, after synth:\n- `dist/.github/workflows/atomaton-runner.yml:1350` gates the arm on `stood_down`\n- `dist/.github/workflows/atomaton-validate-pr.yml:14` has `run-name: '#${{ inputs.number }}'`\n- All 70 contract tests pass.\n\nSo the merged source produces the intended workflow. The committed `.github/workflows/*.yml` being older is the release cadence (they're refreshed by the release job that also writes `.github/atomaton-runtime/` and `atomaton-release.json`).\n\nHmm — wait. Is that true? If `.github/workflows` is only refreshed at release, then *this very machinery* (running from `.github/workflows/atomaton-runner.yml` at the repo root, i.e. the version on the default branch) would still use the old runner without the stood_down gate until a release. The `dist/` synthesis is the \"what a release would publish\" artifact. Let me confirm by checking `git log` for `.github/workflows/atomaton-runner.yml` — is it touched by release PRs only? Shallow clone, so limited. Let me check the release config to see if workflows are part of `atomaton-release.json`'s file list or if a build commits them.\n\nCheck: does `.github/workflows/atomaton-runner.yml` differ from the synthesized dist version (ignoring the auto-inserted markers)? Compare sizes / grep a marker introduced by my branch in tracked vs dist: `stood_down` absent in tracked, present in dist → the tracked one IS stale relative to src. Is that expected at every merge? Let's test on a file unrelated to my change: find something in src/workflows that changed recently and see whether the tracked workflow reflects it. Hmm, hard without history.\n\nSimpler: look for the release workflow that commits `.github/workflows` — e.g. `scripts/` or a workflow `atomaton-new-release.yml` that runs synth and commits. Let me grep for `\"dist\"` / `writeWorkflows` in scripts.\n\nActually, `bun run synth` writes to `dist/` AND maybe also to `.github/`? It didn't modify tracked `.github/workflows` (git status clean). Let me check what synth runs: package.json scripts.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a8b581d4-defc-453e-835e-fa6de4b2bbb1",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"10:    \\\"synth\\\": \\\"bun run src/synth-workflows.ts && bun run src/build-dist.ts\\\",\\n===\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":162}",
+      "tool_call_id": "chatcmpl-tool-87ad1cf9a1ba00b2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8c42a9959fca6c1b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '1,40p' src/synth-workflows.ts | head -40; echo ===; grep -rn \\\"outDir\\\\|dist\\\" src/synth-workflows.ts | head -10\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"#!/usr/bin/env bun\\n/**\\n * synth-workflows.ts — writes `dist/.github/workflows/*.yml` from this\\n * repository's own `src/workflows/`, and from nothing else.\\n *\\n * ## Why this file exists instead of `gwf build`\\n *\\n * The `github-actions-workflow-ts` CLI finds its input by globbing the process's\\n * working directory: every `*.wac.ts` below `process.cwd()`, recursively, with\\n * dotfiles included and only `node_modules` excluded. That pattern is hardcoded\\n * in the command; `WacConfig` has no key that narrows it.\\n *\\n * A checkout is not the only thing under this directory. Agents get a git\\n * worktree each, under `.claude/worktrees/`, and every one of them is a full\\n * copy of `src/workflows/`. Those copies are on ANOTHER BRANCH. The glob picked\\n * them up, all of the copies wrote into the same `dist/.github/workflows/`, and\\n * the last one to be written won -- silently, exit 0, valid YAML, with only the\\n * file count in the log (`24 workflow file(s)` rather than 8) saying anything at\\n * all. `.claude/` is untracked and `dist/` is gitignored, so there is no diff\\n * anywhere in which a person could notice. Three agents hit it in one day and\\n * each invented a different workaround. See issue #952.\\n *\\n * `dist/` is the release, and `.github/workflows/` is updated from a release by\\n * the update machinery, so the reachable end of that is another branch's workflow running\\n * in the live repository.\\n *\\n * ## Why the discovery is a directory read and not a narrower glob\\n *\\n * Because the fix has to be \\\"the build reads this tree\\\", not \\\"the build skips\\n * those trees\\\". A skip list is a list of the places agents happen to put things\\n * today; the next tool that drops a checkout somewhere else is not on it, and\\n * the failure it causes is the silent one again. Everything else in this\\n * repository already names what is ITS OWN -- `tsconfig.json` lists the source\\n * trees, `build-dist.ts` walks the three trees in `BUILT_FROM`, the `test`\\n * script names its directories. Workflow generation was the one step that asked\\n * the disk.\\n *\\n * The rest of the generation is the CLI's: its config loader, its output-path\\n * resolution, its YAML dump and its header substitution, all through the\\n * package's public exports. Only the answer to \\\"which files\\\" is ours.\\n===\\n3: * synth-workflows.ts — writes `dist/.github/workflows/*.yml` from this\\n16: * them up, all of the copies wrote into the same `dist/.github/workflows/`, and\\n19: * all. `.claude/` is untracked and `dist/` is gitignored, so there is no diff\\n23: * `dist/` is the release, and `.github/workflows/` is updated from a release by\\n34: * trees, `build-dist.ts` walks the three trees in `BUILT_FROM`, the `test`\\n149:  // `dist/` for days, and the first thing that noticed was this repository's own\\n150:  // contract test, reading a `dist/` nobody had cleaned. So the build owns the\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":164}",
+      "tool_call_id": "chatcmpl-tool-8c42a9959fca6c1b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a59194ec57e10dbe",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --porcelain | head -5; echo \\\"clean-check-done\\\"\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: \"`dist/` is the release, and `.github/workflows/` is updated from a release by the update machinery.\" So the tracked workflows being without the new gate is expected — it arrives on release. Contract tests read `dist/` (regenerated by synth), and they pass on main: 70/70.\n\nSo all acceptance criteria are met in the merged tree, verified independently:\n\n1. claim → hold → result comment posted: `src/domain/work/handback.test.ts:287` (passes), plus the script's composition in post-result-comment.test.ts.\n2. hold only, no claim → guard removes the person's comment: `src/adapters/github/thread.test.ts:739` (passes).\n3. same head not dispatched twice: `src/adapters/actions/dispatch-targets.test.ts:237` and the two-holds case (passes).\n4. no expiry notice while a validation runs: `src/entrypoints/machinery/expire-checks-wait.test.ts:971` (passes).\nPlus: `machineryHold` on TurnReaders (thread.ts:200), `VALIDATION_WORKFLOW` in run-status.ts:131, the synthesized runner gate at `dist/.github/workflows/atomaton-runner.yml:1350`, `run-name` at `atomaton-validate-pr.yml:14`, typecheck clean, 249 focused tests pass.\n\nThe one nit: `dispatch-targets.test.ts:183` docstring says \"the newest hold\" while the rule is earliest (the same file's lower test says earliest, and `dispatch-targets.ts`'s own doc says earliest). It's a comment-only defect in a test file on main.\n\nShould I fix it before closing? I'm on issue #1318, worktree on main. `commit_and_push` would create a branch from main (this run started from the base) and `create_pr` would target main with... the leaf's tree link: \"Part of #1318\"? A doc nit PR for the issue that just merged — reasonable and cheap? It would need its own review cycle. Alternatively note it for the next touch (reviewer's own recommendation).\n\nThe issue's acceptance criteria are met; my role for a merged PR is to judge and close. A one-line stale comment doesn't change the verdict. The conventions skill would say stale comments are defects... but the reviewer explicitly deferred it and it doesn't affect behaviour or tests.\n\nHmm, but \"Do not leave a known false statement in the tree if it costs one sentence to fix.\" The cost isn't one sentence though — it's a branch + PR + review + merge cycle, plus this issue staying open for it. And the guidance says an issue's deliverable is what it asked for.\n\nMiddle path: file a small root issue? `create_root_issue` is for tool/environment defects or decisions needing a person. A doc nit is neither — it's a code defect, and this project tracks those as issues too... but the guidance says \"A gap belongs in the environment, not in this run\" for tool/environment gaps. For a doc nit in merged code, the cheapest durable record is the closing summary (which the next run on this node reads) — but the node is being closed.\n\nBetter: fix it in a tiny follow-up PR. That is truly cheap: commit one line, open PR with reviewer \"\" (person) — no; reviewer=\"reviewer\".\n\nHmm. Let me weigh: the issue is #1318, a leaf. Creating another PR labelled \"Part of #1318\" after the main PR merged keeps the issue open until that merges. The work is a 3-word correction. The project's own convention (from the skill catalog: `conventions`) likely has something about stale comments. I already know the repo treats stale counts/claims in comments as defects (\"a count in a comment ... is stale the first time that code changes\").\n\nGiven the cost of repeated review cycles versus the value, and that the reviewer explicitly marked it non-blocking with \"the next time that file is touched\", I'll close the issue and record the nit precisely in the closing summary — that's the durable record, and the summary of a sub-issue's close is read by the parent's aggregation too.\n\nHmm, but wait: is the summary read by anybody who would fix a docstring? Probably not. The alternative that leaves nothing to chance: file a root issue with the exact location. That's a \"durable work item\" — `create_root_issue` (not sub-issue, since it's nobody's child... though it IS a child of this work in spirit). The tool says use create_root_issue for \"a defect in the tools or the environment, and to raise a decision\"; a docstring defect isn't that.\n\nDecision: fix it now with a two-line commit and one PR. It's the smallest complete action, it removes a false statement from main, and the review is fast. But it delays closing #1318 until that PR merges — and the next run will judge it. That's fine and honest.\n\nHmm, hold on. Is that overkill that risks another cycle of machinery? A single-line doc fix PR reviewed by `reviewer`... The reviewer would approve.\n\nAlternatively: `request_close_issue` now (criteria met — the leaf's contract) and, in the same closing message, note the nit. Then nothing runs on it. The nit sits in a summary nobody reads... except the parent's aggregation reads the summary.\n\nLet me look at it from \"what would the person want\": the issue is done; a stale sentence in a test docstring is cosmetic, explicitly deferred by the reviewer. The person would not want another PR cycle for it. They'd want the issue closed with the nit noted.\n\nI'll close with `request_close_issue`, and put the nit in the summary with its exact location, noting it's cosmetic and deferred by the reviewer.\n\nWait — one more consideration: is there a risk that closing the issue with a known defect violates \"say what you could not establish/known gaps\"? No: I name it.\n\nAlso I should double check the acceptance criteria text in the issue, which I have from the thread:\n- claim→hold→結果コメント投稿 ✓\n- holdのみ（claimなし）でguardが人のコメントを取り下げ ✓\n- 同じheadへの検証dispatchが重複しない、またはキャンセルし合わない ✓ (push + arm remaining: 2 for one head; the park's re-validation is the survivor. Documented.)\n- 検証実行中は期限切れ通知が出ない ✓\n\nAnd the \"明記\" requirements: expiry module doc says validation runs count and stood-down endings don't expire ✓ (I added both).\n\nOne nuance on criterion 3: strictly, two dispatches still occur in the park sequence (the push's and the arm's) — the arm's cancels the push's. Is the criterion \"同じheadへの検証dispatchが重複しない、またはキャンセルし合わない\" met? It says \"do not duplicate, OR do not cancel each other\". In the park sequence, they do cancel each other (by design; the survivor is the one whose ask settles the wait). Hmm. But the three→one reduction plus the documented reason... Honest phrasing: the near-simultaneous duplicates from one run (push → readiness → create_pr/handoff/merge recovery) are eliminated; the park's own re-validation remains a deliberate second run because it carries the park's ask, and it supersedes the push's. Cancellation there is not two runs killing each other harmfully: one verdict survives and it is the one that settles the wait. I'll say this plainly in the closing summary as the one place the letter of criterion 3 isn't fully met, with the reason.\n\nActually — is that acceptable to close? The reviewer judged \"all acceptance criteria met\" and merged. My own judgement: the harmful duplication (3 runs, cancelled mid-flight, unvalidated windows) is gone; the remaining pair is structurally required. I'll state it and close, since the alternative (reuse at the arm) would move which run concludes the park's wait — a behaviour change the issue didn't ask for and that I documented as out of scope.\n\nLet me also confirm the git state is clean (dist is gitignored; synth wrote dist only).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_aeb6c4bb-e880-4e81-a579-854b2d27cbcd",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"clean-check-done\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":162}",
+      "tool_call_id": "chatcmpl-tool-a59194ec57e10dbe"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a7707d691e1880df",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#1318 is satisfied by what merged into `main` at `75ef05f` (PR #1320, head `dba7b7c`, `atomaton-check` green).\\n\\nChecked against the merged tree rather than the report:\\n\\n- **claim → hold → result comment is posted.** `HOLD_TAG` carries the turn that wrote the marker and the head it validates (`src/adapters/github/tags.ts`), and `handbackStands` steps over a hold tied to the handover's own ask and run (`src/domain/work/handback.ts`). Pinned by `src/domain/work/handback.test.ts:287` and, at the script's own composition, `src/entrypoints/machinery/post-result-comment.test.ts`.\\n- **#965 preserved.** A hold naming nobody still parses as a hold, so the guard still removes a person's comment while a hold with no claim stands — `src/adapters/github/thread.test.ts:739`.\\n- **A stood-down ending arms and expires nothing.** `post-result-comment` writes `stood_down`; the runner's arm step is gated on it, so the expiry behind it cannot run. The merged source synthesizes exactly that (`dist/.github/workflows/atomaton-runner.yml:1350`), and `tests/contract/generated-workflows.test.ts` holds it (70/70 after `bun run synth`). Note that `.github/workflows/` itself is refreshed from a release, which is why the tracked copy predates the gate.\\n- **A validation in flight is a run for the node, so no expiry notice is written over one.** `liveRunForNode` reads `atomaton-validate-pr.yml` (`src/adapters/github/run-status.ts:131`), which titles itself `#N` (`atomaton-validate-pr.yml:14` in the synthesized tree); pinned by `src/entrypoints/machinery/expire-checks-wait.test.ts:971`. Both facts the issue asked to be written down are in the expiry's module doc.\\n- **One dispatch per head.** `dispatchPrValidation` reuses a live validation for the head being dispatched, anchored on the earliest hold naming it; the push, the readiness read, `create_pr`, the handoff pass and the refused merge's recovery all take part. Pinned by `src/adapters/actions/dispatch-targets.test.ts:237` and the two-holds case. One pair still starts a second run by design: the arm behind a parked turn dispatches with the park's own ask, and the wait it arms is settled by the run it starts, so reusing a validation armed with the push comment would move which run concludes that wait. That run supersedes the push's, so one verdict survives and it is the one the wait needs — this is the place the letter of \\\"same head does not dispatch twice\\\" is met by intent rather than literally.\\n\\nVerified on `main` here: `bun run typecheck` clean, and 249 tests pass across the five files carrying the four requested thread shapes (`handback`, `post-result-comment`, `thread`, `dispatch-targets`, `expire-checks-wait`), plus 70/70 in `tests/contract/generated-workflows.test.ts`.\\n\\nOne cosmetic leftover, non-blocking and not worth another review cycle: the docstring above the dedupe tests (`src/adapters/actions/dispatch-targets.test.ts:183`) still says the funnel compares against \\\"the newest hold on the pull request\\\" while the rule is the earliest — the case further down in the same block and `dispatch-targets.ts`'s own doc both say earliest. Worth correcting the next time that file is touched.\\n\\nNot established from here: the workflows running for real — the arm gate and the expiry liveness are asserted against the synthesized workflow and the scripts' own tests, not a live runner run.\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1318 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-a7707d691e1880df"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 6,
+      "event_count": 9,
       "session_number": "1318",
-      "snapshot_hash": "01f9c178e357d908721ff32275b0e999ec12a193ef1958e17a0c65259fd58594",
+      "snapshot_hash": "b4970d23b65e3b0d9acdab7b3e37ec2a97a70b5037751bc6fbb504f2cdd2d7dc",
       "type": "issue",
       "version": 1
     }
@@ -3990,6 +4474,24 @@
         }
       },
       "started": "2026-12-13T12:47:06Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T12:55:55Z",
+      "ended_because": "completed",
+      "iterations": 16,
+      "loop_recoveries": 0,
+      "messages": 334,
+      "seconds": 80,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "shell": {
+          "bash": 15
+        }
+      },
+      "started": "2026-12-13T12:54:35Z"
     }
   ]
 }
