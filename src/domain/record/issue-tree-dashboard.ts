@@ -113,6 +113,9 @@ export function buildForest(issues: readonly IssueData[]): TreeNode[] {
     if (parent) parent.children.push(node);
     else roots.push(node);
   }
+  // Dominance before ordering, bottom-up: a root's row stands for the strongest
+  // state under it, and so must its place in the list.
+  for (const node of roots) recomputeDominant(node);
   const sort = (a: TreeNode, b: TreeNode): number =>
     STATE_ORDER.indexOf(b.dominant) - STATE_ORDER.indexOf(a.dominant) ||
     Date.parse(b.issue.updatedAt) - Date.parse(a.issue.updatedAt);
@@ -385,10 +388,11 @@ const CSS = String.raw`
 export function renderDashboard(
   issues: readonly IssueData[],
   meta: DashboardMeta,
-  now: number = Date.now(),
+  now: number,
 ): string {
+  // Dominance was already recomputed inside buildForest, bottom-up, before it
+  // ordered anything; this page only reads it.
   const forest = buildForest(issues);
-  for (const node of forest) recomputeDominant(node);
 
   const open = forest.filter((n) => n.dominant !== "done");
   const folded = forest.filter((n) => n.dominant === "done");

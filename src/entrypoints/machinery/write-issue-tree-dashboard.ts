@@ -42,6 +42,8 @@ export interface WriteDashboardArgs {
   "run-number": string;
 }
 
+import { DASHBOARD_BRANCH, DASHBOARD_PATH } from "../../domain/machinery/dashboard.ts";
+
 export const ref = defineScript<WriteDashboardArgs>(import.meta.url);
 
 const BRANCH = "atomaton-dashboard";
@@ -232,6 +234,9 @@ function pushPage(html: string, message: string): string | undefined {
   const writeAndCommit = (): string | undefined => {
     writeFileSync(`${worktreeDir}/${PAGE_PATH}`, html);
     inTree("add", PAGE_PATH);
+    // An unchanged page is the normal case for a quiet repository — success, the
+    // way `lib/atomaton-data.ts` reads it, not a warning.
+    if (inTree("diff", "--cached", "--quiet").code === 0) return undefined;
     if (inTree("commit", "-m", message).code !== 0) return "could not commit the page";
     return undefined;
   };
@@ -239,8 +244,16 @@ function pushPage(html: string, message: string): string | undefined {
     if (gitRun("ls-remote", "--exit-code", "origin", BRANCH).code !== 0) {
       // The empty tree, whose SHA git pins forever: the branch starts as one root
       // commit holding the page, and every later write fast-forwards onto it.
-      const commit = gitRun("commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", `init: ${BRANCH} dashboard`).stdout;
-      const created = gitRun("push", "origin", `${commit}:refs/heads/${BRANCH}`);
+      // Identity first, as `lib/atomaton-data.ts` does: a commit-tree without one
+      // fails, and its empty stdout would push `:refs/heads/...` — a branch delete.
+      gitRun("config", "user.email", "action@github.com");
+      gitRun("config", "user.name", "GitHub Actions");
+      // 4b825dc6... is Git's canonical empty-tree SHA (never changes).
+      const treeCommit = gitRun("commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", `init: ${BRANCH} dashboard`);
+      if (treeCommit.code !== 0 || !treeCommit.stdout) {
+        return `could not start ${BRANCH}: commit-tree failed ${treeCommit.stderr || treeCommit.stdout || "(no output)"}`;
+      }
+      const created = gitRun("push", "origin", `${treeCommit.stdout}:refs/heads/${BRANCH}`);
       if (created.code !== 0) return `could not create ${BRANCH}: ${created.stderr || created.stdout}`;
     }
     const fetched = gitRun("fetch", "origin", BRANCH);
@@ -307,6 +320,8 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error: unknown) => {
-  console.log(`::warning::Issue tree dashboard not written: ${error instanceof Error ? error.message : String(error)}`);
-});
+if (import.meta.main) {
+  main().catch((error: unknown) => {
+    console.log(`::warning::Issue tree dashboard not written: ${error instanceof Error ? error.message : String(error)}`);
+  });
+}

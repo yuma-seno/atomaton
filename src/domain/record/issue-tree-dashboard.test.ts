@@ -89,6 +89,21 @@ describe("buildForest", () => {
     ]);
     expect(forest.map((n) => n.issue.number)).toEqual([3, 2, 1, 4]);
   });
+
+  // A root's own label says open, but its subtree holds a waiting-for-person
+  // child: the root must take the child's state, and so take its place ahead of
+  // every merely-open root. Sorting before dominance was computed is the bug this
+  // covers.
+  test("a root stands where the strongest state under it says", () => {
+    const forest = buildForest([
+      issue({ number: 1, updatedAt: "2026-12-12T00:00:00Z" }),
+      issue({ number: 2, labels: ["atomaton/waiting-for-person"], parentNumber: 1 }),
+      issue({ number: 3, updatedAt: "2026-12-11T00:00:00Z" }),
+      issue({ number: 4, updatedAt: "2026-12-10T00:00:00Z" }),
+    ]);
+    expect(forest.map((n) => n.issue.number)).toEqual([1, 3, 4]);
+    expect(forest[0]?.dominant).toBe("needs");
+  });
 });
 
 describe("renderDashboard", () => {
