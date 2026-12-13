@@ -231,11 +231,22 @@ describe("parkExit", () => {
 
 describe("parkEndedNotice", () => {
   test("carries the ending that closes the parked claim", () => {
-    const notice = parkEndedNotice({ ask: 5, run: 0 });
+    const notice = parkEndedNotice({ ask: 5, run: 0 }, "engineer");
     expect(notice).toContain(ENDED_TAG.write({ verb: "stopped", answers: 5, run: 0 }));
     // Out of the model's context, like every notice addressed to a person.
     expect(notice).toContain(LLM_CONTEXT_TAG.write("exclude"));
+    expect(notice).toContain("Atomaton: stopped. Nothing is running here now. Comment `/engineer` to start it again.");
+  });
+
+  // #1339: the sentence used to say the turn had been parked on a subtree. That is how
+  // a run starting a child leaves the thread, and not how a validation's hold on its
+  // checks does — the same `waiting` ending — so a node with no children was told about
+  // a subtree it never had. The fallback is for a thread that names no agent: a command
+  // this project may not have a definition for starts nothing, so it names none.
+  test("names no command when the thread names no agent", () => {
+    const notice = parkEndedNotice({ ask: 5, run: 0 }, "");
     expect(notice).toContain("came back to you");
+    expect(notice).not.toContain("Comment `/");
   });
 
   // The ending is its own comment rather than a line on the receipt: a receipt that
@@ -243,7 +254,7 @@ describe("parkEndedNotice", () => {
   // quotation whole — an ending inside one would reach no reader and the park would
   // stay shut.
   test("is not a quotation, so the readers see the ending", () => {
-    expect(parkEndedNotice({ ask: 5, run: 0 })).not.toContain(QUOTES_TAG.marker);
+    expect(parkEndedNotice({ ask: 5, run: 0 }, "engineer")).not.toContain(QUOTES_TAG.marker);
   });
 });
 
@@ -539,7 +550,33 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     expect(bodies).toHaveLength(2);
     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
     expect(HANDOVER_TAG.has(bodies[1] ?? "")).toBe(false);
+    // #1339: the sentence names the agent the parked run was, read off the thread, so the
+    // person is given the command that starts work again rather than told to guess it.
+    expect(bodies[1]).toContain("Atomaton: stopped. Nothing is running here now. Comment `/engineer` to start it again.");
     expect(r.ghCalls.some((call) => call[0] === "run")).toBe(false);
+  });
+
+  // #1339's fallback, through the flow: a park whose thread names no agent at all — no
+  // `atomaton:agent` on the waiting ending and no dispatch marker on the ask — ends with
+  // the wording that names no command. The park still ends; only the sentence differs.
+  test("a parked node whose thread names no agent gets the wording that names no command", () => {
+    const anonymous = [
+      { id: ASK, body: "please look at this", created_at: minutesAgo(90), user: { type: "Bot" } },
+      CLAIM,
+      {
+        id: 502,
+        body: "<!-- atomaton:ended=waiting answers=500 run=4000 -->\nWaiting on the checks.",
+        created_at: minutesAgo(85),
+        user: { type: "Bot" },
+      },
+    ];
+    const r = stop(anonymous, []);
+    expect(r.status).toBe(0);
+    const bodies = posted(r);
+    expect(bodies).toHaveLength(2);
+    expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
+    expect(bodies[1]).toContain("came back to you");
+    expect(bodies[1]).not.toContain("Comment `/");
   });
 });
 
