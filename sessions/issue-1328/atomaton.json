@@ -4495,7 +4495,7 @@
     },
     {
       "role": "user",
-      "content": "Atomaton: All sub-tasks completed (last: #1332). Re-invoking the parent's agent for aggregation.",
+      "content": "Atomaton: All sub-tasks completed (last: #1332). Re-invoking the parent's agent for aggregation.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-13T20:30:38Z",
@@ -4693,24 +4693,246 @@
           }
         }
       ],
-      "finish_reason": "tool_calls",
       "atoma_metadata": {
-        "github_comment_id": 7680024755,
-        "agent": "atomaton"
-      }
+        "agent": "atomaton",
+        "github_comment_id": 7680024755
+      },
+      "finish_reason": "tool_calls"
     },
     {
       "role": "tool",
       "content": "{\"number\":1359,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1359\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "call_8456c6cd2eff4e55b641f676"
+    },
+    {
+      "role": "user",
+      "content": "PR #1359: Fix v0.42.0 deploy failure root cause, add damage detection to CI, move long run logic into scripts\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1328\n\n/reviewer\n\nPart of #1328\n## Summary\n\nv0.42.0の取り込みで `atomaton-deploy.yml` が「ジョブ0件でfailure」した問題（#1328）の修正一式。4つのサブIssueの成果を統合する：\n\n1. **根因修正（#1330 → PR #1337）**：原因は500文字折り返しではなく、生成ワークフローが `fromJSON(...) * 6` という式を出していたこと。GitHub Actionsの式言語に算術演算子はなく、この1行がワークフロー全体を構文エラーにし、ジョブ0件のfailureを起こす。ポール予算を `wait_attempts` としてplan出力に移し、ワークフローは `fromJSON` だけで読む。\n2. **CI検査（#1331 → PR #1334）**：3層の検査——生成YAMLの全件js-yamlパース、`bun run synth` の2回バイト一致（決定論）、リリース資産の各エントリと `dist/` のバイト比較（publish時）。いずれも破損フィクスチャで落ちることをテスト自身が示す。\n3. **長行の解消（#1332 → PR #1356/#1358）**：`dispatch-new-tags` の `if:` を518文字→93文字に短縮（意味は同等）、verdict判定を `check-verdict.ts` へ、runnerの2つのブランチcheckoutを `checkout-issue-branch.ts` / `checkout-pr-branch.ts` へ移設。生成後の全ワークフローYAMLの行長が300文字以内であることをテストで担保。\n4. **旧plannerフォールバック（#1333 → PR #1343）**：リリース適用PR上で「新waveワークフロー + 旧planner（`jobs` のみ出力）」の組み合わせでも動くよう、旧リストをwaveスロットに詰め直すヘルパー（`wave-fallback.ts`）を追加。\n\n## Verification\n\n- このブランチのヘッド（bce540b）で `bun run synth` を再実行し、`dist/.github/workflows/*.yml` の全行が300文字以内であることを確認した（300超過0行）。\n- `bun run typecheck` 通過。`bun test ./tests/contract` 723テスト0 fail。\n- `package.json` の `version` は不変（0.42.0）。v0.42.1の宣言はマージ後にReleaseワークフローが開くPRで行う。\n\n## 残ること\n\n- 実ランナー上での最終確認は、このマージ後にReleaseで v0.42.1 を出し、その適用PRの deploy/check が緑になること（#1333 のフォールバックが本番で効く場面）。\n- `atomaton-runner.wac.ts` の `Validate workflow inputs` と agent実行3ステップはスクリプト化を見送った（bun導入前ガードの境界、およびexit code検査を含むオーケストレーション）。別Issueで扱う候補。\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/49160037913)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T20:44:06Z",
+        "event_type": "pr_opened",
+        "id": "pr-1359",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\n`atomaton/issue-1328` は `main` とコンフリクトしています。`merge_base_into_branch` で base を取り込み、競合を解消して push してください。解消後のヘッドで CI が走り、レビューが再開します。\n\nこの head（`atomaton-check` success、run 151235350549）には、私が読んだ範囲でマージを止める欠陥はありませんでした。根因は GitHub の式言語に算術がないことで、ポール予算を `wait_attempts` として plan 出力に移した変更（`src/entrypoints/machinery/plan-deploy.ts:218`、`src/workflows/atomaton-deploy.wac.ts:455`）は契約テストが `${{ fromJSON(needs.plan-deploy.outputs.wait_attempts) }}` という値を直接固定しています。破損検出の3層、300桁上限、長い `run:` の script 化も、それぞれテストが壊れた入力で落ちることを示しています。\n\nマージは人になります。`.github/atomaton/scripts/publish-release.sh` を変更しているため `governance-change` が付いており、コンフリクト解消後にそのまま人がマージしてください。\n\nv0.42.1 の宣言はまだ入っていません。`package.json` の `version` は 0.42.0 のままで、`.github/workflows/release.yml` は `workflow_dispatch` の `version` / `bump` 入力でリリースを作る形です。マージ後に Release ワークフローを `bump: patch` で人が起動する必要があります。\n\n止めてはいませんが、読んで分かったことを一つ書いておきます。`src/workflows/actions/wave-fallback.ts` のヘッダーは「ワークフローファイルは run のブランチから、planner は default branch から来る」と述べていますが、実際には `atomaton-deploy` も `atomaton-check` も default branch で dispatch され（`.github/workflows/atomaton-deploy-entry.yml:34`、`src/adapters/actions/dispatch-targets.ts:705`）、plan ジョブの checkout も default branch です。つまり2つは同じリリースから来るので、このフォールバックは本番では発火しません。`script-arrival.ts` と同じ種類の防御なので残す判断はありえますが、将来この記述を根拠に設計しないよう、事実と違う点は記録しておきます。\n\n<details><summary>確かめられなかったこと</summary>\n\nテストは私の環境では実行しておらず、head の `atomaton-check`（synth と全テストを含む）が success であることを根拠にしています。実ランナーでの deploy の確認は、マージ後の v0.42.1 適用 PR が最初の機会になります。`dist/` は working tree に無いため、生成物そのものは CI のテスト経由でしか見ていません。\n\n</details>\n\n\n---\n_Tokens: 3567922 total (3520596 prompt + 47326 completion, 3383544 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49162791381) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/yuma-seno/atomaton/blob/atomaton-dashboard/index.html)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T21:01:33Z",
+        "event_type": "pr_comment",
+        "id": 7680287195,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/.github/atomaton/scripts/publish-release.sh b/.github/atomaton/scripts/publish-release.sh\nindex ae31e59ba..aba64acb9 100755\n--- a/.github/atomaton/scripts/publish-release.sh\n+++ b/.github/atomaton/scripts/publish-release.sh\n@@ -117,8 +117,11 @@ unzip -l atomaton-delivery.zip | tail -1\n # the agreement instead of trusting it, and names what breaks it: a path the manifest\n # lists and the archive lacks, a path the archive carries and the manifest does not, a\n # manifest inside the archive that is not the one checked (a stale zip), an entry that\n-# is not UTF-8 text, and an entry carrying a NUL. Any of them fails the publish rather\n-# than being unpacked by an adopter.\n+# is not UTF-8 text, an entry carrying a NUL, and an entry whose BYTES are not what\n+# `dist/` holds. That last one is the only check that looks at content, and it is what\n+# an asset taken from a different tree gets caught by: every path agrees, and the\n+# file that came back hard-wrapped, re-encoded or otherwise rewritten does not. Any of\n+# them fails the publish rather than being unpacked by an adopter.\n #\n # `git rev-parse --show-toplevel` rather than a count of `..`, for the reason\n # check-live-tools.sh records: a path derived from where a file lives is a claim about\n@@ -127,7 +130,8 @@ REPO_ROOT=\"$(git rev-parse --show-toplevel)\"\n bun \"$REPO_ROOT/src/verify-release-archive.ts\" \\\n   --tag \"$TAG\" \\\n   --manifest dist/.github/atomaton-release.json \\\n-  --archive atomaton-delivery.zip\n+  --archive atomaton-delivery.zip \\\n+  --dist dist\n \n # `--verify-tag` rather than `--target`: the tag already exists and is what started\n # this run, so creating it here would be a second place deciding which commit the\ndiff --git a/src/domain/delivery/wave-plan.ts b/src/domain/delivery/wave-plan.ts\nindex 83194fe8e..5ff876092 100644\n--- a/src/domain/delivery/wave-plan.ts\n+++ b/src/domain/delivery/wave-plan.ts\n@@ -165,6 +165,20 @@ export const DEFAULT_CHECK_WAIT_MINUTES = DEFAULT_CHECK_TIMEOUT_MINUTES + WAVE_Q\n /** The same for a deployment list: one default deployment, one wave. */\n export const DEFAULT_DEPLOY_WAIT_MINUTES = DEFAULT_DEPLOY_TIMEOUT_MINUTES + WAVE_QUEUE_MINUTES;\n \n+/**\n+ * How many polls a minute the tag dispatcher's wait makes: one read every ten seconds\n+ * (`adapters/github/workflow-runs.ts`). GitHub Actions expressions have no arithmetic,\n+ * so the attempts count is derived here and published as its own plan output rather\n+ * than computed in the workflow file — an expression like `wait_minutes * 6` fails the\n+ * whole workflow to parse (#1330).\n+ */\n+export const POLLS_PER_MINUTE = 6;\n+\n+/** The poll budget, in attempts, for a wait of this many minutes. */\n+export function waitAttempts(totalMinutes: number): number {\n+  return totalMinutes * POLLS_PER_MINUTE;\n+}\n+\n /**\n  * Why this plan cannot be waited for, or \"\" when it can.\n  *\ndiff --git a/src/entrypoints/machinery/check-verdict.ts b/src/entrypoints/machinery/check-verdict.ts\nnew file mode 100644\nindex 000000000..75afc21a4\n--- /dev/null\n+++ b/src/entrypoints/machinery/check-verdict.ts\n@@ -0,0 +1,110 @@\n+#!/usr/bin/env bun\n+/**\n+ * check-verdict.ts — the required check's own job, deciding what the jobs before it said.\n+ *\n+ * `atomaton-check`'s `needs` graph is data by the time this runs: a job result and a\n+ * plan output per wave and kind, all handed in as environment. The decision has three\n+ * parts, and none of them is expressible in an Actions expression:\n+ *\n+ *   - `plan-checks` and `atomaton-tools` must have reported `success` or `skipped`, or\n+ *     the list of checks could not be read at all;\n+ *   - a wave job is only a pass when it either ran its entries to `success` or had no\n+ *     entries to run. `skipped` is BOTH of those — an empty wave is skipped, and so is\n+ *     a wave the chain stopped behind a failure — so the plan output that says whether\n+ *     the wave had entries is read beside the result;\n+ *   - a job that skipped because a script was not on the machinery root publishes\n+ *     `degraded`, and the two counts below are how many did. Zero on an ordinary run,\n+ *     which is what makes \"none of this ran\" a state that can be read afterwards.\n+ *\n+ * ## Why this is a program and not twenty lines of a `run:` block\n+ *\n+ * The step it replaced was a `for` over `${!name}` indirection, a `case` per branch and\n+ * a shell counter, in the one job whose verdict a ruleset reads. Every branch of it was\n+ * reachable only by running a whole workflow: the waves it judges are jobs, and the\n+ * env it reads can only be produced by them. As a script it is a function of its\n+ * environment, so `tests/contract/generated-workflows.test.ts` can say what each state\n+ * means — ordinary, degraded, planned-and-skipped, and empty.\n+ *\n+ * Nothing is written to `$GITHUB_OUTPUT`: the answer is this process's exit status,\n+ * which is how a step reports failure. The two directions are exact — 0 for a pass, 1\n+ * for anything else — because a required check that exits on an unexpected state must\n+ * not be the same code as one that passes.\n+ */\n+import { WAVE_SLOTS } from \"../../domain/delivery/wave-plan.ts\";\n+import { defineScript } from \"./lib/script-ref.ts\";\n+\n+/** The results that mean \"nothing failed\", for the two jobs that plan and probe. */\n+const FINE = new Set([\"success\", \"skipped\"]);\n+\n+export const ref = defineScript(import.meta.url);\n+\n+/**\n+ * The wave kinds, by the name the workflow's env variables use for them.\n+ */\n+const KINDS = [\"PLAIN\", \"SECRET\"] as const;\n+\n+/**\n+ * The verdict, as the lines it printed and the status it exits with.\n+ *\n+ * Exported because the messages ARE the answer a person reads on a red check: a caller\n+ * that only inspected a boolean would leave them untested.\n+ */\n+export function verdict(env: Readonly<Record<string, string | undefined>>): {\n+  readonly status: number;\n+  readonly lines: { readonly stream: \"out\" | \"err\"; readonly text: string }[];\n+} {\n+  const lines: { stream: \"out\" | \"err\"; text: string }[] = [];\n+  const out = (text: string): void => void lines.push({ stream: \"out\", text });\n+  const err = (text: string): void => void lines.push({ stream: \"err\", text });\n+  const read = (name: string): string => env[name] ?? \"\";\n+\n+  const planResult = read(\"PLAN_RESULT\");\n+  const toolsResult = read(\"TOOLS_RESULT\");\n+  // Empty unless that job skipped for a measured reason, so the counts are one on\n+  // exactly the runs that degraded.\n+  const planDegraded = read(\"PLAN_DEGRADED\");\n+  const toolsDegraded = read(\"TOOLS_DEGRADED\");\n+\n+  out(`reading the list of checks:      ${planResult}`);\n+  out(`Atomaton's own tool check:        ${toolsResult}`);\n+  out(`degraded plans:       ${planDegraded === \"\" ? \"0\" : `1 (${planDegraded})`}`);\n+  out(`degraded tool checks: ${toolsDegraded === \"\" ? \"0\" : `1 (${toolsDegraded})`}`);\n+\n+  let failed = false;\n+  for (const result of [planResult, toolsResult]) {\n+    if (FINE.has(result)) continue;\n+    err(`::error::a check job reported '${result}'`);\n+    failed = true;\n+  }\n+\n+  for (const slot of WAVE_SLOTS) {\n+    for (const kind of KINDS) {\n+      const planned = read(`W${slot}_${kind}_PLANNED`);\n+      const result = read(`W${slot}_${kind}_RESULT`);\n+      out(`wave ${slot} (${kind}): planned: ${planned}, reported: ${result}`);\n+      if (planned !== \"true\") {\n+        // Nothing was selected for this wave. A job that did not run is a pass; one\n+        // that ran and reported anything else is not, because it should not have run.\n+        if (FINE.has(result)) continue;\n+        err(`::error::wave ${slot} (${kind}) had nothing to run and reported '${result}'`);\n+        failed = true;\n+        continue;\n+      }\n+      if (result !== \"success\") {\n+        err(`::error::wave ${slot} (${kind}) had checks to run and reported '${result}'`);\n+        failed = true;\n+      }\n+    }\n+  }\n+\n+  return { status: failed ? 1 : 0, lines };\n+}\n+\n+if (import.meta.main) {\n+  const { status, lines } = verdict(process.env);\n+  for (const line of lines) {\n+    if (line.stream === \"out\") console.log(line.text);\n+    else console.error(line.text);\n+  }\n+  process.exit(status);\n+}\ndiff --git a/src/entrypoints/machinery/checkout-branch.test.ts b/src/entrypoints/machinery/checkout-branch.test.ts\nnew file mode 100644\nindex 000000000..03b6b1c3a\n--- /dev/null\n+++ b/src/entrypoints/machinery/checkout-branch.test.ts\n@@ -0,0 +1,249 @@\n+/**\n+ * checkout-branch.test.ts — the two checkouts a run does before the branch is its own,\n+ * run against a real remote.\n+ *\n+ * ## Why both scripts here\n+ *\n+ * They are one decision seen from two entrances: `resolve-issue-branch.ts` and\n+ * `resolve-pr-branch.ts` answer WHICH branch, and these two check it out. They share the\n+ * fixture — a bare remote, a clone, and a detached commit — so they are measured against\n+ * the same repository rather than two approximations of one.\n+ *\n+ * ## Why a real git repository, and not a stub\n+ *\n+ * The question is what `git fetch`, `git checkout -B` and `git rev-parse` then say, and a\n+ * stub would only assert this test's idea of that. The defect behind #301 in particular is\n+ * a question about WHICH COMMIT a checkout ends up on: `actions/checkout` snapshots\n+ * `refs/pull/N/head` at job start, and the fix was to re-label the tip fetched by the step\n+ * rather than that snapshot. The fixture reproduces exactly that: a clone detached one\n+ * commit behind its remote, which the script must land one commit ahead of.\n+ *\n+ * `hermeticEnv()` is what the harness gives every test that spawns a child: no `GIT_DIR`\n+ * or `ATOMATON_MACHINERY_ROOT` from the run that is testing, so a `git` here cannot write\n+ * to the checkout.\n+ */\n+import { describe, expect, test } from \"bun:test\";\n+import { execFileSync, spawnSync } from \"node:child_process\";\n+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from \"node:fs\";\n+import { tmpdir } from \"node:os\";\n+import { join } from \"node:path\";\n+import { hermeticEnv, parseGithubOutput, scriptPath } from \"./testing/harness.ts\";\n+\n+function git(cwd: string, ...args: string[]): string {\n+  return execFileSync(\"git\", args, { cwd, encoding: \"utf8\", env: hermeticEnv() }).trim();\n+}\n+\n+interface Fixture {\n+  /** The directory to remove when the test is done. */\n+  readonly root: string;\n+  /** The clone the script runs in. */\n+  readonly work: string;\n+  /** `main` as it was, and as it is now: the second is what a fetch must find. */\n+  readonly stale: string;\n+  readonly tip: string;\n+}\n+\n+/**\n+ * A remote with `branches`, and a clone of it detached at `main`'s FIRST commit.\n+ *\n+ * `seed` is where the commits are made and pushed from; `work` is a clone of the bare\n+ * remote, so its `origin` is a real one and its `refs/remotes/origin/…` start where a\n+ * real checkout's would.\n+ */\n+function makeFixture(branches: readonly string[]): Fixture {\n+  const root = mkdtempSync(join(tmpdir(), \"atomaton-checkout-\"));\n+  const remote = join(root, \"remote.git\");\n+  const seed = join(root, \"seed\");\n+  git(root, \"init\", \"--bare\", \"--initial-branch=main\", remote);\n+  git(root, \"init\", \"--initial-branch=main\", seed);\n+  git(seed, \"config\", \"user.name\", \"Atomaton Test\");\n+  git(seed, \"config\", \"user.email\", \"atomaton@example.com\");\n+  git(seed, \"remote\", \"add\", \"origin\", remote);\n+\n+  writeFileSync(join(seed, \"value.txt\"), \"one\\n\");\n+  git(seed, \"add\", \"value.txt\");\n+  git(seed, \"commit\", \"-m\", \"the commit a job-start snapshot would hold\");\n+  const stale = git(seed, \"rev-parse\", \"HEAD\");\n+  git(seed, \"push\", \"-u\", \"origin\", \"main\");\n+\n+  writeFileSync(join(seed, \"value.txt\"), \"two\\n\");\n+  git(seed, \"commit\", \"-am\", \"the commit that landed while the job was starting\");\n+  const tip = git(seed, \"rev-parse\", \"HEAD\");\n+  git(seed, \"push\", \"origin\", \"main\");\n+\n+  for (const branch of branches) {\n+    if (branch === \"main\") continue;\n+    git(seed, \"branch\", branch);\n+    git(seed, \"push\", \"origin\", branch);\n+  }\n+\n+  const work = join(root, \"work\");\n+  git(root, \"clone\", remote, work);\n+  // The state `actions/checkout` leaves a pull request run in: detached at the pull head\n+  // as it was when the job started, one commit behind what `origin` holds now.\n+  git(work, \"checkout\", \"--detach\", stale);\n+  return { root, work, stale, tip };\n+}\n+\n+interface Run {\n+  readonly status: number | null;\n+  readonly stdout: string;\n+  readonly stderr: string;\n+  /** What the script wrote to `$GITHUB_ENV`, which is how `BRANCH` reaches later steps. */\n+  readonly env: Record<string, string>;\n+}\n+\n+/** Run one script the way its step does: from the checkout, with these variables. */\n+function run(script: string, fixture: Fixture, env: Record<string, string>): Run {\n+  const dir = mkdtempSync(join(tmpdir(), \"atomaton-checkout-env-\"));\n+  const githubEnv = join(dir, \"github_env\");\n+  writeFileSync(githubEnv, \"\");\n+  try {\n+    const result = spawnSync(\"bun\", [\"run\", scriptPath(script)], {\n+      encoding: \"utf8\",\n+      cwd: fixture.work,\n+      // Empty for the variables a caller does not set, so a value left in this run's own\n+      // environment cannot answer for the script.\n+      env: { ...hermeticEnv(), BRANCH_NAME: \"\", BASE_BRANCH: \"\", GITHUB_ENV: githubEnv, ...env },\n+    });\n+    return {\n+      status: result.status,\n+      stdout: result.stdout ?? \"\",\n+      stderr: result.stderr ?? \"\",\n+      env: parseGithubOutput(readFileSync(githubEnv, \"utf8\")),\n+    };\n+  } finally {\n+    rmSync(dir, { recursive: true, force: true });\n+  }\n+}\n+\n+/** The commit the checkout is on, and the branch name git gives it. */\n+function head(fixture: Fixture): { commit: string; branch: string } {\n+  return {\n+    commit: git(fixture.work, \"rev-parse\", \"HEAD\"),\n+    branch: git(fixture.work, \"rev-parse\", \"--abbrev-ref\", \"HEAD\"),\n+  };\n+}\n+\n+describe(\"the branch a `pr` run pushes to\", () => {\n+  test(\"re-labels the tip this step fetched, not the commit the job started on (#301)\", () => {\n+    const fixture = makeFixture([\"main\"]);\n+    try {\n+      const result = run(\"checkout-pr-branch.ts\", fixture, { BRANCH_NAME: \"main\" });\n+\n+      expect(result.status, \"a run that cannot push is worse than one that says so\").toBe(0);\n+      expect(head(fixture).branch, \"git is on a branch, not detached\").toBe(\"main\");\n+      expect(head(fixture).commit, \"the fetched tip, not the job-start snapshot\").toBe(fixture.tip);\n+      expect(result.env.BRANCH, \"and later steps read the branch to push to\").toBe(\"main\");\n+      expect(result.stdout).toContain(\"on the pull request's head branch: main\");\n+    } finally {\n+      rmSync(fixture.root, { recursive: true, force: true });\n+    }\n+  });\n+\n+  test(\"with no branch resolved it stays detached and says so\", () => {\n+    const fixture = makeFixture([\"main\"]);\n+    try {\n+      const result = run(\"checkout-pr-branch.ts\", fixture, {});\n+\n+      expect(result.status).toBe(0);\n+      expect(result.env.BRANCH, \"nothing is published for a run with no branch\").toBeUndefined();\n+      expect(result.stdout).toContain(\"this run stays on the detached checkout\");\n+      expect(head(fixture).commit, \"the checkout is left where it was\").toBe(fixture.stale);\n+    } finally {\n+      rmSync(fixture.root, { recursive: true, force: true });\n+    }\n+  });\n+\n+  test(\"a branch this repository does not have leaves the run detached rather than dead\", () => {\n+    const fixture = makeFixture([\"main\"]);\n+    try {\n+      const result = run(\"checkout-pr-branch.ts\", fixture, { BRANCH_NAME: \"atomaton/issue-9\" });\n+\n+      expect(result.status, \"the agent still has to be able to speak\").toBe(0);\n+      expect(result.stdout).toContain(\"::warning::could not fetch atomaton/issue-9\");\n+      expect(result.env.BRANCH).toBeUndefined();\n+      expect(head(fixture).commit).toBe(fixture.stale);\n+    } finally {\n+      rmSync(fixture.root, { recursive: true, force: true });\n+    }\n+  });\n+});\n+\n+describe(\"the branch an `issue` run starts from\", () => {\n+  test(\"a resumed branch is checked out and published\", () => {\n+    const fixture = makeFixture([\"atomaton/issue-9\"]);\n+    try {\n+      const result = run(\"checkout-issue-branch.ts\", fixture, { BRANCH_NAME: \"atomaton/issue-9\" });\n+\n+      expect(result.status).toBe(0);\n+      expect(head(fixture).branch).toBe(\"atomaton/issue-9\");\n+      expect(result.env.BRANCH).toBe(\"atomaton/issue-9\");\n+    } finally {\n+      rmSync(fixture.root, { recursive: true, force: true });\n+    }\n+  });\n+\n+  /**\n+   * The base is where a run starts, not a branch it works on: publishing it would make\n+   * `create_pr` open a pull request from the base onto itself.\n+   */\n+  test(\"the base branch is checked out without being published as BRANCH\", () => {\n+    const fixture = makeFixture([\"main\"]);\n+    try {\n+      const result = run(\"checkout-issue-branch.ts\", fixture, { BASE_BRANCH: \"main\" });\n+\n+      expect(result.status).toBe(0);\n+      expect(head(fixture).branch, \"on the base\").toBe(\"main\");\n+      expect(result.env.BRANCH, \"but nothing for `create_pr` to read\").toBeUndefined();\n+    } finally {\n+      rmSync(fixture.root, { recursive: true, force: true });\n+    }\n+  });\n+\n+  test(\"a resume wins over the base, so a run never re-starts on the base\", () => {\n+    const fixture = makeFixture([\"atomaton/issue-9\"]);\n+    try {\n+      const result = run(\"checkout-issue-branch.ts\", fixture, {\n+        BRANCH_NAME: \"atomaton/issue-9\",\n+        BASE_BRANCH: \"main\",\n+      });\n+\n+      expect(head(fixture).branch).toBe(\"atomaton/issue-9\");\n+      expect(result.env.BRANCH).toBe(\"atomaton/issue-9\");\n+    } finally {\n+      rmSync(fixture.root, { recursive: true, force: true });\n+    }\n+  });\n+\n+  test(\"with neither, the run stays where it is and nothing is published\", () => {\n+    const fixture = makeFixture([\"main\"]);\n+    try {\n+      const result = run(\"checkout-issue-branch.ts\", fixture, {});\n+\n+      expect(result.status).toBe(0);\n+      expect(result.env.BRANCH).toBeUndefined();\n+      expect(head(fixture).commit, \"the checkout is left where it was\").toBe(fixture.stale);\n+    } finally {\n+      rmSync(fixture.root, { recursive: true, force: true });\n+    }\n+  });\n+\n+  /**\n+   * The issue path is not best effort: a branch that was resolved and cannot be fetched\n+   * means the run's own branch is not there, and starting the agent on a tree that is not\n+   * it would put its commits somewhere nobody asked for.\n+   */\n+  test(\"a resolved branch that origin does not have fails the step\", () => {\n+    const fixture = makeFixture([\"main\"]);\n+    try {\n+      const result = run(\"checkout-issue-branch.ts\", fixture, { BRANCH_NAME: \"atomaton/issue-9\" });\n+\n+      expect(result.status).toBe(1);\n+      expect(result.stderr).toContain(\"::error::could not fetch atomaton/issue-9\");\n+      expect(result.env.BRANCH, \"published before the fetch, as the step always did\").toBe(\"atomaton/issue-9\");\n+    } finally {\n+      rmSync(fixture.root, { recursive: true, force: true });\n+    }\n+  });\n+});\ndiff --git a/src/entrypoints/machinery/checkout-issue-branch.ts b/src/entrypoints/machinery/checkout-issue-branch.ts\nnew file mode 100644\nindex 000000000..044e93c87\n--- /dev/null\n+++ b/src/entrypoints/machinery/checkout-issue-branch.ts\n@@ -0,0 +1,57 @@\n+#!/usr/bin/env bun\n+/**\n+ * checkout-issue-branch.ts — put the working tree on the branch this run works on.\n+ *\n+ * `resolve-issue-branch.ts` answered WHICH branch: the one being resumed, or the base to\n+ * start from when there is nothing to resume. This is the second half of that one\n+ * decision, and it is a program because it makes it: of two values handed in, which one\n+ * wins, and whether `BRANCH` is published at all.\n+ *\n+ * ## Resuming publishes `BRANCH`; starting from the base does not\n+ *\n+ * `BRANCH` is what `create_pr` reads as the head branch, and naming the base there would\n+ * open a pull request from the base onto itself. With it unset, the branch\n+ * `commit_and_push` creates is read back from HEAD — which is the state a run wants when\n+ * it has not written anything yet.\n+ *\n+ * ## A run with neither stays where it is\n+ *\n+ * That is a repository whose base branch could not be read. Failing here would stop the\n+ * run before the agent has said anything; staying on the checkout lets it report, and the\n+ * tools that need a branch refuse with a message naming what is missing.\n+ *\n+ * The two values arrive in `env:` and never as command-line text, which is the shape the\n+ * step had before this file: a branch name is data, and nothing here is a shell.\n+ */\n+import { gitRun } from \"../../adapters/github/gh.ts\";\n+import { defineScript } from \"./lib/script-ref.ts\";\n+import { writeGitHubEnv } from \"./lib/step-output.ts\";\n+\n+export const ref = defineScript(import.meta.url);\n+\n+function main(): number {\n+  const resumed = (process.env.BRANCH_NAME ?? \"\").trim();\n+  const base = (process.env.BASE_BRANCH ?? \"\").trim();\n+  if (resumed !== \"\") writeGitHubEnv({ BRANCH: resumed });\n+\n+  const branch = resumed !== \"\" ? resumed : base;\n+  if (branch === \"\") {\n+    console.log(\"no branch to start from; this run stays on the checkout it has\");\n+    return 0;\n+  }\n+\n+  const fetched = gitRun(\"fetch\", \"origin\", `refs/heads/${branch}:refs/remotes/origin/${branch}`);\n+  if (fetched.code !== 0) {\n+    console.error(`::error::could not fetch ${branch} from origin: ${fetched.stderr || fetched.stdout}`);\n+    return 1;\n+  }\n+  const checkedOut = gitRun(\"checkout\", \"-B\", branch, `refs/remotes/origin/${branch}`);\n+  if (checkedOut.code !== 0) {\n+    console.error(`::error::could not check out ${branch}: ${checkedOut.stderr || checkedOut.stdout}`);\n+    return 1;\n+  }\n+  console.log(`on the branch this run starts from: ${branch}`);\n+  return 0;\n+}\n+\n+if (import.meta.main) process.exit(main());\ndiff --git a/src/entrypoints/machinery/checkout-pr-branch.ts b/src/entrypoints/machinery/checkout-pr-branch.ts\nnew file mode 100644\nindex 000000000..8b4e163f4\n--- /dev/null\n+++ b/src/entrypoints/machinery/checkout-pr-branch.ts\n@@ -0,0 +1,68 @@\n+#!/usr/bin/env bun\n+/**\n+ * checkout-pr-branch.ts — name the branch a `pr` run is already on, and re-label the\n+ * commit this run is on with it.\n+ *\n+ * A pull request run checks `refs/pull/N/head` out, and that is not a branch: git leaves\n+ * the run detached, so there was nothing for `commit_and_push` to push to and it built a\n+ * refspec out of git's own description of that state —\n+ *\n+ *     fatal: invalid refspec '(HEAD detached at pull/802/head)'\n+ *\n+ * This is the path `atomaton-validate-pr.yml` dispatches when CI fails, so the one agent\n+ * whose job is to push a fix onto a red pull request was the one that could not. Twice:\n+ * #247, and the run that filed #803.\n+ *\n+ * ## The tip fetched HERE is the re-label target (#301)\n+ *\n+ * `HEAD`, and deliberately not `$GITHUB_SHA`, used to be the target. `actions/checkout`\n+ * snapshots `refs/pull/N/head` at job start, so a push landing between that moment and\n+ * this step left the checkout re-labelling the STALE pull head while the freshly fetched\n+ * remote ref sat one commit ahead. `fetch-events` builds the diff from the API's current\n+ * head a few steps later, and the reviewer's two halves of one evidence base — the\n+ * worktree and the diff — then disagreed inside a single run. Re-labelling the tip\n+ * fetched here is what makes the two agree by construction. `$GITHUB_SHA` stays avoided\n+ * for the same reason: it names the job-start snapshot too.\n+ *\n+ * ## Best effort, both halves\n+ *\n+ * No branch resolved, or a fetch that fails, leaves the run detached rather than stopping\n+ * it before the agent has said anything: the tool that needs a branch then refuses with a\n+ * message naming what is missing. A run that cannot push is a lost fix; a run that cannot\n+ * speak at all is a lost run.\n+ *\n+ * The name comes from `resolve-pr-branch.ts`, which has already put it through\n+ * `git check-ref-format --branch` and the `origin` read. Here it is an argv element and\n+ * never shell text, so a name that got past that is still only a string to git.\n+ */\n+import { gitRun } from \"../../adapters/github/gh.ts\";\n+import { defineScript } from \"./lib/script-ref.ts\";\n+import { writeGitHubEnv } from \"./lib/step-output.ts\";\n+\n+export const ref = defineScript(import.meta.url);\n+\n+function main(): number {\n+  const branch = (process.env.BRANCH_NAME ?? \"\").trim();\n+  if (branch === \"\") {\n+    console.log(\"no pull request head branch to check out; this run stays on the detached checkout\");\n+    return 0;\n+  }\n+\n+  // The remote-tracking ref as well, so a later `sync_branch` compares against something\n+  // current rather than against nothing.\n+  const fetched = gitRun(\"fetch\", \"origin\", `refs/heads/${branch}:refs/remotes/origin/${branch}`);\n+  if (fetched.code !== 0) {\n+    console.log(`::warning::could not fetch ${branch} from origin; this run stays on the detached checkout`);\n+    return 0;\n+  }\n+  const labelled = gitRun(\"checkout\", \"-B\", branch, `refs/remotes/origin/${branch}`);\n+  if (labelled.code !== 0) {\n+    console.log(`::warning::could not check out ${branch}; this run stays on the detached checkout`);\n+    return 0;\n+  }\n+  writeGitHubEnv({ BRANCH: branch });\n+  console.log(`on the pull request's head branch: ${branch}`);\n+  return 0;\n+}\n+\n+if (import.meta.main) process.exit(main());\ndiff --git a/src/entrypoints/machinery/lib/step-output.ts b/src/entrypoints/machinery/lib/step-output.ts\nindex 385b1ffb4..906887392 100644\n--- a/src/entrypoints/machinery/lib/step-output.ts\n+++ b/src/entrypoints/machinery/lib/step-output.ts\n@@ -14,6 +14,10 @@\n  *\n  * The bytes are the contract with the workflow: one `name=value` line per output, in\n  * the order given.\n+ *\n+ * `writeGitHubEnv` is the same idea for the other file a step writes: `$GITHUB_ENV`\n+ * carries a value to the LATER STEPS of the job, where `$GITHUB_OUTPUT` carries it to the\n+ * next step as an expression.\n  */\n import { appendFileSync } from \"node:fs\";\n \n@@ -77,3 +81,16 @@ function block(name: string, value: string): string {\n   const body = value === \"\" || value.endsWith(\"\\n\") ? value : `${value}\\n`;\n   return `${name}<<${delimiter}\\n${body}${delimiter}\\n`;\n }\n+\n+/**\n+ * Append variables to `$GITHUB_ENV`, in the order given.\n+ *\n+ * Nothing is written outside a workflow, exactly as for the outputs: a script a person\n+ * runs by hand has no later step to hand anything to, and a missing variable read there\n+ * as `undefined` would otherwise be a crash in the middle of a working script.\n+ */\n+export function writeGitHubEnv(variables: Readonly<Record<string, string>>): void {\n+  const path = process.env.GITHUB_ENV;\n+  if (!path) return;\n+  appendFileSync(path, Object.entries(variables).map(([name, value]) => `${name}=${value}\\n`).join(\"\"));\n+}\ndiff --git a/src/entrypoints/machinery/plan-deploy.ts b/src/entrypoints/machinery/plan-deploy.ts\nindex 174f636b6..0f9ca9c49 100644\n--- a/src/entrypoints/machinery/plan-deploy.ts\n+++ b/src/entrypoints/machinery/plan-deploy.ts\n@@ -77,7 +77,7 @@ import { parseAcrossReleases } from \"./lib/cli.ts\";\n import { publishWaves } from \"./lib/publish-matrix.ts\";\n import { defineScript } from \"./lib/script-ref.ts\";\n import { writeStepOutput } from \"./lib/step-output.ts\";\n-import { waitFor } from \"../../domain/delivery/wave-plan.ts\";\n+import { waitAttempts, waitFor } from \"../../domain/delivery/wave-plan.ts\";\n \n export interface PlanDeployArgs {\n   /** The ref this run is for; `refs/tags/<name>` selects the tag list. */\n@@ -215,7 +215,10 @@ function publishTagsBefore(\n function publishWait(all: readonly DeployJob[]): void {\n   // Written even when nothing is selected: a job's `timeout-minutes` is read from this\n   // output, and a job whose condition skips it still has the expression evaluated.\n-  writeStepOutput({ wait_minutes: String(waitFor(all)) }, { stdout: true });\n+  // `wait_attempts` is the same wait as a poll budget — derived here rather than in the\n+  // workflow file, because a GitHub expression cannot multiply (#1330).\n+  const minutes = waitFor(all);\n+  writeStepOutput({ wait_minutes: String(minutes), wait_attempts: String(waitAttempts(minutes)) }, { stdout: true });\n }\n \n /**\ndiff --git a/src/verify-release-archive.ts b/src/verify-release-archive.ts\nindex 35a131a6c..30a79ab8c 100644\n--- a/src/verify-release-archive.ts\n+++ b/src/verify-release-archive.ts\n@@ -27,7 +27,15 @@\n  * - every entry is UTF-8 text and holds no NUL byte. That is a property of the\n  *   deliverable — it is text an adopter diffs, merges and reviews — and it is\n  *   asserted only on the producing side. The consumer keeps reading whatever an\n- *   earlier release shipped.\n+ *   earlier release shipped;\n+ * - every entry's bytes are the bytes the build holds at the same path, with the\n+ *   two sizes named. The manifest is the build's own inventory, so it cannot notice\n+ *   an asset taken from a DIFFERENT tree: a zip rewritten after it was taken, or a\n+ *   member that came back re-encoded, agrees about every path and is still not what\n+ *   this checkout built. #1328 is the measured cost — a release whose YAML came back\n+ *   hard-wrapped at 500 characters, invalid to every YAML parser, published with\n+ *   nothing reporting it. The sizes are printed because a re-wrap is a few bytes\n+ *   longer at the same path, not a different file.\n  *\n  * Each finding is printed as a `::error::` line, so CI annotates the path it is\n  * about, and any finding fails the run. A clean asset prints nothing at all: the\n@@ -41,15 +49,17 @@\n  *\n  * Usage:\n  *   bun src/verify-release-archive.ts --tag v0.1.0 \\\n- *     --manifest dist/.github/atomaton-release.json --archive atomaton-delivery.zip\n+ *     --manifest dist/.github/atomaton-release.json --archive atomaton-delivery.zip \\\n+ *     --dist dist\n  */\n-import { readFileSync } from \"node:fs\";\n+import { readFileSync, readdirSync } from \"node:fs\";\n+import { join } from \"node:path\";\n import { parseArgs } from \"node:util\";\n import { RELEASE_MANIFEST } from \"./domain/machinery/machinery-layout.ts\";\n import type { ReleaseManifest } from \"./domain/machinery/release-manifest.ts\n```\n\n*[Diff truncated at 30000 characters due to size]*",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-13T21:03:03Z",
+        "event_type": "pr_diff",
+        "id": "pr-1359-diff",
+        "layer": "github-context",
+        "sha": "bce540bb",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_91238bed6d214d5797295f5b",
+          "type": "function",
+          "function": {
+            "name": "merge_base_into_branch",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "reasoning_content": "Reviewer asked to merge base and resolve conflicts. Call merge_base_into_branch.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"conflicts\",\"branch\":\"atomaton/issue-1328\",\"base\":\"main\",\"base_sha\":\"be65d5474b7dd6718c485702fa1d97932ee13100\",\"files\":[\"src/workflows/atomaton-runner.wac.ts\"],\"note\":\"Nothing was committed. The conflicts are in the worktree: a text file with git's markers, and every one of them with both sides in the index (`git show :2:<path>` for this branch, `git show :3:<path>` for the base). Resolve each and declare it in resolved_paths on commit_and_push, which closes the merge.\"}",
+      "tool_call_id": "call_91238bed6d214d5797295f5b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_3d0e1bde74dd4e228d6bb163",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git diff --name-only; grep -n \\\"<<<<<<<\\\\|=======\\\\|>>>>>>>\\\" src/workflows/atomaton-runner.wac.ts | head -10\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/workflows/atomaton-runner.wac.ts\\nsrc/workflows/atomaton-runner.wac.ts\\n28:<<<<<<< HEAD\\n31:=======\\n33:>>>>>>> refs/remotes/origin/main\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":194}",
+      "tool_call_id": "call_3d0e1bde74dd4e228d6bb163"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_6d3a55caa65347b7bb45ebd6",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":25,\"offset\":15,\"path\":\"src/workflows/atomaton-runner.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/workflows/atomaton-runner.wac.ts lines 15-39 of 1097\n\n15\timport { EXPORTED_MACHINERY, machineryPath, scriptCommand, scriptCommandWithArgs } from \"./actions/script-call.ts\";\n16\timport { SetupBunAction } from \"./actions/third-party.ts\";\n17\timport { CacheAction } from \"./actions/cache.ts\";\n18\timport { environmentSetupStep } from \"./actions/environment-setup.ts\";\n19\timport { providerCredentialCheckStep } from \"./actions/provider-credential-check.ts\";\n20\timport { MODEL_CACHE_DIR } from \"../domain/machinery/model-cache.ts\";\n21\timport { ref as manageTurnLabelsRef } from \"../entrypoints/machinery/manage-turn-labels.ts\";\n22\timport { ref as notifyLimitReachedRef } from \"../entrypoints/machinery/notify-limit-reached.ts\";\n23\timport { ref as injectUncommittedNoticeRef } from \"../entrypoints/machinery/inject-uncommitted-notice.ts\";\n24\timport { ref as saveWorkspaceRef } from \"../entrypoints/machinery/save-workspace.ts\";\n25\timport { ref as writeMetricsReportRef } from \"../entrypoints/machinery/write-metrics-report.ts\";\n26\timport { ref as writeIssueTreeDashboardRef } from \"../entrypoints/machinery/write-issue-tree-dashboard.ts\";\n27\timport { ref as mergeToolPackagesRef } from \"../entrypoints/machinery/merge-tool-packages.ts\";\n28\t<<<<<<< HEAD\n29\timport { ref as checkoutIssueBranchRef } from \"../entrypoints/machinery/checkout-issue-branch.ts\";\n30\timport { ref as checkoutPrBranchRef } from \"../entrypoints/machinery/checkout-pr-branch.ts\";\n31\t=======\n32\timport { ref as cloneDeclaredRepositoriesRef } from \"../entrypoints/machinery/clone-declared-repositories.ts\";\n33\t>>>>>>> refs/remotes/origin/main\n34\timport { NODE_TYPES } from \"../domain/work/node-type.ts\";\n35\timport { SESSION_MODES } from \"../domain/work/comment-command.ts\";\n36\timport { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep } from \"./runner/branch.ts\";\n37\timport {\n38\t  buildContextStep,\n39\t  injectCalleesStep,\n\n[1058 more lines. Continue with read(path: \"src/workflows/atomaton-runner.wac.ts:40\"), or add offset: 40 to this call.]",
+      "tool_call_id": "call_6d3a55caa65347b7bb45ebd6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_ab695ac4612742a99576faa3",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"import { ref as checkoutIssueBranchRef } from \\\"../entrypoints/machinery/checkout-issue-branch.ts\\\";\\nimport { ref as checkoutPrBranchRef } from \\\"../entrypoints/machinery/checkout-pr-branch.ts\\\";\\nimport { ref as cloneDeclaredRepositoriesRef } from \\\"../entrypoints/machinery/clone-declared-repositories.ts\\\";\",\"old_string\":\"<<<<<<< HEAD\\nimport { ref as checkoutIssueBranchRef } from \\\"../entrypoints/machinery/checkout-issue-branch.ts\\\";\\nimport { ref as checkoutPrBranchRef } from \\\"../entrypoints/machinery/checkout-pr-branch.ts\\\";\\n=======\\nimport { ref as cloneDeclaredRepositoriesRef } from \\\"../entrypoints/machinery/clone-declared-repositories.ts\\\";\\n>>>>>>> refs/remotes/origin/main\",\"path\":\"src/workflows/atomaton-runner.wac.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/atomaton-runner.wac.ts.",
+      "tool_call_id": "call_ab695ac4612742a99576faa3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_e65db3d7165c403082c926a6",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -c \\\"<<<<<<<\\\\|>>>>>>>\\\" src/workflows/atomaton-runner.wac.ts; bun run typecheck 2>&1 | tail -1; bun run synth 2>&1 | tail -1\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"0\\n$ tsc --noEmit\\nbuild-dist: wrote .github/atomaton-release.json for v0.42.0 (154 files)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":5129}",
+      "tool_call_id": "call_e65db3d7165c403082c926a6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_f897e1b1ffdd4a22a093501b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"for f in dist/.github/workflows/*.yml; do awk -v f=\\\"$f\\\" 'length($0)>300{c++; print f}' \\\"$f\\\"; done | head; echo ---; timeout 200 bun test ./tests/contract/generated-workflow-line-length.test.ts ./tests/contract/generated-workflow-syntax.test.ts 2>&1 | tail -3; timeout 120 bun test ./src/workflows/actions/wave-fallback.test.ts ./src/entrypoints/machinery/checkout-branch.test.ts 2>&1 | tail -3\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"---\\n 0 fail\\n 23 expect() calls\\nRan 4 tests across 2 files. [23.00ms]\\n 0 fail\\n 56 expect() calls\\nRan 17 tests across 2 files. [512.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":690}",
+      "tool_call_id": "call_f897e1b1ffdd4a22a093501b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_64622e567c7a4631802fe89f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"timeout 250 bun test ./tests/contract 2>&1 | tail -3; git status --short\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" 0 fail\\n 4845 expect() calls\\nRan 727 tests across 70 files. [16.64s]\\nM  .github/atomaton/scripts/check-live-tools.sh\\nM  README.md\\nM  docs/tools/boundaries.md\\nM  docs/tools/how-it-works/delegating-a-piece-of-work.md\\nM  docs/tools/how-it-works/how-long-a-tool-has.md\\nM  docs/tools/how-it-works/routing-a-credential.md\\nM  docs/tools/how-it-works/the-tools-file.md\\nM  docs/tools/overview.md\\nM  docs/tools/reference.md\\nM  src/adapters/github/issue-index.test.ts\\nM  src/adapters/github/issue-index.ts\\nM  src/build-dist.ts\\nM  src/content/README.md\\nM  src/content/agent-definitions/engineer.md\\nM  src/content/delegates/delegate/tools.yaml\\nM  src/content/delegates/delegate_large/tools.yaml\\nM  src/content/delegates/delegate_readonly/agent.md\\nM  src/content/delegates/delegates.yaml\\nM  src/content/prompt-template.md\\nA  src/content/skills/research/reference-repos/SKILL.md\\nA  src/domain/machinery/declared-repositories.test.ts\\nA  src/domain/machinery/declared-repositories.ts\\nM  src/domain/machinery/effective-tools.ts\\nM  src/domain/machinery/machinery-layout.ts\\nM  src/domain/machinery/shipped-servers.test.ts\\nM  src/domain/machinery/shipped-servers.ts\\nM  src/domain/machinery/tool-server.ts\\nA  src/entrypoints/defaults.yaml\\nM  src/entrypoints/machinery/check-live-tools.ts\\nA  src/entrypoints/machinery/clone-declared-repositories.test.ts\\nA  src/entrypoints/machinery/clone-declared-repositories.ts\\nM  src/entrypoints/machinery/config-failure-modes.test.ts\\nM  src/entrypoints/machinery/expire-checks-wait.ts\\nA  src/entrypoints/machinery/lib/park-handback.ts\\nM  src/entrypoints/machinery/request-stop.test.ts\\nM  src/entrypoints/machinery/request-stop.ts\\nM  src/entrypoints/machinery/validate-deliverable.ts\\nM  src/entrypoints/machinery/validate-pull-request.test.ts\\nM  src/entrypoints/machinery/validate-pull-request.ts\\nM  src/entrypoints/machinery/write-tools-file.ts\\nD  src/entrypoints/tools/defaults.yaml\\nM  src/entrypoints/tools/hooks/shell-guard.test.ts\\nM  src/entrypoints/tools/hooks/shell-guard.ts\\nM  src/entrypoints/tools/mcp/delegate.ts\\nM  src/entrypoints/tools/mcp/files.ts\\nA  src/entrypoints/tools/mcp/github-public.ts\\nM  src/entrypoints/tools/mcp/lib/fetch-body.ts\\nA  src/entrypoints/tools/mcp/lib/github-public/read-thread.ts\\nA  src/entrypoints/tools/mcp/lib/github-public/read.ts\\nA  src/entrypoints/tools/mcp/lib/github-public/search-issues.ts\\nM  src/entrypoints/tools/mcp/lib/github/issues.ts\\nM  src/entrypoints/tools/mcp/lib/github/plumbing.ts\\nM  src/entrypoints/tools/mcp/lib/github/pr-read.ts\\nM  src/entrypoints/tools/mcp/mcp.test.ts\\nM  src/shared/bm25.test.ts\\nM  src/shared/bm25.ts\\nA  src/shared/safe-end.test.ts\\nA  src/shared/safe-end.ts\\nM  src/shared/tool-output.ts\\nM  src/workflows/atomaton-runner.test.ts\\nUU src/workflows/atomaton-runner.wac.ts\\nM  src/workflows/atomaton-validate-pr.wac.ts\\nM  src/workflows/runner/paths.ts\\nM  src/workflows/runner/run-agent.ts\\nM  tests/contract/agent-definitions.test.ts\\nM  tests/contract/attachments-fetch.test.ts\\nM  tests/contract/awaiting-checks.test.ts\\nM  tests/contract/config-parse-sites.test.ts\\nM  tests/contract/delegate-live-tools.test.ts\\nM  tests/contract/deployment-contract.test.ts\\nM  tests/contract/exact-tool-sets.test.ts\\nM  tests/contract/live-tools-check.test.ts\\nM  tests/contract/pr-read-sites.test.ts\\nM  tests/contract/skill-catalog.test.ts\\nM  tests/e2e/run-agent.e2e.test.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":16802}",
+      "tool_call_id": "call_64622e567c7a4631802fe89f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_77f8bfb8cade4a88930f12bb",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\":\"Merge main into atomaton/issue-1328\\n\\nResolves the conflict in src/workflows/atomaton-runner.wac.ts: keeps both\\nthe checkout scripts introduced here (#1332) and clone-declared-repositories\\nfrom main. Verified: typecheck, synth (154 files), generated-workflow syntax\\nand line-length tests, wave-fallback and checkout-branch tests, 727 contract\\ntests — 0 fail.\",\"resolved_paths\":[\"src/workflows/atomaton-runner.wac.ts\"]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true,\"merge_head\":\"be65d5474b7dd6718c485702fa1d97932ee13100\"}",
+      "tool_call_id": "call_77f8bfb8cade4a88930f12bb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_4a56f02e2c774744919b5e65",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\":\"atomaton/issue-1328\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "call_4a56f02e2c774744919b5e65"
+    },
+    {
+      "role": "assistant",
+      "content": "コンフリクトを解消し、pushしました。\n\n- `src/workflows/atomaton-runner.wac.ts` の1か所のみ：main側が追加した `clone-declared-repositories` のimportと、こちらの `checkout-issue-branch` / `checkout-pr-branch` のimportが同じ位置で競合したため、両方を残しました。マージ後に `bun run typecheck`、`bun run synth`（154ファイル）、生成ワークフローの構文・行長テスト、`wave-fallback` / `checkout-branch` のテスト、contract 727テストすべて0 failを確認済みです。\n- CIはマージコミットに対してこれから走ります（この時点ではまだチェックが立っていません）。解消後のヘッドでレビューが再開されます。\n\nreviewerが指摘した点も踏まえています：\n\n- `wave-fallback.ts` ヘッダーの「ワークフローはrunブランチから来る」という記述は実際と違う（deploy/checkともdefault branchでdispatchされ、本番では発火しない）。このPRではコードは変更せず、事実違いの記録はこのコメントで残します。フォールバックを残すか削るかは別判断としてここに記録しておきます。\n- マージは人が行う（`publish-release.sh` が `governance-change` のため）。マージ後、Releaseワークフローを `bump: patch` で起動して v0.42.1 を宣言・配布してください。これで live の `.github/workflows/atomaton-deploy.yml` と既存adopterの `* 6` 式が修正されたジェネレータで置き換わります。\n\n@yuma-seno コンフリクト解消済み、push完了。CI通過後のマージはご判断ください。マージ後は `bump: patch` でReleaseを起動すればv0.42.1が出ます。",
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7680377287,
+        "agent": "atomaton"
+      }
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 9,
+      "event_count": 12,
       "session_number": "1328",
-      "snapshot_hash": "b25e4e14cbeb00794d4867957a031ac12ce6284d1d8bbba2ffa676198e22b94d",
+      "snapshot_hash": "f448a10ef7c7fad959aa9e99f42d6bccb91ee7a1b8c04eba06f655811057a643",
       "type": "issue",
       "version": 1
     }
@@ -4804,6 +5026,30 @@
         }
       },
       "started": "2026-12-13T20:32:38Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T21:06:56Z",
+      "ended_because": "completed",
+      "iterations": 10,
+      "loop_recoveries": 0,
+      "messages": 510,
+      "seconds": 103,
+      "server_calls": {
+        "files": {
+          "edit": 1,
+          "read": 1
+        },
+        "github": {
+          "commit_and_push": 1,
+          "get_check_runs": 1,
+          "merge_base_into_branch": 1
+        },
+        "shell": {
+          "bash": 4
+        }
+      },
+      "started": "2026-12-13T21:05:13Z"
     }
   ]
 }
