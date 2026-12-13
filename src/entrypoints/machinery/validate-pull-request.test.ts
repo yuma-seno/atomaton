@@ -1122,38 +1122,40 @@ describe("notifyCiWaiting, through the whole script", () => {
     }, WAIT);
 
     // #1299 as the thread actually was (PR #1298): the reviewer handed off with
-    // `/engineer` in its result comment, the hand-off dispatch posted its marker beside
-    // it and named the COMMENT as the ask its run would claim (#285) — so the run claimed
-    // the comment and nobody ever claimed the marker. The run pushed, ended waiting on
-    // the checks, and CI came back green. Read as the newest call, the marker named
-    // `engineer`, and the dispatch answering it refused that marker as `run-coming`:
-    // nobody started and the hold came down. Both the marker and the comment its run
-    // answered are spent, so the verdict names the pull request's own `/reviewer` line.
-    test("a marker no run ever claimed is not the call the verdict dispatches", () => {
+    // `/engineer` in its result comment, and the hand-off's dispatch posted its marker
+    // beside it. That run CLAIMED the dispatch and then died — the claim stands, nothing
+    // answers it, and the hand-off comment it named is answered by nothing either. With
+    // the marker read as spent, the verdict fell past it to the hand-off comment and
+    // dispatched `engineer` for work a run had already done; the dispatch that then
+    // quoted that ask refused it (`run-coming`) and the turn the new head needed was
+    // lost. The marker is what a run is started for — the dead claim is what `claim-turn`
+    // retakes — so the verdict names it, and the hold stays.
+    test("a marker a run claimed and never answered is still the call the verdict dispatches", () => {
       const v = runValidation({
         existing: ciActionRun("completed", "success"),
         thread: [
           { id: 8, body: "/engineer\n\nOne defect is left, and it is documentation.", user: { type: "Bot" } },
           {
             id: 9,
-            body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this pull request.",
+            body:
+              "<!-- atomaton:dispatch=engineer -->\n" +
+              "<!-- atomaton:took=9 run=2 -->\n" +
+              "Atomaton: `engineer` starting on this pull request.",
             user: { type: "Bot" },
           },
-          { id: 10, body: "<!-- atomaton:took=8 run=2 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } },
           HOLD(20),
-          { id: 21, body: "<!-- atomaton:ended=waiting answers=8 run=2 -->\nAtomaton: waiting on the checks.", user: { type: "Bot" } },
         ],
         agents: ["engineer", "reviewer"],
         extraRules: [
-          // The pull request's own line is the request left standing; `latestRequestOn`
-          // reads it off the node's body, and `readPullRequest` off the `pr view`.
-          { match: ["api", "repos/o/r/issues/7", "--jq"], notMatch: ["comments"], stdout: "/reviewer\n\nPart of #1297" },
-          { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: "/reviewer\n\nPart of #1297" }) },
+          // The run the dead claim names has finished, so the claim is not a live run
+          // holding the node: `holdHealed` answers the dead turn a retake is for.
+          { match: ["api", "repos/o/r/actions/runs/2"], stdout: JSON.stringify({ status: "completed", conclusion: "cancelled" }) },
           ...askingRules,
         ],
       });
-      expect(v.out.next_agent).toBe("reviewer");
-      expect(v.out.next_claim_kind).toBe("body");
+      expect(v.out.next_agent).toBe("engineer");
+      expect(v.out.next_claim_kind).toBe("comment");
+      expect(v.out.next_claim_id).toBe("9");
       expect(deleted(v.ghCalls, 20)).toBe(false);
     }, WAIT);
   });

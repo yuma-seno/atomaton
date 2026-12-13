@@ -496,36 +496,19 @@ describe("latestRequest", () => {
     ).toEqual({ agent: "engineer", claim: { kind: "body", agent: "engineer" } });
   });
 
-  // #1299 as the thread actually was (PR #1298): the hand-off dispatch named its own
-  // result comment as the ask (#285) and posted its marker beside it, so the run's
-  // claim names the COMMENT and nothing ever names the marker. The marker is spent and
-  // the request a run must be started for is the comment the claim names — quoting the
-  // marker is what refused as `run-coming`.
-  test("a marker whose run took up another ask does not name the next agent", () => {
-    const handoff = humanAt("/engineer");
-    const marker = machineAt("DISPATCH engineer");
-    expect(
-      latestRequest("", [handoff, marker, machineAt(`CLAIM ${handoff.id} RUN 2`)], markerReaders),
-    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: handoff.id } });
-  });
-
-  // The same thread once that run ended awaiting the checks: both the marker and the
-  // hand-off comment it was dispatched for are spent, so the newest request still
-  // standing is the person's own command from before — the call the new head needs.
-  test("a marker and the ask its run answered both come off the scan", () => {
+  // #1299: a hand-off's request is spent by the dispatch marker that goes out for it.
+  // The run that marker starts claims the MARKER (the non-claim path names the marker as
+  // the ask), so the hand-off comment itself keeps no record of the run that served it.
+  // Reading it as still standing dispatched the agent of a run that had already happened
+  // — the next head's review lost to a second run of the work that had just been done.
+  test("a hand-off's request is spent by the dispatch marker it was started with", () => {
     const command = humanAt("/reviewer");
     const handoff = humanAt("/engineer");
     const marker = machineAt("DISPATCH engineer");
     expect(
       latestRequest(
         "",
-        [
-          command,
-          handoff,
-          marker,
-          machineAt(`CLAIM ${handoff.id} RUN 2`),
-          machineAt(`RESULT waiting ANSWERS ${handoff.id}`),
-        ],
+        [command, handoff, marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT waiting ANSWERS ${marker.id}`)],
         markerReaders,
       ),
     ).toEqual({ agent: "reviewer", claim: { kind: "comment", id: command.id } });
@@ -533,8 +516,8 @@ describe("latestRequest", () => {
 
   // A marker a run claimed IN PLACE and never answered is the dead claim `holdHealed`
   // frees and `claim-turn` retakes: the marker is still the request the next run is
-  // started for, and the claim inside its own body is not a record of the dispatch
-  // having gone somewhere else (#1207).
+  // started for — `claim-turn` re-claims the marker it finds the dead line on (#1194,
+  // #1207) — and the claim inside its own body is not consumption.
   test("a marker whose run claimed it and never ended still stands", () => {
     const marker = machineAt("DISPATCH engineer");
     const claimed = { ...marker, body: `${marker.body}\nCLAIM ${marker.id} RUN 2` };
@@ -758,18 +741,22 @@ describe("askSuperseded", () => {
     expect(askSuperseded(thread, readers, A, "reviewer")).toBe("newer-open-ask");
   });
 
-  // #1299: the marker the quoted ask's OWN hand-off dispatch posted is not a newer
-  // request superseding it. The dispatch named the quoted comment as the ask its run
-  // would claim (#285), so the claim after the marker names THAT comment and the
-  // marker names nothing at all; read as an open ask, the marker refused the dispatch
-  // and closed the very ask the run had taken up.
-  test("the marker the quoted ask's own dispatch posted does not supersede it (#1299)", () => {
+  // #1299: a newer ask a run has CLAIMED and not answered is not an open request. The
+  // older ask is refused — the thread moved past it — but its own fate is not this
+  // dispatch's to settle: a claim no ending answers is the dead turn `holdHealed` frees
+  // and `claim-turn` retakes (#1207), and closing the older ask there removed the one
+  // request that turn could still be re-started for.
+  test("a newer ask a run has claimed and not answered is refused without closing the older one", () => {
     const thread = [
       at(A, human("/engineer")),
       at(newer, machine("DISPATCH engineer")),
-      at(newer + 1, machine(`CLAIM ${A} RUN 7`)),
+      at(newer + 1, machine(`CLAIM ${newer} RUN 7`)),
     ];
-    expect(askSuperseded(thread, readers, A, "engineer")).toBeUndefined();
+    expect(askSuperseded(thread, readers, A, "engineer")).toBe("newer-claimed-ask");
+    // The same thread once that run ended hands the older ask's fate back to the
+    // thread, the way it always did: answered is not claimed.
+    const answered = [...thread, at(newer + 2, machine(`RESULT waiting ANSWERS ${newer}`))];
+    expect(askSuperseded(answered, readers, A, "engineer")).toBeUndefined();
   });
 
   test("the dispatched agent's own verdict already on the thread is superseded (#282)", () => {

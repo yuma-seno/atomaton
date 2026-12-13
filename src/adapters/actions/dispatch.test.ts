@@ -335,6 +335,28 @@ describe("the answers-request check (#285)", () => {
     expect(runAnswers({ target: 300, ask: 1, thread: [threadRule(300, comments)] }).outcome).toBe("dispatched");
   });
 
+  // #1299: the newer ask's own fate is not a dispatch's to settle. A claim no ending
+  // answers may be the dead turn `holdHealed` frees and `claim-turn` retakes (#1207), so
+  // the older ask stays where it is — closing it removed the one request a retake could
+  // start the next run for, which is how PR #1298 lost the turn.
+  test("a newer ask a run has claimed is refused without closing the older command", () => {
+    const marker = { id: 8, body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting.", user: { type: "Bot" } };
+    const claimed = {
+      id: 8,
+      body: `${marker.body}\n<!-- atomaton:took=8 run=2 -->\nAtomaton: claimed this turn.`,
+      user: { type: "Bot" },
+    };
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      ask: 7,
+      agent: "engineer",
+      thread: [threadRule(300, [COMMAND(7, "engineer"), claimed])],
+    });
+    expect(outcome).toBe("superseded");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    expect(ghCalls.some((call) => call.includes("POST") || call.includes("DELETE"))).toBe(false);
+  });
+
   test("a thread the caller just handed off (`handed-off`) is dispatched — the reload keeps working", () => {
     // The reload quotes its own hand-off comment as the ask: claimed by nobody yet
     // (the dispatch IS what starts the run that claims it) and answered by nothing.
@@ -520,41 +542,29 @@ describe("a request the pull request's body carries (#1230)", () => {
   });
 
   /**
-   * #1299: the hand-off dispatch posts a marker and names its OWN result comment as the
-   * ask its successor claims (#285), so the marker is never claimed and the claim and
-   * ending name that comment. A verdict that reads the marker as the request dispatches
-   * the agent of a run that already happened, and the dispatch then refuses that marker
-   * as `run-coming` — nobody starts and the hold comes down. With the marker and the
-   * comment its run answered read as spent, the body's request is what stands, and the
-   * dispatch answering it goes.
+   * #1299: the run a non-claim dispatch starts claims the MARKER — `dispatchRunner` names
+   * the marker as the run's ask whichever ask the caller quoted — so a marker a run took
+   * up has a run that will answer it. A verdict quoting that marker is the dead claim
+   * `holdHealed` frees: it must go through and let `claim-turn` re-take the marker, not
+   * refuse it as a run that is still coming.
    */
-  test("the marker a hand-off left behind does not leave the body's request unanswerable", () => {
-    const handoff = { id: 8, body: "/engineer\n\nOne defect is left.", user: { type: "Bot" } };
+  test("a hand-off's marker a run claimed and did not answer is not refused as run-coming", () => {
+    const handoff = { id: 7, body: "/engineer\n\nOne defect is left.", user: { type: "Bot" } };
     const marker = {
-      id: 9,
+      id: 8,
       body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this pull request.",
       user: { type: "Bot" },
     };
-    const claim = {
-      id: 10,
-      body: "<!-- atomaton:took=8 run=2 -->\nAtomaton: claimed this turn.",
-      user: { type: "Bot" },
-    };
-    const held = {
-      id: 11,
-      body: "<!-- atomaton:hold=validation -->\nAtomaton: CI is running on this pull request; the result routes what happens next.",
-      user: { type: "Bot" },
-    };
-    const parked = {
-      id: 12,
-      body: "<!-- atomaton:ended=waiting answers=8 run=2 -->\nAtomaton: waiting on the checks.",
+    const claimed = {
+      id: 8,
+      body: `${marker.body}\n<!-- atomaton:took=8 run=2 -->\nAtomaton: claimed this turn.`,
       user: { type: "Bot" },
     };
     const { outcome, ghCalls } = runAnswers({
       target: 300,
-      claim: "body",
-      agent: "reviewer",
-      thread: [bodyNames("reviewer"), threadRule(300, [handoff, marker, claim, held, parked])],
+      ask: 8,
+      agent: "engineer",
+      thread: [bodyNames("reviewer"), threadRule(300, [handoff, claimed])],
     });
     expect(outcome).toBe("dispatched");
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
@@ -722,6 +732,8 @@ describe("the refused hand-off (#194)", () => {
     env?: Record<string, string>;
     /** The agent starting this run; absent for a person's or the machinery's dispatch. */
     dispatchedBy?: string;
+    /** The ask the caller named — the runner's hand-off names its own result comment (#285). */
+    ask?: number;
   }): { outcome: string; stderr: string; ghCalls: string[][]; ops: Record<string, unknown>[] } {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-refusal-"));
     const opsLog = join(dir, "ops.log");
@@ -737,6 +749,7 @@ const outcome = dispatchRunner({
   repo: ${opts.repo === null ? "undefined" : JSON.stringify(opts.repo ?? "owner/repo")},
   ${opts.withIdentity ? 'refusalEnding: { answers: 900, run: 42 },' : ""}
   ${opts.dispatchedBy === undefined ? "" : `dispatchedBy: ${JSON.stringify(opts.dispatchedBy)},`}
+  ${opts.ask === undefined ? "" : `ask: ${opts.ask},`}
 });
 console.log(outcome);
 `,
@@ -1048,6 +1061,23 @@ console.log(outcome);
 
     const byNobody = markerOf();
     expect(byNobody, "a person's or the machinery's dispatch names no starter").not.toContain("atomaton:dispatched-by");
+  });
+
+  /**
+   * #1299: the run's ask is the MARKER, whatever ask the caller quoted.
+   *
+   * The hand-off names its own result comment as the ask today (#285), and the run used
+   * to be started with that id — which left the caller's comment claimed by the run, the
+   * marker claimed by nobody, and no single comment carrying the whole record: the claim
+   * on one, the dispatch on the other. The marker is what this module posted for the run
+   * it starts, so it is what the run claims and what its ending answers; the caller's
+   * comment stays a request whose dispatch is on the thread.
+   */
+  test("the run this dispatch starts is started with the marker as its ask", () => {
+    const { outcome, ghCalls } = runHandoff({ target: 400, state: "open", ask: 900 });
+    expect(outcome).toBe("dispatched");
+    const runnerCall = ghCalls.find((call) => call[0] === "workflow") ?? [];
+    expect(runnerCall.find((arg) => arg.startsWith("ask="))).toBe("ask=555");
   });
 
   /**
@@ -1446,6 +1476,9 @@ console.log(outcome);
     const { outcome, ghCalls } = runMarkerless({ target: 500, ask: 900 });
     expect(outcome).toBe("dispatched");
     const dispatch = ghCalls.find((call) => call[0] === "workflow") ?? [];
-    expect(dispatch.join(" ")).toContain("ask=900");
+    // With no marker posted there is nothing on the thread for the run to claim, so it
+    // is started with no ask and mints its own at claim time (#636) — the shape a
+    // body-started run has always had.
+    expect(dispatch.join(" ")).toContain("ask= ");
   });
 });

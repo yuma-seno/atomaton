@@ -973,7 +973,10 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
  * holds is a command nobody will act on, and a `/reviewer` left on the thread after a
  * newer `/engineer` took the turn is a request every later reader takes for a live one
  * (#822). A replacement leaves the comment where it is and records the closing on that
- * notice instead (#1289).
+ * notice instead (#1289). `newer-claimed-ask` posts nothing either: the newer ask is
+ * CLAIMED, and a claim no ending answers may be the dead turn a retake is coming for
+ * (#1207), so closing the older request would close the one it can be re-started for
+ * (#1299).
  *
  * ## Why the read is probed before it is trusted
  *
@@ -1046,8 +1049,8 @@ function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | un
   // otherwise stay on the thread as a live-looking request. The comment stays where its
   // author wrote it and the notice's record is what closes the ask (#1289). The other
   // reasons are the thread having done something WITH this ask — a hand-off, a `waiting`
-  // park, the dispatched agent's own verdict — and there the comment is the record of
-  // work that started, which stays.
+  // park, the dispatched agent's own verdict, a newer ask a run has only CLAIMED — and
+  // there the comment is the record of work that started, which stays.
   if (why === "newer-open-ask") closeAskOf(d, { kind: "replaced" });
   return "superseded";
 }
@@ -1394,9 +1397,10 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
   // other way: the request it names must still be waiting (#285, #1230). A dispatch
   // whose caller already wrote the directive comment (`markerCommentId`) uses that
   // comment as the marker rather than posting a second one. Either way the run starts
-  // with an `ask` to claim: the claim's own comment where the request lives on one,
-  // the marker's id where the marker is the ask, and nothing for a request the node's
-  // body carries — that run mints its marker at claim time (#636).
+  // with the MARKER as its `ask`: one comment carries the dispatch, the claim and the
+  // ending that answers it, and the caller's own comment stays a request rather than
+  // becoming a second, half-recorded one (#1299). A request the node's body carries
+  // starts with nothing — that run mints its marker at claim time (#636).
   let ask: number | string | undefined;
   let markerId: string | undefined;
   if (d.claim !== undefined) {
@@ -1408,7 +1412,7 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
     markerId = provided === "" ? postDispatchMarker(d) : provided;
     const refusal = refuseOutstandingRequest(d, markerId, provided === "");
     if (refusal !== undefined) return refusal;
-    ask = d.ask ?? markerId;
+    ask = markerId;
   }
 
   const args = [
