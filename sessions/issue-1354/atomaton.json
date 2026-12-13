@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1354: `issue-index.json` is not valid JSON for strict parsers: the index writer cuts strings mid-surrogate-pair\n\nThe `issue-index.json` a project publishes on its `atomaton-index` branch cannot be parsed by a strict JSON parser, and the cause is in this repository's index writer rather than in the reader.\n\n**Observed.** `jq` refuses the 35,225,543-byte index `yuma-seno/atomaton` publishes:\n\n```\njq: parse error: Invalid \\uXXXX\\uXXXX surrogate pair escape at line 1, column 23073574\n```\n\n(reported from the PR #1352 review run, which measured it there; I have not re-run it myself — see the note at the end.)\n\n**Cause.** Strings in the index are cut at UTF-16 code-unit boundaries, so a lone surrogate half ends up as a stored string, and `JSON.stringify` writes it back out as a bare `\\ud83c`. Two places do it:\n\n- `src/shared/bm25.ts:175` — `tokens.push(compact.slice(i, i + 2))`. Bigrams over code units split an emoji's surrogate pair, and the halves become `bm25` token keys.\n- `src/shared/bm25.ts:143` — `piece.text.slice(at, at + limit)` in the chunker can cut one at a chunk boundary too.\n\n**Why it matters.** The only reader today is the agent's own `search` server, which parses with `Bun.file(...).json()` (JavaScript's `JSON.parse` accepts lone surrogate escapes), so nothing in this repository notices. But the file is published for others to read — that is the point of the branch — and any project with an emoji in an indexed issue publishes a file that `jq`, Python and every strict parser refuse. PR #1352 now ships `src/content/skills/research/reference-repos/SKILL.md`, which teaches readers to parse the file with `bun` **because** strict parsers refuse it: the workaround has reached adopters' documentation while the defect stays.\n\n**Fix direction.** Make both slices code-point aware (walk with `codePointAt` / advance by `codePointAt(...) > 0xffff ? 2 : 1`), so every string in the index is well-formed.\n\nThe decision that is not mechanical: `INDEX_VERSION` (`src/adapters/github/issue-index.ts:62`) is what makes a stored index be rebuilt. A fixed writer only cleans the file for indexes rebuilt after it, so indexes already sitting on adopters' `atomaton-index` branches keep their lone surrogates until they are rebuilt. Bumping the version forces that, at the cost of every adopting repository re-reading all of its issues and comments once. Bumping is probably right — otherwise the published file stays unreadable for everyone but us — but it is a cost on other people's repositories, so it is worth saying out loud rather than doing silently.\n\nMeasured or read here: the tokenizer and the chunker (both paths confirmed by reading), `INDEX_VERSION`, and the `jq` error as quoted from the review run. Not measured here: the `jq` invocation itself.\n",
+      "content": "Issue #1354: `issue-index.json` is not valid JSON for strict parsers: the index writer cuts strings mid-surrogate-pair\n**Labels:** atomaton/in-progress\n\nThe `issue-index.json` a project publishes on its `atomaton-index` branch cannot be parsed by a strict JSON parser, and the cause is in this repository's index writer rather than in the reader.\n\n**Observed.** `jq` refuses the 35,225,543-byte index `yuma-seno/atomaton` publishes:\n\n```\njq: parse error: Invalid \\uXXXX\\uXXXX surrogate pair escape at line 1, column 23073574\n```\n\n(reported from the PR #1352 review run, which measured it there; I have not re-run it myself — see the note at the end.)\n\n**Cause.** Strings in the index are cut at UTF-16 code-unit boundaries, so a lone surrogate half ends up as a stored string, and `JSON.stringify` writes it back out as a bare `\\ud83c`. Two places do it:\n\n- `src/shared/bm25.ts:175` — `tokens.push(compact.slice(i, i + 2))`. Bigrams over code units split an emoji's surrogate pair, and the halves become `bm25` token keys.\n- `src/shared/bm25.ts:143` — `piece.text.slice(at, at + limit)` in the chunker can cut one at a chunk boundary too.\n\n**Why it matters.** The only reader today is the agent's own `search` server, which parses with `Bun.file(...).json()` (JavaScript's `JSON.parse` accepts lone surrogate escapes), so nothing in this repository notices. But the file is published for others to read — that is the point of the branch — and any project with an emoji in an indexed issue publishes a file that `jq`, Python and every strict parser refuse. PR #1352 now ships `src/content/skills/research/reference-repos/SKILL.md`, which teaches readers to parse the file with `bun` **because** strict parsers refuse it: the workaround has reached adopters' documentation while the defect stays.\n\n**Fix direction.** Make both slices code-point aware (walk with `codePointAt` / advance by `codePointAt(...) > 0xffff ? 2 : 1`), so every string in the index is well-formed.\n\nThe decision that is not mechanical: `INDEX_VERSION` (`src/adapters/github/issue-index.ts:62`) is what makes a stored index be rebuilt. A fixed writer only cleans the file for indexes rebuilt after it, so indexes already sitting on adopters' `atomaton-index` branches keep their lone surrogates until they are rebuilt. Bumping the version forces that, at the cost of every adopting repository re-reading all of its issues and comments once. Bumping is probably right — otherwise the published file stays unreadable for everyone but us — but it is a cost on other people's repositories, so it is worth saying out loud rather than doing silently.\n\nMeasured or read here: the tokenizer and the chunker (both paths confirmed by reading), `INDEX_VERSION`, and the `jq` error as quoted from the review run. Not measured here: the `jq` invocation itself.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-13T19:05:23Z",
@@ -18,7 +18,7 @@
     },
     {
       "role": "user",
-      "content": "\n@yuma-seno `atomaton` is asked to take up this issue.\n\nThe machinery put this report here during a run, and no person asked for a run on it.\nReported from #1352 by `reviewer` (https://github.com/yuma-seno/atomaton/actions/runs/49150460360).\n\nStart with the reproduction. If it no longer reproduces, or the defect is already fixed, comment the evidence and propose closing — the decision to close is the notifying person's. Otherwise take it as a normal run: investigate, fix, open a pull request, and let the reviewer judge it.",
+      "content": "\n@yuma-seno `atomaton` is asked to take up this issue.\n\nThe machinery put this report here during a run, and no person asked for a run on it.\nReported from #1352 by `reviewer` (https://github.com/yuma-seno/atomaton/actions/runs/49150460360).\n\nStart with the reproduction. If it no longer reproduces, or the defect is already fixed, comment the evidence and propose closing — the decision to close is the notifying person's. Otherwise take it as a normal run: investigate, fix, open a pull request, and let the reviewer judge it.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-13T19:05:24Z",
@@ -111,12 +111,12 @@
           }
         }
       ],
-      "reasoning_content": "Reproduced. Fix both slices in bm25.ts, and bump INDEX_VERSION. Issue asked to say the bump out loud — that's a decision; issue says \"Bumping is probably right ... worth saying out loud\". The issue basically decides bumping is right; I'll bump and explain in the PR. Also check tests for tokenize/cutToWidth and SKILL.md reference about bun parsing? Issue mentions PR #1352 ships SKILL.md teaching bun — out of scope maybe; focus on fix. Check git state first.",
-      "finish_reason": "tool_calls",
       "atoma_metadata": {
-        "github_comment_id": 7679007962,
-        "agent": "atomaton"
-      }
+        "agent": "atomaton",
+        "github_comment_id": 7679007962
+      },
+      "reasoning_content": "Reproduced. Fix both slices in bm25.ts, and bump INDEX_VERSION. Issue asked to say the bump out loud — that's a decision; issue says \"Bumping is probably right ... worth saying out loud\". The issue basically decides bumping is right; I'll bump and explain in the PR. Also check tests for tokenize/cutToWidth and SKILL.md reference about bun parsing? Issue mentions PR #1352 ships SKILL.md teaching bun — out of scope maybe; focus on fix. Check git state first.",
+      "finish_reason": "tool_calls"
     },
     {
       "role": "tool",
@@ -650,16 +650,831 @@
       "role": "tool",
       "content": "{\"number\":1357,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1357\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "call_c8c8473f4b4b418f9b5f7c3e"
+    },
+    {
+      "role": "user",
+      "content": "PR #1357: Surrogate-safe BM25 tokenization and chunking; INDEX_VERSION 4\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1354\n\n/reviewer\n\nPart of #1354\n`issue-index.json` was unreadable to strict JSON parsers (`jq` reported `Invalid \\uXXXX\\uXXXX surrogate pair escape`, reproduced here from a token walk over `abc🎉def`) because the index writer cut strings at UTF-16 code-unit boundaries. Two places did it, both in `src/shared/bm25.ts`:\n\n- `tokenize` walked one code unit at a time for bigrams, so an emoji's surrogate pair split and a lone half became a token key.\n- `cutToWidth` sliced passages at fixed `limit` offsets, which could land between the halves at a chunk boundary.\n\nBoth now advance and cut by code point. `INDEX_VERSION` bumps 3 → 4 so stored indexes are rebuilt after deploy — the alternative was every adopter's published file keeping its lone surrogates until a natural refresh, and a rebuild costs each adopting repository one re-read of its issues and comments. Tests cover both paths with surrogate-pair inputs asserting no token or chunk holds a lone half.\n\nFull suite: 4203 pass, 0 fail.\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/49150939000)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T19:37:42Z",
+        "event_type": "pr_opened",
+        "id": "pr-1357",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\nOne merge-blocking defect. The tokenizer and the chunker are fixed correctly, but the index writer still truncates stored strings on code units, so a rebuild can still publish a file `jq` refuses — the same bare `\\udXXX` escape, from a different slice. The PR's \"two places did it\" is not true of the writer.\n\n**Where.** `src/adapters/github/issue-index.ts` cuts untrusted text at a fixed length in four places: `:194` and `:282` are `(issue.body ?? \"\").slice(0, MAX_BODY)` with `MAX_BODY = 6000`, and `:211` and `:236` are `body.slice(0, MAX_COMMENT)` with `MAX_COMMENT = 3000`. Those strings are stored verbatim in `issues[].body` and `issues[].comments` (`IssueIndex`, `:71-100`) and serialized unchanged by `JSON.stringify(index)` at `src/entrypoints/tools/mcp/search.ts:229` — the exact string force-pushed to `atomaton-index`.\n\n**The failing behaviour.** A body of `\"a\".repeat(5999) + \"🎉\" + \"b\"` is 6002 code units, unremarkable for a long issue. Truncating it at 6000 keeps the high surrogate at index 5999 and drops the low one. `JSON.stringify` emits that lone half as `\\ud83c`, which is precisely the escape `jq` rejects with `Invalid \\uXXXX\\uXXXX surrogate pair escape`. The half then survives `splitBody` into `chunks[].text` and `tokenize` into a `bm25` key, so this path reproduces both symptoms the PR set out to remove even after the two fixes. A comment of `\"a\".repeat(2999) + \"🎉\"` hits the identical cut at 3000.\n\n**Why it blocks.** The PR asserts every string in the published index is well-formed, and the `INDEX_VERSION` bump is what makes existing files rebuilt. A rebuild that lands on this slice leaves the file invalid at version 4, and nothing rebuilds it again until a version 5 — so the one-time re-read the bump costs adopters is paid without the readability it was paid for. No test covers it: `atomaton-check` is green, and `issue-index.test.ts` reaches `fetchIssues` only with short bodies, so the suite passing says nothing about this.\n\n**Correction required.** Truncate those four strings at code-point boundaries, so the stored string never ends between the halves — dropping the pair or keeping it whole is your choice. `src/entrypoints/tools/mcp/lib/fetch-body.ts:103` (`endAt`) already states that rule for the same reason, so sharing it may be cheaper than a third copy. Then cover it through the existing fake-`gh` harness (`inChild`, `src/adapters/github/issue-index.test.ts:68`): a body of `\"a\".repeat(5999) + \"🎉\"` through `fetchIssues`, a comment of `\"a\".repeat(2999) + \"🎉\"` through a full build, and an assertion that no stored body, comment, chunk or token holds a lone surrogate.\n\nEverything else in the diff checks out: the token walk and the chunk boundary are genuinely code-point aware, the new tests would fail on the old code, the `INDEX_VERSION` bump is the right call and its reason is written where it belongs, and nothing else in the index carries cut text (`title` is untruncated, `chunks` and `bm25` are derived from these strings). Merge-side readiness is clear — `check_merge_readiness` reports ready with `atomaton-check` green — so this is the only thing standing between the branch and merge.\n\n\n---\n_Tokens: 451780 total (435660 prompt + 16120 completion, 409024 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49155652544) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/yuma-seno/atomaton/blob/atomaton-dashboard/index.html)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-13T19:52:59Z",
+        "event_type": "pr_comment",
+        "id": 7679239691,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/github/issue-index.ts b/src/adapters/github/issue-index.ts\nindex 80ec6ce9e..c61b01aff 100644\n--- a/src/adapters/github/issue-index.ts\n+++ b/src/adapters/github/issue-index.ts\n@@ -58,8 +58,15 @@ export const INDEX_PATH = \"issue-index.json\";\n  * would ever fetch them again — the stored `updated_at` matches GitHub's, so\n  * neither the `?since=` cursor nor the sweep sees them as stale. Bumping the\n  * version is what rebuilds them.\n+ *\n+ * Version 4 forces the same rebuild after the tokenizer and the chunker stopped\n+ * cutting surrogate pairs in half (bm25.ts). An index built before that fix can\n+ * hold tokens and passages with lone surrogate halves, which JSON.stringify\n+ * writes as bare `\\udXXX` escapes that strict parsers — jq, Python — refuse on\n+ * the published file. Rebuilding re-reads every issue and comment once, which is\n+ * the cost that makes the file readable to everyone the branch publishes it for.\n  */\n-export const INDEX_VERSION = 3;\n+export const INDEX_VERSION = 4;\n \n export interface IssueIndex {\n   version: number;\ndiff --git a/src/shared/bm25.test.ts b/src/shared/bm25.test.ts\nindex c4686e11f..3b3ee0de7 100644\n--- a/src/shared/bm25.test.ts\n+++ b/src/shared/bm25.test.ts\n@@ -38,6 +38,19 @@ describe(\"splitBody\", () => {\n       expect(parts.every((p) => p.length <= 700)).toBe(true);\n     });\n \n+    // A chunk boundary that lands between the halves of a surrogate pair would\n+    // strand a lone half, which JSON.stringify writes as a bare \\udXXX escape\n+    // that jq and Python refuse on the published index.\n+    test(\"does not cut a surrogate pair in half\", () => {\n+      const parts = splitBody(\"x\".repeat(699) + \"🎉\" + \"y\".repeat(100));\n+      for (const part of parts) {\n+        for (const ch of part) {\n+          const unit = ch.codePointAt(0)!;\n+          expect(unit < 0xd800 || unit > 0xdfff, `chunk holds a lone surrogate`).toBe(true);\n+        }\n+      }\n+    });\n+\n     // The property that matters. A section with no heading and no blank line\n     // inside it is ordinary in a long issue, and everything past the first chunk\n     // was absent from the index entirely -- so a search for a phrase near the end\n@@ -72,6 +85,22 @@ describe(\"tokenize\", () => {\n   test(\"ignores punctuation and case\", () => {\n     expect(tokenize(\"A-B\")).toEqual(tokenize(\"a b\"));\n   });\n+\n+  // JSON.stringify writes a lone surrogate half as a bare \\udXXX escape, which\n+  // strict parsers (jq, Python) refuse -- and the index is published for exactly\n+  // those readers. Every token must therefore be whole code points.\n+  test(\"never produces a lone surrogate, because the index must survive jq\", () => {\n+    const tokens = tokenize(\"emoji 🎉 here and 🇯🇵 too\");\n+    // The emoji rides with the characters either side of it, since the space\n+    // around it is stripped before the bigram walk.\n+    expect(tokens).toContain(\"i🎉\");\n+    for (const token of tokens) {\n+      for (const ch of token) {\n+        const unit = ch.codePointAt(0)!;\n+        expect(unit < 0xd800 || unit > 0xdfff, `${JSON.stringify(token)} holds a lone surrogate`).toBe(true);\n+      }\n+    }\n+  });\n });\n \n describe(\"score\", () => {\ndiff --git a/src/shared/bm25.ts b/src/shared/bm25.ts\nindex 44eda0c96..215c93454 100644\n--- a/src/shared/bm25.ts\n+++ b/src/shared/bm25.ts\n@@ -139,8 +139,20 @@ function trimmed(piece: Passage): Passage {\n function cutToWidth(piece: Passage, limit: number): Passage[] {\n   if (piece.text.length <= limit) return [piece];\n   const chunks: Passage[] = [];\n-  for (let at = 0; at < piece.text.length; at += limit) {\n-    chunks.push(trimmed({ text: piece.text.slice(at, at + limit), start: piece.start + at }));\n+  // Cut at code-point boundaries: a slice that splits a surrogate pair leaves a\n+  // lone half, which JSON.stringify writes out as a bare `\\udXXX` escape that\n+  // strict JSON parsers refuse on the published index.\n+  for (let at = 0; at < piece.text.length; ) {\n+    let end = at + limit;\n+    if (end < piece.text.length) {\n+      const last = piece.text.charCodeAt(end - 1);\n+      if (last >= 0xd800 && last <= 0xdbff) end -= 1;\n+    }\n+    // Guard against `limit === 1` meeting a surrogate pair, which would\n+    // otherwise loop forever on an empty chunk.\n+    if (end <= at) end = at + (piece.text.codePointAt(at)! > 0xffff ? 2 : 1);\n+    chunks.push(trimmed({ text: piece.text.slice(at, end), start: piece.start + at }));\n+    at = end;\n   }\n   return chunks;\n }\n@@ -172,7 +184,20 @@ export function lineAt(text: string, offset: number): number {\n export function tokenize(text: string): string[] {\n   const compact = text.toLowerCase().replace(/[\\s、。（）()：:,.\\n\\r\\t`*#|[\\]{}<>/\\\\\"'-]+/g, \"\");\n   const tokens: string[] = [];\n-  for (let i = 0; i < compact.length - 1; i++) tokens.push(compact.slice(i, i + 2));\n+  // Advance by one code point, not one code unit: an emoji's surrogate pair is\n+  // two code units, and a slice that cuts between the halves produces a lone\n+  // surrogate, which JSON.stringify writes out as a bare `\\udXXX` escape that\n+  // strict JSON parsers (`jq`, Python) refuse -- and the index is published for\n+  // exactly those readers.\n+  for (let i = 0; i < compact.length; ) {\n+    const step = compact.codePointAt(i)! > 0xffff ? 2 : 1;\n+    const next = i + step;\n+    if (next >= compact.length) break;\n+    let second = next + 1;\n+    if (compact.charCodeAt(second) >= 0xdc00 && compact.charCodeAt(second) <= 0xdfff) second += 1;\n+    tokens.push(compact.slice(i, second));\n+    i = next;\n+  }\n   for (const identifier of text.toLowerCase().match(/[a-z_][a-z0-9_]{2,}/g) ?? []) tokens.push(identifier);\n   return tokens;\n }\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-13T19:54:30Z",
+        "event_type": "pr_diff",
+        "id": "pr-1357-diff",
+        "layer": "github-context",
+        "sha": "4cea55a3",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_5b7328f59dad438d9480c297",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":60,\"path\":\"src/adapters/github/issue-index.ts:180-245\"}"
+          }
+        },
+        {
+          "id": "call_7c6c3de8fd064bd898b424fb",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":30,\"path\":\"src/entrypoints/tools/mcp/lib/fetch-body.ts:90-120\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Reviewer found merge-blocking defect: index writer truncates bodies/comments at code-unit boundaries in 4 places. Fix by truncating at code-point boundaries, add tests via fake-gh harness, commit, push, request re-review.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/adapters/github/issue-index.ts lines 180-239 of 378\n\n180\t    const comments = byIssue.get(issue.number);\n181\t    // A conversation that could not be read is not an empty one. Answering `[]` here\n182\t    // replaced the comments the index already had for this issue with nothing, and the\n183\t    // issue then came up empty in a comment search until it was updated again. Left out\n184\t    // of the result instead, so the stored entry survives and the next refresh asks for\n185\t    // the issue again — it was returned by this read because its `updated_at` is newer\n186\t    // than the cursor, and the cursor does not move past it unless a LATER issue arrived\n187\t    // in the same read. The daily sweep is the backstop for that case: it re-fetches by\n188\t    // `updated_at` rather than by the cursor (`sweepIssues`), so a stored entry that is\n189\t    // still the old one asks for itself again.\n190\t    if (comments === null) continue;\n191\t    fresh.push({\n192\t      number: issue.number,\n193\t      title: issue.title,\n194\t      body: (issue.body ?? \"\").slice(0, MAX_BODY),\n195\t      state: issue.state,\n196\t      updatedAt: issue.updated_at,\n197\t      comments: comments ?? [],\n198\t    });\n199\t  }\n200\t  return fresh;\n201\t}\n202\t\n203\t/** Every comment in the repository, grouped by issue. One sweep, for a full build. */\n204\tfunction allComments(repo: string): Map<number, string[]> {\n205\t  const comments = ghJsonPaged<ApiComment>(`repos/${repo}/issues/comments?per_page=100`);\n206\t  const byIssue = new Map<number, string[]>();\n207\t  for (const comment of comments) {\n208\t    const number = Number(comment.issue_url.split(\"/\").pop());\n209\t    if (!Number.isInteger(number) || !comment.body) continue;\n210\t    const list = byIssue.get(number) ?? [];\n211\t    if (list.length < MAX_COMMENTS_PER_ISSUE) list.push(comment.body.slice(0, MAX_COMMENT));\n212\t    byIssue.set(number, list);\n213\t  }\n214\t  return byIssue;\n215\t}\n216\t\n217\t/**\n218\t * One issue's whole conversation, in GitHub's order, for a refresh — or `null` when it\n219\t * could not be read.\n220\t *\n221\t * `null` rather than `[]` because the two are different answers: an empty list says the\n222\t * conversation is empty (a deleted comment, or never a comment), and storing it over an\n223\t * issue that HAS comments deletes them from the index until that issue is updated again.\n224\t * A reader that cannot tell the two apart cannot keep the difference.\n225\t *\n226\t * The failure policy is still this module's (log it and carry on, not stop the run), and\n227\t * both callers handle the `null` by leaving the stored entry alone.\n228\t */\n229\tfunction commentsOf(repo: string, issue: number): string[] | null {\n230\t  // A tenth independent read of the same question, found while the nine were being\n231\t  // unified: the shared reader, with this module's own failure policy kept at the call.\n232\t  try {\n233\t    return commentBodies(repo, issue)\n234\t      .filter((body) => body)\n235\t      .slice(0, MAX_COMMENTS_PER_ISSUE)\n236\t      .map((body) => body.slice(0, MAX_COMMENT));\n237\t  } catch (error) {\n238\t    log(`WARN could not read #${issue}'s comments: ${(error as Error).message}`);\n239\t    return null;\n\n[139 more lines. Continue with read(path: \"src/adapters/github/issue-index.ts:240\"), or add offset: 240 to this call.]",
+      "tool_call_id": "call_5b7328f59dad438d9480c297"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/tools/mcp/lib/fetch-body.ts lines 90-119 of 257\n\n90\t  /** Characters of the response the file does not hold, past the workspace's ceiling. */\n91\t  dropped: number;\n92\t}\n93\t\n94\t/** Whether a UTF-16 code unit is the first half of a surrogate pair. */\n95\tfunction isHighSurrogate(code: number): boolean {\n96\t  return code >= 0xd800 && code <= 0xdbff;\n97\t}\n98\t\n99\t/**\n100\t * How many of `text`'s first characters end at or before `count`, never between the halves of a\n101\t * pair: half an emoji is not text any reader can put back together.\n102\t */\n103\tfunction endAt(text: string, count: number): number {\n104\t  if (count >= text.length) return text.length;\n105\t  return count > 0 && isHighSurrogate(text.charCodeAt(count - 1)) ? count - 1 : count;\n106\t}\n107\t\n108\t/** The file one request's body is saved to, under the workspace. */\n109\texport function fetchBodyPath(request: FetchBodyRequest): string {\n110\t  const url = new URL(request.url);\n111\t  const slug = `${url.host}${url.pathname}`\n112\t    .toLowerCase()\n113\t    .replace(/[^a-z0-9.]+/g, \"-\")\n114\t    .replace(/^[-.]+|[-.]+$/g, \"\")\n115\t    .slice(0, 60)\n116\t    .replace(/[-.]+$/, \"\");\n117\t  // The query is left out of the slug and hashed instead: it is where a token ends up, and a\n118\t  // filename is a thing that gets quoted in a comment.\n119\t  const digest = createHash(\"sha256\")\n\n[138 more lines. Continue with read(path: \"src/entrypoints/tools/mcp/lib/fetch-body.ts:120\"), or add offset: 120 to this call.]",
+      "tool_call_id": "call_7c6c3de8fd064bd898b424fb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_c9cbce1374eb4079bd28f7d9",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"ls src/shared/; grep -n \\\"^import\\\" src/adapters/github/issue-index.ts | head\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The reviewer is right. Add a shared helper. Where? fetch-body.ts's `endAt` is not exported. Simplest: export a small helper from a shared place. There's `src/shared/` — but issue-index is in adapters. Options: export `endAt` from fetch-body.ts and import into issue-index. Check imports. fetch-body is in entrypoints/tools/mcp/lib — importing from adapters/github into that lib direction... issue-index importing from entrypoints is ugly. Better: put the helper in src/shared/bm25.ts? Not really BM25's concern. Check if there's a shared string util.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"bm25.test.ts\\nbm25.ts\\ncode-search.test.ts\\ncode-search.ts\\nfence.test.ts\\nfence.ts\\nhtml-to-markdown.test.ts\\nhtml-to-markdown.ts\\nredaction.test.ts\\nredaction.ts\\ntool-output.test.ts\\ntool-output.ts\\n17:import { ghPaginated } from \\\"./gh.ts\\\";\\n18:import { commentBodies } from \\\"./thread.ts\\\";\\n19:import { buildIndex, splitBody, type Bm25Index, type Chunk } from \\\"../../shared/bm25.ts\\\";\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":213}",
+      "tool_call_id": "call_c9cbce1374eb4079bd28f7d9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_422b258c54194991895b7205",
+          "type": "function",
+          "function": {
+            "name": "write",
+            "arguments": "{\"content\":\"/**\\n * How many of `text`'s first characters end at or before `count`, never between the halves of a\\n * surrogate pair: half an emoji is not text any reader can put back together, and a string cut\\n * between the halves reaches JSON.stringify, which writes the lone half out as a bare `\\\\udXXX`\\n * escape that strict JSON parsers (`jq`, Python) refuse.\\n */\\nexport function safeEnd(text: string, count: number): number {\\n  if (count >= text.length) return text.length;\\n  const last = text.charCodeAt(count - 1);\\n  return count > 0 && last >= 0xd800 && last <= 0xdbff ? count - 1 : count;\\n}\\n\",\"path\":\"src/shared/safe-end.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Wrote src/shared/safe-end.ts (587 characters).",
+      "tool_call_id": "call_422b258c54194991895b7205"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_235bacedd3b04c07b2568970",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"/**\\n * How many of `text`'s first characters end at or before `count`, never between the halves of a\\n * pair: half an emoji is not text any reader can put back together.\\n */\\nfunction endAt(text: string, count: number): number {\\n  if (count >= text.length) return text.length;\\n  return count > 0 && isHighSurrogate(text.charCodeAt(count - 1)) ? count - 1 : count;\\n}\",\"old_string\":\"/**\\n * How many of `text`'s first characters end at or before `count`, never between the halves of a\\n * pair: half an emoji is not text any reader can put back together.\\n */\\nfunction endAt(text: string, count: number): number {\\n  if (count >= text.length) return text.length;\\n  return count > 0 && isHighSurrogate(text.charCodeAt(count - 1)) ? count - 1 : count;\\n}\",\"path\":\"src/entrypoints/tools/mcp/lib/fetch-body.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/tools/mcp/lib/fetch-body.ts.",
+      "tool_call_id": "call_235bacedd3b04c07b2568970"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_0464de23c9dd4ca0a80c8236",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"/** Whether a UTF-16 code unit is the first half of a surrogate pair. */\\nfunction isHighSurrogate(code: number): boolean {\\n  return code >= 0xd800 && code <= 0xdbff;\\n}\\n\\n/**\\n * How many of `text`'s first characters end at or before `count`, never between the halves of a\\n * pair: half an emoji is not text any reader can put back together.\\n */\\nfunction endAt(text: string, count: number): number {\\n  return safeEnd(text, count);\\n}\",\"old_string\":\"/** Whether a UTF-16 code unit is the first half of a surrogate pair. */\\nfunction isHighSurrogate(code: number): boolean {\\n  return code >= 0xd800 && code <= 0xdbff;\\n}\\n\\n/**\\n * How many of `text`'s first characters end at or before `count`, never between the halves of a\\n * pair: half an emoji is not text any reader can put back together.\\n */\\nfunction endAt(text: string, count: number): number {\\n  if (count >= text.length) return text.length;\\n  return count > 0 && isHighSurrogate(text.charCodeAt(count - 1)) ? count - 1 : count;\\n}\",\"path\":\"src/entrypoints/tools/mcp/lib/fetch-body.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/tools/mcp/lib/fetch-body.ts.",
+      "tool_call_id": "call_0464de23c9dd4ca0a80c8236"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_4c8b33f3096545f386677fab",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"isHighSurrogate\\\" src/entrypoints/tools/mcp/lib/fetch-body.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"95:function isHighSurrogate(code: number): boolean {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":191}",
+      "tool_call_id": "call_4c8b33f3096545f386677fab"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_cfefef7be93f4ed69803244f",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"/**\\n * How many of `text`'s first characters end at or before `count`, never between the halves of a\\n * pair: half an emoji is not text any reader can put back together.\\n */\\nfunction endAt(text: string, count: number): number {\\n  return safeEnd(text, count);\\n}\",\"old_string\":\"/** Whether a UTF-16 code unit is the first half of a surrogate pair. */\\nfunction isHighSurrogate(code: number): boolean {\\n  return code >= 0xd800 && code <= 0xdbff;\\n}\\n\\n/**\\n * How many of `text`'s first characters end at or before `count`, never between the halves of a\\n * pair: half an emoji is not text any reader can put back together.\\n */\\nfunction endAt(text: string, count: number): number {\\n  return safeEnd(text, count);\\n}\",\"path\":\"src/entrypoints/tools/mcp/lib/fetch-body.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/tools/mcp/lib/fetch-body.ts.",
+      "tool_call_id": "call_cfefef7be93f4ed69803244f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_c66d0177a9c847fb93de670b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"^import\\\\|from \\\\\\\"\\\" src/entrypoints/tools/mcp/lib/fetch-body.ts | head -8\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"40:import { createHash } from \\\"node:crypto\\\";\\n41:import { mkdirSync, writeFileSync } from \\\"node:fs\\\";\\n42:import { WORKSPACE_PATH } from \\\"../../../../domain/work/workspace.ts\\\";\\n43:import { MAX_FILE_BYTES } from \\\"../../../../domain/work/workspace-size.ts\\\";\\n44:import { TOOL_OUTPUT_BUDGET } from \\\"../../../../shared/tool-output.ts\\\";\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":192}",
+      "tool_call_id": "call_c66d0177a9c847fb93de670b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_c79a6c6027ac4b74b815fbb6",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"import { TOOL_OUTPUT_BUDGET } from \\\"../../../../shared/tool-output.ts\\\";\\nimport { safeEnd } from \\\"../../../../shared/safe-end.ts\\\";\",\"old_string\":\"import { TOOL_OUTPUT_BUDGET } from \\\"../../../../shared/tool-output.ts\\\";\",\"path\":\"src/entrypoints/tools/mcp/lib/fetch-body.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/tools/mcp/lib/fetch-body.ts.",
+      "tool_call_id": "call_c79a6c6027ac4b74b815fbb6"
+    },
+    {
+      "role": "assistant",
+      "content": "Now the four truncation sites in the index writer:",
+      "tool_calls": [
+        {
+          "id": "call_92abbd45dc34438e841e1c18",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"import { buildIndex, splitBody, type Bm25Index, type Chunk } from \\\"../../shared/bm25.ts\\\";\\nimport { safeEnd } from \\\"../../shared/safe-end.ts\\\";\",\"old_string\":\"import { buildIndex, splitBody, type Bm25Index, type Chunk } from \\\"../../shared/bm25.ts\\\";\",\"path\":\"src/adapters/github/issue-index.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/github/issue-index.ts.",
+      "tool_call_id": "call_92abbd45dc34438e841e1c18"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_8a54746276194d118fd1f50a",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"      body: safeEnd(issue.body ?? \\\"\\\", MAX_BODY),\",\"old_string\":\"      body: (issue.body ?? \\\"\\\").slice(0, MAX_BODY),\",\"path\":\"src/adapters/github/issue-index.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'edit' on MCP server 'files' reported an error: Error: That text appears 2 times in 'src/adapters/github/issue-index.ts'. Include enough surrounding lines to make it unique, or set replace_all.",
+      "tool_call_id": "call_8a54746276194d118fd1f50a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_48e86a8561fe434598cbf6dd",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"slice(0, MAX_\\\" src/adapters/github/issue-index.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"195:      body: (issue.body ?? \\\"\\\").slice(0, MAX_BODY),\\n212:    if (list.length < MAX_COMMENTS_PER_ISSUE) list.push(comment.body.slice(0, MAX_COMMENT));\\n236:      .slice(0, MAX_COMMENTS_PER_ISSUE)\\n237:      .map((body) => body.slice(0, MAX_COMMENT));\\n283:      body: (issue.body ?? \\\"\\\").slice(0, MAX_BODY),\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":191}",
+      "tool_call_id": "call_48e86a8561fe434598cbf6dd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_1b37ae65876044df8b71e15d",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"      body: safeEnd(issue.body ?? \\\"\\\", MAX_BODY),\",\"old_string\":\"      body: (issue.body ?? \\\"\\\").slice(0, MAX_BODY),\",\"path\":\"src/adapters/github/issue-index.ts\",\"replace_all\":true}"
+          }
+        },
+        {
+          "id": "call_76f14d5123064688a99dc0ba",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"    if (list.length < MAX_COMMENTS_PER_ISSUE) list.push(comment.body.slice(0, safeEnd(comment.body, MAX_COMMENT)));\",\"old_string\":\"    if (list.length < MAX_COMMENTS_PER_ISSUE) list.push(comment.body.slice(0, MAX_COMMENT));\",\"path\":\"src/adapters/github/issue-index.ts\"}"
+          }
+        },
+        {
+          "id": "call_1a72f5eb52414f3aa93eb3af",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"      .map((body) => body.slice(0, safeEnd(body, MAX_COMMENT)));\",\"old_string\":\"      .map((body) => body.slice(0, MAX_COMMENT));\",\"path\":\"src/adapters/github/issue-index.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 2 occurrence(s) in src/adapters/github/issue-index.ts.",
+      "tool_call_id": "call_1b37ae65876044df8b71e15d"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/github/issue-index.ts.",
+      "tool_call_id": "call_76f14d5123064688a99dc0ba"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/github/issue-index.ts.",
+      "tool_call_id": "call_1a72f5eb52414f3aa93eb3af"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_cadd6b86c2ea49179ae1a25e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"safeEnd\\\\|slice(0, MAX_\\\" src/adapters/github/issue-index.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"20:import { safeEnd } from \\\"../../shared/safe-end.ts\\\";\\n195:      body: safeEnd(issue.body ?? \\\"\\\", MAX_BODY),\\n212:    if (list.length < MAX_COMMENTS_PER_ISSUE) list.push(comment.body.slice(0, safeEnd(comment.body, MAX_COMMENT)));\\n236:      .slice(0, MAX_COMMENTS_PER_ISSUE)\\n237:      .map((body) => body.slice(0, safeEnd(body, MAX_COMMENT)));\\n283:      body: safeEnd(issue.body ?? \\\"\\\", MAX_BODY),\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":191}",
+      "tool_call_id": "call_cadd6b86c2ea49179ae1a25e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_18fb9bba90074a859ba7197f",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"    if (list.length < MAX_COMMENTS_PER_ISSUE) list.push(comment.body.slice(0, safeEnd(comment.body, MAX_COMMENT)));\",\"old_string\":\"    if (list.length < MAX_COMMENTS_PER_ISSUE) list.push(comment.body.slice(0, safeEnd(comment.body, MAX_COMMENT)));\",\"path\":\"src/adapters/github/issue-index.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/github/issue-index.ts.",
+      "tool_call_id": "call_18fb9bba90074a859ba7197f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_04b01a31c664436cafdcf2a3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 210,213p src/adapters/github/issue-index.ts; bunx tsc --noEmit -p tsconfig.json 2>&1 | head -5\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"    if (!Number.isInteger(number) || !comment.body) continue;\\n    const list = byIssue.get(number) ?? [];\\n    if (list.length < MAX_COMMENTS_PER_ISSUE) list.push(comment.body.slice(0, safeEnd(comment.body, MAX_COMMENT)));\\n    byIssue.set(number, list);\\nsrc/adapters/github/issue-index.ts(195,7): error TS2322: Type 'number' is not assignable to type 'string'.\\nsrc/adapters/github/issue-index.ts(278,3): error TS2322: Type '{ number: number; title: string; body: number; state: string; updatedAt: string; comments: never[]; }[]' is not assignable to type 'IndexedIssue[]'.\\n  Type '{ number: number; title: string; body: number; state: string; updatedAt: string; comments: never[]; }' is not assignable to type 'IndexedIssue'.\\n    Types of property 'body' are incompatible.\\n      Type 'number' is not assignable to type 'string'.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":6925}",
+      "tool_call_id": "call_04b01a31c664436cafdcf2a3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_6c23015265994f6dbb7d433d",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"      body: (issue.body ?? \\\"\\\").slice(0, safeEnd(issue.body ?? \\\"\\\", MAX_BODY)),\",\"old_string\":\"      body: safeEnd(issue.body ?? \\\"\\\", MAX_BODY),\",\"path\":\"src/adapters/github/issue-index.ts\",\"replace_all\":true}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 2 occurrence(s) in src/adapters/github/issue-index.ts.",
+      "tool_call_id": "call_6c23015265994f6dbb7d433d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_8dc1561d01cc4f399b1f9f4e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bunx tsc --noEmit -p tsconfig.json 2>&1 | head -5; echo tsc-exit=$?\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"tsc-exit=0\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":7024}",
+      "tool_call_id": "call_8dc1561d01cc4f399b1f9f4e"
+    },
+    {
+      "role": "assistant",
+      "content": "Now the tests the reviewer asked for, through the existing fake-`gh` harness:",
+      "tool_calls": [
+        {
+          "id": "call_d3fc57250a2d4b70af3e48cd",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":100,\"path\":\"src/adapters/github/issue-index.test.ts:1-110\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/adapters/github/issue-index.test.ts lines 1-100 of 135\n\n1\timport { describe, expect, test } from \"bun:test\";\n2\timport { join } from \"node:path\";\n3\timport { SWEEP_INTERVAL_MS, sweepDue, type IndexedIssue } from \"./issue-index.ts\";\n4\timport { hermeticEnv } from \"../../entrypoints/machinery/testing/harness.ts\";\n5\timport { FAKE_GH_IMPL } from \"../../entrypoints/machinery/testing/fake-gh-env.ts\";\n6\t\n7\t/**\n8\t * The sweep is the backstop for the `?since=` cursor, which can skip an issue\n9\t * GitHub's listing had not caught up with. What matters here is only WHEN it runs:\n10\t * too often and every search pays for a full listing, never and a skipped issue is\n11\t * never found.\n12\t */\n13\tdescribe(\"sweepDue\", () => {\n14\t  const now = new Date(\"2026-10-02T12:00:00Z\");\n15\t\n16\t  test(\"a sweep that has never run is due\", () => {\n17\t    expect(sweepDue(undefined, now)).toBe(true);\n18\t  });\n19\t\n20\t  test(\"a sweep whose record is unreadable is due\", () => {\n21\t    expect(sweepDue(\"not a date\", now)).toBe(true);\n22\t  });\n23\t\n24\t  test(\"a sweep inside the interval is not due\", () => {\n25\t    const anHourAgo = new Date(now.getTime() - 60 * 60 * 1000).toISOString();\n26\t    expect(sweepDue(anHourAgo, now)).toBe(false);\n27\t  });\n28\t\n29\t  test(\"a sweep past the interval is due\", () => {\n30\t    const twoDaysAgo = new Date(now.getTime() - 2 * SWEEP_INTERVAL_MS).toISOString();\n31\t    expect(sweepDue(twoDaysAgo, now)).toBe(true);\n32\t  });\n33\t\n34\t  test(\"exactly at the interval it is due\", () => {\n35\t    const exactly = new Date(now.getTime() - SWEEP_INTERVAL_MS).toISOString();\n36\t    expect(sweepDue(exactly, now)).toBe(true);\n37\t  });\n38\t});\n39\t\n40\tconst INDEX = join(import.meta.dir, \"issue-index.ts\");\n41\tconst LISTING = \"repos/o/r/issues?state=all&per_page=100\";\n42\t\n43\t/** An issue as the issues endpoint returns it. */\n44\tfunction apiIssue(number: number, updatedAt = \"2026-09-06T00:00:00Z\") {\n45\t  return { number, title: `issue ${number}`, body: `body ${number}`, state: \"open\", updated_at: updatedAt };\n46\t}\n47\t\n48\t/** An issue as this module stores it. */\n49\tfunction storedIssue(number: number, comments: string[]): IndexedIssue {\n50\t  return {\n51\t    number,\n52\t    title: `issue ${number}`,\n53\t    body: `body ${number}`,\n54\t    state: \"open\",\n55\t    updatedAt: \"2026-09-01T00:00:00Z\",\n56\t    comments,\n57\t  };\n58\t}\n59\t\n60\t/**\n61\t * Answer one question from the real module, in a child process, with the fake `gh`\n62\t * answering `rules`.\n63\t *\n64\t * A child process because the `gh` seam is an environment variable read out of the\n65\t * environment the runtime started with — and because the module's own reads are what\n66\t * this is about, so the `gh` argv has to be real.\n67\t */\n68\tfunction inChild<T>(rules: unknown[], script: string): T {\n69\t  const proc = Bun.spawnSync({\n70\t    cmd: [process.execPath, \"-e\", script],\n71\t    stdout: \"pipe\",\n72\t    stderr: \"pipe\",\n73\t    env: {\n74\t      ...hermeticEnv(),\n75\t      ATOMATON_FAKE_GH: FAKE_GH_IMPL,\n76\t      FAKE_GH_RESPONSES: JSON.stringify(rules),\n77\t      GH_TOKEN: \"fake-gh-must-be-used\",\n78\t      GITHUB_TOKEN: \"fake-gh-must-be-used\",\n79\t    },\n80\t  });\n81\t  if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || proc.stdout.toString()}`);\n82\t  return JSON.parse(proc.stdout.toString()) as T;\n83\t}\n84\t\n85\t/**\n86\t * The failure these exist for: a comment read that failed was stored as an empty\n87\t * conversation, so the issue answered nothing in a comment search — and kept answering\n88\t * nothing, because its `updated_at` matched the index's and nothing asked for it again.\n89\t */\n90\tdescribe(\"an issue whose comments cannot be read\", () => {\n91\t  const failure = { match: [\"repos/o/r/issues/8/comments\"], code: 1, stderr: \"HTTP 403: Resource not accessible by integration\" };\n92\t\n93\t  test(\"is left out of a refresh rather than indexed with no comments\", () => {\n94\t    const refreshed = inChild<IndexedIssue[]>(\n95\t      [\n96\t        { match: [LISTING], stdout: JSON.stringify([apiIssue(7), apiIssue(8)]) },\n97\t        { match: [\"repos/o/r/issues/7/comments\"], stdout: JSON.stringify([{ body: \"seven's comment\" }]) },\n98\t        failure,\n99\t      ],\n100\t      `\n\n[35 more lines. Continue with read(path: \"src/adapters/github/issue-index.test.ts:101\"), or add offset: 101 to this call.]",
+      "tool_call_id": "call_d3fc57250a2d4b70af3e48cd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_f695d780e9dc4f0899692c72",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":40,\"path\":\"src/adapters/github/issue-index.test.ts:100-135\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/adapters/github/issue-index.test.ts lines 100-135 of 135\n\n100\t      `\n101\t        const { fetchIssues } = await import(${JSON.stringify(INDEX)});\n102\t        process.stdout.write(JSON.stringify(fetchIssues(\"o/r\", \"2026-09-01T00:00:00Z\")));\n103\t      `,\n104\t    );\n105\t\n106\t    expect(refreshed.map((issue) => issue.number)).toEqual([7]);\n107\t    expect(refreshed[0]?.comments).toEqual([\"seven's comment\"]);\n108\t  });\n109\t\n110\t  test(\"keeps the entry the index already had when the sweep reaches it\", () => {\n111\t    const swept = inChild<IndexedIssue[]>(\n112\t      [\n113\t        { match: [LISTING], stdout: JSON.stringify([apiIssue(7), apiIssue(8)]) },\n114\t        { match: [\"repos/o/r/issues/7/comments\"], stdout: JSON.stringify([{ body: \"seven's new comment\" }]) },\n115\t        failure,\n116\t      ],\n117\t      `\n118\t        const { sweepIssues } = await import(${JSON.stringify(INDEX)});\n119\t        const stored = [\n120\t          ${JSON.stringify(storedIssue(7, [\"seven's old comment\"]))},\n121\t          ${JSON.stringify(storedIssue(8, [\"eight's old comment\"]))},\n122\t        ];\n123\t        process.stdout.write(JSON.stringify(sweepIssues(\"o/r\", stored)));\n124\t      `,\n125\t    );\n126\t\n127\t    // Both issues are stale, so both are re-read; #7's read answers and #8's does not.\n128\t    const seven = swept.find((issue) => issue.number === 7);\n129\t    const eight = swept.find((issue) => issue.number === 8);\n130\t    expect(seven?.comments).toEqual([\"seven's new comment\"]);\n131\t    expect(seven?.updatedAt).toBe(\"2026-09-06T00:00:00Z\");\n132\t    // Kept whole, including the old `updatedAt` that makes the next sweep ask again.\n133\t    expect(eight).toEqual(storedIssue(8, [\"eight's old comment\"]));\n134\t  });\n135\t});",
+      "tool_call_id": "call_f695d780e9dc4f0899692c72"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_5cf5f8b8a04641b9bc796c4f",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"    expect(eight).toEqual(storedIssue(8, [\\\"eight's old comment\\\"]));\\n  });\\n});\\n\\n/**\\n * The published file is read by strict JSON parsers (`jq`, Python), which refuse a\\n * lone surrogate half: JSON.stringify writes one as a bare `\\\\udXXX` escape. Every\\n * string stored here is cut at a fixed length, so a cut landing between the halves\\n * of a pair would strand one — the writer's job, not only the tokenizer's.\\n */\\ndescribe(\\\"a body or comment cut at the limit\\\", () => {\\n  // One code unit short of the limit, so the emoji's high half sits at the cut.\\n  const longBody = \\\"a\\\".repeat(5999) + \\\"🎉\\\" + \\\"b\\\";\\n  const longComment = \\\"a\\\".repeat(2999) + \\\"🎉\\\";\\n\\n  test(\\\"the stored body never ends between the halves of a pair\\\", () => {\\n    const refreshed = inChild<IndexedIssue[]>(\\n      [{ match: [LISTING], stdout: JSON.stringify([{ ...apiIssue(7), body: longBody }]) },\\n       { match: [\\\"repos/o/r/issues/7/comments\\\"], stdout: \\\"[]\\\" }],\\n      `\\n        const { fetchIssues } = await import(${JSON.stringify(INDEX)});\\n        process.stdout.write(JSON.stringify(fetchIssues(\\\"o/r\\\", \\\"2026-09-01T00:00:00Z\\\")));\\n      `,\\n    );\\n    expect(refreshed[0]?.body.length).toBeLessThanOrEqual(6000);\\n    expect(refreshed[0]?.body.endsWith(\\\"🎉\\\")).toBe(false);\\n    for (const ch of refreshed[0]?.body ?? \\\"\\\") {\\n      const unit = ch.codePointAt(0)!;\\n      expect(unit < 0xd800 || unit > 0xdfff, \\\"stored body holds a lone surrogate\\\").toBe(true);\\n    }\\n  });\\n\\n  test(\\\"a stored comment never holds a lone surrogate, through a full build\\\", () => {\\n    const built = inChild<{ issues: IndexedIssue[] }>(\\n      [\\n        { match: [LISTING], stdout: JSON.stringify([apiIssue(7)]) },\\n        { match: [\\\"repos/o/r/issues/comments?per_page=100\\\"], stdout: JSON.stringify([{ body: longComment, issue_url: \\\"https://api.github.com/repos/o/r/issues/7\\\" }]) },\\n      ],\\n      `\\n        const { buildFullIndex } = await import(${JSON.stringify(INDEX)});\\n        process.stdout.write(JSON.stringify(buildFullIndex(\\\"o/r\\\")));\\n      `,\\n    );\\n    const comment = built.issues[0]?.comments[0] ?? \\\"\\\";\\n    expect(comment.length).toBeLessThanOrEqual(3000);\\n    for (const ch of comment) {\\n      const unit = ch.codePointAt(0)!;\\n      expect(unit < 0xd800 || unit > 0xdfff, \\\"stored comment holds a lone surrogate\\\").toBe(true);\\n    }\\n    // And the published form parses under a strict reader: JSON.parse accepts lone\\n    // surrogate escapes, so the string itself is what has to be checked.\\n    expect(JSON.stringify(built).includes(\\\"\\\\\\\\ud83c\\\") || JSON.stringify(built).includes(\\\"\\\\\\\\udc00\\\")).toBe(false);\\n  });\\n});\",\"old_string\":\"    expect(eight).toEqual(storedIssue(8, [\\\"eight's old comment\\\"]));\\n  });\\n});\",\"path\":\"src/adapters/github/issue-index.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/github/issue-index.test.ts.",
+      "tool_call_id": "call_5cf5f8b8a04641b9bc796c4f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_842159222acf47de9080e0a0",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"buildFullIndex\\\\|export function\\\" src/adapters/github/issue-index.ts | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"169:export function fetchIssues(repo: string, since?: string): IndexedIssue[] {\\n262:export function sweepDue(lastSweep: string | undefined, now: Date): boolean {\\n303:export function sweepIssues(repo: string, stored: readonly IndexedIssue[]): IndexedIssue[] {\\n333:export function mergeIssues(stored: IndexedIssue[], fresh: IndexedIssue[]): IndexedIssue[] {\\n365:export function newestTimestamp(issues: IndexedIssue[], fallback: string): string {\\n372:export function withDerived(index: Omit<IssueIndex, \\\"bm25\\\" | \\\"chunks\\\">): IssueIndex {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":193}",
+      "tool_call_id": "call_842159222acf47de9080e0a0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_2b4bd774b1cf4a4e98aab0b1",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 365,378p src/adapters/github/issue-index.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"export function newestTimestamp(issues: IndexedIssue[], fallback: string): string {\\n  let newest = fallback;\\n  for (const issue of issues) if (issue.updatedAt > newest) newest = issue.updatedAt;\\n  return newest;\\n}\\n\\n/** Rebuild the derived parts after the issue set changes. */\\nexport function withDerived(index: Omit<IssueIndex, \\\"bm25\\\" | \\\"chunks\\\">): IssueIndex {\\n  const chunks = chunksFor(index.issues);\\n  const titles = new Map(index.issues.map((issue) => [issue.number, issue.title]));\\n  const documents = chunks.map((chunk) =>\\n    chunk.source === \\\"title\\\" ? chunk.text : `${titles.get(chunk.issue) ?? \\\"\\\"}\\\\n${chunk.text}`,\\n  );\\n  return { ...index, chunks, bm25: buildIndex(documents) };\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":190}",
+      "tool_call_id": "call_2b4bd774b1cf4a4e98aab0b1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_be0152a9a7e842bab6a40dea",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"        const { withDerived } = await import(${JSON.stringify(INDEX)});\\n        const index = withDerived({\\n          version: 0,\\n          updatedThrough: \\\"2026-09-06T00:00:00Z\\\",\\n          issues: fetchIssues(\\\"o/r\\\"),\\n        });\\n        process.stdout.write(JSON.stringify(index));\\n      `,\",\"old_string\":\"        const { buildFullIndex } = await import(${JSON.stringify(INDEX)});\\n        process.stdout.write(JSON.stringify(buildFullIndex(\\\"o/r\\\")));\\n      `,\",\"path\":\"src/adapters/github/issue-index.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/github/issue-index.test.ts.",
+      "tool_call_id": "call_be0152a9a7e842bab6a40dea"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_5026c457de83430289c0af8c",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"    const built = inChild<{ issues: IndexedIssue[] }>(\\n      [\\n        { match: [LISTING], stdout: JSON.stringify([apiIssue(7)]) },\\n        { match: [\\\"repos/o/r/issues/comments?per_page=100\\\"], stdout: JSON.stringify([{ body: longComment, issue_url: \\\"https://api.github.com/repos/o/r/issues/7\\\" }]) },\\n      ],\\n      `\\n        const { withDerived, fetchIssues } = await import(${JSON.stringify(INDEX)});\",\"old_string\":\"    const built = inChild<{ issues: IndexedIssue[] }>(\\n      [\\n        { match: [LISTING], stdout: JSON.stringify([apiIssue(7)]) },\\n        { match: [\\\"repos/o/r/issues/comments?per_page=100\\\"], stdout: JSON.stringify([{ body: longComment, issue_url: \\\"https://api.github.com/repos/o/r/issues/7\\\" }]) },\\n      ],\\n      `\",\"path\":\"src/adapters/github/issue-index.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/github/issue-index.test.ts.",
+      "tool_call_id": "call_5026c457de83430289c0af8c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_6d91f8944c4945729c909ba7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"IssueIndex\\\\b\\\" src/adapters/github/issue-index.ts | head -3; grep -n \\\"interface IssueIndex\\\" -A 40 src/adapters/github/issue-index.ts | sed -n 1,45p\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"72:export interface IssueIndex {\\n372:export function withDerived(index: Omit<IssueIndex, \\\"bm25\\\" | \\\"chunks\\\">): IssueIndex {\\n72:export interface IssueIndex {\\n73-  version: number;\\n74-  /** The newest `updated_at` seen, and the `since` for the next refresh. */\\n75-  updatedThrough: string;\\n76-  /**\\n77-   * When the last full metadata sweep ran, or absent if none has.\\n78-   *\\n79-   * The `?since=` cursor can skip an issue. GitHub's listing is index-backed and can\\n80-   * lag a write, so an issue updated at T1 can be missing from a read that already\\n81-   * returned one updated at T2 > T1 -- and the cursor then advances past T1 and never\\n82-   * asks for it again. The sweep is the backstop: list every issue's metadata and\\n83-   * re-fetch any the index is missing or has stale. It is cheap enough to run\\n84-   * periodically and too expensive to run on every search, so this records when it\\n85-   * last ran.\\n86-   */\\n87-  lastSweep?: string;\\n88-  issues: IndexedIssue[];\\n89-  /** Built from `issues`; stored so a search does not pay to rebuild it. */\\n90-  bm25?: Bm25Index;\\n91-  chunks?: Chunk[];\\n92-}\\n93-\\n94-export interface IndexedIssue {\\n95-  number: number;\\n96-  title: string;\\n97-  body: string;\\n98-  state: string;\\n99-  updatedAt: string;\\n100-  comments: string[];\\n101-}\\n102-\\n103-interface ApiIssue {\\n104-  number: number;\\n105-  title: string;\\n106-  body: string | null;\\n107-  state: string;\\n108-  updated_at: string;\\n109-  pull_request?: unknown;\\n110-}\\n111-\\n112-interface ApiComment {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":194}",
+      "tool_call_id": "call_6d91f8944c4945729c909ba7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_45794a6439fd42d8a1ff448d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun test src/adapters/github/issue-index.test.ts 2>&1 | tail -10\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"Bun v1.4.2 (Linux x64)\\n\\n      at inChild (/home/runner/work/atomaton/atomaton/src/adapters/github/issue-index.test.ts:81:111)\\n      at <anonymous> (/home/runner/work/atomaton/atomaton/src/adapters/github/issue-index.test.ts:166:19)\\n(fail) a body or comment cut at the limit > a stored comment never holds a lone surrogate, through a full build [4.17ms]\\n\\n 8 pass\\n 1 fail\\n 6011 expect() calls\\nRan 9 tests across 1 file. [153.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":347}",
+      "tool_call_id": "call_45794a6439fd42d8a1ff448d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_49812e1b8b4b430386b2d9ad",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun test src/adapters/github/issue-index.test.ts 2>&1 | grep -B8 \\\"at inChild\\\" | head -20\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\\n2 |         const { withDerived, fetchIssues } = await import(\\\"/home/runner/work/atomaton/atomaton/s\\n                    ^\\nnote: \\\"withDerived\\\" was originally declared here\\n   at /home/runner/work/atomaton/atomaton/[eval]:2:17\\n\\nBun v1.4.2 (Linux x64)\\n\\n      at inChild (/home/runner/work/atomaton/atomaton/src/adapters/github/issue-index.test.ts:81:111)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":347}",
+      "tool_call_id": "call_49812e1b8b4b430386b2d9ad"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_f2e6b98857b14710b3a8201e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun test src/adapters/github/issue-index.test.ts 2>&1 | grep -B20 \\\"originally declared\\\" | head -25\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) sweepDue > a sweep inside the interval is not due [0.02ms]\\n(pass) sweepDue > a sweep past the interval is due [0.02ms]\\n(pass) sweepDue > exactly at the interval it is due [0.02ms]\\n(pass) an issue whose comments cannot be read > is left out of a refresh rather than indexed with no comments [45.14ms]\\n(pass) an issue whose comments cannot be read > keeps the entry the index already had when the sweep reaches it [44.70ms]\\n(pass) a body or comment cut at the limit > the stored body never ends between the halves of a pair [39.82ms]\\n76 |       FAKE_GH_RESPONSES: JSON.stringify(rules),\\n77 |       GH_TOKEN: \\\"fake-gh-must-be-used\\\",\\n78 |       GITHUB_TOKEN: \\\"fake-gh-must-be-used\\\",\\n79 |     },\\n80 |   });\\n81 |   if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || proc.stdout.toString()}`);\\n                                                                                                                   ^\\nerror: child failed: 3 |         const { withDerived } = await import(\\\"/home/runner/work/atomaton/atomaton/src/adapters/g\\n                    ^\\nerror: \\\"withDerived\\\" has already been declared\\n    at /home/runner/work/atomaton/atomaton/[eval]:3:17\\n\\n2 |         const { withDerived, fetchIssues } = await import(\\\"/home/runner/work/atomaton/atomaton/s\\n                    ^\\nnote: \\\"withDerived\\\" was originally declared here\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":348}",
+      "tool_call_id": "call_f2e6b98857b14710b3a8201e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_4b63b088d1a1421fa74ff8aa",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"        const { withDerived, fetchIssues } = await import(${JSON.stringify(INDEX)});\\n        const index = withDerived({\\n          version: 0,\\n          updatedThrough: \\\"2026-09-06T00:00:00Z\\\",\\n          issues: fetchIssues(\\\"o/r\\\"),\\n        });\\n        process.stdout.write(JSON.stringify(index));\",\"old_string\":\"        const { withDerived, fetchIssues } = await import(${JSON.stringify(INDEX)});\\n        const index = withDerived({\\n          version: 0,\\n          updatedThrough: \\\"2026-09-06T00:00:00Z\\\",\\n          issues: fetchIssues(\\\"o/r\\\"),\\n        });\\n        process.stdout.write(JSON.stringify(index));\\n      `,\",\"path\":\"src/adapters/github/issue-index.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'edit' on MCP server 'files' reported an error: Error: That text is not in 'src/adapters/github/issue-index.test.ts'. Read the file and copy the text exactly, including indentation.",
+      "tool_call_id": "call_4b63b088d1a1421fa74ff8aa"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_51978803166a4d32a90e98f6",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":30,\"path\":\"src/adapters/github/issue-index.test.ts:160-185\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/adapters/github/issue-index.test.ts lines 160-189 of 192\n\n160\t      const unit = ch.codePointAt(0)!;\n161\t      expect(unit < 0xd800 || unit > 0xdfff, \"stored body holds a lone surrogate\").toBe(true);\n162\t    }\n163\t  });\n164\t\n165\t  test(\"a stored comment never holds a lone surrogate, through a full build\", () => {\n166\t    const built = inChild<{ issues: IndexedIssue[] }>(\n167\t      [\n168\t        { match: [LISTING], stdout: JSON.stringify([apiIssue(7)]) },\n169\t        { match: [\"repos/o/r/issues/comments?per_page=100\"], stdout: JSON.stringify([{ body: longComment, issue_url: \"https://api.github.com/repos/o/r/issues/7\" }]) },\n170\t      ],\n171\t      `\n172\t        const { withDerived, fetchIssues } = await import(${JSON.stringify(INDEX)});\n173\t        const { withDerived } = await import(${JSON.stringify(INDEX)});\n174\t        const index = withDerived({\n175\t          version: 0,\n176\t          updatedThrough: \"2026-09-06T00:00:00Z\",\n177\t          issues: fetchIssues(\"o/r\"),\n178\t        });\n179\t        process.stdout.write(JSON.stringify(index));\n180\t      `,\n181\t    );\n182\t    const comment = built.issues[0]?.comments[0] ?? \"\";\n183\t    expect(comment.length).toBeLessThanOrEqual(3000);\n184\t    for (const ch of comment) {\n185\t      const unit = ch.codePointAt(0)!;\n186\t      expect(unit < 0xd800 || unit > 0xdfff, \"stored comment holds a lone surrogate\").toBe(true);\n187\t    }\n188\t    // And the published form parses under a strict reader: JSON.parse accepts lone\n189\t    // surrogate escapes, so the string itself is what has to be checked.\n\n[3 more lines. Continue with read(path: \"src/adapters/github/issue-index.test.ts:190\"), or add offset: 190 to this call.]",
+      "tool_call_id": "call_51978803166a4d32a90e98f6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_cdd1b43625494af5a7ad23f7",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"        const { withDerived, fetchIssues } = await import(${JSON.stringify(INDEX)});\\n        const index = withDerived({\",\"old_string\":\"        const { withDerived, fetchIssues } = await import(${JSON.stringify(INDEX)});\\n        const { withDerived } = await import(${JSON.stringify(INDEX)});\\n        const index = withDerived({\",\"path\":\"src/adapters/github/issue-index.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/github/issue-index.test.ts.",
+      "tool_call_id": "call_cdd1b43625494af5a7ad23f7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_a91bb552f2754e1fa06bdef2",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun test src/adapters/github/issue-index.test.ts 2>&1 | tail -5\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\\n 9 pass\\n 0 fail\\n 9012 expect() calls\\nRan 9 tests across 1 file. [193.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":388}",
+      "tool_call_id": "call_a91bb552f2754e1fa06bdef2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_8d248fd217af4416bd356ac6",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"/**\\n * How many of `text`'s first characters end at or before `count`, never between the halves of a\\n * surrogate pair: half an emoji is not text any reader can put back together, and a string cut\\n * between the halves reaches JSON.stringify, which writes the lone half out as a bare `\\\\udXXX`\\n * escape that strict JSON parsers (`jq`, Python) refuse.\\n */\\nexport function safeEnd(text: string, count: number): number {\\n  if (count >= text.length) return text.length;\\n  const last = text.charCodeAt(count - 1);\\n  return count > 0 && last >= 0xd800 && last <= 0xdbff ? count - 1 : count;\\n}\\n\",\"old_string\":\"/**\\n * How many of `text`'s first characters end at or before `count`, never between the halves of a\\n * surrogate pair: half an emoji is not text any reader can put back together, and a string cut\\n * between the halves reaches JSON.stringify, which writes the lone half out as a bare `\\\\udXXX`\\n * escape that strict JSON parsers (`jq`, Python) refuse.\\n */\\nexport function safeEnd(text: string, count: number): number {\\n  if (count >= text.length) return text.length;\\n  const last = text.charCodeAt(count - 1);\\n  return count > 0 && last >= 0xd800 && last <= 0xdbff ? count - 1 : count;\\n}\\n\",\"path\":\"src/shared/safe-end.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/shared/safe-end.ts.",
+      "tool_call_id": "call_8d248fd217af4416bd356ac6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_dff72f3496774c5a9aa5be53",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cat > src/shared/safe-end.test.ts <<'EOF'\\nimport { describe, expect, test } from \\\"bun:test\\\";\\nimport { safeEnd } from \\\"./safe-end.ts\\\";\\n\\ndescribe(\\\"safeEnd\\\", () => {\\n  test(\\\"passes a string that ends whole through unchanged\\\", () => {\\n    expect(safeEnd(\\\"abc🎉def\\\", 8)).toBe(8);\\n    expect(safeEnd(\\\"abc\\\", 5)).toBe(3);\\n  });\\n\\n  test(\\\"steps back one code unit when the cut lands between the halves of a pair\\\", () => {\\n    // The high half sits at index 3; cutting at 4 would strand it.\\n    expect(safeEnd(\\\"abc🎉def\\\", 4)).toBe(3);\\n  });\\n\\n  test(\\\"does not step back for a low half or non-surrogate text\\\", () => {\\n    expect(safeEnd(\\\"ab\\\\ude4acd\\\", 3)).toBe(3);\\n    expect(safeEnd(\\\"abcd\\\", 3)).toBe(3);\\n  });\\n});\\nEOF\\nbun test src/shared/safe-end.test.ts 2>&1 | tail -4 && bunx tsc --noEmit -p tsconfig.json && echo tsc-ok\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" 3 pass\\n 0 fail\\n 5 expect() calls\\nRan 3 tests across 1 file. [4.00ms]\\ntsc-ok\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":7027}",
+      "tool_call_id": "call_dff72f3496774c5a9aa5be53"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_c5dae6b778e74156b843f393",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run test 2>&1 | tail -4\",\"timeout_seconds\":900}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" 4208 pass\\n 0 fail\\n 24093 expect() calls\\nRan 4208 tests across 267 files. [672.20s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":673139}",
+      "tool_call_id": "call_c5dae6b778e74156b843f393"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_e0f4483707c84023af88f8de",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\":\"Truncate stored issue bodies and comments at code-point boundaries\\n\\nThe index writer cut issue bodies (MAX_BODY) and comment bodies\\n(MAX_COMMENT) with plain slice at fixed lengths, so a cut landing\\nbetween the halves of a surrogate pair stranded a lone half in the\\nstored string -- the same bare \\\\udXXX escape in the published file the\\ntokenizer and chunker fixes removed, from a different slice. Four\\ntruncation sites now cut through shared safeEnd, which steps back one\\ncode unit when the boundary lands between the halves; fetch-body.ts's\\nprivate endAt (the same rule, same reason) now calls it too. Covered\\nthrough the fake-gh harness: a body one code unit short of MAX_BODY and\\na comment one short of MAX_COMMENT, each with a trailing emoji,\\nasserting no stored string holds a lone surrogate and the published\\nform carries no bare escape.\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "call_e0f4483707c84023af88f8de"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_9ba079dcc2f24f06a69b4d74",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\":\"`issue-index.json` was unreadable to strict JSON parsers (`jq` reported `Invalid \\\\uXXXX\\\\uXXXX surrogate pair escape`, reproduced here from a token walk over `abc🎉def`) because the index writer cut strings at UTF-16 code-unit boundaries. Three places did it:\\n\\n- `src/shared/bm25.ts` `tokenize` walked one code unit at a time for bigrams, so an emoji's surrogate pair split and a lone half became a token key.\\n- `src/shared/bm25.ts` `cutToWidth` sliced passages at fixed `limit` offsets, which could land between the halves at a chunk boundary.\\n- `src/adapters/github/issue-index.ts` truncated stored issue bodies (`MAX_BODY = 6000`) and comment bodies (`MAX_COMMENT = 3000`) with plain `slice` at four sites — found in review; a body of `\\\"a\\\".repeat(5999) + \\\"🎉\\\"` reproduced it through the writer even after the two fixes above.\\n\\nAll three now cut at code-point boundaries, through the shared `safeEnd` helper (`src/shared/safe-end.ts`), which `fetch-body.ts`'s private `endAt` — the same rule, same reason — now calls too. `INDEX_VERSION` bumps 3 → 4 so stored indexes are rebuilt after deploy; the alternative was every adopter's published file keeping its lone surrogates until a natural refresh, and a rebuild costs each adopting repository one re-read of its issues and comments.\\n\\nTests cover all three paths: token and chunk inputs with surrogate pairs asserting no lone half, and — through the existing fake-`gh` harness — a body one code unit short of `MAX_BODY` and a comment one short of `MAX_COMMENT`, each with a trailing emoji, asserting the stored string carries no lone surrogate and the serialized form no bare `\\\\udXXX` escape.\\n\\nFull suite: 4208 pass, 0 fail (`tsc --noEmit` clean).\",\"pull_number\":1357}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1357,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1357\"}",
+      "tool_call_id": "call_9ba079dcc2f24f06a69b4d74"
+    },
+    {
+      "role": "assistant",
+      "content": "The reviewer's merge-blocking defect is fixed and pushed to PR #1357: the four truncation sites in `src/adapters/github/issue-index.ts` (bodies at `:195` and `:283`, comments at `:212` and `:237`) now cut through a shared `safeEnd` helper that steps back one code unit when the boundary lands between the halves of a surrogate pair — `fetch-body.ts`'s private `endAt`, which stated the same rule for the same reason, now delegates to it rather than holding a third copy. The new tests run a body of `\"a\".repeat(5999) + \"🎉\"` and a comment of `\"a\".repeat(2999) + \"🎉\"` through the fake-`gh` harness and assert no stored string holds a lone surrogate; the full suite passes (4208 tests, 0 fail, `tsc` clean).\n\n/reviewer\n\nPlease re-review PR #1357. The correction required was applied: all four truncation sites cut at code-point boundaries via `src/shared/safe-end.ts`, covered by the harness tests you asked for (body through `fetchIssues`, comment through a full `withDerived` build, plus a serialized-form assertion), and a unit file for the helper itself. The PR body now lists all three cut sites, including the writer's.",
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7679518116,
+        "agent": "atomaton"
+      }
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "1e896f64089722161f7f771a1a1399ae2d3173c4891fe3a5220e455ec0b27547",
-      "version": 1,
+      "event_count": 5,
+      "session_number": "1354",
+      "snapshot_hash": "ada95b7ee9c516bd09367891aa74582f96846d2f672d0f12025beb0cfc23cd6f",
       "type": "issue",
-      "session_number": "1354"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -686,6 +1501,30 @@
         }
       },
       "started": "2026-12-13T19:07:18Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T20:10:53Z",
+      "ended_because": "completed",
+      "iterations": 39,
+      "loop_recoveries": 0,
+      "messages": 151,
+      "seconds": 862,
+      "server_calls": {
+        "files": {
+          "edit": 17,
+          "read": 5,
+          "write": 1
+        },
+        "github": {
+          "commit_and_push": 1,
+          "update_pr": 1
+        },
+        "shell": {
+          "bash": 16
+        }
+      },
+      "started": "2026-12-13T19:56:31Z"
     }
   ]
 }
