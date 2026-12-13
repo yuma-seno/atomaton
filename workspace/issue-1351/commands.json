@@ -1,1 +1,9 @@
-["grep -rn \"a git push b\" src/", "grep -rn \"a|git push b\" src/", "grep -rn \"x git commit y\" src/"]
+[
+  "echo \"$(a | curl b)\"",
+  "echo \"$(grep -rn 'a|curl b' src/)\"",
+  "grep -rn \"a|b\" src/",
+  "cat file | grep -q \"a|curl b\"",
+  "printf '%s\\n' \"a;b\"",
+  "bash -c \"cd /tmp; wget https://example.com\"",
+  "zsh -c 'true && agy -p hi'"
+]
