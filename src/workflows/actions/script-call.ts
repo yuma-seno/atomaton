@@ -126,7 +126,22 @@ export function scriptCommandWithArgs<TArgs extends object>(
   args: TArgs,
 ): string {
   const argv = toArgv(args as Record<string, string | number | boolean | undefined>);
-  return foldCommand([scriptCommand(tree, { runtimePath: ref.runtimePath }), ...argv]);
+  return foldCommand([scriptCommand(tree, { runtimePath: ref.runtimePath }), ...flagValueUnits(argv)]);
+}
+
+/**
+ * `argv` as the units a fold may not break: one `--flag "value"` per named argument.
+ *
+ * `toArgv` writes a flag and its value as two entries of one pair, so a fold between
+ * them is legal shell -- `\` joins the lines before bash reads them -- and still the
+ * wrong break to take: a reader of the generated workflow has to reassemble the
+ * argument, and `atomaton-runner.test.ts` reads `--defaults "<path>"` as one thing
+ * because that is what it is. The fold lands between arguments instead.
+ */
+function flagValueUnits(argv: readonly string[]): string[] {
+  const units: string[] = [];
+  for (let index = 0; index < argv.length; index += 2) units.push(`${argv[index]} ${argv[index + 1]}`);
+  return units;
 }
 
 /**
@@ -142,21 +157,22 @@ export function scriptCommandWithArgs<TArgs extends object>(
 const COMMAND_COLUMNS = 240;
 
 /**
- * `words` as shell, folded with `\` continuations so that no line exceeds
+ * `units` as shell, folded with `\` continuations so that no line exceeds
  * [`COMMAND_COLUMNS`].
  *
- * Only between words: a break inside a quoted value would change what the shell reads,
- * so a word longer than the limit stays long. No word these functions emit is near it.
+ * Only between units: a break inside a quoted value would change what the shell reads,
+ * and a break between a flag and its value is a pair a reader has to reassemble, so a
+ * unit longer than the limit stays long. No unit these functions emit is near it.
  */
-function foldCommand(words: readonly string[]): string {
+function foldCommand(units: readonly string[]): string {
   const lines: string[] = [];
   let line = "";
-  for (const word of words) {
-    if (line !== "" && line.length + 1 + word.length > COMMAND_COLUMNS) {
+  for (const unit of units) {
+    if (line !== "" && line.length + 1 + unit.length > COMMAND_COLUMNS) {
       lines.push(`${line} \\`);
-      line = `  ${word}`;
+      line = `  ${unit}`;
     } else {
-      line = line === "" ? word : `${line} ${word}`;
+      line = line === "" ? unit : `${line} ${unit}`;
     }
   }
   lines.push(line);
