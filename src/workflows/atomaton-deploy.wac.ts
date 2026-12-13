@@ -121,10 +121,12 @@ const PLAN_STEP_ID = "plan";
  * What the plan step does when the default branch's planner predates the waves.
  *
  * Its one list becomes wave 1, with the timeout the single-job arrangement gave every
- * deployment, and the slots after it are empty — so a run planned by an older planner
- * deploys what it always deployed, one batch, and the wave jobs read values instead of
- * the empty string. See `actions/wave-fallback.ts` for why this is repacked rather than
- * degraded, and for why the step asks its own output file.
+ * deployment, and the slots after it are empty — so every entry an older planner
+ * selected still gets a job, and the wave jobs read values instead of the empty string.
+ * One wave is NOT the pre-wave deploy job's own arrangement: that job was serial with
+ * `fail-fast: true`, and a wave job is concurrent with `fail-fast: false` — see
+ * `actions/wave-fallback.ts` for what that costs, and for why this is repacked rather
+ * than degraded. Why the step asks its own output file is there too.
  *
  * `wait_minutes` is `DEFAULT_DEPLOY_WAIT_MINUTES` because that is the wait the previous
  * release wrote into its own tag-dispatch job — it had the number in the file rather than
@@ -149,7 +151,7 @@ function deployWaveFallback(): string {
       wait_attempts: String(waitAttempts(DEFAULT_DEPLOY_WAIT_MINUTES)),
     },
     repacked:
-      "The planner on the default branch predates the wave outputs; its one list was repacked as wave 1 and the deployments run as the previous release ran them. This clears once the upgrade reaches the default branch.",
+      "The planner on the default branch predates the wave outputs; its one list was repacked as wave 1, so these deployments run at the same time in an order GitHub picks rather than one at a time as the previous release ran them, and one failing does not stop the others. This clears once the upgrade reaches the default branch.",
     unrepackable:
       "The planner on the default branch predates the wave outputs and published no list to repack, so nothing could be planned and nothing was deployed. This clears once the upgrade reaches the default branch.",
   });

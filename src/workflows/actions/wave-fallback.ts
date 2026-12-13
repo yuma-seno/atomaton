@@ -20,15 +20,27 @@
  *
  * ## Repack, not degrade
  *
- * The pre-wave list becomes wave 1 and the slots after it are empty, which is what the
- * previous release did with that list: one batch, entries in declared order
- * (`fail-fast: false` and no `max-parallel` were the wave-free arrangement's, and one
- * wave keeps them together). The alternative — publishing every slot empty and counting
- * the run degraded — was rejected: it turns the update pull request green by running
- * NOTHING, and a repository applying the release would then have its deployments and
- * checks silently skipped until the next run, which is worse than the failure it is
- * meant to repair. Repacking means the run does what the last release did, and the
- * warning below is the one line that says why the plan looks flat.
+ * The pre-wave list becomes wave 1 and the slots after it are empty — what a wave-capable
+ * planner computes for a list that never named a wave, since `wave` defaults to 1 — so
+ * every entry the old planner selected still gets its job. The alternative — publishing
+ * every slot empty and counting the run degraded — was rejected: it turns the update pull
+ * request green by running NOTHING, and a repository applying the release would then have
+ * its deployments and checks silently skipped until the next run, which is worse than the
+ * failure it is meant to repair. The warning below is the one line that says why the plan
+ * looks flat.
+ *
+ * One wave is not the arrangement the previous release's deploy job ran, though, and the
+ * two lists were never shaped alike. The wave-free check job was `fail-fast: false` with no
+ * `max-parallel`, so its entries already ran together; the wave-free deploy job was
+ * `fail-fast: true` with `max-parallel: 1` — one deployment at a time, in declared
+ * order, stopping at the first failure. A wave job is concurrent and `fail-fast: false`,
+ * deliberately (`atomaton-deploy.wac.ts`'s header calls it the opposite of what the
+ * single deployment job did), so a repacked deploy list runs its entries at the same
+ * time in an order GitHub picks, and one failing does not cancel the others. That is the
+ * wave design applied to a configuration that never named a wave rather than a defect in
+ * it — but a project that depended on serial order has to declare waves to get it back,
+ * and nothing here can restore a queue the old list never described. The deploy warning
+ * says so, because the person reading it is diagnosing exactly that run.
  *
  * ## Why the probe reads `$GITHUB_OUTPUT` instead of `steps.<id>.outputs`
  *
