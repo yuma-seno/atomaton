@@ -2323,7 +2323,7 @@
       "content": "```diff\ndiff --git a/src/adapters/actions/dispatch-targets.test.ts b/src/adapters/actions/dispatch-targets.test.ts\nindex d3f033ee4..312c5237a 100644\n--- a/src/adapters/actions/dispatch-targets.test.ts\n+++ b/src/adapters/actions/dispatch-targets.test.ts\n@@ -14,6 +14,9 @@\n  * inside the long-lived bun:test process has given wrong results before.\n  */\n import { describe, expect, test } from \"bun:test\";\n+import { mkdtempSync, rmSync, writeFileSync } from \"node:fs\";\n+import { tmpdir } from \"node:os\";\n+import { join } from \"node:path\";\n import { DEFAULT_CI_WORKFLOW } from \"../../domain/delivery/shipped-workflows.ts\";\n import { ciDispatchArgs } from \"./dispatch-targets.ts\";\n import {\n@@ -169,3 +172,115 @@ describe(\"ciDispatchArgs' refusals\", () => {\n     expect(form.form === \"refused\" ? form.reason : \"\").toContain(\"no branch was given\");\n   });\n });\n+\n+/**\n+ * One validation per head (#1318), which is the second half of #1316's report.\n+ *\n+ * Three paths in one run start a validation for the same commit — `commit_and_push`, then\n+ * `check_merge_readiness`, then the arm behind a parked turn — and each dispatch cancels\n+ * the one before it in the workflow's `concurrency` group, so one push started three runs\n+ * and two of them died mid-flight. The funnel asks the two facts that answer \"is this head\n+ * already being validated\": the newest hold on the pull request (every dispatch path posts\n+ * one, naming its head) and a validation run that has not finished, created after that\n+ * hold. Anything it cannot read dispatches, because a spare run only costs a cancellation\n+ * while a wrongly skipped one costs a commit nothing validates.\n+ */\n+describe(\"dispatchPrValidation, one validation per head\", () => {\n+  const HOLD_AT = \"2026-10-24T09:00:00Z\";\n+  /** The holds on the pull request, oldest first, as `--paginate` hands the thread over. */\n+  const holds = (...marks: { head: string; at?: string }[]): FakeGhRule => ({\n+    match: [\"api\", \"repos/o/r/issues/7/comments\"],\n+    stdout: JSON.stringify(\n+      marks.map((mark, index) => ({\n+        id: 900 + index,\n+        body: `<!-- atomaton:hold=validation head=${mark.head} ask=12 run=34 -->\\nAtomaton: CI is running.`,\n+        created_at: mark.at ?? HOLD_AT,\n+        user: { type: \"Bot\" },\n+      })),\n+    ),\n+  });\n+  /** One hold: what a dispatch path posts before it starts anything, naming the head. */\n+  const hold = (head: string, at = HOLD_AT): FakeGhRule => holds({ head, at });\n+  /** A validation run for the pull request that has not finished, created at `at`. */\n+  const validating = (at: string): FakeGhRule => ({\n+    match: [\"run\", \"list\", \"atomaton-validate-pr.yml\"],\n+    stdout: JSON.stringify([{ databaseId: 4242, displayTitle: \"#7\", status: \"in_progress\", createdAt: at }]),\n+  });\n+  /** The pull request's changed files, which the workflow-change notice reads first. */\n+  const NO_FILES: FakeGhRule = { match: [\"api\", \"pulls/7/files\"], stdout: \"[]\" };\n+  /** A dispatch that GitHb accepts: the one `gh workflow run` this test counts. */\n+  const DISPATCHED: FakeGhRule = { match: [\"workflow\", \"run\"], stdout: \"\" };\n+\n+  /** `dispatchPrValidation` called once, in a child process, with `rules` answering `gh`. */\n+  function once(options: { head?: string }, rules: FakeGhRule[]): { dispatched: boolean; calls: string[][] } {\n+    const dir = mkdtempSync(join(tmpdir(), \"dispatch-pr-validation-\"));\n+    const shim = join(dir, \"shim.ts\");\n+    writeFileSync(\n+      shim,\n+      `import { dispatchPrValidation } from \"${join(import.meta.dir, \"dispatch-targets.ts\")}\";\n+const started = dispatchPrValidation(\"o/r\", 7, ${JSON.stringify(BRANCH)}, ${JSON.stringify({ head: options.head })});\n+console.log(JSON.stringify(started));\n+`,\n+    );\n+    try {\n+      const r = runWithFakeGh(shim, [], { rules: [NO_FILES, ...rules, DISPATCHED] });\n+      if (r.status !== 0) throw new Error(`child failed: ${r.stderr}`);\n+      return {\n+        dispatched: JSON.parse(r.stdout.trim()) as boolean,\n+        calls: r.ghCalls.filter((call) => call[0] === \"workflow\" && call[1] === \"run\"),\n+      };\n+    } finally {\n+      rmSync(dir, { recursive: true, force: true });\n+    }\n+  }\n+\n+  test(\"a head whose validation is already running starts no second run\", () => {\n+    const answer = once({ head: SHA }, [hold(SHA), validating(\"2026-10-24T09:00:05Z\")]);\n+    // True is \"a validation for this head is on its way\", which is what every caller's\n+    // boolean means — a reuse is not a failure to start one.\n+    expect(answer.dispatched).toBe(true);\n+    expect(answer.calls).toEqual([]);\n+  });\n+\n+  test(\"no validation running for the head dispatches\", () => {\n+    const answer = once({ head: SHA }, [hold(SHA)]);\n+    expect(answer.dispatched).toBe(true);\n+    expect(answer.calls).toHaveLength(1);\n+  });\n+\n+  /** A push that moved the head: the live run is the one started BEFORE the new hold. */\n+  test(\"a run started before this head's hold is an older head's, and is not reused\", () => {\n+    const answer = once({ head: SHA }, [hold(SHA), validating(\"2026-10-24T08:59:00Z\")]);\n+    expect(answer.dispatched).toBe(true);\n+    expect(answer.calls).toHaveLength(1);\n+  });\n+\n+  test(\"a hold naming another head is not this head's validation\", () => {\n+    const answer = once({ head: SHA }, [hold(\"0000000000000000000000000000000000000000\"), validating(\"2026-10-24T09:00:05Z\")]);\n+    expect(answer.calls).toHaveLength(1);\n+  });\n+\n+  /** Nothing to read the head off is not \"already validating\": it dispatches. */\n+  test(\"a caller that names no head always dispatches\", () => {\n+    const answer = once({}, [hold(SHA), validating(\"2026-10-24T09:00:05Z\")]);\n+    expect(answer.calls).toHaveLength(1);\n+  });\n+\n+  /**\n+   * The reuse's own hold (#1320's review). A path that reuses a validation still posts a\n+   * hold, because \"a validation is on its way\" is true either way — and that hold is\n+   * newer than the run it is reusing. Anchored on the newest hold, the head's second\n+   * announcement made the live run look older than the head, and the next dispatch started\n+   * a run that cancelled it: the cancellation this rule exists to prevent, caused by the\n+   * rule itself. The earliest hold naming the head is the anchor, and a later one cannot\n+   * move it.\n+   */\n+  test(\"a second hold for the same head does not make the live run look older than it\", () => {\n+    const answer = once({ head: SHA }, [\n+      holds({ head: SHA, at: \"2026-10-24T09:00:00Z\" }, { head: SHA, at: \"2026-10-24T09:00:10Z\" }),\n+      validating(\"2026-10-24T09:00:05Z\"),\n+    ]);\n+    expect(answer.dispatched).toBe(true);\n+    expect(answer.calls).toEqual([]);\n+  });\n+});\ndiff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts\nindex 79b960b2e..cf1bafbf1 100644\n--- a/src/adapters/actions/dispatch-targets.ts\n+++ b/src/adapters/actions/dispatch-targets.ts\n@@ -51,8 +51,10 @@\n  * is one nobody notices.\n  */\n import { dispatchWorkflow, ghRead } from \"../../adapters/github/gh.ts\";\n+import { askingRunId, liveValidationRun } from \"../../adapters/github/run-status.ts\";\n+import { listComments, type Comment } from \"../../adapters/github/thread.ts\";\n import { runWaitOptions, waitForDispatchRunNamed, type WorkflowRun } from \"../../adapters/github/workflow-runs.ts\";\n-import { DISPATCH_TAG, withLLMContext } from \"../../adapters/github/tags.ts\";\n+import { DISPATCH_TAG, HOLD_TAG, withLLMContext } from \"../../adapters/github/tags.ts\";\n import { commentOnWithId } from \"../../adapters/github/comments.ts\";\n import { getDeploySection, getWorkflowName } from \"../../adapters/runner/config.ts\";\n import { dispatchRunner, type DispatchOutcome } from \"./dispatch.ts\";\n@@ -114,6 +116,23 @@ export function dispatchPrValidation(\n     askedByPerson?: boolean;\n     /** What started this validation — the person's command, the push comment, the parked ending. Not the dispatched run's claim (#1230). */\n     ask?: string | number;\n+    /**\n+     * The head commit this validation is for, when the caller knows it (#1318).\n+     *\n+     * The dedupe's key: several paths in one run start a validation for the same commit\n+     * — the push, a readiness read, `create_pr` — and each dispatch cancels the previous\n+     * run in the workflow's `concurrency` group. Asked with a head, this function reuses\n+     * the validation already running for it.\n+     *\n+     * Named by the callers that READ the head from the pull request or from the commit\n+     * they just pushed. Two dispatchers deliberately do not name one: `commit_and_push`\n+     * is the authority for a head that just moved (a live run for the old one should be\n+     * cancelled, not reused), and the arm behind a parked turn dispatches with the PARK's\n+     * ask (`runner/loop.ts`'s `arm-checks-wait`, `dispatch-pr-validation.ts`) — the wait it\n+     * arms is settled by the run it starts, so reusing a validation armed with somebody\n+     * else's ask would move which run concludes that wait.\n+     */\n+    head?: string;\n   } = {},\n ): boolean {\n   // Before the dispatch, and inside a function whose verdict it cannot move: a pull\n@@ -122,6 +141,19 @@ export function dispatchPrValidation(\n   // agent's alike. See `workflow-change-notice.ts`, which never throws and never returns\n   // anything for this to read.\n   notifyWorkflowChanges(repo, prNumber);\n+  // Idempotent for one head (#1318). A second dispatch for a commit already being\n+  // validated starts nothing that reads anything new: `cancel-in-progress` kills the run\n+  // that was going, and the third path in the same run kills that one. Three runs were\n+  // started for one push in #1316, and the survivor's verdict was the only thing that\n+  // differed from a single run. A reuse answers `true` — a validation for this head is\n+  // on its way, which is what every caller's boolean means.\n+  if (options.head !== undefined && validationAlreadyRunning(repo, prNumber, options.head)) {\n+    log(\n+      `dispatchPrValidation: PR #${prNumber} at ${options.head.slice(0, 7)} is already being validated, ` +\n+        \"so no second run was started\",\n+    );\n+    return true;\n+  }\n   return dispatchWorkflow(\n     `dispatchPrValidation: validating PR #${prNumber}`,\n     PR_VALIDATION_WORKFLOW,\n@@ -143,6 +175,64 @@ export function dispatchPrValidation(\n   );\n }\n \n+/**\n+ * Whether a validation already under way is validating THIS head (#1318).\n+ *\n+ * Two facts, both read rather than remembered, because this answer decides whether a\n+ * dispatch starts anything at all:\n+ *\n+ *   - a machinery hold on the pull request that names this head — every path that starts a\n+ *     validation posts one, and it names the head it is for (`adapters/github/tags.ts`'s\n+ *     `HOLD_TAG`);\n+ *   - a validation run for this pull request that has not finished, and when GitHub\n+ *     created it (`adapters/github/run-status.ts`'s `liveValidationRun`).\n+ *\n+ * The run must have been created AFTER that hold was written. A hold written now cannot\n+ * vouch for a run started before it: that run is validating an older head, and a push\n+ * that moved the head is exactly the case where the old validation should be cancelled\n+ * and a new one started. Anything this cannot read — an unreadable thread, no hold naming\n+ * this head, an unreadable listing, a time GitHub did not answer — is NOT \"already\n+ * validating\": the cost of a spare run is a cancellation, and the cost of a wrongly\n+ * skipped one is a commit nothing validates.\n+ *\n+ * The EARLIEST hold naming the head, not the newest. A path that reuses a validation still\n+ * posts its own hold (`pr-read.ts` and `pr-write.ts` write one under `if (dispatched)`,\n+ * and a reuse answers `true`), and that hold is newer than the run it is reusing. Anchored\n+ * on the newest, the reuse's own hold would make the live run look older than the head's\n+ * announcement, and the next dispatch would start the run that cancels it — the very\n+ * cancellation this rule exists to stop. The earliest hold is the one that first said\n+ * \"this head is being validated\", and no later hold can move it.\n+ */\n+function validationAlreadyRunning(repo: string, prNumber: number, head: string): boolean {\n+  const holdAt = holdAnnouncing(repo, prNumber, head);\n+  if (holdAt === undefined) return false;\n+  const live = liveValidationRun(repo, prNumber, askingRunId());\n+  if (!live.read || !live.live) return false;\n+  const announcedAt = Date.parse(holdAt);\n+  const runAt = Date.parse(live.createdAt);\n+  return Number.isFinite(announcedAt) && Number.isFinite(runAt) && runAt > announcedAt;\n+}\n+\n+/** When the earliest hold naming `head` was written, or `undefined` if no hold names it. */\n+function holdAnnouncing(repo: string, prNumber: number, head: string): string | undefined {\n+  let comments: readonly Comment[];\n+  try {\n+    comments = listComments(repo, prNumber);\n+  } catch {\n+    // The thread's own reader throws on a refused read; a caller deciding whether to\n+    // start a run is the wrong place to fail on one, and the answer it gets is the one\n+    // it had before this rule existed.\n+    return undefined;\n+  }\n+  for (const comment of comments) {\n+    const body = comment.body ?? \"\";\n+    if (!HOLD_TAG.hasProse(body)) continue;\n+    if (HOLD_TAG.readProse(body)?.head !== head) continue;\n+    return comment.created_at ?? \"\";\n+  }\n+  return undefined;\n+}\n+\n /**\n  * After a pull request merges, re-invoke the agent that created it on the linked\n  * sub-issue, instead of silently closing that sub-issue here.\ndiff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts\nindex fd3329c86..8a6613e21 100644\n--- a/src/adapters/actions/dispatch.test.ts\n+++ b/src/adapters/actions/dispatch.test.ts\n@@ -964,11 +964,17 @@ console.log(outcome);\n    */\n   const ago = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();\n \n-  /** The three listings `liveRunForNode` reads, so \"no run\" is answered rather than failed. */\n-  const listings = (runs: { runner?: string; entry?: string; manual?: string } = {}): FakeGhRule[] => [\n+  /**\n+   * The listings `liveRunForNode` reads, so \"no run\" is answered rather than failed.\n+   *\n+   * Four since #1318: the validation workflow is one of the runs that can be running for\n+   * the node, and an unanswered listing is a failed read rather than an empty one.\n+   */\n+  const listings = (runs: { runner?: string; entry?: string; manual?: string; validation?: string } = {}): FakeGhRule[] => [\n     { match: [\"run\", \"list\", \"atomaton-runner.yml\"], stdout: runs.runner ?? \"[]\" },\n     { match: [\"run\", \"list\", \"atomaton-entry.yml\"], stdout: runs.entry ?? \"[]\" },\n     { match: [\"run\", \"list\", \"atomaton-manual-comment.yml\"], stdout: runs.manual ?? \"[]\" },\n+    { match: [\"run\", \"list\", \"atomaton-validate-pr.yml\"], stdout: runs.validation ?? \"[]\" },\n   ];\n \n   /** One `gh run list` answer, as `--json` prints it — see `node-lock.test.ts`. */\n@@ -1276,7 +1282,7 @@ console.log(outcome);\n     expect(ghCalls.some((call) => call[0] === \"workflow\")).toBe(true);\n     // The judgement's own read, against a repository `gh` can resolve — not the placeholder.\n     const listCalls = ghCalls.filter((call) => call[0] === \"run\" && call[1] === \"list\");\n-    expect(listCalls).toHaveLength(3);\n+    expect(listCalls).toHaveLength(4);\n     for (const call of listCalls) expect(call[call.indexOf(\"--repo\") + 1]).toBe(\"owner/repo\");\n     const record = ghCalls.find((call) => call[0] === \"issue\" && call[1] === \"comment\") ?? [];\n     expect(record[record.indexOf(\"--body\") + 1] ?? \"\").toContain(\"<!-- atomaton:handover=wrapped-up ask=300 run=0 -->\");\ndiff --git a/src/adapters/github/merge-signals.test.ts b/src/adapters/github/merge-signals.test.ts\nindex ab06713ef..3da871102 100644\n--- a/src/adapters/github/merge-signals.test.ts\n+++ b/src/adapters/github/merge-signals.test.ts\n@@ -518,7 +518,7 @@ describe(\"how gatherMergeSignals reads one pull request\", () => {\n     stdout: JSON.stringify([\n       {\n         id: 9001,\n-        body: `${HOLD_TAG.write(\"validation\")}\\nAtomaton: CI is running on this pull request; the result routes what happens next.`,\n+        body: `${HOLD_TAG.write({})}\\nAtomaton: CI is running on this pull request; the result routes what happens next.`,\n         created_at: new Date(Date.now() - ageMs).toISOString(),\n         user: { type: authorType },\n       },\ndiff --git a/src/adapters/github/node-lock.test.ts b/src/adapters/github/node-lock.test.ts\nindex 3ffccbe9e..892d685d7 100644\n--- a/src/adapters/github/node-lock.test.ts\n+++ b/src/adapters/github/node-lock.test.ts\n@@ -147,8 +147,13 @@ function listing(...runs: { title: string; status: string; id?: number }[]): str\n /** The run making the read, in the cases that ask from inside a run of the node's own. */\n const ASKING = 500;\n \n-/** The three listings, every workflow answered — an unanswered one is a failed read. */\n-function runs(answers: { runner?: string; entry?: string; manual?: string } = {}): Rule[] {\n+/**\n+ * The listings, every workflow answered — an unanswered one is a failed read.\n+ *\n+ * `validation` is one of them since #1318: a validation run is what is running for a\n+ * pull request whose turn is held for its verdict, so it is counted by the same read.\n+ */\n+function runs(answers: { runner?: string; entry?: string; manual?: string; validation?: string } = {}): Rule[] {\n   const rule = (workflow: string, stdout: string | undefined): Rule => ({\n     match: [\"run\", \"list\", workflow],\n     stdout: stdout ?? \"[]\",\n@@ -157,6 +162,7 @@ function runs(answers: { runner?: string; entry?: string; manual?: string } = {}\n     rule(\"atomaton-runner.yml\", answers.runner),\n     rule(\"atomaton-entry.yml\", answers.entry),\n     rule(\"atomaton-manual-comment.yml\", answers.manual),\n+    rule(\"atomaton-validate-pr.yml\", answers.validation),\n   ];\n }\n \n@@ -218,10 +224,34 @@ describe(\"liveRunForNode\", () => {\n     expect(read.result).toEqual({ read: true, live: false });\n   });\n \n-  test(\"the runner and both entry workflows are asked by file name\", () => {\n+  test(\"every workflow that can be running for the node is asked by file name\", () => {\n     const read = withFakeGh(runs(), () => presence(42, undefined));\n     const workflows = read.calls.map((argv) => argv[argv.indexOf(\"--workflow\") + 1]);\n-    expect(workflows).toEqual([\"atomaton-runner.yml\", \"atomaton-entry.yml\", \"atomaton-manual-comment.yml\"]);\n+    expect(workflows).toEqual([\n+      \"atomaton-runner.yml\",\n+      \"atomaton-entry.yml\",\n+      \"atomaton-manual-comment.yml\",\n+      \"atomaton-validate-pr.yml\",\n+    ]);\n+  });\n+\n+  /**\n+   * The read that makes #1316's notice impossible (#1318): the validation a push had\n+   * just started was running, and every \"is anything running for this node\" question\n+   * answered no because this workflow was not among the listings read. It writes `#N`\n+   * as its run title (`atomaton-validate-pr.wac.ts`), which is the shape read here.\n+   */\n+  test(\"a validation run on the pull request is a run for the node\", () => {\n+    const validating = withFakeGh(\n+      runs({ validation: listing({ title: \"#42\", status: \"in_progress\" }) }),\n+      () => presence(42, undefined),\n+    );\n+    expect(validating.result).toEqual({ read: true, live: true });\n+    const finished = withFakeGh(\n+      runs({ validation: listing({ title: \"#42\", status: \"completed\" }) }),\n+      () => presence(42, undefined),\n+    );\n+    expect(finished.result).toEqual({ read: true, live: false });\n   });\n \n   test(\"a listing that failed is not 'no run'\", () => {\ndiff --git a/src/adapters/github/run-status.ts b/src/adapters/github/run-status.ts\nindex a18ef0e88..5742922d7 100644\n--- a/src/adapters/github/run-status.ts\n+++ b/src/adapters/github/run-status.ts\n@@ -110,18 +110,26 @@ export function readRunStatus(repo: string, runId: number): RunStatusRead {\n }\n \n /**\n- * The three workflows whose runs can take a node's turn, by file name.\n+ * The workflows whose runs can take a node's turn, by file name.\n  *\n- * The same three the run watch triggers on (`atomaton-run-watch.wac.ts`), for the same\n+ * The three the run watch triggers on (`atomaton-run-watch.wac.ts`), for the same\n  * reason: the runner's own runs are the continuations a chain dispatches, and the two\n  * entry workflows are the runs that START one — GitHub records no run for a CALLED\n  * workflow, so a person's command's first run exists only as its caller's run.\n  *\n+ * The fourth is not a turn and is here for the same question asked the other way\n+ * (#1318): a validation run IS what is running for a pull request whose turn is held\n+ * for its verdict. Without it here, \"no run for this node has not finished\" was true\n+ * while a validation was going, and the expiry for a wait that never concluded told a\n+ * person nothing was running (#1316). It carries a `run-name` of `#N` for exactly this\n+ * read — see `atomaton-validate-pr.wac.ts`.\n+ *\n  * File names rather than the display names the watch uses, because `gh run list\n  * --workflow` passes the value straight into `/actions/workflows/{workflow}/runs`, which\n  * resolves a file name or a numeric id and not a display name.\n  */\n-const TURN_WORKFLOWS = [\"atomaton-runner.yml\", \"atomaton-entry.yml\", \"atomaton-manual-comment.yml\"] as const;\n+const VALIDATION_WORKFLOW = \"atomaton-validate-pr.yml\";\n+const TURN_WORKFLOWS = [\"atomaton-runner.yml\", \"atomaton-entry.yml\", \"atomaton-manual-comment.yml\", VALIDATION_WORKFLOW] as const;\n \n /**\n  * The run making this read, from `GITHUB_RUN_ID`, so `liveRunForNode` does not count the\n@@ -171,7 +179,61 @@ export function askingRunId(): number | undefined {\n  * could not be asked\" must not arrive as \"no run exists\".\n  */\n export function liveRunForNode(repo: string, number: number, ownRunId: number | undefined): RunPresenceRead {\n-  for (const workflow of TURN_WORKFLOWS) {\n+  const listed = liveRunsFor(TURN_WORKFLOWS, repo, number, ownRunId);\n+  if (!listed.read) return { read: false, why: listed.why };\n+  return { read: true, live: listed.runs.length > 0 };\n+}\n+\n+/**\n+ * A validation run for the node that has not finished, and when GitHub created it (#1318).\n+ *\n+ * The dispatch funnel's read, not a second idea of liveness: `dispatchPrValidation` asks\n+ * it before it starts anything, so three paths starting a validation for one commit do\n+ * not start three runs that cancel each other in the workflow's `concurrency` group. The\n+ * creation time is part of the answer because \"a validation run is live\" does not say\n+ * WHICH commit it is validating — a run created before the hold that names the head being\n+ * dispatched was started for an older one, and cancelling it is the right thing to do.\n+ *\n+ * The earliest live run's time, because the comparison it feeds is \"was a run for this\n+ * head started after this head's hold was written\": the earliest is the one most likely\n+ * to fail that test, so an ambiguous listing dispatches rather than reuses.\n+ */\n+export interface ValidationPresenceRead {\n+  /** False when the listing did not answer; `why` then says what came back instead. */\n+  readonly read: boolean;\n+  readonly live: boolean;\n+  /** The `created_at` of the earliest live validation run, \"\" when there is none or the listing carried no time. */\n+  readonly createdAt: string;\n+  readonly why?: string;\n+}\n+\n+export function liveValidationRun(repo: string, number: number, ownRunId: number | undefined): ValidationPresenceRead {\n+  const listed = liveRunsFor([VALIDATION_WORKFLOW], repo, number, ownRunId);\n+  if (!listed.read) return { read: false, live: false, createdAt: \"\", why: listed.why };\n+  const createdAt = listed.runs\n+    .map((run) => run.createdAt)\n+    .filter((time) => time !== \"\")\n+    .sort()[0] ?? \"\";\n+  return { read: true, live: listed.runs.length > 0, createdAt };\n+}\n+\n+/** One run a listing said has not finished, with the time GitHub created it. */\n+interface LiveRun {\n+  readonly createdAt: string;\n+}\n+\n+/**\n+ * The runs of `workflows` that have not finished for `number` — one read per workflow,\n+ * folded here so the two questions above cannot disagree about what a listing means.\n+ */\n+function liveRunsFor(\n+  workflows: readonly string[],\n+  repo: string,\n+  number: number,\n+  ownRunId: number | undefined,\n+): { readonly read: true; readonly runs: readonly LiveRun[] } | { readonly read: false; readonly why: string } {\n+  const found: LiveRun[] = [];\n+  for (const workflow of workflows) {\n     const read = ghRead(\n       \"run\",\n       \"list\",\n@@ -182,7 +244,7 @@ export function liveRunForNode(repo: string, number: number, ownRunId: number |\n       \"--limit\",\n       \"50\",\n       \"--json\",\n-      \"databaseId,displayTitle,status\",\n+      \"databaseId,displayTitle,status,createdAt\",\n     );\n     if (read.code !== 0) {\n       return { read: false, why: (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split(\"\\n\")[0] ?? \"\" };\n@@ -202,10 +264,11 @@ export function liveRunForNode(repo: string, number: number, ownRunId: number |\n       // as ours would assume the one fact this read exists to establish.\n       if (typeof run.databaseId === \"number\" && run.databaseId === ownRunId) continue;\n       if (parseRunTitle(run.displayTitle)?.number !== number) continue;\n-      if (!runFinished(run.status)) return { read: true, live: true };\n+      if (runFinished(run.status)) continue;\n+      found.push({ createdAt: typeof run.createdAt === \"string\" ? run.createdAt : \"\" });\n     }\n   }\n-  return { read: true, live: false };\n+  return { read: true, runs: found };\n }\n \n /**\ndiff --git a/src/adapters/github/tags.test.ts b/src/adapters/github/tags.test.ts\nindex aa38a10a4..74aa6f382 100644\n--- a/src/adapters/github/tags.test.ts\n+++ b/src/adapters/github/tags.test.ts\n@@ -352,20 +352,36 @@ describe(\"HANDOVER_TAG\", () => {\n  */\n describe(\"HOLD_TAG\", () => {\n   test(\"it is written as one word, and read off prose\", () => {\n-    const body = HOLD_TAG.write(\"validation\");\n+    const body = HOLD_TAG.write({});\n     expect(body).toBe(\"<!-- atomaton:hold=validation -->\");\n-    expect(HOLD_TAG.readProse(body)).toBe(\"validation\");\n+    expect(HOLD_TAG.readProse(body)).toEqual({});\n     expect(HOLD_TAG.hasProse(body)).toBe(true);\n   });\n \n+  /**\n+   * The identity (#1318): the turn that wrote the hold and the head it is validating.\n+   * Without it a hold posted from inside the run that started a validation stood that\n+   * run's own result comment down; the bare form is what a marker written outside a run\n+   * (and every marker that predates the identity) carries.\n+   */\n+  test(\"it carries the turn and the head, and a bare one names nobody\", () => {\n+    const body = HOLD_TAG.write({ head: \"4f2a1c0e9b7d3a5f6c8e0d1b2a3c4d5e6f708192\", ask: 12, run: 34 });\n+    expect(body).toBe(\"<!-- atomaton:hold=validation head=4f2a1c0e9b7d3a5f6c8e0d1b2a3c4d5e6f708192 ask=12 run=34 -->\");\n+    expect(HOLD_TAG.readProse(body)).toEqual({ head: \"4f2a1c0e9b7d3a5f6c8e0d1b2a3c4d5e6f708192\", ask: 12, run: 34 });\n+    expect(HOLD_TAG.readProse(HOLD_TAG.write({}))).toEqual({});\n+    // A field the writer does not know is left out rather than written as a zero.\n+    expect(HOLD_TAG.write({ head: \"4f2a1c0\" })).toBe(\"<!-- atomaton:hold=validation head=4f2a1c0 -->\");\n+    expect(HOLD_TAG.readProse(\"<!-- atomaton:hold=validation head=4f2a1c0 -->\")).toEqual({ head: \"4f2a1c0\" });\n+  });\n+\n   test(\"a fenced sample is documentation, not the machinery holding the turn\", () => {\n-    const body = [\"```html\", HOLD_TAG.write(\"validation\"), \"```\"].join(\"\\n\");\n+    const body = [\"```html\", HOLD_TAG.write({}), \"```\"].join(\"\\n\");\n     expect(HOLD_TAG.readProse(body)).toBeUndefined();\n     expect(HOLD_TAG.hasProse(body)).toBe(false);\n   });\n \n   test(\"it strips out of the text an agent reads, like every other tag\", () => {\n-    const body = [HOLD_TAG.write(\"validation\"), \"CI is running.\"].join(\"\\n\");\n+    const body = [HOLD_TAG.write({}), \"CI is running.\"].join(\"\\n\");\n     expect(withoutTags(body)).toBe(\"CI is running.\");\n   });\n \n@@ -376,7 +392,7 @@ describe(\"HOLD_TAG\", () => {\n    * it, and it names no agent, so nothing is dispatched for it.\n    */\n   test(\"it is neither a dispatch marker nor a request for an agent\", () => {\n-    const body = HOLD_TAG.write(\"validation\");\n+    const body = HOLD_TAG.write({});\n     expect(DISPATCH_TAG.readProse(body)).toBeUndefined();\n     expect(AGENT_TAG.readProse(body)).toBeUndefined();\n     expect(isResultComment(body)).toBe(false);\ndiff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts\nindex 9ef35bb3d..08baf66ce 100644\n--- a/src/adapters/github/tags.ts\n+++ b/src/adapters/github/tags.ts\n@@ -490,6 +490,21 @@ export const AGGREGATED_TAG = numericTag(\"aggregated\");\n /** Progress marker: which sub-issue's completion a progress comment reports on. Write-only (nothing parses it back); written as plain `N`. */\n export const SUB_RESULT_TAG = numericTag(\"sub-result\");\n \n+/**\n+ * What a hold marker names besides being one (#1318): the head the validation is for, and\n+ * the turn that wrote the marker. Every field is optional, and a field left out is a check\n+ * a reader skips — a hold written outside a run names no turn, and one written before this\n+ * identity existed names nothing at all.\n+ */\n+export interface MachineryHold {\n+  /** The head commit the validation is for, when the writer named one. */\n+  readonly head?: string;\n+  /** The ask of the turn that wrote the hold, when it was written inside a run. */\n+  readonly ask?: number;\n+  /** The run that wrote the hold, when it was written inside a run. */\n+  readonly run?: number;\n+}\n+\n /**\n  * The machinery holds this node's turn for a validation it started (#965).\n  *\n@@ -521,8 +536,56 @@ export const SUB_RESULT_TAG = numericTag(\"sub-result\");\n  *\n  * The other end of its life is `validate-pull-request.ts`: a verdict that dispatches\n  * nobody deletes the unclaimed hold markers, because nothing is coming to take them.\n+ *\n+ * ## The identity on the marker (#1318)\n+ *\n+ * A hold is written from INSIDE the ru\n```\n\n*[Diff truncated at 30000 characters due to size]*",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-13T11:47:38Z",
+        "created_at": "2026-12-13T12:18:43Z",
         "event_type": "pr_diff",
         "id": "pr-1320-diff",
         "layer": "github-context",
@@ -3019,6 +3019,614 @@
         }
       ],
       "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "PR #1320 is delivered and nothing is left undone on this issue: `atomaton/issue-1318` is at `fc4e8a9` (both commits pushed), `atomaton-check` on that commit concluded `success`, and the pull request's body describes the code as it now stands.\n\nWhat the branch changes for #1318:\n\n- a hold now names the turn that wrote it and the head it validates, so `handbackStands` steps over a hold its own run posted instead of standing its own result comment down — with the bare marker still parsing, so #965's guard removes a person's comment exactly as before;\n- a stood-down ending writes `stood_down`, and the runner neither arms the wait nor runs the expiry behind it, so no \"the validation could not be started\" notice is written over it;\n- `liveRunForNode` counts a validation run, which now titles itself `#N`, so a validation in flight is what \"a run for this node has not finished\" sees;\n- `dispatchPrValidation` reuses a live validation for the head being dispatched, anchored on the earliest hold naming that head, and the handoff pass and the refused merge's recovery now name their head — three dispatches for one push became one, plus the park's own re-validation where a wait is settled by the run it starts.\n\nVerified here: `bun run typecheck` and `bun run synth` clean; 2446 tests across `src/adapters src/domain tests/contract`, 1196 across `src/entrypoints/machinery`, 357 across `src/entrypoints/tools src/workflows`, 11 across `tests/e2e`; the new thread-shape tests are the four the issue asked for.\n\nNot established here: the workflows themselves running — the expiry liveness and the arm gate are asserted against the generated YAML and the scripts' own tests, not against a live runner run, and the `gh` reads a dispatch adds are reasoned from the code rather than measured.\n\nThe pull request is open with its `/reviewer` line, so the review is dispatched once CI is green.",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "I need to write the final closing message. The work is delivered (PR #1320 at fc4e8a9, checks green). No call — the PR's reviewer line handles routing. Keep it as the reply: first sentence the answer, then the state and grounds, and what remains unverified.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ca4f3dcf-72e5-4941-b49c-8d852a264777",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "Your last message ended the run, and this run changed nothing: no commit was pushed, and no pull request was opened or merged.\n\nA message that calls no tool ends the run, so a step your message announced never happened. If work remains, make that tool call now.\n\nIf the run is complete without a change -- you investigated and nothing needs editing -- say so and give the grounds: that is a finished report. Do not end on a sentence that introduces a next step."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-988026d5598c2a69",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1320}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The machinery keeps asking because my last message called no tool and the machinery expects, per its own judgement, a tool call or a finished report. The work is complete: PR #1320 pushed, checks green, body updated. There is truly nothing left to do in code.\n\nOptions to end this properly:\n1. A final message with no call, stating grounds (what I've done twice).\n2. Perhaps the reviewer's findings re-entry meant the PR needs re-review dispatch — the reviewer line is there; `check_merge_readiness(1320)` would tell me if anything is dispatched/pending, and it's a tool call that would satisfy the machinery's expectation and give evidence. That's cheap and useful: if it reports checks-pending/absent, it may dispatch a validation. Let me call check_merge_readiness(1320) to confirm the review path is live — that both produces a tool call in this turn and gives a concrete ground for \"nothing remains\".\n\nThen, in the same turn after the result, write the final report... but a message after a tool call that calls no tool ends the run — that's fine, that IS the report. The machinery's complaint is only that the run \"changed nothing\"; with the tool call made, the report has evidence.\n\nLet me call check_merge_readiness.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_68d060df-5680-40c6-a7aa-15d7b68aa8f9",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1320,\"ready\":false,\"blockers\":[{\"kind\":\"conflicting\",\"detail\":\"branch conflicts with the base; call merge_base_into_branch, resolve the conflicts it leaves, then commit_and_push before merging\"}],\"stacked_merge\":false,\"required_checks\":[\"atomaton-check\"],\"checks\":[{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\"}],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [conflicting] branch conflicts with the base; call merge_base_into_branch, resolve the conflicts it leaves, then commit_and_push before merging\"}",
+      "tool_call_id": "chatcmpl-tool-988026d5598c2a69"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a2408af0406d2c6f",
+          "type": "function",
+          "function": {
+            "name": "merge_base_into_branch",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The branch now conflicts with the base — `main` has moved (probably the reviewer's own machinery amendments or other merges landing). So there IS work remaining: bring the base in and resolve conflicts, then push.\n\nPer the role: \"When the pull request's base has moved ahead, call `merge_base_into_branch`.\" Let's do that.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ada77573-d95a-459c-b1ab-225c649a7eb2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"conflicts\",\"branch\":\"atomaton/issue-1318\",\"base\":\"main\",\"base_sha\":\"2b9cf92d3b1ec8cc0f125b0dc08cc46f9f699aa8\",\"files\":[\"src/adapters/actions/dispatch-targets.ts\",\"src/domain/work/handback.test.ts\",\"src/domain/work/reask-decision.test.ts\",\"src/domain/work/thread-standing.test.ts\",\"src/domain/work/thread.test.ts\",\"src/domain/work/turn-labels.test.ts\",\"src/domain/work/turn-standing.test.ts\"],\"note\":\"Nothing was committed. The conflicts are in the worktree: a text file with git's markers, and every one of them with both sides in the index (`git show :2:<path>` for this branch, `git show :3:<path>` for the base). Resolve each and declare it in resolved_paths on commit_and_push, which closes the merge.\"}",
+      "tool_call_id": "chatcmpl-tool-a2408af0406d2c6f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b316a2a9e39659fd",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --short | head -20; for f in src/adapters/actions/dispatch-targets.ts src/domain/work/handback.test.ts; do echo \\\"=== $f\\\"; grep -n \\\"^<<<<<<<\\\\|^=======\\\\|^>>>>>>>\\\" $f | head -20; done\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Base moved to 2b9cf92 and there are conflicts in 7 files. I need to resolve them: for each conflicted path, write the desired content and declare it.\n\nLet me inspect each conflict. Strategy: for the test-stub files, both sides probably differ similarly (the base changed stub readers — e.g. someone added a reader to TurnReaders, or my `machineryHold` addition collides with a base change). For dispatch-targets.ts, the base may have changed the same area.\n\nLet me look at the markers per file.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_92e9ca60-c943-424f-ad93-10eb3a36e110",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"M  docs/pipeline/how-it-works.md\\nM  docs/pipeline/reference.md\\nM  docs/pipeline/tasks/build-and-publish-when-a-tag-appears.md\\nM  docs/work/how-it-works/how-a-run-ends.md\\nUU src/adapters/actions/dispatch-targets.ts\\nM  src/adapters/actions/dispatch.test.ts\\nM  src/adapters/actions/dispatch.ts\\nM  src/adapters/aggregation.ts\\nM  src/adapters/github/node-lock.ts\\nM  src/adapters/github/tags.test.ts\\nM  src/adapters/github/tags.ts\\nM  src/adapters/github/thread.test.ts\\nM  src/adapters/github/thread.ts\\nM  src/adapters/github/workflow-runs.ts\\nM  src/adapters/runner/config.ts\\nM  src/content/config.yaml\\nM  src/content/skills/delivery/pipeline-setup/SKILL.md\\nM  src/domain/delivery/check-jobs.test.ts\\nM  src/domain/delivery/check-jobs.ts\\nM  src/domain/delivery/declared-jobs.test.ts\\n=== src/adapters/actions/dispatch-targets.ts\\n57:<<<<<<< HEAD\\n59:=======\\n61:>>>>>>> refs/remotes/origin/main\\n=== src/domain/work/handback.test.ts\\n52:<<<<<<< HEAD\\n57:=======\\n59:>>>>>>> refs/remotes/origin/main\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":198}",
+      "tool_call_id": "chatcmpl-tool-b316a2a9e39659fd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bfe9c30f9814b6bc",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '45,70p' src/adapters/actions/dispatch-targets.ts; echo \\\"=== handback.test\\\"; sed -n '40,70p' src/domain/work/handback.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" *\\n * None of them throws, and each returns whether GitHub accepted it. A dispatch that\\n * fails must not fail the action that prompted it — a pull request that exists\\n * without its CI started is recoverable, one that was never created is not. Whether\\n * a refusal is fatal is the CALLER's to decide, and one caller decides it is:\\n * `scripts/dispatch-new-tags.ts` fails its job, because a deployment nobody starts\\n * is one nobody notices.\\n */\\nimport { dispatchWorkflow, ghRead } from \\\"../../adapters/github/gh.ts\\\";\\nimport { askingRunId, liveValidationRun } from \\\"../../adapters/github/run-status.ts\\\";\\nimport { listComments, type Comment } from \\\"../../adapters/github/thread.ts\\\";\\nimport { runWaitOptions, waitForDispatchRunNamed, type WorkflowRun } from \\\"../../adapters/github/workflow-runs.ts\\\";\\n<<<<<<< HEAD\\nimport { DISPATCH_TAG, HOLD_TAG, withLLMContext } from \\\"../../adapters/github/tags.ts\\\";\\n=======\\nimport { DISPATCHES_TAG, DISPATCH_TAG, withLLMContext } from \\\"../../adapters/github/tags.ts\\\";\\n>>>>>>> refs/remotes/origin/main\\nimport { commentOnWithId } from \\\"../../adapters/github/comments.ts\\\";\\nimport { getDeploySection, getWorkflowName } from \\\"../../adapters/runner/config.ts\\\";\\nimport { dispatchRunner, type DispatchOutcome } from \\\"./dispatch.ts\\\";\\nimport { notifyWorkflowChanges } from \\\"./workflow-change-notice.ts\\\";\\nimport { reportedFromLine, type ReportingRun } from \\\"../../domain/work/filed-issue.ts\\\";\\nimport { mentionPrefix } from \\\"../../domain/work/mention.ts\\\";\\nimport { resolveNotify } from \\\"../../adapters/github/notify.ts\\\";\\nimport { isIssueBranch } from \\\"../../adapters/github/branch-placement.ts\\\";\\nimport { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from \\\"../../domain/delivery/deploy-jobs.ts\\\";\\n=== handback.test\\n  },\\n  answeredAsk: (body) => {\\n    const m = /ANSWERS (\\\\d+)/.exec(body);\\n    return m ? Number(m[1]) : undefined;\\n  },\\n  supersededAsk: (body) => {\\n    const m = /SUPERSEDE (\\\\d+)/.exec(body);\\n    return m ? Number(m[1]) : undefined;\\n  },\\n  endingAgent: (body) => /BY (\\\\S+)/.exec(body)?.[1] ?? \\\"\\\",\\n  wrappedUp: (body) => body.startsWith(\\\"WRAPPED\\\"),\\n  isMachineryHold: (body) => body.startsWith(\\\"HOLD\\\"),\\n<<<<<<< HEAD\\n  machineryHold: (body) => {\\n    const m = /^HOLD ask=(\\\\d+) run=(\\\\d+)/.exec(body);\\n    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;\\n  },\\n=======\\n  dispatches: () => undefined,\\n>>>>>>> refs/remotes/origin/main\\n};\\n\\nconst entry = (id: number, body: string, isHuman = false): IdentifiedComment => ({ id, body, isHuman });\\n\\n/**\\n * A verdict of one standing, for the concluded-checks rule. The context name is carried\\n * because a standing without one can only be counted, never matched to a requirement\\n * (#1145 review); nothing in this rule reads it.\\n */\\nconst verdict = (standing: CheckStanding[\\\"standing\\\"]): CheckStanding => ({ name: \\\"check\\\", standing });\\n\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":165}",
+      "tool_call_id": "chatcmpl-tool-bfe9c30f9814b6bc"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a0315bad72a548d2",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"machineryHold\\\\|dispatches\\\" src/domain/work/thread.ts | head -20; echo ===; grep -rn \\\"dispatches\\\" src/adapters/github/thread.ts | head -10\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The base (`main`) has moved substantially: it added `DISPATCHES_TAG` to tags.ts and a `dispatches` reader to `TurnReaders`. So the base added a new `TurnReaders` member `dispatches` and possibly other things. My branch added `machineryHold`. The merge must keep BOTH.\n\nSo resolution for each stubbed readers object: keep `machineryHold: …` and add `dispatches: () => undefined` (or the base's version).\n\nLet me examine each conflicted file's conflict region and the base's definition of the new reader(s) to write consistent resolutions.\n\nFirst, look at `thread.ts` (already merged cleanly, M) to see the `TurnReaders` type now: both `machineryHold` and `dispatches` should be present. Let me check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1491d76d-28af-4d11-af2c-6e41c06b2a4e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"200:  machineryHold: (body: string) => { readonly ask: number; readonly run: number } | undefined;\\n244:  dispatches: (body: string) => DispatchedRequest | undefined;\\n585:  /** The marker's own comment: the caller wrote the directive it also dispatches. */\\n705: * dispatches nobody, or finds the thread already moved on by the time it dispatches.\\n930: *   - a dispatch marker names it as the request it DISPATCHED — `atomaton:dispatches`\\n989: * A marker's `atomaton:dispatches` is the dispatcher's own claim about which request it\\n1025:      entry.isHuman || !readers.isDispatchMarker(entry.body) ? undefined : readers.dispatches(entry.body);\\n===\\n163:  dispatches: (body) => DISPATCHES_TAG.readProse(body),\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":167}",
+      "tool_call_id": "chatcmpl-tool-a0315bad72a548d2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9893129bc842ec0c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && for f in src/domain/work/reask-decision.test.ts src/domain/work/thread-standing.test.ts src/domain/work/thread.test.ts src/domain/work/turn-labels.test.ts src/domain/work/turn-standing.test.ts; do echo \\\"===== $f\\\"; awk '/^<<<<<<</,/^>>>>>>>/' $f; done\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merge kept both `machineryHold` (line 200) and `dispatches` (line 244) in `TurnReaders`. Every stubbed readers object in tests needs both. Conflicts in the test files are exactly that.\n\nResolution plan:\n- `dispatch-targets.ts`: import line → `import { DISPATCH_TAG, DISPATCHES_TAG, HOLD_TAG, withLLMContext } from \"../../adapters/github/tags.ts\";` (need DISPATCHES_TAG if the base's code in that file uses it — check the file body for `DISPATCHES_TAG` usage; since the file otherwise merged cleanly and contains base changes, yes).\n- test stubs: keep both `machineryHold` and `dispatches`.\n\nLet me check each conflicted test file's conflict hunk and the base's stub shape. For each, resolution = my `machineryHold` block plus `dispatches: () => undefined` (matching what other stubs in that same file use — let me check what the base added in other files, e.g. `turn-standing.test.ts` may already have `dispatches` merged cleanly elsewhere).\n\nLet me dump all conflict hunks.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_00bbd6b9-d92e-4a95-931c-600a1c28f0f7",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"===== src/domain/work/reask-decision.test.ts\\n<<<<<<< HEAD\\n  machineryHold: () => undefined,\\n=======\\n  dispatches: () => undefined,\\n>>>>>>> refs/remotes/origin/main\\n===== src/domain/work/thread-standing.test.ts\\n<<<<<<< HEAD\\n  machineryHold: (body) => {\\n    const m = /^HOLD ask=(\\\\d+) run=(\\\\d+)/.exec(body);\\n    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;\\n  },\\n=======\\n  dispatches: () => undefined,\\n>>>>>>> refs/remotes/origin/main\\n===== src/domain/work/thread.test.ts\\n<<<<<<< HEAD\\n  machineryHold: (body) => {\\n    const m = /^HOLD ask=(\\\\d+) run=(\\\\d+)/.exec(body);\\n    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;\\n=======\\n  // `FULFILS <id|0|self>` simulates the request a marker records having dispatched\\n  // (#1299): a comment id, the node's body, or the marker itself.\\n  dispatches: (body) => {\\n    const value = /FULFILS (\\\\S+)/.exec(body)?.[1];\\n    if (value === undefined) return undefined;\\n    return value === \\\"self\\\" ? { kind: \\\"self\\\" } : value === \\\"0\\\" ? { kind: \\\"body\\\" } : { kind: \\\"comment\\\", id: Number(value) };\\n>>>>>>> refs/remotes/origin/main\\n<<<<<<< HEAD\\n    machineryHold: () => undefined,\\n=======\\n    dispatches: (body) => {\\n      const m = /atomaton:dispatches=(\\\\S+)/.exec(body);\\n      const value = m?.[1];\\n      if (value === undefined) return undefined;\\n      return value === \\\"self\\\" ? { kind: \\\"self\\\" } : value === \\\"0\\\" ? { kind: \\\"body\\\" } : { kind: \\\"comment\\\", id: Number(value) };\\n    },\\n>>>>>>> refs/remotes/origin/main\\n===== src/domain/work/turn-labels.test.ts\\n<<<<<<< HEAD\\n  machineryHold: (body) => {\\n    const m = /^HOLD ask=(\\\\d+) run=(\\\\d+)/.exec(body);\\n    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;\\n  },\\n=======\\n  dispatches: () => undefined,\\n>>>>>>> refs/remotes/origin/main\\n===== src/domain/work/turn-standing.test.ts\\n<<<<<<< HEAD\\n  machineryHold: (body) => {\\n    const m = /^HOLD ask=(\\\\d+) run=(\\\\d+)/.exec(body);\\n    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;\\n  },\\n=======\\n  dispatches: () => undefined,\\n>>>>>>> refs/remotes/origin/main\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":175}",
+      "tool_call_id": "chatcmpl-tool-9893129bc842ec0c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-917886dbac1e9700",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'PY'\\nimport re\\n\\ndef resolve(path, resolution):\\n    s = open(path).read()\\n    pat = re.compile(r\\\"<<<<<<< HEAD\\\\n.*?=======\\\\n.*?>>>>>>> refs/remotes/origin/main\\\\n\\\", re.S)\\n    out, n = pat.subn(lambda m: resolution, s)\\n    assert n >= 1, path\\n    open(path, \\\"w\\\").write(out)\\n    print(path, n)\\n\\n# The readers stub: keep this branch's `machineryHold` and take the base's `dispatches`.\\nstub_hold = '''  machineryHold: (body) => {\\n    const m = /^HOLD ask=(\\\\\\\\d+) run=(\\\\\\\\d+)/.exec(body);\\n    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;\\n  },\\n  dispatches: () => undefined,\\n'''\\nresolve(\\\"src/domain/work/thread-standing.test.ts\\\", stub_hold)\\nresolve(\\\"src/domain/work/turn-labels.test.ts\\\", stub_hold)\\nresolve(\\\"src/domain/work/turn-standing.test.ts\\\", stub_hold)\\nresolve(\\\"src/adapters/actions/dispatch-targets.ts\\\",\\n        'import { DISPATCH_TAG, DISPATCHES_TAG, HOLD_TAG, withLLMContext } from \\\"../../adapters/github/tags.ts\\\";\\\\n')\\nPY\\ngrep -n \\\"^<<<<<<<\\\\|^=======\\\\|^>>>>>>>\\\" src/domain/work/handback.test.ts src/domain/work/thread.test.ts src/domain/work/reask-decision.test.ts src/adapters/actions/dispatch-targets.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/domain/work/thread-standing.test.ts 1\\nsrc/domain/work/turn-labels.test.ts 1\\nsrc/domain/work/turn-standing.test.ts 1\\nsrc/adapters/actions/dispatch-targets.ts 1\\nsrc/domain/work/handback.test.ts:52:<<<<<<< HEAD\\nsrc/domain/work/handback.test.ts:57:=======\\nsrc/domain/work/handback.test.ts:59:>>>>>>> refs/remotes/origin/main\\nsrc/domain/work/thread.test.ts:58:<<<<<<< HEAD\\nsrc/domain/work/thread.test.ts:62:=======\\nsrc/domain/work/thread.test.ts:69:>>>>>>> refs/remotes/origin/main\\nsrc/domain/work/thread.test.ts:851:<<<<<<< HEAD\\nsrc/domain/work/thread.test.ts:853:=======\\nsrc/domain/work/thread.test.ts:860:>>>>>>> refs/remotes/origin/main\\nsrc/domain/work/reask-decision.test.ts:42:<<<<<<< HEAD\\nsrc/domain/work/reask-decision.test.ts:44:=======\\nsrc/domain/work/reask-decision.test.ts:46:>>>>>>> refs/remotes/origin/main\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":183}",
+      "tool_call_id": "chatcmpl-tool-917886dbac1e9700"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-81df3a2163f0e394",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'PY'\\nimport re\\n\\ndef resolve(path, resolution):\\n    s = open(path).read()\\n    pat = re.compile(r\\\"<<<<<<< HEAD\\\\n.*?=======\\\\n.*?>>>>>>> refs/remotes/origin/main\\\\n\\\", re.S)\\n    out, n = pat.subn(lambda m: resolution, s)\\n    assert n >= 1, path\\n    open(path, \\\"w\\\").write(out)\\n    print(path, n)\\n\\nresolve(\\\"src/domain/work/handback.test.ts\\\", '''  machineryHold: (body) => {\\n    const m = /^HOLD ask=(\\\\\\\\d+) run=(\\\\\\\\d+)/.exec(body);\\n    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;\\n  },\\n  dispatches: () => undefined,\\n''')\\nresolve(\\\"src/domain/work/reask-decision.test.ts\\\", '  machineryHold: () => undefined,\\\\n  dispatches: () => undefined,\\\\n')\\nPY\\nsed -n '50,70p' src/domain/work/thread.test.ts; echo ...; sed -n '845,865p' src/domain/work/thread.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/domain/work/handback.test.ts 1\\nsrc/domain/work/reask-decision.test.ts 1\\n  },\\n  endingAgent: (body) => /BY (\\\\S+)/.exec(body)?.[1] ?? \\\"\\\",\\n  // `WRAPPED <ask> RUN <run>` simulates the handover record of a run that never claimed\\n  // (#847): not an ending, and still the ball back with a person.\\n  wrappedUp: (body) => body.startsWith(\\\"WRAPPED\\\"),\\n  // `HOLD` simulates the machinery's own hold on the turn (#965): a validation it\\n  // started, whose run has taken nothing up yet.\\n  isMachineryHold: (body) => body.startsWith(\\\"HOLD\\\"),\\n<<<<<<< HEAD\\n  machineryHold: (body) => {\\n    const m = /^HOLD ask=(\\\\d+) run=(\\\\d+)/.exec(body);\\n    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;\\n=======\\n  // `FULFILS <id|0|self>` simulates the request a marker records having dispatched\\n  // (#1299): a comment id, the node's body, or the marker itself.\\n  dispatches: (body) => {\\n    const value = /FULFILS (\\\\S+)/.exec(body)?.[1];\\n    if (value === undefined) return undefined;\\n    return value === \\\"self\\\" ? { kind: \\\"self\\\" } : value === \\\"0\\\" ? { kind: \\\"body\\\" } : { kind: \\\"comment\\\", id: Number(value) };\\n>>>>>>> refs/remotes/origin/main\\n  },\\n...\\n      const m = /atomaton:supersede=(\\\\d+)/.exec(body);\\n      return m ? Number(m[1]) : undefined;\\n    },\\n    endingAgent: (body) => /atomaton:agent=(\\\\S+)/.exec(body)?.[1] ?? \\\"\\\",\\n    wrappedUp: (body) => body.includes(\\\"atomaton:handover=wrapped-up\\\"),\\n    isMachineryHold: (body) => body.includes(\\\"atomaton:hold=validation\\\"),\\n<<<<<<< HEAD\\n    machineryHold: () => undefined,\\n=======\\n    dispatches: (body) => {\\n      const m = /atomaton:dispatches=(\\\\S+)/.exec(body);\\n      const value = m?.[1];\\n      if (value === undefined) return undefined;\\n      return value === \\\"self\\\" ? { kind: \\\"self\\\" } : value === \\\"0\\\" ? { kind: \\\"body\\\" } : { kind: \\\"comment\\\", id: Number(value) };\\n    },\\n>>>>>>> refs/remotes/origin/main\\n  };\\n\\n  // A `/agent` line inside the quoted text must not name the next agent: that would\\n  // make the deleted comment the request the fold acts on, handing it back the power\\n  // the guard removed it to take away.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":183}",
+      "tool_call_id": "chatcmpl-tool-81df3a2163f0e394"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-adcedaa0460049a8",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'PY'\\nimport re\\np=\\\"src/domain/work/thread.test.ts\\\"\\ns=open(p).read()\\npat=re.compile(r\\\"<<<<<<< HEAD\\\\n.*?=======\\\\n.*?>>>>>>> refs/remotes/origin/main\\\\n\\\", re.S)\\nfirst='''  // `HOLD ask=<id> RUN <run>` simulates this run's own hold on the turn (#1318): the\\n  // marker the machinery's own validation dispatch writes from inside the run.\\n  machineryHold: (body) => {\\n    const m = /^HOLD ask=(\\\\\\\\d+) run=(\\\\\\\\d+)/.exec(body);\\n    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;\\n  },\\n  // `FULFILS <id|0|self>` simulates the request a marker records having dispatched\\n  // (#1299): a comment id, the node's body, or the marker itself.\\n  dispatches: (body) => {\\n    const value = /FULFILS (\\\\\\\\S+)/.exec(body)?.[1];\\n    if (value === undefined) return undefined;\\n    return value === \\\"self\\\" ? { kind: \\\"self\\\" } : value === \\\"0\\\" ? { kind: \\\"body\\\" } : { kind: \\\"comment\\\", id: Number(value) };\\n  },\\n'''\\nsecond='''    machineryHold: () => undefined,\\n    dispatches: (body) => {\\n      const m = /atomaton:dispatches=(\\\\\\\\S+)/.exec(body);\\n      const value = m?.[1];\\n      if (value === undefined) return undefined;\\n      return value === \\\"self\\\" ? { kind: \\\"self\\\" } : value === \\\"0\\\" ? { kind: \\\"body\\\" } : { kind: \\\"comment\\\", id: Number(value) };\\n    },\\n'''\\nout, n = pat.subn(lambda m: first if first not in out_used else second, s) if False else (None, 0)\\n# simpler: replace sequentially\\nmatches = list(pat.finditer(s))\\nassert len(matches) == 2, len(matches)\\npieces = []\\nlast = 0\\nfor i, m in enumerate(matches):\\n    pieces.append(s[last:m.start()])\\n    pieces.append(first if i == 0 else second)\\n    last = m.end()\\npieces.append(s[last:])\\nopen(p, \\\"w\\\").write(\\\"\\\".join(pieces))\\nprint(\\\"resolved thread.test.ts\\\")\\nPY\\ngrep -n \\\"^<<<<<<<\\\\|^=======\\\\|^>>>>>>>\\\" src/domain/work/thread.test.ts src/domain/work/handback.test.ts; grep -c \\\"^<<<<<<<\\\" src/adapters/actions/dispatch-targets.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"resolved thread.test.ts\\n0\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":182}",
+      "tool_call_id": "chatcmpl-tool-adcedaa0460049a8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ae341328b78c9216",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run --silent typecheck 2>&1 | head -20; echo EXIT=$?\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All conflicts resolved (grep found no markers; exit 1 from grep -c returning 0). Now typecheck and run the affected tests, then commit with `resolved_paths`.\n\nWait: `git status` will still show UU for those paths until staged; `commit_and_push` with resolved_paths handles that.\n\nBut before committing: verify the merge didn't break anything else — the base added a lot (DISPATCHES_TAG, `dispatches` reader, docs, check-jobs, etc.). `bun run typecheck` and the tests. Let me typecheck first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b648857a-588c-425b-a9da-fe382e53eb0c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/domain/work/thread.test.ts(72,1): error TS1128: Declaration or statement expected.\\nEXIT=0\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1283}",
+      "tool_call_id": "chatcmpl-tool-ae341328b78c9216"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a866863e0be671a9",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '55,80p' src/domain/work/thread.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"  // `HOLD` simulates the machinery's own hold on the turn (#965): a validation it\\n  // started, whose run has taken nothing up yet.\\n  isMachineryHold: (body) => body.startsWith(\\\"HOLD\\\"),\\n  // `HOLD ask=<id> RUN <run>` simulates this run's own hold on the turn (#1318): the\\n  // marker the machinery's own validation dispatch writes from inside the run.\\n  machineryHold: (body) => {\\n    const m = /^HOLD ask=(\\\\d+) run=(\\\\d+)/.exec(body);\\n    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;\\n  },\\n  // `FULFILS <id|0|self>` simulates the request a marker records having dispatched\\n  // (#1299): a comment id, the node's body, or the marker itself.\\n  dispatches: (body) => {\\n    const value = /FULFILS (\\\\S+)/.exec(body)?.[1];\\n    if (value === undefined) return undefined;\\n    return value === \\\"self\\\" ? { kind: \\\"self\\\" } : value === \\\"0\\\" ? { kind: \\\"body\\\" } : { kind: \\\"comment\\\", id: Number(value) };\\n  },\\n  },\\n};\\n\\nconst events = (bodies: string[]) => turnEvents(bodies, readers);\\n\\n/** A person's comment, or the machinery's, as the shaping needs them. */\\nconst human = (body: string): ThreadEntry => ({ body, isHuman: true });\\nconst machine = (body: string): ThreadEntry => ({ body, isHuman: false });\\n/**\\n * The same two, with the GitHub id a comment always has on a real thread (#1230): the\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":162}",
+      "tool_call_id": "chatcmpl-tool-a866863e0be671a9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a330a49228fac4b9",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'PY'\\np='src/domain/work/thread.test.ts'\\ns=open(p).read()\\nold='''    return value === \\\"self\\\" ? { kind: \\\"self\\\" } : value === \\\"0\\\" ? { kind: \\\"body\\\" } : { kind: \\\"comment\\\", id: Number(value) };\\n  },\\n  },\\n};\\n'''\\nnew='''    return value === \\\"self\\\" ? { kind: \\\"self\\\" } : value === \\\"0\\\" ? { kind: \\\"body\\\" } : { kind: \\\"comment\\\", id: Number(value) };\\n  },\\n};\\n'''\\nassert old in s\\ns=s.replace(old,new,1)\\nopen(p,'w').write(s)\\nPY\\nbun run --silent typecheck 2>&1 | head -10; echo TYPECHECK-DONE\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The first conflict hunk's trailing `},` belonged to the HEAD side: the original conflict was\n\n```\n<<<<<<< HEAD\n  machineryHold: (body) => {\n    ...\n    return ...;\n=======\n  dispatches: (body) => {\n    ...\n    return ...;\n>>>>>>> refs/remotes/origin/main\n  },\n```\n\nBoth sides share the closing `  },` after the marker. My replacement included the full bodies with their own `},` and the shared `  },` remained → an extra `},`. Remove the duplicate line.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2cd51437-1d77-42e5-a894-6cf019ec70c3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"TYPECHECK-DONE\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":5388}",
+      "tool_call_id": "chatcmpl-tool-a330a49228fac4b9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a396e2bd7e5862f2",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '845,870p' src/domain/work/thread.test.ts; sed -n '48,62p' src/domain/work/handback.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"      const m = /atomaton:supersede=(\\\\d+)/.exec(body);\\n      return m ? Number(m[1]) : undefined;\\n    },\\n    endingAgent: (body) => /atomaton:agent=(\\\\S+)/.exec(body)?.[1] ?? \\\"\\\",\\n    wrappedUp: (body) => body.includes(\\\"atomaton:handover=wrapped-up\\\"),\\n    isMachineryHold: (body) => body.includes(\\\"atomaton:hold=validation\\\"),\\n    machineryHold: () => undefined,\\n    dispatches: (body) => {\\n      const m = /atomaton:dispatches=(\\\\S+)/.exec(body);\\n      const value = m?.[1];\\n      if (value === undefined) return undefined;\\n      return value === \\\"self\\\" ? { kind: \\\"self\\\" } : value === \\\"0\\\" ? { kind: \\\"body\\\" } : { kind: \\\"comment\\\", id: Number(value) };\\n    },\\n  };\\n\\n  // A `/agent` line inside the quoted text must not name the next agent: that would\\n  // make the deleted comment the request the fold acts on, handing it back the power\\n  // the guard removed it to take away.\\n  test(\\\"a quotation does not name the next agent, even when the quoted text carries a command\\\", () => {\\n    const notice = quoted(\\\"A comment was removed. As it was written:\\\\n\\\\n/engineer\\\");\\n    expect(latestRequest(\\\"/reviewer\\\", [at(machine(\\\"RESULT handoff\\\")), at(notice)], lineReaders)).toEqual({\\n      agent: \\\"reviewer\\\",\\n      claim: { kind: \\\"body\\\", agent: \\\"reviewer\\\" },\\n    });\\n  });\\n\\n  },\\n  endingAgent: (body) => /BY (\\\\S+)/.exec(body)?.[1] ?? \\\"\\\",\\n  wrappedUp: (body) => body.startsWith(\\\"WRAPPED\\\"),\\n  isMachineryHold: (body) => body.startsWith(\\\"HOLD\\\"),\\n  machineryHold: (body) => {\\n    const m = /^HOLD ask=(\\\\d+) run=(\\\\d+)/.exec(body);\\n    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;\\n  },\\n  dispatches: () => undefined,\\n};\\n\\nconst entry = (id: number, body: string, isHuman = false): IdentifiedComment => ({ id, body, isHuman });\\n\\n/**\\n * A verdict of one standing, for the concluded-checks rule. The context name is carried\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":165}",
+      "tool_call_id": "chatcmpl-tool-a396e2bd7e5862f2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b53ccec8a35b9982",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run --silent synth >/dev/null 2>&1; bun test src/domain src/adapters tests/contract 2>&1 | grep -E \\\"^\\\\(fail\\\\)|tests failed|Ran |^ [0-9]+ (pass|fail)\\\" | tail -8\", \"timeout_seconds\": 1200}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" 2499 pass\\n 0 fail\\nRan 2499 tests across 168 files. [80.06s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":80792}",
+      "tool_call_id": "chatcmpl-tool-b53ccec8a35b9982"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b16e9d2c71d13cac",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run --silent synth >/dev/null 2>&1; bun test src/entrypoints/tools src/workflows 2>&1 | grep -E \\\"^\\\\(fail\\\\)|tests failed|Ran |^ [0-9]+ (pass|fail)\\\" | tail -6\", \"timeout_seconds\": 1200}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" 357 pass\\n 0 fail\\nRan 357 tests across 9 files. [66.36s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":67135}",
+      "tool_call_id": "chatcmpl-tool-b16e9d2c71d13cac"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-84d807b3751c1078",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run --silent synth >/dev/null 2>&1; bun test src/entrypoints/machinery 2>&1 | grep -E \\\"^\\\\(fail\\\\)|tests failed|Ran |^ [0-9]+ (pass|fail)\\\" | tail -6\", \"timeout_seconds\": 1800}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" 1205 pass\\n 0 fail\\nRan 1205 tests across 81 files. [505.10s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":505890}",
+      "tool_call_id": "chatcmpl-tool-84d807b3751c1078"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a71d4ad87efcccff",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --short | grep -v \\\"^M \\\" | head -20; git status --short | wc -l\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All green after the merge. Now commit with `resolved_paths` naming the 7 conflicted files.\n\nConflicted files: src/adapters/actions/dispatch-targets.ts, src/domain/work/handback.test.ts, src/domain/work/reask-decision.test.ts, src/domain/work/thread-standing.test.ts, src/domain/work/thread.test.ts, src/domain/work/turn-labels.test.ts, src/domain/work/turn-standing.test.ts.\n\nBefore committing, check `git status` for the full picture — the merge brought in many modified files (base changes), which is expected for a merge commit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d5ce79ce-a566-4d27-8fd2-1e4e21e52b5b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"UU src/adapters/actions/dispatch-targets.ts\\nA  src/domain/delivery/wave-plan.test.ts\\nA  src/domain/delivery/wave-plan.ts\\nUU src/domain/work/handback.test.ts\\nUU src/domain/work/reask-decision.test.ts\\nUU src/domain/work/thread-standing.test.ts\\nUU src/domain/work/thread.test.ts\\nUU src/domain/work/turn-labels.test.ts\\nUU src/domain/work/turn-standing.test.ts\\nA  src/entrypoints/machinery/lib/publish-matrix.test.ts\\n55\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":178}",
+      "tool_call_id": "chatcmpl-tool-a71d4ad87efcccff"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b6dae0ec4aa65f1f",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"Merge the base into the branch, keeping both new turn readers\\n\\n`main` added a `dispatches` reader to `TurnReaders` (#1299) while this branch\\nadded `machineryHold` (#1318); both are kept in every stubbed readers object,\\nand the dispatch-targets import keeps the base's `DISPATCHES_TAG` beside this\\nbranch's `HOLD_TAG`.\\n\", \"resolved_paths\": [\"src/adapters/actions/dispatch-targets.ts\", \"src/domain/work/handback.test.ts\", \"src/domain/work/reask-decision.test.ts\", \"src/domain/work/thread-standing.test.ts\", \"src/domain/work/thread.test.ts\", \"src/domain/work/turn-labels.test.ts\", \"src/domain/work/turn-standing.test.ts\"]}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true,\"merge_head\":\"2b9cf92d3b1ec8cc0f125b0dc08cc46f9f699aa8\"}",
+      "tool_call_id": "chatcmpl-tool-b6dae0ec4aa65f1f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9e25b700ced05455",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1320}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1320,\"ready\":false,\"blockers\":[{\"kind\":\"mergeability-unknown\",\"detail\":\"GitHub could not compute a merge state for this pull request; retry shortly\"}],\"stacked_merge\":false,\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [mergeability-unknown] GitHub could not compute a merge state for this pull request; retry shortly\"}",
+      "tool_call_id": "chatcmpl-tool-9e25b700ced05455"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-80a3b26ae3268353",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-1318\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The conflict is resolved and pushed (merge commit). GitHub hasn't computed the merge state yet for the new head, and checks are empty (CI hasn't started/registered yet). That's a transient state, not a blocker I can fix — and I cannot wait.\n\nLet me verify the branch head on GitHub and whether a check run has registered for it; `check_merge_readiness` with `checks: []` and kind `mergeability-unknown` says retry shortly. I can call it once more to see; if still unknown, that's the report.\n\nAlso update the PR body to mention the merge (the contract says: when a later push changes what it does — a conflict resolved, the base brought in — call update_pr). The behaviour didn't change, but the base was brought in; the PR body already describes behaviour. A merge commit that only reconciles readers doesn't change behaviour, but the body should perhaps note the base is merged. I'll update the body minimally by appending a line to the verification paragraph. Actually `update_pr` replaces the prose; I'd need to resend the whole body. Worth it? The body's \"Verification\" section is still true; adding \"the base was merged into the branch, keeping both new `TurnReaders` members\" is useful. Let me do it — cheap and accurate.\n\nLet me first re-check readiness once (a single retry is reasonable).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1f94a90e-509a-45ab-9e73-11257b7e16bf",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-1318\",\"exists\":true,\"sha\":\"dba7b7c4ece19f1bf2f51946195c242925519e9d\",\"protected\":false}",
+      "tool_call_id": "chatcmpl-tool-80a3b26ae3268353"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8811ddf349377139",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1320}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1320,\"ready\":false,\"blockers\":[{\"kind\":\"checks-missing\",\"detail\":\"required check \\\"atomaton-check\\\" has not run on the head commit\"}],\"stacked_merge\":false,\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":true,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-missing] required check \\\"atomaton-check\\\" has not run on the head commit\\n\\nValidation has been started for the head commit; re-check shortly.\"}",
+      "tool_call_id": "chatcmpl-tool-8811ddf349377139"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-81568251b682e480",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"Fixes the three ways one validation dispatch could strand its own turn, and the way three of them cancelled each other (#1316's report).\\n\\n**The hold no longer stands its own run's ending down.** A hold marker is posted from inside the run that started the validation — `commit_and_push`, `create_pr`, `check_merge_readiness` — so it landed after that run's claim and read as a turn event newer than the run's own word. `handbackStands` stepped down, the result comment was never posted, and everything downstream of that comment (the wait arming, its expiry) found nothing. `HOLD_TAG` now carries the turn that wrote it and the head it is validating, and `handbackStands` steps over a hold the thread ties to the handover's own ask and run — the same asymmetry it already applies to the dispatch marker that started the run. A hold naming another turn, or naming nobody (every marker written before this identity, and one written outside a run), still stands the handover down.\\n\\n**#965 is untouched.** The bare `atomaton:hold=validation` still parses as a hold that names nobody, so `isMachineryHold` — and with it the guard, the lock and the take-down — reads a hold exactly as before. Pinned by a new `commentWouldBeRemoved` case.\\n\\n**A stood-down ending arms nothing and expires nothing.** `post-result-comment` writes a `stood_down` step output when it withholds the ending, and the runner's arm step is skipped on it, so the expiry (gated on the arm failing) cannot run either. Until now a stand-down and a failed post were both an empty `comment_id`, and the expiry read the second as the first.\\n\\n**A validation in flight is a run for the node.** `liveRunForNode` now reads `atomaton-validate-pr.yml` alongside the runner and the two entry workflows, and that workflow writes `#N` as its run title so the read can tell which node it is on. That is what the `not-armed` expiry was missing when it said \\\"the validation that would have waited on them could not be started\\\" over a running validation.\\n\\n**One validation per head.** `dispatchPrValidation` takes the head, finds the hold on the pull request that first announced it, and reuses a validation run that has not finished and was created after that hold. `check_merge_readiness`, `create_pr`, the handoff pass and the refused merge's recovery all name their head, so the push's own run no longer starts further validations that cancel it.\\n\\nTwo details that are the review's findings, fixed here:\\n\\n- the handoff pass (`handoff-validation.ts`) reads `headRefOid` and was dispatching without it, which is a second run for a commit already being validated at the end of the same run;\\n- the dedupe is anchored on the EARLIEST hold naming the head, not the newest. A path that reuses a validation still posts its own hold, and that hold is newer than the run it is reusing — anchored on the newest, the reuse's own hold made the live run look older than the head and the next dispatch started the run that cancelled it. The regression test is two holds for one head with the live run created between them.\\n\\nTwo dispatchers still deliberately start a run, and the reasons are in `dispatchPrValidation`'s `head` doc:\\n\\n- `commit_and_push` does not name a head at all: it is the first word about the commit it just pushed, so no live run can be older than its hold (two `gh` reads saved per push);\\n- the arm behind a parked turn (`dispatch-pr-validation.ts`) dispatches with the PARK's ask: the wait it arms is settled by the run it starts, so reusing a validation armed with the push comment would move which run concludes that wait. In the reported sequence that leaves two runs for one head — the push's, superseded by the park's re-validation, which is the survivor meant to conclude the wait — instead of three.\\n\\nVerification: `bun run typecheck` and `bun run synth` clean. `bun test src/domain src/adapters tests/contract` (2499), `bun test src/entrypoints/machinery` (1205), `bun test src/entrypoints/tools src/workflows` (357) and `bun test tests/e2e` (11) all pass. New tests: hold identity written and read, the bare form still parsing (`tags.test.ts`); a run's own hold standing its own ending — with the hold adopted, with the ask alone, and with another run's hold still stepping down (`handback.test.ts`, and the script's own composition in `post-result-comment.test.ts`); a hold with no claim still removing a person's comment (`thread.test.ts`); a live validation run making `liveRunForNode` say the node has a run (`node-lock.test.ts`); no `not-armed` notice while a validation runs (`expire-checks-wait.test.ts`); the same head not dispatched twice, a run created before the head's hold not reused, and a second hold for the same head not moving the anchor (`dispatch-targets.test.ts`); and the generated runner gating the arm on `stood_down` while the validation workflow carries `run-name: #N` (`tests/contract/generated-workflows.test.ts`).\\n\\nThe base branch has been merged into the branch since the review: `main` had added a `dispatches` reader to `TurnReaders` (#1299) where this branch added `machineryHold`, and both are kept in every stubbed readers object and in the adapter's readers.\\n\\nWhat I could not verify here: the workflows themselves running. The expiry liveness and the arm gate are asserted against the generated YAML and the scripts' own tests, not against a real runner run, and the number of `gh` reads a dispatch adds is reasoned from the code rather than measured.\\n\", \"pull_number\": 1320}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The mergeability is now computable (no conflict blocker) and the required check is missing on the new head — the tool dispatched validation for it (`ci_dispatched: true`), which runs `atomaton-check`, then dispatches the reviewer named on the PR.\n\nThat's the end state: conflict resolved, pushed, CI dispatched, reviewer will be routed once green.\n\nNow update the PR body to record the merge, then write the final report.\n\nThe body: keep it, add a sentence about the base merge in the verification paragraph. Let me call update_pr with the same body plus that line.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_32da1e20-30e4-4ec0-abc7-29e89f3f12f3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1320,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1320\"}",
+      "tool_call_id": "chatcmpl-tool-81568251b682e480"
+    },
+    {
+      "role": "assistant",
+      "content": "PR #1320's conflict with `main` is resolved and pushed: the branch is at `dba7b7c` with the merge commit in it, `check_merge_readiness` no longer reports a conflict, and it dispatched validation for `atomaton-check` on that head (nothing is green on it yet).\n\nThe conflict was one shape in seven files: `main` added a `dispatches` reader to `TurnReaders` (#1299) where this branch added `machineryHold` (#1318). Both are kept — every stubbed readers object now carries both, `src/domain/work/thread.test.ts`'s two stubs keep the base's `FULFILS` and `atomaton:dispatches` readers beside this branch's `HOLD ask=… run=…`, and `src/adapters/actions/dispatch-targets.ts` imports `DISPATCHES_TAG` beside `HOLD_TAG`. `thread.ts` and its adapter merged cleanly with both readers in place.\n\nVerified after the merge, from a clean tree: `bun run typecheck` and `bun run synth` clean; `bun test src/domain src/adapters tests/contract` 2499 pass, `bun test src/entrypoints/machinery` 1205 pass, `bun test src/entrypoints/tools src/workflows` 357 pass. The PR body now records the base merge and the post-merge test counts.\n\nWhat I could not establish: whether `atomaton-check` passes on `dba7b7c` — it had not registered when I last asked, so the review is dispatched by CI rather than by anything this run did.",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Done. Now write the final report. Note the conflict resolution details and that CI validation was dispatched for the new head (dba7b7c).\n\nNo call: the PR's reviewer line routes the review once the check is green, and `check_merge_readiness` dispatched validation for the head.\n\nFirst sentence: the base conflict is resolved and the branch pushed; the required check is running on the new head.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c766e597-1dca-4eda-a5be-7ca8b939e91c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7672268091,
+        "agent": "engineer"
+      }
     }
   ],
   "metadata": {
@@ -3026,7 +3634,7 @@
       "agent": "engineer",
       "event_count": 6,
       "session_number": "1318",
-      "snapshot_hash": "c1a3c739126f18342b8252b285b72c351697a9ceb6b9bbf4dc7558d304acbb6f",
+      "snapshot_hash": "4618bea84e5c0a2084b9107a1da777960acdbc5faa260df3f92a00d678c5f976",
       "type": "issue",
       "version": 1
     }
@@ -3105,6 +3713,39 @@
         }
       },
       "started": "2026-12-13T12:00:16Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T12:21:03Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 236,
+      "seconds": 3,
+      "server_calls": {},
+      "started": "2026-12-13T12:21:00Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T12:33:49Z",
+      "ended_because": "completed",
+      "iterations": 23,
+      "loop_recoveries": 0,
+      "messages": 282,
+      "seconds": 765,
+      "server_calls": {
+        "github": {
+          "check_merge_readiness": 3,
+          "commit_and_push": 1,
+          "get_branch": 1,
+          "merge_base_into_branch": 1,
+          "update_pr": 1
+        },
+        "shell": {
+          "bash": 15
+        }
+      },
+      "started": "2026-12-13T12:21:04Z"
     }
   ]
 }
