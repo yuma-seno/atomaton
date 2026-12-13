@@ -126,5 +126,39 @@ export function scriptCommandWithArgs<TArgs extends object>(
   args: TArgs,
 ): string {
   const argv = toArgv(args as Record<string, string | number | boolean | undefined>);
-  return `${scriptCommand(tree, { runtimePath: ref.runtimePath })} ${argv.join(" ")}`;
+  return foldCommand([scriptCommand(tree, { runtimePath: ref.runtimePath }), ...argv]);
+}
+
+/**
+ * How much of one command may sit on one line of the generated YAML.
+ *
+ * A `run:` block's text is indented by ten columns in every step these functions serve,
+ * so this keeps the longest generated line under 300 — the bound #1332 sets, and the
+ * whole reason this folding exists. A tool that round-trips a workflow may fold a line
+ * it considers too long, and the fold lands mid-expression: one release's
+ * `atomaton-deploy.yml` came back with a 518-character `if:` split at column 500, which
+ * no YAML parser accepts and which gives a run with zero jobs (#1328).
+ */
+const COMMAND_COLUMNS = 240;
+
+/**
+ * `words` as shell, folded with `\` continuations so that no line exceeds
+ * [`COMMAND_COLUMNS`].
+ *
+ * Only between words: a break inside a quoted value would change what the shell reads,
+ * so a word longer than the limit stays long. No word these functions emit is near it.
+ */
+function foldCommand(words: readonly string[]): string {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of words) {
+    if (line !== "" && line.length + 1 + word.length > COMMAND_COLUMNS) {
+      lines.push(`${line} \\`);
+      line = `  ${word}`;
+    } else {
+      line = line === "" ? word : `${line} ${word}`;
+    }
+  }
+  lines.push(line);
+  return lines.join("\n");
 }

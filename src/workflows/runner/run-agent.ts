@@ -186,12 +186,15 @@ export GITHUB_RUN_ID NUMBER NOTIFY TYPE ATOMATON_OPS_LOG ATOMATON_DISPATCHED_BY 
 # say it, and it stops the step here, before the failure branch below can write the
 # boundary flag. A failure here is the MACHINERY's, and "Post result comment" reads
 # from \`atoma_failed\` staying unset.
-${scriptCommandWithArgs(EXPORTED_MACHINERY, writeToolsFileRef, {
+if ! ${scriptCommandWithArgs(EXPORTED_MACHINERY, writeToolsFileRef, {
   config: `${MACHINERY}/${CONFIG_FILE_PATH}`,
   defaults: `${MACHINERY}/${TOOL_DEFAULTS_PATH}`,
   out: `${RUN_DIR}/tools.yaml`,
   "hook-base": `${MACHINERY}/${TOOLS_DIR_PATH}`,
-})} || { echo "::error::could not write the tools file from the machinery config; atoma never started"; exit 1; }
+})}; then
+  echo "::error::could not write the tools file from the machinery config; atoma never started"
+  exit 1
+fi
 
 # The agent's environment, the budget and the invocation are \`lib/agent-env.ts\`
 # and \`lib/atoma-launch.ts\` now. The step had grown past GitHub's 21,000-character

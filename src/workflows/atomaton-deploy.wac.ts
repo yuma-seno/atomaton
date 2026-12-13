@@ -6,7 +6,6 @@ import {
   matrixJob,
   matrixSecretEnv,
   RUN_DECLARED_COMMANDS,
-  type WavePrerequisite,
 } from "./actions/declared-job.ts";
 import {
   DEFAULT_DEPLOY_TIMEOUT_MINUTES,
@@ -350,7 +349,7 @@ const DEPLOY_PERMISSIONS = {
  */
 const deployWaveJobs: DefinedJob[] = [];
 {
-  let after: readonly WavePrerequisite[] = [];
+  let after: readonly DefinedJob<Record<string, string>>[] = [];
   for (const slot of WAVE_SLOTS) {
     const job = matrixJob(
       `${DEPLOY_JOB}-w${slot}`,
@@ -364,30 +363,35 @@ const deployWaveJobs: DefinedJob[] = [];
       deploySteps(),
     );
     deployWaveJobs.push(job);
-    after = [{ job, output: deployOutput(slot) }];
+    after = [job];
   }
 }
 
 /**
- * Why the tag dispatch may run: every wave it waits for either ran or had nothing in it.
+ * Why the tag dispatch may run: nothing before it failed, and there is a tag to watch.
  *
- * Read per slot rather than as `no result was a failure`, so a wave that was selected
- * and skipped — the chain stopping behind a failure — is not taken for an empty one. A
- * wave that failed is neither of the two, so the dispatch does not run: a tag from a run
- * that did not finish is not one to build on.
+ * Two terms, where the per-slot form needed a pair of references per wave. A wave that was
+ * selected, ran and failed stops the dispatch, and so does a wave that was selected and
+ * never ran because the chain stopped behind a failure — the two cases the per-slot form
+ * existed to tell apart from an empty wave. `!failure()` covers both and is neither of the
+ * others: `failure()` is GitHub's own aggregation over the CHAIN, documented as returning
+ * true "if any ancestor job fails", so a wave the chain stopped is behind a failure this
+ * sees. An unselected wave is `skipped`, which is not a failure, so it still passes.
+ *
+ * There is deliberately no plan output saying so. A `waves_succeeded` published by the
+ * planning job cannot exist: the planner runs BEFORE the waves, so nothing it writes can
+ * say how they went. The near miss is `!contains(toJSON(needs), 'failure')`, which is a
+ * substring test over the whole context — a job's name or an output holding the word
+ * would satisfy it — and a job-level condition reading `failure()` is the only place this
+ * answer exists in a form the workflow engine evaluates.
+ *
+ * `always()` is what makes the job evaluated at all rather than skipped on a
+ * dependency's result; `!cancelled()` keeps a cancelled run from starting a dispatch.
  */
-function deployWavesSucceeded() {
-  let condition = JobCondition.isNot(planJob.rawOutputs.tags_before, "");
-  for (const slot of WAVE_SLOTS) {
-    condition = condition.and(
-      JobCondition.is((deployWaveJobs[slot - 1] as DefinedJob).rawResult, "success").or(
-        JobCondition.is(planJob.rawOutputs[deployOutput(slot)], "[]"),
-      ),
-    );
-  }
-  // A skipped dependency would otherwise skip this job whatever its own condition says,
-  // which is why every term above is written out and `always()` makes it evaluated.
-  return JobCondition.of("always() && !cancelled()").and(condition);
+function deployWavesSucceeded(): JobCondition {
+  return JobCondition.of("always() && !cancelled() && !failure()").and(
+    JobCondition.isNot(planJob.rawOutputs.tags_before, ""),
+  );
 }
 
 /**
