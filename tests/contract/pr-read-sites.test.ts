@@ -51,6 +51,8 @@ const NOT_A_READ: Record<string, string> = {
     "reads the reviews and the inline review comments (`pulls/<n>/reviews`, `pulls/<n>/comments`) — lists of review objects, not the pull request",
   "src/entrypoints/tools/mcp/lib/github/pr-read.ts":
     "reads the inline review comments this pull request's review carries — a comment list, paged, which is a different question from the pull request",
+  "src/entrypoints/tools/mcp/lib/github-public/read-thread.ts":
+    "reads the reviews (`pulls/<n>/reviews`) of somebody else's pull request — a list of review objects, the same sub-resource `fetch-events.ts` reads, and not the pull request",
 };
 
 /** Every `.ts` under `src/`, excluding tests. */

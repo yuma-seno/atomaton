@@ -12,6 +12,7 @@ already starts with.
 | `files_readonly` | The same server started `--mode readonly`: it offers `read`, `grep`, `glob` and `list`, does not have `edit` or `write` in it, and refuses them if they are called. For agents that must not change anything. | none |
 | `shell` | Runs one foreground command. Guarded, and holds no credentials of its own. | none |
 | `github` | Issues, pull requests, comments, and every Git mutation. | the run's GitHub token |
+| `github_public` | Another repository's issues and pull requests: `search_public_issues` finds one by keyword, `read_public_thread` reads a thread whole — body, comments, and a pull request's reviews. Read-only by construction: it runs `gh api <path>` and nothing else, so no write path exists on it. | the run's GitHub token |
 | `web` | Fetches a URL, and returns what it fetched. Searching the web is a skill rather than a tool — see [change or remove web fetching and search](tasks/change-or-remove-web-fetching-and-search.md). | none |
 | `search` | Ranked search over your repository's issues and code. | the run's GitHub token |
 | `atomaton` | Atomaton's own operations: sub-issues, handoffs, stopping a run. | the run's GitHub token |
@@ -20,7 +21,7 @@ already starts with.
 | `delegate` | Runs one small piece of work in a sub-run and returns what it found. Offers `delegate` and `delegate_large`. | the run's provider key |
 | `delegate_readonly` | The same, with a sub-run that reads and searches and cannot change anything. Offers `delegate_readonly` and `delegate_readonly_large`. | the run's provider key |
 
-Why five of them declare a credential rather than inheriting it, and why the
+Why six of them declare a credential rather than inheriting it, and why the
 other four cannot see it, is
 [how a credential reaches a tool](how-it-works/routing-a-credential.md).
 
