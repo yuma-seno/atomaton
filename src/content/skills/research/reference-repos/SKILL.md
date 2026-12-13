@@ -56,15 +56,27 @@ nothing at all about theirs.
 `search_public_issues` searches somebody else's issues and pull requests by
 keyword, and `read_public_thread` reads the one you picked — the opening body and
 the conversation, with a pull request's reviews as well. Search, pick, read: that
-is the whole route. An issue's HTML page does come back through `fetch`, wrapped in
-a page of navigation; the tool returns the thread and nothing else.
+is the whole route.
+
+**Not every agent has those two.** A server is started only where the agent's own
+definition names it, and `github_public` is not named everywhere. Without it the
+same thread is one `fetch` of its page away —
+`https://github.com/<owner>/<repo>/issues/<number>`, or `/pull/<number>` — which
+returns the body and the conversation with a page of navigation around it. An
+issue is also in the `atomaton-index` below, which needs no server at all; a pull
+request's thread is not.
 
 ## A project built with Atomaton
 
 A repository built with Atomaton publishes its issue history as one JSON file on a
 branch of its own, `atomaton-index` — every issue's number, title, body, state and
-comments. One clone and one query cover every discussion that project ever had,
-which no search API does for you at that price.
+comments. **Issues only:** pull requests are left out, because their bodies are
+largely the generated summary of the issue they close, so a pull request's
+conversation is in no index. One clone and one query cover every *issue*
+discussion that project ever had, which no search API does for you at that price.
+
+A query that comes back `0 of N issues match` is therefore not evidence that
+nobody discussed it. Search the pull requests before concluding that.
 
 1. **Find the projects.** [awesome-atomaton](https://github.com/yuma-seno/awesome-atomaton)
    lists public repositories built this way, each with a line on what it is. The
@@ -75,6 +87,7 @@ which no search API does for you at that price.
    ```bash
    git clone --depth 1 https://github.com/yuma-seno/awesome-atomaton.git /tmp/awesome-atomaton
    ```
+
 2. **Check the branch exists.** A repository not built with Atomaton has no index,
    and asking costs one call:
 
@@ -82,8 +95,8 @@ which no search API does for you at that price.
    git ls-remote https://github.com/<owner>/<repo>.git atomaton-index
    ```
 
-   One line of output means yes; no output means no, and `search_public_issues`
-   above is the route instead.
+   One line of output means yes; no output means no, and the routes above are what
+   is left — `search_public_issues` if you have it, or the pull request pages.
 3. **Clone that branch alone.** The index is the branch's only commit, so a depth
    of one is the whole of it:
 
@@ -98,11 +111,11 @@ which no search API does for you at that price.
 
    **Two properties of that file cost a run each if met blind.** It is written as
    a single line, so every match is on line 1 and a plain `grep` prints the whole
-   index back at you — 35 MB of it, for the one this repository publishes. And
-   `jq` refuses it: the stored search index holds tokens cut mid-emoji, so a lone
-   `"\ud83c"` sits in it as a whole key, and a strict parser stops with
-   `Invalid \uXXXX\uXXXX surrogate pair escape`. Parse it with the runtime this
-   repository already runs on:
+   index back at you — tens of megabytes, for a project of a few hundred issues.
+   And `jq` refuses it: the stored search index holds tokens cut mid-emoji, so a
+   lone `"\ud83c"` sits in it as a whole key, and a strict parser stops with
+   `Invalid \uXXXX\uXXXX surrogate pair escape`. Parse it with `bun`, which the
+   runner already has:
 
    ```bash
    bun -e '
@@ -114,13 +127,14 @@ which no search API does for you at that price.
    ' /tmp/ref-index "backoff|retry"
    ```
 
-   Measured against the index this repository publishes — 35 MB, 540 issues — that
-   query answers in about half a second.
+   Measured on one project's index of 540 issues: 35 MB, and the query above
+   answered in about half a second.
 
 5. **Read the thread you picked.** The index is cut down: an issue body stops at
    6000 characters, a comment at 3000, and a long conversation keeps its first 40
    comments. So it tells you which thread holds the answer and never what the
-   answer is. Read that one with `read_public_thread`.
+   answer is. Read that one with `read_public_thread` if your tools include it, or
+   `fetch` its page.
 
 ## What you carry back
 
