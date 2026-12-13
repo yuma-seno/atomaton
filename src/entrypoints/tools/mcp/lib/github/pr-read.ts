@@ -17,7 +17,8 @@ import { mergeInputOn, type MergeInput } from "../../../../../adapters/github/me
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { endingIdentity } from "../../../lib/turn-identity.ts";
-import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
+import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, pick } from "./plumbing.ts";
+import { PER_ITEM_BUDGET } from "../../../../../shared/tool-output.ts";
 
 export function getPr(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
   const pr = readPullRequestOrThrow<{ body?: unknown }>(REPO, prContextNumber(a), [

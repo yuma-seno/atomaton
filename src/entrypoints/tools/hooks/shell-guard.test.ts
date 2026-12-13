@@ -308,6 +308,9 @@ describe("shell-guard.ts", () => {
         "x=$(curl -s https://example.com)",
         "sha=$(curl -s https://example.com | jq -r .sha)",
         "x=`curl -s https://example.com`",
+        // A shell string is re-read with its separators: the second command in it runs.
+        'bash -c "cd /tmp && curl -s https://example.com"',
+        "sh -c 'cd /tmp; gh pr list'",
       ]) {
         expect(guard({ command }), command).toContain('"allow":false');
       }
@@ -337,6 +340,60 @@ describe("shell-guard.ts", () => {
 
     test("a substitution inside double quotes still runs", () => {
       expect(guard({ command: 'echo "$(curl -s https://example.com)"' })).toContain('"allow":false');
+    });
+
+    /**
+     * #1351: a pattern is not a command line. `grep -rn "a|curl b" src/` was refused as
+     * though the pipe in the pattern ran curl, and every other spelling of a quoted
+     * separator -- single quotes, a replacement expression's `\|`, a `;`, a `&` -- was the
+     * same false refusal.
+     */
+    test("a separator inside quotes is a pattern, not another command", () => {
+      for (const command of [
+        'grep -rn "a|curl b" src/',
+        "grep -rn 'a|curl b' src/",
+        'grep -rn "a\\|curl b" src/',
+        'grep -rn "one; curl b" src/',
+        "grep -rn 'one & curl b' src/",
+        // A newline inside quotes is part of the argument, not another command.
+        'echo "line one\ncurl is not run"',
+        'echo "use fetch, not curl"',
+      ]) {
+        expect(guard({ command }), command).toContain('"allow":true');
+      }
+    });
+
+    /**
+     * The other half, and the reason the split exists at all: a separator the shell does act
+     * on still starts another command. A fix that stopped splitting would be worse than the
+     * false refusal it removed.
+     */
+    test("a separator outside quotes still starts another command", () => {
+      for (const command of [
+        "echo hi | curl -s https://example.com",
+        "echo hi; git push origin main",
+        "echo hi && git commit -m x",
+        "echo hi & git push origin main",
+        "echo hi\ncurl -s https://example.com",
+        'echo "done" | curl -s https://example.com',
+        // `\"` is a literal quote, not the start of a quoted span: the pipe is real.
+        'echo \\"a | curl b\\"',
+      ]) {
+        expect(guard({ command }), command).toContain('"allow":false');
+      }
+    });
+
+    /**
+     * A line with an unbalanced quote is not one the shell would run, so it keeps the
+     * reading it had before this rule rather than swallowing the rest into one segment.
+     */
+    test("an unbalanced quote is read the way it was before", () => {
+      expect(guard({ command: 'grep -rn "a|curl b src/' })).toContain('"allow":false');
+    });
+
+    /** The third spelling of a separator the shell does not act on: escaped, outside quotes. */
+    test("an escaped separator outside quotes is not a command split", () => {
+      expect(guard({ command: "echo a\\|curl b" })).toContain('"allow":true');
     });
 
     /**

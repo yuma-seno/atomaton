@@ -139,8 +139,20 @@ function trimmed(piece: Passage): Passage {
 function cutToWidth(piece: Passage, limit: number): Passage[] {
   if (piece.text.length <= limit) return [piece];
   const chunks: Passage[] = [];
-  for (let at = 0; at < piece.text.length; at += limit) {
-    chunks.push(trimmed({ text: piece.text.slice(at, at + limit), start: piece.start + at }));
+  // Cut at code-point boundaries: a slice that splits a surrogate pair leaves a
+  // lone half, which JSON.stringify writes out as a bare `\udXXX` escape that
+  // strict JSON parsers refuse on the published index.
+  for (let at = 0; at < piece.text.length; ) {
+    let end = at + limit;
+    if (end < piece.text.length) {
+      const last = piece.text.charCodeAt(end - 1);
+      if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+    }
+    // Guard against `limit === 1` meeting a surrogate pair, which would
+    // otherwise loop forever on an empty chunk.
+    if (end <= at) end = at + (piece.text.codePointAt(at)! > 0xffff ? 2 : 1);
+    chunks.push(trimmed({ text: piece.text.slice(at, end), start: piece.start + at }));
+    at = end;
   }
   return chunks;
 }
@@ -172,7 +184,20 @@ export function lineAt(text: string, offset: number): number {
 export function tokenize(text: string): string[] {
   const compact = text.toLowerCase().replace(/[\s、。（）()：:,.\n\r\t`*#|[\]{}<>/\\"'-]+/g, "");
   const tokens: string[] = [];
-  for (let i = 0; i < compact.length - 1; i++) tokens.push(compact.slice(i, i + 2));
+  // Advance by one code point, not one code unit: an emoji's surrogate pair is
+  // two code units, and a slice that cuts between the halves produces a lone
+  // surrogate, which JSON.stringify writes out as a bare `\udXXX` escape that
+  // strict JSON parsers (`jq`, Python) refuse -- and the index is published for
+  // exactly those readers.
+  for (let i = 0; i < compact.length; ) {
+    const step = compact.codePointAt(i)! > 0xffff ? 2 : 1;
+    const next = i + step;
+    if (next >= compact.length) break;
+    let second = next + 1;
+    if (compact.charCodeAt(second) >= 0xdc00 && compact.charCodeAt(second) <= 0xdfff) second += 1;
+    tokens.push(compact.slice(i, second));
+    i = next;
+  }
   for (const identifier of text.toLowerCase().match(/[a-z_][a-z0-9_]{2,}/g) ?? []) tokens.push(identifier);
   return tokens;
 }

@@ -113,7 +113,7 @@ describe("agent definitions", () => {
  * A shipped server nobody names is a capability the release carries and no run ever
  * starts.
  *
- * `attachments` was added to `tools/defaults.yaml` with a test file of its own and
+ * `attachments` was added to `defaults.yaml` with a test file of its own and
  * named by no definition, so its tools were uncallable and the work the server
  * exists for could not be done at all. Nothing reported it, and that is the shape:
  * `atoma` starts only the servers a definition's `mcp_servers` names, so an

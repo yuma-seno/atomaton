@@ -218,7 +218,7 @@ describe("write-tools-file.ts", () => {
   test("a config that parses to nothing writes the shipped tools and exits 0", () => {
     const { dir, config } = withConfig("");
     try {
-      writeFileSync(join(dir, "defaults.yaml"), "servers:\n  shell:\n    command: ['true']\n");
+      writeFileSync(join(dir, "defaults.yaml"), "tools:\n  servers:\n    shell:\n      command: ['true']\n");
       const r = toolsRun(config, dir);
       expect(r.status, r.stderr).toBe(0);
       expect(r.stderr).not.toContain("::error::");

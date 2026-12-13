@@ -92,7 +92,7 @@ export const CORE_TOOLS: readonly string[] = ["load_skill"];
 
 /** A server whose advertised tools are fixed, and the reason they are. */
 export interface ExactToolSet {
-  /** The server as `tools/defaults.yaml` names it. */
+  /** The server as `defaults.yaml` names it. */
   readonly server: string;
   /** Every tool it may advertise, and no others. Names as the agent sees them. */
   readonly tools: readonly string[];

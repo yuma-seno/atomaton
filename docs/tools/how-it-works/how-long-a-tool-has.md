@@ -13,7 +13,7 @@ tools:
       request_timeout_secs: 600
 ```
 
-A server Atomaton ships declares it in `.github/atomaton-runtime/tools/defaults.yaml`
+A server Atomaton ships declares it in `.github/atomaton-runtime/defaults.yaml`
 instead, under the same key and in the same schema. Raising one of those is an
 override rather than an edit to that file — [let a tool run longer than a
 minute](../tasks/let-a-tool-run-longer-than-a-minute.md). Either way the value

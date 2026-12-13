@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
-import { LLM_CONTEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
+import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, LLM_CONTEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
 import {
   hermeticEnv,
   makeConfigDir,
@@ -51,6 +51,37 @@ function ciRun(overrides: Partial<CiRun> = {}): CiRun {
     path: ".github/workflows/atomaton-check.yml",
     ...overrides,
   };
+}
+
+/**
+ * What the guard would do with a person's comment on this thread, through the real reader.
+ *
+ * In a child process for the reason `adapters/github/thread.test.ts` gives: the `gh` seam
+ * is an environment variable and a running process does not see one set after it started.
+ * The answer a test here asks for is `removed` — whose turn the thread's shaping leaves —
+ * so no test has to re-derive the guard's rule beside the rule itself.
+ */
+function judgedByGuard(thread: unknown[], commentId: number): { removed: boolean; holder: string } {
+  const script = `
+    const { commentWouldBeRemoved } = await import(${JSON.stringify(join(import.meta.dir, "../../adapters/github/thread.ts"))});
+    const answer = commentWouldBeRemoved("o/r", 7, ${commentId});
+    process.stdout.write(JSON.stringify({ removed: answer.removed, holder: answer.holder }));
+  `;
+  const proc = Bun.spawnSync({
+    cmd: [process.execPath, "-e", script],
+    stdout: "pipe",
+    stderr: "pipe",
+    env: {
+      ...process.env,
+      ATOMATON_FAKE_GH: FAKE_GH_IMPL,
+      FAKE_GH_RESPONSES: JSON.stringify([{ match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread) }]),
+      GH_TOKEN: "fake-gh-must-be-used",
+      GITHUB_TOKEN: "fake-gh-must-be-used",
+    },
+  });
+  const out = proc.stdout.toString();
+  if (proc.exitCode !== 0) throw new Error(`the guard's read failed: ${proc.stderr.toString() || out}`);
+  return JSON.parse(out);
 }
 
 // `gh workflow run` returns nothing identifying the run it started, so it has to
@@ -1158,6 +1189,159 @@ describe("notifyCiWaiting, through the whole script", () => {
       expect(v.out.next_claim_id).toBe("9");
       expect(deleted(v.ghCalls, 20)).toBe(false);
     }, WAIT);
+  });
+
+  /**
+   * The park a green verdict ended (#1347).
+   *
+   * A validation holds its node with a `waiting` ending whose claim only a run's own
+   * ending closes, so a verdict that dispatches NOBODY leaves the thread saying the
+   * machinery holds the node — and the guard goes on removing a person's comments, with a
+   * notice to wait for a run nobody asked for, until the park's grace runs out. Measured
+   * on #1343: green, `waiting-for-person` written, a `/reviewer` written during the grace
+   * removed, and the request gone off the thread with it, so when the grace ended there
+   * was nothing left to dispatch either. The node sat still until a person stopped it.
+   *
+   * What the verdict owes is the ending the expiry writes in the same situation (#1265):
+   * the park written off, answering the claim it left open, so the shaping hands the turn
+   * to a person and the guard reads the thread rather than the label.
+   */
+  describe("the park a green verdict ended", () => {
+    /**
+     * The thread a validation holds: the ask the run claimed, the claim itself, and the
+     * `waiting` ending `post-result-comment` writes when a run ends holding the node for
+     * the checks it armed a wait for (#937).
+     */
+    const PARK = { id: 23, answers: 21, run: 77 };
+    const parkedThread = (): unknown[] => [
+      { id: 21, body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting.", user: { type: "Bot" } },
+      { id: 22, body: `<!-- atomaton:took=${PARK.answers} run=${PARK.run} -->`, user: { type: "Bot" } },
+      {
+        id: PARK.id,
+        body: [
+          AGENT_TAG.write("engineer"),
+          CHANGED_TAG.write("yes"),
+          ENDED_TAG.write({ verb: "waiting", answers: PARK.answers, run: PARK.run }),
+          "The required check on this pull request has not concluded, so the turn is held for it.",
+        ].join("\n"),
+        user: { type: "Bot" },
+      },
+    ];
+
+    const RECORD_ID = "4242";
+    /**
+     * The id the post answers. `commentOnWithIdDetailed` asks `gh` for `.id`, and a fake
+     * rule answers with its own stdout — the thread rule below would otherwise answer the
+     * POST with the listing it answers GETs with.
+     */
+    const recordRules: FakeGhRule[] = [{ match: ["api", "--method", "POST"], stdout: RECORD_ID }];
+
+    /** Every body this run posted through `gh api`, in order. */
+    const records = (calls: string[][]): string[] =>
+      calls
+        .filter((call) => call[0] === "api" && call.includes("POST") && call.some((arg) => arg.startsWith("body=")))
+        .map((call) => (call.find((arg) => arg.startsWith("body=")) ?? "").slice("body=".length));
+
+    /** The verdict this fixture is about: green, and nothing on the thread to dispatch. */
+    const greenNobody = (thread: unknown[], ask?: number): Validation =>
+      runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread,
+        // The arm `runner/loop.ts` gives the wait: the result comment's id, and no
+        // `asked-by-person` — a machinery-armed validation, which is what ends up here.
+        ...(ask === undefined ? {} : { ask }),
+        asked: false,
+        extraRules: recordRules,
+      });
+
+    test("a green verdict with nobody to dispatch writes it off, answering its claim", () => {
+      const v = greenNobody(parkedThread(), PARK.id);
+      expect(v.out.next_agent).toBe("");
+      expect(v.out.hand_to_person).toBe("true");
+      const [record] = records(v.ghCalls);
+      expect(record, "the park is written off by an ending of its own").toBeDefined();
+      // `run=0`: no run wrote this ending, and the parked run's id would make it read as
+      // that run's own report (#1265).
+      expect(ENDED_TAG.readProse(record ?? "")).toEqual({ verb: "done", answers: PARK.answers, run: 0 });
+      expect(record).toContain("concluded passing");
+      // The id is published for the label move, which anchors on it rather than on the park.
+      expect(v.out.park_record).toBe(RECORD_ID);
+    });
+
+    /**
+     * What the write is FOR: the thread a person's next comment lands on. The guard reads
+     * the shaping rather than the label, so this is the fact that decides whether the
+     * comment is kept — asked through the real reader, on the thread the verdict left.
+     *
+     * Two comments, because the shaping answers two questions: a command is kept or taken
+     * down by whether a claim is still open when it arrives (#1343's `/reviewer`), and
+     * everything else by whose the turn reads as.
+     */
+    test("the thread it leaves keeps a person's next comment", () => {
+      const v = greenNobody(parkedThread(), PARK.id);
+      const [record] = records(v.ghCalls);
+      const person = (id: number, body: string): unknown => ({ id, body, user: { type: "User" } });
+      const after = (extra: unknown[]): unknown[] => [...parkedThread(), { id: 24, body: record ?? "", user: { type: "Bot" } }, ...extra];
+
+      // The command #1343 lost: the claim is closed by the record, so it stays.
+      expect(judgedByGuard(after([person(25, "/reviewer")]), 25).removed).toBe(false);
+      // And what is not a command: the turn reads as a person's, so a remark stays too.
+      expect(judgedByGuard(after([person(26, "Let me think about this one before it merges.")]), 26)).toEqual({
+        removed: false,
+        holder: "person",
+      });
+
+      // The same thread WITHOUT the record, so neither assertion is vacuous: this is the
+      // state #1343 was found in, where both comments went.
+      expect(judgedByGuard([...parkedThread(), person(25, "/reviewer")], 25).removed).toBe(true);
+      expect(judgedByGuard([...parkedThread(), person(26, "Let me think about this one before it merges.")], 26).removed).toBe(
+        true,
+      );
+    });
+
+    /**
+     * The arm that names no ask: a person dispatching the workflow by hand, or
+     * `check_merge_readiness` arming a validation of its own. The park is still the
+     * thread's newest word and nothing has taken the turn since, so the verdict is the last
+     * thing that will ever look at it — and the pair comes off the park's own ending, so
+     * the claim is named and closed even though this validation was given no id.
+     */
+    test("an ask-less validation writes the park off too, from the park's own ending", () => {
+      const v = greenNobody(parkedThread());
+      const [record] = records(v.ghCalls);
+      expect(record).toBeDefined();
+      expect(ENDED_TAG.readProse(record ?? "")).toEqual({ verb: "done", answers: PARK.answers, run: 0 });
+    });
+
+    /**
+     * A run that took the turn after the park is the newer claim the shared judgment
+     * stands a hand-back down for: the park it left is that run's to answer, and a word
+     * written over it would lift a hold something is still working under.
+     */
+    test("a claim taken after the park stands the write down", () => {
+      const v = greenNobody([...parkedThread(), { id: 30, body: "<!-- atomaton:took=23 run=88 -->", user: { type: "Bot" } }], PARK.id);
+      expect(records(v.ghCalls)).toEqual([]);
+      expect(v.out.park_record).toBe("");
+    });
+
+    /**
+     * A park a NEWER wait owns. A push-armed validation carries the push comment as its
+     * ask, and by the time its verdict lands the run it belongs to has parked on a wait of
+     * its own — a different ask, and one whose own verdict is the word that ends it.
+     */
+    test("a park that is not the wait this validation was armed for is left alone", () => {
+      const v = greenNobody(parkedThread(), 9);
+      expect(records(v.ghCalls)).toEqual([]);
+      expect(v.out.park_record).toBe("");
+    });
+
+    /** A thread whose turn is already a person's has no park, and nothing is written. */
+    test("a thread no park holds gets no record at all", () => {
+      const v = greenNobody([]);
+      expect(v.out.hand_to_person).toBe("true");
+      expect(records(v.ghCalls)).toEqual([]);
+      expect(v.out.park_record).toBe("");
+    });
   });
 
   /**

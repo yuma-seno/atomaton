@@ -40,7 +40,7 @@ interface ShippedServer {
   hooks?: { tool_allowlist?: string[] };
 }
 
-const DEFAULTS = "src/entrypoints/tools/defaults.yaml";
+const DEFAULTS = "src/entrypoints/defaults.yaml";
 const CHECK = "src/entrypoints/machinery/check-live-tools.ts";
 
 /** The value that follows `--mode` in an entry's `args`, or undefined. */
@@ -59,9 +59,9 @@ function withoutMode(server: ShippedServer | undefined): string[] {
 
 const servers = (
   Bun.YAML.parse(readFileSync(DEFAULTS, "utf8").replaceAll("\r\n", "\n")) as {
-    servers?: Record<string, ShippedServer>;
+    tools?: { servers?: Record<string, ShippedServer> };
   }
-).servers ?? {};
+).tools?.servers ?? {};
 
 describe("the read-only server", () => {
   /**

@@ -12,7 +12,7 @@ import {
   UNTRUSTED_USER,
 } from "../domain/machinery/machinery-layout.ts";
 import { defineCallableWorkflow } from "./actions/reusable-workflow.ts";
-import { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { EXPORTED_MACHINERY, machineryPath, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { CacheAction } from "./actions/cache.ts";
 import { environmentSetupStep } from "./actions/environment-setup.ts";
@@ -27,6 +27,7 @@ import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/writ
 import { ref as mergeToolPackagesRef } from "../entrypoints/machinery/merge-tool-packages.ts";
 import { ref as checkoutIssueBranchRef } from "../entrypoints/machinery/checkout-issue-branch.ts";
 import { ref as checkoutPrBranchRef } from "../entrypoints/machinery/checkout-pr-branch.ts";
+import { ref as cloneDeclaredRepositoriesRef } from "../entrypoints/machinery/clone-declared-repositories.ts";
 import { NODE_TYPES } from "../domain/work/node-type.ts";
 import { SESSION_MODES } from "../domain/work/comment-command.ts";
 import { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep } from "./runner/branch.ts";
@@ -60,7 +61,9 @@ import {
 } from "./runner/loop.ts";
 import {
   CREDENTIALS_DIR,
+  DEFAULTS_PATH,
   MACHINERY,
+  REPOSITORIES_DIR,
   RUN_DIR,
   TOOL_CACHE,
   TOOL_CACHE_INPUT,
@@ -459,6 +462,24 @@ fi
   // when it is absent is a whole runner: see the module comment.
   providerCredentialCheckStep(EXPORTED_MACHINERY),
   environmentSetupStep(EXPORTED_MACHINERY),
+  // The repositories `defaults.yaml` declares, cloned before the agent starts.
+  //
+  // The list is read from the MACHINERY tree and not from this job's checkout --
+  // the same trust rule as `environment.setup_commands`, and here it is what stops a
+  // pull request from pointing the fetch at a repository it chose. The clone root is
+  // outside the work tree (`runner/paths.ts`), so nothing the agent does commits it.
+  //
+  // The step never fails: `::warning::` and exit 0 is the script's contract, because
+  // a repository a run wanted to consult is not worth the run. See
+  // `clone-declared-repositories.ts`.
+  new TypedOutputsStep({
+    name: "Clone declared repositories",
+    shell: "bash",
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, cloneDeclaredRepositoriesRef, {
+      defaults: machineryPath(EXPORTED_MACHINERY, DEFAULTS_PATH),
+      dest: REPOSITORIES_DIR,
+    })}\n`,
+  }),
   new TypedOutputsStep({
     name: "Configure git identity",
     shell: "bash",

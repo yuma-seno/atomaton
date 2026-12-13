@@ -89,7 +89,7 @@ other is a server that does not start. `mcp/delegate.ts` checks this at startup 
 names both files when they disagree.
 
 The sub-run's tools file is its own, and is **not** selected out of
-`tools/defaults.yaml`. That file is the servers every agent run starts with, hooks
+`defaults.yaml`. That file is the servers every agent run starts with, hooks
 and all, and those hooks describe an agent's run: `files-guard` counts a search
 streak, and `workspace-guard` reports on a workspace a sub-run is not asked to
 manage. What a sub-run's `shell` does need is the command guard, with every refusal
@@ -102,7 +102,7 @@ inherited the parent's file would inherit whatever that file gained next.
 This is the part worth reading before changing anything here.
 
 The `delegate` server holds the provider keys, because a tool server receives a
-credential only through its `env:` block in `tools/defaults.yaml`. It hardens
+credential only through its `env:` block in `defaults.yaml`. It hardens
 itself at startup for that reason — see
 [what a tool can and cannot be protected from](../boundaries.md).
 
@@ -156,7 +156,7 @@ nothing to say.
 - **What the delegate is told it is for** — the role prompt in
   `delegates/<name>/agent.md`.
 - **The time limit** — `SUB_RUN_MAX_RUNTIME_SECS` in `mcp/delegate.ts`, and the
-  `request_timeout_secs` beside the entry in `tools/defaults.yaml`.
+  `request_timeout_secs` beside the entry in `defaults.yaml`.
 
 ## Setting the model
 

@@ -171,11 +171,13 @@ import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { takeDownDuringPark, type UnaddressedTakeDown } from "../../adapters/github/removed-comment.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { handbackStands, type HandoverAnchor } from "../../domain/work/handback.ts";
-import { standingComments, type OpenClaim, type ThreadStanding } from "../../domain/work/thread-standing.ts";
-import { EXPIRY_HEAD_TAG, ENDED_TAG } from "../../adapters/github/tags.ts";
+import type { ThreadStanding } from "../../domain/work/thread-standing.ts";
+import { standingComments } from "../../domain/work/thread-standing.ts";
+import { EXPIRY_HEAD_TAG } from "../../adapters/github/tags.ts";
 import { readRunState, runFinished, type RunStateRead } from "../../adapters/github/run-status.ts";
 import { runNeverStarted } from "../../domain/work/pr-validation.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { claimAftermath, endingAnchor, type ParkClaim } from "./lib/park-handback.ts";
 import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
@@ -231,26 +233,8 @@ export interface CiRunState extends RunStateRead {
   id: string;
 }
 
-/**
- * What the thread's claim is to the notice this expiry writes (#1265).
- *
- * The expiry is the one handover whose word can ANSWER the claim a park left open, and
- * whether it does decides what the notice may say: "the turn is yours" is true only once
- * nothing holds the turn, and an ending that names no ask leaves the claim standing — the
- * guard then takes down the comment the notice just invited (palm PR #110).
- *
- * Three states, because the identity decides and never a guess:
- *
- *   - `answered` — the parked claim's own ask: the wait's ending names it and the thread
- *     still holds that exact claim, so this ending closes it;
- *   - `open` — a claim the thread holds that this wait cannot name (the ask-less
- *     `not-armed` arm): nothing is fabricated for it, and the notice says what stands;
- *   - `none` — nothing is claimed, so the person's next comment starts the next turn.
- */
-export type WaitClaim =
-  | { readonly state: "answered"; readonly ask: number }
-  | { readonly state: "open" }
-  | { readonly state: "none" };
+/** What the thread's claim is to the notice this expiry writes (#1265) — `park-handback.ts`'s answer. */
+export type WaitClaim = ParkClaim;
 
 /**
  * The notice a person reads — the first expiry for a head. Pure, so the wording is
@@ -558,39 +542,13 @@ function waitAnswered(state: ChecksWaitState): string | undefined {
   return node.live ? "a run for this node has not finished, so nothing here is a person's turn to take" : undefined;
 }
 
-/**
- * What this expiry's ending does about the thread's open claim (#1265).
- *
- * The claim it may answer is the one THIS wait left, and both halves are required: the
- * ask/run pair off the wait's own `waiting` ending, which makes the claim this wait's
- * business, and the standing's `openClaim`, which says the thread still holds exactly
- * that pair. A claim another run took over (the same ask under a newer run, an ask of its
- * own) is never answered by a notice written for this wait, and neither is a claim the
- * wait cannot name at all: the ask-less `not-armed` arm has no id tying it to any ask, so
- * an ending written there would close a claim on a comment this expiry was never given.
- *
- * The pair identifies the claim; the ending carries its ASK and `run=0`, because that
- * field names the run that wrote the ending and no run wrote this one — the same honest
- * zero `request-stop.ts` gives the ending that ends a park. Writing the parked run's id
- * there would make the expiry read as that run's own report (#1265): `askUnanswered` and
- * `endingLeftBy` are both read by run id, and a run re-claiming the ask would then be told
- * the work was already done.
- */
-function claimAftermath(standing: ThreadStanding, anchor: HandoverAnchor): WaitClaim {
-  const open: OpenClaim | undefined = standing.readable ? standing.openClaim : undefined;
-  if (open === undefined) return { state: "none" };
-  return anchor.ask === open.ask && anchor.run === open.run
-    ? { state: "answered", ask: open.ask }
-    : { state: "open" };
-}
 
 /**
  * The wait's anchor, from the standing the decision read.
  *
  * `--ask` is the comment id that must still be the thread's newest turn event, and the
- * ask/run pair is read off that comment's ending tag, where the run that wrote the park
- * named the ask it was answering. An ending that is not in the listing yet, or that
- * names no ask (answers=0), leaves the pair out — those checks are skipped, not guessed.
+ * ask/run pair comes off that comment's ending tag — `endingAnchor`'s reading, which the
+ * green verdict's hand-back shares.
  *
  * ## The arm with no ask
  *
@@ -620,8 +578,9 @@ function claimAftermath(standing: ThreadStanding, anchor: HandoverAnchor): WaitC
  * names nothing and the judgment stands it down.
  *
  * The pair read off that ending is also what decides whether the notice can ANSWER the
- * claim the park left open (#1265). This arm reads no pair, so it answers no claim and
- * says what the thread still holds instead — see `claimAftermath`.
+ * claim the park left open (#1265) — `lib/park-handback.ts`'s two readings, which the
+ * green verdict's own hand-back shares (#1347). This arm reads no pair, so it answers no
+ * claim and says what the thread still holds instead.
  */
 function waitAnchor(standing: ThreadStanding, ask: number | undefined, why: ExpiryReason): HandoverAnchor {
   if (ask === undefined) {
@@ -631,13 +590,7 @@ function waitAnchor(standing: ThreadStanding, ask: number | undefined, why: Expi
       ? { newest: standing.newestTurnEvent.id }
       : {};
   }
-  const ending = standingComments(standing).find((entry) => entry.id === ask);
-  const identity = ending === undefined ? undefined : ENDED_TAG.readProse(ending.body);
-  return {
-    newest: ask,
-    ...(identity !== undefined && identity.answers > 0 ? { ask: identity.answers } : {}),
-    ...(identity !== undefined && identity.run > 0 ? { run: identity.run } : {}),
-  };
+  return endingAnchor(standing, ask);
 }
 
 /**

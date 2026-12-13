@@ -103,6 +103,7 @@ import { gh } from "../../adapters/github/gh.ts";
 import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { openClaimOn } from "../../adapters/github/thread.ts";
+import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import { runLivenessOn, standingAskOn } from "../../adapters/github/node-lock.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
@@ -214,18 +215,36 @@ export function parkExit(
 /**
  * The comment that ends a park, as the person who stopped it reads it.
  *
+ * ## Two waits, one sentence (#1339)
+ *
+ * The `waiting` ending this closes has two writers: a run that parks on a child, and
+ * `post-result-comment`'s hold on unfinished checks (#937). "Parked on its subtree" was
+ * true of the first and false of the second — a node with no children was told about a
+ * subtree it never had — so the sentence says what holds for both: the stop ended the
+ * wait, and nothing is running here now.
+ *
+ * `agent` is the command that starts work again, read by `mostRecentAgentOn` — the same
+ * read `/resume` makes to fill in a name a person left out. Empty is a real answer (a
+ * thread that names no agent, or one that could not be read), and it keeps the wording
+ * that names no command: `/<agent>` for a definition this project does not have starts
+ * nothing, so there is no name to guess.
+ *
  * Its own comment rather than a line on the receipt, because the receipt quotes the
  * stopped comment when that comment carried more commands — and the thread reads a
  * quotation as somebody else's words, so an ending inside one would reach no reader
  * and the park would stay shut. No `quotes` tag here either: this is the machinery
  * ending the turn, not preserving anybody's words.
  */
-export function parkEndedNotice(park: { ask: number; run: number }): string {
+export function parkEndedNotice(park: { ask: number; run: number }, agent: string): string {
+  const wording =
+    agent === ""
+      ? "Atomaton: the turn this node's agent parked on its subtree came back to you — your stop ended the park. " +
+        "Nothing is running on this node. Comment again to start new work."
+      : `Atomaton: stopped. Nothing is running here now. Comment \`/${agent}\` to start it again.`;
   return [
     LLM_CONTEXT_TAG.write("exclude"),
     ENDED_TAG.write({ verb: "stopped", answers: park.ask, run: 0 }),
-    "Atomaton: the turn this node's agent parked on its subtree came back to you — your stop ended the park. " +
-      "Nothing is running on this node. Comment again to start new work.",
+    wording,
   ].join("\n");
 }
 
@@ -458,6 +477,11 @@ function main(): void {
     park = undefined;
   }
 
+  // The agent the ending names back (#1339): the same read `/resume` makes to fill in a
+  // name a person left out, and `""` — nothing named one, or the thread could not be read
+  // — is the wording that names no command. Read beside the park, before this run writes.
+  const parkedAgent = park === undefined ? "" : mostRecentAgentOn(repo, Number(number));
+
   // And the other shape: a request no run ever took up (#987), read through #985's
   // device so this is not a second judgement about the same thread. Read only when the
   // park did not answer — a park's claim is the newer fact and ends with its own record,
@@ -565,7 +589,7 @@ function main(): void {
     // environment `gh` resolves it from, which is the argv this call has always run with.
     // See `adapters/github/comments.ts` for why that is left alone rather than given an
     // optional repo.
-    const ending = gh("issue", "comment", String(number), "--body", parkEndedNotice(park));
+    const ending = gh("issue", "comment", String(number), "--body", parkEndedNotice(park, parkedAgent));
     if (ending.code !== 0) {
       // The ending IS the park's exit: without it the thread still reads parked, and the
       // labels are left where they are because moving them would say the turn is the

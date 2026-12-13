@@ -10,9 +10,9 @@
  * `config.yaml` meant overriding something you could not read. And a TypeScript
  * object literal is a second spelling of a thing the config already spells in YAML.
  *
- * `tools/defaults.yaml` ships instead, in the same schema as `tools.servers`. One
- * shape to learn, one merge to understand, and the thing you are overriding is in
- * front of you.
+ * `defaults.yaml` ships instead, in the same schema as `tools.servers`, under the
+ * `tools:` section of a file that declares more than tools. One shape to learn, one
+ * merge to understand, and the thing you are overriding is in front of you.
  *
  * # Why it is safe to ship something editable
  *
@@ -31,9 +31,9 @@
  * was chosen for, and the generator strips it exactly as it strips `settings`.
  */
 import { readFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sourceOf, TOOL_DEFAULTS_FILE, TOOLS_DIR } from "./machinery-layout.ts";
+import { DEFAULTS_FILE, sourceOf } from "./machinery-layout.ts";
 // The shapes live in `tool-server.ts`, which is what broke the cycle these two
 // modules were in: this one reads the defaults and that one merges them, and each
 // needed a type the other declared.
@@ -54,8 +54,8 @@ import type { ToolDefaults } from "./tool-server.ts";
  * -- and they do not. Bundling flattens `src/domain/` into the script that imports
  * it, so `import.meta.url` in a deployed tree is the SCRIPT's location, and `..`
  * from `<runtime>/scripts/` is `<runtime>`, which already ends in `atomaton-runtime`.
- * The path came out as `atomaton-runtime/atomaton-runtime/tools/defaults.yaml` and every
- * agent run died on it.
+ * The path came out as `atomaton-runtime/atomaton-runtime/...` and every agent run died
+ * on it.
  *
  * So a caller that knows where it is running passes the path, and
  * `write-tools-file.ts` is given one by the workflow. This default serves the tests
@@ -70,18 +70,22 @@ function defaultPath(): string {
   // The rest is `BUILT_FROM` rather than a slice of the deployed constant. Those
   // agreed for as long as `src/atomaton-runtime/tools/` deployed to
   // `.github/atomaton-runtime/tools/`, and slicing was how this reached the source
-  // tree. The source is sorted by layer now — `entrypoints/tools/` — and the two names
-  // have nothing in common, so the one table that knows both answers it. Still not
-  // rebuilt from segments: a name broken into `join(..., "tools", ...)` is the one form
-  // of duplicate a search for the path cannot find.
-  const belowSrc = sourceOf(TOOLS_DIR).split("/");
-  return join(dirname(fileURLToPath(import.meta.url)), "..", "..", ...belowSrc, basename(TOOL_DEFAULTS_FILE));
+  // tree. The source is sorted by layer now — `entrypoints/` against
+  // `.github/atomaton-runtime/` — and the two directories have nothing in common, so
+  // the one table that knows both answers it. Still not rebuilt from segments: a name
+  // broken into `join(..., "entrypoints", "defaults.yaml")` is the one form of
+  // duplicate a search for the path cannot find.
+  return join(dirname(fileURLToPath(import.meta.url)), "..", "..", ...sourceOf(DEFAULTS_FILE).split("/"));
 }
 
 let cached: ToolDefaults | undefined;
 
 /**
- * The shipped servers and file-wide hooks.
+ * The shipped servers and file-wide hooks: the `tools:` section of the defaults file.
+ *
+ * The other sections that file may carry are somebody else's to read. This one takes
+ * `tools` and nothing else, so a defaults file that declares a section this release
+ * does not know parses and is passed over rather than refused.
  *
  * Cached, because the generator asks for them once per server and a run reads the
  * same file every time. `path` is for the callers that know better — the deployed
@@ -89,8 +93,8 @@ let cached: ToolDefaults | undefined;
  */
 export function toolDefaults(path = defaultPath()): ToolDefaults {
   if (cached) return cached;
-  const parsed = Bun.YAML.parse(readFileSync(path, "utf8")) as Partial<ToolDefaults>;
-  cached = { watch: parsed.watch ?? {}, servers: parsed.servers ?? {} };
+  const parsed = Bun.YAML.parse(readFileSync(path, "utf8")) as { tools?: Partial<ToolDefaults> };
+  cached = { watch: parsed.tools?.watch ?? {}, servers: parsed.tools?.servers ?? {} };
   return cached;
 }
 
