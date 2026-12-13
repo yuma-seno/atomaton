@@ -63,6 +63,7 @@ themselves.
 | `japanese` | `writing/` | Writing for a person in Japanese — the report, a question, a pull request body. |
 | `on-demand-audit` | `security/` | Asked to run a security audit, or dispatching one — the procedure both ends follow. |
 | `pipeline-setup` | `delivery/` | `checks` is empty, a pull request comes back with no required check, or nothing deploys on merge. |
+| `reference-repos` | `research/` | The answer may live in another repository — a prior implementation, a worked example, or the discussion that decided it. |
 | `secrets-in-a-check` | `engineering/` | A check you were asked for needs a real credential to mean anything. |
 | `vector-design` | `design/` | A run makes a mark as vector art — a logo, an icon, a mascot, an illustration — written by hand and rendered to be looked at. |
 | `visual-design` | `design/` | A run designs visual work for a product or a document: the brief, judging candidates, and what a handover names. |
