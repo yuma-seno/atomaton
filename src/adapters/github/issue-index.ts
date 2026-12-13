@@ -58,8 +58,15 @@ export const INDEX_PATH = "issue-index.json";
  * would ever fetch them again — the stored `updated_at` matches GitHub's, so
  * neither the `?since=` cursor nor the sweep sees them as stale. Bumping the
  * version is what rebuilds them.
+ *
+ * Version 4 forces the same rebuild after the tokenizer and the chunker stopped
+ * cutting surrogate pairs in half (bm25.ts). An index built before that fix can
+ * hold tokens and passages with lone surrogate halves, which JSON.stringify
+ * writes as bare `\udXXX` escapes that strict parsers — jq, Python — refuse on
+ * the published file. Rebuilding re-reads every issue and comment once, which is
+ * the cost that makes the file readable to everyone the branch publishes it for.
  */
-export const INDEX_VERSION = 3;
+export const INDEX_VERSION = 4;
 
 export interface IssueIndex {
   version: number;
