@@ -82,7 +82,7 @@ Atomaton runs, replaced wholesale on upgrade.
 
 | Path | What it holds |
 | --- | --- |
-| `atomaton-runtime/tools/defaults.yaml` | The tool servers every run starts with, and the hooks that watch all of them. There to be read — it is the entry you override. |
+| `atomaton-runtime/defaults.yaml` | The defaults every run starts with, in sections. Its `tools:` section is the tool servers and the hooks that watch all of them — there to be read, because it is the entry you override. |
 | `atomaton-runtime/tools/mcp/*.ts` | The tool servers themselves. The file `atoma` is handed is written from `defaults.yaml` plus your `tools.servers` per run, and never lands in either directory. |
 | `atomaton-runtime/tools/hooks/*.ts` | What inspects a tool call before or after it runs. |
 | `atomaton-runtime/tools/packages.json` | The packages those shipped servers need. Yours for a server you added go in `tools.packages` in the config. |
@@ -100,11 +100,11 @@ file.
 
 ## The tool servers a run starts with
 
-Every one of them, and they are not in `config.yaml`. They are in
-`.github/atomaton-runtime/tools/defaults.yaml`, in the same schema as `tools.servers`
-in your config, and that file is the one to read when you are about to override
-one. What it declares is written into the file `atoma` is handed at the start of
-every run.
+Every one of them, and they are not in `config.yaml`. They are in the `tools:`
+section of `.github/atomaton-runtime/defaults.yaml`, in the same schema as
+`tools.servers` in your config, and that file is the one to read when you are about
+to override one. What it declares is written into the file `atoma` is handed at the
+start of every run.
 
 The table below is what that file declares, and it is a list rather than a count on
 purpose: the number was written down once and went stale the first time a server was

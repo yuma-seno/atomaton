@@ -20,7 +20,7 @@
  *
  * `GH_TOKEN`, which the runner already holds for the github server — an Actions
  * installation token. It is passed in by this server's `env:` block in
- * `tools/defaults.yaml`, which is how a tool server receives a credential, and it
+ * `defaults.yaml`, which is how a tool server receives a credential, and it
  * reaches nothing else: `hardenCredentialHolder` below is what makes this process
  * unreadable to its peers before a tool is registered.
  *

@@ -31,7 +31,7 @@
  * ## The credentials, which are the hard part
  *
  * This process holds the provider keys, because a tool server receives a
- * credential only through its `env:` block in `tools/defaults.yaml`. It hardens
+ * credential only through its `env:` block in `defaults.yaml`. It hardens
  * itself at startup for that reason — see `../lib/harden.ts`.
  *
  * The sub-run is handed the keys through `--credentials-file`, NOT through the
@@ -346,7 +346,7 @@ const DELEGATES_ROOT = values["delegates-dir"]
  * Which of them this server offers.
  *
  * Required, and there is no default. A default would be a name, and this program is
- * two servers in `tools/defaults.yaml` — a writing one and a read-only one — so
+ * two servers in `defaults.yaml` — a writing one and a read-only one — so
  * which roster entry is wanted is the whole of what tells them apart. Guessing wrong
  * starts a server with the wrong reach.
  */
@@ -354,7 +354,7 @@ const ROSTER_KEY = values["roster"] ?? "";
 if (!ROSTER_KEY) {
   console.error(
     "[atomaton-delegate] no --roster given. Pass the roster key this server should offer, " +
-      "which is its own name in `tools/defaults.yaml`: `delegate` offers the writing folders " +
+      "which is its own name in `defaults.yaml`: `delegate` offers the writing folders " +
       "and `delegate_readonly` the read-only ones. There is no default, because which entry is " +
       "wanted is what tells the two apart.",
   );
@@ -401,7 +401,7 @@ if (problems.length > 0) {
  *
  * Empty is fatal here where an unlisted FOLDER is not: the roster deliberately does
  * not care about folders nobody offers, but a server that was started with a key
- * this project does not declare is a `tools/defaults.yaml` that disagrees with
+ * this project does not declare is a `defaults.yaml` that disagrees with
  * `delegates.yaml`, and a server with no tools starts and offers nothing.
  */
 const MINE = defs.filter((def) => def.server === ROSTER_KEY);
@@ -409,7 +409,7 @@ if (MINE.length === 0) {
   console.error(
     `[atomaton-delegate] the roster declares no folders under \`${ROSTER_KEY}\`, so this server ` +
       `would offer no tools. Declared: ${[...new Set(defs.map((d) => d.server))].join(", ") || "(nothing)"}. ` +
-      "Add the entry to delegates.yaml, or take the server out of tools/defaults.yaml.",
+      "Add the entry to delegates.yaml, or take the server out of defaults.yaml.",
   );
   process.exit(2);
 }
@@ -585,7 +585,7 @@ async function handleDelegateRun(def: ResolvedDelegate, args: z.infer<typeof DEL
     // The tools file, read at startup from `delegates/` and handed to the sub-run
     // as it is.
     //
-    // It is NOT selected out of `tools/defaults.yaml`. That file is the servers
+    // It is NOT selected out of `defaults.yaml`. That file is the servers
     // every agent run starts with, hooks and all, and a sub-run that inherited
     // them would inherit the next routing rule added there — `shell-guard` sends
     // `gh` to `github`, which a delegate does not have, so the first such rule

@@ -161,7 +161,8 @@ echo "Building the deliverable ..."
 bun run synth
 
 MACHINERY="$REPO_ROOT/dist"
-RUNTIME_TOOLS="$MACHINERY/.github/atomaton-runtime/tools"
+RUNTIME_ROOT="$MACHINERY/.github/atomaton-runtime"
+RUNTIME_TOOLS="$RUNTIME_ROOT/tools"
 DEFS_DIR="$MACHINERY/.github/atomaton/agent-definitions"
 
 if [ ! -d "$MACHINERY/.github" ]; then
@@ -195,7 +196,8 @@ rm -rf "$RUN_ROOT"
 mkdir -p "$RUN_ROOT"
 cp -r "$MACHINERY" "$RUN_ROOT/atomaton-machinery"
 MACHINERY="$RUN_ROOT/atomaton-machinery"
-RUNTIME_TOOLS="$MACHINERY/.github/atomaton-runtime/tools"
+RUNTIME_ROOT="$MACHINERY/.github/atomaton-runtime"
+RUNTIME_TOOLS="$RUNTIME_ROOT/tools"
 DEFS_DIR="$MACHINERY/.github/atomaton/agent-definitions"
 
 # The libraries, at the sibling the runner installs them to. The runner reads
@@ -235,7 +237,7 @@ echo "Checking the layout a run has: $MACHINERY"
 TOOLS="$WORK/tools.yaml"
 bun run "$MACHINERY/.github/atomaton-runtime/scripts/write-tools-file.ts" \
   --config "$MACHINERY/.github/atomaton/config.yaml" \
-  --defaults "$RUNTIME_TOOLS/defaults.yaml" \
+  --defaults "$RUNTIME_ROOT/defaults.yaml" \
   --out "$TOOLS" \
   --hook-base "$RUNTIME_TOOLS"
 

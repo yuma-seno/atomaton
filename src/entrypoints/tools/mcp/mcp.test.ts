@@ -8102,7 +8102,7 @@ describe("mcp/delegate.ts", () => {
 
   test("refuses to start when the roster names no folders for this server", async () => {
     // A real roster whose key is absent, rather than an empty one: the failure this
-    // guards is a `tools/defaults.yaml` that disagrees with `delegates.yaml` about
+    // guards is a `defaults.yaml` that disagrees with `delegates.yaml` about
     // which servers exist, and an absent roster would be a different fault. The
     // other key's list is empty so nothing else has to exist on disk.
     const dir = mkdtempSync(join(tmpdir(), "atomaton-delegate-roster-"));
@@ -8184,7 +8184,7 @@ describe("mcp/delegate.ts", () => {
    * run works in, and in this checkout only after the build.
    */
   test("the read-only delegate's sub-run is given files_readonly, both ways the path resolves", async () => {
-    // Layout-relative, which is what `tools/defaults.yaml` passes. `machineryPath`
+    // Layout-relative, which is what `defaults.yaml` passes. `machineryPath`
     // resolves it against ATOMATON_MACHINERY_ROOT, and with that unset the cwd is the
     // job's own checkout — which is exactly the case a `bun test` run is in.
     const relative = await startServer(["--roster", "delegate_readonly", "--delegates-dir", ROSTER_DIR]);

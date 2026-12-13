@@ -34,7 +34,7 @@ export interface ShippedServer extends ConfiguredServer {
   description?: string;
 }
 
-/** Everything `defaults.yaml` declares. */
+/** The `tools:` section of `defaults.yaml` — the servers Atomaton ships, and the hooks. */
 export interface ToolDefaults {
   watch: Record<string, string[]>;
   servers: Record<string, ShippedServer>;

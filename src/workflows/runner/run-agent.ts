@@ -20,7 +20,7 @@ import {
   STOP_FILE,
   TOOLS_DIR_PATH,
   TOOL_CACHE,
-  TOOL_DEFAULTS_PATH,
+  DEFAULTS_PATH,
 } from "./paths.ts";
 import { notifyStep } from "./preflight.ts";
 import { MIN_AGENT_BUDGET_SECS, claimTurnStep, deadlineStep, hasTurn } from "./prepare.ts";
@@ -188,7 +188,7 @@ export GITHUB_RUN_ID NUMBER NOTIFY TYPE ATOMATON_OPS_LOG ATOMATON_DISPATCHED_BY 
 # from \`atoma_failed\` staying unset.
 ${scriptCommandWithArgs(EXPORTED_MACHINERY, writeToolsFileRef, {
   config: `${MACHINERY}/${CONFIG_FILE_PATH}`,
-  defaults: `${MACHINERY}/${TOOL_DEFAULTS_PATH}`,
+  defaults: `${MACHINERY}/${DEFAULTS_PATH}`,
   out: `${RUN_DIR}/tools.yaml`,
   "hook-base": `${MACHINERY}/${TOOLS_DIR_PATH}`,
 })} || { echo "::error::could not write the tools file from the machinery config; atoma never started"; exit 1; }

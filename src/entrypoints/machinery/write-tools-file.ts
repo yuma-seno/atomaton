@@ -52,7 +52,7 @@ export interface WriteToolsFileArgs {
   config: string;
   out: string;
   "hook-base": string;
-  /** The shipped `tools/defaults.yaml`. Passed rather than derived -- see
+  /** The shipped `defaults.yaml`. Passed rather than derived -- see
    * `domain/machinery/shipped-servers.ts` for the layout the derivation got wrong. */
   defaults: string;
 }

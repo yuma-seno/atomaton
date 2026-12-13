@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { toolDefaults, whatEachIsFor } from "./shipped-servers.ts";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { forgetToolDefaults, toolDefaults, whatEachIsFor } from "./shipped-servers.ts";
 
 /**
  * The servers left the config an adopter reads, so the pages that list them are now
@@ -69,6 +71,36 @@ describe("the servers Atomaton ships", () => {
     for (const [name, server] of Object.entries(toolDefaults().servers)) {
       const reachable = typeof server.command === "string" || typeof server.url === "string";
       expect(reachable, `${name} names neither a command nor a url`).toBe(true);
+    }
+  });
+});
+
+/**
+ * The file declares sections, and this reader is the one for `tools`.
+ *
+ * A reader that took the whole file for its own would refuse a defaults file carrying
+ * a section added by a later release — and the file ships with every release, so that
+ * refusal would land on every run at once. Taking `tools` and passing over the rest is
+ * what lets a section be added without an older reader having to know it exists.
+ */
+describe("the defaults file's other sections", () => {
+  test("a section this release does not read is passed over, not refused", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-defaults-sections-"));
+    const path = join(dir, "defaults.yaml");
+    // A placeholder for the shape a later section has: a list, under a top-level key
+    // that is not `tools`.
+    writeFileSync(
+      path,
+      "tools:\n  servers:\n    shell:\n      command: ['true']\nrepositories:\n  - awesome-atomaton\n",
+    );
+    try {
+      forgetToolDefaults();
+      expect(Object.keys(toolDefaults(path).servers)).toEqual(["shell"]);
+    } finally {
+      // The cache is the module's, not this test's: leaving the fixture in it would
+      // hand every later reader in this process a one-server defaults file.
+      forgetToolDefaults();
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

@@ -29,7 +29,7 @@
  *
  * `--mode readwrite` offers all six; `--mode readonly` offers `read`, `grep`, `glob`
  * and `list`, and refuses `edit` and `write` in the handler as well as leaving them
- * out of the list. `files` and `files_readonly` in `tools/defaults.yaml` are this one
+ * out of the list. `files` and `files_readonly` in `defaults.yaml` are this one
  * program in those two modes.
  *
  * It used to be a `tool_allowlist` on the read-only entry, and the mode replaces it

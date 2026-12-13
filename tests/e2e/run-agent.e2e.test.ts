@@ -71,7 +71,7 @@ You are a test agent.
         `shell:
   # Every shipped server sets this, so the tool is called bash rather than
   # shell__bash. A tools file written here by hand does not inherit it from
-  # tools/defaults.yaml -- the tests name the servers themselves.
+  # defaults.yaml -- the tests name the servers themselves.
   unprefixed: true
   command: bun
   args: ["run", "${posixPath(SHELL_MCP_SCRIPT)}"]

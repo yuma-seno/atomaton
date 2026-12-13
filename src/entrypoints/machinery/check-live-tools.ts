@@ -74,10 +74,10 @@ import { resolveRoster } from "../../domain/machinery/delegates.ts";
 import {
   AGENT_DEFINITIONS_DIR,
   CONFIG_FILE,
+  DEFAULTS_FILE,
   DELEGATES_FILE,
   MACHINERY_ROOT_VAR,
   SCRIPTS_DIR,
-  TOOL_DEFAULTS_FILE,
   TOOLS_DIR,
 } from "../../domain/machinery/machinery-layout.ts";
 import { machineryPath, machineryRoot } from "../../adapters/runner/machinery.ts";
@@ -327,7 +327,7 @@ export async function main(): Promise<void> {
   const wrote = Bun.spawnSync([
     "bun", "run", writer,
     "--config", machineryPath(CONFIG_FILE),
-    "--defaults", machineryPath(TOOL_DEFAULTS_FILE),
+    "--defaults", machineryPath(DEFAULTS_FILE),
     "--out", toolsFile,
     "--hook-base", runtimeTools,
   ], { stdout: "inherit", stderr: "inherit" });
@@ -410,7 +410,7 @@ export async function main(): Promise<void> {
  * Every way the shipped delegate roster is wrong, as sentences naming the file.
  *
  * Missing is not one of them. A project that ships no `delegates.yaml` has to have
- * a `tools/defaults.yaml` without the delegate servers too, which is a coherent
+ * a `defaults.yaml` without the delegate servers too, which is a coherent
  * choice rather than a fault — so an absent roster is not this phase's business.
  * An absent roster beside a `--roster` flag is, and that is caught at startup by
  * `mcp/delegate.ts`, where the server that would offer nothing can say so.

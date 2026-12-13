@@ -9,11 +9,11 @@
 
 import {
   AGENT_DEFINITIONS_DIR,
+  DEFAULTS_FILE,
   MACHINERY_ROOT_VAR,
   PROMPT_TEMPLATE as PROMPT_TEMPLATE_FILE,
   SKILLS_DIR as SKILLS_DIRECTORY,
   TOOLS_DIR,
-  TOOL_DEFAULTS_FILE,
   TOOL_HOOKS_DIR as TOOL_HOOKS_DIRECTORY,
 } from "../../domain/machinery/machinery-layout.ts";
 import { WORKSPACE_PATH } from "../../domain/work/workspace.ts";
@@ -35,7 +35,7 @@ export const AGENT_DEF_DIR = AGENT_DEFINITIONS_DIR;
 const PROMPT_TEMPLATE = PROMPT_TEMPLATE_FILE;
 const SKILLS_DIR = SKILLS_DIRECTORY;
 export const TOOLS_DIR_PATH = TOOLS_DIR;
-export const TOOL_DEFAULTS_PATH = TOOL_DEFAULTS_FILE;
+export const DEFAULTS_PATH = DEFAULTS_FILE;
 
 /**
  * Where that user's caches go.
@@ -98,6 +98,21 @@ export const RUN_DIR = "\${RUNNER_TEMP}/atomaton-run";
  * it, so they were looking in the right place at a file nothing had written.
  */
 export const RUN_DIR_EXPR = "${{ runner.temp }}/atomaton-run";
+
+/**
+ * Where the declared repositories are cloned: the `repositories:` section of the
+ * defaults file, fetched by `entrypoints/machinery/clone-declared-repositories.ts`.
+ *
+ * Outside the work tree for the reason everything here is -- a clone is what a run
+ * reads, not what it delivers, and one inside the checkout would be committed by the
+ * first `git add -A`. `RUNNER_TEMP` rather than `$HOME`, which is the runner's and
+ * not writable; see `TOOL_CACHE` above for the run that cost.
+ *
+ * Not one of the `files` server's roots -- those are the work tree and the
+ * workspace -- so a run reaches a clone through `shell`, by absolute path.
+ */
+const REPOSITORIES_NAME = "atomaton-repositories";
+export const REPOSITORIES_DIR = `\${RUNNER_TEMP}/${REPOSITORIES_NAME}`;
 
 /**
  * The file `atoma run --stop-file` watches, and `watch-for-stop.ts` creates.
