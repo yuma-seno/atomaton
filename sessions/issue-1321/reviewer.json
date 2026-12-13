@@ -45,7 +45,7 @@
       "content": "```diff\ndiff --git a/docs/agents/reference.md b/docs/agents/reference.md\nindex e4d65ea13..d1fc1cdfe 100644\n--- a/docs/agents/reference.md\n+++ b/docs/agents/reference.md\n@@ -70,7 +70,7 @@ second half is `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`: optional, and absent is a\n real answer, which is why only a unified login registers it — GitHub cannot store\n an empty secret. A definition that names this provider may set neither\n `extra_body` nor `extra_headers`, for the reason given above. The provider\n-arrived in atoma v0.10.0, which is the release this template installs by default.\n+arrived in atoma v0.10.0; the release this template installs by default is v0.10.1.\n \n `codex` runs OpenAI's Codex CLI the same way — one `codex exec` process per\n completion, carrying the run's tool servers — so it has no endpoint of its own\n@@ -81,10 +81,9 @@ exported in the run's shell cannot become the account that pays. A run holding\n both credentials is the ambiguity auto-detection refuses, so name the provider\n rather than leaving it to be detected. A definition that selects it may set\n neither `extra_body` nor `extra_headers`, for the reason given above. The\n-provider arrived in atoma v0.10.0, which is the release this template installs by\n-default; a repository that pinned an older `atoma_version` has a binary with no\n-such provider, and a definition naming it there is refused by the core before the\n-run starts. Unlike the two above, the binary is **not** installed for you — atoma\n+provider arrived in atoma v0.10.0; a repository that pinned an older\n+`atoma_version` has a binary with no such provider, and a definition naming it\n+there is refused by the core before the run starts. Unlike the two above, the binary is **not** installed for you — atoma\n starts `/usr/local/bin/codex`, so put it there, or set the `ATOMA_CODEX_BIN`\n repository variable to where it is.\n \ndiff --git a/src/workflows/actions/atoma-cli.ts b/src/workflows/actions/atoma-cli.ts\nindex 4359d5da5..7c18b3502 100644\n--- a/src/workflows/actions/atoma-cli.ts\n+++ b/src/workflows/actions/atoma-cli.ts\n@@ -242,7 +242,7 @@ import { TypedOutputsStep } from \"./base.ts\";\n  * CLI's environment, because each bills an API account rather than the subscription\n  * this provider spends.\n  */\n-export const ATOMA_DEFAULT_VERSION = \"v0.10.0\";\n+export const ATOMA_DEFAULT_VERSION = \"v0.10.1\";\n \n export const ATOMA_VERSION_DESC =\n   \"Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.\";\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-13T13:28:20Z",
+        "created_at": "2026-12-13T13:31:32Z",
         "event_type": "pr_diff",
         "id": "pr-1322-diff",
         "layer": "github-context",
@@ -838,6 +838,10 @@
     {
       "role": "assistant",
       "content": "No change was needed, and none is blocked on the author: the code and docs are sound, and the only thing standing between this pull request and merge is CI that has not finished.\n\nRe-checked at this head (`e1fde8c`): `check_merge_readiness` still reports `checks-pending` — the required `atomaton-check` has not registered because the workflow run on this commit is in progress. That is the whole of the blocker list. The docs fix from the last round reads correctly (`docs/agents/reference.md:83-86` keeps the v0.10.0 arrival fact for `codex` and drops only the default claim), and `src/workflows/actions/atoma-cli.ts:245` is still the single v0.10.1 declaration the two install steps, the runner's input default and `.github/atomaton/scripts/check-live-tools.sh:121` all read. The regenerated `dist/` output stays uncommitted because it is gitignored, and the tracked adoption copy under `.github/workflows/` lags by design until the release is applied.\n\nNothing in this run can advance it: the check cannot be waited on from inside a run, and dispatching CI again would only duplicate the run already in flight.",
+      "atoma_metadata": {
+        "agent": "reviewer",
+        "github_comment_id": 7673187283
+      },
       "provider_items": [
         {
           "content": [
@@ -852,9 +856,99 @@
           "type": "reasoning"
         }
       ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b677dc80c3becc66",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1322}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The system sent another turn. Presumably the check may have completed. Let me check readiness once more — the right action: if green, merge; if pending, report. Calling check_merge_readiness again is reasonable since time has passed and a new turn arrived.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f05fb47b-e89d-4a59-b90f-4a67955c0d5c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1322,\"ready\":true,\"blockers\":[],\"stacked_merge\":false,\"required_checks\":[\"atomaton-check\"],\"checks\":[{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\"}],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Ready to merge.\"}",
+      "tool_call_id": "chatcmpl-tool-b677dc80c3becc66"
+    },
+    {
+      "role": "assistant",
+      "content": "The required `atomaton-check` has now completed successfully on head `e1fde8c`, the blocker list is empty, and the docs fix was verified in the last round — merging.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8fcad5237cd361bc",
+          "type": "function",
+          "function": {
+            "name": "merge_pr",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The required check has landed and succeeded. No defects remain (the docs fix is verified, pin bump verified). Now merge.\n\nPer the outcome table: \"No defects, and check_merge_readiness reports ready → merge_pr\".\n\nCall merge_pr. Note that merge_pr may end the session inside the tool call, so the answer goes in its own argument — merge_pr takes no arguments. So the report after merge is the comment... Hmm: \"Some outcomes end the session inside a tool call... the answer goes in that call's own argument\". merge_pr takes no arguments. Then my message after the merge would be the comment. But it says \"When this run ends, the machinery posts a comment... your last message is that comment's body.\" If merge_pr ends the session, my last message preceding the call is the comment? Actually for merge_pr, likely the machinery posts a comment about the merge. Let me just call merge_pr, and if it returns, write the report.\n\nI'll write a short sentence introducing the merge plus the call in the same message (as instructed: make the call in the same message as the sentence that introduces it).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_766c38e8-4dfd-41e0-888e-77721ff19e2c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"merged\":true,\"closed_issue\":null,\"parent_issue\":1321,\"parent_outcome\":\"reinvoked\",\"reinvoked_agent\":\"atomaton\",\"stacked_merge\":false}",
+      "tool_call_id": "chatcmpl-tool-8fcad5237cd361bc"
+    },
+    {
+      "role": "assistant",
+      "content": "Merged into `main`: `ATOMA_DEFAULT_VERSION` is now `v0.10.1` (`src/workflows/actions/atoma-cli.ts:245`), and the `codex` paragraph in `docs/agents/reference.md` keeps its v0.10.0 arrival fact while dropping the stale default claim.\n\nWhat follows for adopters is release-shaped, not merge-shaped: `dist/.github/workflows/` carries `VERSION=\"v0.10.1\"` when `bun run synth` runs, and this repository's own tracked `.github/workflows/atomaton-*.yml` keeps v0.10.0 until the release containing this is applied through the update machinery. The one thing I could not measure here is the v0.10.1 binary itself — the required check installed the adoption copy's v0.10.0 — so its first real exercise is the release-time run in `publish-release.sh`; I confirmed the published `v0.10.1` release and its `atoma-linux-x86_64` asset through the GitHub API instead.",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Merged. The machinery reports parent issue #1321, reinvoked agent atomaton.\n\nNow write the final report: what is true now — PR #1322 merged into main. Short. No directive line needed (machinery reinvoked atomaton on the parent).\n\nMention the merge is done and what it means: v0.10.1 is the declared pin; adopters get it with the next release; the tracked `.github/workflows` here lags until the release is applied.\n\nKeep it brief.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ea150e45-063b-4bcc-97be-452892e72520",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7673187283,
+        "github_comment_id": 7673339475,
         "agent": "reviewer"
       }
     }
@@ -864,7 +958,7 @@
       "agent": "reviewer",
       "event_count": 5,
       "session_number": "1321",
-      "snapshot_hash": "4015f1040bf96420468da6d48a1cb37b8f8e77fc867a4158dd5cce182f8dde5c",
+      "snapshot_hash": "fd292cbdd898f1238ec2b3455512e63ceae68000543d963ff7d377279dcec37f",
       "type": "issue",
       "version": 1
     }
@@ -932,6 +1026,22 @@
         }
       },
       "started": "2026-12-13T13:30:04Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-13T13:40:33Z",
+      "ended_because": "completed",
+      "iterations": 3,
+      "loop_recoveries": 0,
+      "messages": 65,
+      "seconds": 24,
+      "server_calls": {
+        "github": {
+          "check_merge_readiness": 1,
+          "merge_pr": 1
+        }
+      },
+      "started": "2026-12-13T13:40:09Z"
     }
   ]
 }
