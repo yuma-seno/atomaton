@@ -41,7 +41,11 @@ in [the README](../README.md).
    OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1). [Why that
    provider](agents/overview.md#why-the-shipped-provider-is-a-recommendation),
    and [how to run on another
-   one](agents/tasks/move-to-a-different-provider.md).
+   one](agents/tasks/move-to-a-different-provider.md). Three of the providers in
+   that table run a CLI rather than calling a host, and their credential is not a
+   key from an account page: [get a credential for a CLI
+   provider](agents/tasks/get-a-credential-for-a-cli-provider.md) is that step,
+   for all three.
 
 5. **Put your install and build commands in `environment.setup_commands`,** in
    `.github/atomaton/config.yaml`:

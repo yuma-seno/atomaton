@@ -55,6 +55,11 @@ including removing the credential the definitions were using before. A
 definition that names it may set neither `extra_body` nor `extra_headers`: a
 subprocess has no request body to merge into and no header set to add to.
 
+What follows from a program rather than an endpoint doing the work — the
+in-process tools that do not arrive, and the `mcp__<server>__` prefix an MCP
+tool keeps — is [atoma's own account of the
+provider](https://github.com/yuma-seno/atoma/blob/main/docs/configuration.md#provider-selection).
+
 `antigravity` runs Google Antigravity's CLI, `agy`, the same way: one `agy -p`
 process per completion, and the runner installs the CLI like the one above. Its
 credential is `ANTIGRAVITY_OAUTH_TOKEN_FILE`, and it is the **contents** of the
@@ -97,6 +102,13 @@ Three things follow from who does the work, as they do for `claude-code`:
 3. The CLI's own tools cannot be removed by a flag, so every turn runs under
    `--sandbox read-only`: they may read, and what writes during a run is atoma's
    tools over MCP.
+
+`claude-code` and `antigravity` take a token a login produces rather than a key
+issued to an account, and `codex` takes a key while the login its own CLI would
+keep does not reach the run. Which login, what it leaves on disk, and which
+secret the result goes into is [get a credential for a CLI
+provider](tasks/get-a-credential-for-a-cli-provider.md) — made on a machine of
+yours, because an agent's shell refuses `claude`, `agy` and `codex` by name.
 
 The two `orcarouter` rows are the shipped default — [get a key from
 OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1).

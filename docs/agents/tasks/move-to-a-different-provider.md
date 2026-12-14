@@ -9,7 +9,10 @@ Two edits, and they have to happen together.
    variable, which overrides all of them at once.
 2. Add that provider's own secret, and remove the one you are leaving —
    [having two set is an error rather than a
-   precedence](../reference.md#provider).
+   precedence](../reference.md#provider). For the three that run a CLI rather than
+   calling a host, the secret is the second half of the move: [get a credential
+   for a CLI provider](get-a-credential-for-a-cli-provider.md) is the login, the
+   file it writes, and the secret the contents go into.
 
 Make only one of the two and nothing starts; what you see then, and where it says
 so, is [when an agent will not start](../when-it-breaks.md). It costs a dispatch
