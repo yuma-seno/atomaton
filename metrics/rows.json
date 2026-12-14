@@ -37342,15 +37342,15 @@
   {
     "path": "sessions/issue-1367/atomaton.json",
     "agent": "atomaton",
-    "messages": 43,
-    "calls": 18,
+    "messages": 48,
+    "calls": 19,
     "failed": 1,
     "refused": 0,
     "skills": [],
-    "reported": false,
+    "reported": true,
     "tools": {
       "create_sub_issue": 3,
-      "launch_sub_agent": 4,
+      "launch_sub_agent": 5,
       "get_issue": 8,
       "get_issue_comments": 3
     },
@@ -37425,6 +37425,21 @@
           }
         },
         "started": "2026-12-14T06:07:15Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-14T07:41:00Z",
+        "ended_because": "completed",
+        "iterations": 1,
+        "loop_recoveries": 0,
+        "messages": 48,
+        "seconds": 18,
+        "server_calls": {
+          "atomaton": {
+            "launch_sub_agent": 1
+          }
+        },
+        "started": "2026-12-14T07:40:42Z"
       }
     ]
   },
