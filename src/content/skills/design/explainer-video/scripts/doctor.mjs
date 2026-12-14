@@ -2,15 +2,19 @@
 /**
  * doctor.mjs — what is missing before a first video, and the command that fixes it.
  *
- *   node .../scripts/doctor.mjs            # check everything, including a real browser launch
- *   node .../scripts/doctor.mjs --no-browser   # skip the launch (it costs a second or so)
- *   node .../scripts/doctor.mjs --voices ja    # also list edge-tts voices matching a prefix
+ *   bun .../scripts/doctor.mjs                 # everything, including a real browser launch
+ *   bun .../scripts/doctor.mjs --no-browser    # skip the launch (it costs a second or so)
+ *   bun .../scripts/doctor.mjs --voices ja     # also list edge-tts voices matching a prefix
+ *
+ * The font check runs whenever a browser started, because that is the only piece of
+ * this that fails silently: a box with no font for the narration's script renders
+ * every character as an empty box, and the export succeeds.
  *
  * A missing required dependency is a non-zero exit: every one of them is a failure
  * that would otherwise appear at frame 700 of an export.
  */
 import { spawnSync } from "node:child_process";
-import { findEdgeTts, findMediaTool, findPython, launchBrowser, loadPackage, resolvePackage } from "./deps.mjs";
+import { cjkFontWorks, findEdgeTts, findMediaTool, findPython, launchBrowser, loadPackage, resolvePackage } from "./deps.mjs";
 
 const args = process.argv.slice(2);
 const flag = name => args.includes(name);
@@ -59,25 +63,20 @@ if (chromium && !flag("--no-browser")) {
   try {
     const { browser, via } = await launchBrowser(chromium);
     row("chromium", "ok", `started via ${via}`);
-    if (flag("--fonts")) {
-      const drawn = await browser.newPage().then(async p => {
-        const probe = await p.evaluate(() => {
-          const paint = (ch, font) => {
-            const c = document.createElement("canvas");
-            c.width = 64; c.height = 64;
-            const x = c.getContext("2d");
-            x.fillStyle = "#000"; x.fillRect(0, 0, 64, 64);
-            x.fillStyle = "#fff"; x.font = `48px ${font}`;
-            x.textBaseline = "middle"; x.textAlign = "center";
-            x.fillText(ch, 32, 32);
-            return Array.from(x.getImageData(0, 0, 64, 64).data).join(",");
-          };
-          return { ja: [paint("あ", "sans-serif") === paint("漢", "sans-serif"), paint("あ", '"Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif') === paint("漢", '"Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif')] };
-        });
-        return probe;
-      });
-      if (drawn.ja[0]) required.push("a CJK font — every Japanese character will render as an empty box (apt-get install fonts-noto-cjk / brew install --cask font-noto-sans-cjk-jp)");
-      row("CJK font", drawn.ja[0] ? "missing" : "ok", drawn.ja[0] ? "Japanese text renders as empty boxes" : "Japanese text renders");
+    // Measured with the stack the template draws with, so this answer and
+    // `check.mjs`'s cannot disagree about the same box.
+    const page = await browser.newPage();
+    const drawsJapanese = await cjkFontWorks(page);
+    await page.context().close();
+    if (drawsJapanese) {
+      row("CJK font", "ok", "Japanese text renders");
+    } else {
+      required.push(
+        "a CJK font — every Japanese character will render as an empty box. " +
+          "apt-get install fonts-noto-cjk (Debian/Ubuntu), brew install --cask font-noto-sans-cjk-jp (macOS), " +
+          "or the Noto Sans JP package on Windows",
+      );
+      row("CJK font", "missing", "Japanese text renders as empty boxes");
     }
     await browser.close();
   } catch (error) {

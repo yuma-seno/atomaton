@@ -109,22 +109,28 @@ paste.
 
 | Script | What it does |
 | --- | --- |
-| `scripts/doctor.mjs` | what is missing, and the install command for this platform |
+| `scripts/doctor.mjs` | what is missing and the install command for this platform, whether a browser starts, and whether it can draw the narration's script |
 | `scripts/check.mjs` | renders every frame, validates the timeline, prices each line against its window, writes previews |
 | `scripts/make-video.mjs` | frames → `edge-tts` narration → MP4 |
 
 ```bash
-node "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/doctor.mjs"
-node "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/check.mjs" out/page.html --sheet
-node "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/make-video.mjs" out/page.html
+bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/doctor.mjs"
+bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/check.mjs" out/page.html --sheet
+bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/make-video.mjs" out/page.html
 ```
+
+They are plain ESM with no build step, so `node` runs them too. That is worth
+knowing because `bun` keeps a transpile cache under `$HOME`: on a box where `$HOME`
+is read-only the command above stops with `bun is unable to write files to tempdir:
+EACCES`, and either `BUN_INSTALL_CACHE_DIR=<a writable directory>` or `node` is the
+way through.
 
 `check.mjs` exits non-zero when the video would be wrong: a frame that throws, a
 timeline with a gap or an overlap, a narration line outside the segment it
 describes, a line too long for its window, or **no font for the script the
 narration is written in** — which draws every character as an empty box everywhere
-in the video and is invisible to every other check. `doctor.mjs` reports the same
-thing up front.
+in the video and is invisible to every other check. `doctor.mjs` measures that same
+font, with the same stack and the same probe, before the first frame is rendered.
 
 `make-video.mjs` writes the MP4 next to the page (`--out` to move it), keeps the
 frames under `build/` so `--reuse` can re-mux without re-rendering, and prints the

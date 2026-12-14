@@ -10,16 +10,16 @@
  * It does not check whether the video is true. A number, a version or a price on
  * screen is the writer's to source — see SKILL.md.
  *
- *   node .../scripts/check.mjs out/page.html            # previews into out/preview/
- *   node .../scripts/check.mjs out/page.html --sheet    # ...plus one contact sheet
- *   node .../scripts/check.mjs out/page.html --preview where
+ *   bun .../scripts/check.mjs out/page.html            # previews into out/preview/
+ *   bun .../scripts/check.mjs out/page.html --sheet    # ...plus one contact sheet
+ *   bun .../scripts/check.mjs out/page.html --preview where
  *
  * A non-zero exit code means the video would be wrong: fix it, do not ship it.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { launchBrowser, resolvePackage, loadPackage } from "./deps.mjs";
+import { cjkFontWorks, launchBrowser, loadPackage, resolvePackage } from "./deps.mjs";
 
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]/g;
 /**
@@ -137,25 +137,8 @@ const rateRows = narration.map((line, i) => {
 });
 
 // ── can this box draw the script the narration is written in? ──────────────────
-// Two different characters of the same script, drawn to a canvas. A font that has
-// them paints two different shapes; the notdef fallback paints the same empty box
-// for both, which is what a video nobody can read looks like.
 const script = (narration.map(l => l.text).join("").match(CJK) ?? []).length > 0 ? "cjk" : "latin";
-const samples = script === "cjk" ? ["あ", "漢"] : ["A", "g"];
-const drawn = await main.page.evaluate(([a, b]) => {
-  const paint = ch => {
-    const c = document.createElement("canvas");
-    c.width = 64; c.height = 64;
-    const x = c.getContext("2d");
-    x.fillStyle = "#000"; x.fillRect(0, 0, 64, 64);
-    x.fillStyle = "#fff"; x.font = '48px "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif';
-    x.textBaseline = "middle"; x.textAlign = "center";
-    x.fillText(ch, 32, 32);
-    return Array.from(x.getImageData(0, 0, 64, 64).data).join(",");
-  };
-  return { a: paint(a), b: paint(b) };
-}, samples);
-if (script === "cjk" && drawn.a === drawn.b) {
+if (script === "cjk" && !(await cjkFontWorks(main.page))) {
   fail(
     "the narration is Japanese (or another CJK script) but this box has no font that can draw it — " +
       "every character renders as an empty box. Install one: `apt-get install fonts-noto-cjk` (Debian/Ubuntu), " +
@@ -166,9 +149,11 @@ if (script === "cjk" && drawn.a === drawn.b) {
 // ── render every frame ────────────────────────────────────────────────────────
 // The preview frames are decided first so a worker knows what to keep; everything
 // else is rendered and thrown away, because an error at frame 641 is the point.
-// 0.8 into the segment, not the middle: a typewriter or a fade that is still
-// running makes a preview a picture of something the viewer will never see settled.
-const segFrames = segs.map(seg => Math.round(((seg.s + (seg.e - seg.s) * 0.8) * meta.scale) * meta.fps));
+// 0.65 into the segment: far enough in that a typewriter has finished, early enough
+// that a label in flight is still over empty space rather than on the box it is
+// travelling to — a preview is a picture to judge, and a moment chosen badly reads
+// as a layout defect that is not there.
+const segFrames = segs.map(seg => Math.round(((seg.s + (seg.e - seg.s) * 0.65) * meta.scale) * meta.fps));
 const wanted = new Map(segFrames.map((frame, i) => [Math.max(0, Math.min(meta.frames - 1, frame)), i]));
 wanted.set(meta.frames - 1, "last");
 
@@ -188,8 +173,10 @@ await Promise.all(workers.map(async ({ page: worker, errors }, index) => {
       return;
     }
     if (errors.length > 0) {
+      // Reported once and cleared: the page's console keeps answering, and every
+      // later frame on this worker would file the same line again.
       fail(`frame ${frame}: the page reported ${errors[0]}`);
-      return;
+      errors.length = 0;
     }
   }
 }));

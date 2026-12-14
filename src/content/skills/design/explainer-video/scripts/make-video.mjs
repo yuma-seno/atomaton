@@ -8,9 +8,9 @@
  * falling back to a system voice, because a voice nobody chose is a video nobody
  * checked.
  *
- *   node .../scripts/make-video.mjs out/page.html                 # out/page.mp4
- *   node .../scripts/make-video.mjs out/page.html --voice ja-JP-KeitaNeural
- *   node .../scripts/make-video.mjs out/page.html --reuse         # re-mux the frames already rendered
+ *   bun .../scripts/make-video.mjs out/page.html                 # out/page.mp4
+ *   bun .../scripts/make-video.mjs out/page.html --voice ja-JP-KeitaNeural
+ *   bun .../scripts/make-video.mjs out/page.html --reuse         # re-mux the frames already rendered
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";

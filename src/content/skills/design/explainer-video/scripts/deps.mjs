@@ -132,6 +132,34 @@ export function findEdgeTts() {
 }
 
 /**
+ * The stack the template draws with — not `sans-serif`.
+ *
+ * A box with no font for a script does not fail: it paints the same empty box for
+ * every character of it. The check is two different characters of one script: a
+ * font that has them paints two shapes, the fallback paints one. The stack is named
+ * because that is the stack the video is drawn with, and measuring a font the
+ * template never asks for answers a different question.
+ */
+export const FONT_STACK = '"Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, "IPAGothic", sans-serif';
+
+/** Does `stack` paint あ and 漢 as different shapes? False means the box cannot draw Japanese. */
+export async function cjkFontWorks(page, stack = FONT_STACK) {
+  return page.evaluate(font => {
+    const paint = character => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 64; canvas.height = 64;
+      const x = canvas.getContext("2d");
+      x.fillStyle = "#000"; x.fillRect(0, 0, 64, 64);
+      x.fillStyle = "#fff"; x.font = `48px ${font}`;
+      x.textBaseline = "middle"; x.textAlign = "center";
+      x.fillText(character, 32, 32);
+      return Array.from(x.getImageData(0, 0, 64, 64).data).join(",");
+    };
+    return paint("あ") !== paint("漢");
+  }, stack);
+}
+
+/**
  * A Chromium that will actually start.
  *
  * `playwright-core` ships no browser, so the order is: what the caller asked for,
