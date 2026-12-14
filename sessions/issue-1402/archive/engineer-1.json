@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1402: 呼び出しは一度だけ有効にする — PR 本文の常設 ask の撤去\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1340\n\n## 背景\n\nPR #1329 のスレッドで確認された挙動（#1340 の議論）に対する設計判断です。\n\n現在の validation 経路では、PR 本文に書かれた `/<agent>` 行（`create_pr` が書き込む `atomaton:origin-agent` タグと、それを本文に置く `/reviewer` のような行）が「常設の呼び出し」として解決され続けます。その結果、agent run の締めコメントに呼び出し行がなくても、CI が緑になった時点で本文の ask が再び消費され、reviewer が dispatch されます。\n\nyuma-seno の判断: **呼び出しは一度だけ有効であり、消費されたら再利用されてはならない。**「本文の常設 ask」という概念自体を撤去するのが正しい形です。呼び出し忘れが起きるなら、それはプロンプトやツール側の問題であって、ルールを曖昧にして回避するものではない、という立場です。\n\n## 要件\n\n1. **呼び出しは消費で無効になる。** PR 本文の `/<agent>` 行（origin-agent ask）は、その PR で最初の dispatch が行われた時点で「消費済み」となり、以降の判定（validation の緑/赤いずれも）では呼び出しとして解決されないこと。\n2. **締めコメントに呼び出しがない run の後は、ターンは人に戻る。** validation の判定が出たとき、待っている呼び出しがなければ誰も dispatch せず、機構が「ターンは人のもの」を示す記録コメントを投稿する（既存の `checksPassedRecord` の緑経路と、赤経路の failure brief の流れを壊さない）。\n3. **既存の呼び出し経路は壊さない。** 人のコメントによる `/<agent>`、agent の締めコメントによる hand-off、検証開始時に記録された ask（#285 / #1230 の契約）はそのまま有効に保つこと。変更対象は「本文由来の ask が再利用される」経路だけであること。\n4. 通知が頻発するリスクは承知済み。頻発するようならその時点で改めて検討する（本 issue の範囲外）。\n\n## 制約・参考\n\n- 変更の中心は `src/domain/work/pr-validation.ts`（呼び出し解決。`reviewerRequest` / `requestClaim` の組み立て）と、これを読む `src/entrypoints/machinery/validate-pull-request.ts`（`latestRequestOn` の結果の扱い、`askId` / `threadRequest` の処理、1520 行付近）。\n- 「消費済み」の記録の持ち方（どうやって一度の dispatch をスレッド上で証明するか）は実装側で決めてよいが、スレッドの読み（`shapedThread` / thread-standing）と矛盾しない形であること。park / awaitingChecks / grace の機構（#937, #965, #1343, #1347 の修正群）を壊さないこと。\n- テスト: 呼び出し消費後に緑判定で dispatch しないこと、締めコメントに呼び出しがない run の後の判定で人のターンになること、既存の ask 契約（#285, #1230）のテストが通ること。`src/domain/work/pr-validation.test.ts` と `src/entrypoints/machinery/validate-pull-request.test.ts` にケースを追加。\n- 参考議論: #1340（この決定に至った経緯）、#1329（実際に起きた挙動）、#822・#1230（ask 解決の現行契約）、#1343・#1347（grace / park の修正）。\n\n## 受け入れ基準\n\n- 上記 1〜3 の挙動がテストで固定されている。\n- 全テストが pass し、`bun run typecheck` が通る。\n- PR 本文に、この変更で「PR を開いた直後の最初の dispatch」がどう変わるかを一言で説明している（adopters が読んで挙動の変化がわかること）。\n\n## クローズ条件\n\nこの issue のブランチへの pull request がマージされ、上記の受け入れ基準を満たしたテストがそのマージ head で pass していること。engineer がこれを確認してクローズする。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1402",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T17:27:15Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "3c015a23cb34d45ac927ac5c3f4e5253bbaecc078049892c10834c505e659c65",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
