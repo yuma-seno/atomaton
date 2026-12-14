@@ -229,20 +229,27 @@ describe("the recovery, from the thread the ending left (#937)", () => {
   });
 
   /**
-   * Criterion 3 over a thread the WIRE wrote, with the request read OFF it (#1381).
+   * Criterion 3 over a thread the WIRE wrote, with the request read OFF it (#1402).
    *
    * The assertion above hands the verdict a request built by hand, and that is the gap
-   * the field fell through: the routing's real input is `latestRequest`, and on a
-   * pull request past its first review every comment has been served. Here the thread is
-   * the whole fix cycle — the body's `/<agent>` line the first review was dispatched off,
-   * that marker recording it (`atomaton:dispatches=0`), the reviewer's hand-off, the
+   * this test closes: the routing's real input is `latestRequest`, and on a pull request
+   * past its first review nothing on the thread is still asking. Here the thread is the
+   * whole fix cycle — the body's `/<agent>` line the first review was dispatched off, the
+   * marker recording that (`atomaton:dispatches=0`), the reviewer's hand-off, the
    * engineer's marker serving it, and the engineer's `waiting` park, which is the ending
-   * that armed this validation. Only the body is left asking, and a green verdict has to
-   * dispatch it: nothing else in that thread will ever name the reviewer again, and the
-   * alternative — `handsToPerson` — writes `waiting-for-person` over work whose reviewer
-   * has not seen the fix.
+   * that armed this validation. Every comment has been served and the body was served by
+   * the first dispatch, so nobody is named: the engineer's closing comment asked for no
+   * one, and a verdict may not invent a successor for it.
+   *
+   * This is the answer that replaced its opposite (#1381 held the body's line standing so
+   * that the reviewer was called back here). A call is made once: the cycle continues when
+   * the run that pushed hands the turn on in its own closing comment, which is the
+   * `/<agent>` line every agent definition is told to write. What a green verdict that
+   * dispatches nobody does is unchanged, and is what keeps this from being a dead end —
+   * `handsToPerson` is true, so the park is written off (#1347) and the label moves to
+   * `waiting-for-person`.
    */
-  test("green over a served fix cycle dispatches the reviewer the body names, and hands nobody a person's turn", () => {
+  test("green over a served fix cycle names nobody, and the turn is a person's", () => {
     const cycle: IdentifiedComment[] = [
       {
         id: 700,
@@ -269,36 +276,35 @@ describe("the recovery, from the thread the ending left (#937)", () => {
     const cycleHold = threadHold(cycleShaped.events, cycleShaped.openClaim);
     expect(cycleHold).toEqual({ kind: "parked" });
 
-    // The request the validation routes by: the pull request's own `/<agent>` line, the
-    // one `create_pr` wrote and every review since has been served under.
-    const standing = latestRequest("/reviewer\n\nPart of #157", cycle, readers);
-    expect(standing).toEqual({ agent: "reviewer", claim: { kind: "body", agent: "reviewer" } });
+    // The request the validation routes by: nothing. The body was served by the first
+    // dispatch and every comment by the run it named.
+    expect(latestRequest("/reviewer\n\nPart of #157", cycle, readers)).toBeUndefined();
 
     const outcome = decideValidationOutcome({
       conclusion: "success",
-      reviewerRequest: { agent: REVIEWER, claim: standing!.claim },
       engineerAgent: ENGINEER,
       hold: cycleHold,
     });
     expect(outcome.verdict).toBe("passed");
-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
-    // The label half: a verdict that dispatches somebody is not the hand-over that writes
-    // `waiting-for-person` or writes the park off.
-    expect(handsToPerson(outcome, cycleHold)).toBe(false);
+    expect(outcome.next).toBeUndefined();
+    // The label half, and the park's write-off: a green verdict that dispatches nobody is
+    // the hand-over that hands the pull request to a person rather than leaving the thread
+    // saying the machinery still holds it (#1343, #1347).
+    expect(handsToPerson(outcome, cycleHold)).toBe(true);
 
-    // And the dispatch would not be refused at its own verification, which quotes the
-    // park's comment as the ask: the judgement the machinery makes before it starts the
-    // run reads this same thread.
+    // And nothing in this thread's own record would refuse a run a CALL asked for: the
+    // reviewer delivered no verdict on it, so #282's comparison has nothing to fire on.
+    // The gap is the call, not the machinery.
     expect(askSuperseded(cycle, readers, 730, "reviewer", true)).toBeUndefined();
   });
 
   /**
    * The contrast that keeps the assertion above from being vacuous: the same quoted
    * ask, answered by the same agent's own `returned` verdict, is the refusal #282
-   * exists for — so the thread above is genuinely the shape that lets the dispatch
-   * through rather than a comparison that never fires.
+   * exists for — so the thread above is genuinely a shape the machinery could serve,
+   * rather than a comparison that never fires.
    */
-  test("a verdict of the same agent on that ask is refused, which is what green CI now cannot be", () => {
+  test("a verdict of the same agent on that ask is refused", () => {
     const withVerdict: IdentifiedComment[] = [
       // A plain ask, not a dispatch marker: an unclaimed marker refuses as `run-coming`
       // before the standing verdict is ever compared.

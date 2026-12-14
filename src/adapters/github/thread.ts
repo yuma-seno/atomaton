@@ -1130,9 +1130,12 @@ export function isAskSuperseded(
  * The two answers the validation routing asks of one thread.
  *
  * The body is read for both, because a pull request's body IS a request — the
- * `/<agent>` line `create_pr` writes. It is the oldest entry, so a person's later
- * comment wins over it, which is the point: the body is what the node was opened
- * asking for, and a comment is what somebody is asking for now.
+ * `/<agent>` line `create_pr` writes — until a dispatch serves it. It is the oldest
+ * entry, so a person's later comment wins over it, which is the point: the body is what
+ * the node was opened asking for, and a comment is what somebody is asking for now. A
+ * dispatch that serves the line spends it (#1402, `<agent>:dispatches=0`), so the read
+ * that follows the first run finds no request standing there and the verdict hands the
+ * turn to a person unless a comment asks otherwise.
  */
 export interface ThreadRequest {
   /**
