@@ -1541,6 +1541,10 @@
           }
         }
       ],
+      "atoma_metadata": {
+        "agent": "engineer",
+        "github_comment_id": 7688452627
+      },
       "provider_items": [
         {
           "content": [
@@ -1555,11 +1559,7 @@
           "type": "reasoning"
         }
       ],
-      "finish_reason": "stop",
-      "atoma_metadata": {
-        "github_comment_id": 7688127312,
-        "agent": "engineer"
-      }
+      "finish_reason": "stop"
     },
     {
       "role": "tool",
@@ -1636,14 +1636,179 @@
       "role": "tool",
       "content": "{\"number\":1380,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1380\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-8b24e5be6568743b"
+    },
+    {
+      "role": "user",
+      "content": "PR #1380: Document how to obtain each CLI provider's credential\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1377\n\n/reviewer\n\nPart of #1377\n## What changed\n\n`claude-code`, `antigravity` and `codex` each run a program instead of calling a host, so their credential is not a key copied from a billing page — and until now the documentation named the secret without saying where a person obtains one. Two of the three take a token a login produces, and for `antigravity` the secret is the *contents* of a token file, in one of two shapes, plus an optional session half.\n\nThe inventory this started from: `atoma`'s `docs/configuration.md` describes each provider's contract (credential name, what the run strips from the environment, `HOME`/`CODEX_HOME` isolation, `extra_body`/`extra_headers` refused) and `docs/getting-started.md` lists the credential names, but neither carries an acquisition procedure. The one mention of `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` there is framed as a check against a real token, not as a step. On this side, `docs/agents/reference.md` had the same contracts and the same gap.\n\n- **New: [`docs/agents/tasks/get-a-credential-for-a-cli-provider.md`](docs/agents/tasks/get-a-credential-for-a-cli-provider.md)** — for each of the three: the command, what it leaves under `~`/`~/.codex`, which repository secret the result goes into, and what makes a credential wrong (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`/ADC, `OPENAI_API_KEY`). It also carries the two facts a person hits later: the antigravity token rotates and leaves the secret stale, and the `codex` binary is not installed for a run.\n- `docs/agents/reference.md` — points at that page from the provider section, and at atoma for what a program-based provider does to the run (in-process tools absent, `mcp__<server>__` prefix).\n- `docs/setup.md` — step 4 now names the case where the credential is not a key from an account page, as a link; it names no credential the shipped configuration does not use, which the preflight contract test enforces.\n- `docs/agents/tasks/move-to-a-different-provider.md` — the secret half of a provider move, for the three that need more than a secret.\n- `docs/agents/when-it-breaks.md` — a row for the stale antigravity token, which looks like an auth failure some runs after a successful one.\n- `docs/README.md` — the task table row, so the page is reachable.\n\natoma keeps the canonical account of what each provider does, and the atoma-side gaps (the procedures themselves, and moving the `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` mention from a check into a step) are cut out as [#1379](https://github.com/yuma-seno/atomaton/issues/1379) under this issue.\n\n## Verification\n\n`bun run typecheck` clean; `bun run test` — 4270 pass, 0 fail, which includes the four contract tests that police `docs/`:\n\n- `doc-links.test.ts` — every relative link and anchor resolves, and nothing under `docs/` is orphaned from the map.\n- `adopter-terms.test.ts` — nothing a reader in their own repository cannot act on; the one absolute link is to atoma's docs, which is upstream for an adopter too.\n- `adoption-preflight.test.ts` — `docs/setup.md` names the credential the shipped agents need and none they do not, and copies no code block from a page in the tree.\n- `glossary-vocabulary.test.ts` — untouched vocabulary.\n\n## Not in scope\n\n`atomaton-template`, per the issue: provider template repositories are planned separately.\n\nOne finding left unaddressed because it is a runner change rather than prose: `ATOMA_CLAUDE_BIN`, `ATOMA_ANTIGRAVITY_BIN` and `ATOMA_ANTIGRAVITY_EFFORT` exist in atoma but the runner forwards only `ATOMA_CODEX_BIN`, so the docs cannot tell anyone how to move the `claude`/`agy` binary. `src/workflows/runner/run-agent.ts:114` and `src/entrypoints/machinery/lib/agent-env.ts:82` are where that list lives.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49214317740)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T04:59:28Z",
+        "event_type": "pr_opened",
+        "id": "pr-1380",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T05:15:54Z",
+        "event_type": "issue_comment",
+        "id": 7688415770,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/docs/README.md b/docs/README.md\nindex c45be4e85..a0fc9430f 100644\n--- a/docs/README.md\n+++ b/docs/README.md\n@@ -35,6 +35,7 @@ and links only: the reason behind a step is at the other end of that step's link\n | [switch between the Chat Completions and Responses APIs](agents/tasks/switch-between-the-chat-completions-and-responses-apis.md) | `provider`, in an agent definition |\n | [reach a provider the table does not list](agents/tasks/reach-a-provider-the-table-does-not-list.md) | the `OPENAI_BASE_URL` repository variable |\n | [move to a different provider](agents/tasks/move-to-a-different-provider.md) | `provider` in every agent definition, and that provider's own secret |\n+| [get a credential for a CLI provider](agents/tasks/get-a-credential-for-a-cli-provider.md) | the secret, and for `codex` the binary as well |\n | [prefer particular upstream providers](agents/tasks/prefer-particular-upstream-providers.md) | `extra_body`, in an agent definition |\n | [give a repository a pipeline an agent can write and maintain](pipeline/tasks/give-a-repository-a-pipeline-an-agent-can-write-and-maintain.md) | `checks.jobs` and `deploy.on_merge` |\n | [have agents start your own CI and deployment](pipeline/tasks/have-agents-start-your-own-ci-and-deployment.md) | `checks.your_workflow` and `deploy.your_workflow` |\ndiff --git a/docs/agents/reference.md b/docs/agents/reference.md\nindex d1fc1cdfe..0a756e45e 100644\n--- a/docs/agents/reference.md\n+++ b/docs/agents/reference.md\n@@ -55,6 +55,11 @@ including removing the credential the definitions were using before. A\n definition that names it may set neither `extra_body` nor `extra_headers`: a\n subprocess has no request body to merge into and no header set to add to.\n \n+What follows from a program rather than an endpoint doing the work — the\n+in-process tools that do not arrive, and the `mcp__<server>__` prefix an MCP\n+tool keeps — is [atoma's own account of the\n+provider](https://github.com/yuma-seno/atoma/blob/main/docs/configuration.md#provider-selection).\n+\n `antigravity` runs Google Antigravity's CLI, `agy`, the same way: one `agy -p`\n process per completion, and the runner installs the CLI like the one above. Its\n credential is `ANTIGRAVITY_OAUTH_TOKEN_FILE`, and it is the **contents** of the\n@@ -98,6 +103,13 @@ Three things follow from who does the work, as they do for `claude-code`:\n    `--sandbox read-only`: they may read, and what writes during a run is atoma's\n    tools over MCP.\n \n+`claude-code` and `antigravity` take a token a login produces rather than a key\n+issued to an account, and `codex` takes a key while the login its own CLI would\n+keep does not reach the run. Which login, what it leaves on disk, and which\n+secret the result goes into is [get a credential for a CLI\n+provider](tasks/get-a-credential-for-a-cli-provider.md) — made on a machine of\n+yours, because an agent's shell refuses `claude`, `agy` and `codex` by name.\n+\n The two `orcarouter` rows are the shipped default — [get a key from\n OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1).\n \ndiff --git a/docs/agents/tasks/get-a-credential-for-a-cli-provider.md b/docs/agents/tasks/get-a-credential-for-a-cli-provider.md\nnew file mode 100644\nindex 000000000..a1624d459\n--- /dev/null\n+++ b/docs/agents/tasks/get-a-credential-for-a-cli-provider.md\n@@ -0,0 +1,89 @@\n+# Get a credential for a CLI provider\n+\n+`claude-code`, `antigravity` and `codex` each run a program in place of an HTTP call.\n+Two of the three take a token a login produces, and the third takes an API key while the\n+login its own CLI would keep does not reach the run. This page is the setup half: what to\n+run, what it leaves on disk, and which repository secret the result goes into. What each\n+provider then does with it — what it strips from the environment, what it writes under its\n+home — is [the provider table](../reference.md#provider), and atoma's own account of it is\n+in [its configuration\n+reference](https://github.com/yuma-seno/atoma/blob/main/docs/configuration.md#provider-selection).\n+\n+Every login here happens on a machine of yours, never inside a run: an agent's shell\n+refuses `claude`, `agy` and `codex` by name, because each belongs to the provider that\n+runs it and a shell is not a route to it. The secret is how the result travels.\n+\n+## `claude-code`\n+\n+Mint the token the CLI reads, on a machine already signed in to the subscription:\n+\n+```bash\n+claude setup-token\n+```\n+\n+That string is `CLAUDE_CODE_OAUTH_TOKEN`, and it is the whole of the setup — the runner\n+installs `claude` on every run, so nothing else has to be arranged.\n+\n+`ANTHROPIC_API_KEY` is not it. That key authenticates the `anthropic` provider and stands\n+in for nothing here, and a run holding both credentials is the ambiguity auto-detection\n+refuses: register the one this provider reads, and remove the other.\n+\n+A token that expires or is revoked fails the next run's first request. Mint another and\n+replace the secret; nothing in the tree changes.\n+\n+## `antigravity`\n+\n+1. **Log in with file storage forced.** On a machine that has a platform keyring, `agy`\n+   may keep the token there, and a keyring is outside the home directory a run is given —\n+   so it is not a place the credential can be read from:\n+\n+   ```bash\n+   AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy login\n+   ```\n+\n+   If an earlier login left no token file under `~/.gemini/antigravity-cli/`, that is the\n+   case you are in: log in again with the variable set.\n+\n+2. **Take the contents, not the path.** The login writes one of two shapes —\n+   `antigravity-oauth-token`, or the pair `antigravity-oauth-token-unified` and\n+   `antigravity-oauth-token-unified-session`. Whichever you have, `ANTIGRAVITY_OAUTH_TOKEN_FILE`\n+   holds what is inside the file: the contents of `antigravity-oauth-token-unified`, or of\n+   `antigravity-oauth-token` if that is the one there. The run writes what the secret holds\n+   under every one of those names, so the version of the CLI it starts finds the credential\n+   under whichever name its own login used.\n+\n+3. **Register the second half when there is one.** When the pair exists, the contents of\n+   `antigravity-oauth-token-unified-session` go into `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`.\n+   It may be empty, and an empty one is left unregistered: GitHub cannot store an empty\n+   secret, and the run treats its absence as the answer rather than as a gap.\n+\n+The runner installs `agy` at `/usr/local/bin/agy` on every run, so the token is the only\n+thing to arrange.\n+\n+**The token rotates, and the secret goes stale.** The CLI refreshes its OAuth token and\n+rewrites the token file when it does. A run notices — every file the run wrote is compared\n+with what it holds — keeps using the rotated token, and logs one warning that the secret is\n+now stale. It cannot write the secret back: a run has no route to a repository secret, so\n+the next run starts from the stale copy and may fail to authenticate. The fix is a login\n+again and the new contents in the secret.\n+\n+`GEMINI_API_KEY` and Application Default Credentials are not it either: one bills a Gemini\n+Developer API account and the other a Google Cloud project, and this provider spends the\n+subscription, so the run removes both from the CLI's environment.\n+\n+## `codex`\n+\n+`codex` is the one that takes a key: register an OpenAI API key as `CODEX_API_KEY`.\n+`OPENAI_API_KEY` is not it, and the run removes that name from the CLI's environment so a\n+key exported in the shell cannot become the account that pays. A run holding both\n+credentials is the ambiguity auto-detection refuses.\n+\n+The subscription login does not travel. `codex login` leaves a session under `~/.codex`,\n+and the CLI is given a `CODEX_HOME` of its own, so nothing under that directory — the\n+session included — reaches the run: the API key is the credential this provider has a name\n+for, and a login-shaped one would need a name it does not have.\n+\n+**The binary is not installed for you.** Put `codex` at `/usr/local/bin/codex` — from\n+`environment.setup_commands`, say — or set the [`ATOMA_CODEX_BIN` repository\n+variable](../reference.md#repository-variables) to where you put it. Without one of the\n+two the run resolves the provider and then fails to start its first completion.\ndiff --git a/docs/agents/tasks/move-to-a-different-provider.md b/docs/agents/tasks/move-to-a-different-provider.md\nindex a7da29ad5..aa3e4aad5 100644\n--- a/docs/agents/tasks/move-to-a-different-provider.md\n+++ b/docs/agents/tasks/move-to-a-different-provider.md\n@@ -9,7 +9,10 @@ Two edits, and they have to happen together.\n    variable, which overrides all of them at once.\n 2. Add that provider's own secret, and remove the one you are leaving —\n    [having two set is an error rather than a\n-   precedence](../reference.md#provider).\n+   precedence](../reference.md#provider). For the three that run a CLI rather than\n+   calling a host, the secret is the second half of the move: [get a credential\n+   for a CLI provider](get-a-credential-for-a-cli-provider.md) is the login, the\n+   file it writes, and the secret the contents go into.\n \n Make only one of the two and nothing starts; what you see then, and where it says\n so, is [when an agent will not start](../when-it-breaks.md). It costs a dispatch\ndiff --git a/docs/agents/when-it-breaks.md b/docs/agents/when-it-breaks.md\nindex 4bf3a11b6..9be66c1ad 100644\n--- a/docs/agents/when-it-breaks.md\n+++ b/docs/agents/when-it-breaks.md\n@@ -4,3 +4,4 @@\n | --- | --- | --- |\n | Agent exits immediately with a provider error | The credential is missing or invalid, or the `provider` in the agent definition is not the one the secret belongs to | Check the secret against [the provider the definition names](reference.md#provider). The runner resolves the provider before it builds anything, so a missing credential is named on the run rather than found by the agent — [step 4 of setup](../setup.md). This is also what half of [moving to a different provider](tasks/move-to-a-different-provider.md) looks like |\n | `More than one provider credential is set` | Two providers' secrets are both present, so the credentials no longer decide which provider to use | Remove the one your repository does not use, or name the provider in the `ATOMA_PROVIDER` repository variable |\n+| A run says the `antigravity` token is now stale, and a later one fails to authenticate | The CLI refreshed the OAuth token during the run, which rewrites the file the secret was copied from — and a run cannot write a secret back | Log in again and put the new contents in `ANTIGRAVITY_OAUTH_TOKEN_FILE` — [get a credential for a CLI provider](tasks/get-a-credential-for-a-cli-provider.md) |\ndiff --git a/docs/setup.md b/docs/setup.md\nindex 9bb82fc8d..756f6f4d9 100644\n--- a/docs/setup.md\n+++ b/docs/setup.md\n@@ -41,7 +41,11 @@ in [the README](../README.md).\n    OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1). [Why that\n    provider](agents/overview.md#why-the-shipped-provider-is-a-recommendation),\n    and [how to run on another\n-   one](agents/tasks/move-to-a-different-provider.md).\n+   one](agents/tasks/move-to-a-different-provider.md). Three of the providers in\n+   that table run a CLI rather than calling a host, and their credential is not a\n+   key from an account page: [get a credential for a CLI\n+   provider](agents/tasks/get-a-credential-for-a-cli-provider.md) is that step,\n+   for all three.\n \n 5. **Put your install and build commands in `environment.setup_commands`,** in\n    `.github/atomaton/config.yaml`:\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-14T05:16:17Z",
+        "event_type": "pr_diff",
+        "id": "pr-1380-diff",
+        "layer": "github-context",
+        "sha": "f7ed8a11",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged — no merge-blocking defects: the three CLI-provider procedures agree with the sources that can be checked, the links and anchors resolve, and `atomaton-check` passed on the head commit.\n\nThe page's central claims are not taken from the diff; I checked them against the code and the canonical sources:\n\n- `claude setup-token` → `CLAUDE_CODE_OAUTH_TOKEN` matches Anthropic's own authentication page, which also says the token prints to the terminal once and is set as that variable.\n- `CODEX_API_KEY` matches OpenAI's non-interactive Codex documentation (`CODEX_API_KEY=<api-key> codex exec …`), and the `~/.codex` login exclusion matches atoma's `CODEX_HOME` section.\n- The antigravity file names, the two login shapes, the session half being absent-or-empty, and the rotation/stale-secret behaviour are word-for-word consistent with atoma's `docs/configuration.md` (`#provider-selection`, which is the anchor the new page links to).\n- Runner facts hold in this tree: `claude` and `agy` are installed unconditionally and `codex` deliberately is not (`src/workflows/atomaton-runner.wac.ts:316-335`); the four credentials are in `RUN_CREDENTIALS` (`src/domain/delivery/declared-secrets.ts:133-149`); all three binaries are refused by the shell guard (`src/entrypoints/tools/hooks/shell-guard.ts:101-103`).\n\n<details><summary>What I could not run, and two points I weighed and did not block on</summary>\n\nI have no shell in this run, so I did not execute `bun run test`. I read the four contract tests the body names and applied their rules to the diff by hand — `doc-links` (every relative target exists, `#provider` and `#repository-variables` are real headings, and the new page is named from `docs/README.md`), `adopter-terms` (the only new absolute URLs are `github.com/yuma-seno/atoma/...`, which its rules permit), `adoption-preflight` (`docs/setup.md` gains no credential name and no code block), `glossary-vocabulary` (untouched). The required check on the head commit reported `success`.\n\nTwo things I considered returning and did not, because neither changes what a reader does:\n\n1. `docs/setup.md:44-48` says \"the providers in that table\", and setup.md itself has no table — the reader arrives at it one link earlier. Recoverable from the sentence beside it.\n2. The `codex` section names the secret and its key type but not where the key is created, while the other two give their command. That follows the division of labour the issue set: the acquisition procedure itself becomes atoma's, in #1379, which already carries \"CODEX_API_KEY は OpenAI platform で発行する API キー\".\n\nThe diff is six files under `docs/`, all additions except two rewritten sentences; nothing generated, no workflow, agent definition or credential touched.\n</details>\n\n\n---\n_Tokens: 2293933 total (2271416 prompt + 22517 completion, 2152816 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49217527728) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/yuma-seno/atomaton/blob/atomaton-dashboard/index.html)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T05:16:17Z",
+        "event_type": "pr_comment",
+        "id": 7688422868,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8d3bec1a8cd76dc4",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -3 && git status --short && ls docs/agents/tasks/get-a-credential-for-a-cli-provider.md && git branch --show-current\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a49cb325b8840072",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1380}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The pull request merged. Now I must judge whether what merged satisfies the issue's requirements.\n\nIssue acceptance criteria (from the body):\n1. 棚卸し: atoma (docs/configuration.md, docs/getting-started.md) と atomaton (docs/agents/reference.md等) のどこに何が書いてあるか、何が欠けているかを確定させる。\n2. atomaton 側の不足補充 — 外部CLIプロバイダの使い方とトークン取得手順。\n3. 正本は atoma、atomaton はセットアップ文脈での要約と参照。\n4. atoma 側に必要な変更は子Issueとして切り出す → #1379 created ✓.\n5. Claude Code (CLAUDE_CODE_OAUTH_TOKEN) と Codex も使い方とトークン取得手順を揃える ✓.\n6. atomaton-template は対象外 ✓.\n\nLet me verify the merged state on the branch. The PR merged into... base was \"\" in create_pr result, meaning the default branch (main). This is not a sub-issue, so it merged into main. So I should check the merged head on main — the files should be there.\n\nNow: are all criteria met? Let me check what merged actually is — the reviewer's diff shows exactly what I committed.\n\nOutstanding: the inventory (criterion 1) was reported in the PR body and my report, and partially in child issue #1379 (which has the inventory table). Is that enough? The issue said \"まず既存記述を棚卸ししてください... 確定させてから、不足を補ってください\" — the inventory is a work step, and the confirmed inventory is written in #1379's table. Good.\n\nHmm — but is there any criterion unmet? Let me check one thing: the reviewer noted two points. Nothing blocking.\n\nWait — one thing to verify: did the merge preserve everything? Let me check the branch state. Also check whether the child issue #1379 is still open (it should be — it's the atoma work, not delivered).\n\nAlso: is the close condition satisfiable? request_close_issue checks the branch — the branch's work must have been delivered upward. Since PR merged into main, should be fine.\n\nLet me verify the merged files exist on main and check the issue/PR state, then conclude with request_close_issue.\n\nLet me check: get_pr(1380) to confirm merged; and check git log/status locally (the local checkout may still be on the branch or main).\n\nActually, one consideration: the issue's premise said the antigravity procedure \"is in atoma's docs/configuration.md\" — I found it isn't (it's an open check). I documented that in #1379 and the PR body. That's the correct treatment.\n\nLet me verify state and then call request_close_issue with a summary that states which criteria are met, and notes #1379 carries the atoma side.\n\nLet me quickly check the merged files.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a375f042-78aa-44f3-b421-819a4aa4b6ac",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"2e6e971 Merge pull request #1380 from yuma-seno/atomaton/issue-1377\\ndocs/agents/tasks/get-a-credential-for-a-cli-provider.md\\nmain\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":361}",
+      "tool_call_id": "chatcmpl-tool-8d3bec1a8cd76dc4"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-14T04:59:28Z\",\"headRefName\":\"atomaton/issue-1377\",\"number\":1380,\"state\":\"MERGED\",\"title\":\"Document how to obtain each CLI provider's credential\",\"body\":\"/reviewer\\n\\nPart of #1377\\n## What changed\\n\\n`claude-code`, `antigravity` and `codex` each run a program instead of calling a host, so their credential is not a key copied from a billing page — and until now the documentation named the secret without saying where a person obtains one. Two of the three take a token a login produces, and for `antigravity` the secret is the *contents* of a token file, in one of two shapes, plus an optional session half.\\n\\nThe inventory this started from: `atoma`'s `docs/configuration.md` describes each provider's contract (credential name, what the run strips from the environment, `HOME`/`CODEX_HOME` isolation, `extra_body`/`extra_headers` refused) and `docs/getting-started.md` lists the credential names, but neither carries an acquisition procedure. The one mention of `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` there is framed as a check against a real token, not as a step. On this side, `docs/agents/reference.md` had the same contracts and the same gap.\\n\\n- **New: [`docs/agents/tasks/get-a-credential-for-a-cli-provider.md`](docs/agents/tasks/get-a-credential-for-a-cli-provider.md)** — for each of the three: the command, what it leaves under `~`/`~/.codex`, which repository secret the result goes into, and what makes a credential wrong (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`/ADC, `OPENAI_API_KEY`). It also carries the two facts a person hits later: the antigravity token rotates and leaves the secret stale, and the `codex` binary is not installed for a run.\\n- `docs/agents/reference.md` — points at that page from the provider section, and at atoma for what a program-based provider does to the run (in-process tools absent, `mcp__<server>__` prefix).\\n- `docs/setup.md` — step 4 now names the case where the credential is not a key from an account page, as a link; it names no credential the shipped configuration does not use, which the preflight contract test enforces.\\n- `docs/agents/tasks/move-to-a-different-provider.md` — the secret half of a provider move, for the three that need more than a secret.\\n- `docs/agents/when-it-breaks.md` — a row for the stale antigravity token, which looks like an auth failure some runs after a successful one.\\n- `docs/README.md` — the task table row, so the page is reachable.\\n\\natoma keeps the canonical account of what each provider does, and the atoma-side gaps (the procedures themselves, and moving the `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` mention from a check into a step) are cut out as [#1379](https://github.com/yuma-seno/atomaton/issues/1379) under this issue.\\n\\n## Verification\\n\\n`bun run typecheck` clean; `bun run test` — 4270 pass, 0 fail, which includes the four contract tests that police `docs/`:\\n\\n- `doc-links.test.ts` — every relative link and anchor resolves, and nothing under `docs/` is orphaned from the map.\\n- `adopter-terms.test.ts` — nothing a reader in their own repository cannot act on; the one absolute link is to atoma's docs, which is upstream for an adopter too.\\n- `adoption-preflight.test.ts` — `docs/setup.md` names the credential the shipped agents need and none they do not, and copies no code block from a page in the tree.\\n- `glossary-vocabulary.test.ts` — untouched vocabulary.\\n\\n## Not in scope\\n\\n`atomaton-template`, per the issue: provider template repositories are planned separately.\\n\\nOne finding left unaddressed because it is a runner change rather than prose: `ATOMA_CLAUDE_BIN`, `ATOMA_ANTIGRAVITY_BIN` and `ATOMA_ANTIGRAVITY_EFFORT` exist in atoma but the runner forwards only `ATOMA_CODEX_BIN`, so the docs cannot tell anyone how to move the `claude`/`agy` binary. `src/workflows/runner/run-agent.ts:114` and `src/entrypoints/machinery/lib/agent-env.ts:82` are where that list lives.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49214317740)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-a49cb325b8840072"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a37e89bb927d2511",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Merged into main. Local checkout is on main at the merge commit, file present.\n\nNow judge against the issue's criteria:\n\n1. 棚卸しが確定 → done; written in #1379 (inventory table) and the PR body. ✓\n2. atomaton 側の不足補充 (使い方 + トークン取得手順 for all three) → done: new task page + reference/setup/move/when-it-breaks links. ✓\n3. 正本は atoma、atomaton は要約と参照 → the page links to atoma's configuration.md#provider-selection for the provider contract; but the *procedure* text lives in atomaton right now, which is exactly the \"不足補充\" the issue asked for, with the atoma side cut out to #1379. Is that a contradiction with \"正本はatoma\"? The issue said both: fill the gap here AND canonical in atoma. The atoma canonicalization is #1379's job. Within this issue's scope, satisfied.\n4. atoma 側の子Issue → #1379 ✓ (open, pending).\n5. Claude Code / Codex 揃えた ✓.\n6. atomaton-template 対象外 ✓.\n\nAnything unmet? The issue is the parent of the work; #1379 is an open child. Does request_close_issue refuse while a child is open? The tool description says: \"The branch is checked first: a close is refused while work is undelivered, and a refusal keeps the turn. A sub-issue's close fires its parent's phase-gating.\" Nothing about open children blocking. Hmm, but closing the parent while a child exists could orphan the child's aggregation. The issue's own instruction was to cut the atoma work out as a child — so the parent's work is complete when this documentation work lands, and the child proceeds independently.\n\nHmm, is that right though? Let me think about whether closing #1377 while #1379 is open is correct. #1377 asked: inventory in atomaton + fill gaps in atomaton + cut atoma changes as a child. All three are delivered. The child #1379 is a separate work item whose delivery is not #1377's responsibility (it's in another repository). Closing #1377 is right; #1379 continues on its own.\n\nBut careful: \"A sub-issue's close fires its parent's phase-gating\" — that's about the child closing. If I close the parent while the child is open, the child remains and can proceed. There's a possibility the machinery refuses to close a parent with open children. request_close_issue will tell me.\n\nAlso the tool: \"Conclude work on YOUR CURRENT issue and end your session.\" I'm on issue #1377. Good.\n\nLet me write the summary: state criteria met, and what remains (the atoma-side canonical procedures in #1379, and the runner variable gap).\n\nAlso should I mention the reviewer's two non-blocking observations (setup.md \"that table\", codex section not naming where the key is created)? Worth one line since the reader may want to act; the codex one is deferred to #1379. Keep the summary tight: answer first, then what's left.\n\nThe comment is the deliverable here: a judgement of acceptance criteria. Per role contract: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue.\"\n\nLet me write it in Japanese? The issue is in Japanese and the thread's language is Japanese. The instructions say \"write in the thread's language: the skill shapes the sentences\" and mention the `japanese` skill: \"Load before writing for a person in Japanese — the run's report, a question or consultation, a pull request body, a handoff, a sub-issue.\"\n\nSince I'm writing a Japanese report/close summary, I should load the japanese skill. The catalog says to load it. Earlier I wrote issues/PR in English — but now the closing summary is for the issue in Japanese. Hmm: the whole thread is Japanese (issue title/body, user comments). The previous run wrote English. For the final conclusion, the thread's language is Japanese.\n\nShould I write Japanese? \"write in the thread's language: the skill shapes the sentences.\" Yes — the issue is Japanese. Load the japanese skill first.\n\nLet me load it, then write the summary and call request_close_issue.\n\nNote: request_close_issue's summary is the comment body — and the machinery's own comment... The summary is the conclusion.\n\nLet me load the skill.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_7cc07b12-2846-4982-b914-6f156f8d3b72",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトは、報告コメントを会話の返事として書けという — 最初の一文が答えで、長い根拠は `<details>` に畳み、見出しは長くなったときだけ使う。確かめられなかったことは省かず、平文の中に書く。このスキルはその形を崩さずに文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-a37e89bb927d2511"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9192095a944474c5",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"Issue が求めた三つ（棚卸し、atomaton 側の補充、atoma 側の切り出し）はすべて満たされています。#1377 の完了条件に対して、どこが満たされ、どこが #1379 に渡ったかを下にまとめます。\\n\\n| 求めたこと | 状態 |\\n| --- | --- |\\n| 既存記述の棚卸しと、欠けているものの確定 | 済み。#1379 の表に、atoma の configuration.md と getting-started.md、atomaton の reference.md それぞれの記載内容と欠落を残しました |\\n| atomaton 側の不足補充（3プロバイダの使い方と取得手順） | 済み。`docs/agents/tasks/get-a-credential-for-a-cli-provider.md` が3つの手順を持ち、reference.md、setup.md、move-to-a-different-provider.md、when-it-breaks.md、docs/README.md から参照されます |\\n| Claude Code と Codex も同じく揃える | 済み。`claude setup-token` から `CLAUDE_CODE_OAUTH_TOKEN` へ、`CODEX_API_KEY` と `codex login` が run に届かないこと、バイナリは各自で置くことを同じページに書きました |\\n| 正本は atoma、atomaton は要約と参照 | 一部。プロバイダの契約（環境から除く変数、HOME と CODEX_HOME、extra_body の不許可）は atoma の configuration.md を指しています。取得手順そのものは、atoma にまだ無いため atomaton 側に置きました。#1379 で atoma が持ったあとに参照へ縮められます |\\n| atoma 側の変更を子Issueとして切り出す | 済み。#1379 |\\n| atomaton-template は対象外 | 触っていません |\\n\\n本文との食い違いを一つ直しました。Issue には Antigravity のファイル保存ログイン手順が atoma の configuration.md にあると書かれていましたが、main の configuration.md にあるのは「keyring を避けられるかはリアルトークンでの確認事項」という一文で、手順ではありません。この点は #1379 に「確認事項から手順へ移す」として明示してあります。\\n\\n残っているものが二つあります。どちらもこのIssueの成果物ではありません。\\n\\n- #1379 は atoma リポジトリでの作業なので、このIssueの完了条件には含めていません。\\n- runner が `ATOMA_CLAUDE_BIN`、`ATOMA_ANTIGRAVITY_BIN`、`ATOMA_ANTIGRAVITY_EFFORT` を repository variable として渡していません。そのため docs からは claude と agy のバイナリ位置を案内できません。該当箇所は `src/workflows/runner/run-agent.ts:114` と `src/entrypoints/machinery/lib/agent-env.ts:82` です。文書のIssueなので手を入れていません。必要なら別Issueにしてください。\\n\\n検証は main に入った時点で `bun run typecheck` と `bun run test`（4270 pass、0 fail）です。docs を監視する contract テスト4本も含みます。手順そのものはドキュメントなので、実トークンでの確認はしていません。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the closing summary in Japanese, as the judgement of acceptance criteria.\n\nStructure:\n- First sentence: 結論 — Issue が求めた3つ（棚卸し・atomaton側の補充・atoma側の切り出し）はすべて満たされました、#1377 は完了でよい。\n- Criterion by criterion (short list, it's a verdict deliverable → keeps criterion table per the report contract: \"A comment whose deliverable is the judgement itself — an audit, a review, a verdict on acceptance criteria — is not this: it keeps its criterion-by-criterion table\").\n- What remains: #1379 (atoma側の正本化) is open — it's not #1377's deliverable but the next work; and the runner variable gap.\n- Note what I could not establish? Already in prior report. Maybe mention the one premise correction: the issue said the antigravity procedure is in atoma's configuration.md, but at main it's a mention framed as an open check, not a procedure — that's reflected in #1379.\n\nKeep it tight, no headings needed? It's a judgement with several criteria — a small table is fine and the contract allows it for verdicts.\n\nJapanese style: 一文30〜45字, no 予告だけの文, no bold labels with colons, 文末 consistent, don't say \"します\" for done work.\n\nDraft:\n\n---\nIssue が求めた三つはすべて満たされています。atomaton 側の棚卸しと不足補充は main に入り、atoma 側は #1379 に切り出しました。\n\n| 求めたこと | 状態 |\n| --- | --- |\n| 既存記述の棚卸しと、欠けているものの確定 | 済み。#1379 の表に、atoma の configuration.md / getting-started.md と atomaton の reference.md のどこに何があり、何が無いかを一覧で残しました |\n| atomaton 側の不足補充（3プロバイダの使い方とトークン取得手順） | 済み。新しいページ `docs/agents/tasks/get-a-credential-for-a-cli-provider.md` が3つの手順を持ち、reference.md・setup.md・move-to-a-different-provider.md・when-it-breaks.md と docs/README.md から参照されます |\n| 正本は atoma、atomaton は要約と参照 | 済み。プロバイダの契約（環境から除く変数、HOME/CODEX_HOME、extra_body 不許可）は atoma の configuration.md を指しています |\n| atoma 側の変更を子Issueとして切り出す | 済み。#1379（未着手） |\n| Claude Code と Codex も同じく揃える | 済み。`claude setup-token` → CLAUDE_CODE_OAUTH_TOKEN、CODEX_API_KEY と `codex login` が run に届かないこと、バイナリは各自で置くことを同じページに書きました |\n| atomaton-template は対象外 | 触っていません |\n\n\nThen: 本文との食い違いを一つ直しました。Issue には Antigravity のファイル保存ログイン手順が atoma の configuration.md にあると書かれていましたが、main の configuration.md にあるのは「keyring を避けられるかはリアルトークンでの確認事項」という一文で、手順ではありません。#1379 に「確認事項から手順へ移す」を明示してあります。\n\n残っているもの:\n- #1379: atoma 側の正本化作業。別リポジトリなので、このIssueの完了条件には含めていません。\n- runner が ATOMA_CLAUDE_BIN / ATOMA_ANTIGRAVITY_BIN / ATOMA_ANTIGRAVITY_EFFORT を repository variable として渡していない点。docs からは claude/agy のバイナリ位置を案内できません。src/workflows/runner/run-agent.ts:114 と src/entrypoints/machinery/lib/agent-env.ts:82 が該当箇所です。今回は文書のIssueなので変更していません。必要なら別Issueにしてください。\n\nHmm, should I call @yuma-seno? The tool request_close_issue ends the session and posts the summary. Per instruction: \"A closing message calls at most one thing... or nobody\". request_close_issue is the outcome call per role contract. The tool description says it posts the summary as the comment this call ends on. So no separate call needed. The mention instructions apply to closing *messages*; request_close_issue is a tool call whose summary is the body. I'll not add an @mention (the machinery tells the person).\n\nCareful: summary must not contain a slash-line that looks like a call or a `@mention` that isn't a call? Mentions get backticked automatically if not accepted... Actually \"An `@name` you write that is not one of them, or any mention in a message the machinery did not accept as a call, is wrapped in backticks\". I won't mention anyone.\n\nAlso avoid `#1379`? That's an issue number — fine in a GitHub comment (auto-links). The adopter-terms ban applies to docs/**, not comments.\n\nOne more check: styles — \"済み。\" in table cells is fine (nominal). Avoid bold labels. The table cells describe state; the skill says bullet lists only when parallel is clear — a table for a verdict is what the report contract asks for.\n\nLet me finalize the wording, keeping sentences short.\n\n\"#1379（未着手）\" — it's open, no work started. Accurate? I created it; auto_start may have dispatched an agent. I don't know. Say \"未完了\" or just \"#1379\". Let me write \"済み（#1379。atoma 側の作業はこれから）\".\n\nAlso the criterion \"正本は atoma\" — I should be precise: the *contract* is at atoma, the *procedure* is in atomaton until #1379 lands. Say that honestly.\n\nLet me write the final summary.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0116b8d1-ad90-4518-b00b-feac33f77f3b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1377 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-9192095a944474c5"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
+      "event_count": 7,
       "session_number": "1377",
-      "snapshot_hash": "870079f4f351b0842622db51efce6ce5ce42d54e940592d3be6628e68f648473",
+      "snapshot_hash": "5c8dc2309dddfb790558d6ab205fb7abb58f1acfda3a58fc76b249f43014621c",
       "type": "issue",
       "version": 1
     }
@@ -1697,6 +1862,27 @@
         }
       },
       "started": "2026-12-14T04:46:09Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-14T05:17:55Z",
+      "ended_because": "completed",
+      "iterations": 3,
+      "loop_recoveries": 0,
+      "messages": 123,
+      "seconds": 19,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 1
+        }
+      },
+      "started": "2026-12-14T05:17:36Z"
     }
   ]
 }
