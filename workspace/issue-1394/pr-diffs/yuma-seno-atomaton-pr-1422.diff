@@ -124,10 +124,10 @@ index 000000000..25c720d01
 +`SKILL.md` carries the ideas, restated for this skill.
 diff --git a/src/content/skills/design/explainer-video/SKILL.md b/src/content/skills/design/explainer-video/SKILL.md
 new file mode 100644
-index 000000000..d716ded3c
+index 000000000..b39d8b1a2
 --- /dev/null
 +++ b/src/content/skills/design/explainer-video/SKILL.md
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,145 @@
 +---
 +name: explainer-video
 +description: Load when a run must deliver a short narrated explainer video — a concept, a flow, a mechanism, 15–90 seconds with spoken narration — drawn from one HTML canvas file, narrated with edge-tts and muxed to MP4, then checked frame by frame and looked at before it is published.
@@ -239,28 +239,22 @@ index 000000000..d716ded3c
 +
 +| Script | What it does |
 +| --- | --- |
-+| `scripts/doctor.mjs` | what is missing and the install command for this platform, whether a browser starts, and whether it can draw the narration's script |
++| `scripts/doctor.mjs` | what is missing, and the install command for this platform |
 +| `scripts/check.mjs` | renders every frame, validates the timeline, prices each line against its window, writes previews |
 +| `scripts/make-video.mjs` | frames → `edge-tts` narration → MP4 |
 +
 +```bash
-+bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/doctor.mjs"
-+bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/check.mjs" out/page.html --sheet
-+bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/make-video.mjs" out/page.html
++node "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/doctor.mjs"
++node "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/check.mjs" out/page.html --sheet
++node "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/explainer-video/scripts/make-video.mjs" out/page.html
 +```
-+
-+They are plain ESM with no build step, so `node` runs them too. That is worth
-+knowing because `bun` keeps a transpile cache under `$HOME`: on a box where `$HOME`
-+is read-only the command above stops with `bun is unable to write files to tempdir:
-+EACCES`, and either `BUN_INSTALL_CACHE_DIR=<a writable directory>` or `node` is the
-+way through.
 +
 +`check.mjs` exits non-zero when the video would be wrong: a frame that throws, a
 +timeline with a gap or an overlap, a narration line outside the segment it
 +describes, a line too long for its window, or **no font for the script the
 +narration is written in** — which draws every character as an empty box everywhere
-+in the video and is invisible to every other check. `doctor.mjs` measures that same
-+font, with the same stack and the same probe, before the first frame is rendered.
++in the video and is invisible to every other check. `doctor.mjs` reports the same
++thing up front.
 +
 +`make-video.mjs` writes the MP4 next to the page (`--out` to move it), keeps the
 +frames under `build/` so `--reuse` can re-mux without re-rendering, and prints the
@@ -281,10 +275,10 @@ index 000000000..d716ded3c
 +寄っていたので直した" knows whether to open it. "動画を作りました" tells them nothing.
 diff --git a/src/content/skills/design/explainer-video/scripts/check.mjs b/src/content/skills/design/explainer-video/scripts/check.mjs
 new file mode 100644
-index 000000000..c0e4abf89
+index 000000000..cb7489cc3
 --- /dev/null
 +++ b/src/content/skills/design/explainer-video/scripts/check.mjs
-@@ -0,0 +1,258 @@
+@@ -0,0 +1,271 @@
 +#!/usr/bin/env bun
 +/**
 + * check.mjs — render every frame, then look at what would be shipped.
@@ -297,16 +291,16 @@ index 000000000..c0e4abf89
 + * It does not check whether the video is true. A number, a version or a price on
 + * screen is the writer's to source — see SKILL.md.
 + *
-+ *   bun .../scripts/check.mjs out/page.html            # previews into out/preview/
-+ *   bun .../scripts/check.mjs out/page.html --sheet    # ...plus one contact sheet
-+ *   bun .../scripts/check.mjs out/page.html --preview where
++ *   node .../scripts/check.mjs out/page.html            # previews into out/preview/
++ *   node .../scripts/check.mjs out/page.html --sheet    # ...plus one contact sheet
++ *   node .../scripts/check.mjs out/page.html --preview where
 + *
 + * A non-zero exit code means the video would be wrong: fix it, do not ship it.
 + */
 +import { mkdirSync, writeFileSync } from "node:fs";
 +import { dirname, extname, join, resolve } from "node:path";
 +import { pathToFileURL } from "node:url";
-+import { cjkFontWorks, launchBrowser, loadPackage, resolvePackage } from "./deps.mjs";
++import { launchBrowser, resolvePackage, loadPackage } from "./deps.mjs";
 +
 +const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]/g;
 +/**
@@ -424,8 +418,25 @@ index 000000000..c0e4abf89
 +});
 +
 +// ── can this box draw the script the narration is written in? ──────────────────
++// Two different characters of the same script, drawn to a canvas. A font that has
++// them paints two different shapes; the notdef fallback paints the same empty box
++// for both, which is what a video nobody can read looks like.
 +const script = (narration.map(l => l.text).join("").match(CJK) ?? []).length > 0 ? "cjk" : "latin";
-+if (script === "cjk" && !(await cjkFontWorks(main.page))) {
++const samples = script === "cjk" ? ["あ", "漢"] : ["A", "g"];
++const drawn = await main.page.evaluate(([a, b]) => {
++  const paint = ch => {
++    const c = document.createElement("canvas");
++    c.width = 64; c.height = 64;
++    const x = c.getContext("2d");
++    x.fillStyle = "#000"; x.fillRect(0, 0, 64, 64);
++    x.fillStyle = "#fff"; x.font = '48px "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif';
++    x.textBaseline = "middle"; x.textAlign = "center";
++    x.fillText(ch, 32, 32);
++    return Array.from(x.getImageData(0, 0, 64, 64).data).join(",");
++  };
++  return { a: paint(a), b: paint(b) };
++}, samples);
++if (script === "cjk" && drawn.a === drawn.b) {
 +  fail(
 +    "the narration is Japanese (or another CJK script) but this box has no font that can draw it — " +
 +      "every character renders as an empty box. Install one: `apt-get install fonts-noto-cjk` (Debian/Ubuntu), " +
@@ -436,11 +447,9 @@ index 000000000..c0e4abf89
 +// ── render every frame ────────────────────────────────────────────────────────
 +// The preview frames are decided first so a worker knows what to keep; everything
 +// else is rendered and thrown away, because an error at frame 641 is the point.
-+// 0.65 into the segment: far enough in that a typewriter has finished, early enough
-+// that a label in flight is still over empty space rather than on the box it is
-+// travelling to — a preview is a picture to judge, and a moment chosen badly reads
-+// as a layout defect that is not there.
-+const segFrames = segs.map(seg => Math.round(((seg.s + (seg.e - seg.s) * 0.65) * meta.scale) * meta.fps));
++// 0.8 into the segment, not the middle: a typewriter or a fade that is still
++// running makes a preview a picture of something the viewer will never see settled.
++const segFrames = segs.map(seg => Math.round(((seg.s + (seg.e - seg.s) * 0.8) * meta.scale) * meta.fps));
 +const wanted = new Map(segFrames.map((frame, i) => [Math.max(0, Math.min(meta.frames - 1, frame)), i]));
 +wanted.set(meta.frames - 1, "last");
 +
@@ -460,10 +469,8 @@ index 000000000..c0e4abf89
 +      return;
 +    }
 +    if (errors.length > 0) {
-+      // Reported once and cleared: the page's console keeps answering, and every
-+      // later frame on this worker would file the same line again.
 +      fail(`frame ${frame}: the page reported ${errors[0]}`);
-+      errors.length = 0;
++      return;
 +    }
 +  }
 +}));
@@ -545,10 +552,10 @@ index 000000000..c0e4abf89
 +for (const path of written) console.log(`  ${path}`);
 diff --git a/src/content/skills/design/explainer-video/scripts/deps.mjs b/src/content/skills/design/explainer-video/scripts/deps.mjs
 new file mode 100644
-index 000000000..e21cd628e
+index 000000000..5c9fcfcf8
 --- /dev/null
 +++ b/src/content/skills/design/explainer-video/scripts/deps.mjs
-@@ -0,0 +1,197 @@
+@@ -0,0 +1,169 @@
 +#!/usr/bin/env bun
 +/**
 + * deps.mjs — where the four things this skill drives are found.
@@ -683,34 +690,6 @@ index 000000000..e21cd628e
 +}
 +
 +/**
-+ * The stack the template draws with — not `sans-serif`.
-+ *
-+ * A box with no font for a script does not fail: it paints the same empty box for
-+ * every character of it. The check is two different characters of one script: a
-+ * font that has them paints two shapes, the fallback paints one. The stack is named
-+ * because that is the stack the video is drawn with, and measuring a font the
-+ * template never asks for answers a different question.
-+ */
-+export const FONT_STACK = '"Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, "IPAGothic", sans-serif';
-+
-+/** Does `stack` paint あ and 漢 as different shapes? False means the box cannot draw Japanese. */
-+export async function cjkFontWorks(page, stack = FONT_STACK) {
-+  return page.evaluate(font => {
-+    const paint = character => {
-+      const canvas = document.createElement("canvas");
-+      canvas.width = 64; canvas.height = 64;
-+      const x = canvas.getContext("2d");
-+      x.fillStyle = "#000"; x.fillRect(0, 0, 64, 64);
-+      x.fillStyle = "#fff"; x.font = `48px ${font}`;
-+      x.textBaseline = "middle"; x.textAlign = "center";
-+      x.fillText(character, 32, 32);
-+      return Array.from(x.getImageData(0, 0, 64, 64).data).join(",");
-+    };
-+    return paint("あ") !== paint("漢");
-+  }, stack);
-+}
-+
-+/**
 + * A Chromium that will actually start.
 + *
 + * `playwright-core` ships no browser, so the order is: what the caller asked for,
@@ -748,27 +727,23 @@ index 000000000..e21cd628e
 +}
 diff --git a/src/content/skills/design/explainer-video/scripts/doctor.mjs b/src/content/skills/design/explainer-video/scripts/doctor.mjs
 new file mode 100644
-index 000000000..ddadfab86
+index 000000000..218f62e4b
 --- /dev/null
 +++ b/src/content/skills/design/explainer-video/scripts/doctor.mjs
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,147 @@
 +#!/usr/bin/env bun
 +/**
 + * doctor.mjs — what is missing before a first video, and the command that fixes it.
 + *
-+ *   bun .../scripts/doctor.mjs                 # everything, including a real browser launch
-+ *   bun .../scripts/doctor.mjs --no-browser    # skip the launch (it costs a second or so)
-+ *   bun .../scripts/doctor.mjs --voices ja     # also list edge-tts voices matching a prefix
-+ *
-+ * The font check runs whenever a browser started, because that is the only piece of
-+ * this that fails silently: a box with no font for the narration's script renders
-+ * every character as an empty box, and the export succeeds.
++ *   node .../scripts/doctor.mjs            # check everything, including a real browser launch
++ *   node .../scripts/doctor.mjs --no-browser   # skip the launch (it costs a second or so)
++ *   node .../scripts/doctor.mjs --voices ja    # also list edge-tts voices matching a prefix
 + *
 + * A missing required dependency is a non-zero exit: every one of them is a failure
 + * that would otherwise appear at frame 700 of an export.
 + */
 +import { spawnSync } from "node:child_process";
-+import { cjkFontWorks, findEdgeTts, findMediaTool, findPython, launchBrowser, loadPackage, resolvePackage } from "./deps.mjs";
++import { findEdgeTts, findMediaTool, findPython, launchBrowser, loadPackage, resolvePackage } from "./deps.mjs";
 +
 +const args = process.argv.slice(2);
 +const flag = name => args.includes(name);
@@ -817,20 +792,25 @@ index 000000000..ddadfab86
 +  try {
 +    const { browser, via } = await launchBrowser(chromium);
 +    row("chromium", "ok", `started via ${via}`);
-+    // Measured with the stack the template draws with, so this answer and
-+    // `check.mjs`'s cannot disagree about the same box.
-+    const page = await browser.newPage();
-+    const drawsJapanese = await cjkFontWorks(page);
-+    await page.context().close();
-+    if (drawsJapanese) {
-+      row("CJK font", "ok", "Japanese text renders");
-+    } else {
-+      required.push(
-+        "a CJK font — every Japanese character will render as an empty box. " +
-+          "apt-get install fonts-noto-cjk (Debian/Ubuntu), brew install --cask font-noto-sans-cjk-jp (macOS), " +
-+          "or the Noto Sans JP package on Windows",
-+      );
-+      row("CJK font", "missing", "Japanese text renders as empty boxes");
++    if (flag("--fonts")) {
++      const drawn = await browser.newPage().then(async p => {
++        const probe = await p.evaluate(() => {
++          const paint = (ch, font) => {
++            const c = document.createElement("canvas");
++            c.width = 64; c.height = 64;
++            const x = c.getContext("2d");
++            x.fillStyle = "#000"; x.fillRect(0, 0, 64, 64);
++            x.fillStyle = "#fff"; x.font = `48px ${font}`;
++            x.textBaseline = "middle"; x.textAlign = "center";
++            x.fillText(ch, 32, 32);
++            return Array.from(x.getImageData(0, 0, 64, 64).data).join(",");
++          };
++          return { ja: [paint("あ", "sans-serif") === paint("漢", "sans-serif"), paint("あ", '"Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif') === paint("漢", '"Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif')] };
++        });
++        return probe;
++      });
++      if (drawn.ja[0]) required.push("a CJK font — every Japanese character will render as an empty box (apt-get install fonts-noto-cjk / brew install --cask font-noto-sans-cjk-jp)");
++      row("CJK font", drawn.ja[0] ? "missing" : "ok", drawn.ja[0] ? "Japanese text renders as empty boxes" : "Japanese text renders");
 +    }
 +    await browser.close();
 +  } catch (error) {
@@ -900,7 +880,7 @@ index 000000000..ddadfab86
 +process.exit(required.length > 0 ? 1 : 0);
 diff --git a/src/content/skills/design/explainer-video/scripts/make-video.mjs b/src/content/skills/design/explainer-video/scripts/make-video.mjs
 new file mode 100644
-index 000000000..18e8949af
+index 000000000..3a4fb8487
 --- /dev/null
 +++ b/src/content/skills/design/explainer-video/scripts/make-video.mjs
 @@ -0,0 +1,202 @@
@@ -914,9 +894,9 @@ index 000000000..18e8949af
 + * falling back to a system voice, because a voice nobody chose is a video nobody
 + * checked.
 + *
-+ *   bun .../scripts/make-video.mjs out/page.html                 # out/page.mp4
-+ *   bun .../scripts/make-video.mjs out/page.html --voice ja-JP-KeitaNeural
-+ *   bun .../scripts/make-video.mjs out/page.html --reuse         # re-mux the frames already rendered
++ *   node .../scripts/make-video.mjs out/page.html                 # out/page.mp4
++ *   node .../scripts/make-video.mjs out/page.html --voice ja-JP-KeitaNeural
++ *   node .../scripts/make-video.mjs out/page.html --reuse         # re-mux the frames already rendered
 + */
 +import { spawnSync } from "node:child_process";
 +import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
@@ -1108,10 +1088,10 @@ index 000000000..18e8949af
 +}
 diff --git a/src/content/skills/design/explainer-video/template.html b/src/content/skills/design/explainer-video/template.html
 new file mode 100644
-index 000000000..341611924
+index 000000000..c13b5684f
 --- /dev/null
 +++ b/src/content/skills/design/explainer-video/template.html
-@@ -0,0 +1,281 @@
+@@ -0,0 +1,279 @@
 +<!DOCTYPE html>
 +<html lang="ja">
 +<head>
@@ -1299,14 +1279,12 @@ index 000000000..341611924
 +    { s: 11.8, e: 15,   c: C.obs,   cap: '④ 2回目は、往復しないことがある' }
 +  ];
 +  // Narration: [start on the animation timeline (seconds), text]. A line has to finish
-+  // before the next one starts, and check.mjs measures it the way it was measured on
-+  // ja-JP-NanamiNeural: 1.0s of silence (the voice puts ~0.2s before itself and ~0.9s
-+  // after) + Japanese characters / 5.2 + Latin letters / 4.0. A 5-second window
-+  // therefore holds about twenty characters, not the twenty-six a rate alone implies.
++  // before the next one starts — check.mjs measures the window against ~4.6 CJK
++  // characters or ~2.6 English words a second.
 +  const NARRATION = [
 +    [0,    'Enterを押すと、画面は変わります。'],
 +    [2.6,  'ブラウザは、まず一枚の要求を送ります。'],
-+    [5.6,  'サーバーは必要なデータをデータベースに問い合わせます。'],
++    [5.6,  'サーバーは、必要なデータをデータベースに問い合わせます。'],
 +    [8.8,  '返ってくるのは、完成したページではなく材料です。'],
 +    [11.8, '同じ要求なら、二回目はキャッシュが答えます。']
 +  ];
