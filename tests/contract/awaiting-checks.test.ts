@@ -460,13 +460,14 @@ describe("the wiring in the generated workflows (#937)", () => {
     // The `next_agent` clause is not decoration — the other two verdicts that reached no
     // CI answer carry a next agent, and the dispatch step above them starts it.
     const hold = { kind: "parked" } as const;
-    for (const verdict of ["deliverable-invalid", "dispatch-refused"] as const) {
+    for (const verdict of ["deliverable-invalid", "dispatch-refused", "machinery-mismatch"] as const) {
       const outcome = decideValidationOutcome({
         conclusion: "",
         reviewerRequest: REVIEW_REQUEST,
         engineerAgent: ENGINEER,
         hold,
         deliverableProblems: verdict === "deliverable-invalid" ? ["a problem"] : [],
+        machineryProblems: verdict === "machinery-mismatch" ? ["a difference"] : [],
         dispatchRefused: verdict === "dispatch-refused" ? "no workflow to start" : "",
       });
       expect(outcome.verdict, verdict).toBe(verdict);

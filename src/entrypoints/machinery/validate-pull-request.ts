@@ -135,6 +135,7 @@
  * Usage:
  *   validate-pull-request.ts --repo owner/name --number N --branch atomaton/issue-N
  *     --def-dir DIR --deliverable-report FILE --cannot-check FILE --head-tree DIR
+ *     --update-report FILE --update-exempt FILE
  *     [--asked-by-person true] [--ask ID] [--timeout-seconds SECONDS]
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -212,6 +213,27 @@ export interface ValidatePullRequestArgs {
    * behind it and nothing said about it.
    */
   "cannot-check": string;
+  /**
+   * File `verify-update-overwrite.ts` wrote: the update pull request's machinery, as the
+   * paths that differ from the release it overwrote from, one per line.
+   *
+   * Required and absent-stops-the-run like the two above, and read FIRST, because it is
+   * what says whether those two exist at all. A non-empty one is a red verdict of its own
+   * — the machinery this pull request would deploy is not the release's — and CI is not
+   * run for it, exactly as for an inconsistent deliverable.
+   */
+  "update-report": string;
+  /**
+   * File `verify-update-overwrite.ts` wrote: why the deliverable check does not apply,
+   * empty whenever it does.
+   *
+   * An update pull request's `.github/atomaton/` is a newer release's definitions, which
+   * the validator on the default branch is too old to judge; where the machinery is that
+   * release's own, byte for byte, that check is skipped rather than reported as failed to
+   * happen. This file is what makes the skip a decision: with it empty and the report
+   * empty, the check ran and its own two files are the whole answer.
+   */
+  "update-exempt": string;
   /**
    * The pull request's own checkout, which the workflow brings in as data.
    *
@@ -1212,6 +1234,8 @@ function main(): void {
       "def-dir": { type: "string" },
       "deliverable-report": { type: "string" },
       "cannot-check": { type: "string" },
+      "update-report": { type: "string" },
+      "update-exempt": { type: "string" },
       "head-tree": { type: "string" },
       "asked-by-person": { type: "string" },
       ask: { type: "string" },
@@ -1225,7 +1249,8 @@ function main(): void {
   if (!repo || !branch || !defDir) {
     console.error(
       "usage: validate-pull-request.ts --repo owner/name --number N --branch B " +
-        "--def-dir DIR --deliverable-report FILE --cannot-check FILE --head-tree DIR",
+        "--def-dir DIR --deliverable-report FILE --cannot-check FILE --head-tree DIR " +
+        "--update-report FILE --update-exempt FILE",
     );
     process.exit(1);
   }
@@ -1242,43 +1267,91 @@ function main(): void {
   // once however many names the thread turns out to carry.
   const resolver = agentResolver(defDir);
 
+  // The update check's two answers, read before the deliverable check's because they say
+  // whether that check ran at all. Both files are written by the step that always runs,
+  // so an absent one stops this run for the reason every absent file here does: "we did
+  // not look" must never be able to read as "there was nothing to find".
+  const updateReportPath = values["update-report"] ?? "";
+  if (!updateReportPath) {
+    console.error("usage: validate-pull-request.ts ... --update-report FILE");
+    process.exit(1);
+  }
+  if (!existsSync(updateReportPath)) {
+    log(`cannot validate: no update overwrite report at ${updateReportPath}`);
+    process.exit(1);
+  }
+  const machineryProblems = readFileSync(updateReportPath, "utf8")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (machineryProblems.length > 0) {
+    log(
+      `the machinery this pull request would deploy is not the release's ` +
+        `(${machineryProblems.length} difference(s)); CI will not be dispatched`,
+    );
+  }
+
+  const updateExemptPath = values["update-exempt"] ?? "";
+  if (!updateExemptPath) {
+    console.error("usage: validate-pull-request.ts ... --update-exempt FILE");
+    process.exit(1);
+  }
+  if (!existsSync(updateExemptPath)) {
+    log(`cannot validate: no update exemption at ${updateExemptPath}`);
+    process.exit(1);
+  }
+  const updateExempt = readFileSync(updateExemptPath, "utf8").trim();
+  if (updateExempt !== "") log(`the deliverable check does not apply: ${updateExempt}`);
+
+  // Whether the deliverable step ran. It was skipped for an update pull request, and it
+  // was skipped for one of the two answers above: exempted, where the machinery is a newer
+  // release's and so are the definitions this validator is too old to judge, or refused,
+  // where the differing paths are the verdict instead. Both of its files are absent BY
+  // DESIGN in either case, which is why their absence is an error only when this says the
+  // step should have run.
+  const deliverableRan = machineryProblems.length === 0 && updateExempt === "";
+
   // Read before anything is decided, and an absent file stops the run. The step
   // that writes it writes it unconditionally, including empty, so absence means the
   // step did not run — and "we did not check" must never be able to look like
   // "there was nothing wrong". Same reasoning as `required.known` below.
-  const reportPath = values["deliverable-report"] ?? "";
-  if (!reportPath) {
-    console.error("usage: validate-pull-request.ts ... --deliverable-report FILE");
-    process.exit(1);
-  }
-  if (!existsSync(reportPath)) {
-    log(`cannot validate: no deliverable report at ${reportPath}`);
-    process.exit(1);
-  }
-  const deliverableProblems = readFileSync(reportPath, "utf8")
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  if (deliverableProblems.length > 0) {
-    log(`the deliverable is inconsistent (${deliverableProblems.length} problem(s)); CI will not be dispatched`);
-  }
+  let deliverableProblems: string[] = [];
+  let cannotCheck = "";
+  if (deliverableRan) {
+    const reportPath = values["deliverable-report"] ?? "";
+    if (!reportPath) {
+      console.error("usage: validate-pull-request.ts ... --deliverable-report FILE");
+      process.exit(1);
+    }
+    if (!existsSync(reportPath)) {
+      log(`cannot validate: no deliverable report at ${reportPath}`);
+      process.exit(1);
+    }
+    deliverableProblems = readFileSync(reportPath, "utf8")
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (deliverableProblems.length > 0) {
+      log(`the deliverable is inconsistent (${deliverableProblems.length} problem(s)); CI will not be dispatched`);
+    }
 
-  // The other answer the same check gives (#1185): it could not be performed. Read with
-  // the report's own rule and for its reason — the step writes this file unconditionally
-  // too, so absent means the step did not run — while a file that is there and empty is
-  // the ordinary case, where the report above is the whole answer.
-  const cannotCheckPath = values["cannot-check"] ?? "";
-  if (!cannotCheckPath) {
-    console.error("usage: validate-pull-request.ts ... --cannot-check FILE");
-    process.exit(1);
-  }
-  if (!existsSync(cannotCheckPath)) {
-    log(`cannot validate: no deliverable check report at ${cannotCheckPath}`);
-    process.exit(1);
-  }
-  const cannotCheck = readFileSync(cannotCheckPath, "utf8").trim();
-  if (cannotCheck !== "") {
-    log(`the deliverable could not be checked (${cannotCheck}); CI will not be dispatched`);
+    // The other answer the same check gives (#1185): it could not be performed. Read with
+    // the report's own rule and for its reason — the step writes this file unconditionally
+    // too, so absent means the step did not run — while a file that is there and empty is
+    // the ordinary case, where the report above is the whole answer.
+    const cannotCheckPath = values["cannot-check"] ?? "";
+    if (!cannotCheckPath) {
+      console.error("usage: validate-pull-request.ts ... --cannot-check FILE");
+      process.exit(1);
+    }
+    if (!existsSync(cannotCheckPath)) {
+      log(`cannot validate: no deliverable check report at ${cannotCheckPath}`);
+      process.exit(1);
+    }
+    cannotCheck = readFileSync(cannotCheckPath, "utf8").trim();
+    if (cannotCheck !== "") {
+      log(`the deliverable could not be checked (${cannotCheck}); CI will not be dispatched`);
+    }
   }
 
   // Measured before anything reads CI, and an absent tree stops the run for the same
@@ -1349,7 +1422,7 @@ function main(): void {
   // verdict is decided either way: `decideValidationOutcome` reads the problems
   // first and never looks at a conclusion.
   const ci: CiWait =
-    deliverableProblems.length > 0 || cannotCheck !== ""
+    machineryProblems.length > 0 || deliverableProblems.length > 0 || cannotCheck !== ""
       ? { conclusion: "", runId: 0, runStatus: "", runUrl: "", refused: "" }
       : runCiAndWait(
           repo,
@@ -1425,6 +1498,11 @@ function main(): void {
     engineerAgent,
     hold,
     deliverableProblems,
+    machineryProblems,
+    // What the update check said when the deliverable check was skipped for it. The green
+    // verdict is the only place this can be said on the thread, and it is what a person
+    // approving a governed-path merge, or the agent dispatched next, reads.
+    deliverableExempt: updateExempt,
     cannotCheck,
     dispatchRefused: ci.refused,
     // Only the no-conclusion verdict reads this, and it reads it for the one thing the
@@ -1534,7 +1612,9 @@ function main(): void {
       );
     }
   } else if (outcome.verdict !== "passed") {
-    reportFailure(repo, values.number ?? "", headSha, runUrl, brief, deliverableProblems, runLabel);
+    // Both lists: a verdict carries one of them, and whichever it is, the paths are what
+    // its reader acts on.
+    reportFailure(repo, values.number ?? "", headSha, runUrl, brief, [...machineryProblems, ...deliverableProblems], runLabel);
   }
 
   // The last thing this run does with the ask it was started for (#822).
