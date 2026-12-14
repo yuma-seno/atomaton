@@ -27,7 +27,7 @@ import { actorOfIsBot, actorOfUserType } from "./actor.ts";
 import { listComments, type Comment } from "./thread.ts";
 import { readPullRequest } from "./pull-request.ts";
 import { readBranchRules } from "./branch-rules.ts";
-import { branchOfIssue } from "./branch-names.ts";
+import { ordinalOfBranch } from "./branch-names.ts";
 import { parentChain, parentIssueOf } from "./parent-issue.ts";
 import { HOLD_TAG, PARENT_ISSUE_TAG } from "./tags.ts";
 import { getGovernedPaths, getMergeGates, getMergePolicy, getWorkflowName } from "../../adapters/runner/config.ts";
@@ -368,7 +368,8 @@ function readCiRunsNamingHead(repo: string, sha: string): { active: ActiveRun[];
  *      written by `create_pr` for every pull request, stacked or not;
  *   2. that issue's parent, then its parent, and so on — GitHub's own sub-issue link,
  *      through `parentIssueOf`;
- *   3. the base branch being the branch one of them owns — `branchOfIssue`.
+ *   3. the base branch being one of the branches one of them owns — `ordinalOfBranch`,
+ *      so `atomaton/issue-12-2` counts as #12's the way `atomaton/issue-12` does.
  *
  * The walk is what makes a grandchild a stacked merge too. A parent whose own branch
  * was delivered upward leaves its children stacked on the branch that delivery landed
@@ -376,6 +377,12 @@ function readCiRunsNamingHead(repo: string, sha: string): { active: ActiveRun[];
  * that stopped at the immediate parent would judge that merge as a delivery to the
  * base, refusing it for a person under `merge.policy: manual` and reading it at the
  * wrong level under every other gate.
+ *
+ * The ordinal rather than the first name, because `workBranchOf` cuts a child from
+ * whichever branch its parent is working on now, and once #12's first branch has been
+ * delivered that is `atomaton/issue-12-2` (#1388). That base is still #12's branch, and
+ * a rule matching only `atomaton/issue-12` would read the child's merge as a delivery
+ * to the base branch — the exemption lost, and the gate back on top of a checkpoint.
  *
  * Every failure answers `null`, which leaves the delivery checks ON. Three of them
  * are worth naming: a body with no parent tag, which is a pull request `create_pr`
@@ -395,7 +402,7 @@ export function stackedMergeOf(repo: string, body: string, baseRefName: string):
   }));
   for (const hop of above) {
     if (!hop.parent.known || hop.parent.parent === 0) return null;
-    if (branchOfIssue(hop.parent.parent) === baseRefName) {
+    if (ordinalOfBranch(baseRefName, hop.parent.parent) > 0) {
       return { deliveryIssue, baseBranchOwner: hop.parent.parent, baseRefName };
     }
   }

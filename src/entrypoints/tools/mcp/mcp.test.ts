@@ -787,6 +787,11 @@ describe("mcp/github.ts", () => {
           FAKE_GH_RESPONSES: JSON.stringify([
             // #1 is a sub-issue of #12, and #12's branch is the base.
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // The parent owns one branch, which is where `workBranchOf` starts.
+            {
+              match: ["matching-refs/heads/atomaton/issue-12"],
+              stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-12", object: { sha: "" } }]),
+            },
             // `stackedPrBase` follows #12's branch to where its work went; nothing has
             // landed from it, so it is still the cut point and the base.
             { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
@@ -847,6 +852,11 @@ describe("mcp/github.ts", () => {
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // The parent owns one branch, which is where `workBranchOf` starts.
+            {
+              match: ["matching-refs/heads/atomaton/issue-12"],
+              stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-12", object: { sha: "" } }]),
+            },
             // `stackedPrBase` follows #12's branch to where its work went; nothing has
             // landed from it, so it is still the cut point and the base.
             { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
@@ -909,6 +919,11 @@ describe("mcp/github.ts", () => {
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // The parent owns one branch, which is where `workBranchOf` starts.
+            {
+              match: ["matching-refs/heads/atomaton/issue-12"],
+              stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-12", object: { sha: "" } }]),
+            },
             // `stackedPrBase` follows #12's branch to where its work went; nothing has
             // landed from it, so it is still the cut point and the base.
             { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
@@ -963,6 +978,11 @@ describe("mcp/github.ts", () => {
           FAKE_GH_LOG: join(dir, "gh.log"),
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // The parent owns one branch, which is where `workBranchOf` starts.
+            {
+              match: ["matching-refs/heads/atomaton/issue-12"],
+              stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-12", object: { sha: "" } }]),
+            },
             // `stackedPrBase` follows #12's branch to where its work went; nothing has
             // landed from it, so it is still the cut point and the base.
             { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
@@ -1035,6 +1055,11 @@ describe("mcp/github.ts", () => {
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // The parent owns one branch, which is where `workBranchOf` starts.
+            {
+              match: ["matching-refs/heads/atomaton/issue-12"],
+              stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-12", object: { sha: "" } }]),
+            },
             // `stackedPrBase` follows #12's branch to where its work went; nothing has
             // landed from it, so it is still the cut point and the base.
             { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
@@ -1106,6 +1131,11 @@ describe("mcp/github.ts", () => {
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // The parent owns one branch, which is where `workBranchOf` starts.
+            {
+              match: ["matching-refs/heads/atomaton/issue-12"],
+              stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-12", object: { sha: "" } }]),
+            },
             // `stackedPrBase` follows #12's branch to where its work went; nothing has
             // landed from it, so it is still the cut point and the base.
             { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
@@ -1177,6 +1207,11 @@ describe("mcp/github.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // The parent owns one branch, which is where `workBranchOf` starts.
+            {
+              match: ["matching-refs/heads/atomaton/issue-12"],
+              stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-12", object: { sha: "" } }]),
+            },
             // `stackedPrBase` follows #12's branch to where its work went; nothing has
             // landed from it, so it is still the cut point and the base.
             { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
@@ -1296,6 +1331,11 @@ describe("mcp/github.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // The parent owns one branch, which is where `workBranchOf` starts.
+            {
+              match: ["matching-refs/heads/atomaton/issue-12"],
+              stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-12", object: { sha: "" } }]),
+            },
             // `stackedPrBase` follows #12's branch to where its work went; nothing has
             // landed from it, so it is still the cut point and the base.
             { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
@@ -1354,6 +1394,11 @@ describe("mcp/github.ts", () => {
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // The parent owns one branch, which is where `workBranchOf` starts.
+            {
+              match: ["matching-refs/heads/atomaton/issue-12"],
+              stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-12", object: { sha: "" } }]),
+            },
             // `stackedPrBase` follows #12's branch to where its work went; nothing has
             // landed from it, so it is still the cut point and the base.
             { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },

@@ -338,6 +338,51 @@ describe("how gatherMergeSignals reads one pull request", () => {
     }
   }, 30_000);
 
+  /**
+   * #1388. A parent's second piece of work is on `atomaton/issue-12-2`, and a child cut
+   * from it aims its pull request there. That base is still #12's — the ordinal decides
+   * which issue a branch belongs to, not the first name — so the merge is the same
+   * checkpoint inside the tree, and a rule matching only `atomaton/issue-12` would put it
+   * in front of a person as a delivery to the base branch.
+   */
+  test("a pull request into a parent issue's SECOND branch is a stacked merge too", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          {
+            match: ["pr", "view", "7", "isDraft,author"],
+            stdout: JSON.stringify({
+              ...PR_VIEW,
+              baseRefName: "atomaton/issue-12-2",
+              body: "<!-- atomaton:parent-issue=13 -->\nPart of #13\n",
+            }),
+          },
+          {
+            match: ["pr", "view", "7", "mergeStateStatus"],
+            stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }),
+          },
+          { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+          RUNS_ON_HEAD,
+          { match: ["rules/branches/atomaton/issue-12-2"], stdout: "[]" },
+          { match: ["pulls/7/files"], stdout: "" },
+          {
+            match: ["graphql", "num=13"],
+            stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.stackedMerge).toEqual({
+        deliveryIssue: 13,
+        baseBranchOwner: 12,
+        baseRefName: "atomaton/issue-12-2",
+      });
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
   // The direction that decides what a failure costs: a base nobody could read must
   // leave the three checks ON. An empty base matches no branch any parent owns, so the
   // exemption cannot fire exactly where nobody knows the target.
