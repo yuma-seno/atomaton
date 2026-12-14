@@ -303,6 +303,11 @@ const renderDecision = (spec) => {
         const skip = (layer.get(e.to) ?? 0) - (layer.get(e.from) ?? 0);
         if (skip > 1)
             fail(`edge "${e.from}" -> "${e.to}" skips ${(skip - 1)} layer(s); connect through the node between them`);
+        // A back edge pulls its target below its own layer: the entry diamond
+        // of "fail and return" ends up under its children, with an empty row
+        // above. A cycle is what the `cycle` kind is for.
+        if (skip <= 0 && layer.get(e.to) !== 0)
+            fail(`edge "${e.from}" -> "${e.to}" goes back up the flow; a flow that returns on itself is a cycle, not a decision`);
     }
     const nw = 190;
     const nh = 70;

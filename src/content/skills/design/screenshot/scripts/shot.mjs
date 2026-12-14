@@ -90,20 +90,27 @@ function doctor(why) {
  * not drawn at all.
  */
 function findMissingGlyphs() {
-    const canvas = document.createElement("canvas");
+    // An SVG document's createElement makes SVG elements, which have no 2d
+    // context; the canvas has to be created in the XHTML namespace, where the
+    // name selects HTMLCanvasElement. The family comes from a diagram <text>
+    // if there is one -- the root's computed family is the UA default, not
+    // what the drawing uses.
+    const canvas = document.createElementNS("http://www.w3.org/1999/xhtml", "canvas");
     canvas.width = 64;
     canvas.height = 64;
-    // An SVG document's createElement makes SVG elements, which have no 2d
-    // context; without one there is nothing to scan.
-    const ctx = canvas.getContext ? canvas.getContext("2d") : null;
+    const ctx = canvas.getContext("2d");
     if (!ctx)
-        return [];
-    // An SVG opened directly is an XML document: it has no <body>, so the
-    // computed style and the text both fall back to the root element.
+        return null;
     const root = document.body ?? document.documentElement;
     if (!root)
-        return [];
-    const family = getComputedStyle(root).fontFamily || "sans-serif";
+        return null;
+    const textEl = root.querySelector("text, [class], [style]");
+    const family =
+        (textEl ? getComputedStyle(textEl).fontFamily : "") ||
+        getComputedStyle(root).fontFamily ||
+        "sans-serif";
+    if (!family || family === "inherit")
+        return null;
     const signature = (ch) => {
         ctx.clearRect(0, 0, 64, 64);
         ctx.fillStyle = "#000";
@@ -169,12 +176,18 @@ async function main() {
         await page.waitForLoadState("load");
         if (args.waitMs > 0)
             await new Promise((r) => setTimeout(r, args.waitMs));
-        const missing = await page.evaluate(findMissingGlyphs);
+        const missing = (await page.evaluate(findMissingGlyphs)) ?? null;
         const png = await page.screenshot({ path: args.output, fullPage: args.fullPage });
         console.log(`wrote ${args.output} (${png.length} bytes)`);
-        // The file is written first, so it can still be looked at; the exit code
-        // is what stops an agent that cannot see the image from shipping boxes.
-        if (missing.length) {
+        if (missing === null) {
+            // Fail closed: a page whose glyphs could not be scanned is one the
+            // tofu check promised to guard, so it stops rather than passing.
+            console.error("");
+            console.error("warning: the page's glyphs could not be scanned (no 2d context or no text); the tofu check did not run.");
+            console.error("Do not deliver the PNG until you have confirmed the characters render -- look at it.");
+            process.exitCode = 1;
+        }
+        else if (missing.length) {
             console.error("");
             console.error(`warning: no font draws ${missing.slice(0, 8).join("")} — ${args.output} shows them as empty boxes.`);
             console.error("Install a font that covers them, or embed one with @font-face in the HTML:");
