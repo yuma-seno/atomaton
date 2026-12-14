@@ -20,7 +20,7 @@
  * ## The copy in force
  *
  * The gate in force is the one in the machinery tree, `.github/atomaton/config.yaml`
- * — the file the live agents run under, and the one an update three-way merges. It
+ * — the file the live agents run under, and the one an update overwrites. It
  * is read here rather than the shipped template, because a gate that works in the
  * template but not in the deployed copy is the failure that matters.
  */

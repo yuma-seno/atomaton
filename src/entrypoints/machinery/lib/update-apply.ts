@@ -1,67 +1,72 @@
 /**
- * update-apply.ts — put an update plan onto a tree, and find out what really merges.
+ * update-apply.ts — put an update plan onto a tree, by overwriting it.
  *
- * The plan (`domain/machinery/update-plan.ts`) classifies every path; this module
- * performs what it proposes, inside a directory it is pointed at. The one judgement
- * it adds is the merge itself: a path marked `merge` — both sides changed it — is
- * resolved with `git merge-file`, the same three-way merge a normal git merge runs,
- * given the base content, the adopter's content, and the target content. The result
- * is either content both sides can live with, or content carrying conflict markers
- * and a report that a person (or an agent acting for one) is needed on that path.
+ * The release IS a tree: `build-dist.ts` produces the delivery tree and the archive
+ * carries it, so taking a release means the tree becomes the target release's files
+ * — every path of it, byte for byte — and a path only the release the tree came from
+ * shipped is removed. There is nothing to reconcile per path and nothing to merge:
+ * everything is a copy.
  *
- * That is why the machinery's stop condition is measured here and not declared
- * upstream: whether BOTH sides changed a file says a merge is needed; running the
- * merge says whether it had a collision.
+ * ## What is reported, and why it is not a refusal
  *
- * ## Everything is decided before anything is written
+ * The plan (`domain/machinery/update-plan.ts`) already says where the tree differs
+ * from its release, and this module carries that answer out in `localDifferences`
+ * rather than acting on it. It used to stop here instead — an overwrite cannot tell
+ * the adopter's words from the release's, so a difference stopped the whole plan and
+ * the release stayed untaken until a person sat down with it. That is the trade that
+ * made every adopting tree stuck on the update that was meant to fix its update path.
  *
- * The merges all run in a scratch directory first, and the tree only sees whole
- * files after every path has resolved. A plan that half-applies is worse than one
- * that refuses outright: the tree would then say something no release ever shipped.
- * Refusal is total and answered with a `why`; the git status of the tree the run
- * works in is untouched by a refused plan.
+ * So the overwrite happens and the paths are named: the pull request says what it
+ * replaced, and the follow-up issue opened once the first-stage check is green says
+ * what stood there and where it still is. Nothing in this module decides that — it
+ * copies, and it reports.
+ *
+ * ## Every refusal is decided before anything is written
+ *
+ * A plan that half-applies is worse than one that refuses outright: the tree would
+ * then say something no release ever shipped. So everything this module can refuse
+ * over — a path escaping the tree, a kind change the releases do
+ * not account for — is decided before the first deletion or write, and a refusal
+ * leaves the tree exactly as it found it. The one thing that can still stop it
+ * half-way is the filesystem refusing a removal, and the message names that path.
  *
  * `treeRoot` is a directory this call writes into — in production the repository
- * checkout the workflow runs in, in tests a temp tree. Every path it touches must
- * already name a file in one of the two releases; anything else in the tree is the
- * adopter's, and this module never lists it, walks it, or writes beside it.
+ * checkout the workflow runs in, in tests a temp tree. Every path it touches comes
+ * from the release's own manifest; anything else in the tree is the adopter's, and
+ * this module never lists it, walks it, or writes beside it.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import type { UpdatePlan } from "../../../domain/machinery/update-plan.ts";
 
 /** What applying a plan did, as the pull request and the notices render it. */
 export interface ApplyResult {
-  /** Paths that took the target's content (plan: take), written. */
-  readonly taken: readonly string[];
-  /** Plan: add — paths created. */
-  readonly added: readonly string[];
-  /** Plan: delete — paths removed. */
+  /** Every path the target release carries: written with its content, byte for byte. */
+  readonly overwritten: readonly string[];
+  /** Every path only the base release carried: removed, so the tree is the release's. */
   readonly removed: readonly string[];
-  /** Plan: merge — paths whose three-way merge resolved with no conflict. */
-  readonly merged: readonly string[];
-  /** Plan: merge — paths whose merge collided, now carrying conflict markers. */
-  readonly conflicts: readonly string[];
+  /**
+   * Where the tree differs from the release it came from — the paths this overwrite
+   * replaced with the release's copy. Reported, never acted on: the pull request and
+   * the follow-up issue are what carry the paths back.
+   */
+  readonly localDifferences: readonly string[];
 }
 
 /** Every path refuses together: no `why` means the tree holds the whole plan. */
 export type Applied = { result: ApplyResult } | { why: string };
 
 /**
- * Apply `plan` to the tree at `treeRoot`.
+ * Apply `plan` to the tree at `treeRoot`, overwriting it with `target`.
  *
- * `base` and `target` are the two releases' contents; `ours` is what the tree holds
- * at the paths the plan cares about (the same map `planUpdate` read). Writes are
- * whole-file — the release ships files as they are, so an update is byte-for-byte
- * what the release carries, not a patch sequence.
+ * `target` is the release being taken, as its archive carries it. Writes are
+ * whole-file, because that is what an overwrite of a distribution tree is: the tree
+ * becomes the release, not a sequence of patches against what was there.
  */
 export function applyPlan(
   treeRoot: string,
   plan: UpdatePlan,
-  base: ReadonlyMap<string, string>,
   target: ReadonlyMap<string, string>,
-  ours: ReadonlyMap<string, string>,
 ): Applied {
   const root = resolve(treeRoot);
   /** Where `path` lands inside the tree, or null when it would escape it. */
@@ -71,173 +76,116 @@ export function applyPlan(
     return destination;
   };
 
-  // Every path the plan names is validated before anything runs: an escaping
-  // path is a refusal that costs nothing, and refusing late -- after the merges
-  // have run, at the write loop -- would leave a tree holding half a plan. The
-  // paths come from the release's own manifest and archive, so this is the
-  // boundary a malformed release is caught at.
-  for (const path of [...plan.take, ...plan.add, ...plan.delete, ...plan.merge]) {
-    if (inside(path) === null) return { why: `\`${path}\` resolves outside the tree` };
-  }
+  const overwritten = [...target.keys()].sort();
+  // What the target release does not have and the tree may: the plan's `deleted`
+  // entries are base paths the target dropped. A path the adopter had already
+  // removed is on that list too, and removing it again is a no-op.
+  const removed = plan.entries.filter((entry) => entry.upstream === "deleted").map((entry) => entry.path);
+  const dropped = new Set(removed);
 
-  // Decide everything: content per path to write, paths to delete. The tree is
-  // untouched until every decision has succeeded.
-  const writes = new Map<string, string>();
-  const deletes = new Set<string>();
-  const taken: string[] = [];
-  const added: string[] = [];
-  const removed: string[] = [];
-  const merged: string[] = [];
-  const conflicts: string[] = [];
-
-  for (const path of plan.take) {
-    const content = target.get(path);
-    if (content === undefined) {
-      return { why: `the target release does not carry \`${path}\`, which the plan says to take` };
-    }
-    writes.set(path, content);
-    taken.push(path);
-  }
-  for (const path of plan.add) {
-    const content = target.get(path);
-    if (content === undefined) {
-      return { why: `the target release does not carry \`${path}\`, which the plan says to add` };
-    }
-    // A path upstream adds where the plan says nothing is in the way is a file the
-    // tree should not already hold; refuse to clobber one that appeared anyway.
-    // Containment was validated up front for every path in the plan, so the null
-    // branch is unreachable -- kept for the type, not for the runtime.
+  // Every path is validated before anything runs: an escaping path is a refusal that
+  // costs nothing, and refusing late — at the write loop — would leave a tree holding
+  // half a plan. The paths come from the release's own manifest and archive, so this
+  // is the boundary a malformed release is caught at.
+  const landing = new Map<string, string>();
+  for (const path of [...overwritten, ...removed]) {
     const destination = inside(path);
     if (destination === null) return { why: `\`${path}\` resolves outside the tree` };
-    if (existsSync(destination)) {
-      return { why: `\`${path}\` exists in the tree but the plan did not expect it` };
-    }
-    writes.set(path, content);
-    added.push(path);
+    landing.set(path, destination);
   }
-  for (const path of plan.delete) {
-    deletes.add(path);
-    removed.push(path);
-  }
-
-  const scratch = (() => {
+  /** Where one path lands. Every path above is in the map. */
+  const at = (path: string): string => landing.get(path) ?? resolve(join(root, path));
+  /**
+   * Whether there is a file / a directory at `destination`.
+   *
+   * Not `statSync(..., { throwIfNoEntry: false })`: that suppresses only ENOENT, and a
+   * kind change puts a path under a parent that is still a FILE — a path that will be
+   * read as nothing until the deletion lands, which is exactly what these answer.
+   */
+  const isFileAt = (destination: string): boolean => {
     try {
-      return mkdtempSync(join(tmpdir(), "atomaton-merge-"));
-    } catch (error) {
-      return null;
-    }
-  })();
-  if (scratch === null) {
-    return { why: `could not make a scratch directory for the merges` };
-  }
-  try {
-    for (const path of plan.merge) {
-      const baseContent = base.get(path);
-      const oursContent = ours.get(path);
-      const targetContent = target.get(path);
-      if (baseContent === undefined || oursContent === undefined || targetContent === undefined) {
-        return { why: `\`${path}\` is marked for a merge this run cannot read all three sides of` };
-      }
-      // The label is the path, not the basename: a release carries three names
-      // more than once (`SKILL.md` per skill), and markers labelled by basename
-      // are then indistinguishable between their own conflicts.
-      const outcome = mergeFile(scratch, path, baseContent, oursContent, targetContent);
-      if ("why" in outcome) return { why: outcome.why };
-      writes.set(path, outcome.content);
-      (outcome.conflicts > 0 ? conflicts : merged).push(path);
-    }
-  } finally {
-    try {
-      rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      return statSync(destination).isFile();
     } catch {
-      // The OS owns a temp directory it will not let go of.
+      return false;
     }
-  }
+  };
+  const isDirectoryAt = (destination: string): boolean => {
+    try {
+      return statSync(destination).isDirectory();
+    } catch {
+      return false;
+    }
+  };
+  /** Every file under `absolute`, as tree-relative paths under `prefix`. */
+  const filesUnder = (absolute: string, prefix: string): string[] =>
+    readdirSync(absolute, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory()
+        ? filesUnder(join(absolute, entry.name), `${prefix}/${entry.name}`)
+        : [`${prefix}/${entry.name}`],
+    );
 
-  // Then act. Writes first (parents included), deletions after — order only
-  // matters where a release moves a directory's contents around, which no two
-  // releases of this tree have done. Containment was validated for every path
-  // up front, so this loop has no refusals left to make -- EXCEPT one shape the
-  // plan cannot see: a path changing kind between releases. Upstream deleted
-  // `x` and added `x/y` classifies as `delete x` + `add x/y`, and the write of
-  // `x/y` would hit `mkdirSync` while `x` is still a file. So every parent that
-  // a write needs and the tree holds as a FILE is removed first, before any
-  // write runs: the loop below still writes everything or nothing, because the
-  // type check is a read with no side effects and the deletions it plans are
-  // exactly the plan's own delete entries -- paths upstream removed, which this
-  // tree still holds as the plan found them.
-  for (const path of writes.keys()) {
+  // Named, not acted on. Every one of these is a path whose local content this call is
+  // about to replace with the release's, which is the whole of what the caller has to
+  // report — see the module header.
+  const localDifferences = plan.localDifferences.map((entry) => entry.path);
+
+  // A path that changes kind between releases — `x` was a file and the target ships
+  // `x/y`, or `x` was a directory and the target ships `x` — is why the order below is
+  // deletions first: nothing can be created over what is still there. Both directions
+  // are decided HERE, before the first deletion, because a refusal has to be total: the
+  // deletions are already on disk by the time the write loop runs.
+  //
+  // Every parent a write needs and the tree holds as a FILE must be a path this run
+  // removes; one that is not is a refusal rather than a deletion nobody asked for.
+  for (const path of overwritten) {
     let parent = dirname(path);
     while (parent !== "." && parent !== "/") {
-      const stats = statSync(resolve(join(root, parent)), { throwIfNoEntry: false });
-      if (stats?.isFile()) {
-        if (!deletes.has(parent)) {
-          return { why: `\`${path}\` needs \`${parent}\` to be a directory, but the tree holds a file there that the plan does not delete` };
-        }
+      if (isFileAt(resolve(join(root, parent))) && !dropped.has(parent)) {
+        return {
+          why: `\`${path}\` needs \`${parent}\` to be a directory, but the tree holds a file there that no release owns`,
+        };
       }
-      const next = dirname(parent);
-      parent = next;
+      parent = dirname(parent);
     }
   }
 
-  for (const [path, content] of writes) {
-    const destination = inside(path);
-    if (destination === null) throw new Error(`\`${path}\` resolves outside the tree`);
-    mkdirSync(dirname(destination), { recursive: true });
-    writeFileSync(destination, content);
+  // The other direction: a path the tree holds as a directory and the release ships as
+  // a file. Everything under it must be a path this run removes — the release's own
+  // files — and a file of the adopter's under it is a refusal, because replacing the
+  // directory would delete what no release put there.
+  for (const path of overwritten) {
+    const destination = at(path);
+    if (!isDirectoryAt(destination)) continue;
+    const stray = filesUnder(destination, path).find((file) => !dropped.has(file));
+    if (stray !== undefined) {
+      return {
+        why: `\`${path}\` is a file in the release and a directory here, holding \`${stray}\`, which no release ships`,
+      };
+    }
   }
-  for (const path of deletes) {
+
+  // Then act, deletions before writes for the reason above. A deletion of a path the
+  // tree does not have is a no-op (`force`), which is the ordinary case for a path
+  // the adopter had already removed.
+  for (const path of removed) {
     try {
-      rmSync(resolve(join(root, path)), { force: true });
+      rmSync(at(path), { force: true });
     } catch (error) {
       return { why: `could not remove \`${path}\`: ${(error as Error).message}` };
     }
   }
-
-  return { result: { taken, added, removed, merged, conflicts } };
-}
-
-/**
- * The three-way merge of one path, as `git merge-file` answers it.
- *
- * The labels name the sides a person sees in the conflict markers, so a marker in a
- * freshly-updated tree reads as two named claims rather than two anonymous ones.
- * The exit code IS the conflict count (255 means the merge could not run); reading
- * it back as the outcome is what makes "merged cleanly" a measured fact.
- */
-export function mergeFile(
-  scratch: string,
-  label: string,
-  base: string,
-  ours: string,
-  theirs: string,
-): { content: string; conflicts: number } | { why: string } {
-  const oursPath = join(scratch, "ours");
-  const basePath = join(scratch, "base");
-  const theirsPath = join(scratch, "theirs");
-  writeFileSync(oursPath, ours);
-  writeFileSync(basePath, base);
-  writeFileSync(theirsPath, theirs);
-  const run = Bun.spawnSync({
-    cmd: [
-      "git", "merge-file",
-      "-L", `${label} (ours)`,
-      "-L", `${label} (base)`,
-      "-L", `${label} (theirs)`,
-      oursPath, basePath, theirsPath,
-    ],
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  // `>0` is the conflict count and the file still carries the markers — the useful
-  // case. `255` (and anything else) is a real failure, which must stop the run
-  // rather than be read as "conflicted, carry on".
-  const code = run.exitCode ?? 1;
-  if (code === 255) {
-    return { why: `git merge-file could not run: ${run.stderr?.toString("utf8").trim() || "no message"}` };
+  for (const path of overwritten) {
+    const content = target.get(path);
+    // Unreachable: the list came from the map's own keys. Kept for the type.
+    if (content === undefined) return { why: `the target release does not carry \`${path}\`` };
+    const destination = at(path);
+    mkdirSync(dirname(destination), { recursive: true });
+    // A directory where the release ships a file: everything in it was a path this run
+    // removed, so nothing of the adopter's is under it, and the recursive delete only
+    // takes the directories those removals emptied.
+    if (isDirectoryAt(destination)) rmSync(destination, { recursive: true });
+    writeFileSync(destination, content);
   }
-  if (code < 0) {
-    return { why: `the merge of ${label} was interrupted: ${run.stderr?.toString("utf8").trim() || "no message"}` };
-  }
-  return { content: readFileSync(oursPath, "utf8"), conflicts: code };
+
+  return { result: { overwritten, removed, localDifferences } };
 }

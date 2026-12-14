@@ -116,55 +116,58 @@ const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/ru
  * drift apart. They had: the page's copy carried a `git checkout` line the notice's
  * did not, and their comments disagreed about which root to run at.
  *
- * What the block has to be is the reason it is this long. `unzip -o` is an
- * overwrite — every path the archive holds is replaced by the release's copy,
- * whether or not the adopter changed it, with nothing compared and no conflict to
- * see — so a procedure that stops there is not a second way to take a release, it
- * is the collision the update exists to report, with the adopter's edit gone
- * silently. So the extract is followed by the merge the machinery runs: one
- * `git merge-file` per path the release ships, against the release the tree came
- * from, with the labels the update's pull request carries.
+ * The block is the update's own route, run by hand. An update overwrites the delivery
+ * tree with the release's own files — there is no merge, no `git merge-file` and no
+ * marker anywhere in it — so the extract is not the trap it used to be: it is what
+ * taking a release IS. What makes it safe is what comes after it. Every path this tree
+ * had written itself is named, and its copy is still in the commit the extract was made
+ * over, because the overwrite replaces files and never history.
  *
- * The label is the whole path, because that is the one `update-apply.ts` passes:
- * `mergeFile(scratch, path, ...)`. A file name alone does not say which file —
- * `SKILL.md` is one per skill — so a block spelling `basename` would write markers
- * a person cannot line up against the update's, which is the whole point of naming
- * the sides at all.
+ * The comparison is against the release the tree CAME FROM, not against the new one,
+ * and that is the half a reader would get wrong: a path the release changed and this
+ * tree never touched differs from the new release and is not a local difference at all.
+ * `base` is read out of the commit rather than the worktree, because by the time the
+ * loop runs the extract has already replaced the manifest that records it.
  *
- * The loop walks the NEW release's own manifest rather than `git diff`, which is the
- * same domain the plan enumerates and is why the cases `git diff` cannot see are
- * still right: a path upstream added under a file of the adopter's never shows in a
- * diff (the extract left it untracked), and a path the adopter DELETED and upstream
- * still ships shows nowhere either — extracted, it would be resurrected over a
- * deletion the plan keeps.
+ * The loop walks the NEW release's own file list rather than `git diff`, which is the
+ * domain the plan enumerates: a path this tree DELETED is on that list and appears in no
+ * diff against the extract. The base release's own copy is the discriminator, and the
+ * order of the branches is the whole of it: whether `$d/$p` is there says what the path
+ * WAS, and only then does `HEAD:$p` say what this tree did with it. Asked the other way
+ * round, a path the release newly ADDS reads as one this tree deleted — and a file of
+ * the adopter's standing where the release adds one is never reported at all, which is
+ * the case the extract silently replaces.
  *
- * `tag` is the release being taken. The release the tree came from is read out of
- * the commit rather than the worktree, because by the time the loop runs the extract
- * has already replaced the file that records it.
+ * Nothing here stages anything. `gh release download` puts the archive in the working
+ * directory, which this procedure requires to be the repository root, and an
+ * `git add -A` after the extract would put that archive in the reader's next commit.
+ *
+ * `tag` is the release being taken.
  */
 export function handProcedureCommands(tag: string): string[] {
   return [
-    "# The release this tree came from, read from the commit: the extract below replaces the file.",
-    "base=$(git show HEAD:.github/atomaton-release.json | jq -r .version)",
-    `gh release download "$base" -R ${UPSTREAM_REPOSITORY} -p ${ASSET_NAME} -O atomaton-base.zip`,
-    `gh release download ${tag} -R ${UPSTREAM_REPOSITORY} -p ${ASSET_NAME}`,
-    `unzip -o ${ASSET_NAME}   # an overwrite, not a merge: the archive holds .github/, so run this at the repository root`,
+    "# A branch: the extract below replaces every path the release ships, and some are yours.",
+    "git switch -c take-release",
     "",
-    "# Every path this release ships, merged three ways: your commit (ours), the",
-    "# release you were on (base), and this one (theirs).",
-    "d=$(mktemp -d)",
-    `jq -r '.files[]' .github/atomaton-release.json > "$d/shipped"`,
-    'while IFS= read -r p; do',
-    '  if ! git show "HEAD:$p" > "$d/ours" 2>/dev/null; then',
-    '    unzip -p atomaton-base.zip "$p" > /dev/null 2>&1 && rm -f "$p"   # you deleted it: a merge keeps it deleted',
-    '  elif ! unzip -p atomaton-base.zip "$p" > "$d/base" 2>/dev/null; then',
-    '    mv "$d/ours" "$p"   # upstream added it under a file of yours: yours stays',
-    "  else",
-    '    git merge-file -L "$p (ours)" -L "$p (base)" -L "$p (theirs)" "$d/ours" "$d/base" "$p"',
-    '    if [ $? -eq 255 ]; then echo "$p: git merge-file could not run, so nothing was written back" >&2; exit 1; fi',
-    '    mv "$d/ours" "$p"',
+    "# The release this tree is on, read from the commit: the extract replaces the manifest.",
+    "base=$(git show HEAD:.github/atomaton-release.json | jq -r .version)",
+    `gh release download ${tag} -R ${UPSTREAM_REPOSITORY} -p ${ASSET_NAME}`,
+    `unzip -o ${ASSET_NAME}   # the archive holds .github/, so run this at the repository root`,
+    `gh release download "$base" -R ${UPSTREAM_REPOSITORY} -p ${ASSET_NAME} -O atomaton-base.zip`,
+    'd=$(mktemp -d) && unzip -q atomaton-base.zip -d "$d"',
+    "",
+    "# Every path this tree had written itself: it differs from the release it came from.",
+    "# The base release first: whether it shipped the path says what the path was, and",
+    "# only then does HEAD say what this tree did with it.",
+    "jq -r '.files[]' .github/atomaton-release.json | while IFS= read -r p; do",
+    '  if [ ! -f "$d/$p" ]; then',
+    '    if git show "HEAD:$p" > /dev/null 2>&1; then echo "yours where the release adds one: $p"; fi',
+    '  elif ! git show "HEAD:$p" > /dev/null 2>&1; then echo "deleted here: $p"',
+    '  elif ! git show "HEAD:$p" | cmp -s - "$d/$p"; then echo "changed here: $p"',
     "  fi",
-    'done < "$d/shipped"',
+    "done",
+    "",
+    "# Your copy of each is still in the commit: git show HEAD:<path>, or git checkout HEAD -- <path>",
     `rm -rf "$d" atomaton-base.zip ${ASSET_NAME}`,
   ];
 }
@@ -329,7 +332,7 @@ function autoUpdateWarningLines(failure: AutoUpdateFailure): string[] {
   return [
     "> [!WARNING]",
     `> \`update.on_new_release\` is \`${failure.mode}\` here, but nothing was started: ${failure.why}.`,
-    `> Take the release by hand with the steps below — they run the merge the update would, without a pull request — or see [move to a newer release](${UPGRADE_DOC}).`,
+    `> Take the release by hand with the steps below — they overwrite the delivery tree with the release's own files, without a pull request — or see [move to a newer release](${UPGRADE_DOC}).`,
     "",
   ];
 }
@@ -342,10 +345,12 @@ export interface PlanSummary {
   readonly add: readonly string[];
   /** Files upstream removed that this tree still has, unmodified. */
   readonly deleted: readonly string[];
-  /** Files changed on BOTH sides: the ones a merge has to reconcile. */
-  readonly both: readonly string[];
-  /** Paths the plan will not touch without a person. */
-  readonly kept: readonly PlanEntry[];
+  /**
+   * Every path where this tree differs from the release it came from: the ones an
+   * overwrite would replace, and therefore the whole of what stands between this
+   * tree and the release.
+   */
+  readonly localDifferences: readonly PlanEntry[];
 }
 
 /** The issue's title: what changed, and where this tree stands. */
@@ -407,14 +412,15 @@ export function noticeBody(input: NoticeInput): string {
     );
   } else {
     lines.push(
-      verdictSentence(input.localVersion, input.latestVersion, input.plan.both.length, input.plan.kept.length),
+      verdictSentence(input.localVersion, input.latestVersion, input.plan.localDifferences.length),
       "",
       "Nothing has been changed for you: this is a notice, and the upgrade is a decision.",
       "",
       "Comment **`!upgrade`** on this issue, or run the **Atomaton Update** workflow from the Actions tab.",
-      "The update applies the release to `.github/` on a branch and merges it itself when nothing in this",
-      "tree collides; a file this tree changed AND upstream changed is what stops it at a pull request,",
-      "where the resolution is yours to make — comment on that pull request and ask an agent to help.",
+      "The update overwrites `.github/` with the release's own files on a branch, and merges it itself only",
+      "when this tree differs from its release nowhere. A path that does differ is not lost: the release's",
+      "copy stands there, one follow-up issue names every such path with where your copy still is, and the",
+      "update's pull request waits for the commits that write them back.",
       "",
     );
     const plan = input.plan;
@@ -426,44 +432,35 @@ export function noticeBody(input: NoticeInput): string {
       `| Files updated (this tree never changed them) | ${plan.take.length} |`,
       `| Files added | ${plan.add.length} |`,
       `| Files removed (unmodified here) | ${plan.deleted.length} |`,
-      `| Files changed on **both** sides | ${plan.both.length} |`,
-      `| Paths the plan will not touch without a person | ${plan.kept.length} |`,
+      `| Paths where this tree differs from ${input.localVersion} | ${plan.localDifferences.length} |`,
       "",
     );
-    if (plan.both.length > 0) {
+    if (plan.localDifferences.length > 0) {
       lines.push(
-        "The both-sides files are where your edits and upstream's meet:",
+        "These are the paths an overwrite would replace. Your copy of each is still in the branch's",
+        "history, and the follow-up issue says which commit holds it:",
         "",
-        ...plan.both.slice(0, 10).map((path) => `- \`${path}\``),
-        ...(plan.both.length > 10 ? [`- …and ${plan.both.length - 10} more`] : []),
-        "",
-      );
-    }
-    if (plan.kept.length > 0) {
-      lines.push(
-        "The plan leaves these alone until a person says otherwise:",
-        "",
-        ...plan.kept.slice(0, 10).map((entry) => `- \`${entry.path}\``),
-        ...(plan.kept.length > 10 ? [`- …and ${plan.kept.length - 10} more`] : []),
+        ...plan.localDifferences.slice(0, 10).map((entry) => `- \`${entry.path}\` (upstream ${entry.upstream})`),
+        ...(plan.localDifferences.length > 10 ? [`- …and ${plan.localDifferences.length - 10} more`] : []),
         "",
       );
     }
   }
 
   lines.push(
-    "**Or by hand.** `unzip -o` on its own is an overwrite, not a merge: it replaces every",
-    "path the release ships, including a file you edited and upstream never touched. The",
-    "commands below add the merge back — the same `git merge-file` the update runs, with the",
-    "labels it writes into the markers — so a file both sides changed is reconciled rather",
-    "than overwritten. What they are still not is the update: no pull request, no checks run",
-    "on it, no record of what was decided, and no deletion of a path upstream stopped",
-    "shipping — the section below is that list:",
+    "**Or by hand.** This is the update's own route, run yourself: the release's files",
+    "overwrite the delivery tree, and the paths this tree had written itself are the ones",
+    "that overwrite replaced. Your copy of each is still in the commit, so nothing is lost —",
+    "what is missing is the decision, per path. What by hand does not give you is the pull",
+    "request, the checks run on it, the record of what was decided, and the follow-up issue",
+    "that names the replaced paths for you — the section below is the paths upstream",
+    "stopped shipping, which this route does not delete either:",
     "",
     "```bash",
     ...handProcedureCommands(input.latestVersion),
     "```",
     "",
-    `What to keep, and which files an upgrade replaces: [move to a newer release](${UPGRADE_DOC}).`,
+    `What a restore is, and which files an upgrade replaces: [move to a newer release](${UPGRADE_DOC}).`,
     "",
     "## Files upstream no longer ships",
     "",
@@ -780,8 +777,7 @@ function main(): void {
       take: computed.take,
       add: computed.add,
       deleted: computed.delete,
-      both: computed.merge,
-      kept: computed.kept,
+      localDifferences: computed.localDifferences,
     };
   }
 

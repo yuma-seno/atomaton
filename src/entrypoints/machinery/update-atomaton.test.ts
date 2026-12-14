@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { crc32 } from "node:zlib";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
@@ -218,6 +218,10 @@ function rules(
     { match: [`repos/owner/repo`], stdout: options.defaultBranch ?? "main" },
     {
       match: ["pr", "list"],
+      // A body is an argv element like any other, and `match` is a substring test: a
+      // pull request body carrying the word this rule is named by would answer the
+      // `pr create` that posted it. Measured, on a body that said "list" once.
+      notMatch: ["--body"],
       stdout: JSON.stringify(
         options.openPr
           ? [{ number: options.openPr, state: "OPEN", isCrossRepository: false }]
@@ -256,42 +260,6 @@ function rules(
  * `pr-agent` names `engineer`; `pr` names nobody, because nothing would be read.
  */
 const PR_AGENT = "base_branch: main\ndeploy: {}\nupdate:\n  on_new_release: pr-agent\nagents:\n  on_update_conflict: engineer\n";
-const PR_ONLY = "base_branch: main\ndeploy: {}\nupdate:\n  on_new_release: pr\n";
-
-/** The id the fake `gh` answers with where the directive comment is posted. */
-const DIRECTIVE_ID = 555;
-
-/**
- * What a run for an agent on pull request #9 asks GitHub, in the order that decides it.
- *
- * The dispatch is the runner's own machinery -- target state, then the thread read
- * that proves the directive comment is visible, then the dispatch. Written as rules
- * rather than asserted from the outside because the real thing is exercised: the
- * closed-target guard and the marker check run here, and a run that skipped them
- * would pass a shallower test.
- */
-function dispatchRules(): FakeGhRule[] {
-  return [
-    // More specific first: the comments URL contains the issue URL, and the generic
-    // `issue comment` rule in `rules()` matches both.
-    {
-      match: ["api", "repos/owner/repo/issues/9/comments", "POST"],
-      stdout: String(DIRECTIVE_ID),
-    },
-    {
-      match: ["api", "repos/owner/repo/issues/9/comments"],
-      stdout: JSON.stringify([{ id: DIRECTIVE_ID, body: "", user: { type: "Bot" } }]),
-    },
-    {
-      match: ["api", "repos/owner/repo/issues/9"],
-      stdout: JSON.stringify({ state: "open", pull_request: {}, labels: [] }),
-    },
-    // The dispatch itself, matched on the workflow's name as well: `workflow` and
-    // `run` are short enough to appear inside a pull request BODY, and a rule that
-    // answers `pr create` with this one is a test measuring itself.
-    { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "" },
-  ];
-}
 
 const run = (
   dir: string,
@@ -325,7 +293,7 @@ describe("a run that cannot start", () => {
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("not clean");
-    expect(r.ghCalls.filter((call) => call[0] === "pr")).toEqual([]);
+    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] !== "list")).toEqual([]);
     expect(pushedTip(bare, updateBranchFor("v0.2.0"))).toBeNull();
   });
 
@@ -345,7 +313,7 @@ describe("a run that cannot start", () => {
     });
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("the target release (v0.2.0) could not be read");
-    expect(r.ghCalls.filter((call) => call[0] === "pr")).toEqual([]);
+    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] !== "list")).toEqual([]);
   });
 });
 
@@ -677,414 +645,173 @@ describe("a clean update continued", () => {
     const body = (r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [])[
       (r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? []).indexOf("--body") + 1
     ] ?? "";
-    expect(body).toContain("the update applies itself");
+    expect(body, "a tree with no local difference loses nothing").toContain("lost nothing");
     expect(body).toContain(`\`${GONE}\``);
   });
 });
 
-describe("a stopped update", () => {
-  /**
-   * The file both sides changed: the machinery applies the whole plan, commits it
-   * with markers where the collision is, and opens the pull request WITHOUT asking
-   * for the merge — the stop is the design, and the report is the deliverable.
-   */
-  test("the pull request stands, the merge is not requested, and the thread is told where", () => {
-    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "check: customised by the adopter\n" }, "v0.1.0");
+/**
+ * The one stop this version has: a tree that differs from the release it came from.
+ *
+ * The update overwrites the delivery tree with the release's own files, so it cannot
+ * tell the repository's words from the release's — and until the work that preserves
+ * them lands, applying over them would delete them with no trace. So the run refuses
+ * before it writes anything, and the paths are the report.
+ */
+/**
+ * What an overwrite replaces is reported, not refused (#1374).
+ *
+ * The update overwrites the delivery tree with the release's own files, so a path this
+ * repository had written itself cannot survive the copy. Refusing the whole plan over
+ * one, as this run used to, left an adopting tree unable to take any release at all —
+ * including the release that fixes its update path. So the release is taken, the paths
+ * are named in the pull request, and the follow-up issue the first-stage check opens
+ * hands them back. The half that must still wait is the merge: it is the restoring
+ * commits that finish this pull request, not the run's own check.
+ */
+describe("an update that replaces content this repository wrote", () => {
+  test("the overwrite applies, the pull request names the path, and nothing merges yet", () => {
+    const { dir, bare } = fixtureRepo({ ...BASE_FILES, [CHECK]: "check: customised by the adopter\n" }, "v0.1.0");
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
     expect(r.status).toBe(0);
 
+    // The overwrite happened: the release's copy is what the tree holds now, and the
+    // commit is the machinery's on the update branch.
+    expect(readFileSync(join(dir, CHECK), "utf8")).toBe("check: two\n");
+    expect(pushedTip(bare, updateBranchFor("v0.2.0"))).not.toBeNull();
+
     const created = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create");
     expect(created).toHaveLength(1);
-    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "merge")).toEqual([]);
-    // And this tree is on the default mode, so no agent is started for the collision:
-    // the pull request standing is all the run leaves behind for whoever reads it.
-    expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
-
-    const body = (created[0] ?? [])[(created[0] ?? []).indexOf("--body") + 1] ?? "";
-    expect(body).toContain("needs a decision");
+    const create = created[0] ?? [];
+    const body = create[create.indexOf("--body") + 1] ?? "";
     expect(body).toContain(`\`${CHECK}\``);
+    expect(body, "the kind of difference is part of what is reported").toContain("upstream modified");
+    expect(body).toContain("Paths this overwrite replaced");
+    expect(body).toContain("opens one follow-up issue");
+    expect(body, "the body does not promise a merge this run will not make").toContain("does not merge itself");
 
-    // The markers live in the committed file, not in the body — that is what an
-    // agent resolving on the pull request sees, named by both sides.
-    const collided = readFileSync(join(dir, CHECK), "utf8");
-    expect(collided).toContain("<<<<<<<");
-    expect(collided).toContain("(ours)");
-    expect(collided).toContain("(theirs)");
-
-    const comments = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
-    expect(comments).toHaveLength(1);
-    const comment = (comments[0] ?? [])[(comments[0] ?? []).indexOf("--body") + 1] ?? "";
-    expect(comment).toContain(`\`${CHECK}\``);
-    expect(comment).toContain("#9");
-    expect(comment).toContain("nothing merges until someone does");
+    // The merge is the follow-up's, not this run's: nothing is merged, and the notice
+    // stays open because the release is on a branch rather than on the base branch.
+    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "merge")).toEqual([]);
+    expect(r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "close")).toEqual([]);
+    expect(r.stderr, "the log says why it stands").toContain("stands unmerged");
   });
 
-  test("a run that came from a thread answers that thread too", () => {
-    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0");
+  /**
+   * The second kind of difference, and the one easiest to get wrong: a deletion. The
+   * overwrite puts the release's copy back, which is why this path is in the list — the
+   * tree deliberately does not have it, and the follow-up is where that is decided.
+   */
+  test("a path this tree deleted is replaced too, and named", () => {
+    // The tree deleted `GONE`; both releases still ship it, unchanged, so the release
+    // being taken has nothing to say about the path and the tree alone decided it.
+    const keptOnly: Tree = { [CHECK]: "check: one\n" };
+    const target: Tree = { [CHECK]: "check: two\n", [GONE]: "gone: one\n" };
+    // The tree lacks `GONE`, which its own release shipped, and the target still ships it.
+    const { dir, bare } = fixtureRepo(keptOnly, "v0.1.0");
+    const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
+      cwd: dir,
+      env: { ATOMATON_UPDATE_TOKEN: "tok" },
+      rules: rules("v0.2.0", { base: BASE_FILES, target, notice: 12 }),
+    });
+    expect(r.status).toBe(0);
+    expect(pushedTip(bare, updateBranchFor("v0.2.0"))).not.toBeNull();
+    expect(existsSync(join(dir, GONE)), "the overwrite put the release's copy back").toBe(true);
+
+    const created = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create");
+    const create = created[0] ?? [];
+    const body = create[create.indexOf("--body") + 1] ?? "";
+    expect(body).toContain(`\`${GONE}\``);
+  });
+
+  /**
+   * The thread that asked hears the state it is actually in.
+   *
+   * `--source` is the thread a `!upgrade` came from, and the note this run leaves there
+   * used to say "once the checks pass, it can merge" for every unmerged pull request.
+   * On this pull request that is the one piece of advice that undoes the change: the
+   * merge waits for the commits the follow-up issue asks for, and a person who merges
+   * first puts the release on the base branch with this repository's own words still
+   * missing.
+   */
+  test("the thread that asked is told the merge waits for the restoring commits", () => {
+    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "check: customised by the adopter\n" }, "v0.1.0");
     const r = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
     expect(r.status).toBe(0);
-    const comments = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
-    // One to the notice, one to the thread that asked.
-    expect(comments).toHaveLength(2);
-    const toSource = (comments[1] ?? [])[(comments[1] ?? []).indexOf("--body") + 1] ?? "";
-    expect(toSource).toContain("stopped at a pull request");
+
+    const writes = commentWrites(r.ghCalls);
+    const asked = writes.find((write) => write.number === "31")?.body ?? "";
+    expect(asked).toContain("does not merge itself yet");
+    expect(asked).toContain("follow-up issue");
+    expect(asked, "the sentence that would undo the follow-up").not.toContain("once they pass, it can merge");
   });
 
   /**
-   * A plan with `keep` entries is clean -- nothing collided, nothing of the
-   * tree's was overwritten -- and the run does not get to say "this needs a
-   * decision here" and then make it. Kept paths are the plan declining to act
-   * without a person, so the merge gate treats them like conflicts: the pull
-   * request stands with the plan applied, and the notice stays open.
+   * And the notice hears it too, which is the half an `!upgrade` on the notice itself
+   * loses: there `--source` IS the notice, so the source thread is skipped as a
+   * duplicate and the replaced paths would otherwise reach nobody. The hourly
+   * re-dispatch re-posts the same body, so the report is deduped by its words.
    */
-  test("a clean plan with kept paths stops for a person, and says which paths", () => {
-    // The keep comes from upstream ADDING a file at a path the tree already
-    // holds as its own -- the plan reports the collision and writes nothing:
-    // an update must not clobber an adopter's file with the release's new one.
-    // Zero conflicts, one keep. (A tree-deletion keep needs the fixture's base
-    // zip to know the file, which it does not when the tree lacks it.)
-    const tree: Tree = { ...BASE_FILES, ".github/atomaton/adopted.md": "the adopter's own file\n" };
-    const target: Tree = { ...TARGET_FILES, ".github/atomaton/adopted.md": "a file upstream started shipping\n" };
-    const { dir } = fixtureRepo(tree, "v0.1.0");
-    const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
-      cwd: dir,
-      env: { ATOMATON_UPDATE_TOKEN: "tok" },
-      rules: rules("v0.2.0", { target, notice: 12 }),
-    });
-    expect(r.status).toBe(0);
+  test("the notice is told once, however often the update is re-dispatched", () => {
+    // Two dispatches of one release are two checkouts of the tree it is applied to, not
+    // one tree run twice: the first run takes the release, and a second run in the same
+    // checkout is an update with nothing to do.
+    const first = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0");
+    const began = run(first.dir, ["--source", "12"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
+    expect(began.status).toBe(0);
+    const said = commentWrites(began.ghCalls).find((write) => write.number === "12")?.body ?? "";
+    expect(said).toContain("does not merge itself yet");
 
-    const created = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create");
-    expect(created).toHaveLength(1);
-    // The stop: no merge was asked for and nothing was watched.
-    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "merge")).toEqual([]);
-    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "checks")).toEqual([]);
-    // The notice is NOT closed: no merge, so its promise is unkept.
-    expect(r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "close")).toEqual([]);
-
-    const body = (created[0] ?? [])[(created[0] ?? []).indexOf("--body") + 1] ?? "";
-    expect(body).toContain("a decision here");
-    expect(body).toContain("the plan will not touch without a person");
-
-    // Whatever conflicted, the tree shows it, and it is not the adopted file:
-    // a keep never gets markers, and the adopter's own file is still theirs.
-    expect(readFileSync(join(dir, ".github/atomaton/adopted.md"), "utf8")).toBe("the adopter's own file\n");
-
-    // The comment names the kept path and where the decision lives.
-    const comments = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
-    const comment = (comments[0] ?? [])[(comments[0] ?? []).indexOf("--body") + 1] ?? "";
-    expect(comment).toContain("adopted.md");
-    expect(comment).toContain("#9");
-    expect(comment).toContain("merge by hand");
+    const again = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0");
+    const second = run(again.dir, ["--source", "12"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, [
+      {
+        match: ["api", "repos/owner/repo/issues/12/comments"],
+        notMatch: ["POST"],
+        stdout: JSON.stringify([{ id: 1, body: said }]),
+      },
+    ]);
+    expect(second.status).toBe(0);
+    expect(
+      commentWrites(second.ghCalls).filter((write) => write.number === "12"),
+      "the notice already says it",
+    ).toEqual([]);
   });
 
   /**
-   * `update.on_new_release: pr-agent`, and the collision it was configured for.
-   *
-   * The agent is started on the pull request itself, not on the notice: the notice is
-   * where the release was announced, and the work is on the branch. Resolving markers
-   * is a judgement about two edits, and the conflict is the whole input it needs.
+   * `update.on_new_release: pr-agent` is read where the follow-up issue is opened, not
+   * here: this run has no issue and no pull request the agent could be started on
+   * before the overwrite commit exists. What this pins is that the update run itself
+   * starts nobody — a dispatch from here would be a second answer to the same question.
    */
-  test("`pr-agent` starts the named agent on the pull request that stopped", () => {
+  test("`pr-agent` starts nobody here; the follow-up issue is where an agent is named", () => {
     const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised by the adopter\n" }, "v0.1.0", PR_AGENT);
-    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, dispatchRules());
-    expect(r.status).toBe(0);
-
-    // The stop is unchanged: nothing was merged and no check was watched.
-    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "merge")).toEqual([]);
-    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "checks")).toEqual([]);
-
-    const sent = r.ghCalls.filter((call) => call[0] === "workflow");
-    expect(sent, "one run, for the agent the config names").toHaveLength(1);
-    expect(sent[0]).toContain("atomaton-runner.yml");
-    expect(sent[0]).toContain("agent=engineer");
-    expect(sent[0], "on the pull request, not the issue that announced it").toContain("type=pr");
-    expect(sent[0]).toContain("number=9");
-
-    // The directive is a comment on the pull request, and it is this dispatch's ask.
-    const directive = r.ghCalls.find((call) => call[0] === "api" && call.includes("POST"));
-    expect(directive, "the agent is told what to do on the thread it will read").toBeDefined();
-    expect((directive ?? []).join(" ")).toContain("repos/owner/repo/issues/9/comments");
-
-    // The notice reports what actually started, not what was meant to.
-    const comments = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
-    const toNotice = (comments[0] ?? [])[(comments[0] ?? []).indexOf("--body") + 1] ?? "";
-    expect(toNotice).toContain("engineer");
-    expect(toNotice).toContain("has been started");
-    // #1055(b): a resolved conflict is not the end of the road for a person. The agent
-    // ends its run naming `reviewer`, and the ordinary route — green checks, review, the
-    // merge that follows — carries the pull request. The sentence used to say "the merge
-    // itself is a person's", which contradicted the directive the same dispatch posts
-    // (#1014) and left a person waiting to do a merge the machinery would offer them.
-    expect(toNotice).not.toContain("the merge itself is a person's");
-    expect(toNotice).toContain("the reviewer is dispatched");
-  });
-
-  /**
-   * The validation-bypass state: `pr-agent` asks for a run and no agent is named.
-   *
-   * `configProblems` refuses the pair, so reaching a run with it means the config was
-   * changed outside a pull request. What matters here is that it cannot be read as
-   * "there is nothing configured, so carry on": the pull request stands, nobody is
-   * started, and the thread that asked is told nothing merges until someone acts. That
-   * is the same stop `pr` mode leaves -- said to a person rather than left as a branch
-   * carrying markers with no account of who is coming.
-   */
-  test("`pr-agent` with no agent named stops at the pull request for a person", () => {
-    const UNSET = "base_branch: main\ndeploy: {}\nupdate:\n  on_new_release: pr-agent\nagents:\n  on_config_finding: engineer\n  on_agent_issue: atomaton\n";
-    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised by the adopter\n" }, "v0.1.0", UNSET);
-    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, dispatchRules());
-    expect(r.status).toBe(0);
-
-    // Nothing merges itself, and no agent was started for the collision.
-    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "merge")).toEqual([]);
-    expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
-
-    // The thread that asked is told where the decision is, and that nothing happens
-    // without somebody acting on it.
-    const comments = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
-    const comment = (comments[0] ?? [])[(comments[0] ?? []).indexOf("--body") + 1] ?? "";
-    expect(comment).toContain("#9");
-    expect(comment).toContain("nothing merges until someone does");
-  });
-
-  /**
-   * The pull request body says an agent is coming, so a reader there is not told to go find
-   * one — and it says what actually happened (#1055). The body is an argument of the call
-   * that OPENS the pull request, so the first wording can only be the intention; once the
-   * dispatch has answered the same body is written again with the result. A refused
-   * dispatch has no notice issue to report into on an Actions button or a scheduled run, so
-   * this rewrite is the only thing that reaches every update.
-   */
-  test("`pr-agent` writes the resolution into the pull request body as well", () => {
-    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0", PR_AGENT);
-    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, dispatchRules());
-    const created = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
-    const opened = created[created.indexOf("--body") + 1] ?? "";
-    expect(opened).toContain("engineer");
-    // What the pull request can say before anything was started: the intention.
-    expect(opened).toContain("will be started on it to resolve them");
-    expect(opened).not.toContain("has been started on it");
-    // And the same body after the dispatch answered: what happened.
-    const edited = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "edit") ?? [];
-    expect(edited, "the body is rewritten with the dispatch's answer").toContain("9");
-    const rewritten = edited[edited.indexOf("--body") + 1] ?? "";
-    expect(rewritten).toContain("has been started on it to resolve them");
-    expect(rewritten).not.toContain("will be started on it");
-  });
-
-  /**
-   * The other half of the same rewrite: a resolver that could not be started. The body said
-   * it would be; the answer is that it was not, and the markers stay for whoever picks the
-   * pull request up. Before #1055 the body kept "is started on it" for good, because only
-   * the notice issue or the source thread was corrected.
-   */
-  test("a resolver that could not be started is taken back in the body too", () => {
-    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0", PR_AGENT);
-    // The dispatch is refused: `gh workflow run` exits non-zero.
-    const refusing = [
-      ...dispatchRules().filter((rule) => !rule.match.includes("workflow")),
-      // The workflow's name is part of the match: `workflow` and `run` are short enough to
-      // appear inside the pull request body this same call posts.
-      { match: ["workflow", "run", "atomaton-runner.yml"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
-    ];
-    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, refusing);
-    expect(r.status).toBe(0);
-    const edited = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "edit") ?? [];
-    const body = edited[edited.indexOf("--body") + 1] ?? "";
-    expect(body).toContain("could not be started");
-    expect(body).not.toContain("has been started on it");
-    expect(body).not.toContain("will be started on it");
-  });
-
-  /**
-   * The conflict the agent cannot carry through: `.github/workflows/` is a path its
-   * token may not write, so resolving those markers is a push GitHub rejects. The
-   * machinery does not pre-sort the list — the agent is started with the whole
-   * conflict and told which part is a person's — so a pull request mixing the two
-   * kinds stops half-resolved rather than not at all.
-   */
-  test("a workflow conflict is a person's, and a mixed pull request still starts the agent", () => {
-    const ORDINARY = "docs/page.md";
-    const base: Tree = { ...BASE_FILES, [ORDINARY]: "the adopter's words\n" };
-    const target: Tree = { ...TARGET_FILES, [ORDINARY]: "the release's words\n" };
-    const { dir } = fixtureRepo(
-      { ...base, [CHECK]: "customised by the adopter\n", [ORDINARY]: "the adopter's words, edited\n" },
-      "v0.1.0",
-      PR_AGENT,
-    );
-    const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
-      cwd: dir,
-      env: { ATOMATON_UPDATE_TOKEN: "tok" },
-      rules: [...dispatchRules(), ...rules("v0.2.0", { base, target, notice: 12 })],
-    });
-    expect(r.status).toBe(0);
-
-    // Both sides collided: one path under `.github/workflows/`, one outside it.
-    expect(readFileSync(join(dir, CHECK), "utf8")).toContain("<<<<<<<");
-    expect(readFileSync(join(dir, ORDINARY), "utf8")).toContain("<<<<<<<");
-
-    // Started anyway, on the pull request: no path is withheld from what it reads.
-    const sent = r.ghCalls.filter((call) => call[0] === "workflow");
-    expect(sent, "one run, for the agent the config names").toHaveLength(1);
-    expect(sent[0]).toContain("agent=engineer");
-
-    const directive = r.ghCalls.find((call) => call[0] === "api" && call.includes("POST")) ?? [];
-    const told = directive.find((arg) => arg.startsWith("body=")) ?? "";
-    expect(told, "the agent is told where its token stops").toContain("`.github/workflows/`");
-    expect(told).toContain("a person's");
-
-    // The pull request body and the thread that asked carry the same exception.
-    const created = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
-    expect(created[created.indexOf("--body") + 1] ?? "").toContain("`.github/workflows/`");
-    const commented = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment")[0] ?? [];
-    expect(commented[commented.indexOf("--body") + 1] ?? "").toContain("`.github/workflows/`");
-  });
-
-  /**
-   * The mode is a policy for the collision, not for the command that started the run.
-   * A person's `!upgrade` on a `pr-agent` repository collides exactly like the notice's
-   * dispatch does, and the repository said what should happen then.
-   */
-  test("`pr-agent` starts the agent however the update was started", () => {
-    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0", PR_AGENT);
-    const r = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, dispatchRules());
-    expect(r.status).toBe(0);
-    expect(r.ghCalls.filter((call) => call[0] === "workflow")).toHaveLength(1);
-  });
-
-  /**
-   * `pr` is the mode that stops at the pull request, and stopping there means starting
-   * nobody: the whole difference between the two modes is this one dispatch.
-   */
-  test("`pr` leaves the same conflict for a person, and starts no agent", () => {
-    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0", PR_ONLY);
-    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, dispatchRules());
-    expect(r.status).toBe(0);
-    expect(r.ghCalls.filter((call) => call[0] === "workflow"), "no mode, no run").toEqual([]);
-    expect(r.ghCalls.filter((call) => call[0] === "api" && call.includes("POST"))).toEqual([]);
-
-    const comments = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
-    const toNotice = (comments[0] ?? [])[(comments[0] ?? []).indexOf("--body") + 1] ?? "";
-    expect(toNotice).toContain("nothing merges until someone does");
-    expect(toNotice).not.toContain("engineer");
-  });
-
-  /**
-   * A kept path and a collision on the same pull request (#1055's review). The kept path
-   * stops the run before the conflict branch's dispatch, so nobody is started — and the
-   * body, which said a resolver "will be started", has to say that rather than keep a
-   * promise the comment beside it contradicts. Before this, the rewrite only happened on
-   * the conflict branch, so this path left the promise standing for good.
-   */
-  test("a kept path beside a conflict starts nobody, and the body says so", () => {
-    const tree: Tree = {
-      ...BASE_FILES,
-      [CHECK]: "customised by the adopter\n",
-      ".github/atomaton/adopted.md": "the adopter's own file\n",
-    };
-    const target: Tree = {
-      ...TARGET_FILES,
-      ".github/atomaton/adopted.md": "a file upstream started shipping\n",
-    };
-    const { dir } = fixtureRepo(tree, "v0.1.0", PR_AGENT);
-    const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
-      cwd: dir,
-      env: { ATOMATON_UPDATE_TOKEN: "tok" },
-      rules: [...dispatchRules(), ...rules("v0.2.0", { target, notice: 12 })],
-    });
-    expect(r.status).toBe(0);
-    // The kept path decides it: nobody is started, though a conflict is there too.
-    expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
-    const edited = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "edit") ?? [];
-    const body = edited[edited.indexOf("--body") + 1] ?? "";
-    expect(body, "the body says what happened to the resolver").toContain("was not started");
-    expect(body).toContain("kept paths");
-    expect(body).not.toContain("will be started on it");
-  });
-
-  /**
-   * A kept path is the plan declining to decide -- not a collision -- and no mode
-   * starts an agent for a question the plan refused to answer.
-   */
-  test("`pr-agent` starts nobody for a kept path", () => {
-    const tree: Tree = { ...BASE_FILES, ".github/atomaton/adopted.md": "the adopter's own file\n" };
-    const target: Tree = { ...TARGET_FILES, ".github/atomaton/adopted.md": "a file upstream started shipping\n" };
-    const { dir } = fixtureRepo(tree, "v0.1.0", PR_AGENT);
-    const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
-      cwd: dir,
-      env: { ATOMATON_UPDATE_TOKEN: "tok" },
-      rules: [...dispatchRules(), ...rules("v0.2.0", { target, notice: 12 })],
-    });
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
     expect(r.status).toBe(0);
     expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
   });
 });
 
 /**
- * The one setting the run reads back OFF THE TREE it has just written is the
- * collision policy: it is read at the pull request, after apply, commit and push,
- * rather than carried in from whoever started the run. When that file is itself a
- * path both sides changed, what the run reads is a config.yaml carrying conflict
- * markers — and the parse used to take the run down between the push and the pull
- * request, leaving a marker-carrying branch, no pull request and nobody told (#638).
+ * The two trailers the first-stage check reads (#1373).
+ *
+ * `Atomaton-Overwrite` names the release this tree became, `Atomaton-From` the one it
+ * came from; together they pick an overwrite commit out of a branch's history, and
+ * `Atomaton-From` is the release whose asset the local differences are recomputed
+ * against. Read back through git's own trailer parser, because the next reader is git.
  */
-describe("an update whose own config.yaml collided", () => {
-  const CONFIG = ".github/atomaton/config.yaml";
-  /**
-   * `pr-agent`, so a policy that WAS read would dispatch `engineer`. A test tree on
-   * the default mode could not tell "could not read it" from "read it, nothing to do".
-   */
-  const CONFIG_BASE = "base_branch: main\ndeploy: {}\nupdate:\n  on_new_release: pr-agent\nagents:\n  on_update_conflict: engineer\n";
-  // Both sides change the same line, so `git merge-file` collides: the markers in
-  // the tree below are a real three-way merge's, not a hand-written fixture.
-  const CONFIG_TREE = CONFIG_BASE.replace("base_branch: main", "base_branch: trunk");
-  const CONFIG_TARGET = CONFIG_BASE.replace("base_branch: main", "base_branch: mainline");
-
-  test("the pull request is opened and a person is told, instead of the run dying on the parse", () => {
-    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0", CONFIG_TREE);
-    const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
-      cwd: dir,
-      env: { ATOMATON_UPDATE_TOKEN: "tok" },
-      rules: [
-        ...dispatchRules(),
-        ...rules("v0.2.0", {
-          base: { ...BASE_FILES, [CONFIG]: CONFIG_BASE },
-          target: { ...TARGET_FILES, [CONFIG]: CONFIG_TARGET },
-          notice: 12,
-        }),
-      ],
-    });
+describe("the overwrite commit", () => {
+  test("names both releases, as trailers git can read", () => {
+    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
     expect(r.status).toBe(0);
 
-    // The pull request exists and carries the collision; nothing merged itself.
-    const created = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create");
-    expect(created).toHaveLength(1);
-    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "merge")).toEqual([]);
-    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "checks")).toEqual([]);
-
-    const body = (created[0] ?? [])[(created[0] ?? []).indexOf("--body") + 1] ?? "";
-    expect(body).toContain(`\`${CONFIG}\``);
-    expect(body).toContain("needs a decision");
-
-    // The markers are in the committed file the run could not read back.
-    expect(readFileSync(join(dir, CONFIG), "utf8")).toContain("<<<<<<<");
-
-    // `pr-agent` starts `engineer` only when the policy was read; unreadable is
-    // nobody started, which is what `issue` and `pr` do.
-    expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
-
-    // The thread that asked is told where the decision is, and the notice stays
-    // open: no merge happened, so its promise is still unkept.
-    const comments = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
-    expect(comments).toHaveLength(1);
-    const comment = (comments[0] ?? [])[(comments[0] ?? []).indexOf("--body") + 1] ?? "";
-    expect(comment).toContain(`\`${CONFIG}\``);
-    expect(comment).toContain("#9");
-    expect(comment).toContain("nothing merges until someone does");
-    expect(r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "close")).toEqual([]);
-
-    // And the log says why no agent was started, rather than silently dropping it.
-    expect(r.stderr).toContain("config.yaml could not be read");
+    const trailers = spawnSync(
+      "git",
+      ["--git-dir", bare, "log", "-1", "--format=%(trailers)", updateBranchFor("v0.2.0")],
+      { encoding: "utf8", env: hermeticEnv() },
+    ).stdout;
+    expect(trailers).toContain("Atomaton-Overwrite: v0.2.0");
+    expect(trailers).toContain("Atomaton-From: v0.1.0");
   });
 });
 

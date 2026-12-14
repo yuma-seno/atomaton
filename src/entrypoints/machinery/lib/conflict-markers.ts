@@ -4,10 +4,10 @@
  *
  * ## Why validation measures this rather than inferring it from a red check
  *
- * The update machinery writes a collision into the tree as markers where a release
- * and this repository both changed a file, and a pull request carrying them is not a
- * pull request that failed — it is one waiting for somebody to resolve it. CI cannot
- * tell the two apart: it runs the repository's commands against a half-merged file and
+ * A merge leaves markers in a tree — a person's own, or an agent's resolution of one —
+ * and a pull request carrying them is not a pull request that failed: it is one waiting
+ * for somebody to resolve it. CI cannot tell
+ * the two apart: it runs the repository's commands against a half-merged file and
  * reports a compile or parse error, which reads on the pull request as a red check
  * with no reason (#671). Reading the tree for markers is what lets the validation say
  * which of the two it is, and where.

@@ -128,17 +128,20 @@ the moment it merges. Two breakages reached the running system exactly that way.
 
 The ordinary route is **Release**, which publishes the release and then dispatches
 the update machinery to take it onto this repository's own `.github/` — the same
-three-way plan an adopter gets. To apply a release on its own — an older one, or
+overwrite an adopter gets. To apply a release on its own — an older one, or
 after a run with `deploy: false` — dispatch **Atomaton Update**
 (`.github/workflows/atomaton-update.yml`) from the Actions tab. The machinery
-opens the pull request and merges it when the plan is clean; where the tree and
-the release both changed a file, it stops there for a person. `.github/**` is in
-`merge.governed_paths`, so what it cannot decide is a person's to review.
+opens the pull request and merges it when this tree differs from its release
+nowhere; where it differs — an edit, a deletion, a file of its own where the
+release ships one — it stops before writing anything and names the paths.
+`.github/**` is in `merge.governed_paths`, so what it cannot decide is a
+person's to review.
 
-The application is a three-way merge against the manifest, not a rebuild: a file
-the release ships takes the new version, a file this repository edited keeps its
-words, and a path the release does not ship — `release.yml`, the release scripts,
-the customized skills — is never proposed for an update at all.
+The application is an overwrite from the release's manifest, not a rebuild: a file
+the release ships takes the new version, a file this repository changed stops the
+run rather than being replaced under it, and a path the release does not ship —
+`release.yml`, the release scripts, the customized skills — is never proposed for
+an update at all.
 
 ## Fixing the machinery prose from inside a run
 
@@ -173,12 +176,12 @@ What happens when the fix lands, in three parts:
   straight off the default branch — there is nothing to build or restart — so the
   fix is live for every agent that starts after the merge. It never reaches the
   run that wrote it.
-- **An update merges three-way around it, and never reverts it.** The update
-  machinery's plan enumerates the release, never the tree: a path the release does
-  not ship — this repository's own skills among them — is never proposed for an
-  update, so a fix living directly under `.github/` survives every update. A file
-  the release also ships is three-way merged, and where both sides changed, the
-  update stops at its pull request rather than picking a winner.
+- **An update never reverts it.** The update machinery's plan enumerates the
+  release, never the tree: a path the release does not ship — this repository's own
+  skills among them — is never proposed for an update, so a fix living directly
+  under `.github/` survives every update untouched. A file the release also ships
+  is overwritten from the release — and if this repository changed it, the update
+  stops over it and names the path rather than picking a winner.
 - **The tool and the matcher behind it are code, and code ships with the
   release.** `open_base_edit_pr` lives in the generated runtime, which the next
   applied release replaces — until that has happened, a run has no such tool, and a

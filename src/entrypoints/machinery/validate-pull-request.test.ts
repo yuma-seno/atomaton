@@ -364,11 +364,33 @@ describe("notifyCiWaiting, through the whole script", () => {
      */
     produced?: { report: string; cannotCheck: string };
     /**
+     * What the second stage said about the definitions (#1375), one problem per line.
+     *
+     * Empty for every test that is not about it: the stage only runs for an update pull
+     * request, so on every other tree its report is a file that is there and empty.
+     */
+    definitionsProblems?: string;
+    /**
+     * What `verify-update-overwrite.ts` wrote, in place of the ordinary pull request's two
+     * empty files: a refusal naming the paths that differ, or an exemption saying why the
+     * deliverable check does not apply.
+     *
+     * Both mean the deliverable step was SKIPPED, so its two files are absent here whether
+     * or not `produced` is set — which is the state the script has to read as a decision
+     * rather than as a step that died.
+     */
+    update?: { report?: string; exempt?: string };
+    /**
      * The CI wait's own ceiling, in seconds. The default is 1 — "there is no wait" — so
      * every test here reaches the read past the wait; a test about the wait's loop itself
      * gives it room for the poll it is about.
      */
     timeoutSeconds?: string;
+    /**
+     * Whether the pull request's checkout carries a git history, as `fetch-depth: 0` gives
+     * it. A test about what the update follow-up reads needs the commits, not the files.
+     */
+    headTreeGit?: boolean;
   } = {}): Validation {
     const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
     const thread = options.thread ?? [];
@@ -426,7 +448,18 @@ describe("notifyCiWaiting, through the whole script", () => {
     try {
       const report = options.produced?.report ?? join(dir, "deliverable-report");
       const cannotCheck = options.produced?.cannotCheck ?? join(dir, "deliverable-cannot-check");
-      if (options.produced === undefined) {
+      const definitionsReport = join(dir, "definitions-report");
+      // Written unconditionally, like the two above: the step that hands it over runs on
+      // every validation, so an absent file is that step not running, which the script
+      // refuses.
+      writeFileSync(definitionsReport, options.definitionsProblems ?? "");
+      const updateReport = join(dir, "update-overwrite-problems");
+      const updateExempt = join(dir, "update-exempt");
+      // Written first, and unconditionally: this step always runs, and empty is the
+      // ordinary pull request whose deliverable check has not been skipped.
+      writeFileSync(updateReport, options.update?.report ?? "");
+      writeFileSync(updateExempt, options.update?.exempt ?? "");
+      if (options.produced === undefined && options.update === undefined) {
         writeFileSync(report, "");
         // The other answer the same check gives: empty is "it ran", and a sentence is why it
         // could not. Absent would mean the step never ran, which the script refuses.
@@ -445,6 +478,20 @@ describe("notifyCiWaiting, through the whole script", () => {
         mkdirSync(dirname(join(headTreeDir, path)), { recursive: true });
         writeFileSync(join(headTreeDir, path), content);
       }
+      if (options.headTreeGit === true) {
+        const git = (args: readonly string[]) => {
+          const run = Bun.spawnSync({
+            cmd: ["git", "-C", headTreeDir, ...args],
+            stdout: "pipe",
+            stderr: "pipe",
+            env: hermeticEnv(),
+          });
+          if ((run.exitCode ?? 1) !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr?.toString("utf8") ?? ""}`);
+        };
+        git(["init", "-q", "-b", "main"]);
+        git(["add", "-A"]);
+        git(["-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "-m", "the pull request's tree"]);
+      }
       const outputFile = join(dir, "out");
       writeFileSync(outputFile, "");
       const result = runWithFakeGh(
@@ -457,6 +504,9 @@ describe("notifyCiWaiting, through the whole script", () => {
           "--deliverable-report", report,
           "--cannot-check", cannotCheck,
           "--head-tree", headTreeDir,
+          "--definitions-report", definitionsReport,
+          "--update-report", updateReport,
+          "--update-exempt", updateExempt,
           "--asked-by-person", asked ? "true" : "false",
           ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
           "--timeout-seconds", options.timeoutSeconds ?? "1",
@@ -735,6 +785,94 @@ describe("notifyCiWaiting, through the whole script", () => {
     const v = runValidation({ asked: false });
     expect(v.out.cannot_check).toBe("false");
     expect(v.comments.join("\n")).not.toContain("could not be checked");
+  }, WAIT);
+
+  /**
+   * The update pull request's two answers (#1373), read by the script that decides.
+   *
+   * The deliverable step does not run for either of them, so its files are absent — and
+   * an absent file used to mean the step died. What the script reads instead is the
+   * update check's own two files, which say which of the two this is: an exemption is a
+   * pull request that carries on to CI, and a refusal is a red verdict whose paths are
+   * the comment.
+   */
+  test("an exempted update pull request goes on to CI without the deliverable check", () => {
+    const v = runValidation({
+      asked: false,
+      update: { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" },
+    });
+    expect(v.status).toBe(0);
+    expect(dispatchedCi(v.ghCalls), "CI is asked for, so the exemption is not a stop").toBe(true);
+    expect(v.stderr).toContain("the deliverable check does not apply");
+    expect(v.comments.join("\n")).not.toContain("could not be checked");
+  }, WAIT);
+
+  /**
+   * The follow-up (#1374): the first-stage exemption is the moment the overwrite commit is
+   * known to be the release's, and it is where the replaced paths are read back.
+   *
+   * What this pins is the wiring rather than the filing — the release download is a
+   * network seam, and `lib/update-follow-up.test.ts` covers the whole path with it
+   * injected. Here the tree is a real checkout whose history carries no overwrite commit,
+   * so the recomputation refuses: no issue reaches `gh`, and the run still ends green,
+   * because a follow-up that could not be established is not a CI verdict.
+   */
+  test("an exempted update reads its own history for the follow-up, and refuses rather than opening one", () => {
+    const v = runValidation({
+      asked: false,
+      update: { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" },
+      headTree: { ".github/workflows/atomaton-check.yml": "name: check\n" },
+      headTreeGit: true,
+    });
+    expect(v.status).toBe(0);
+    expect(v.stderr).toContain("no follow-up issue was opened");
+    expect(v.ghCalls.filter((call) => call[0] === "issue" && call[1] === "create")).toEqual([]);
+  }, WAIT);
+
+  /**
+   * The other half of the same answer: the green verdict is what a person approving the
+   * governed-path merge sees, and the check on `.github/atomaton/` never ran. The
+   * summary is the step output the next agent is handed, so the exemption goes there.
+   */
+  test("a green verdict on an exempted update says the deliverable check did not run", () => {
+    const exempt = "the machinery this pull request carries is v0.43.0's, byte for byte (3 path(s))";
+    const v = runValidation({ asked: false, existing: ciActionRun("completed", "success"), update: { exempt } });
+    expect(v.out.summary).toContain("CI concluded success");
+    expect(v.out.summary).toContain(`The deliverable check did not run: ${exempt}.`);
+  }, WAIT);
+
+  test("a machinery that is not the release's is a red verdict naming the paths", () => {
+    const v = runValidation({
+      asked: false,
+      update: { report: ".github/workflows/atomaton-validate-pr.yml differs from v0.43.0's release" },
+    });
+    expect(v.status).toBe(0);
+    expect(dispatchedCi(v.ghCalls), "CI is not run for a machinery that is not the release's").toBe(false);
+    expect(v.comments.length, "the paths reach the thread").toBe(1);
+    expect(v.comments[0]).toContain(".github/workflows/atomaton-validate-pr.yml differs from v0.43.0's release");
+    expect(v.comments[0]).not.toContain("is not internally consistent");
+  }, WAIT);
+
+  /**
+   * The second stage's answer, read by the same script (#1375).
+   *
+   * An exempted update pull request reaches CI with no deliverable check behind it. What
+   * replaces that check is the release's own verifier, run against the definitions the
+   * follow-up commits wrote — and the whole point of it is that finding a problem there is a
+   * red verdict rather than a green one nobody looked at. The list is folded into the same
+   * one the deliverable check's problems go into, so it reaches the thread the same way.
+   */
+  test("the release's own check finding a problem is a red verdict, and CI is not asked for", () => {
+    const problem = "agent-definitions/engineer.md names a tool no server offers";
+    const v = runValidation({
+      asked: false,
+      update: { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" },
+      definitionsProblems: `${problem}\n`,
+    });
+    expect(v.status).toBe(0);
+    expect(dispatchedCi(v.ghCalls), "CI is not run over definitions the release's check refused").toBe(false);
+    expect(v.comments.length, "the problem reaches the thread").toBe(1);
+    expect(v.comments[0]).toContain(problem);
   }, WAIT);
 
   test("a run already going for this commit is announced, with its run URL", () => {

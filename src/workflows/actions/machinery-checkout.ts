@@ -84,10 +84,15 @@ export function defaultBranchCheckout(name: string): ActionsCheckoutV4 {
  * A tree checked out to be read, never run — the pull request's own.
  *
  * `path` is required, so this cannot be the working tree by omission.
+ *
+ * `fetch-depth` is the one thing a caller may add, and only for a reader that needs the
+ * tree's HISTORY rather than its content: the update-overwrite check finds the commit
+ * that wrote the tree by its trailer, so its checkout is a full clone. Everything else
+ * reads files, and a shallow clone is what keeps those minutes off the job.
  */
 export function dataCheckout(
   name: string,
-  at: { readonly ref: string; readonly path: string },
+  at: { readonly ref: string; readonly path: string; readonly "fetch-depth"?: number },
 ): ActionsCheckoutV4 {
   return new ActionsCheckoutV4({ name, with: at });
 }

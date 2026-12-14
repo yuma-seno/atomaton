@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { RELEASE_MANIFEST } from "./machinery-layout.ts";
+import { RELEASE_MANIFEST, RELEASE_VERIFY_ENTRY } from "./machinery-layout.ts";
 import { buildManifest, noLongerShipped } from "./release-manifest.ts";
 
 describe("what a release says about itself", () => {
@@ -27,6 +27,26 @@ describe("what a release says about itself", () => {
    */
   test("the manifest names itself", () => {
     expect(buildManifest("v1", []).files).toContain(RELEASE_MANIFEST);
+  });
+
+  /**
+   * The release names the program that judges the definitions of a tree that takes it
+   * (#1375), and it names it only when it ships one.
+   *
+   * The "only when" is not tidiness: `verify-release-archive.ts` compares this list with the
+   * archive's entries, so a field naming a path the release does not carry makes every
+   * release unbuildable. What that check cannot say is whether the field is there at all,
+   * and the absence is answered where it is read: a tree from a release that names no
+   * program cannot have its definitions judged, and the second stage refuses.
+   */
+  test("the release names the program that judges a tree's definitions", () => {
+    expect(buildManifest("v1", [RELEASE_VERIFY_ENTRY]).verify).toBe(RELEASE_VERIFY_ENTRY);
+  });
+
+  test("a release that does not ship that program says nothing about it", () => {
+    const manifest = buildManifest("v1", [".github/workflows/b.yml"]);
+    expect("verify" in manifest).toBe(false);
+    expect(manifest.files).not.toContain(RELEASE_VERIFY_ENTRY);
   });
 
   test("a path is recorded the same way whichever separator produced it", () => {

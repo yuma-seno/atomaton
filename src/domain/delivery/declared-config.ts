@@ -206,15 +206,17 @@ export interface AtomatonConfig {
    *
    * `issue` is the notice and nothing else: a person decides when to take the
    * release, with `!upgrade` or the Actions button. `pr` takes it as soon as it is
-   * noticed -- the update applies the plan, opens its pull request, and merges it
-   * itself when nothing collided. `pr-agent` is `pr` plus an agent on the pull
-   * request when it stops on a conflict.
+   * noticed -- the update overwrites the delivery tree with the release's own
+   * files, opens its pull request, and merges it itself when the tree differed
+   * from its release nowhere. `pr-agent` is `pr` plus an agent on the pull
+   * request that writes back what the overwrite replaced.
    *
-   * A mode is a policy for the COLLISION, not a property of how the update was
-   * started: `pr-agent` on a repository where a person typed `!upgrade` still starts
-   * the agent if that run stops on a conflict, and `issue` starts none however the
-   * run was started. `plan.kept` is not a collision -- the plan declined to decide,
-   * and a person decides -- so no mode starts an agent for it.
+   * A mode is a policy for what an update does when it stops, not a property of how
+   * the update was started: `pr-agent` on a repository where a person typed
+   * `!upgrade` still starts the agent if that run has something to restore, and
+   * `issue` starts none however the run was started. What the tree differed on is
+   * reported and restored on the pull request -- the final form goes through the
+   * ordinary CI and reviewer, and a person merges it.
    */
   update?: {
     /**
@@ -309,10 +311,12 @@ export interface AtomatonConfig {
      */
     on_agent_issue?: string;
     /**
-     * The agent to start on an update pull request that stopped on a conflict.
+     * The agent started on an update pull request to write back the paths the
+     * overwrite replaced (a file this repository changed, deleted, or stands one of
+     * its own where the release ships one).
      *
      * Required only when `update.on_new_release` is `pr-agent` -- the mode is the
-     * repository saying a run should take the collision, and this names which one.
+     * repository saying a run should take the restoring, and this names which one.
      * `configProblems` reports the pair when the mode is set and this is not.
      *
      * No default, for the reason above: a default would be this file naming an

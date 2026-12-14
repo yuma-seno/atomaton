@@ -2,10 +2,9 @@
  * release-files.ts — the release assets as file contents, and the tree beside them.
  *
  * The update machinery answers questions that need FILE CONTENTS, not just the
- * manifest's path list: whether the adopter changed a file, whether upstream's
- * change collides with it, what a three-way merge would do. Everything here
- * exists to put three content maps on the table — the release the tree came
- * from, the release being taken, and the tree itself — which is what
+ * manifest's path list: whether this tree changed a file, and what upstream did to
+ * it. Everything here exists to put three content maps on the table — the release
+ * the tree came from, the release being taken, and the tree itself — which is what
  * `domain/machinery/update-plan.ts` reads.
  *
  * ## The zip, read here rather than through a binary
@@ -53,6 +52,14 @@ export const UPSTREAM_REPOSITORY = "yuma-seno/atomaton";
  * is carried by the release itself.
  */
 export const ASSET_NAME = "atomaton-delivery.zip";
+
+/**
+ * A release as a caller needs it: its files by tag, or the reason it has none.
+ *
+ * The seam a test passes in place of the network. It lives here because the download it
+ * stands in for does.
+ */
+export type ReleaseLookup = (tag: string) => ReleaseFiles | { why: string };
 
 /** The manifest plus every file the release ships, as contents. */
 export interface ReleaseFiles {
@@ -111,6 +118,11 @@ export function releaseFiles(tag: string): { files: ReleaseFiles } | { why: stri
         return { why: `${RELEASE_MANIFEST} in ${tag}'s ${ASSET_NAME} holds no file list` };
       }
       manifest = { version: String(parsed.version ?? tag), files: parsed.files.map(String) };
+      // The verification entry (#1375), carried through when the release names one. Absent
+      // stays absent rather than becoming "": a caller asking which program judges this
+      // release's definitions has to be able to tell "no program" from "the program called
+      // empty", and only the first is a release that ships none.
+      if (typeof parsed.verify === "string" && parsed.verify !== "") manifest.verify = parsed.verify;
     } catch (error) {
       return { why: `could not parse the ${RELEASE_MANIFEST} inside ${tag}'s ${ASSET_NAME}: ${(error as Error).message}` };
     }

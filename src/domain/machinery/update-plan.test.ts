@@ -1,75 +1,85 @@
 import { describe, expect, test } from "bun:test";
 import { planUpdate, verdictSentence } from "./update-plan.ts";
 
+/**
+ * The classification an overwrite is priced by.
+ *
+ * `localDifferences` is the whole of it: the paths where this tree differs from the
+ * release it came from, which are the paths an overwrite would replace. Everything
+ * else the plan says is about the two releases — what upstream changed, what it
+ * dropped — and none of it decides anything on its own.
+ */
+
 /** Fixture builders: content is just text; equality is what the plan reads. */
 const base = (content: string) => new Map([["in", content]]);
 const target = (content: string) => new Map([["in", content]]);
 const ours = (content: string | undefined) => (content === undefined ? new Map() : new Map([["in", content]]));
 
-describe("the plan for one path", () => {
-  test("an untouched file takes the new release", () => {
+describe("where this tree differs from its release", () => {
+  test("a tree that kept the release's copy differs nowhere", () => {
     const plan = planUpdate("v1", "v2", base("old"), target("new"), ours("old"));
+    expect(plan.localDifferences).toEqual([]);
     expect(plan.take).toEqual(["in"]);
-    expect(plan.merge).toEqual([]);
-    expect(plan.kept).toEqual([]);
   });
 
-  test("an adopter-edited file upstream did not touch stays theirs", () => {
-    const plan = planUpdate("v1", "v2", base("old"), target("old"), ours("theirs-edit"));
-    expect(plan.entries[0]!.outcome).toBe("skip");
-    expect(plan.take).toEqual([]);
-    expect(plan.kept).toEqual([]);
+  test("a file the adopter edited is a local difference, whatever upstream did", () => {
+    const unchangedUpstream = planUpdate("v1", "v2", base("old"), target("old"), ours("edited"));
+    expect(unchangedUpstream.localDifferences.map((entry) => entry.path)).toEqual(["in"]);
+
+    const movedUpstream = planUpdate("v1", "v2", base("old"), target("new"), ours("edited"));
+    expect(movedUpstream.localDifferences.map((entry) => entry.path)).toEqual(["in"]);
   });
 
-  test("a file both sides changed is a merge for the run to resolve", () => {
-    const plan = planUpdate("v1", "v2", base("old"), target("new"), ours("theirs-edit"));
-    expect(plan.merge).toEqual(["in"]);
-    expect(plan.take).toEqual([]);
+  test("a file the adopter deleted is a local difference", () => {
+    const plan = planUpdate("v1", "v2", base("old"), target("new"), ours(undefined));
+    expect(plan.localDifferences.map((entry) => entry.path)).toEqual(["in"]);
   });
 
-  test("a file the adopter changed to exactly the target's content needs nothing", () => {
-    const plan = planUpdate("v1", "v2", base("old"), target("new"), ours("new"));
-    expect(plan.entries[0]!.outcome).toBe("skip");
-  });
-
-  test("an upstream addition lands cleanly on a tree that lacks the path", () => {
-    const plan = planUpdate("v1", "v2", new Map(), new Map([["new.ts", "hi"]]), new Map());
-    expect(plan.add).toEqual(["new.ts"]);
-  });
-
-  test("an upstream addition never overwrites a file of the adopter's own", () => {
+  test("a file of the adopter's standing where the release starts shipping one is a local difference", () => {
     const plan = planUpdate("v1", "v2", new Map(), new Map([["new.ts", "hi"]]), new Map([["new.ts", "mine"]]));
+    expect(plan.localDifferences.map((entry) => entry.path)).toEqual(["new.ts"]);
     expect(plan.add).toEqual([]);
-    expect(plan.kept.map((e) => e.path)).toEqual(["new.ts"]);
-    expect(plan.entries[0]!.outcome).toBe("keep");
   });
 
-  test("a path upstream deleted goes from a tree that did not touch it", () => {
-    const plan = planUpdate("v1", "v2", new Map([["gone.yml", "x"]]), new Map(), new Map([["gone.yml", "x"]]));
-    expect(plan.delete).toEqual(["gone.yml"]);
+  test("a change the adopter made to exactly the target's content still differs from the release they came from", () => {
+    // The overwrite would write the same bytes it finds, so nothing is lost — but the
+    // classification is "differs from the release this tree came from", and the
+    // first-stage check recomputes it the same way.
+    const plan = planUpdate("v1", "v2", base("old"), target("new"), ours("new"));
+    expect(plan.localDifferences.map((entry) => entry.path)).toEqual(["in"]);
   });
 
-  test("a path upstream deleted but adopter-edited is kept for a person", () => {
-    const plan = planUpdate("v1", "v2", new Map([["gone.yml", "x"]]), new Map(), new Map([["gone.yml", "edited"]]));
+  test("a file the adopter deleted where upstream dropped it too is still a difference, and costs nothing", () => {
+    // The classification is "differs from the release this tree came from", and a
+    // deletion does. The overwrite would write nothing here, so the stop is cautious
+    // rather than protective — the safe side of a valve that must not guess.
+    const plan = planUpdate("v1", "v2", base("old"), new Map(), ours(undefined));
+    expect(plan.localDifferences.map((entry) => entry.path)).toEqual(["in"]);
     expect(plan.delete).toEqual([]);
-    expect(plan.kept.map((e) => e.path)).toEqual(["gone.yml"]);
   });
 
-  test("a path the adopter already deleted stays deleted, even though upstream still ships it", () => {
-    const plan = planUpdate("v1", "v2", new Map([["gone.yml", "x"]]), new Map([["gone.yml", "x"]]), new Map());
-    expect(plan.entries[0]!.outcome).toBe("skip");
-    expect(plan.take).toEqual([]);
-  });
-
-  test("an upstream fix does not resurrect a file the adopter deleted", () => {
-    const plan = planUpdate("v1", "v2", new Map([["gone.yml", "x"]]), new Map([["gone.yml", "fixed"]]), new Map());
-    expect(plan.kept.map((e) => e.path)).toEqual(["gone.yml"]);
-    expect(plan.take).toEqual([]);
-  });
-
-  test("a path neither release changed is skipped however much the adopter changed it", () => {
-    const plan = planUpdate("v1", "v2", base("x"), target("x"), ours("theirs"));
-    expect(plan.entries[0]!.outcome).toBe("skip");
+  test("`merge` and `keep` are kinds of difference, and every one of them is a local difference", () => {
+    const baseFiles = new Map([
+      ["both.yml", "old"],
+      ["gone.yml", "old"],
+    ]);
+    const plan = planUpdate(
+      "v1",
+      "v2",
+      baseFiles,
+      new Map([
+        ["both.yml", "new"],
+        ["added.yml", "new"],
+      ]),
+      new Map([
+        ["both.yml", "mine"],
+        ["gone.yml", "mine"],
+        ["added.yml", "mine"],
+      ]),
+    );
+    expect(plan.merge).toEqual(["both.yml"]);
+    expect(plan.kept.map((entry) => entry.path)).toEqual(["added.yml", "gone.yml"]);
+    expect(plan.localDifferences.map((entry) => entry.path)).toEqual(["added.yml", "both.yml", "gone.yml"]);
   });
 });
 
@@ -97,6 +107,7 @@ describe("the plan as a whole", () => {
   test("a path in neither release is invisible to the plan", () => {
     const plan = planUpdate("v1", "v2", baseFiles, targetFiles, oursFiles);
     expect(plan.entries.map((e) => e.path)).not.toContain("mine-own.yml");
+    expect(plan.localDifferences.map((e) => e.path)).not.toContain("mine-own.yml");
   });
 
   test("every path in either release appears exactly once, sorted", () => {
@@ -115,15 +126,21 @@ describe("the plan as a whole", () => {
     expect(plan.take).toEqual(["update.yml"]);
     expect(plan.add).toEqual(["added.yml"]);
     expect(plan.delete).toEqual(["dropped.yml"]);
-    expect(plan.merge).toEqual(["both.yml"]);
+    expect(plan.localDifferences.map((e) => e.path)).toEqual(["both.yml"]);
+  });
+});
+
+describe("the verdict", () => {
+  test("a tree with no local difference is told the update applies itself", () => {
+    expect(verdictSentence("v1", "v2", 0)).toContain("applies itself");
   });
 
-  test("the verdict says what kind of update this is", () => {
-    const plan = planUpdate("v1", "v2", baseFiles, targetFiles, oursFiles);
-    expect(verdictSentence(plan.base, plan.target, plan.merge.length, plan.kept.length)).toContain("needs a decision");
-  });
-
-  test("the verdict says a clean tree applies itself", () => {
-    expect(verdictSentence("v1", "v2", 0, 0)).toContain("applies itself");
+  test("a tree with differences is told how many an overwrite replaces, and where they come back", () => {
+    const said = verdictSentence("v1", "v2", 3);
+    expect(said).toContain("3");
+    expect(said).toContain("differs");
+    expect(said, "the copy is replaced, not preserved").toContain("release's copy stands there afterwards");
+    expect(said, "and the follow-up is where the old content is named").toContain("follow-up issue");
+    expect(said).not.toContain("applies itself");
   });
 });

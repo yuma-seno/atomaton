@@ -254,6 +254,87 @@ describe("a red verdict meets the same gate as a green one", () => {
   });
 });
 /**
+ * An update pull request whose machinery is not the release's (#1373).
+ *
+ * The same shape as a broken deliverable — CI was not run, the merge is blocked, the
+ * fix goes to whoever is waiting — and a sentence of its own, because the one that
+ * verdict renders is a claim about `.github/atomaton/` and this one is about code the
+ * pull request would deploy.
+ */
+describe("machinery that is not the release it overwrote from's", () => {
+  const differences = [
+    ".github/atomaton-runtime/scripts/aggregate-sub-issues.ts differs from v0.43.0's release",
+    ".github/workflows/atomaton-validate-pr.yml differs from v0.43.0's release",
+  ];
+
+  const decideWith = (machineryProblems: string[], conclusion = "", hold: ThreadHold = free) =>
+    decideValidationOutcome({ conclusion, ...agents, hold, machineryProblems });
+
+  test("blocks the merge and hands the fix on, like any other red", () => {
+    const outcome = decideWith(differences);
+    expect(outcome.verdict).toBe("machinery-mismatch");
+    expect(contextsPassed(outcome.verdict)).toBe(false);
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+  });
+
+  test("says which code it is about, and counts the paths", () => {
+    const outcome = decideWith(differences);
+    expect(outcome.summary).toContain("(2 differences)");
+    expect(outcome.summary).toContain("machinery");
+    expect(outcome.summary).not.toContain(".github/atomaton/ is not internally consistent");
+    expect(outcome.summary).not.toContain("\n");
+  });
+
+  test("one difference is not pluralised", () => {
+    expect(decideWith([differences[0] as string]).summary).toContain("(1 difference)");
+  });
+
+  /**
+   * The green verdict is the only place the exemption can be said (#1373). CI concluded
+   * and the check on `.github/atomaton/` never ran; a reader of the green check — a
+   * person approving the governed-path merge, or the agent this verdict dispatches —
+   * has nothing else to go on.
+   */
+  test("a green verdict carries why the deliverable check did not run", () => {
+    const exempt = "the machinery this pull request carries is v0.43.0's, byte for byte (3 path(s))";
+    const dispatched = decideValidationOutcome({ conclusion: "success", ...agents, hold: free, deliverableExempt: exempt });
+    expect(dispatched.verdict).toBe("passed");
+    expect(dispatched.summary).toContain("CI concluded success.");
+    expect(dispatched.summary).toContain("The deliverable check did not run:");
+    expect(dispatched.summary).toContain(exempt);
+
+    // Same for the green verdict that dispatches nobody, and nothing is added when the
+    // check did run.
+    const parked = decideValidationOutcome({
+      conclusion: "success",
+      ...agents,
+      hold: { kind: "with-person" },
+      deliverableExempt: exempt,
+    });
+    expect(parked.summary).toContain("did not run");
+    const checked = decideValidationOutcome({ conclusion: "success", ...agents, hold: free });
+    expect(checked.summary).not.toContain("did not run");
+  });
+
+  /**
+   * The two refusals cannot both be true of one tree — the update check writes one of
+   * them — and if they ever are, the machinery is the one that says the code is wrong,
+   * which is what the definitions would otherwise be blamed for.
+   */
+  test("is judged before a broken deliverable, and an empty list changes nothing", () => {
+    const both = decideValidationOutcome({
+      conclusion: "",
+      ...agents,
+      hold: free,
+      machineryProblems: differences,
+      deliverableProblems: ["engineer.md: mcp_servers 'shell': not found in tools file"],
+    });
+    expect(both.verdict).toBe("machinery-mismatch");
+    expect(decideWith([], "success").verdict).toBe("passed");
+  });
+});
+
+/**
  * A pull request whose own `.github/atomaton/` cannot start a run.
  *
  * Judged before the CI conclusion, and treated as a red CI run rather than as a

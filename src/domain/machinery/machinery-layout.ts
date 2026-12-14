@@ -18,7 +18,7 @@
  *     model, a tool list or a role prompt in a person's hands. A redirected
  *     `agent-definitions/` leaves that gate permanently, on one approval that
  *     reads as tidying.
- *   - Both upgrade paths — the update machinery's three-way plan here, `unzip -o`
+ *   - Both upgrade paths — the update machinery's overwrite here, `unzip -o`
  *     for an adopter without the machinery — replace by POSITION. A redirected tree
  *     is never upgraded again, and the new upstream copy lands beside it unread.
  *
@@ -202,6 +202,20 @@ export const SCRIPTS_DIR = `${RUNTIME_ROOT}/scripts`;
 
 /** What the deployed release is, written by the deploy and read to decide whether an upgrade is due. */
 export const RELEASE_MANIFEST = ".github/atomaton-release.json";
+
+/**
+ * The program this release names as the one that judges a tree's `.github/atomaton/`.
+ *
+ * Written into the manifest, never looked up by it. The machinery that runs the
+ * second-stage check reads the path out of the manifest of the release the tree names
+ * (`ReleaseManifest.verify`), because that release — not the default branch's — is the one
+ * whose rules the definitions are judged by, and a path spelled in the reading code would
+ * stop being that release's program the first time it moved.
+ *
+ * So this constant has exactly one reader: `build-dist.ts`'s manifest, through
+ * `buildManifest`. A caller that wants the entry for a release asks the release.
+ */
+export const RELEASE_VERIFY_ENTRY = `${SCRIPTS_DIR}/validate-deliverable.ts`;
 
 /**
  * The config declaration a release carries, for a validator judging a tree of another

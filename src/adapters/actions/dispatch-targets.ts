@@ -21,7 +21,7 @@
  * | `dispatchTagDeploy` | `push` of a tag a deployment created, and the publish that follows |
  * | `dispatchPostMergeAgent` | `pull_request.closed`, when an agent did the merging |
  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
- * | `dispatchUpdateConflictAgent` | `update.on_new_release: pr-agent` — nothing fires for a pull request that stopped |
+ * | `dispatchUpdateFollowUpAgent` | `update.on_new_release: pr-agent` — nothing fires for the follow-up work an overwrite leaves behind |
  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
  * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report-config-findings.ts` used to post |
  * | `dispatchRunner` (`dispatch.ts`) | every hand-off from one agent to the next |
@@ -466,53 +466,46 @@ export function dispatchUpdate(repo: string, source: number): boolean {
 }
 
 /**
- * Start the agent `update.on_new_release: pr-agent` names, on the update pull
- * request that stopped on a conflict.
+ * Start the agent `update.on_new_release: pr-agent` names, on the update pull request
+ * whose overwrite replaced paths this repository had written.
  *
- * The mode is a policy for the collision, so this is called by the update run itself
- * -- whoever started it. A person's `!upgrade` that collides starts the agent on a
- * repository that chose `pr-agent`, because the repository chose what happens on a
- * collision, not what happens on a comment.
- *
- * `plan.kept` never reaches here: the plan declined to decide, and a person decides.
- * Only actual conflict markers do, which is the same line the update already draws
- * between the two kinds of stop.
+ * `agents.on_update_conflict` is that agent, and this is the one moment the mode can act
+ * in: the overwrite applies and its pull request opens, the first-stage check passes over
+ * the commit that wrote it, and the follow-up issue is filed with the paths. What is left
+ * is the work, and it belongs on that pull request's branch — which is why the agent is
+ * started HERE rather than on the issue. A run started on the issue is checked out on the
+ * base branch and its first commit creates `atomaton/issue-<n>`; the restoring commits
+ * have to land on the update branch, so the pull request is the thread it is started on
+ * and the issue is where it reads what to restore.
  *
  * The directive comment is this dispatch's marker AND its run's ask, the way the
- * post-merge re-invocation does it -- tagged `include`, because it is the first
- * message the resolving agent reads and it is what tells it what to do.
+ * post-merge re-invocation does it -- tagged `include`, because it is the first message
+ * the restoring agent reads and it is what tells it what to do.
  *
  * One limit is the agent's rather than the merge's: GitHub refuses a workflow file
- * written with a token that holds no `workflow` scope (#650), and the agent's holds
- * none. The directive says so and the agent is started anyway -- the conflict is the
- * whole input a resolver needs, and a pull request whose conflicts mix the two kinds
- * is half-resolvable rather than not started at all. Withholding the workflow paths
- * here would mean deciding, before the files are read, which collision needs a
- * person.
+ * written with a token that holds no `workflow` scope (#650), and the agent's holds none.
+ * The directive says so — a path this issue names under `.github/workflows/` is a
+ * person's, and the agent names it in its report rather than failing its push on it.
  */
-export function dispatchUpdateConflictAgent(repo: string, prNumber: number, agent: string): boolean {
+export function dispatchUpdateFollowUpAgent(repo: string, prNumber: number, agent: string, issue: number): boolean {
   return (
     dispatchDirective(repo, prNumber, agent, {
-      context: `the update pull request #${prNumber} stopped on a conflict, so ${agent} was to resolve it`,
+      context: `the update pull request #${prNumber} overwrote paths this repository had written, so ${agent} was to restore them`,
       type: "pr",
       directive:
-        "Atomaton: this pull request takes a newer release onto this tree and stopped where the two " +
-        "sides disagree — the files listed above carry conflict markers naming both. Resolve them, " +
-        "keeping what this repository wrote where it was deliberate and taking what the release " +
-        "changed everywhere else, and say in your report which side you took for each file and why. " +
-        "One limit on where you can write: a conflicted path under `.github/workflows/` is a " +
-        "person's, because GitHub refuses a workflow file written with your token and the push " +
-        "carrying it would be rejected. Leave those files' markers exactly as they are, resolve " +
-        "the others, and name the workflow paths in your report so a person can finish them. A " +
-        "conflict that mixes the two kinds is the same: the workflow files stay for the person, " +
-        "and you resolve the rest. " +
-        "When what is yours to resolve is resolved and the push is on the branch, the pull " +
-        "request goes on the ordinary way: end your run with a line naming `reviewer`, and the " +
-        "repository's checks run on the resolved tree, the reviewer is dispatched when they are " +
-        "green, and the route carries the pull request from there — review, and the merge it " +
-        "leads to. The exception stays the one above: where a conflicted path under " +
-        "`.github/workflows/` kept its markers, the push is refused and the pull request stands " +
-        "for the person who finishes it, so your report names those paths and stops there.",
+        "Atomaton: this pull request takes a newer release onto this tree by overwriting it with that " +
+        `release's own files, and it replaced content this repository had written. #${issue} names every ` +
+        "path with where its old content still is. Restore them here — write each path back from the " +
+        "parent commit the issue names, over the release's copy, and delete again the paths this " +
+        "repository had removed — and commit on THIS pull request's branch: not a branch of your own and " +
+        "not a second pull request. The first-stage verdict on this pull request is pinned to the " +
+        "overwrite commit rather than to the branch's head, so your commit does not turn it red. " +
+        "One limit on where you can write: a path under `.github/workflows/` is a person's, because " +
+        "GitHub refuses a workflow file written with your token and the push carrying it would be " +
+        "rejected. Leave that path the release's and name it in your report so a person can finish it. " +
+        "When the paths are restored and the push is on the branch, end your run with a line naming " +
+        "`reviewer`: the repository's checks run on the result and the reviewer takes the pull request " +
+        "on from there.",
     }) === "dispatched"
   );
 }

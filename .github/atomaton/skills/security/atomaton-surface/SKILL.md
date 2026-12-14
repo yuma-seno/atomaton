@@ -82,5 +82,5 @@ says which, because the fix and who merges it differ:
 The one rule that catches everybody out: the hand-written half of `.github/` is a
 person's merge (`.github/**` is in `merge.governed_paths`), and the machinery's
 update never touches a path the release does not ship — so a hand-written file is
-safe where it stands, and a shipped file it customises rides the ordinary
-three-way merge.
+safe where it stands, and a shipped file it customises stops the update before
+anything is written, which is what keeps the customisation.

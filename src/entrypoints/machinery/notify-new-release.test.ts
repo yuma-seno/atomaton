@@ -404,10 +404,10 @@ describe("when a tree is behind", () => {
 describe("the plan inside the notice", () => {
   /**
    * On the default fixture, the untouched check flows through as a take, the
-   * dropped file as a deletion, and nothing collides — which is the one state
-   * under which the notice may say the update applies itself.
+   * dropped file as a deletion, and this tree differs from its release nowhere —
+   * which is the one state under which the notice may say the update applies itself.
    */
-  test("a tree nothing collides with is told so, with the plan's counts", () => {
+  test("a tree that differs from its release nowhere is told so, with the plan's counts", () => {
     const dir = behind();
     const r = runWithFakeGh(scriptPath("notify-new-release.ts"), ["--repo", "owner/repo"], {
       cwd: dir,
@@ -418,12 +418,12 @@ describe("the plan inside the notice", () => {
     expect(body).toContain("the update applies itself");
     expect(body).toContain("| Files updated (this tree never changed them) | 2 |");
     expect(body).toContain(`| Files removed (unmodified here) | 1 |`);
-    expect(body).toContain("| Files changed on **both** sides | 0 |");
-    expect(body).not.toContain("both-sides files are where");
+    expect(body).toContain("| Paths where this tree differs from v0.1.0 | 0 |");
+    expect(body).not.toContain("These are the paths an overwrite would replace");
   });
 
-  /** The file both sides changed is the whole reason an update stops at a pull request. */
-  test("a both-sides change is named in the verdict, as the decision to make", () => {
+  /** A path this tree changed is named, with what taking the release does to it. */
+  test("a path this tree changed is named in the verdict, as what the overwrite replaces", () => {
     const dir = checkout({ ...BASE_FILES, [CHECK]: "check: customised by the adopter\n" }, "v0.1.0");
     const r = runWithFakeGh(scriptPath("notify-new-release.ts"), ["--repo", "owner/repo"], {
       cwd: dir,
@@ -431,12 +431,12 @@ describe("the plan inside the notice", () => {
     });
     expect(r.status).toBe(0);
     const body = writeBody(r.ghCalls.find((call) => call[1] === "create") ?? []);
-    expect(body).toContain("needs a decision");
+    expect(body).toContain("the follow-up issue the update opens names each of them");
     expect(body).toContain(`\`${CHECK}\``);
   });
 
-  /** A path the plan will not touch without a person is listed, not silently kept. */
-  test("a file the adopter edited where upstream added nothing new is left for the notice to name", () => {
+  /** A path the overwrite would replace is listed, not summarised away. */
+  test("a file the adopter edited where upstream added nothing new is listed by the notice", () => {
     const dir = checkout({ ...BASE_FILES, [GONE]: "gone: customised\n" }, "v0.1.0");
     const r = runWithFakeGh(scriptPath("notify-new-release.ts"), ["--repo", "owner/repo"], {
       cwd: dir,
@@ -444,7 +444,7 @@ describe("the plan inside the notice", () => {
     });
     expect(r.status).toBe(0);
     const body = writeBody(r.ghCalls.find((call) => call[1] === "create") ?? []);
-    expect(body).toContain("leaves these alone until a person says otherwise");
+    expect(body).toContain("These are the paths an overwrite would replace");
     expect(body).toContain(`\`${GONE}\``);
   });
 

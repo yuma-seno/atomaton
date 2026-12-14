@@ -77,6 +77,7 @@ export type ValidationVerdict =
   | "failed"
   | "no-conclusion"
   | "deliverable-invalid"
+  | "machinery-mismatch"
   | "dispatch-refused"
   | "deliverable-unchecked";
 
@@ -213,6 +214,27 @@ export interface ValidationInput {
    * hand anyone. Here there is one, and its author is the agent that just wrote it.
    */
   deliverableProblems?: readonly string[];
+  /**
+   * The machinery paths an update pull request carries that are not the release it
+   * overwrote from's, from `verify-update-overwrite.ts`. Absent is the normal case.
+   *
+   * Its own field rather than more `deliverableProblems`, because the headline this
+   * domain renders for those is `.github/atomaton/ is not internally consistent` — and a
+   * brief saying that about a runtime script sends its reader to the wrong files. Same
+   * reason `dispatchRefused` sits apart from them.
+   */
+  machineryProblems?: readonly string[];
+  /**
+   * Why the deliverable check did not run, from `verify-update-overwrite.ts`: an update
+   * pull request whose machinery is the release's own, so its definitions are the second
+   * stage's to judge. Absent is the normal case.
+   *
+   * Read by the green verdict, and by nothing else: a pull request whose
+   * `.github/atomaton/` was not checked is the one thing the check's own success cannot
+   * say, and this summary is what the next agent and the merge's reader are given. Red
+   * verdicts have their own answer above, which does not need it.
+   */
+  deliverableExempt?: string;
   /**
    * Why the check workflow could not be started, when `ciDispatchArgs` refused every
    * form. Absent is the normal case.
@@ -432,6 +454,23 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   // leaves the required context pending forever — a pull request only a human can
   // rescue, for a mistake an agent makes in the ordinary course of editing its own
   // tool surface.
+  // The update pull request's machinery, before the definitions below: where a tree's
+  // code is not the release's, nothing about its definitions is worth saying, and CI was
+  // not run for either. Its own verdict and its own sentence, because "not internally
+  // consistent" is a claim about `.github/atomaton/` and this one is about the code.
+  const machineryProblems = input.machineryProblems ?? [];
+  if (machineryProblems.length > 0) {
+    const count = `${machineryProblems.length} difference${machineryProblems.length === 1 ? "" : "s"}`;
+    const headline =
+      `the machinery this pull request would deploy is not the release it overwrote from's ` +
+      `(${count}), so CI was not run.`;
+    return {
+      verdict: "machinery-mismatch",
+      ...next,
+      summary: handedOn ? headline : `${headline}${askFor(engineerAgent)}`,
+    };
+  }
+
   const deliverableProblems = input.deliverableProblems ?? [];
   if (deliverableProblems.length > 0) {
     const count = `${deliverableProblems.length} problem${deliverableProblems.length === 1 ? "" : "s"}`;
@@ -446,9 +485,16 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   const normalised = conclusion.trim().toLowerCase();
   const passed = conclusionPassed(conclusion);
 
+  // An exemption is the one thing a green verdict here cannot be read as evidence for:
+  // CI concluded, and the check on `.github/atomaton/` never ran. On an update pull
+  // request that is a governed-path merge a person performs, so the summary says it —
+  // it is what the next agent is handed, and the check run itself carries no such word.
+  const exempt = (input.deliverableExempt ?? "").trim();
+  const exemptClause = exempt === "" ? "" : ` The deliverable check did not run: ${exempt}.`;
+
   if (passed) {
     if (handedOn) {
-      return { verdict: "passed", ...next, summary: `CI concluded ${normalised}.` };
+      return { verdict: "passed", ...next, summary: `CI concluded ${normalised}.${exemptClause}` };
     }
     // Every state that hands the turn elsewhere, named: the summary is a step output
     // and, for these verdicts, the whole of what this run says about itself.
@@ -462,7 +508,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
     };
     return {
       verdict: "passed",
-      summary: `CI concluded ${normalised}, and nothing was dispatched: ${because[hold.kind]}.`,
+      summary: `CI concluded ${normalised}, and nothing was dispatched: ${because[hold.kind]}.${exemptClause}`,
     };
   }
 

@@ -79,7 +79,7 @@ function parseConfig(text: string): unknown {
 /**
  * Read one config.yaml, telling a file that is not there from one that will not parse.
  *
- * The one place in the tree that parses a config.yaml. It takes a path rather than
+ * The boundary every reader of a config.yaml goes through. It takes a path rather than
  * resolving one, because three of its callers are handed the file they must read --
  * `read-secret-names.ts` gets the default branch's copy, `write-tools-file.ts` the
  * machinery checkout's, `merge-tool-packages.ts` a path from its own command line --
@@ -95,6 +95,22 @@ export function readConfigFile(path: string): ConfigRead {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { status: "missing", path };
     return { status: "broken", path, reason: (error as Error).message };
   }
+  return readConfigText(text, path);
+}
+
+/**
+ * The same boundary for a caller holding the bytes rather than a path.
+ *
+ * The update is the one caller with a config.yaml that is not a file: it compares the
+ * `checks` the release it is taking declares against the ones the release the tree came
+ * from declared, and both of those are members of a release asset. Writing either to
+ * disk to read it back would put a copy in the tree that no release shipped — which is
+ * the shape of the whole update, and not something a measurement should need.
+ *
+ * `path` names the copy in the answer's `broken` reason, so a release whose config.yaml
+ * will not parse says which release.
+ */
+export function readConfigText(text: string, path: string): ConfigRead {
   try {
     return { status: "read", path, config: parseConfig(text) };
   } catch (error) {
@@ -334,33 +350,36 @@ export function getPatrolMode(fallback: PatrolMode = "on"): PatrolMode {
 }
 
 /**
- * The agent `update.on_new_release: pr-agent` starts on a conflicted update pull
- * request, or "" when the repository names none.
+ * The agent `update.on_new_release: pr-agent` starts on the update pull request whose
+ * overwrite replaced paths this repository had written, or "" when the repository names
+ * none.
  *
  * Empty rather than a default, for the reason `AtomatonConfig.agents` gives: a default
- * would be this file naming an agent. `configProblems` reports the pair when the
- * mode is `pr-agent` and this is unset, so the empty answer is a tree that never
- * passed its own check -- and the update then stops for a person, which is what
- * `issue` and `pr` do.
+ * would be this file naming an agent. `configProblems` reports the pair when the mode is
+ * `pr-agent` and this is unset, so the empty answer is a tree that never passed its own
+ * check -- and the follow-up issue then stands for a person, which is what `issue` and
+ * `pr` do.
  */
 export function getUpdateConflictAgent(): string {
   return (loadConfig().agents?.on_update_conflict ?? "").trim();
 }
 
 /**
- * The collision policy, read from a tree this run has just written itself.
+ * The follow-up's staffing, answered instead of thrown.
  *
  * Every other reader in this file throws on a config.yaml that exists and will not
  * parse, and that is right for a caller deciding what to do before anything is
- * written. The update is the one caller that reads the file AFTER it has applied the
- * plan, committed and pushed: when config.yaml is itself one of the paths both sides
- * changed, what it reads carries conflict markers. A throw there lands between the
- * push and the pull request, so the marker-carrying branch is all that survives — no
- * pull request, no comment, nobody told (#638).
+ * written. This one is read by the validation that files the follow-up issue, after the
+ * overwrite has already happened and the issue is already open: a throw there would take
+ * down a validation over a setting whose worst case is an issue nobody is started on.
+ * `readable: false` is that case, and it is reported rather than swallowed silently.
  *
- * So this answers instead of throwing. `readable: false` means the policy could not
- * be read, and the only honest use of it is what the default mode does: stop at the
- * pull request and leave the decision to a person.
+ * The exception was earned: the update used to read this AFTER applying the plan, so a
+ * config.yaml both sides changed carried conflict markers in it, and a throw landed
+ * between the push and the pull request (#638). That read is gone — the update overwrites
+ * config.yaml like any other path, and the follow-up issue hands the repository's copy
+ * back — but the non-throwing shape stayed, because the reason it was introduced is a
+ * property of when this is read rather than of the reads that no longer happen.
  */
 export function tryGetUpdateConflictPolicy(): { agent: string; readable: boolean } {
   try {

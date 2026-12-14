@@ -264,8 +264,8 @@ plan enumerates the release, never the tree: a path the release does not ship is
 path it never proposes touching, so hand-written files survive every update
 untouched and need no second copy. They used to be mirrored in `self/`, because
 the self-deploy rebuilt `.github/` from scratch and would have deleted anything
-hand-written left in place; the rebuild became a three-way merge, and the mirror
-went with it.
+hand-written left in place; the rebuild became an update that only ever proposes
+paths the release ships, and the mirror went with it.
 
 **An upgrade replaces the machinery, and that is the intent.** A project may edit
 anything under `.github/atomaton-runtime/`; the next upgrade puts the shipped

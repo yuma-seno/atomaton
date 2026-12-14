@@ -477,18 +477,19 @@ export function configProblems(facts: DeliverableFacts): string[] {
     );
   }
   // `pr-agent` is a rule about a PAIR of keys rather than about one value, so it stays
-  // in this file: the mode asks for an agent to take a collision, and there is nothing
-  // to fall back to -- the run that would start it is the one place nobody is watching.
+  // in this file: the mode asks for an agent to write back what the overwrite
+  // replaced, and there is nothing to fall back to -- the run that would start it is
+  // the one place nobody is watching.
   const mode = valueAt(config, "update.on_new_release");
   // The one conditional requirement in this file, and the reason both names are in
   // the sentence: either key is the edit that fixes it. `pr-agent` is the repository
-  // asking for an agent to take a collision, and there is nothing to fall back to --
-  // the run that would start it is the one place nobody is watching.
+  // asking for an agent to restore the replaced paths, and there is nothing to fall
+  // back to -- the run that would start it is the one place nobody is watching.
   const conflictAgent = typeof agents.on_update_conflict === "string" ? agents.on_update_conflict.trim() : "";
   if (mode === "pr-agent" && conflictAgent === "") {
     problems.push(
       "`update.on_new_release` is `pr-agent`, so `agents.on_update_conflict` must name the agent " +
-        "to start on an update pull request that stops on a conflict.",
+        "started on the update pull request to write back the paths the overwrite replaced.",
     );
   }
   // Checked whether or not the mode is on, because the name is read the moment

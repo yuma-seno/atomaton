@@ -7,12 +7,11 @@
  * runs the same plan for real, on the checkout the workflow ran it in:
  *
  *     a pull request a person closed on the branch? → stop: the version is declined
- *     plan → apply to the tree → branch → commit → read the remote head
- *        → absent:         push → pull request
- *        → the same tree:  stand down (the other run for this release got there)
+ *     plan → local differences? → stop: report the paths, write nothing
+ *          → overwrite the tree → branch → commit → read the remote head
+ *        → absent:          push → pull request → wait for the checks, merge
+ *        → the same tree:   stand down (the other run for this release got there)
  *        → a different one: stand down, and say why in the thread that asked
- *        → no conflict: wait for the checks, merge, close the notice
- *        → conflicts:   stop at the pull request, report where and why
  *
  * ## Why the push reads the branch's remote head first
  *
@@ -36,12 +35,14 @@
  * deleting the branch of an open pull request closes it, and the next run reads that
  * close as the decision rather than as a failure to start.
  *
- * Nothing here decides policy. Whether a path is take/add/delete/merge is the
- * plan's answer (`domain/machinery/update-plan.ts`); whether a merge collides is
- * `git merge-file`'s measured answer (`lib/update-apply.ts`). A collision is not a
- * failure of the run: stopping at a pull request IS the design, and the run exits
- * green after reporting it. What is a failure is being unable to run at all — no
- * token, no manifest, no readable release — which exits red with the reason.
+ * Nothing here decides policy. The release's tree is written over this one
+ * (`lib/update-apply.ts`), and the one question the run asks before it does is the
+ * plan's: whether this tree differs from the release it came from anywhere
+ * (`domain/machinery/update-plan.ts`). Where it does, the run stops before writing —
+ * an overwrite cannot tell the adopter's words from the release's — and names the
+ * paths. That is a stop, not a failure, and the run exits green after reporting it.
+ * What is a failure is being unable to run at all — no token, no manifest, no
+ * readable release — which exits red with the reason.
  *
  * ## Why the token, and why it is not the workflow's own
  *
@@ -54,12 +55,12 @@
  * loudly and does nothing — a person who pressed the button is standing there, and
  * silence is not an answer.
  *
- * ## Why the stop is a pull request, and why the token does the writing
+ * ## Why the update has a pull request at all, and why the token does the writing
  *
- * A pull request is the one place this repository already has everything a
- * resolution needs: visible diffs, checks that refuse broken content, and an agent
- * loop a person can address with a comment. The pull request is opened, and when
- * the plan is clean merged, as the update token -- an identity that starts runs.
+ * A pull request is where the overwrite becomes readable before it lands: the diff
+ * is the whole of what changed, the checks refuse broken content, and a person can
+ * read it before it merges. The pull request is opened, and when the plan is clean
+ * merged, as the update token -- an identity that starts runs.
  * A pull request opened with the workflow's own token fires no `pull_request_target`
  * event, so nothing would hand it to the validator and its required check would
  * never start; a merge made with it fires no `push`, so `deploy.on_merge` would
@@ -98,13 +99,20 @@ import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { commentBodies } from "../../adapters/github/thread.ts";
 import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
-import { leftoversOf, planUpdate, verdictSentence, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
+import { readConfigText } from "../../adapters/runner/config.ts";
+import { leftoversOf, planUpdate, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
+import {
+  checksVerdict,
+  updateMergeVerdict,
+  type ChecksVerdict,
+  type ReleaseConfig,
+} from "../../domain/machinery/final-verdict.ts";
+import { CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { prOnHead } from "./lib/open-pull-request.ts";
 import { reportDeclinedUpdate } from "./lib/declined-update.ts";
-import { dispatchPrValidation, dispatchUpdateConflictAgent } from "../../adapters/actions/dispatch-targets.ts";
+import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
-import { tryGetUpdateConflictPolicy } from "../../adapters/runner/config.ts";
 import { updateBranchFor } from "./lib/update-branch.ts";
 import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
 import { applyPlan } from "./lib/update-apply.ts";
@@ -159,99 +167,55 @@ export function updateTitle(tag: string): string {
 /** Everything the pull request's body is rendered from. */
 export interface UpdateReport {
   readonly plan: UpdatePlan;
-  /** Paths whose merge collided, as `applyPlan` measured them. */
-  readonly conflicts: readonly string[];
-  /** Paths whose merge resolved with no conflict. */
-  readonly merged: readonly string[];
+  /** Paths the overwrite wrote, as `applyPlan` measured them. */
+  readonly overwritten: readonly string[];
+  /** Paths it removed: what only the release the tree came from shipped. */
+  readonly removed: readonly string[];
   /** Paths the target no longer ships — reported, never acted on. */
   readonly leftovers: readonly string[];
+  /** Which CI the final judgement rests on. See `domain/machinery/final-verdict.ts`. */
+  readonly checks: ChecksVerdict;
 }
 
 /** How many of a list a report renders before it counts the rest. */
 const MAX_LISTED = 15;
 
 /**
- * What the body says about who resolves the conflicts, given what is known at the moment
- * it is written (#1055).
+ * The body of the pull request the run opens.
  *
- * `undefined` is "the dispatch has not answered yet" — which is when the body is first
- * written, because it is an argument of the call that OPENS the pull request. So the
- * first wording is an intention, never a result: the body used to say the agent "is
- * started on it" before anything was started, and a refused dispatch left that promise
- * standing on a pull request whose reader saw no run. Once the dispatch has answered, the
- * body is written again with the answer (`main`), so the pull request itself says whether
- * the resolver is coming.
- */
-function conflictParagraph(conflictAgent: string, resolution?: ConflictResolution | null): string {
-  const head =
-    "This pull request does not merge on its own: the conflicted files above carry markers naming both sides.";
-  const workflowFiles =
-    "One kind is not the agent's: a path under `.github/workflows/` cannot be written with its token, so " +
-    "those markers are left for a person, and a pull request carrying both kinds is handled the same way.";
-  if (conflictAgent === "") {
-    return `${head} Comment on this pull request and ask an agent to resolve them — the checks will run on the resolved tree, and only then can this merge.`;
-  }
-  if (resolution !== undefined && resolution !== null && !resolution.started) {
-    return resolution.why === "kept"
-      ? `${head} \`${conflictAgent}\` was not started: this update stopped at the kept paths above, and each ` +
-          `of them needs a person's decision first. The markers stay — comment here once you have decided and an ` +
-          `agent will resolve them, or resolve them yourself. ${workflowFiles}`
-      : `${head} \`${conflictAgent}\` was to resolve them and could not be started — the run's log says why. ` +
-          `The markers stay: comment here to ask an agent, or resolve them yourself. ${workflowFiles}`;
-  }
-  const started = resolution === undefined ? "will be started on it" : "has been started on it";
-  return (
-    `${head} \`${conflictAgent}\` ${started} to resolve them — the checks run on the resolved tree, and ` +
-    `then it can merge. ${workflowFiles}`
-  );
-}
-
-/**
- * The body of the pull request, whatever the plan turned out to be.
+ * The body describes a complete overwrite, because that is what happened — the apply
+ * has no stop of its own any more. Two lists it carries are what a reviewer cannot
+ * otherwise see: the paths the release no longer ships (reported, never deleted on a
+ * guess), and the paths this repository had written itself, which the overwrite
+ * replaced. The second list is the reason the pull request does not merge itself: the
+ * follow-up issue names those paths with the old content's sources, and the restoring
+ * commits land on this branch.
  *
- * `conflictAgent` is the agent `update.on_new_release: pr-agent` names, or "": the
- * body is what a resolver reads first, so it has to say whether one is coming. What it
- * says at first is the INTENTION — the body is an argument of the call that opens the
- * pull request, so it is written before the dispatch — and the outcome is written into
- * the same body once the dispatch has answered (#1055; `stopComment` says it in the
- * thread that asked).
+ * It also says which CI the verdict on this pull request rests on, because that is not a
+ * fact a reader of the checks on the page can recover: they are planned from the default
+ * branch's `checks`, so the list that ran is the one the tree is leaving behind. See
+ * `domain/machinery/final-verdict.ts`.
  */
-export function updateBody(
-  report: UpdateReport,
-  conflictAgent = "",
-  resolution?: ConflictResolution | null,
-): string {
+export function updateBody(report: UpdateReport): string {
   const { plan } = report;
+  const differences = plan.localDifferences.length;
   const lines: string[] = [
     "<!-- atomaton:update -->",
-    verdictSentence(plan.base, plan.target, report.conflicts.length, plan.kept.length),
+    differences === 0
+      ? `Nothing in this tree differed from ${plan.base}: taking ${plan.target} overwrote the delivery ` +
+          "tree with the release's own files and lost nothing."
+      : `Taking ${plan.target} onto this tree overwrote ${differences} path(s) this repository had written ` +
+          `itself — the tree differs from ${plan.base}, the release it came from, on each of them, and ` +
+          "the release's copy stands there now.",
     "",
     "## The plan",
     "",
     "| | |",
     "| --- | --- |",
-    `| Files updated (untouched here) | ${plan.take.length} |`,
-    `| Files added | ${plan.add.length} |`,
-    `| Files removed (unmodified here) | ${plan.delete.length} |`,
-    `| Files changed on **both** sides | ${plan.merge.length} |`,
-    `| Resolved by the merge itself | ${report.merged.length} |`,
-    `| Left with conflict markers | ${report.conflicts.length} |`,
-    `| Paths the plan will not touch | ${plan.kept.length} |`,
+    `| Files written from the release | ${report.overwritten.length} |`,
+    `| Files removed (the release no longer ships them) | ${report.removed.length} |`,
     "",
   ];
-
-  const list = (title: string, paths: readonly string[]): void => {
-    if (paths.length === 0) return;
-    lines.push(title, "", ...paths.slice(0, MAX_LISTED).map((path) => `- \`${path}\``));
-    if (paths.length > MAX_LISTED) lines.push(`- …and ${paths.length - MAX_LISTED} more`);
-    lines.push("");
-  };
-  list("Conflicted — resolve here, then the checks finish the job:", report.conflicts);
-  list("Merged cleanly by the machinery:", report.merged);
-  list(
-    "Left alone for a person to look at:",
-    plan.kept.map((entry) => entry.path),
-  );
 
   if (report.leftovers.length > 0) {
     lines.push(
@@ -266,107 +230,78 @@ export function updateBody(
     );
   }
 
+  if (differences > 0) {
+    lines.push(
+      "## Paths this overwrite replaced",
+      "",
+      "Each of these held something this repository had written, and holds the release's copy now. The " +
+        "restoring commits go on this branch: the machinery opens one follow-up issue once the first-stage " +
+        "check on this pull request is green, naming every path with the old content's own source, and this " +
+        "pull request does not merge itself while that work is outstanding.",
+      "",
+      ...plan.localDifferences.slice(0, MAX_LISTED).map((entry) => `- \`${entry.path}\` (upstream ${entry.upstream})`),
+      ...(differences > MAX_LISTED ? [`- …and ${differences - MAX_LISTED} more`] : []),
+      "",
+    );
+  }
+
   lines.push(
     "## What happens next",
     "",
-    report.conflicts.length > 0
-      ? conflictParagraph(conflictAgent, resolution)
-      : plan.kept.length > 0
-        ? "This pull request does not merge itself: the kept paths above are the plan declining to touch them without a person. Read them — each is a place this repository's words and the release disagree — and merge by hand when they read right, or ask an agent there to help."
-        : "The repository's checks run on this pull request; when they pass, the update merges it and closes the notice.",
+    differences > 0
+      ? "The repository's checks run on this pull request. When the first-stage check passes, the machinery " +
+          "opens the follow-up issue that names the paths above; the restoring commits land here, and the " +
+          "merge is left to the ordinary review that follows them."
+      : report.checks.headDecides
+        ? "The repository's checks run on this pull request; when they pass, the update merges it and closes " +
+            "the notice."
+        : "The repository's checks run on this pull request, and the machinery does not merge it on their " +
+            "result: this one is a person's to read and merge.",
     "",
+    "## What the verdict rests on",
+    "",
+    report.checks.basis,
   );
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
 /**
- * What became of the agent a `pr-agent` update started, or `null` when the mode
- * starts none.
+ * The comment a settled update leaves, when it was asked for from a thread.
  *
- * `started` is the dispatch's own answer rather than an intention: the comment below
- * tells the thread what is running, and a dispatch GitHub refused is a thread with
- * nobody on it.
+ * Three states, and the one that is not `merging` is not automatically "it can merge":
+ * a pull request whose overwrite replaced paths this repository had written is waiting
+ * for the commits that restore them, and telling a person it merges once the checks pass
+ * is the one piece of advice that would undo the follow-up. The state is read from the
+ * plan rather than passed in, because the plan is the same fact the pull request's body
+ * is rendered from and a second parameter could carry the other answer.
+ *
+ * The last line is `checks.basis` in every state: this comment is the run's verdict, and
+ * which CI that verdict rests on is not something the reader of the checks on the page
+ * can see. `domain/machinery/final-verdict.ts` is why it is not always the head's.
  */
-export interface ConflictResolution {
-  readonly agent: string;
-  readonly started: boolean;
-  /**
-   * Why nobody was started, when `started` is false. Two different facts with two
-   * different sentences: a dispatch GitHub refused (`refused`, the default — "the run's log
-   * says why"), and a run that stopped at the plan's kept paths before it dispatched
-   * anybody (`kept`). The second is not a failure, and "the run's log says why" about it
-   * sends a reader looking for an error that is not there.
-   */
-  readonly why?: "refused" | "kept";
-}
-
-/** The comment a stopped update leaves in the thread that asked for it. */
-export function stopComment(
-  report: UpdateReport,
+export function doneComment(
+  plan: UpdatePlan,
   prNumber: number,
-  resolution: ConflictResolution | null = null,
+  merging: boolean,
+  checks: ChecksVerdict,
 ): string {
-  const next =
-    resolution === null
-      ? "Comment on that pull request and ask an agent to resolve them — nothing merges until someone does."
-      : resolution.started
-        ? `\`${resolution.agent}\` has been started on that pull request to resolve them. A conflicted ` +
-          "path under `.github/workflows/` is left for a person, because an agent's token cannot write " +
-          "a workflow file; a pull request carrying those alongside ordinary conflicts is handled the " +
-          "same way. The checks run on " +
-          "the resolved tree, and when they are green the reviewer is dispatched: the ordinary route carries " +
-          "the pull request through review to the merge."
-        : `\`${resolution.agent}\` was to be started on that pull request and could not be — the run's log says ` +
-          "why. Comment there and ask an agent, or resolve them yourself; nothing merges until someone does.";
-  // Tagged `exclude`: this is addressed to the person (or the agent they will
-  // ask) ON the pull request — the thread that asked learns where the work
-  // stands, and the next run reading this thread gains nothing from it.
-  return withLLMContext(
-    "exclude",
-    [
-      `Taking ${report.plan.target} stopped at a pull request: ${report.conflicts.length} file(s) changed on both sides.`,
-      "",
-      ...report.conflicts.map((path) => `- \`${path}\``),
-      "",
-      `The plan is applied on #${prNumber}, where the conflicts carry markers naming both sides. ${next}`,
-    ].join("\n"),
-  );
-}
-
-/**
- * The comment a clean-but-kept update leaves in the thread that asked for it.
- *
- * `keep` entries are not conflicts: the plan applied cleanly and touched nothing
- * it was not sure about — but each one is a place this repository's words and
- * the release disagree, and merging it needs a person's look. The merge gate
- * treats kept paths like conflicts for exactly this reason: the plan's own
- * report says "needs a decision here", and the run does not get to say so and
- * then make it.
- */
-export function keptComment(report: UpdateReport, prNumber: number): string {
-  return withLLMContext(
-    "exclude",
-    [
-      `Taking ${report.plan.target} stopped for a look: ${report.plan.kept.length} path(s) the plan will not touch without a person.`,
-      "",
-      ...report.plan.kept.map((entry) => `- \`${entry.path}\` (${entry.upstream})`),
-      "",
-      `The plan is applied on #${prNumber}, which does not merge itself. Read the kept paths there — ` +
-        "each is this repository's words or files against a release that moved elsewhere — and merge by hand when they read right, " +
-        "or comment on that pull request and ask an agent to help.",
-    ].join("\n"),
-  );
-}
-
-/** The comment a settled update leaves, when it was asked for from a thread. */
-export function doneComment(plan: UpdatePlan, prNumber: number, merging: boolean): string {
+  const replaced = plan.localDifferences.length;
   return withLLMContext(
     "exclude",
     [
       `Taking ${plan.target} onto ${plan.base} is applied on #${prNumber}.`,
       merging
         ? "The repository's checks passed there, and the merge is made; the merge's push starts the deploy."
-        : "The repository's checks run on it; once they pass, it can merge.",
+        : replaced > 0
+          ? `It replaced ${replaced} path(s) this repository had written, so it does not merge itself yet: one ` +
+            `follow-up issue names each of them with where its old content still is, the commits that restore ` +
+            `them go on #${prNumber}, and the merge follows those commits.`
+          : checks.headDecides
+            ? "The repository's checks run on it; once they pass, it can merge."
+            : "The repository's checks run on it, and the machinery does not merge it on what they say — a " +
+              "person reads this one and merges it.",
+      "",
+      checks.basis,
     ].join("\n"),
   );
 }
@@ -455,6 +390,22 @@ function reportBranchDisagreement(
   }
   const told = commentOnDetailed(repo, thread, said);
   if (!told.ok) log(`WARN could not report the stand-down in #${thread}: ${told.stderr.trim()}`);
+}
+
+/**
+ * Post `said` on `thread`, unless the identical comment is already there.
+ *
+ * `alreadyReported` below is the guard, and it is the same one a stand-down uses: the
+ * body is built from facts a re-dispatch keeps, so an exact match is the same report
+ * arriving twice rather than a second piece of news.
+ */
+function reportOnce(repo: string, thread: number, said: string): void {
+  if (alreadyReported(repo, thread, said)) {
+    log(`#${thread} already carries this report; nothing more was posted`);
+    return;
+  }
+  const told = commentOnDetailed(repo, thread, said);
+  if (!told.ok) log(`WARN could not answer in #${thread}: ${told.stderr.trim()}`);
 }
 
 /**
@@ -665,10 +616,24 @@ function main(): void {
     process.exit(1);
   }
 
+  // Which CI the final judgement will rest on, read from the two releases rather than
+  // from this tree: the `checks` GitHub planned this pull request's jobs from are the
+  // DEFAULT branch's — the ones the release this tree is on declared — and the overwrite
+  // is about to write the target's. See `domain/machinery/final-verdict.ts`.
+  const checks = checksVerdict(
+    configOf(baseRelease.files.files, local.manifest.version),
+    configOf(targetRelease.files.files, targetTag),
+  );
+
   const paths = new Set([...baseRelease.files.files.keys(), ...targetRelease.files.files.keys()]);
   const tree = readTreeFiles(paths);
   const plan = planUpdate(local.manifest.version, targetTag, baseRelease.files.files, targetRelease.files.files, tree);
-  if (plan.take.length + plan.add.length + plan.delete.length + plan.merge.length === 0) {
+  // No proposal AND no local difference: with a difference the overwrite has something
+  // to say even where it would write the same bytes, and the stop is where it says it.
+  if (
+    plan.take.length + plan.add.length + plan.delete.length + plan.merge.length === 0 &&
+    plan.localDifferences.length === 0
+  ) {
     log(`${targetTag} changes nothing here; nothing to apply`);
     if (source > 0) {
       const said = commentOnDetailed(repo, source,
@@ -700,15 +665,21 @@ function main(): void {
   }
 
   const leftovers = leftoversOf(targetRelease.files.manifest, treePaths());
-  const applied = applyPlan(machineryPath("."), plan, baseRelease.files.files, targetRelease.files.files, tree);
+  const notice = findOpenNotice(repo);
+  const applied = applyPlan(machineryPath("."), plan, targetRelease.files.files);
   if ("why" in applied) {
     console.error(`::error::the plan could not be applied: ${applied.why}. The tree is left as it was before this run.`);
     process.exit(1);
   }
-  const { conflicts, merged } = applied.result;
+  const { overwritten, removed, localDifferences } = applied.result;
   log(
-    `applied: ${applied.result.taken.length} taken, ${applied.result.added.length} added, ` +
-      `${applied.result.removed.length} removed, ${merged.length} merged, ${conflicts.length} conflicted`,
+    `applied: ${overwritten.length} overwritten, ${removed.length} removed` +
+      // Said here rather than acted on: the apply replaces them, the pull request's body
+      // names them, and the follow-up issue hands them back once the first-stage check
+      // is green. Nothing in this run decides what to do about them.
+      (localDifferences.length > 0
+        ? `, ${localDifferences.length} of them replacing content this repository had written`
+        : ""),
   );
 
   const branched = gitOrFail(["switch", "-C", branch], `create the branch ${branch}`);
@@ -724,9 +695,18 @@ function main(): void {
   const committed = gitOrFail(
     ["-c", `user.name=${COMMIT_NAME}`, "-c", `user.email=${COMMIT_EMAIL}`, "commit",
       "-m", updateTitle(targetTag), "-m",
-      conflicts.length === 0
-        ? `Applied by the update machinery from ${plan.base}. Nothing here collided.`
-        : `Applied by the update machinery from ${plan.base}. ${conflicts.length} file(s) carry conflict markers for a person or an agent to resolve on the pull request.`,
+      [
+        `The delivery tree, overwritten by the update machinery from ${plan.base}: ` +
+          `${overwritten.length} path(s) written, ${removed.length} removed.`,
+        "",
+        // The two trailers the first-stage check reads back: which release this tree
+        // became, and which one it came from. They are one paragraph of their own, so
+        // git reads them as trailers, and the pair is what picks an overwrite commit
+        // out of a branch's history — with `Atomaton-From` naming the release whose
+        // asset the local differences are recomputed against.
+        `Atomaton-Overwrite: ${targetTag}`,
+        `Atomaton-From: ${plan.base}`,
+      ].join("\n"),
     ],
     "commit the applied plan",
   );
@@ -791,27 +771,7 @@ function main(): void {
     process.exit(1);
   }
 
-  // The collision policy, read HERE rather than carried in from whoever started this
-  // run. The notice read the same key to decide whether to start the run at all, and
-  // a project can change the value in between; what happens on a collision is this
-  // run's to decide, so this is the reading that counts. `kept` is deliberately not
-  // covered: the plan declined to decide there, and a person decides -- whatever the
-  // mode says.
-  //
-  // Non-throwing, because the file it reads is one this run has just written: when
-  // config.yaml is itself a path both sides changed, it carries conflict markers, and
-  // an exception here would end the run after the push and before the pull request --
-  // leaving a marker-carrying branch, no pull request, and nobody told (#638).
-  const policy = tryGetUpdateConflictPolicy();
-  if (!policy.readable) {
-    log(
-      "WARN config.yaml could not be read after the plan was applied — it is one of the paths the merge left with conflict markers. " +
-        "The collision policy is unknown, so no agent is started and the run stops for a person at the pull request.",
-    );
-  }
-  const conflictAgent = policy.agent;
-
-  const report: UpdateReport = { plan, conflicts, merged, leftovers };
+  const report: UpdateReport = { plan, overwritten, removed, leftovers, checks };
   // Asked AGAIN here, and not carried down from the top: that answer was from before the
   // tree was applied, committed and pushed, and two runs for one release is this script's
   // ordinary case (see the push above) -- the other one can have opened this branch's
@@ -829,7 +789,7 @@ function main(): void {
     // Ambient on purpose: this rewrites the title and body of a pull request that
     // already exists, and the identity making that change starts nothing either way. The
     // token matters for the read above, the create below and the merge later.
-    const edited = gh("pr", "edit", String(existing), "--repo", repo, "--title", updateTitle(targetTag), "--body", updateBody(report, conflictAgent));
+    const edited = gh("pr", "edit", String(existing), "--repo", repo, "--title", updateTitle(targetTag), "--body", updateBody(report));
     if (edited.code !== 0) {
       console.error(`::error::could not update the pull request #${existing}: ${edited.stderr.trim() || `gh exited ${edited.code}`}`);
       process.exit(1);
@@ -851,7 +811,7 @@ function main(): void {
     const created = ghAs(
       token,
       "pr", "create", "--repo", repo, "--base", base, "--head", branch,
-      "--title", updateTitle(targetTag), "--body", updateBody(report, conflictAgent),
+      "--title", updateTitle(targetTag), "--body", updateBody(report),
     );
     if (created.code !== 0) {
       console.error(`::error::could not open the pull request: ${created.stderr.trim() || `gh exited ${created.code}`}`);
@@ -888,16 +848,23 @@ function main(): void {
     );
   }
 
-  const notice = findOpenNotice(repo);
-
-  // The merge gate is conflicts AND kept paths. A clean plan with `keep`
-  // entries has applied everything but decided nothing where the plan was not
-  // sure -- and the plan's own report says "needs a decision here", so the run
-  // does not get to say so and then make it. The self-merging path below runs
-  // only when there is neither kind of stop.
-  const selfMerging = conflicts.length === 0 && plan.kept.length === 0;
+  // The merge is this run's, and only for an update the overwrite lost nothing on and
+  // whose green covers the checks this tree will have. A tree whose paths were replaced
+  // has restoring commits still to land on this branch — the follow-up issue is opened by
+  // the first-stage check, and an agent or a person writes them here — so merging now
+  // would put the release on the base branch with this repository's own words still
+  // missing. And a green planned from a `checks` list this release drops is a verdict on
+  // a tree nobody is merging. Both are `domain/machinery/final-verdict.ts`'s answer, and
+  // neither is a failure of the run: the pull request stands, and a person merges it.
+  //
+  // Everything the verdict decides is read from the PLAN and the two releases, so it is
+  // the same answer whether this run is the one that applied the overwrite or a later one
+  // re-dispatched onto the same branch.
+  const decision = updateMergeVerdict({ localDifferences: localDifferences.length, checks });
   let merging = false;
-  if (selfMerging) {
+  if (!decision.merge) {
+    log(`#${prNumber} stands unmerged: ${decision.why}`);
+  } else {
     // Not `--auto`. Auto-merge is a repository setting, and depending on it made
     // every clean update on a repository that had not flipped the setting stop
     // at a WARN with its pull request standing. The wait it stood in for is one
@@ -957,97 +924,45 @@ function main(): void {
       if (execution !== null && !merging) log(`WARN the merge on #${prNumber} was refused: ${execution.detail}`);
     }
   }
-  // A kept update stops like a conflicted one, and for the same reason in the
-  // plan's own words: the run says "this needs a person", so it leaves the
-  // person the deciding. The notice stays open -- no merge happened, so its
-  // promise is still unkept -- and both advice lists name the paths.
-  if (!selfMerging && plan.kept.length > 0) {
-    // The body promised a resolver ("will be started", #1055) and this path stops BEFORE
-    // the dispatch below it: a kept path is a person's decision, so nobody is started. The
-    // pull request's own description has to say that, or it keeps a promise the comment
-    // beside it contradicts — `keptComment` asks the reader to decide, and "will be
-    // started" above it reads as work already in hand.
-    if (conflicts.length > 0 && conflictAgent !== "") {
-      const stopped: ConflictResolution = { agent: conflictAgent, started: false, why: "kept" };
-      const rewritten = gh(
-        "pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, conflictAgent, stopped),
-      );
-      if (rewritten.code !== 0) {
-        log(
-          `WARN could not say in #${prNumber}'s body that no resolver was started: ` +
-            `${rewritten.stderr.trim() || `gh exited ${rewritten.code}`}`,
-        );
-      }
-    }
-    const said = keptComment(report, prNumber);
-    if (notice !== null && notice !== 0) {
-      const told = commentOnDetailed(repo, notice, said);
-      if (!told.ok) log(`WARN could not report to the notice #${notice}: ${told.stderr.trim()}`);
-    }
-    if (source > 0 && source !== notice) {
-      const told = commentOnDetailed(repo, source, said);
-      if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
-    }
-    log(`update to ${targetTag} is applied on #${prNumber}, held for a person: ${plan.kept.length} kept path(s)`);
-    return;
-  }
-  // Conflicts stop the run the way the plan says: the pull request carries the
-  // markers, and the threads that asked are told where to resolve them. The
-  // notice stays open — no merge happened, so its promise is still unkept.
-  if (conflicts.length > 0) {
-    // The agent first, so the comment below reports what actually happened to it
-    // rather than what this run meant to do. A dispatch GitHub refuses leaves the
-    // pull request for a person, which is `pr`'s behaviour and not a failed run.
-    const resolution: ConflictResolution | null =
-      conflictAgent === ""
-        ? null
-        : {
-            agent: conflictAgent,
-            started: dispatchUpdateConflictAgent(repo, prNumber, conflictAgent),
-          };
-    if (resolution !== null && !resolution.started) {
-      log(`WARN could not start ${conflictAgent} on #${prNumber}; the pull request stands for a person`);
-    }
-    // The body said what was going to happen (#1055). Now that the dispatch has answered,
-    // it says what happened: a refused one leaves no run, and the promise "will be started"
-    // standing in the pull request's own description would be corrected only in a thread a
-    // reader of the description may never open. Nothing carries the body anywhere else —
-    // Actions buttons and scheduled runs have no notice issue to report into — so this is
-    // the one place that reaches every update.
-    if (resolution !== null) {
-      const rewritten = gh(
-        "pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, conflictAgent, resolution),
-      );
-      if (rewritten.code !== 0) {
-        log(`WARN could not record ${conflictAgent}'s outcome in #${prNumber}'s body: ${rewritten.stderr.trim() || `gh exited ${rewritten.code}`}`);
-      }
-    }
-    const said = stopComment(report, prNumber, resolution);
-    if (notice !== null && notice !== 0) {
-      const told = commentOnDetailed(repo, notice, said);
-      if (!told.ok) log(`WARN could not report to the notice #${notice}: ${told.stderr.trim()}`);
-    }
-    if (source > 0 && source !== notice) {
-      const told = commentOnDetailed(repo, source, said);
-      if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
-    }
-    log(`stopped at pull request #${prNumber}: ${conflicts.length} conflicted file(s)`);
-    return;
-  }
-
-  // selfMerging and past the poll above: the merge was made, or one of the WARN
+  // Past the poll above: the merge was made, or one of the WARN
   // paths left the pull request standing. Either way the notice closes only on
   // a merge that happened, and the thread that asked hears where things stand.
+  const said = doneComment(plan, prNumber, merging, checks);
   if (merging && notice !== null && notice !== 0) {
     const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
-      `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${doneComment(plan, prNumber, merging)}`);
+      `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`);
     if (closed.code !== 0) log(`WARN could not close the notice #${notice}: ${closed.stderr.trim()}`);
   }
+  // A pull request standing on a replaced path is the one verdict a person has to act
+  // on, and the notice is that person's thread: in `issue` mode the notice re-dispatches
+  // this update hourly, and when the update was asked for from the notice itself
+  // (`!upgrade` on it) the thread below is the same one and would have been skipped.
+  // Posted once per tree, because the hourly re-dispatch is the same news; the restoring
+  // commits move the PR's head and change the count, so a second report is a real one.
+  if (!merging && plan.localDifferences.length > 0 && notice !== null && notice !== 0) {
+    reportOnce(repo, notice, said);
+  }
   if (source > 0 && source !== notice) {
-    const said = commentOnDetailed(repo, source, doneComment(plan, prNumber, merging));
-    if (!said.ok) log(`WARN could not answer in #${source}: ${said.stderr.trim()}`);
+    const told = commentOnDetailed(repo, source, said);
+    if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
   }
   log(`update to ${targetTag} is on #${prNumber}${merging ? ", merged after the repository's checks passed" : ""}`);
+}
+
+/**
+ * The config.yaml one release ships, read out of that release's own asset.
+ *
+ * Never from this checkout: this tree's config.yaml is the one the overwrite is about to
+ * replace, so asking it would answer about the tree being left behind with the confidence
+ * of one about the tree being made. A release that ships none is `absent` rather than
+ * broken — `checksVerdict` needs the two apart, because the overwrite deletes what only
+ * the older release shipped.
+ */
+function configOf(files: ReadonlyMap<string, string>, release: string): ReleaseConfig {
+  const text = files.get(CONFIG_FILE);
+  if (text === undefined) return { state: "absent" };
+  const read = readConfigText(text, `${release}:${CONFIG_FILE}`);
+  return read.status === "read" ? { state: "read", config: read.config } : { state: "broken" };
 }
 
 /**
