@@ -1,0 +1,1449 @@
+diff --git a/.github/atomaton/config.yaml b/.github/atomaton/config.yaml
+index 29cd64ba7..4f0bc7b36 100644
+--- a/.github/atomaton/config.yaml
++++ b/.github/atomaton/config.yaml
+@@ -91,8 +91,35 @@ deploy:
+ # two the machinery makes are a person's instruction already carried out: every
+ # path the update changes is named in its body (the plan's whole output is that
+ # list), and the release it applies was published by a person pressing the button
+-# or asked for with `!upgrade`. A conflicted application stops at its pull
+-# request, and there a person decides.
++# or asked for with `!upgrade`.
++#
++# Where an update STOPS is not a collision any more — nothing merges per path, the
++# delivery tree is overwritten with the release's own files. It stops on what the
++# overwrite replaced and on what the green it was given actually covers:
++#
++#   - A local difference (an edit, a deletion, or a file of this repository's
++#     standing where the release ships one) is written down rather than merged: the
++#     first-stage check opens one follow-up issue naming each path with the old
++#     content's source, the restoring commits go on the update branch, and the
++#     machinery does not merge that pull request on the way past. The final form is
++#     the head those commits make, judged by the ordinary CI and the reviewer like
++#     any other pull request -- and merged by a person, which is this section still
++#     applying: the exemption below is the machinery's, and a restoring commit is an
++#     agent's.
++#   - An overwrite that drops a `checks` entry is not merged on the green of the
++#     head either. A pull request's checks are planned from the DEFAULT branch's
++#     `checks` (`plan-checks.ts`), so that green is the list the tree is leaving
++#     behind; when the release removes one, nothing on the head has run the list the
++#     tree would have. A person decides, from the same pull request.
++#   - The second stage -- the updates that prove the machinery code matches the
++#     release, then run that release's own verifier over the definitions the branch
++#     carries -- is part of the check this section is asked about. Red there and the
++#     exemption does not apply: nothing merges.
++#
++# So the machinery merges an update pull request only when the overwrite lost
++# nothing and the green covers what the tree will have. Both answers come from
++# `domain/machinery/final-verdict.ts`, and `docs/runtime/tasks/move-to-a-newer-release.md`
++# says what a person does instead.
+ #
+ # Both merge as the `machinery` actor, in `adapters/github/merge-execution.ts` --
+ # the one module that makes a merge in this repository, and the one place this
+diff --git a/docs/runtime/boundaries.md b/docs/runtime/boundaries.md
+index 4f95b22d3..44379d6f5 100644
+--- a/docs/runtime/boundaries.md
++++ b/docs/runtime/boundaries.md
+@@ -18,10 +18,12 @@ releases and your tree:
+ 
+ - **A file you never touched takes the new version, silently.** Whatever upstream
+   did — added, changed, deleted — happens to your tree as if you had done it.
+-- **A file you changed is the one thing that stops.** An edit, a deletion, and a
+-  file of yours standing where the new release ships one are all the same fact:
+-  your tree differs from the release it came from. The update applies nothing,
+-  opens nothing, and reports those paths — the tree is left exactly as it was.
++- **A file you changed is written over, and handed back.** An edit, a deletion, and
++  a file of yours standing where the new release ships one are all the same fact:
++  your tree differs from the release it came from. The release's copy stands there
++  afterwards, and one follow-up issue names every such path with where your copy
++  still is, so nothing is lost — it is restored by a commit on the update's pull
++  request.
+ - **A file you deleted stays deleted, and so does a file of your own.** Nothing the
+   release does not ship is looked at, so a path upstream stopped shipping is the
+   only kind of removal an upgrade makes.
+@@ -29,9 +31,9 @@ releases and your tree:
+ No path is special-cased. Whether your tree differs is measured from what it
+ actually holds, at update time — so a file you customised in a directory the
+ template mostly owns behaves exactly like one in a directory you own outright, and
+-a directory upstream adds needs no new rule to be handled correctly. Reconciling
+-the paths an upgrade reports is [yours to make](tasks/move-to-a-newer-release.md) —
+-by hand, or by asking an agent.
++a directory upstream adds needs no new rule to be handled correctly. Writing those
++paths back is [yours to make](tasks/move-to-a-newer-release.md) — by hand, or by
++asking an agent.
+ 
+ **Paths are not settings.** No key says where any of this lives, and that is a
+ decision rather than an omission: `.github/atomaton/README.md` gives the three
+diff --git a/docs/runtime/tasks/move-to-a-newer-release.md b/docs/runtime/tasks/move-to-a-newer-release.md
+index 51451faad..160ff2134 100644
+--- a/docs/runtime/tasks/move-to-a-newer-release.md
++++ b/docs/runtime/tasks/move-to-a-newer-release.md
+@@ -1,9 +1,9 @@
+ # Move to a newer release
+ 
+ An adopted tree is a copy, and the machinery is what keeps it current. Taking a
+-release is one comment or one button; resolving a collision is a judgement only
+-you (or an agent acting for you) can make. This page covers both, and the by-hand
+-procedure is in the appendix at the end.
++release replaces the delivery tree with that release's own files; what your tree
++had written itself is not lost, it is handed back. This page covers both, and the
++by-hand procedure is in the appendix at the end.
+ 
+ **You do not have to watch for it.** `atomaton-new-release.yml`, which ships with
+ the release, runs once an hour and compares `.github/atomaton-release.json` against
+@@ -12,13 +12,13 @@ and that setting decides whether you are reading an issue at all.
+ 
+ In `issue` mode it opens one issue — updated in place rather than opened again
+ — carrying both versions, the release notes in between, a preview of what taking
+-the release would do to your tree (files updated, added, removed, and — most useful
+-— files you changed AND upstream changed), and the paths upstream no longer ships.
+-Once a notice's version is the one you are on, it closes itself, so an open one
+-always means an upgrade is still waiting. It needs no secret of its own:
+-`contents: read` to read the releases and `issues: write` to write the notice. Run
+-it by hand from the Actions tab if you would rather ask now than wait for the next
+-run.
++the release would do to your tree (files written, files removed, and — most useful
++— the paths that differ from the release your tree is on), and the paths upstream
++no longer ships. Once a notice's version is the one you are on, it closes itself,
++so an open one always means an upgrade is still waiting. It needs no secret of its
++own: `contents: read` to read the releases and `issues: write` to write the
++notice. Run it by hand from the Actions tab if you would rather ask now than wait
++for the next run.
+ 
+ **It can also take the release for you.** `update.on_new_release` decides what
+ happens when the comparison finds a newer release, and what an unset key means
+@@ -27,10 +27,10 @@ is the notice alone:
+ - `issue` — what this page has described so far, and what an unset key means.
+   Nothing is taken until somebody says so.
+ - `pr` — no notice is written: the update is started instead, and the pull request
+-  it opens is the thread. It merges itself once your checks pass. Where your tree
+-  differs from its release, the release's copy replaces the difference and a
+-  follow-up issue names what stood there; the pull request waits for the commits that
+-  restore them.
++  it opens is the thread. It merges itself once your checks pass where nothing in
++  your tree differed from its release. Where your tree differed, the release's copy
++  replaces the difference and a follow-up issue names what stood there; the pull
++  request waits for the commits that restore them.
+ - `pr-agent` — the same as `pr`, with
+   [`agents.on_update_conflict`](../../work/reference.md#agentson_update_conflict)
+   naming the agent started on that pull request to write the replaced paths back.
+@@ -84,16 +84,43 @@ a flag:
+   otherwise the issue is yours to work through, and the restoring commits go on the
+   same branch.
+ 
+-The update cannot run without `ATOMATON_UPDATE_TOKEN`, a repository secret holding
+-a token with `repo` and `workflow` scope — or, fine-grained, `Contents` and
+-`Pull requests` read and write, plus `Workflows` write. That is deliberate: a push
+-made with the workflow's own token starts no checks, so a merge gated on them
+-would gate on nothing. Starting the update is not something this token does: the
+-notice workflow dispatches it with its own `GITHUB_TOKEN`, so `Actions` is not a
+-scope you need to add. The second scope is not optional: the release ships
+-workflows, and GitHub refuses any push that changes a file under
+-`.github/workflows/` without it. If the secret is missing the run fails loudly and
+-changes nothing — set the secret and run it again.
++A restoring commit is an agent's, on a pull request the machinery opened, and neither
++of those facts moves the other: the update stands down on a branch whose tree is no
++longer the one it applied, so the final form goes through the ordinary lane — your CI
++and the reviewer, on that head — and is merged by a person. `.github/**` is a governed
++path, and the machinery's exemption is for the pull request it opened with nothing to
++restore.
++
++## What the verdict rests on
++
++Your checks are not planned from the pull request's own tree. The job that reads
++`checks` checks out the **default branch** first, so that a pull request cannot add a
++check, rename one, or widen the secrets one receives — and the consequence is that an
++update pull request is measured against the list the tree is *leaving*, not the one the
++release brings.
++
++One case follows, and it is the one that matters:
++
++- **A release that drops a `checks` entry** is not merged on the green of the update
++  head. Nothing on that head has run the shorter list the tree would have — and in the
++  extreme, with no entries left, no check job runs at all and the verdict reads the
++  skipped jobs as a pass. So the machinery leaves that pull request standing and a
++  person merges it. An entry the release *adds* does not stop the merge: it starts
++  running once this lands.
++
++The update is also the one pull request that changes the machinery whose definitions
++nothing else validates, so it is judged in two stages, and the second one is part of
++the same verdict:
++
++- **The first stage** proves the machinery code the overwrite wrote is byte-for-byte
++  the release's own, read by the machinery already on your default branch. On that
++  proof the pull request is exempt from definition validation — a release that changes
++  the validator could not otherwise be taken at all.
++- **The second stage** runs, from the release's own manifest rather than a fixed path,
++  the verifier that release ships, over the definitions the branch carries. It runs
++  with no secret and `contents: read` only.
++
++Red in either stage is red: no merge, exemption or not.
+ 
+ ## What it does not touch
+ 
+@@ -123,10 +150,10 @@ git mv .github/atomaton/skills/<where-it-was>.md \
+ [Write a skill](../../agents/tasks/write-a-skill.md) is the layout, and the rules the
+ name is checked against.
+ 
+-**What did upstream delete?** Extracting never deletes, so a file the template
+-dropped stays in your tree — and that is not cosmetic. Two workflows were removed
+-in v0.1.71 because work should start only when somebody asks; keeping them keeps
+-the triggers. The update names them on its pull request, and by hand they are:
++**What did upstream delete?** The overwrite removes a path only when the release the
++tree came from shipped it and the target does not. Everything else you have under
++`.github/` — your own workflows, your project skills — is a file no release ever
++shipped, so it stays. The list the update reports is still worth reading:
+ 
+ ```bash
+ # Paths you have under .github/ that this release no longer ships.
+@@ -137,9 +164,6 @@ comm -23 \
+   <(jq -r '.files[]' .github/atomaton-release.json | sort)
+ ```
+ 
+-Read it rather than acting on it: your own workflows and your own project skills are
+-files the template never shipped, and they are supposed to be there.
+-
+ ## Which release do I have?
+ 
+ `.github/atomaton-release.json` says. It ships with the release and records the
+@@ -150,79 +174,58 @@ jq -r .version .github/atomaton-release.json
+ ```
+ 
+ How the machinery decides what replaces what is [what an upgrade
+-replaces](../boundaries.md): in one sentence, a comparison between the release you
+-took, the release you are taking, and your tree — and the upgrade overwrites the
+-delivery tree with the release's own files only where your tree still matches the
+-release it came from.
++replaces](../boundaries.md): in one sentence, the delivery tree becomes the release's
++files, path for path, and what your tree had at each of them is reported and handed
++back rather than merged.
+ 
+ ## Appendix: by hand
+ 
+ The workflow takes a release by overwriting the delivery tree with the release's own
+-files, so over a path where your tree differs from the release it came from the
+-release's copy is what stands there afterwards — with the follow-up issue as the record
+-of what it replaced. The commands below are the other way to do it: a merge you run
+-yourself, which reconciles those paths instead of overwriting them. **By hand is not
+-the same route.** `unzip -o` overwrites, and
+-an overwrite is not a merge: every path the release ships is replaced by the
+-release's own copy, whether or not you changed it, with nothing compared and no
+-conflict to see. An edit of yours to a file upstream also changed is gone, and so
+-is one upstream never touched.
+-
+-That difference is the one that matters. A route that silently discards your words
+-is not a shortcut around a collision, it is the collision with the evidence
+-removed — `config.yaml` included, which is a file like any other here and has no
+-exception of its own. So the procedure does not stop at the extract: it walks the
+-release's own file list — the list the plan walks, not the diff, which cannot see a
+-path the extract left untracked or one your tree deleted — and merges each, one
+-`git merge-file` at a time, against the release this tree came from and with the
+-whole path as the label, because a file name alone would not say which file
+-(`SKILL.md` is one per skill). Where upstream
+-changed a file you did not, that merge returns upstream's copy; where you changed
+-one upstream left alone, it returns yours; where both moved, it leaves the markers
+-for you. What by
+-hand does not give you is the pull request, the checks run on it, and the record of
+-what was decided — for those, see [Taking it](#taking-it).
+-
+-Run this at the repository root, with nothing uncommitted: `git show HEAD:` is
+-where your side of every merge comes from.
++files. The commands below are that same route run yourself, and they differ from it in
++one thing only: there is no follow-up issue, so finding the paths the overwrite replaced
++— and deciding, per path, what goes back — is yours.
++
++**An overwrite is what an update is now, so `unzip -o` is the right tool.** It was not
++before: while the update merged three ways, an overwrite discarded your edits with
++nothing compared and no report. What makes it safe is the branch and the comparison
++after the extract, not the extract itself.
+ 
+ ```bash
+-# The release this tree came from, read from the commit: the extract below replaces the file.
++# A branch: the extract below replaces every path the release ships, and some are yours.
++git switch -c take-release
++
++# The release this tree is on, read from the commit: the extract replaces the manifest.
+ base=$(git show HEAD:.github/atomaton-release.json | jq -r .version)
+-gh release download "$base" -R yuma-seno/atomaton -p atomaton-delivery.zip -O atomaton-base.zip
+ gh release download v0.1.115 -R yuma-seno/atomaton -p atomaton-delivery.zip
+-unzip -o atomaton-delivery.zip   # an overwrite, not a merge: the archive holds .github/, so run this at the repository root
+-
+-# Every path this release ships, merged three ways: your commit (ours), the
+-# release you were on (base), and this one (theirs).
+-d=$(mktemp -d)
+-jq -r '.files[]' .github/atomaton-release.json > "$d/shipped"
+-while IFS= read -r p; do
+-  if ! git show "HEAD:$p" > "$d/ours" 2>/dev/null; then
+-    unzip -p atomaton-base.zip "$p" > /dev/null 2>&1 && rm -f "$p"   # you deleted it: a merge keeps it deleted
+-  elif ! unzip -p atomaton-base.zip "$p" > "$d/base" 2>/dev/null; then
+-    mv "$d/ours" "$p"   # upstream added it under a file of yours: yours stays
+-  else
+-    git merge-file -L "$p (ours)" -L "$p (base)" -L "$p (theirs)" "$d/ours" "$d/base" "$p"
+-    if [ $? -eq 255 ]; then echo "$p: git merge-file could not run, so nothing was written back" >&2; exit 1; fi
+-    mv "$d/ours" "$p"
++unzip -o atomaton-delivery.zip   # the archive holds .github/, so run this at the repository root
++git add -A
++gh release download "$base" -R yuma-seno/atomaton -p atomaton-delivery.zip -O atomaton-base.zip
++d=$(mktemp -d) && unzip -q atomaton-base.zip -d "$d"
++
++# Every path this tree had written itself: it differs from the release it came from.
++jq -r '.files[]' .github/atomaton-release.json | while IFS= read -r p; do
++  if ! git show "HEAD:$p" > /dev/null 2>&1; then echo "deleted here: $p"
++  elif [ -f "$d/$p" ] && ! git show "HEAD:$p" | cmp -s - "$d/$p"; then echo "changed here: $p"
+   fi
+-done < "$d/shipped"
++done
++
++# Your copy of each is still in the commit: git show HEAD:<path>, or git checkout HEAD -- <path>
+ rm -rf "$d" atomaton-base.zip atomaton-delivery.zip
+ ```
+ 
+-`git merge-file` writes into its first file and exits with the number of conflicts,
+-so a non-zero exit usually means markers appeared rather than that the merge failed
+-to run — `git grep -n '^<<<<<<<'` finds the files that carry them. The exception is
+-255, a merge that could not run at all: the loop stops there, because moving its
+-answer back would write a result nobody got. What is left after the loop is the
+-whole of it — a path the release added where your tree had nothing is the
+-release's, a file of yours it does not ship is untouched, a path you deleted stays
+-deleted, and the paths upstream no longer ships are the list
++Every path that list prints is one decision. `git checkout HEAD -- <path>` puts yours
++back over the release's copy; leaving it alone keeps the release's. The comparison is
++against the release this tree came from and not against the one being taken, which is
++the half that is easy to get wrong: a path the release changed and you never touched
++differs from the new release and is not a local difference at all. Nothing on the list is
++deleted either way, so the paths upstream stopped shipping are still the separate list
+ [above](#what-it-does-not-touch).
+ 
+ Name the version rather than taking `latest`, and read the upstream changes between
+ yours and the next one (`gh release view`, or compare the two tags) rather than
+ rediscovering them in a diff. Your own skills live under `skills/project/`, which no
+-release ships, so there is never a merge to run there — and `config.yaml`, which
+-every release ships, goes through this one like everything else.
++release ships, so the extract never touches them; `config.yaml` is a file like any other
++here and has no exception of its own, so an edit of yours to it is a path this list
++names. What by hand does not give you is the pull request, the two checks run on it, the
++follow-up issue naming what was replaced, and the record of what was decided — for
++those, see [Taking it](#taking-it).
+diff --git a/src/adapters/runner/config.ts b/src/adapters/runner/config.ts
+index 1af61ae33..513ab8c99 100644
+--- a/src/adapters/runner/config.ts
++++ b/src/adapters/runner/config.ts
+@@ -79,7 +79,7 @@ function parseConfig(text: string): unknown {
+ /**
+  * Read one config.yaml, telling a file that is not there from one that will not parse.
+  *
+- * The one place in the tree that parses a config.yaml. It takes a path rather than
++ * The boundary every reader of a config.yaml goes through. It takes a path rather than
+  * resolving one, because three of its callers are handed the file they must read --
+  * `read-secret-names.ts` gets the default branch's copy, `write-tools-file.ts` the
+  * machinery checkout's, `merge-tool-packages.ts` a path from its own command line --
+@@ -95,6 +95,22 @@ export function readConfigFile(path: string): ConfigRead {
+     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { status: "missing", path };
+     return { status: "broken", path, reason: (error as Error).message };
+   }
++  return readConfigText(text, path);
++}
++
++/**
++ * The same boundary for a caller holding the bytes rather than a path.
++ *
++ * The update is the one caller with a config.yaml that is not a file: it compares the
++ * `checks` the release it is taking declares against the ones the release the tree came
++ * from declared, and both of those are members of a release asset. Writing either to
++ * disk to read it back would put a copy in the tree that no release shipped — which is
++ * the shape of the whole update, and not something a measurement should need.
++ *
++ * `path` names the copy in the answer's `broken` reason, so a release whose config.yaml
++ * will not parse says which release.
++ */
++export function readConfigText(text: string, path: string): ConfigRead {
+   try {
+     return { status: "read", path, config: parseConfig(text) };
+   } catch (error) {
+diff --git a/src/domain/machinery/final-verdict.test.ts b/src/domain/machinery/final-verdict.test.ts
+new file mode 100644
+index 000000000..7f687e784
+--- /dev/null
++++ b/src/domain/machinery/final-verdict.test.ts
+@@ -0,0 +1,138 @@
++import { describe, expect, test } from "bun:test";
++import { checksVerdict, updateMergeVerdict, type ReleaseConfig } from "./final-verdict.ts";
++
++/** A release that ships this config.yaml, parsed. */
++function ships(config: unknown): ReleaseConfig {
++  return { state: "read", config };
++}
++
++/** A config.yaml's `checks`, as the boundary hands it over once parsed. */
++function configWith(jobs: string[], extra: Record<string, unknown> = {}): ReleaseConfig {
++  return ships({ checks: { jobs: jobs.map((name) => ({ name })), ...extra } });
++}
++
++describe("which CI an update's final judgement rests on", () => {
++  test("the same entries on both sides: the head's green is the verdict", () => {
++    const verdict = checksVerdict(configWith(["verify"]), configWith(["verify"]));
++    expect(verdict.headDecides).toBe(true);
++    expect(verdict.lost).toEqual([]);
++    expect(verdict.why).toBe("");
++  });
++
++  test("the answer names the default branch, because that is the surprising half", () => {
++    const verdict = checksVerdict(configWith(["verify"]), configWith(["verify"]));
++    expect(verdict.basis).toContain("default branch");
++    expect(verdict.basis).toContain("same entries");
++  });
++
++  test("a release that drops an entry leaves a green that is not the final verdict", () => {
++    const verdict = checksVerdict(configWith(["verify", "e2e"]), configWith(["verify"]));
++    expect(verdict.headDecides).toBe(false);
++    expect(verdict.lost).toEqual(["e2e"]);
++    expect(verdict.why).toContain("`e2e`");
++  });
++
++  test("a release that drops every entry — the emptied `checks` — is the same stop", () => {
++    // The dangerous shape: no entries means no check job runs at all, and the
++    // aggregate reads a skipped matrix as a pass.
++    for (const emptied of [configWith([]), ships({ checks: {} }), ships({ checks: { jobs: [] } })]) {
++      const verdict = checksVerdict(configWith(["verify", "test"]), emptied);
++      expect(verdict.headDecides, JSON.stringify(emptied)).toBe(false);
++      expect(verdict.lost).toEqual(["verify", "test"]);
++      expect(verdict.why).toContain("`verify` and `test`");
++    }
++  });
++
++  test("an entry the release adds does not stop the merge", () => {
++    const verdict = checksVerdict(configWith(["verify"]), configWith(["verify", "e2e"]));
++    expect(verdict.headDecides).toBe(true);
++    expect(verdict.basis).toContain("`e2e`");
++    expect(verdict.basis).toContain("once this lands");
++  });
++
++  test("a project's own workflow runs from the pull request's tree, so nothing is lost", () => {
++    const own = ships({ checks: { your_workflow: "ci.yml" } });
++    for (const [base, target] of [
++      [own, own],
++      [own, configWith(["verify"])],
++      [configWith(["verify"]), own],
++    ] as const) {
++      const verdict = checksVerdict(base, target);
++      expect(verdict.headDecides).toBe(true);
++      expect(verdict.lost).toEqual([]);
++      expect(verdict.basis).toContain("checks.your_workflow");
++    }
++  });
++
++  test("a config.yaml that could not be read is not a list of nothing", () => {
++    const broken: ReleaseConfig = { state: "broken" };
++    for (const [base, target] of [
++      [broken, configWith(["verify"])],
++      [configWith(["verify"]), broken],
++    ] as const) {
++      const verdict = checksVerdict(base, target);
++      expect(verdict.headDecides).toBe(false);
++      expect(verdict.basis).toContain("not known");
++      expect(verdict.why).toContain("could not be read");
++    }
++  });
++
++  test("a release that ships no config.yaml declares nothing — which can be a loss", () => {
++    // The overwrite deletes what only the older release shipped, so a target that drops
++    // the file empties this tree's `checks`; a base that never shipped one never touched
++    // it. The two are the same absence read in two directions.
++    const absent: ReleaseConfig = { state: "absent" };
++    const drops = checksVerdict(configWith(["verify"]), absent);
++    expect(drops.headDecides).toBe(false);
++    expect(drops.lost).toEqual(["verify"]);
++
++    const neverHad = checksVerdict(absent, configWith(["verify"]));
++    expect(neverHad.headDecides).toBe(true);
++    expect(neverHad.lost).toEqual([]);
++  });
++
++  test("a `checks` list this cannot compare is refused rather than read as empty", () => {
++    for (const brokenConfig of [{ checks: { jobs: "verify" } }, { checks: { jobs: [{ runs_on: "x" }] } }, { checks: 7 }]) {
++      const broken = ships(brokenConfig);
++      const verdict = checksVerdict(configWith(["verify"]), broken);
++      expect(verdict.headDecides, JSON.stringify(brokenConfig)).toBe(false);
++      expect(verdict.why).not.toBe("");
++    }
++  });
++
++  test("a changes entry keeps the two jobs apart", () => {
++    // `checks.jobs` is one job here and the switch to a list of them is the other; the
++    // green in between was planned from the first, so it decides nothing about the second.
++    const verdict = checksVerdict(ships({}), configWith(["verify"]));
++    expect(verdict.headDecides).toBe(true);
++    expect(verdict.lost).toEqual([]);
++  });
++});
++
++describe("whether the machinery merges the update pull request", () => {
++  const decides = checksVerdict(configWith(["verify"]), configWith(["verify"]));
++  const doesNot = checksVerdict(configWith(["verify"]), configWith([]));
++
++  test("nothing replaced and a green that covers this tree: merge", () => {
++    expect(updateMergeVerdict({ localDifferences: 0, checks: decides })).toEqual({ merge: true, why: "" });
++  });
++
++  test("a replaced path holds the merge back, and says which work it waits for", () => {
++    const decision = updateMergeVerdict({ localDifferences: 2, checks: decides });
++    expect(decision.merge).toBe(false);
++    expect(decision.why).toContain("2 path(s)");
++    expect(decision.why).toContain("follow-up");
++  });
++
++  test("a green planned from a list the release drops holds it back too", () => {
++    const decision = updateMergeVerdict({ localDifferences: 0, checks: doesNot });
++    expect(decision.merge).toBe(false);
++    expect(decision.why).toBe(doesNot.why);
++  });
++
++  test("both at once: the replaced path is what the run says first", () => {
++    const decision = updateMergeVerdict({ localDifferences: 1, checks: doesNot });
++    expect(decision.merge).toBe(false);
++    expect(decision.why).toContain("follow-up");
++  });
++});
+diff --git a/src/domain/machinery/final-verdict.ts b/src/domain/machinery/final-verdict.ts
+new file mode 100644
+index 000000000..e7837de0c
+--- /dev/null
++++ b/src/domain/machinery/final-verdict.ts
+@@ -0,0 +1,231 @@
++/**
++ * final-verdict.ts — what an update pull request's green is allowed to decide.
++ *
++ * ## The fact this is built on
++ *
++ * A pull request's checks are planned from the DEFAULT branch's `checks`: the plan job
++ * checks that branch out and runs `plan-checks.ts` there
++ * (`entrypoints/machinery/plan-checks.ts`), so a pull request cannot add a check, rename
++ * one, or widen the secrets one receives. That is the design, and it has a consequence
++ * an update is the only pull request to meet: the list that ran is the list the tree is
++ * LEAVING, not the one the release brings. Everything here follows from that.
++ *
++ * ## The two stops
++ *
++ * An update whose overwrite replaced paths this repository wrote is not the final form.
++ * The follow-up issue's commits are, and the machinery's merge waits for them — hence
++ * `localDifferences`, which is why an update that lost nothing is the only one this
++ * machinery merges at all.
++ *
++ * And an update that DROPS a `checks` entry was measured against a shorter list than
++ * the one the tree will have — in the extreme, against nothing: `plan-checks` publishes
++ * an empty matrix, the jobs are skipped, and the aggregate treats `skipped` as a pass.
++ * A green like that says nothing about the tree the merge would put on the base branch,
++ * so it is not the final verdict, and this machinery does not merge on it. A person
++ * decides, which they can do from the same pull request without any state here.
++ *
++ * ## Why "the same entries" and not "every entry this tree has"
++ *
++ * An entry the release ADDS has not run either, and it does not stop the merge: the run
++ * that starts it is the first deploy of this tree, and the alternative — refusing every
++ * update that adds a check — would make the release that tightens verification the one
++ * the update cannot deliver. Losing one is the direction that matters, because what is
++ * lost is coverage the tree had and will no longer be asked for.
++ */
++
++/** One release's `checks`, as the verdict reads it. */
++export interface ChecksDeclaration {
++  /** `checks.jobs` entry names, in declaration order. */
++  readonly jobs: readonly string[];
++  /**
++   * Whether `checks.your_workflow` names the project's own workflow. Then no list is
++   * planned from the default branch at all: the workflow that runs is a file in the
++   * pull request's own tree, and the green IS a verdict on what this branch carries.
++   */
++  readonly ownWorkflow: boolean;
++}
++
++/**
++ * One release's config.yaml, as the boundary read it.
++ *
++ * Three states rather than two, because a release that SHIPS no config.yaml is not a
++ * release whose config cannot be read. The overwrite deletes what only the release the
++ * tree came from shipped, so "the target ships none" empties this tree's `checks` — a
++ * real loss — while "the base shipped none" means the tree's own config.yaml is the
++ * adopter's and the release never touched it. Collapsing the two would make one of those
++ * two answers wrong.
++ */
++export type ReleaseConfig =
++  | { readonly state: "absent" }
++  | { readonly state: "broken" }
++  | { readonly state: "read"; readonly config: unknown };
++
++/** What one release's `checks` answered. */
++type Declared =
++  | { readonly known: true; readonly declaration: ChecksDeclaration }
++  | { readonly known: false; readonly why: string };
++
++/**
++ * One release's `checks`, read from what the boundary made of its config.yaml.
++ *
++ * A release that ships no config.yaml declares nothing, and that is an answer rather
++ * than a failure: `checks: {}` is what the overwrite leaves this tree with when the
++ * target drops the file. A config.yaml that is there and will not parse is the case with
++ * no answer, and it is refused rather than guessed — an unreadable list is not a shorter
++ * one.
++ */
++function declaredIn(release: ReleaseConfig, name: string): Declared {
++  if (release.state === "absent") return { known: true, declaration: { jobs: [], ownWorkflow: false } };
++  if (release.state === "broken") return { known: false, why: `${name}'s config.yaml could not be read` };
++  const checks = (release.config as { checks?: unknown } | null)?.checks;
++  if (checks !== undefined && checks !== null && typeof checks !== "object") {
++    return { known: false, why: `\`checks\` in ${name}'s config.yaml is not a mapping` };
++  }
++  const section = (checks ?? {}) as { jobs?: unknown; your_workflow?: unknown };
++  const own = typeof section.your_workflow === "string" && section.your_workflow.trim() !== "";
++  if (section.jobs === undefined || section.jobs === null) {
++    return { known: true, declaration: { jobs: [], ownWorkflow: own } };
++  }
++  if (!Array.isArray(section.jobs)) {
++    return { known: false, why: `\`checks.jobs\` in ${name}'s config.yaml is not a list` };
++  }
++  const jobs: string[] = [];
++  for (const entry of section.jobs) {
++    const jobName = (entry as { name?: unknown } | null)?.name;
++    // A nameless entry is a check nobody could dispatch or read, so the list is not one
++    // this can compare. `configProblems` refuses the same shape before a run starts.
++    if (typeof jobName !== "string" || jobName.trim() === "") {
++      return { known: false, why: `\`checks.jobs\` in ${name}'s config.yaml names an entry without a name` };
++    }
++    jobs.push(jobName.trim());
++  }
++  return { known: true, declaration: { jobs, ownWorkflow: own } };
++}
++
++/** What a pull request's green covers, in the words the body and the verdict use. */
++export interface ChecksVerdict {
++  /** Whether a green on this head is a verdict on the checks this tree will have. */
++  readonly headDecides: boolean;
++  /** Entry names the base release declares and the target release does not. */
++  readonly lost: readonly string[];
++  /** One sentence for the pull request's body: which CI this verdict rests on. */
++  readonly basis: string;
++  /** Why the head's green is not the final verdict. Empty when it is. */
++  readonly why: string;
++}
++
++/**
++ * Which CI an update pull request's final judgement rests on.
++ *
++ * `base` is the config.yaml of the release the tree is on — the copy the default branch
++ * holds, and therefore the one GitHub planned this pull request's checks from — and
++ * `target` is the one the overwrite writes. Both are read from the release's own asset,
++ * by the one boundary that parses a config.yaml, and both can be absent.
++ */
++export function checksVerdict(base: ReleaseConfig, target: ReleaseConfig): ChecksVerdict {
++  const from = declaredIn(base, "the release this tree is on");
++  const to = declaredIn(target, "the release this pull request takes");
++  if (!from.known || !to.known) {
++    const why = !from.known ? from.why : (to as { why: string }).why;
++    return {
++      headDecides: false,
++      lost: [],
++      basis:
++        `The checks this pull request runs are planned from the **default branch's** \`checks\`, not ` +
++        `from this branch's — GitHub picks the jobs before the pull request's tree is read, which is what ` +
++        `stops a pull request from choosing what checks it. ${why}, so which list decided this green is ` +
++        `not known.`,
++      why: `${why}, so no green on this head can be read as a verdict on the checks the tree would have`,
++    };
++  }
++
++  const before = from.declaration;
++  const after = to.declaration;
++  if (before.ownWorkflow || after.ownWorkflow) {
++    // The project's own workflow runs from the pull request's tree, so there is no old
++    // list to be measured against: the green is the tree's own verdict already.
++    return {
++      headDecides: true,
++      lost: [],
++      basis:
++        `\`checks.your_workflow\` runs this repository's own workflow from the pull request's tree rather ` +
++        `than planning ` +
++        `an entry list from the default branch, so the green here is a verdict on the tree this pull ` +
++        `request carries.`,
++      why: "",
++    };
++  }
++
++  const lost = before.jobs.filter((name) => !after.jobs.includes(name));
++  const added = after.jobs.filter((name) => !before.jobs.includes(name));
++  const basis =
++    `The checks this pull request runs are planned from the **default branch's** \`checks\`, not from this ` +
++    `branch's — GitHub picks the jobs before the pull request's tree is read, which is what stops a pull ` +
++    `request from choosing what checks it. ` +
++    (lost.length > 0
++      ? `This release drops ${quote(lost)} from that list, so no run on this head has used the list this ` +
++        `tree would have.`
++      : added.length > 0
++        ? `This release declares the same entries plus ${quote(added)}, which has not run here yet: it ` +
++          `starts running once this lands.`
++        : `This release declares the same entries${after.jobs.length === 0 ? " — none" : ""}, so the green here ` +
++          `is a verdict on the checks this tree will have.`);
++
++  return {
++    headDecides: lost.length === 0,
++    lost,
++    basis,
++    why:
++      lost.length === 0
++        ? ""
++        : `the green on this head was planned from the default branch's \`checks\`, and this release drops ` +
++          `${quote(lost)} from that list — nothing on this head has run against the list this tree would ` +
++          `have, so that green is not the final verdict and this one is a person's to merge`,
++  };
++}
++
++/** `a`, `b` and `c`, in the order given. */
++function quote(names: readonly string[]): string {
++  const shown = names.map((name) => `\`${name}\``);
++  if (shown.length <= 1) return shown.join("");
++  return `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
++}
++
++/** Whether this run may merge the pull request it opened, and why not. */
++export interface MergeDecision {
++  readonly merge: boolean;
++  /** Why it does not merge, in one sentence for the run's log. Empty when it merges. */
++  readonly why: string;
++}
++
++/**
++ * The one place the update's merge is decided.
++ *
++ * Two facts, in the order they bite. Paths this repository wrote were replaced by the
++ * overwrite, and the restoring commits are not on the branch yet — merging now would put
++ * the release on the base branch with this repository's own words still missing (#1386).
++ * And the head's checks are not always the tree's checks (`checksVerdict`).
++ *
++ * Both answers are "do not merge, and say why"; neither is a failure of the run. What
++ * merges is a tree that lost nothing and whose green covers what it will have — the only
++ * state in which this machinery's merge is the same judgement a reviewer would reach on
++ * the final form.
++ */
++export function updateMergeVerdict(input: {
++  /** `plan.localDifferences.length`: paths the overwrite replaced with the release's copy. */
++  readonly localDifferences: number;
++  readonly checks: ChecksVerdict;
++}): MergeDecision {
++  if (input.localDifferences > 0) {
++    return {
++      merge: false,
++      why:
++        `${input.localDifferences} path(s) this repository had written were replaced, and the follow-up ` +
++        `issue names them — the merge follows the commits that restore them`,
++    };
++  }
++  if (!input.checks.headDecides) {
++    return { merge: false, why: input.checks.why };
++  }
++  return { merge: true, why: "" };
++}
+diff --git a/src/entrypoints/machinery/notify-new-release.ts b/src/entrypoints/machinery/notify-new-release.ts
+index cc39924d8..fd6339c49 100644
+--- a/src/entrypoints/machinery/notify-new-release.ts
++++ b/src/entrypoints/machinery/notify-new-release.ts
+@@ -116,54 +116,47 @@ const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/ru
+  * drift apart. They had: the page's copy carried a `git checkout` line the notice's
+  * did not, and their comments disagreed about which root to run at.
+  *
+- * What the block has to be is the reason it is this long. `unzip -o` is an
+- * overwrite — every path the archive holds is replaced by the release's copy,
+- * whether or not the adopter changed it, with nothing compared and no conflict to
+- * see — so a procedure that stops there is not a second way to take a release, it
+- * is an overwrite that loses the adopter's words silently. So the extract is
+- * followed by a merge: one `git merge-file` per path the release ships, against
+- * the release the tree came from. The update does not run this — it refuses to
+- * write over a path that differs and reports it — so the merge below is the
+- * adopter's own, and the labels are what make the markers readable back.
++ * The block is the update's own route, run by hand. An update overwrites the delivery
++ * tree with the release's own files — there is no merge, no `git merge-file` and no
++ * marker anywhere in it — so the extract is not the trap it used to be: it is what
++ * taking a release IS. What makes it safe is what comes after it. Every path this tree
++ * had written itself is named, and its copy is still in the commit the extract was made
++ * over, because the overwrite replaces files and never history.
+  *
+- * The label is the whole path, because a file name alone does not say which file:
+- * `SKILL.md` is one per skill. A block spelling `basename` would write markers a
+- * person cannot line up against the path the loop holds.
++ * The comparison is against the release the tree CAME FROM, not against the new one,
++ * and that is the half a reader would get wrong: a path the release changed and this
++ * tree never touched differs from the new release and is not a local difference at all.
++ * `base` is read out of the commit rather than the worktree, because by the time the
++ * loop runs the extract has already replaced the manifest that records it.
+  *
+- * The loop walks the NEW release's own manifest rather than `git diff`, which is the
+- * same domain the plan enumerates and is why the cases `git diff` cannot see are
+- * still right: a path upstream added under a file of the adopter's never shows in a
+- * diff (the extract left it untracked), and a path the adopter DELETED and upstream
+- * still ships shows nowhere either — extracted, it would be resurrected over a
+- * deletion the plan keeps.
++ * The loop walks the NEW release's own file list rather than `git diff`, which is the
++ * domain the plan enumerates: a path this tree DELETED is on that list and appears in no
++ * diff against the extract, and a path the release adds under a file of the adopter's is
++ * a file the adopter has to decide about.
+  *
+- * `tag` is the release being taken. The release the tree came from is read out of
+- * the commit rather than the worktree, because by the time the loop runs the extract
+- * has already replaced the file that records it.
++ * `tag` is the release being taken.
+  */
+ export function handProcedureCommands(tag: string): string[] {
+   return [
+-    "# The release this tree came from, read from the commit: the extract below replaces the file.",
++    "# A branch: the extract below replaces every path the release ships, and some are yours.",
++    "git switch -c take-release",
++    "",
++    "# The release this tree is on, read from the commit: the extract replaces the manifest.",
+     "base=$(git show HEAD:.github/atomaton-release.json | jq -r .version)",
+-    `gh release download "$base" -R ${UPSTREAM_REPOSITORY} -p ${ASSET_NAME} -O atomaton-base.zip`,
+     `gh release download ${tag} -R ${UPSTREAM_REPOSITORY} -p ${ASSET_NAME}`,
+-    `unzip -o ${ASSET_NAME}   # an overwrite, not a merge: the archive holds .github/, so run this at the repository root`,
++    `unzip -o ${ASSET_NAME}   # the archive holds .github/, so run this at the repository root`,
++    "git add -A",
++    `gh release download "$base" -R ${UPSTREAM_REPOSITORY} -p ${ASSET_NAME} -O atomaton-base.zip`,
++    'd=$(mktemp -d) && unzip -q atomaton-base.zip -d "$d"',
+     "",
+-    "# Every path this release ships, merged three ways: your commit (ours), the",
+-    "# release you were on (base), and this one (theirs).",
+-    "d=$(mktemp -d)",
+-    `jq -r '.files[]' .github/atomaton-release.json > "$d/shipped"`,
+-    'while IFS= read -r p; do',
+-    '  if ! git show "HEAD:$p" > "$d/ours" 2>/dev/null; then',
+-    '    unzip -p atomaton-base.zip "$p" > /dev/null 2>&1 && rm -f "$p"   # you deleted it: a merge keeps it deleted',
+-    '  elif ! unzip -p atomaton-base.zip "$p" > "$d/base" 2>/dev/null; then',
+-    '    mv "$d/ours" "$p"   # upstream added it under a file of yours: yours stays',
+-    "  else",
+-    '    git merge-file -L "$p (ours)" -L "$p (base)" -L "$p (theirs)" "$d/ours" "$d/base" "$p"',
+-    '    if [ $? -eq 255 ]; then echo "$p: git merge-file could not run, so nothing was written back" >&2; exit 1; fi',
+-    '    mv "$d/ours" "$p"',
++    "# Every path this tree had written itself: it differs from the release it came from.",
++    "jq -r '.files[]' .github/atomaton-release.json | while IFS= read -r p; do",
++    '  if ! git show "HEAD:$p" > /dev/null 2>&1; then echo "deleted here: $p"',
++    '  elif [ -f "$d/$p" ] && ! git show "HEAD:$p" | cmp -s - "$d/$p"; then echo "changed here: $p"',
+     "  fi",
+-    'done < "$d/shipped"',
++    "done",
++    "",
++    "# Your copy of each is still in the commit: git show HEAD:<path>, or git checkout HEAD -- <path>",
+     `rm -rf "$d" atomaton-base.zip ${ASSET_NAME}`,
+   ];
+ }
+@@ -414,8 +407,9 @@ export function noticeBody(input: NoticeInput): string {
+       "",
+       "Comment **`!upgrade`** on this issue, or run the **Atomaton Update** workflow from the Actions tab.",
+       "The update overwrites `.github/` with the release's own files on a branch, and merges it itself only",
+-      "when this tree differs from its release nowhere; a path that does differ is what stops it, before",
+-      "anything is written, and the paths below are that whole list.",
++      "when this tree differs from its release nowhere. A path that does differ is not lost: the release's",
++      "copy stands there, one follow-up issue names every such path with where your copy still is, and the",
++      "update's pull request waits for the commits that write them back.",
+       "",
+     );
+     const plan = input.plan;
+@@ -432,8 +426,8 @@ export function noticeBody(input: NoticeInput): string {
+     );
+     if (plan.localDifferences.length > 0) {
+       lines.push(
+-        "These are the paths an overwrite would replace. Until they are reconciled the update stops,",
+-        "before anything is written, rather than lose them:",
++        "These are the paths an overwrite would replace. Your copy of each is still in the branch's",
++        "history, and the follow-up issue says which commit holds it:",
+         "",
+         ...plan.localDifferences.slice(0, 10).map((entry) => `- \`${entry.path}\` (upstream ${entry.upstream})`),
+         ...(plan.localDifferences.length > 10 ? [`- …and ${plan.localDifferences.length - 10} more`] : []),
+@@ -443,20 +437,19 @@ export function noticeBody(input: NoticeInput): string {
+   }
+ 
+   lines.push(
+-    "**Or by hand.** `unzip -o` on its own is an overwrite, not a merge: it replaces every",
+-    "path the release ships, including a file you edited and upstream never touched. The",
+-    "commands below put a merge back — one `git merge-file` per path the release ships, so a",
+-    "file both sides changed is reconciled rather than overwritten. That merge is yours alone:",
+-    "the update no longer runs one, and stops over these paths instead. What the commands are",
+-    "still not is the update: no pull request, no checks run on it, no record of what was",
+-    "decided, and no deletion of a path upstream stopped shipping — the section below is that",
+-    "list:",
++    "**Or by hand.** This is the update's own route, run yourself: the release's files",
++    "overwrite the delivery tree, and the paths this tree had written itself are the ones",
++    "that overwrite replaced. Your copy of each is still in the commit, so nothing is lost —",
++    "what is missing is the decision, per path. What by hand does not give you is the pull",
++    "request, the checks run on it, the record of what was decided, and the follow-up issue",
++    "that names the replaced paths for you — the section below is the paths upstream",
++    "stopped shipping, which this route does not delete either:",
+     "",
+     "```bash",
+     ...handProcedureCommands(input.latestVersion),
+     "```",
+     "",
+-    `What to keep, and which files an upgrade replaces: [move to a newer release](${UPGRADE_DOC}).`,
++    `What a restore is, and which files an upgrade replaces: [move to a newer release](${UPGRADE_DOC}).`,
+     "",
+     "## Files upstream no longer ships",
+     "",
+diff --git a/src/entrypoints/machinery/update-atomaton.test.ts b/src/entrypoints/machinery/update-atomaton.test.ts
+index 2ed28f2f6..31ffff746 100644
+--- a/src/entrypoints/machinery/update-atomaton.test.ts
++++ b/src/entrypoints/machinery/update-atomaton.test.ts
+@@ -218,6 +218,10 @@ function rules(
+     { match: [`repos/owner/repo`], stdout: options.defaultBranch ?? "main" },
+     {
+       match: ["pr", "list"],
++      // A body is an argv element like any other, and `match` is a substring test: a
++      // pull request body carrying the word this rule is named by would answer the
++      // `pr create` that posted it. Measured, on a body that said "list" once.
++      notMatch: ["--body"],
+       stdout: JSON.stringify(
+         options.openPr
+           ? [{ number: options.openPr, state: "OPEN", isCrossRepository: false }]
+diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
+index 73b9d6767..bc8ccdad5 100644
+--- a/src/entrypoints/machinery/update-atomaton.ts
++++ b/src/entrypoints/machinery/update-atomaton.ts
+@@ -99,7 +99,15 @@ import { commentOnDetailed } from "../../adapters/github/comments.ts";
+ import { commentBodies } from "../../adapters/github/thread.ts";
+ import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { machineryPath } from "../../adapters/runner/machinery.ts";
++import { readConfigText } from "../../adapters/runner/config.ts";
+ import { leftoversOf, planUpdate, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
++import {
++  checksVerdict,
++  updateMergeVerdict,
++  type ChecksVerdict,
++  type ReleaseConfig,
++} from "../../domain/machinery/final-verdict.ts";
++import { CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { prOnHead } from "./lib/open-pull-request.ts";
+ import { reportDeclinedUpdate } from "./lib/declined-update.ts";
+@@ -165,6 +173,8 @@ export interface UpdateReport {
+   readonly removed: readonly string[];
+   /** Paths the target no longer ships — reported, never acted on. */
+   readonly leftovers: readonly string[];
++  /** Which CI the final judgement rests on. See `domain/machinery/final-verdict.ts`. */
++  readonly checks: ChecksVerdict;
+ }
+ 
+ /** How many of a list a report renders before it counts the rest. */
+@@ -180,6 +190,11 @@ const MAX_LISTED = 15;
+  * replaced. The second list is the reason the pull request does not merge itself: the
+  * follow-up issue names those paths with the old content's sources, and the restoring
+  * commits land on this branch.
++ *
++ * It also says which CI the verdict on this pull request rests on, because that is not a
++ * fact a reader of the checks on the page can recover: they are planned from the default
++ * branch's `checks`, so the list that ran is the one the tree is leaving behind. See
++ * `domain/machinery/final-verdict.ts`.
+  */
+ export function updateBody(report: UpdateReport): string {
+   const { plan } = report;
+@@ -237,8 +252,15 @@ export function updateBody(report: UpdateReport): string {
+       ? "The repository's checks run on this pull request. When the first-stage check passes, the machinery " +
+           "opens the follow-up issue that names the paths above; the restoring commits land here, and the " +
+           "merge is left to the ordinary review that follows them."
+-      : "The repository's checks run on this pull request; when they pass, the update merges it and closes the notice.",
++      : report.checks.headDecides
++        ? "The repository's checks run on this pull request; when they pass, the update merges it and closes " +
++            "the notice."
++        : "The repository's checks run on this pull request, and the machinery does not merge it on their " +
++            "result: this one is a person's to read and merge.",
+     "",
++    "## What the verdict rests on",
++    "",
++    report.checks.basis,
+   );
+   return `${lines.join("\n").trimEnd()}\n`;
+ }
+@@ -252,8 +274,17 @@ export function updateBody(report: UpdateReport): string {
+  * is the one piece of advice that would undo the follow-up. The state is read from the
+  * plan rather than passed in, because the plan is the same fact the pull request's body
+  * is rendered from and a second parameter could carry the other answer.
++ *
++ * The last line is `checks.basis` in every state: this comment is the run's verdict, and
++ * which CI that verdict rests on is not something the reader of the checks on the page
++ * can see. `domain/machinery/final-verdict.ts` is why it is not always the head's.
+  */
+-export function doneComment(plan: UpdatePlan, prNumber: number, merging: boolean): string {
++export function doneComment(
++  plan: UpdatePlan,
++  prNumber: number,
++  merging: boolean,
++  checks: ChecksVerdict,
++): string {
+   const replaced = plan.localDifferences.length;
+   return withLLMContext(
+     "exclude",
+@@ -265,7 +296,12 @@ export function doneComment(plan: UpdatePlan, prNumber: number, merging: boolean
+           ? `It replaced ${replaced} path(s) this repository had written, so it does not merge itself yet: one ` +
+             `follow-up issue names each of them with where its old content still is, the commits that restore ` +
+             `them go on #${prNumber}, and the merge follows those commits.`
+-          : "The repository's checks run on it; once they pass, it can merge.",
++          : checks.headDecides
++            ? "The repository's checks run on it; once they pass, it can merge."
++            : "The repository's checks run on it, and the machinery does not merge it on what they say — a " +
++              "person reads this one and merges it.",
++      "",
++      checks.basis,
+     ].join("\n"),
+   );
+ }
+@@ -580,6 +616,15 @@ function main(): void {
+     process.exit(1);
+   }
+ 
++  // Which CI the final judgement will rest on, read from the two releases rather than
++  // from this tree: the `checks` GitHub planned this pull request's jobs from are the
++  // DEFAULT branch's — the ones the release this tree is on declared — and the overwrite
++  // is about to write the target's. See `domain/machinery/final-verdict.ts`.
++  const checks = checksVerdict(
++    configOf(baseRelease.files.files, local.manifest.version),
++    configOf(targetRelease.files.files, targetTag),
++  );
++
+   const paths = new Set([...baseRelease.files.files.keys(), ...targetRelease.files.files.keys()]);
+   const tree = readTreeFiles(paths);
+   const plan = planUpdate(local.manifest.version, targetTag, baseRelease.files.files, targetRelease.files.files, tree);
+@@ -726,7 +771,7 @@ function main(): void {
+     process.exit(1);
+   }
+ 
+-  const report: UpdateReport = { plan, overwritten, removed, leftovers };
++  const report: UpdateReport = { plan, overwritten, removed, leftovers, checks };
+   // Asked AGAIN here, and not carried down from the top: that answer was from before the
+   // tree was applied, committed and pushed, and two runs for one release is this script's
+   // ordinary case (see the push above) -- the other one can have opened this branch's
+@@ -803,18 +848,22 @@ function main(): void {
+     );
+   }
+ 
+-  // The merge is this run's, and only for an update that lost nothing. A tree whose
+-  // paths were replaced has restoring commits still to land on this branch — the
+-  // follow-up issue is opened by the first-stage check, and an agent or a person
+-  // writes them here — so merging now would put the release on the base branch with
+-  // this repository's own words still missing. That is the one thing the overwrite must
+-  // never do, and it is why the merge waits for a tree the follow-up has finished with.
++  // The merge is this run's, and only for an update the overwrite lost nothing on and
++  // whose green covers the checks this tree will have. A tree whose paths were replaced
++  // has restoring commits still to land on this branch — the follow-up issue is opened by
++  // the first-stage check, and an agent or a person writes them here — so merging now
++  // would put the release on the base branch with this repository's own words still
++  // missing. And a green planned from a `checks` list this release drops is a verdict on
++  // a tree nobody is merging. Both are `domain/machinery/final-verdict.ts`'s answer, and
++  // neither is a failure of the run: the pull request stands, and a person merges it.
++  //
++  // Everything the verdict decides is read from the PLAN and the two releases, so it is
++  // the same answer whether this run is the one that applied the overwrite or a later one
++  // re-dispatched onto the same branch.
++  const decision = updateMergeVerdict({ localDifferences: localDifferences.length, checks });
+   let merging = false;
+-  if (localDifferences.length > 0) {
+-    log(
+-      `#${prNumber} stands unmerged: ${localDifferences.length} path(s) this repository had written were ` +
+-        "replaced, and the follow-up issue names them — the merge follows the commits that restore them",
+-    );
++  if (!decision.merge) {
++    log(`#${prNumber} stands unmerged: ${decision.why}`);
+   } else {
+     // Not `--auto`. Auto-merge is a repository setting, and depending on it made
+     // every clean update on a repository that had not flipped the setting stop
+@@ -878,7 +927,7 @@ function main(): void {
+   // Past the poll above: the merge was made, or one of the WARN
+   // paths left the pull request standing. Either way the notice closes only on
+   // a merge that happened, and the thread that asked hears where things stand.
+-  const said = doneComment(plan, prNumber, merging);
++  const said = doneComment(plan, prNumber, merging, checks);
+   if (merging && notice !== null && notice !== 0) {
+     const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
+       `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`);
+@@ -900,6 +949,22 @@ function main(): void {
+   log(`update to ${targetTag} is on #${prNumber}${merging ? ", merged after the repository's checks passed" : ""}`);
+ }
+ 
++/**
++ * The config.yaml one release ships, read out of that release's own asset.
++ *
++ * Never from this checkout: this tree's config.yaml is the one the overwrite is about to
++ * replace, so asking it would answer about the tree being left behind with the confidence
++ * of one about the tree being made. A release that ships none is `absent` rather than
++ * broken — `checksVerdict` needs the two apart, because the overwrite deletes what only
++ * the older release shipped.
++ */
++function configOf(files: ReadonlyMap<string, string>, release: string): ReleaseConfig {
++  const text = files.get(CONFIG_FILE);
++  if (text === undefined) return { state: "absent" };
++  const read = readConfigText(text, `${release}:${CONFIG_FILE}`);
++  return read.status === "read" ? { state: "read", config: read.config } : { state: "broken" };
++}
++
+ /**
+  * Whether the default branch holds the workflow that hands a pull request over.
+  *
+diff --git a/tests/contract/manual-update-route.test.ts b/tests/contract/manual-update-route.test.ts
+index cf6bf2e23..e2dbd5605 100644
+--- a/tests/contract/manual-update-route.test.ts
++++ b/tests/contract/manual-update-route.test.ts
+@@ -1,54 +1,58 @@
+ /**
+- * manual-update-route.test.ts — the by-hand upgrade route is the merge, or it is
++ * manual-update-route.test.ts — the by-hand upgrade route is the overwrite, or it is
+  * not written down at all.
+  *
+  * ## The failure this exists for
+  *
+  * `docs/runtime/tasks/move-to-a-newer-release.md` said taking a release by hand was
+  * "equivalent" to the workflow, and printed: download, `unzip -o`, `git diff`, and a
+- * `git checkout -- .github/atomaton/config.yaml` for the rest. That is not the
++ * `git checkout -- .github/atomaton/config.yaml` for the rest. That was not the
+  * workflow. `unzip -o` overwrites every path the archive holds, so an edit of the
+- * adopter's to a file upstream also changed is replaced by upstream's copy with no
++ * adopter's to a file upstream also changed was replaced by upstream's copy with no
+  * conflict to see, and the one file the recipe singled out for a `git checkout` was
+- * `config.yaml` — the file whose both-sides collisions the update machinery reports,
+- * since its plan has no per-path exception anywhere. So the page describing that
+- * merge carried, one heading below, a recipe that exempted a file from it.
++ * `config.yaml` — the file whose both-sides collisions the update machinery reported,
++ * since its plan had no per-path exception anywhere. So the page describing that merge
++ * carried, one heading below, a recipe that exempted a file from it.
+  *
+- * The notice attributed the same commands to the workflow, in its own words
+- * ("which is what the workflow automates"), and the two copies had already drifted
+- * apart: the page's block had the `git checkout` line and the notice's did not, and
+- * their comments disagreed about which root to run at.
++ * The notice attributed the same commands to the workflow, in its own words ("which is
++ * what the workflow automates"), and the two copies had already drifted apart: the
++ * page's block had the `git checkout` line and the notice's did not, and their comments
++ * disagreed about which root to run at.
++ *
++ * ## What changed underneath it
++ *
++ * The update merges nothing any more: it overwrites the delivery tree with the release's
++ * own files, and a path this tree had written is named in one follow-up issue and
++ * restored by a commit on the update's pull request. So the by-hand route could not go
++ * on being "the extract plus the merge the machinery runs" — there is no such merge to
++ * be the same as — and it is now the same shape as the machinery: extract, then find
++ * what the extract replaced. What this file pins moved with it.
+  *
+  * ## What is pinned, and why each one
+  *
+  * - **One source for the block.** The notice renders `handProcedureCommands`, and the
+- *   page's appendix block must equal it line for line. Two copies of a procedure do
+- *   not stay equal on their own — this pair did not.
+- * - **The block merges.** The extract alone is the defect, so the merge has to come
+- *   after it in the same block, and the release the tree came from has to be read
+- *   from the commit: read from the worktree after the extract, it is the version
+- *   being taken, and every merge would be "yours against itself".
+- * - **It merges the release's file list, not the diff.** A diff cannot see two of
+- *   the cases that matter: a path upstream added under a file of the adopter's (the
+- *   extract leaves it untracked), and a path the adopter deleted that the release
+- *   still ships (extracted, it comes back over a deletion the plan keeps). The
+- *   machinery's plan walks the release's manifest, so the block does too.
+- * - **The labels name the whole path.** A person resolves these markers, and
+- *   `SKILL.md` is one per skill, so a file name alone does not say which file a
+- *   marker is in. The block passed `basename(path)` until #881. The update no
+- *   longer merges anything — it overwrites, and stops over a path this tree changed
+- *   — so these markers are the by-hand route's own now, and what is pinned is that
+- *   they still name the file a reader has to open.
+- * - **The page still says it.** The prose is the part that stops the next editor
+- *   from writing "equivalent" again, which is how this started.
++ *   page's appendix block must equal it line for line. Two copies of a procedure do not
++ *   stay equal on their own — this pair did not.
++ * - **The block overwrites, and has no merge in it.** `git merge-file` was the old
++ *   route's whole justification; a page that still prints it describes a procedure the
++ *   machinery does not run, and the next editor reads it as the thing to preserve.
++ * - **It compares against the release the commit records.** The extract replaces the
++ *   manifest, so a base read from the worktree afterwards is the release being taken,
++ *   and every path would differ from itself. Read from the commit, it is the release the
++ *   tree came from, which is the comparison a local difference actually means.
++ * - **It walks the release's file list, not the diff.** A diff against the extract
++ *   cannot see a path this tree deleted: the extract created it, so it is already
++ *   upstream's copy and nothing differs. The release's own manifest is the domain the
++ *   plan enumerates.
++ * - **The page still says what happens to what it replaces.** The prose is the part that
++ *   stops the next editor from describing the route as a second way to do the same
++ *   thing, and the part that tells a reader their copy is still in `HEAD`.
+  *
+- * What this cannot see: whether the block still works. Nothing here runs it — a
+- * shell guard refuses `git init` to an agent, and the block would need a repository
+- * and two release assets. It was replayed by hand against a throwaway repository
+- * (the block lifted from the page, the two `gh release download` lines swapped for
+- * fixture zips) before it was written: take, skip, merge, clean merge, keep, add,
+- * a path the tree deleted, and a path upstream deleted all landed where the plan
+- * says they should, markers and labels included.
++ * What this cannot see: whether the block still works. Nothing here runs it — a shell
++ * guard refuses `git init` to an agent, and the block needs a repository and two release
++ * assets. Each part of it is the update's own measurement (`release-files.ts` reads the
++ * same manifest, `update-plan.ts` makes the same comparison), and the restore is
++ * `git show HEAD:<path>`, which needs no fixture to be right.
+  */
+ import { describe, expect, test } from "bun:test";
+ import { readFileSync } from "node:fs";
+@@ -103,29 +107,43 @@ describe("the by-hand upgrade route", () => {
+   });
+ 
+   /**
+-   * The extract is the part that overwrites. What makes the route a merge is what
+-   * comes after it, and against a base read from the commit: the worktree's
+-   * `.github/atomaton-release.json` is upstream's copy by then, so a base read there
+-   * would be the release being taken and every path would merge against itself.
++   * The route the machinery runs has no merge in it, so neither has this one. A block
++   * that still merges three ways is a second procedure, and the difference between the
++   * two is the whole of what this file is about.
++   */
++  test("the block takes the release by overwriting, and merges nothing", () => {
++    const block = handProcedureCommands("v0.2.0");
++    const joined = block.join("\n");
++    expect(joined, "the extract is what takes the release").toContain("unzip -o ");
++    expect(joined, "the update merges nothing, so neither does this").not.toContain("git merge-file");
++    expect(joined, "and there are no markers to resolve").not.toContain("-L ");
++    expect(appendix, "nor does the page describe resolving markers anywhere").not.toContain("<<<<<<<");
++  });
++
++  /**
++   * The extract replaces the manifest, so the release this tree came from has to be read
++   * out of the commit — before the extract, and not out of the worktree afterwards,
++   * where it is the release being taken and every path differs from itself.
+    */
+-  test("it extracts, then merges, against the release the commit records", () => {
++  test("it reads the release the tree came from, and compares against it", () => {
+     const block = handProcedureCommands("v0.2.0");
+     const lineAt = (needle: string) => block.findIndex((line) => line.trimStart().startsWith(needle));
+ 
+     const base = lineAt("base=$(git show HEAD:.github/atomaton-release.json");
+     const extract = lineAt("unzip -o ");
+-    const merge = lineAt("git merge-file ");
++    const compare = lineAt("elif [ -f \"$d/$p\" ]");
+     expect(base, "the base release is read from the commit").toBeGreaterThan(-1);
+     expect(extract, "the block still downloads and extracts the archive").toBeGreaterThan(-1);
+-    expect(merge, "an extract with no merge after it is the overwrite this test is about").toBeGreaterThan(extract);
+     expect(base, "read before the extract replaces the file it names").toBeLessThan(extract);
++    expect(compare, "the extract alone reports nothing about what it replaced").toBeGreaterThan(extract);
++    expect(block.join("\n"), "the comparison needs both releases' assets").toContain('gh release download "$base"');
+   });
+ 
+   /**
+    * `git diff --name-only` was the first shape of this loop, and it is the shape that
+-   * resurrects a file the tree deleted: the extract creates it as an untracked path
+-   * and no diff mentions untracked paths at all. The release's own manifest is the
+-   * domain the plan enumerates, which is what makes the cases line up.
++   * misses a file the tree deleted: the extract creates it, so it already holds the
++   * release's copy and no diff mentions it. The release's own manifest is the domain the
++   * plan enumerates, which is what makes the cases line up.
+    */
+   test("it walks the release's file list, not the diff", () => {
+     const block = handProcedureCommands("v0.2.0");
+@@ -134,42 +152,30 @@ describe("the by-hand upgrade route", () => {
+   });
+ 
+   /**
+-   * The labels name the whole path, not the file's name.
+-   *
+-   * `SKILL.md` is one per skill, so a marker labelled by basename does not say which
+-   * file a person has to open — which is what #881 was. The labels are the by-hand
+-   * route's own now (the update overwrites, and stops over a path this tree changed
+-   * rather than writing markers), so this pins the block against itself: the whole
+-   * path, in all three labels.
++   * Where the reader's copy of a replaced path still is. Without this line the list is a
++   * report of what was lost rather than the first half of a restore.
+    */
+-  test("the conflict markers name the whole path", () => {
+-    const mergeLine = fence.split("\n").find((line) => line.trimStart().startsWith("git merge-file")) ?? "";
+-    expect(mergeLine, "the block still merges by hand").not.toBe("");
+-    expect(fence, "a label built from the basename names the wrong file").not.toContain("n=$(basename");
+-    const labels = [...mergeLine.matchAll(/-L "([^"]*)"/g)].map((match) => match[1] ?? "");
+-    expect(labels, "ours, base and theirs, each by the path the loop holds in $p").toEqual([
+-      "$p (ours)",
+-      "$p (base)",
+-      "$p (theirs)",
+-    ]);
++  test("it says where the replaced path's own copy still is", () => {
++    expect(handProcedureCommands("v0.2.0").join("\n")).toContain("git show HEAD:<path>");
++    expect(appendix).toContain("git checkout HEAD -- <path>");
+   });
+ 
+   /**
+-   * The prose, which is what a person reads before the commands and what stops the
+-   * next editor from describing the route as a second way to do the same thing. Both
+-   * places say it: the page in its own words, the notice in its own.
++   * The prose, which is what a person reads before the commands and what stops the next
++   * editor from describing the route as a second way to do the same thing. Both places
++   * say it: the page in its own words, the notice in its own.
+    */
+-  test("both places say by hand is an overwrite, and not a merge", () => {
++  test("both places say the route is the overwrite the update runs", () => {
+     const prose = appendix.replace(/```[\s\S]*?```/g, "");
+-    expect(prose, "the extract overwrites what the release ships").toContain("overwrites");
+-    expect(prose, "and that is not a merge").toContain("not a merge");
+-    expect(prose, "the merge the route has to run instead").toContain("git merge-file");
+-
+-    expect(notice).toContain("is an overwrite, not a merge");
+-    // The update stopped running a merge, so the notice must not lend the block its
+-    // authority: the merge below is the person's own.
+-    expect(notice).toContain("That merge is yours alone");
++    expect(prose, "the extract overwrites what the release ships").toContain("overwriting");
++    expect(prose, "and it is the update's route now").toContain("what an update is now");
++    expect(prose, "what it replaced is a decision per path").toContain("decision");
++
++    expect(notice).toContain("This is the update's own route");
++    // The update stopped merging, so the notice must not offer a merge as the way to
++    // reconcile what the overwrite replaced.
+     expect(notice).not.toContain("the same `git merge-file` the update runs");
++    expect(notice).not.toContain("add the merge back");
+   });
+ 
+   /**
+diff --git a/tests/contract/update-pr-final-verdict.test.ts b/tests/contract/update-pr-final-verdict.test.ts
+new file mode 100644
+index 000000000..2d4ab8260
+--- /dev/null
++++ b/tests/contract/update-pr-final-verdict.test.ts
+@@ -0,0 +1,148 @@
++/**
++ * update-pr-final-verdict.test.ts — what an update pull request's green is allowed to
++ * decide, and the fact that makes it a question.
++ *
++ * ## The failure this exists for
++ *
++ * A pull request's checks are planned from the DEFAULT branch's `checks`. The plan job
++ * checks that branch out and runs `plan-checks.ts` there, and that is the design: it is
++ * what stops a pull request adding a check, renaming one, or widening the secrets one
++ * receives. An update pull request is the only one it costs: the tree it carries is the
++ * release's, so the list that ran is the list the tree is LEAVING.
++ *
++ * That is invisible on the pull request. Every check is green, the list is not shown
++ * anywhere, and the one case that matters — a release whose `config.yaml` drops a
++ * `checks` entry, or drops them all — leaves a green measured against a shorter list, or
++ * against no list at all, where the matrix is empty, the jobs are skipped, and the
++ * aggregate reads `skipped` as a pass. Nothing about that failure announces itself later:
++ * the base branch ends up on a release whose checks nothing ran.
++ *
++ * ## What is fixed here
++ *
++ * Two halves, because either alone is decoration. That the checks come from the default
++ * branch (the workflow's own structure, not a comment), and that the update run refuses
++ * to merge on a green that does not cover the tree it would put on the base branch
++ * (`domain/machinery/final-verdict.ts`, and the run reading its answer before the wait
++ * for the check). Plus the one place a reader looks for this: the pull request's body and
++ * the comment that ends the run both say which CI the verdict rests on.
++ */
++import { describe, expect, test } from "bun:test";
++import { readFileSync } from "node:fs";
++import { checksVerdict, updateMergeVerdict, type ReleaseConfig } from "../../src/domain/machinery/final-verdict.ts";
++import { planUpdate } from "../../src/domain/machinery/update-plan.ts";
++import { doneComment, updateBody, type UpdateReport } from "../../src/entrypoints/machinery/update-atomaton.ts";
++
++/** The workflow that plans and runs a pull request's checks. */
++const CHECK_WORKFLOW = ".github/workflows/atomaton-check.yml";
++
++/** One release, as the plan reads it: path → content. */
++function release(entries: Record<string, string>): Map<string, string> {
++  return new Map(Object.entries(entries));
++}
++
++/** A release that ships this config.yaml, parsed by the boundary. */
++function ships(config: unknown): ReleaseConfig {
++  return { state: "read", config };
++}
++
++/** A pull request's body, rendered from a plan that replaced nothing and changed nothing. */
++function reportFor(checks: ReturnType<typeof checksVerdict>): UpdateReport {
++  const files = release({ ".github/atomaton/config.yaml": "checks: {}\n" });
++  const plan = planUpdate("v1.0.0", "v1.1.0", files, files, files);
++  return { plan, overwritten: [".github/atomaton/config.yaml"], removed: [], leftovers: [], checks };
++}
++
++describe("the checks a pull request runs are planned from the default branch", () => {
++  const workflow = Bun.YAML.parse(readFileSync(CHECK_WORKFLOW, "utf8")) as {
++    jobs: Record<string, { steps: { name?: string; with?: { ref?: string }; run?: string }[] }>;
++  };
++
++  test("the plan job checks out the default branch, and reads the list from there", () => {
++    const plan = workflow.jobs["plan-checks"];
++    expect(plan, `${CHECK_WORKFLOW} has no plan-checks job, so nothing here is measured`).toBeDefined();
++    const refs = plan!.steps.map((step) => step.with?.ref).filter((ref) => ref !== undefined);
++    expect(refs).toContain("${{ github.event.repository.default_branch }}");
++    // The same job is where the planner runs: the list it publishes is the one that
++    // checkout's config.yaml declares, not the pull request's.
++    const runs = plan!.steps.map((step) => step.run ?? "").join("\n");
++    expect(runs).toContain("plan-checks.ts");
++  });
++
++  test("nothing in the plan job checks out the pull request's own tree", () => {
++    // The half that makes the other half mean something: a plan job that also fetched
++    // the head would be free to read the pull request's `checks`, and the fact would be
++    // gone without any test failing.
++    const plan = workflow.jobs["plan-checks"];
++    const refs = plan!.steps.map((step) => step.with?.ref).filter((ref) => ref !== undefined);
++    expect(refs.every((ref) => !ref!.includes("head"))).toBe(true);
++  });
++});
++
++describe("an overwrite that empties `checks` is not judged by its own green", () => {
++  test("this repository's own checks list, emptied, is a stop", () => {
++    // The real config.yaml, not a fixture: the shape this file is about is the one this
++    // repository would meet if a release ever shipped `checks: {}`.
++    const config = Bun.YAML.parse(readFileSync(".github/atomaton/config.yaml", "utf8")) as unknown;
++    expect((config as { checks?: { jobs?: unknown } }).checks?.jobs).toBeDefined();
++    const emptied = ships({ ...(config as Record<string, unknown>), checks: {} });
++    const verdict = checksVerdict(ships(config), emptied);
++    expect(verdict.headDecides).toBe(false);
++    expect(verdict.lost.length).toBeGreaterThan(0);
++    expect(updateMergeVerdict({ localDifferences: 0, checks: verdict }).merge).toBe(false);
++  });
++
++  test("a release that keeps the same list is merged on its green", () => {
++    const config = Bun.YAML.parse(readFileSync(".github/atomaton/config.yaml", "utf8")) as unknown;
++    const verdict = checksVerdict(ships(config), ships(config));
++    expect(verdict.headDecides).toBe(true);
++    expect(updateMergeVerdict({ localDifferences: 0, checks: verdict }).merge).toBe(true);
++  });
++});
++
++describe("the run reads the verdict from the releases, and merges only through it", () => {
++  const source = readFileSync("src/entrypoints/machinery/update-atomaton.ts", "utf8");
++
++  test("both `checks` declarations come out of the release assets, not out of this checkout", () => {
++    // This tree's config.yaml is the one the overwrite is about to replace: asking it
++    // would answer about the tree being left behind with the confidence of one about the
++    // tree being made.
++    expect(source).toContain("configOf(baseRelease.files.files");
++    expect(source).toContain("configOf(targetRelease.files.files");
++  });
++
++  test("the merge decision is made before the wait for the check, so nothing merges around it", () => {
++    const decided = source.indexOf("updateMergeVerdict(");
++    expect(decided, "the run no longer asks `updateMergeVerdict`, so its merge is unguarded").toBeGreaterThan(-1);
++    expect(decided).toBeLessThan(source.indexOf("waitForRequiredCheck("));
++  });
++});
++
++describe("the verdict says which CI it rests on, where a reader looks", () => {
++  const decided = checksVerdict(
++    ships({ checks: { jobs: [{ name: "verify" }] } }),
++    ships({ checks: { jobs: [{ name: "verify" }] } }),
++  );
++  const stopped = checksVerdict(
++    ships({ checks: { jobs: [{ name: "verify" }, { name: "test" }] } }),
++    ships({ checks: { jobs: [{ name: "verify" }] } }),
++  );
++
++  test("the pull request's body names the default branch as the list that ran", () => {
++    expect(updateBody(reportFor(decided))).toContain("default branch");
++  });
++
++  test("a body that will not be merged says so, and why, instead of promising a merge", () => {
++    const body = updateBody(reportFor(stopped));
++    expect(body).toContain("default branch");
++    expect(body).toContain("`test`");
++    expect(body).toContain("a person's to read and merge");
++    expect(body).not.toContain("when they pass, the update merges it");
++  });
++
++  test("the comment that ends the run names it too, whichever state the run ends in", () => {
++    const plan = reportFor(stopped).plan;
++    for (const merging of [true, false]) {
++      expect(doneComment(plan, 7, merging, stopped)).toContain("default branch");
++    }
++  });
++});
