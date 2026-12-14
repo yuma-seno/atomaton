@@ -1,0 +1,641 @@
+diff --git a/docs/pull-requests/boundaries.md b/docs/pull-requests/boundaries.md
+index c28376695..8576920c9 100644
+--- a/docs/pull-requests/boundaries.md
++++ b/docs/pull-requests/boundaries.md
+@@ -99,14 +99,20 @@ What it checks:
+   `deploy.your_workflow` names.
+ 
+ Which release's rules judge that config is the release the tree says it is. An
+-ordinary pull request changes nothing about which release the tree is, so the
+-validator on the default branch judges it by its own rules and downloads nothing.
+-A tree naming another release would be judged by that release's own declaration of
+-the keys and values it accepts, read out of the release asset of the tag — and
+-where that cannot be established (no release manifest, no such release, no
+-declaration in its asset) the check is reported as one that could not be performed
+-rather than the tree passing by default. In practice such a tree is not validated
+-at all; the next paragraph is what happens to it instead.
++ordinary pull request changes nothing about which release the tree is — it names the
++release of the branch it was cut from, or the default branch's own. Naming the default
++branch's own, it is judged by the rules compiled into the validator on that branch,
++and nothing is downloaded. Naming the release it was cut from — an ordinary branch
++older than the newest release — it is judged by that release's own declaration of the
++keys and values it accepts, read out of the release asset of the tag: the same check,
++answered by the release the tree says it is, at the cost of that one download. Either
++way the branch is ordinary, and what makes an older one ordinary is the release at its
++merge base with the branch it is based on, not what the default branch has taken
++since; a base branch that cannot be read falls back to the default branch's
++comparison rather than letting the tree through. Where whose rules judge cannot be
++established (no release manifest, no such release, no declaration in its asset) the
++check is reported as one that could not be performed rather than the tree passing by
++default.
+ 
+ One pull request is not judged this way: an update. Its tree is a whole release —
+ the delivery tree overwritten, definitions, skills and config included — so the
+diff --git a/src/domain/machinery/machinery-layout.ts b/src/domain/machinery/machinery-layout.ts
+index db406c1f6..10cba4e70 100644
+--- a/src/domain/machinery/machinery-layout.ts
++++ b/src/domain/machinery/machinery-layout.ts
+@@ -222,13 +222,14 @@ export const RELEASE_VERIFY_ENTRY = `${SCRIPTS_DIR}/validate-deliverable.ts`;
+  * version.
+  *
+  * A pull request's `.github/atomaton/config.yaml` is judged by the validator on the
+- * DEFAULT BRANCH. An ordinary pull request changes nothing about which release the tree
+- * is, so that validator's own rules are the right ones; an update pull request's tree
+- * carries a newer release, and the validator on the default branch is the older one. It
+- * cannot know a key the newer release added unless the newer release says so, and this
+- * is where it says so: written by `build-dist.ts` from the same typed source the
+- * deployed validator derives its own copy from, and read out of the release asset of
+- * the tree's own tag.
++ * DEFAULT BRANCH, by its own rules when the tree names the release that validator is.
++ * An ordinary pull request changes nothing about which release the tree is, so that is
++ * its case; a tree naming any other release — an update's newer one, or an ordinary
++ * branch's older one, cut before the newest release — is not, and the validator on the
++ * default branch is then asking about a release it is not. It cannot know a key that
++ * release added or dropped unless that release says so, and this is where it says so:
++ * written by `build-dist.ts` from the same typed source the deployed validator derives
++ * its own copy from, and read out of the release asset of the tree's own tag.
+  *
+  * In the runtime root rather than `.github/atomaton/`, for the reason the whole root
+  * exists: it is a rule the machinery is judged by, not a setting a project edits.
+diff --git a/src/entrypoints/machinery/validate-deliverable.ts b/src/entrypoints/machinery/validate-deliverable.ts
+index 849d80718..882afb197 100644
+--- a/src/entrypoints/machinery/validate-deliverable.ts
++++ b/src/entrypoints/machinery/validate-deliverable.ts
+@@ -306,11 +306,11 @@ function releaseDeclaration(tag: string): { declaration: ConfigDeclaration } | {
+ /**
+  * The rules this tree is judged by, or why no rules can be chosen.
+  *
+- * A tree of the same release as this script — every ordinary pull request, which changes
+- * nothing about the release — is judged by the rules compiled into this script, which
+- * costs no network call and is exactly what it was judged by before any of this existed.
+- * A tree of another release is judged by that release's own declaration, downloaded from
+- * the asset of the tag the tree claims.
++ * A tree of the same release as this script is judged by the rules compiled into this
++ * script, which costs no network call and is exactly what it was judged by before any of
++ * this existed. A tree of another release — the newer one an update brings, or the older
++ * one an ordinary branch cut before the newest release still names — is judged by that
++ * release's own declaration, downloaded from the asset of the tag the tree claims.
+  *
+  * The tag is the tree's only say in it, and it can only send the check to a release this
+  * repository published: the asset is bound to its tag by the manifest inside it and by
+diff --git a/src/entrypoints/machinery/verify-update-overwrite.test.ts b/src/entrypoints/machinery/verify-update-overwrite.test.ts
+index 87f15754a..e9d774fb6 100644
+--- a/src/entrypoints/machinery/verify-update-overwrite.test.ts
++++ b/src/entrypoints/machinery/verify-update-overwrite.test.ts
+@@ -10,7 +10,9 @@
+  *   3. a tree that merely SAYS it is a new release is refused — the claim is what an
+  *      ordinary pull request could make, including when the base's own history carries
+  *      an overwrite commit the branch could have inherited
+- *   4. an ordinary pull request is not touched: it keeps the deliverable check
++ *   4. an ordinary pull request is not touched: it keeps the deliverable check — and that
++ *      includes a branch cut before the newest release, whose tree still names the
++ *      release it came from
+  *   5. a release that cannot be read is refused with the reason, never passed — and so
+  *      is a release whose manifest names a file its archive does not carry
+  *
+@@ -179,12 +181,13 @@ function branch(fixture: Fixture = {}): Branch {
+ /** `verifyOverwrite` on a fixture, with the release lookup a test asks for. */
+ function verifyOf(
+   at: Branch,
+-  options: { release?: ReleaseLookup; baseVersion?: string } = {},
++  options: { release?: ReleaseLookup; baseVersion?: string; cutFrom?: () => { version: string } | { why: string } } = {},
+ ): OverwriteVerdict {
+   return verifyOverwrite({
+     root: at.root,
+     baseRoot: at.base,
+     baseVersion: options.baseVersion ?? BASE,
++    ...(options.cutFrom ? { cutFrom: options.cutFrom } : {}),
+     release: options.release ?? (() => releaseOf(UPDATE)),
+   });
+ }
+@@ -429,6 +432,65 @@ describe("an ordinary pull request", () => {
+     expect(looked).toBe(false);
+     expect(reportsFor(verdict)).toEqual({ problems: [], exempt: [] });
+   });
++
++  /**
++   * A branch cut before the newest release (#1426): its tree is the adoption as it stood
++   * when the branch was cut, and the default branch has taken a release since. The branch
++   * changed nothing about which release it is, so the deliverable check applies — reading
++   * it as an update would refuse it for having no overwrite commit of its own.
++   */
++  test("is ordinary when it was cut before the newest release, and names the release it came from", () => {
++    let looked = false;
++    const verdict = verifyOf(branch({ version: BASE, trailers: null }), {
++      baseVersion: UPDATE,
++      cutFrom: () => ({ version: BASE }),
++      release: () => {
++        looked = true;
++        return releaseOf(UPDATE);
++      },
++    });
++    expect(verdict).toEqual({ kind: "ordinary", version: BASE });
++    expect(looked).toBe(false);
++    expect(reportsFor(verdict)).toEqual({ problems: [], exempt: [] });
++  });
++
++  /**
++   * The one direction the cut-from read may not take: a read that did not happen is not an
++   * answer. It falls back to the default branch's comparison, which is the behaviour the
++   * check had before the read existed — here a refusal, because a tree claiming a release
++   * it cannot show an overwrite commit for is exactly what that comparison refuses.
++   */
++  test("is not ordinary when the release it was cut from could not be read", () => {
++    const verdict = verifyOf(branch({ trailers: null }), {
++      cutFrom: () => ({ why: "#1420's base commit could not be read: HTTP 403" }),
++    });
++    expect(verdict.kind).toBe("refused");
++    if (verdict.kind !== "refused") return;
++    expect(verdict.problems[0]).toContain(OVERWRITE_TRAILER);
++  });
++
++  /** A base branch naming a release the tree does not is no help to it either. */
++  test("is not ordinary when neither branch names the release the tree does", () => {
++    const verdict = verifyOf(branch({ trailers: null }), {
++      baseVersion: LATER,
++      cutFrom: () => ({ version: BASE }),
++    });
++    expect(verdict.kind).toBe("refused");
++    if (verdict.kind !== "refused") return;
++    expect(verdict.problems[0]).toContain(OVERWRITE_TRAILER);
++  });
++
++  /**
++   * And the read never takes an update's answer away: a branch whose base is the older
++   * release is still an update, judged by the release its overwrite commit names.
++   */
++  test("leaves a genuine update an update", () => {
++    const verdict = verifyOf(branch(), {
++      cutFrom: () => ({ version: BASE }),
++      release: () => releaseOf(UPDATE, { ...machineryOf(UPDATE), ...DATA }),
++    });
++    expect(verdict.kind).toBe("exempted");
++  });
+ });
+ 
+ describe("which paths are compared", () => {
+@@ -446,6 +508,42 @@ describe("which paths are compared", () => {
+   });
+ });
+ 
++/**
++ * A branch cut before the newest release, and the default branch that took the release
++ * since.
++ *
++ * `cut` is the commit the branch was cut from — its base branch as it stood then — and
++ * `advanced` is a checkout of the default branch, which has taken the newest release
++ * after the cut. The branch's own commit touches no machinery and nothing about which
++ * release it is, which is the pull request in the report: the tree names `BASE` while the
++ * default branch names `UPDATE`.
++ */
++function branchCutBeforeTheNewestRelease(): { readonly root: string; readonly advanced: string; readonly cut: string } {
++  const origin = repository("update-overwrite-cut-");
++  write(origin, {
++    ...machineryOf(BASE),
++    ...DATA,
++    ".github/atomaton-release.json": manifest(BASE, Object.keys(ALL_RELEASE_FILES)),
++  });
++  commit(origin, "seed");
++  const cut = gitIn(origin, ["rev-parse", "HEAD"]).trim();
++
++  // The release lands on the default branch while the pull request is open.
++  write(origin, {
++    ...machineryOf(UPDATE),
++    ...DATA,
++    ".github/atomaton-release.json": manifest(UPDATE, Object.keys(ALL_RELEASE_FILES)),
++  });
++  commit(origin, "the newest release lands");
++
++  const advanced = checkoutOf(origin);
++  const root = checkoutOf(origin);
++  gitIn(root, ["checkout", "-q", "-b", "atomaton/issue-1420", cut]);
++  write(root, { "work.md": "the pull request's own change\n" });
++  commit(root, "do the work");
++  return { root, advanced, cut };
++}
++
+ /**
+  * The CLI, over a real checkout and a fake `gh`: the reason a release cannot be read
+  * has to reach `--report`, because the caller's rule is that a non-zero exit with an
+@@ -470,4 +568,82 @@ describe("the script", () => {
+     expect(readFileSync(report, "utf8")).toContain("HTTP 404");
+     expect(readFileSync(exempt, "utf8")).toBe("");
+   });
++
++  /**
++   * The state the report behind this check was measured on: a tree naming the release it
++   * was cut from, a default branch that has taken a newer one since the cut, and no
++   * overwrite commit anywhere. Judged against the default branch alone this is an update
++   * that lied; it is a branch that changed nothing.
++   */
++  test("an ordinary branch cut before the newest release is answered ordinary, from the pull request's own base", () => {
++    const at = branchCutBeforeTheNewestRelease();
++    const report = join(temp("update-overwrite-report-"), "problems.txt");
++    const exempt = join(temp("update-overwrite-exempt-"), "exempt.txt");
++    const head = gitIn(at.root, ["rev-parse", "HEAD"]).trim();
++
++    const run = runWithFakeGh(
++      join(import.meta.dir, "verify-update-overwrite.ts"),
++      [
++        "--root", at.root,
++        "--base", at.advanced,
++        "--repo", "yuma-seno/atomaton",
++        "--number", "1420",
++        "--report", report,
++        "--exempt", exempt,
++      ],
++      {
++        cwd: at.advanced,
++        rules: [
++          { match: ["pr", "view"], stdout: JSON.stringify({ baseRefOid: at.cut }) },
++          { match: ["compare"], stdout: `${at.cut}\n` },
++        ],
++      },
++    );
++
++    expect(run.status).toBe(0);
++    expect(readFileSync(report, "utf8")).toBe("");
++    expect(readFileSync(exempt, "utf8")).toBe("");
++    expect(run.stderr).toContain(`ordinary pull request at ${BASE}`);
++
++    // Both reads name the commits the question is about rather than a branch name that
++    // could have moved between them.
++    expect(run.ghCalls.find((call) => call.includes("view"))?.join(" ")).toContain("--json baseRefOid");
++    expect(
++      run.ghCalls.some((call) => call.includes(`repos/yuma-seno/atomaton/compare/${at.cut}...${head}`)),
++      "the merge base is asked of the base commit and this tree's head",
++    ).toBe(true);
++  });
++
++  /**
++   * The cut-from read may only ever ADD the ordinary answer, so a read that did not happen
++   * falls back to the default branch's comparison — which, on this tree, is the refusal the
++   * whole check exists to give. The reason goes to the log, because a fallback nobody can
++   * read is a check nobody can tell was not made.
++   */
++  test("a base branch that cannot be read is logged, and the default branch's comparison decides", () => {
++    const at = branchCutBeforeTheNewestRelease();
++    const report = join(temp("update-overwrite-report-"), "problems.txt");
++    const exempt = join(temp("update-overwrite-exempt-"), "exempt.txt");
++
++    const run = runWithFakeGh(
++      join(import.meta.dir, "verify-update-overwrite.ts"),
++      [
++        "--root", at.root,
++        "--base", at.advanced,
++        "--repo", "yuma-seno/atomaton",
++        "--number", "1420",
++        "--report", report,
++        "--exempt", exempt,
++      ],
++      {
++        cwd: at.advanced,
++        rules: [{ match: ["pr", "view"], code: 1, stderr: "HTTP 403: Resource not accessible by integration" }],
++      },
++    );
++
++    expect(run.status).toBe(1);
++    expect(run.stderr).toContain("the release the branch was cut from was not read");
++    expect(run.stderr).toContain("HTTP 403");
++    expect(readFileSync(report, "utf8")).toContain("no commit of its own");
++  });
+ });
+diff --git a/src/entrypoints/machinery/verify-update-overwrite.ts b/src/entrypoints/machinery/verify-update-overwrite.ts
+index acb840b72..39d06bac8 100644
+--- a/src/entrypoints/machinery/verify-update-overwrite.ts
++++ b/src/entrypoints/machinery/verify-update-overwrite.ts
+@@ -19,11 +19,19 @@
+  *
+  * ## Which pull request is an update
+  *
+- * Not the branch name. The tree's `.github/atomaton-release.json` names a release
+- * different from the one the base branch is — the same comparison
+- * `validate-deliverable.ts` makes to decide whose config rules judge a tree. A tree
+- * that names the base's own release is an ordinary pull request, and nothing here
+- * applies to it: it keeps the deliverable check, exactly as before.
++ * Not the branch name. The tree's `.github/atomaton-release.json` names a release, and
++ * this is an update only when that release is neither the default branch's nor the one
++ * the branch was cut from. A tree naming either is an ordinary pull request, and
++ * nothing here applies to it: it keeps the deliverable check, exactly as before.
++ *
++ * The second comparison is what a branch cut before the newest release needs (#1426).
++ * The default branch moves ahead on every release, so a stacked or long-open branch is
++ * behind it by construction while having changed nothing about which release it is —
++ * judged against the default branch alone, every such branch read as an update that
++ * lied about its machinery. "The release the branch was cut from" is the manifest at
++ * the merge base of the tree and the pull request's own base branch; the merge base
++ * rather than the base's tip, because the base can take a release after the cut, and a
++ * tip comparison would refuse the child for its parent's step.
+  *
+  * Claiming a release is not enough on its own, which is the point of the commit
+  * below. An ordinary pull request can edit that file to say anything.
+@@ -75,9 +83,15 @@
+  * "could not establish, so pass" — that is what a pull request claiming an update it
+  * did not make would be counting on.
+  *
++ * The release the branch was cut from is the one read here that may fail without being a
++ * refusal: it can only ever add the "ordinary" answer, so a read that did not happen
++ * falls back to the default branch's comparison — the behaviour this check had before it
++ * existed — with the reason in the log.
++ *
+  * ## Usage
+  *
+- *   verify-update-overwrite.ts --root pr-head --base . --report FILE --exempt FILE
++ *   verify-update-overwrite.ts --root pr-head --base . --repo owner/name --number N \
++ *                              --report FILE --exempt FILE
+  *
+  * Exit 0 means the question was answered: either an ordinary pull request (both files
+  * empty, the deliverable check runs as always) or an exempted one (`--exempt` carries
+@@ -93,6 +107,8 @@
+ import { existsSync, readFileSync, writeFileSync } from "node:fs";
+ import { join } from "node:path";
+ import { parseArgs } from "node:util";
++import { ghRead } from "../../adapters/github/gh.ts";
++import { readPullRequest } from "../../adapters/github/pull-request.ts";
+ import { MACHINERY_CODE_ROOTS, isMachineryCodePath } from "../../domain/machinery/machinery-code.ts";
+ import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
+ import { OVERWRITE_TRAILER, git, gitOrFail } from "./lib/git-read.ts";
+@@ -107,6 +123,16 @@ export interface VerifyUpdateOverwriteArgs {
+    * is judged against and the ones it cannot inherit a trailer from.
+    */
+   base?: string;
++  /**
++   * The pull request, as `owner/name` and a number, for the one fact this cannot read out
++   * of a checkout: which branch it was cut from.
++   *
++   * Both or neither. Absent, the release the branch was cut from is not read and the
++   * default branch's comparison decides alone, which is what this check did before the
++   * cut-from read existed.
++   */
++  repo?: string;
++  number?: string;
+   /** Where to write the refusal, one problem per line. Written empty when there is none. */
+   report?: string;
+   /** Where to write why the deliverable check does not apply. Written empty when it does. */
+@@ -171,6 +197,27 @@ function refused(problems: readonly string[]): OverwriteVerdict {
+   return { kind: "refused", problems };
+ }
+ 
++/**
++ * The release a manifest's JSON names.
++ *
++ * Split from `versionOf` because the manifest is read from two places now — the working
++ * tree's copy, and the copy committed at the merge base — and "which version does this
++ * text say" is the one thing both mean.
++ */
++function versionIn(text: string, from: string): { version: string } | { why: string } {
++  let parsed: unknown;
++  try {
++    parsed = JSON.parse(text);
++  } catch (error) {
++    return { why: `${from} could not be parsed: ${(error as Error).message}` };
++  }
++  const version = typeof parsed === "object" && parsed !== null ? (parsed as { version?: unknown }).version : undefined;
++  if (typeof version !== "string" || version.trim() === "") {
++    return { why: `${from} carries no release version, so whether this pull request is an update cannot be decided` };
++  }
++  return { version: version.trim() };
++}
++
+ /**
+  * The release a tree's manifest names.
+  *
+@@ -185,17 +232,67 @@ function versionOf(root: string): { version: string } | { why: string } {
+   if (!existsSync(path)) {
+     return { why: `${path} is missing, so whether this pull request is an update cannot be decided` };
+   }
+-  let parsed: unknown;
+-  try {
+-    parsed = JSON.parse(readFileSync(path, "utf8"));
+-  } catch (error) {
+-    return { why: `${path} could not be parsed: ${(error as Error).message}` };
+-  }
+-  const version = typeof parsed === "object" && parsed !== null ? (parsed as { version?: unknown }).version : undefined;
+-  if (typeof version !== "string" || version.trim() === "") {
+-    return { why: `${path} carries no release version, so whether this pull request is an update cannot be decided` };
++  return versionIn(readFileSync(path, "utf8"), path);
++}
++
++/**
++ * The release the pull request's branch was cut from, or the reason it could not be read.
++ *
++ * The seam a test passes in place of the network, the way `--release`'s is: this is the
++ * one input that comes from GitHub rather than from a tree on disk.
++ */
++export type CutFromLookup = () => { version: string } | { why: string };
++
++/**
++ * Where two histories part, as GitHub computes it.
++ *
++ * Asked of the API rather than of git, because the base branch's recent commits are not
++ * in the pull request's clone — `actions/checkout` fetches the one ref it was told to, at
++ * full depth — and a `git fetch` here would write into a tree this module only reads.
++ * The answer is also the reason no fetch is needed: a merge base is an ancestor of the
++ * head by definition, so the commit is already in the clone the checkout brought.
++ */
++function mergeBaseOf(repo: string, base: string, head: string): { sha: string } | { why: string } {
++  const what = `gh api repos/${repo}/compare/${base}...${head} (their merge base)`;
++  const read = ghRead("api", `repos/${repo}/compare/${base}...${head}`, "--jq", ".merge_base_commit.sha");
++  if (read.code !== 0) return { why: `${what}: ${read.stderr || read.stdout || `gh exited ${read.code}`}` };
++  const sha = read.stdout.trim();
++  if (!/^[0-9a-f]{40}$/.test(sha)) return { why: `${what}: gh printed no commit` };
++  return { sha };
++}
++
++/**
++ * The release the pull request's branch was cut from: the manifest at its merge base with
++ * the branch it is based on.
++ *
++ * `gh` names the base commit; `gh` then names where the two histories part; git reads the
++ * manifest out of that commit, which the clone already holds. Every step answers `why`
++ * rather than a guess — a base branch that was deleted, a fork's base, a history that does
++ * not reach the commit all end here as a reason the caller logs and falls back on.
++ */
++function cutFromRelease(root: string, repo: string, number: string): { version: string } | { why: string } {
++  const id = Number(number);
++  if (!Number.isInteger(id) || id <= 0) return { why: `"${number}" is not a pull request number` };
++
++  // The base's commit rather than its name: a name can point somewhere else by the time
++  // the second read lands, and the merge base of two named commits is one answer.
++  const pr = readPullRequest<{ baseRefOid?: string }>(repo, id, ["baseRefOid"]);
++  if (!pr.known) return { why: pr.why };
++  const base = (pr.value.baseRefOid ?? "").trim();
++  if (base === "") return { why: `#${id}'s base commit could not be read, so its branch's release is unknown` };
++
++  const head = gitOrFail(root, ["rev-parse", "HEAD"], "read the pull request's head");
++  if ("why" in head) return head;
++
++  const mergeBase = mergeBaseOf(repo, base, head.stdout.trim());
++  if ("why" in mergeBase) return mergeBase;
++
++  const at = `${RELEASE_MANIFEST} at the merge base ${mergeBase.sha.slice(0, 12)}`;
++  const shown = git(root, ["show", `${mergeBase.sha}:${RELEASE_MANIFEST}`]);
++  if (shown.code !== 0) {
++    return { why: `${at} could not be read: ${shown.stderr.trim() || `git exited ${shown.code}`}` };
+   }
+-  return { version: version.trim() };
++  return versionIn(shown.text, at);
+ }
+ 
+ /**
+@@ -275,6 +372,12 @@ export interface VerifyOverwriteInput {
+   readonly baseRoot: string;
+   /** The release the default branch's machinery is, from its own manifest. */
+   readonly baseVersion: string;
++  /**
++   * The release at the merge base with the pull request's own base branch — the one the
++   * branch was cut from. Injected for the same reason `release` is: it is a read of
++   * GitHub, and the decision it feeds is what a test is about.
++   */
++  readonly cutFrom?: CutFromLookup;
+   /** Where a release's files come from. Injected so the comparison is testable without a network. */
+   readonly release?: ReleaseLookup;
+ }
+@@ -292,6 +395,22 @@ export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
+   if ("why" in claimed) return refused([claimed.why]);
+   if (claimed.version === input.baseVersion) return { kind: "ordinary", version: claimed.version };
+ 
++  // The release the branch was cut from: a tree that still names it changed nothing about
++  // which release it is, however far behind the default branch the branch itself is.
++  //
++  // This read can only ever answer "ordinary", and a read that did not happen falls
++  // through to the comparison below rather than past it — the reason goes to the log,
++  // because a fallback nobody can see is a check nobody can tell was not made.
++  const cutFrom: { version: string } | { why: string } = input.cutFrom
++    ? input.cutFrom()
++    : { why: "no pull request was named, so its base branch was not read" };
++  if ("version" in cutFrom) {
++    if (cutFrom.version === claimed.version) return { kind: "ordinary", version: claimed.version };
++    log(`the branch was cut from ${cutFrom.version}, and the tree names ${claimed.version}`);
++  } else {
++    log(`the release the branch was cut from was not read, so only the default branch's is compared: ${cutFrom.why}`);
++  }
++
+   // What the base carries, read from the base's own checkout. A base that cannot be read
+   // refuses: without it, "the commit that overwrote this tree" cannot be told from a
+   // commit the branch inherited, and the whole exemption rests on that difference.
+@@ -405,6 +524,8 @@ function main(): void {
+     options: {
+       root: { type: "string" },
+       base: { type: "string" },
++      repo: { type: "string" },
++      number: { type: "string" },
+       report: { type: "string" },
+       exempt: { type: "string" },
+       commit: { type: "string" },
+@@ -412,6 +533,8 @@ function main(): void {
+   });
+   const root = values.root?.trim() || ".";
+   const baseRoot = values.base?.trim() || ".";
++  const repo = values.repo?.trim() ?? "";
++  const number = values.number?.trim() ?? "";
+ 
+   // The base is this process's own tree: `atomaton-validate-pr.yml` runs this script
+   // from the default branch checkout, and that is the only tree whose release may
+@@ -420,7 +543,12 @@ function main(): void {
+   const base = readLocalManifest();
+   const verdict = "why" in base
+     ? refused([`the base's own ${RELEASE_MANIFEST} could not be read: ${base.why}`])
+-    : verifyOverwrite({ root, baseRoot, baseVersion: base.manifest.version });
++    : verifyOverwrite({
++      root,
++      baseRoot,
++      baseVersion: base.manifest.version,
++      ...(repo && number ? { cutFrom: () => cutFromRelease(root, repo, number) } : {}),
++    });
+ 
+   const { problems, exempt } = reportsFor(verdict);
+   writeReport(values.report, problems);
+diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
+index fc1819d25..95f2831fb 100644
+--- a/src/workflows/atomaton-validate-pr.wac.ts
++++ b/src/workflows/atomaton-validate-pr.wac.ts
+@@ -123,8 +123,16 @@ const OVERWRITE_COMMIT = "${RUNNER_TEMP}/atomaton-overwrite-commit.txt";
+  * byte for byte against `<tag>`'s release asset. Matching, and the deliverable check
+  * does not apply; not matching, and the differences are named.
+  *
+- * Ordinary pull requests are unaffected: a tree naming the default branch's own release
+- * writes nothing in either file, and the step below runs exactly as it always has.
++ * Ordinary pull requests are unaffected: a tree naming either the default branch's own
++ * release or the one its branch was cut from writes nothing in either file, and the step
++ * below runs exactly as it always has.
++ *
++ * `--repo`/`--number` are there for the second of those two comparisons. Which branch a
++ * pull request is based on is a fact about the pull request, not about either tree, so it
++ * is read from the pull request rather than passed in by the dispatcher — a dispatch
++ * argument would be a second answer that goes stale the moment the pull request is
++ * validated again. Without them the check compares the default branch alone, which is
++ * what it did before the cut-from read existed.
+  *
+  * `--base` is this job's own checkout, and it is not decoration: the commits the default
+  * branch already carries are not the branch's, and an overwrite commit left in the base
+@@ -149,6 +157,8 @@ const overwriteStep = new TypedOutputsStep(
+ ${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyUpdateOverwriteRef, {
+     root: PR_HEAD_DIR,
+     base: machineryRoot(WORKTREE_MACHINERY),
++    repo: "${{ github.repository }}",
++    number: "${{ inputs.number }}",
+     report: UPDATE_REPORT,
+     exempt: UPDATE_EXEMPT,
+     commit: OVERWRITE_COMMIT,
+@@ -275,6 +285,12 @@ echo "entry=\$(cat "${VERIFY_ENTRY}")" >> "\$GITHUB_OUTPUT"
+  * `contents: read`, and the job below it the same. The narrowing is the point of splitting
+  * the work: the release's program is code this repository did not write on this commit, and
+  * the job that runs it cannot reach a token even if that code asks for one.
++ *
++ * `pull-requests: read` is the one thing added to that, and it is for `overwriteStep`'s
++ * single question about the pull request rather than either tree: which branch it is based
++ * on. Declaring any permission sets every other one to `none`, and a private repository
++ * refuses the read without it — measured in `permissions.ts`'s note. It is a read, and it
++ * is the narrowest scope that answers the question.
+  */
+ const machineryJob = new DefinedJob(
+   "machinery",
+@@ -282,7 +298,7 @@ const machineryJob = new DefinedJob(
+     "runs-on": "ubuntu-latest",
+     // A full clone of the branch plus one release asset. Minutes, not a wait.
+     "timeout-minutes": WAIT_MARGIN_MINUTES,
+-    permissions: { contents: "read" },
++    permissions: { contents: "read", "pull-requests": "read" },
+     outputs: {
+       exempt: entryStep.outputs.exempt,
+       entry: entryStep.outputs.entry,
+diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
+index f244cfa48..513d0aa25 100644
+--- a/tests/contract/generated-workflows.test.ts
++++ b/tests/contract/generated-workflows.test.ts
+@@ -695,6 +695,12 @@ describe("generated workflows", () => {
+       "the overwrite commit is found in the history, so this checkout is not shallow",
+     ).toBe(0);
+     expect(argument(check, "--base"), "the commits the base carries are not the branch's").toBe(".");
++    // The release the branch was cut from is a fact about the pull request, so the step is
++    // told which one to ask about rather than which branch to believe (#1426).
++    expect(argument(check, "--repo"), "the base branch is read from the pull request").toBe(
++      "${{ github.repository }}",
++    );
++    expect(argument(check, "--number"), "and so is its number").toBe("${{ inputs.number }}");
+ 
+     const report = "${RUNNER_TEMP}/atomaton-update-overwrite-problems.txt";
+     const exempt = "${RUNNER_TEMP}/atomaton-update-exempt.txt";
+@@ -715,6 +721,21 @@ describe("generated workflows", () => {
+     );
+   });
+ 
++  /**
++   * The overwrite check asks one question about the pull request itself — which branch it
++   * was cut from (#1426) — and the job that runs it holds nothing else.
++   *
++   * Declaring any permission sets every other one to `none`, so the read needs its scope
++   * named or a private repository refuses it (`permissions.ts` carries the measurement).
++   * Pinned whole rather than field by field: a widening beyond these two reads is the thing
++   * worth a second look, and this is where it is seen.
++   */
++  test("the machinery job may read the pull request whose base branch it compares", () => {
++    const job = load("atomaton-validate-pr.yml").jobs?.["machinery"];
++    expect(job, "no job decides which machinery a tree deploys").toBeDefined();
++    expect(job?.permissions).toEqual({ contents: "read", "pull-requests": "read" });
++  });
++
+   /**
+    * A check that could not be performed is a verdict, not a dead job (#1185).
+    *
