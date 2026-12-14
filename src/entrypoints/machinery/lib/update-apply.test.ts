@@ -6,195 +6,194 @@ import { planUpdate } from "../../../domain/machinery/update-plan.ts";
 import { applyPlan } from "./update-apply.ts";
 
 /**
- * The apply engine, against a temp tree.
+ * The overwrite, against a temp tree.
  *
- * The plan's words — take, add, delete, merge — are only words until something
- * writes a file; this is where the writes are. The two interesting assertions are
- * about the `merge` bucket, because that is where the machinery's own judgement
- * lives: a file both sides changed either merges free of markers (which is why an
- * update may merge itself) or comes out carrying markers whose labels name both
- * sides (which is why it stops at a pull request).
+ * The release IS a tree, so taking one is a copy: every path the target carries is
+ * written with its content and every path only the old release carried is removed.
+ * The one thing the apply decides is the stop — a tree that differs from its own
+ * release anywhere is left untouched, because an overwrite cannot tell the adopter's
+ * words from the release's.
  */
 
 function tree(): string {
   return mkdtempSync(join(tmpdir(), "update-apply-"));
 }
 const cleanup = (dir: string): void => rmSync(dir, { recursive: true, force: true });
+const put = (dir: string, path: string, content: string): void => {
+  mkdirSync(dirname(join(dir, path)), { recursive: true });
+  writeFileSync(join(dir, path), content);
+};
 const onDisk = (dir: string, path: string): string | null =>
   existsSync(join(dir, path)) ? readFileSync(join(dir, path), "utf8") : null;
 
-describe("the mechanical outcomes", () => {
-  test("take writes the target's content over the adopter's untouched copy", () => {
-    const dir = tree();
+const BASE = new Map([
+  ["runtime/a.sh", "a: one\n"],
+  ["runtime/b.sh", "b: one\n"],
+  ["atomaton/kept.md", "kept\n"],
+  ["atomaton/dropped.md", "dropped: one\n"],
+]);
+const TARGET = new Map([
+  ["runtime/a.sh", "a: two\n"],
+  ["atomaton/kept.md", "kept\n"],
+  ["atomaton/added.md", "added: two\n"],
+]);
+
+/** A tree holding exactly `files`, as the adopter's checkout would. */
+function treeOf(files: ReadonlyMap<string, string>): string {
+  const dir = tree();
+  for (const [path, content] of files) put(dir, path, content);
+  return dir;
+}
+
+describe("the overwrite", () => {
+  test("the applied tree is the target release's, path for path and byte for byte", () => {
+    const dir = treeOf(BASE);
     try {
-      writeFileSync(join(dir, "a.yml"), "old\n");
-      const plan = planUpdate("v1", "v2", new Map([["a.yml", "old\n"]]), new Map([["a.yml", "new\n"]]), new Map([["a.yml", "old\n"]]));
-      const applied = applyPlan(dir, plan, new Map([["a.yml", "old\n"]]), new Map([["a.yml", "new\n"]]), new Map([["a.yml", "old\n"]]));
+      const plan = planUpdate("v1", "v2", BASE, TARGET, BASE);
+      const applied = applyPlan(dir, plan, TARGET);
       if (!("result" in applied)) throw new Error(applied.why);
-      expect(applied.result.taken).toEqual(["a.yml"]);
-      expect(onDisk(dir, "a.yml")).toBe("new\n");
+      expect(applied.result.localDifferences).toEqual([]);
+      expect(applied.result.overwritten).toEqual([...TARGET.keys()].sort());
+
+      // The manifest's own list, compared through the filesystem: nothing of the
+      // release is missing and nothing is left over that it does not carry.
+      for (const [path, content] of TARGET) expect(onDisk(dir, path), path).toBe(content);
+      expect(existsSync(join(dir, "atomaton/dropped.md")), "the release no longer ships it").toBe(false);
+      expect(existsSync(join(dir, "runtime/b.sh")), "the release no longer ships it").toBe(false);
     } finally {
       cleanup(dir);
     }
   });
 
-  test("add creates nested directories the release needs", () => {
-    const dir = tree();
+  test("a path only the old release carried is removed, and the result says which", () => {
+    const dir = treeOf(BASE);
     try {
-      const target = new Map([[".github/atomaton-runtime/scripts/new.sh", "hi\n"]]);
-      const plan = planUpdate("v1", "v2", new Map(), target, new Map());
-      const applied = applyPlan(dir, plan, new Map(), target, new Map());
+      const plan = planUpdate("v1", "v2", BASE, TARGET, BASE);
+      const applied = applyPlan(dir, plan, TARGET);
       if (!("result" in applied)) throw new Error(applied.why);
-      expect(applied.result.added).toEqual([".github/atomaton-runtime/scripts/new.sh"]);
-      expect(onDisk(dir, ".github/atomaton-runtime/scripts/new.sh")).toBe("hi\n");
+      expect(applied.result.removed).toEqual(["atomaton/dropped.md", "runtime/b.sh"]);
+      expect(existsSync(join(dir, "runtime/b.sh"))).toBe(false);
     } finally {
       cleanup(dir);
     }
   });
 
-  test("delete removes a path the plan dropped", () => {
-    const dir = tree();
+  test("a file of the adopter's that neither release carries is left exactly where it is", () => {
+    const own = new Map([...BASE, ["atomaton/skills/project/mine/SKILL.md", "mine\n"]]);
+    const dir = treeOf(own);
     try {
-      writeFileSync(join(dir, "gone.yml"), "x\n");
-      const plan = planUpdate("v1", "v2", new Map([["gone.yml", "x"]]), new Map(), new Map([["gone.yml", "x"]]));
-      const applied = applyPlan(dir, plan, new Map([["gone.yml", "x"]]), new Map(), new Map([["gone.yml", "x"]]));
+      const plan = planUpdate("v1", "v2", BASE, TARGET, own);
+      const applied = applyPlan(dir, plan, TARGET);
       if (!("result" in applied)) throw new Error(applied.why);
-      expect(applied.result.removed).toEqual(["gone.yml"]);
-      expect(existsSync(join(dir, "gone.yml"))).toBe(false);
+      expect(onDisk(dir, "atomaton/skills/project/mine/SKILL.md")).toBe("mine\n");
     } finally {
       cleanup(dir);
     }
   });
 
-  test("kept and skipped paths are left exactly as they stand", () => {
-    const dir = tree();
+  test("a path that changes from a file to a directory is written after the file goes", () => {
+    const base = new Map([["atomaton/thing", "was a file\n"]]);
+    const target = new Map([["atomaton/thing/inner.md", "now a directory\n"]]);
+    const dir = treeOf(base);
     try {
-      writeFileSync(join(dir, "mine.yml"), "mine\n");
-      // `mine.yml` is in the base release and the adopter changed it; upstream
-      // did not, so the plan skips it entirely.
-      const plan = planUpdate("v1", "v2", new Map([["mine.yml", "base"]]), new Map([["mine.yml", "base"]]), new Map([["mine.yml", "mine\n"]]));
-      const applied = applyPlan(dir, plan, new Map([["mine.yml", "base"]]), new Map([["mine.yml", "base"]]), new Map([["mine.yml", "mine\n"]]));
+      const plan = planUpdate("v1", "v2", base, target, base);
+      const applied = applyPlan(dir, plan, target);
       if (!("result" in applied)) throw new Error(applied.why);
-      expect(applied.result.taken).toEqual([]);
-      expect(onDisk(dir, "mine.yml")).toBe("mine\n");
+      expect(onDisk(dir, "atomaton/thing/inner.md")).toBe("now a directory\n");
     } finally {
       cleanup(dir);
     }
   });
 });
 
-describe("the merge bucket", () => {
-  test("a merge both sides made in different places resolves with no conflict", () => {
-    const dir = tree();
-    try {
-      // Different ends of the file: git merges both without asking anybody.
-      const base = "one\ntwo\nthree\n";
-      const ours = "one\ntwo\nthree\nfour (ours)\n";
-      const theirs = "zero (theirs)\none\ntwo\nthree\n";
-      const baseMap = new Map([["shared.md", base]]);
-      const theirsMap = new Map([["shared.md", theirs]]);
-      writeFileSync(join(dir, "shared.md"), ours);
-      const plan = planUpdate("v1", "v2", baseMap, theirsMap, new Map([["shared.md", ours]]));
-      const applied = applyPlan(dir, plan, baseMap, theirsMap, new Map([["shared.md", ours]]));
-      if (!("result" in applied)) throw new Error(applied.why);
-      expect(applied.result.merged).toEqual(["shared.md"]);
-      expect(applied.result.conflicts).toEqual([]);
-      expect(onDisk(dir, "shared.md")).toBe("zero (theirs)\none\ntwo\nthree\nfour (ours)\n");
-    } finally {
-      cleanup(dir);
-    }
-  });
-
+describe("the stop", () => {
   /**
-   * The stop condition, measured: the file comes out carrying markers whose labels
-   * name both sides, and the result says so — which is what turns into "a person is
-   * needed on this pull request" rather than a merge.
+   * The three kinds of local difference, each on its own tree: an edit, a deletion,
+   * and a file of the adopter's where the new release starts shipping one. Every one
+   * of them is reported and none of them is overwritten.
    */
-  test("a real collision comes out wirh both sides named in the markers", () => {
-    const dir = tree();
-    try {
-      const base = "one\ntwo\n";
-      const ours = "one\nours\n";
-      const theirs = "one\ntheirs\n";
-      const baseMap = new Map([["collide.md", base]]);
-      const theirsMap = new Map([["collide.md", theirs]]);
-      writeFileSync(join(dir, "collide.md"), ours);
-      const plan = planUpdate("v1", "v2", baseMap, theirsMap, new Map([["collide.md", ours]]));
-      const applied = applyPlan(dir, plan, baseMap, theirsMap, new Map([["collide.md", ours]]));
-      if (!("result" in applied)) throw new Error(applied.why);
-      expect(applied.result.conflicts).toEqual(["collide.md"]);
-      const content = onDisk(dir, "collide.md") ?? "";
-      expect(content).toContain("<<<<<<<");
-      expect(content).toContain("(ours)");
-      expect(content).toContain("(theirs)");
-      expect(content).toContain(">>>>>>>");
-    } finally {
-      cleanup(dir);
-    }
-  });
+  const cases: { what: string; ours: ReadonlyMap<string, string>; path: string }[] = [
+    {
+      what: "an edited path",
+      ours: new Map([...BASE, ["runtime/a.sh", "a: mine\n"]]),
+      path: "runtime/a.sh",
+    },
+    {
+      what: "a deleted path",
+      ours: new Map([...BASE].filter(([path]) => path !== "atomaton/kept.md")),
+      path: "atomaton/kept.md",
+    },
+    {
+      what: "a file of the adopter's where the release adds one",
+      ours: new Map([...BASE, ["atomaton/added.md", "mine\n"]]),
+      path: "atomaton/added.md",
+    },
+  ];
 
-  /**
-   * A release carries some names once per directory (`SKILL.md` exists per skill,
-   * `agent.md` per agent), so one update PR can collide on two files with the same
-   * basename. The marker is what a person reads to tell them apart, which is why
-   * the label is the path -- the basename would label both hunks identically
-   * (#881).
-   */
-  test("two files sharing a basename carry their own paths in the markers", () => {
-    const dir = tree();
-    try {
-      const base = "one\ntwo\n";
-      const ours = "one\nours\n";
-      const theirs = "one\ntheirs\n";
-      const paths = ["skills/one/SKILL.md", "skills/two/SKILL.md"];
-      const side = (content: string): Map<string, string> => new Map(paths.map((p) => [p, content]));
-      for (const p of paths) {
-        mkdirSync(join(dir, dirname(p)), { recursive: true });
-        writeFileSync(join(dir, p), ours);
+  for (const { what, ours, path } of cases) {
+    test(`${what} stops the whole apply, and nothing is written`, () => {
+      const dir = treeOf(ours);
+      try {
+        const before = [...ours.keys()].map((p) => [p, onDisk(dir, p)] as const);
+        const plan = planUpdate("v1", "v2", BASE, TARGET, ours);
+        const applied = applyPlan(dir, plan, TARGET);
+        if (!("result" in applied)) throw new Error(applied.why);
+        expect(applied.result.localDifferences).toContain(path);
+        // The refusal is total: the untouched paths were not written either.
+        expect(applied.result.overwritten).toEqual([]);
+        expect(applied.result.removed).toEqual([]);
+        for (const [p, content] of before) expect(onDisk(dir, p), p).toBe(content);
+        expect(existsSync(join(dir, "atomaton/added.md")), "nothing new appeared").toBe(
+          ours.has("atomaton/added.md"),
+        );
+      } finally {
+        cleanup(dir);
       }
-      const plan = planUpdate("v1", "v2", side(base), side(theirs), side(ours));
-      const applied = applyPlan(dir, plan, side(base), side(theirs), side(ours));
-      if (!("result" in applied)) throw new Error(applied.why);
-      expect(applied.result.conflicts).toEqual(paths);
-      for (const p of paths) {
-        const content = onDisk(dir, p) ?? "";
-        expect(content).toContain(`<<<<<<< ${p} (ours)`);
-        expect(content).toContain(`>>>>>>> ${p} (theirs)`);
-      }
-    } finally {
-      cleanup(dir);
-    }
-  });
+    });
+  }
 });
 
 describe("what it refuses", () => {
   test("a path that resolves outside the tree is refused before anything is written", () => {
-    const dir = tree();
+    const dir = treeOf(new Map([["atomaton/x", "1"]]));
     try {
-      const baseMap = new Map([[".github/x", "1"], ["evil", "2"]]);
-      const targetMap = new Map([[".github/x", "2"], ["../../../../outside", "3"]]);
-      mkdirSync(join(dir, ".github"), { recursive: true });
-      writeFileSync(join(dir, ".github", "x"), "1");
-      const plan = planUpdate("v1", "v2", baseMap, targetMap, new Map([[".github/x", "1"]]));
-      const applied = applyPlan(dir, plan, baseMap, targetMap, new Map([[".github/x", "1"]]));
+      const base = new Map([["atomaton/x", "1"]]);
+      const target = new Map([
+        ["atomaton/x", "2"],
+        ["../../../../outside", "3"],
+      ]);
+      const plan = planUpdate("v1", "v2", base, target, base);
+      const applied = applyPlan(dir, plan, target);
       expect("why" in applied).toBe(true);
-      // Nothing else has been written yet: the refusal is total, not partial.
-      expect(onDisk(dir, ".github/x")).toBe("1");
+      expect(onDisk(dir, "atomaton/x")).toBe("1");
     } finally {
       cleanup(dir);
     }
   });
 
-  test("a take whose content the target does not carry is refused", () => {
-    const dir = tree();
+  test("a directory the release needs where the adopter keeps a file of their own is refused, not deleted", () => {
+    const dir = treeOf(new Map([["atomaton/thing", "the adopter's file\n"]]));
     try {
-      const plan = planUpdate("v1", "v2", new Map([["a", "x"]]), new Map([["a", "y"]]), new Map([["a", "x"]]));
-      // The plan came from these maps, so this cannot happen in production; the
-      // check exists because a caller could pass maps that disagree.
-      const applied = applyPlan(dir, plan, new Map([["a", "x"]]), new Map(), new Map([["a", "x"]]));
+      const target = new Map([["atomaton/thing/inner.md", "the release's\n"]]);
+      const plan = planUpdate("v1", "v2", new Map(), target, new Map([["atomaton/thing", "the adopter's file\n"]]));
+      const applied = applyPlan(dir, plan, target);
       expect("why" in applied).toBe(true);
+      expect(onDisk(dir, "atomaton/thing")).toBe("the adopter's file\n");
     } finally {
       cleanup(dir);
     }
+  });
+});
+
+describe("what the apply no longer does", () => {
+  /**
+   * Not decoration: a three-way merge is what turned the update branch into a tree of
+   * its own, and removing it is the point of the change. Asserted on the module's own
+   * source, because the absence of a call is not a shape a type can carry.
+   */
+  test("nothing in the apply module starts a merge", () => {
+    const source = readFileSync(join(import.meta.dir, "update-apply.ts"), "utf8");
+    expect(source).not.toContain("merge-file");
+    expect(source).not.toContain("Bun.spawn");
   });
 });

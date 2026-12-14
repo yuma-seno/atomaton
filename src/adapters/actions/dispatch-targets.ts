@@ -466,17 +466,14 @@ export function dispatchUpdate(repo: string, source: number): boolean {
 }
 
 /**
- * Start the agent `update.on_new_release: pr-agent` names, on the update pull
- * request that stopped on a conflict.
+ * Start the agent `update.on_new_release: pr-agent` names, on an update pull
+ * request that stopped before it could merge.
  *
- * The mode is a policy for the collision, so this is called by the update run itself
- * -- whoever started it. A person's `!upgrade` that collides starts the agent on a
- * repository that chose `pr-agent`, because the repository chose what happens on a
- * collision, not what happens on a comment.
- *
- * `plan.kept` never reaches here: the plan declined to decide, and a person decides.
- * Only actual conflict markers do, which is the same line the update already draws
- * between the two kinds of stop.
+ * Nothing calls this at present, and wiring it back is not the fix: the update stops
+ * on a local difference BEFORE it opens any pull request, so on that path there is no
+ * thread to start an agent on. Whether `pr-agent` names the agent for that stop is
+ * decided with the work that preserves the differing paths; this directive is the
+ * shape that dispatch would take.
  *
  * The directive comment is this dispatch's marker AND its run's ask, the way the
  * post-merge re-invocation does it -- tagged `include`, because it is the first

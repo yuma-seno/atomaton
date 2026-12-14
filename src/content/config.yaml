@@ -130,11 +130,13 @@ merge:
 #   issue    the notice and nothing else: taking the release is your decision, with
 #            `!upgrade` or the Actions button. Also what an unset key means.
 #   pr       the release is taken without a notice: the update starts as soon as the
-#            release is noticed -- it applies it, opens its pull request, and merges it
-#            itself when nothing collided. A collision stops at that pull request for you.
-#   pr-agent the same, and an agent is started on the pull request that stopped. It
-#            needs `agents.on_update_conflict` to name that agent, which this template
-#            ships below.
+#            release is noticed -- it overwrites the delivery tree with the release's
+#            own files, opens its pull request, and merges it itself when nothing in
+#            your tree differs from the release you came from. A path that does differ
+#            stops it before anything is written, and the paths are reported.
+#   pr-agent the same, and `agents.on_update_conflict` names the agent a stopped update
+#            hands its work to, which this template ships below. Nothing is started at
+#            present: a stop happens before the pull request an agent would work on.
 #
 # `pr` and `pr-agent` need the ATOMATON_UPDATE_TOKEN secret, which the update itself
 # needs anyway. Without it nothing is started and the machinery writes the notice

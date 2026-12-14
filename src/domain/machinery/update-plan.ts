@@ -3,32 +3,32 @@
  *
  * # The idea, and why nothing else had to be invented
  *
- * `.github/atomaton-release.json` records the release this tree came from. That
- * fact is all a mechanical update needs, because it makes the ordinary git
- * three-way merge available:
+ * `.github/atomaton-release.json` records the release this tree came from. With that
+ * release's files beside the target's and the tree's own, every path in either
+ * release can be classified at once:
  *
  *     base    = the release the tree came from (its asset's files)
  *     ours    = the adopter's tree, as it stands
- *     theirs  = the release being taken (its asset's files)
+ *     target  = the release being taken (its asset's files)
  *
- * Everything an upgrade policy would otherwise hand-write falls out of the
- * comparison. A file the adopter never touched takes the new version silently. A
- * file the adopter changed and upstream did not keeps the adopter's words. A file
- * both sides changed needs a look — and that is the whole, exact definition of
- * "this update needs a person": not an upstream declaration about some average
- * adopter, but the collision this particular tree actually has. Upstream cannot
- * know whether an adopter customised `config.yaml`; only the tree can answer, and
- * only at update time.
+ * The update itself is an OVERWRITE (`lib/update-apply.ts`): the distribution tree
+ * becomes the target release's files, byte for byte. That makes this module the one
+ * place the price of an overwrite can be named — `oursModified`, the paths where the
+ * tree differs from the release it came from — because an overwrite cannot tell the
+ * adopter's words from the release's, and those paths are exactly what it would
+ * destroy. Everything else follows: a file the tree never touched takes the new
+ * version silently, a path only the old release shipped goes, and a path in neither
+ * release is never looked at.
  *
  * # What this module decides, and what it refuses to decide
  *
- * This is the classification layer: which paths changed upstream, which the
- * adopter touched, and which strategy each one takes. It does not perform merges
- * — "merge" entries are paths where the outcome is only knowable by running the
- * merge (`git merge-file`, in the machinery that applies this plan). It also never
- * proposes touching a path that is in neither release: the adopter's own files are
- * outside this computation entirely, which is why the plan needs no ownership
- * table and no namespace rules. A layout change upstream needs no change here.
+ * This is the classification layer. `merge` and `keep` are kinds of local difference
+ * rather than strategies — why two releases and a tree disagree about a path — and
+ * nothing here merges, keeps, or decides whether a difference may be overwritten. It
+ * also never proposes touching a path that is in neither release: the adopter's own
+ * files are outside this computation entirely, which is why the plan needs no
+ * ownership table and no namespace rules. A layout change upstream needs no change
+ * here.
  *
  * Pure: three content maps in, one plan out.
  */
@@ -45,9 +45,9 @@ export type UpdateOutcome =
   | "add"
   /** Upstream removed it, the adopter's copy still matches: removed here too. */
   | "delete"
-  /** Both sides changed it: the merge run decides merged or conflicted. */
+  /** Both sides changed it — a difference the overwrite would replace. */
   | "merge"
-  /** The adopter's words win, and a person should see why. */
+  /** A difference the plan would not touch without a person: the adopter's words. */
   | "keep"
   /** Nothing to do. */
   | "skip";
@@ -55,7 +55,12 @@ export type UpdateOutcome =
 export interface PlanEntry {
   readonly path: string;
   readonly upstream: UpstreamChange;
-  /** Whether the adopter's copy differs from the base release's. */
+  /**
+   * Whether the tree's copy of this path differs from the release it came from —
+   * an edit, a deletion, or a file of the adopter's where the release ships nothing.
+   * This is `localDifferences` and it is a different question from `inTheWay` below,
+   * which asks whether the plan can act on the path at all.
+   */
   readonly oursModified: boolean;
   readonly outcome: UpdateOutcome;
 }
@@ -70,7 +75,7 @@ export interface UpdatePlan {
   readonly take: readonly string[];
   readonly add: readonly string[];
   readonly delete: readonly string[];
-  /** Paths where both sides changed: the merge run answers merged or conflicted. */
+  /** Paths where both sides changed: a local difference upstream also moved. */
   readonly merge: readonly string[];
   /**
    * The `keep` entries, in the order a person meets them: an upstream addition
@@ -78,6 +83,13 @@ export interface UpdatePlan {
    * adopter had edited, an upstream modification of a file the adopter deleted.
    */
   readonly kept: readonly PlanEntry[];
+  /**
+   * Where this tree differs from the release it came from — every entry whose
+   * `oursModified` is set. An edit, a deletion, or a file of the adopter's standing
+   * where the release now ships one: the paths an overwrite would replace with
+   * something the adopter chose, which is what the update must not do silently.
+   */
+  readonly localDifferences: readonly PlanEntry[];
 }
 
 /**
@@ -108,9 +120,15 @@ export function planUpdate(
     else if (baseContent === targetContent) upstream = "unchanged";
     else upstream = "modified";
 
+    // Whether the tree's copy differs from the release it came from — `undefined`
+    // against a file the release shipped is a deletion, and it counts: an overwrite
+    // would put the file back, which is the adopter's decision undone.
+    const differsFromBase = oursContent !== baseContent;
+
     // Whether something of the adopter's sits on this path that the base release
     // did not put there: an edit they made, or (for a path upstream adds) a file
-    // of their own that was never part of any release.
+    // of their own that was never part of any release. Narrower than the line above,
+    // because a deletion is not something standing in the way of an addition.
     const inTheWay = oursContent !== undefined && oursContent !== baseContent;
 
     let outcome: UpdateOutcome;
@@ -129,7 +147,7 @@ export function planUpdate(
       else outcome = "merge";
     }
 
-    entries.push({ path, upstream, oursModified: inTheWay, outcome });
+    entries.push({ path, upstream, oursModified: differsFromBase, outcome });
   }
 
   const by = (outcome: UpdateOutcome) => entries.filter((e) => e.outcome === outcome).map((e) => e.path);
@@ -142,6 +160,7 @@ export function planUpdate(
     delete: by("delete"),
     merge: by("merge"),
     kept: entries.filter((e) => e.outcome === "keep"),
+    localDifferences: entries.filter((e) => e.oursModified),
   };
 }
 
@@ -163,14 +182,14 @@ export function leftoversOf(targetManifest: ReleaseManifest, treePaths: Iterable
 /**
  * The one sentence a report leads with, before any list.
  *
- * `mergeCount` is the plan's merge paths; the execution may resolve some cleanly,
- * so a report written after merging counts its own conflicts instead and passes
- * that number. Zero means nothing in this tree can collide with the release --
- * which is exactly the condition under which the update may merge itself.
+ * `differenceCount` is the plan's `localDifferences`: the paths where this tree
+ * differs from the release it came from. Zero is the only state in which an
+ * overwrite replaces nothing of the adopter's, and therefore the state in which the
+ * update may apply itself.
  */
-export function verdictSentence(base: string, target: string, mergeCount: number, keptCount: number): string {
-  if (mergeCount === 0 && keptCount === 0) {
-    return `Nothing in this tree collides with ${target}: the update applies itself, and no decision is needed on the way from ${base}.`;
+export function verdictSentence(base: string, target: string, differenceCount: number): string {
+  if (differenceCount === 0) {
+    return `Nothing in this tree differs from ${base}: taking ${target} overwrites the delivery tree with the release's own files and loses nothing, so the update applies itself.`;
   }
-  return `Taking ${target} onto ${base} needs a decision here: ${mergeCount} file(s) changed on both sides, ${keptCount} more the plan will not touch without a person.`;
+  return `Taking ${target} onto ${base} would overwrite ${differenceCount} path(s) where this tree differs from the release it came from — that is the decision to make first.`;
 }

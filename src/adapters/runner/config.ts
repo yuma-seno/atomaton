@@ -348,19 +348,19 @@ export function getUpdateConflictAgent(): string {
 }
 
 /**
- * The collision policy, read from a tree this run has just written itself.
+ * The collision policy, answered instead of thrown.
  *
  * Every other reader in this file throws on a config.yaml that exists and will not
  * parse, and that is right for a caller deciding what to do before anything is
- * written. The update is the one caller that reads the file AFTER it has applied the
- * plan, committed and pushed: when config.yaml is itself one of the paths both sides
- * changed, what it reads carries conflict markers. A throw there lands between the
- * push and the pull request, so the marker-carrying branch is all that survives — no
- * pull request, no comment, nobody told (#638).
+ * written. The update used to be the exception: it read this file AFTER applying the
+ * plan, so when config.yaml was itself a path both sides changed, what it read
+ * carried conflict markers, and a throw there landed between the push and the pull
+ * request (#638).
  *
- * So this answers instead of throwing. `readable: false` means the policy could not
- * be read, and the only honest use of it is what the default mode does: stop at the
- * pull request and leave the decision to a person.
+ * That read is gone with the overlay: a config.yaml this tree changed is a local
+ * difference, and the update writes nothing over it. Nothing calls this at present —
+ * it stays as the non-throwing read for whatever `pr-agent` becomes, which is decided
+ * with the work that preserves the differing paths.
  */
 export function tryGetUpdateConflictPolicy(): { agent: string; readable: boolean } {
   try {

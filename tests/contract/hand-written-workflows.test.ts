@@ -13,8 +13,8 @@ import { join } from "node:path";
  * from scratch: anything hand-written left in place would be silently deleted,
  * so every hand-written file needed a second copy that survived the rebuild.
  *
- * The rebuild is gone. The update machinery merges three-way against the
- * manifest, and a path it does not ship is a path it never touches, so
+ * The rebuild is gone. The update machinery overwrites the release's own manifest
+ * and nothing else, and a path it does not ship is a path it never touches, so
  * hand-written files now live in `.github/` directly -- one copy, no mirror, no
  * sync to hold. The machinery's own deliverable is held by its own tests; what
  * is held here is the person's half of the directory.
