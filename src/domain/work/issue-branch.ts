@@ -40,8 +40,8 @@ export interface OwnedBranch {
   merged: boolean;
 }
 
-/** Newest first, which is the order both rules below read them in. */
-function newestFirst(owned: readonly OwnedBranch[]): OwnedBranch[] {
+/** Newest first, which is the order the rules here read them in, and `workBranchOf`'s. */
+export function newestFirst<T extends { ordinal: number }>(owned: readonly T[]): T[] {
   return [...owned].sort((a, b) => b.ordinal - a.ordinal);
 }
 

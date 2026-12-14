@@ -13,8 +13,8 @@
 import { gh, gitRun, mustSucceed } from "./gh.ts";
 import { MAX_PARENT_HOPS, parentIssueOf, type ParentIssue } from "./parent-issue.ts";
 import { isIssueRun, nodeNumber } from "../runner/run-node.ts";
-import { nextOrdinal } from "../../domain/work/issue-branch.ts";
-import { collectIssueBranches, landingAt, pullRequestsFrom } from "./issue-branches.ts";
+import { nextOrdinal, newestFirst } from "../../domain/work/issue-branch.ts";
+import { collectIssueBranches, landingAt, listedIssueBranches, pullRequestsFrom } from "./issue-branches.ts";
 import { baseBranch, checkedOutBranch, isLocalBranch, readOriginBranch } from "./branch-reads.ts";
 
 // Re-exported because this module's own callers ask for it by this name. The
@@ -209,19 +209,22 @@ export type WorkBranchRead =
       /** Whether `branch` is on origin. False means this issue has never committed. */
       readonly present: boolean;
       /**
-       * Every branch the work has passed through, nearest first and ending at `branch`
-       * (`""` for the base branch): its own branch, then each branch a landing moved it
-       * to. The close gate reads this rather than the last element — work that landed
-       * one hop ago has delivered, even when that hop has since been delivered onward.
+       * Every branch a delivery pull request from below this issue may aim at, newest
+       * first and ending at `branch` (`""` for the base branch): the issue's own
+       * branches, then each branch its newest one's work was delivered into. The close
+       * gate reads this rather than the last element — work that landed one hop ago has
+       * delivered, even when that hop has since been delivered onward — and an older own
+       * branch is on it because a child cut before the issue's newest branch existed
+       * merged into that one, which is delivery all the same.
        */
       readonly chain: readonly string[];
     }
   | { readonly known: false; readonly why: string };
 
 /**
- * The branch an issue's work lives on: its own first branch, or — when that branch's
- * work has already been delivered — the branch the delivery landed in, followed up
- * for as long as each branch found has been delivered too.
+ * The branch an issue's work lives on: the newest branch it owns — or, once that
+ * branch's work has already been delivered, the branch the delivery landed in,
+ * followed up for as long as each branch found has been delivered too.
  *
  * ## Why this is not `branchOfIssue(parent)`
  *
@@ -237,6 +240,20 @@ export type WorkBranchRead =
  * pull request from that name answers with its base ref, which is the parent's own
  * parent's branch — or the base branch, in which case the walk has reached the only
  * tree that has the work.
+ *
+ * ## Which branch it starts from
+ *
+ * The newest one the issue owns, not `branchOfIssue(issue)` (#1388). A merge whose head
+ * deletion did not happen, or one made outside Atomaton, leaves `atomaton/issue-12`
+ * present and its work delivered; the work that came after it is on
+ * `atomaton/issue-12-2`, minted by `nextOrdinal`. Asked only for the first name, the
+ * walk follows THAT branch's delivery and answers with the tree the first piece of work
+ * went to — which holds none of what the issue has done since, and is the same wrong
+ * tree the paragraph above is about, one round later.
+ *
+ * The first name is still where a walk starts when the issue owns no branch at all:
+ * that is an issue whose work has been delivered and whose branch is gone, and its
+ * landings are on that name.
  *
  * ## Why a branch that IS there is asked about too
  *
@@ -256,9 +273,18 @@ export type WorkBranchRead =
  * only it knows which way its own guess would cost.
  */
 export function workBranchOf(repo: string, issue: number): WorkBranchRead {
-  const chain: string[] = [branchOfIssue(issue)];
-  while (chain.length <= MAX_PARENT_HOPS) {
-    const branch = chain[chain.length - 1]!;
+  const listed = listedIssueBranches(repo, issue);
+  if (!listed.known) return { known: false, why: listed.why };
+  const own = newestFirst(listed.branches);
+  const start = own[0]?.name ?? branchOfIssue(issue);
+  // The own branches below `start`. They stay on the chain rather than being walked:
+  // they are stops a delivery may have landed in, not steps on the way up.
+  const below = own.slice(1).map((branch) => branch.name);
+
+  const path: string[] = [start];
+  const chainEnding = (end: string[] = []): string[] => [start, ...below, ...path.slice(1), ...end];
+  while (path.length <= MAX_PARENT_HOPS) {
+    const branch = path[path.length - 1]!;
     const read = readOriginBranch(branch);
     if (!read.known) return { known: false, why: read.why };
     const prs = pullRequestsFrom(repo, branch);
@@ -268,14 +294,14 @@ export function workBranchOf(repo: string, issue: number): WorkBranchRead {
     // landing from that name is the one that took the work away — the newest, if the
     // name was used more than once.
     const landed = read.present ? prs.merged.find((pr) => landingAt(pr, read.sha)) : prs.merged[0];
-    if (!landed) return { known: true, branch, present: read.present, chain };
+    if (!landed) return { known: true, branch, present: read.present, chain: chainEnding() };
     // Delivered into something that is not a work branch: `base_branch`, or a branch
     // named by hand. Either way the work is on the delivery path and there is no
     // parent branch above this one to stack on.
-    if (!isIssueBranch(landed.base)) return { known: true, branch: "", present: true, chain: [...chain, ""] };
-    // A landing whose base is already on the chain is a cycle the walk cannot leave.
-    if (chain.includes(landed.base)) break;
-    chain.push(landed.base);
+    if (!isIssueBranch(landed.base)) return { known: true, branch: "", present: true, chain: chainEnding([""]) };
+    // A landing whose base is already on the path is a cycle the walk cannot leave.
+    if (path.includes(landed.base)) break;
+    path.push(landed.base);
   }
   const why = `the branches above #${issue} form a chain longer than ${MAX_PARENT_HOPS} (or a cycle), so where its work lives is unknown`;
   log(`WARN ${why}`);
