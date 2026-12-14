@@ -161,6 +161,16 @@ const renderCycle = (spec) => {
         return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
     });
     const parts = [];
+    // Where the line between two centres leaves a step box: at its outline,
+    // as decision does. Endpoints computed from the ellipse alone start inside
+    // the box, and the next box -- drawn later -- covers the arrowhead.
+    const exit = (cx, cy, tx, ty) => {
+        const dx = tx - cx;
+        const dy = ty - cy;
+        const len = Math.hypot(dx, dy) || 1;
+        const t = Math.min(Math.abs(dx) > 1e-6 ? bw / 2 / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-6 ? bh / 2 / Math.abs(dy) : Infinity);
+        return [cx + (dx * (t * len + 4)) / len, cy + (dy * (t * len + 4)) / len];
+    };
     for (let i = 0; i < steps.length; i++) {
         const p = pts[i] ?? [0, 0];
         const [x, y] = p;
@@ -169,11 +179,8 @@ const renderCycle = (spec) => {
         parts.push(multiText(x, y, steps[i] ?? "", { maxChars: 10 }));
         const next = pts[(i + 1) % steps.length] ?? [0, 0];
         const [nx, ny] = next;
-        const ma = Math.atan2(ny - y, nx - x);
-        const ax1 = x + (bw / 2 + 6) * Math.cos(ma);
-        const ay1 = y + (bh / 2 + 6) * Math.sin(ma);
-        const ax2 = nx - (bw / 2 + 6) * Math.cos(ma);
-        const ay2 = ny - (bh / 2 + 6) * Math.sin(ma);
+        const [ax1, ay1] = exit(x, y, nx, ny);
+        const [ax2, ay2] = exit(nx, ny, x, y);
         parts.push(arrow(ax1, ay1, ax2, ay2));
     }
     return canvas(width, height, withTitle(spec, width, parts.join("\n")));
@@ -273,14 +280,11 @@ const renderDecision = (spec) => {
         if (e.from === e.to)
             fail(`edge from "${e.from}" to itself: a self-loop has no direction to draw`);
     }
-    const nw = 190;
-    const nh = 70;
-    const colGap = 60;
-    // One row per layer, where a node's layer is one below the deepest node
-    // pointing at it. A fixed two-column grid put an arrow's two ends beside
-    // each other with a third node between them, so the line crossed that node
-    // and its label landed on the other edge's label; rows by distance keep a
-    // chain going down the page instead of sideways across it.
+    // A node's layer is one below the deepest node pointing at it. An edge that
+    // skips a layer draws as a straight line through whatever sits in between --
+    // rows are centred, so the intermediate node shares the same x. Rather than
+    // route around it, refuse the spec: a skipped-layer edge wants a different
+    // kind of diagram, not a cleverer renderer.
     const layer = new Map(nodes.map((n) => [n.id, 0]));
     for (let pass = 0; pass < nodes.length; pass++) {
         let moved = false;
@@ -295,6 +299,15 @@ const renderDecision = (spec) => {
         if (!moved)
             break;
     }
+    for (const e of edges) {
+        const skip = (layer.get(e.to) ?? 0) - (layer.get(e.from) ?? 0);
+        if (skip > 1)
+            fail(`edge "${e.from}" -> "${e.to}" skips ${(skip - 1)} layer(s); connect through the node between them`);
+    }
+    const nw = 190;
+    const nh = 70;
+    const colGap = 60;
+    // One row per layer, laid out centred; see the layer note above.
     const rows = [];
     for (const n of nodes)
         (rows[layer.get(n.id) ?? 0] ??= []).push(n);

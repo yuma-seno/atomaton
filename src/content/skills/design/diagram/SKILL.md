@@ -34,10 +34,11 @@ description: Load when a run needs an explanatory figure — a loop, a before/af
 2. render スクリプトに spec を渡して SVG を生成する:
 
    ```
-   bun scripts/render.mjs spec.json -o out.svg
+   bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/diagram/scripts/render.mjs" spec.json -o out.svg
    ```
 
-   spec が壊れている場合は、スクリプトが spec のどのフィールドが
+   スクリプトは run の作業ディレクトリには無いので、必ずこの形で
+   呼ぶ。spec が壊れている場合は、スクリプトが spec のどのフィールドが
    問題かを指摘するので、その通りに直して再実行する。
 3. PNG が必要な場合(スレッド投稿・OGP・カードなど)は、SVG を
    screenshot スキルの `shot.mjs` に渡してラスタライズする。日本語が

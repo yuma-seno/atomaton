@@ -15,9 +15,10 @@ description: Load when a run must deliver a raster image — a summary card, a c
 2. `scripts/shot.mjs` で PNG にする:
 
    ```
-   bun scripts/shot.mjs card.html card.png --width 1200 --height 630
+   bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/screenshot/scripts/shot.mjs" card.html card.png --width 1200 --height 630
    ```
 
+   スクリプトは run の作業ディレクトリには無いので、必ずこの形で呼ぶ。
    - `--full-page` でページ全体を撮る(指定サイズで切り取りたくないとき)
    - `--wait-ms N` でレンダリング後の待ち時間を足す
    - 日本語が豆腐(□)になっていれば終了コード 1 で止まる(次の節)

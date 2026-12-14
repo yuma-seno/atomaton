@@ -3,8 +3,8 @@
 `scripts/render.mjs` は JSON spec を 1 つ読み、SVG ファイルを 1 つ書き出す。
 
 ```
-bun scripts/render.mjs spec.json -o out.svg   # ファイルに書き出す
-bun scripts/render.mjs spec.json              # stdout に出す
+bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/diagram/scripts/render.mjs" spec.json -o out.svg   # ファイルに書き出す
+bun "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/skills/design/diagram/scripts/render.mjs" spec.json              # stdout に出す
 ```
 
 共通フィールド:
@@ -61,7 +61,9 @@ bun scripts/render.mjs spec.json              # stdout に出す
 
 配置は edges から決まる。入ってくる辺を持たないノードが 1 段目、そこから
 n 本たどった先が n+1 段目で、1 段が 1 行。nodes の並び順は同じ段の中の
-左右の順にだけ効く。辺はノードの輪郭から出て輪郭で終わる。
+左右の順にだけ効く。辺はノードの輪郭から出て輪郭で終わる。段をまたぐ辺
+(2 段下へ直接つなぐ辺)は、間のノードを貫くので spec エラーになる。
+間のノードを経由する辺に分割すること。
 
 ```json
 { "kind": "decision", "title": "ビルド判定",

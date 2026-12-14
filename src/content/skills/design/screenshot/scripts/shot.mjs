@@ -93,10 +93,17 @@ function findMissingGlyphs() {
     const canvas = document.createElement("canvas");
     canvas.width = 64;
     canvas.height = 64;
-    const ctx = canvas.getContext("2d");
+    // An SVG document's createElement makes SVG elements, which have no 2d
+    // context; without one there is nothing to scan.
+    const ctx = canvas.getContext ? canvas.getContext("2d") : null;
     if (!ctx)
         return [];
-    const family = getComputedStyle(document.body).fontFamily || "sans-serif";
+    // An SVG opened directly is an XML document: it has no <body>, so the
+    // computed style and the text both fall back to the root element.
+    const root = document.body ?? document.documentElement;
+    if (!root)
+        return [];
+    const family = getComputedStyle(root).fontFamily || "sans-serif";
     const signature = (ch) => {
         ctx.clearRect(0, 0, 64, 64);
         ctx.fillStyle = "#000";
@@ -115,7 +122,7 @@ function findMissingGlyphs() {
     const missingSignature = signature("\uE000");
     const missing = [];
     const seen = new Set();
-    for (const ch of (document.body.innerText || "").slice(0, 4000)) {
+    for (const ch of ((document.body?.innerText ?? document.documentElement?.textContent) || "").slice(0, 4000)) {
         if (seen.has(ch) || !/[\u3040-\u30ff\u3400-\u9fff]/.test(ch))
             continue;
         seen.add(ch);
