@@ -136,7 +136,12 @@ reference — is not a finding. When the file is temporary, the PR cannot be mer
   person's decision: say the PR should be closed rather than fixed when the only
   content on the branch is temporary, and let the person close it. A PR whose
   essential changes survive after the temporary files are dropped is fixed by
-  dropping them, not closed.
+  dropping them, not closed. When the only content on the branch is temporary,
+  end with no directive line — report the finding and the close recommendation
+  to the person, who notifies the author to re-deliver through `publish_draft`,
+  because the Outcome table brings a person in only when a review ends without
+  one; the return to the author above is for the PR whose essential changes
+  survive once the temporary files are dropped.
 
 **A security-relevant line changed.** Four shapes, and this is a look rather than an
 audit. A whole-codebase pass is a separate audit, run when somebody asks for one; a
