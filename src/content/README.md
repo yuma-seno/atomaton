@@ -58,6 +58,7 @@ themselves.
 | `agent-prompt-surface` | `security/` | An audit covers an agent, its prompts, or its tool configuration. |
 | `customer-doc` | `docs/` | A run must deliver a document a customer will open — a docx report, a pptx deck or an xlsx estimate. |
 | `environment` | `engineering/` | Something needed is not installed, an install fails, or the work tree is broken. |
+| `explainer-video` | `design/` | A run must deliver a short narrated explainer video — a concept, a flow, a mechanism — as an MP4. |
 | `gh-actions-surface` | `security/` | An audit covers CI and workflow files. |
 | `invariant-shape` | `engineering/` | A design or review touches a boundary, a handover, a permission, or a value other code will trust. |
 | `japanese` | `writing/` | Writing for a person in Japanese — the report, a question, a pull request body. |
