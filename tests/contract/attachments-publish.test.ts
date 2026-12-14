@@ -202,12 +202,15 @@ function decompressedPixels(png: Buffer): Buffer {
  * The ffmpeg stand-in a video publish is driven with: the whole path runs without the
  * binary, which the runner installs for a run and this repository does not carry at all.
  *
- * Whatever it is asked for, it writes a PNG of a known size to its **last** argument —
- * the output path in each of the two passes a publish makes — which is the only part of
- * ffmpeg's command line the server cares about. It writes with `playButtonPng`, the
- * encoder under test, rather than base64 pasted here: what the assertions then read is a
- * real PNG made from this repository's own code. Set as `ATOMATON_FAKE_FFMPEG`, the seam
- * `ATOMATON_FAKE_GH` is.
+ * It models the two passes by what it is given, because the difference is what makes the
+ * assertions mean anything. Handed the video, it writes a frame whose size is derived from
+ * that video's own bytes — `frameSize(bytes)` below — so two videos cannot be mistaken for
+ * one another. Handed a PNG, it is the composite pass, and it writes a picture of the
+ * frame's size, which is what an overlay onto the frame produces.
+ *
+ * It writes with `playButtonPng`, the encoder under test, rather than base64 pasted here:
+ * what the assertions then read is a real PNG made from this repository's own code. Set as
+ * `ATOMATON_FAKE_FFMPEG`, the seam `ATOMATON_FAKE_GH` is.
  */
 function writeFakeFfmpeg(directory: string): string {
   const path = join(directory, "fake-ffmpeg.ts");
@@ -215,13 +218,29 @@ function writeFakeFfmpeg(directory: string): string {
   writeFileSync(
     path,
     [
-      `import { writeFileSync } from "node:fs";`,
-      `import { playButtonPng } from ${JSON.stringify(encoder)};`,
-      `writeFileSync(process.argv[process.argv.length - 1]!, playButtonPng(320));`,
+      `import { readFileSync, writeFileSync } from "node:fs";`,
+      `import { pngSize, playButtonPng } from ${JSON.stringify(encoder)};`,
+      `const argv = process.argv.slice(2);`,
+      `const input = argv[argv.indexOf("-i") + 1]!;`,
+      `const bytes = readFileSync(input);`,
+      `const isPng = bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));`,
+      // The frame pass takes the video's length; the composite pass keeps the frame's size.
+      `const size = isPng ? pngSize(bytes).width : ${FRAME_SIZE}(bytes.length);`,
+      `writeFileSync(argv[argv.length - 1]!, playButtonPng(size));`,
       "",
     ].join("\n"),
   );
   return path;
+}
+
+/**
+ * The square size the stand-in takes a "frame" at, from the video's own byte length.
+ *
+ * Modulo a small prime so a real fixture cannot ask for a picture of thousands of pixels a
+ * side, and offset so no video gets a zero-sized frame.
+ */
+function FRAME_SIZE(byteLength: number): number {
+  return 256 + (byteLength % 197);
 }
 
 afterAll(() => {
@@ -771,12 +790,82 @@ describe("publishing onto a real remote", () => {
         ["--git-dir", remote, "cat-file", "blob", `${DEFAULT_DOCS_BRANCH}:videos/12/intro.mp4.thumb.png`],
         { env: hermeticEnv() },
       );
-      expect(pngSize(committed)).toEqual({ width: 320, height: 320 });
+      expect(pngSize(committed)).toEqual({ width: FRAME_SIZE(bytes.length), height: FRAME_SIZE(bytes.length) });
       // And the video's own bytes are untouched by any of it.
       const storedVideo = execFileSync("git", ["--git-dir", remote, "cat-file", "blob", `${DEFAULT_DOCS_BRANCH}:videos/12/intro.mp4`], {
         env: hermeticEnv(),
       });
       expect(Buffer.compare(storedVideo, bytes)).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  /**
+   * Two videos in one call: each answer names its own thumbnail, and each thumbnail is the
+   * frame of its own video.
+   *
+   * The extraction writes its frame into ONE scratch name per publish, so the second video
+   * is the case where a stale file would be picked up and both thumbnails would be pictures
+   * of the first video. The stand-in takes a frame whose size comes from the video it was
+   * handed, which is what makes the two distinguishable at all.
+   */
+  test("two videos in one call get a thumbnail each, taken from its own video", async () => {
+    const { root, remote, work } = makeGitFixture();
+    try {
+      const first = Buffer.from("the first video, and it is the longer one\n");
+      const second = Buffer.from("the second\n");
+      const intro = join(root, "intro.mp4");
+      const outro = join(root, "outro.webm");
+      writeFileSync(intro, first);
+      writeFileSync(outro, second);
+
+      const published = payloadOf(
+        await callPublish(
+          work,
+          {
+            files: [
+              { path: intro, target: "videos/12/intro.mp4" },
+              { path: outro, target: "videos/12/outro.webm" },
+            ],
+            message: "publish two videos",
+          },
+          { ATOMATON_FAKE_FFMPEG: writeFakeFfmpeg(root) },
+        ),
+      );
+
+      expect(published.files.map((file: { thumbnail_target: string }) => file.thumbnail_target)).toEqual([
+        "videos/12/intro.mp4.thumb.png",
+        "videos/12/outro.webm.thumb.png",
+      ]);
+      for (const [entry, name] of [
+        [published.files[0], "intro.mp4"],
+        [published.files[1], "outro.webm"],
+      ] as const) {
+        expect(entry.markdown).toContain(`/videos/12/${name}.thumb.png`);
+        expect(entry.markdown).toContain(`/videos/12/${name})`);
+        expect(entry.notice).toBeUndefined();
+      }
+      expect(published.files[0].markdown).not.toContain("outro");
+      expect(published.files[1].markdown).not.toContain("intro");
+
+      expect(git(root, "--git-dir", remote, "ls-tree", "-r", "--name-only", DEFAULT_DOCS_BRANCH).split("\n").sort()).toEqual([
+        "videos/12/intro.mp4",
+        "videos/12/intro.mp4.thumb.png",
+        "videos/12/outro.webm",
+        "videos/12/outro.webm.thumb.png",
+      ]);
+      // Each thumbnail is the size of the frame of the video it belongs to, so neither is
+      // the other's frame left behind in the scratch directory.
+      for (const [target, video] of [
+        ["videos/12/intro.mp4.thumb.png", first],
+        ["videos/12/outro.webm.thumb.png", second],
+      ] as const) {
+        const committed = execFileSync("git", ["--git-dir", remote, "cat-file", "blob", `${DEFAULT_DOCS_BRANCH}:${target}`], {
+          env: hermeticEnv(),
+        });
+        expect(pngSize(committed).width).toBe(FRAME_SIZE(video.length));
+      }
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
