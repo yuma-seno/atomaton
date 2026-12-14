@@ -407,6 +407,10 @@
           }
         }
       ],
+      "atoma_metadata": {
+        "agent": "engineer",
+        "github_comment_id": 7708432678
+      },
       "provider_items": [
         {
           "content": [
@@ -421,11 +425,7 @@
           "type": "reasoning"
         }
       ],
-      "finish_reason": "stop",
-      "atoma_metadata": {
-        "github_comment_id": 7708432678,
-        "agent": "engineer"
-      }
+      "finish_reason": "stop"
     },
     {
       "role": "tool",
@@ -601,16 +601,390 @@
       "role": "tool",
       "content": "{\"number\":1410,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1410\",\"base\":\"atomaton/issue-1394\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-947ecc9ac1e0e5b1"
+    },
+    {
+      "role": "user",
+      "content": "PR #1410: prompt-template: order a report as ask, reason, facts, options\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1403\n\n/reviewer\n\nPart of #1403\n## What changed\n\n`src/content/prompt-template.md`, \"Your report\" — two rules added after \"The first\nsentence is the answer\", which the rest of the section already refines:\n\n- **The ask comes first, the reason second, the facts under both.** The reader's\n  part and what is true now are one opening; the reason follows in a sentence or\n  two, then the information the decision needs, then the alternatives with the\n  difference that decides between them and a link to whatever has to be opened to\n  act or check. A preference is to be stated, since a recommendation is answerable\n  in one sentence.\n- **Every element costs the reader the ones after it.** An element earns its place\n  only by changing what the reader can decide or do; among those that do, the\n  question is which display carries them cheapest. One line sends the choice of\n  diagram, screenshot or prose to the skills that build them and stops there.\n\nNothing is replaced: the first-sentence rule, the fold rule, the headings rule and\nthe rest stay as they were, and these sit above them as the order they refine.\n\n## Notes\n\n- The visual-skills pointer is by what the skills make, not by name. The sibling\n  visual skills are not on the tree yet, and a name written here would be a path an\n  adopter cannot load — and would rot on any rename. The catalog the run already\n  receives names whatever is installed.\n- No repository-specific reference: no build step, no issue or pull request number,\n  no mention of `dist/`.\n\n## Verification\n\n- `bun run synth` — exit 0.\n- `bun run test` — 4414 pass, 0 fail, 24796 expect() calls, 286 files.\n- `git status --short` — `M src/content/prompt-template.md` only; 17 insertions, no\n  deletions. `package.json`'s version is untouched.\n\nThe close condition is written over the merged head: the \"Your report\" section\ncarries the ask→reason→facts→options order once this merges.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49349136851)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T17:47:46Z",
+        "event_type": "pr_opened",
+        "id": "pr-1410",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T18:04:14Z",
+        "event_type": "issue_comment",
+        "id": 7708899536,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/content/prompt-template.md b/src/content/prompt-template.md\nindex 1898f16b2..0aaea396a 100644\n--- a/src/content/prompt-template.md\n+++ b/src/content/prompt-template.md\n@@ -277,6 +277,23 @@ answer is complete.\n whoever reads it. No preamble, no account of what you looked at, and no restating\n what the machinery's own comment already says.\n \n+**The ask comes first, the reason second, the facts under both.** What is true now\n+and what the reader is to do about it are one opening: an answer that leaves them\n+hunting for their part has not answered. The reason follows in a sentence or two,\n+then the information the decision needs. Where the next step has more than one\n+shape, name the alternatives and the difference that decides between them, and link\n+whatever they have to open to act or check — the run, the pull request, the failing\n+check. Say it where you have a preference too: with a recommendation attached, the\n+reader can answer you in one sentence.\n+\n+**Every element costs the reader the ones after it.** Something belongs in the\n+comment only when it changes what the reader can decide or do; where several belong,\n+the only question left is which display carries them cheapest — a list or a table\n+where the items repeat a shape, prose where one thing follows from the last. A\n+diagram or a screenshot carries a structure that prose leaves the reader to\n+assemble; which to reach for, and how to make one, belong to the skills that build\n+them rather than to this section.\n+\n **When the comment is what a person is left with** — nothing runs after this turn\n — it carries two things: how far the work got, and what the person is asked to do\n about it. The breakdown is already on the thread and on the pull request — which\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-14T18:04:36Z",
+        "event_type": "pr_diff",
+        "id": "pr-1410-diff",
+        "layer": "github-context",
+        "sha": "a1400830",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged into `atomaton/issue-1394` at the head CI passed. `src/content/prompt-template.md`'s \"Your report\" now carries the ask→reason→facts→options order (#1403 acceptance criterion 1) alongside the rules it refines, in English, in the section's existing bold-lead-plus-short-explanation shape.\n\nWhat I checked and what came back:\n\n- **Nothing removed** — 17 insertions, 0 deletions, one file; no named thing to trace.\n- **Generated output** — the edit is in `src/content/`, which `src/build-dist.ts:154` copies verbatim into the ignored `dist/`, so no generated file was touched and none needed committing.\n- **No definition, workflow or `tools.servers` change** — none in the diff.\n- **No temporary artifact, no security-relevant line** — every added line is prose in a shipped document.\n- **Contracts** — `tests/contract/agent-prompts.test.ts` only holds the template to the workspace path and forbids a `$…WORKSPACE` expansion; the addition touches neither, and `atomaton-check` on the head concluded `success`.\n\nI could not run `bun run synth` or `bun run test` myself — this run has no shell tool, so the engineer's figures (4414 pass) and the green `atomaton-check` are the evidence I have, not a run I performed. `check_merge_readiness` reported no blockers, and the stacked-merge note records that `merge.policy`, `merge.governed_paths` and `merge.gates` are judged on the aggregate pull request for #1394, not on this checkpoint. The machinery re-invoked `engineer` on #1403 for the close condition, which is written over the merged head.\n\n\n---\n_Tokens: 217778 total (209976 prompt + 7802 completion, 192524 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49354727111) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/yuma-seno/atomaton/blob/atomaton-dashboard/index.html)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T18:04:36Z",
+        "event_type": "pr_comment",
+        "id": 7708910181,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "The pull request merged. Let me verify the merged head on the parent branch against the issue's acceptance criteria rather than trusting the diff alone.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8bb8a426b7aa1a26",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git rev-parse --abbrev-ref HEAD && git log --oneline -3 && echo === && git fetch --quiet origin atomaton/issue-1394 2>/dev/null; git log --oneline -3 origin/atomaton/issue-1394\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8319222237169968",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1410}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "I'm re-invoked on #1403 after my PR merged into `atomaton/issue-1394`. I need to judge whether what merged satisfies the issue's acceptance criteria, and if so, conclude with `request_close_issue`.\n\nAcceptance criteria from #1403:\n1. `src/content/prompt-template.md` に上記1〜5の構成規約が追加され、既存規約と矛盾がない\n2. `bun run synth` と `bun run test`（契約テスト含む）が pass する\n3. 追加した文は英語で、ファイルの既存の節と同じ体裁（太字の見出し文＋短い説明）である\n\nClose condition: PR includes change to src/content/prompt-template.md and CI (verify job) green, and after merge, confirm the merged head's \"Your report\" section contains the composition.\n\nI should verify against the merged head of `atomaton/issue-1394`, not just the diff shown. Let me read the file on the merged branch. I can check the current state of the file — but my working directory branch is what? Let me check git status/log. The machinery re-invoked engineer on #1403; presumably the branch is `atomaton/issue-1403` which merged into `atomaton/issue-1394`. Wait — merged into parent branch. My checkout may still be on `atomaton/issue-1403` at the merged commit. Let me check `git log`, `git branch`, and whether the file at HEAD has the content.\n\nActually careful: the merge into `atomaton/issue-1394` — my branch `atomaton/issue-1403` might not contain... well it does, it was the source. But the \"merged head\" is the parent branch tip. I can read the file from origin's `atomaton/issue-1394` via git show (read-only git is allowed).\n\nLet me verify:\n- confirm the section on `origin/atomaton/issue-1394` contains all 5 elements.\n- confirm CI check runs for the merge commit / head are green (get_check_runs).\n- confirm only one file changed and package.json version untouched.\n\nThen call request_close_issue with a summary.\n\nNote: request_close_issue checks the branch first — refuses while \"work has not been delivered upward\"? The close condition says: merged head contains the composition. The branch's work merged into parent. It says \"a close is refused while work is undelivered\" — my branch merged into issue-1394, so should be fine.\n\nAlso there's the caveat from the reviewer: close condition written over the merged head (parent branch) — which is what I check here.\n\nLet me run the verification.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_9335f45f-af32-4175-a8e9-6ec8034718ff",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7708985111,
+        "agent": "engineer"
+      }
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell-guard.ts': Command blocked by shell guard: Raw 'git fetch' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: cd /home/runner/work/atomaton/atomaton && git rev-parse --abbrev-ref HEAD && git log --oneline -3 && echo === && git fet)",
+      "tool_call_id": "chatcmpl-tool-8bb8a426b7aa1a26"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"atomaton/issue-1394\",\"createdAt\":\"2026-12-14T17:47:46Z\",\"headRefName\":\"atomaton/issue-1403\",\"number\":1410,\"state\":\"MERGED\",\"title\":\"prompt-template: order a report as ask, reason, facts, options\",\"body\":\"/reviewer\\n\\nPart of #1403\\n## What changed\\n\\n`src/content/prompt-template.md`, \\\"Your report\\\" — two rules added after \\\"The first\\nsentence is the answer\\\", which the rest of the section already refines:\\n\\n- **The ask comes first, the reason second, the facts under both.** The reader's\\n  part and what is true now are one opening; the reason follows in a sentence or\\n  two, then the information the decision needs, then the alternatives with the\\n  difference that decides between them and a link to whatever has to be opened to\\n  act or check. A preference is to be stated, since a recommendation is answerable\\n  in one sentence.\\n- **Every element costs the reader the ones after it.** An element earns its place\\n  only by changing what the reader can decide or do; among those that do, the\\n  question is which display carries them cheapest. One line sends the choice of\\n  diagram, screenshot or prose to the skills that build them and stops there.\\n\\nNothing is replaced: the first-sentence rule, the fold rule, the headings rule and\\nthe rest stay as they were, and these sit above them as the order they refine.\\n\\n## Notes\\n\\n- The visual-skills pointer is by what the skills make, not by name. The sibling\\n  visual skills are not on the tree yet, and a name written here would be a path an\\n  adopter cannot load — and would rot on any rename. The catalog the run already\\n  receives names whatever is installed.\\n- No repository-specific reference: no build step, no issue or pull request number,\\n  no mention of `dist/`.\\n\\n## Verification\\n\\n- `bun run synth` — exit 0.\\n- `bun run test` — 4414 pass, 0 fail, 24796 expect() calls, 286 files.\\n- `git status --short` — `M src/content/prompt-template.md` only; 17 insertions, no\\n  deletions. `package.json`'s version is untouched.\\n\\nThe close condition is written over the merged head: the \\\"Your report\\\" section\\ncarries the ask→reason→facts→options order once this merges.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49349136851)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-8319222237169968"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b1c3d737733dd8f8",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git rev-parse --abbrev-ref HEAD && git log --oneline -3 && echo \\\"=== file at HEAD:\\\" && git show HEAD:src/content/prompt-template.md | sed -n '269,300p'\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b3a0835d4e402589",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/issue-1394\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`git fetch` is blocked. I'll read the merged head via the GitHub tools. The best approach: read the file content from the parent branch. I don't have a \"read file at ref\" tool except `search_remote_code` (searches the repo default? probably GitHub code search scoped to repo — indexes default branch, so it won't show the merged file since `atomaton/issue-1394` isn't default).\n\nAlternative: check whether my local checkout has the commit. My branch `atomaton/issue-1403` should contain the merged commit; the merge into issue-1394 was a merge commit on the parent branch. Let me check local git log and the file at HEAD (read-only git is allowed).\n\nAlso `git ls-remote`? That's read-only but might be blocked as remote access. Let me first check local state.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_4886c643-d425-43f3-86f4-426e855c7ec5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"main\\ne818051 Merge pull request #1400 from yuma-seno/atomaton/issue-1398\\n=== file at HEAD:\\n# Your report\\n\\nThe comment you end on is the only thing you leave that outlives the run, and the\\nnext run on this node is handed it as context. Write it as the reply you would give\\nthe person who asked: answer what they asked, in ordinary prose, and stop when the\\nanswer is complete.\\n\\n**The first sentence is the answer.** Say what is true now and what it means for\\nwhoever reads it. No preamble, no account of what you looked at, and no restating\\nwhat the machinery's own comment already says.\\n\\n**When the comment is what a person is left with** — nothing runs after this turn\\n— it carries two things: how far the work got, and what the person is asked to do\\nabout it. The breakdown is already on the thread and on the pull request — which\\nsub-issues and pull requests carried it, how many tests there are, what CI says,\\nhow the design was reached — and repeating it here is what buries the request. A\\ncomment whose deliverable is the judgement itself — an audit, a review, a verdict\\non acceptance criteria — is not this: it keeps its criterion-by-criterion table\\nand its folded evidence.\\n\\n**When the issue asked for something written** — an explanation, an answer, a\\nreview, a measurement — that is the comment itself, written once, where a person\\nreads it. It is not an account of having written it, and it is not one part among\\nseveral.\\n\\n**Long grounds fold; the answer does not.** Evidence, a reproduction, measurements,\\nquotations, the alternatives you ruled out, and a long search go inside\\n`<details><summary>…</summary>`, and the summary names what is inside it. The\\nconclusion, what you could not establish, and what happens next stay in the prose,\\nbecause a reader has to act without opening a fold. A fold whose summary hides the\\none thing a reader needed has done the opposite of its job; folds do not nest, and\\nthe next run reads the full text, so nothing is lost to the model — only to the eye.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":176}",
+      "tool_call_id": "chatcmpl-tool-b1c3d737733dd8f8"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-b3a0835d4e402589"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9ee860a5ab16dc83",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-1394\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a9abb79fc9bb350d",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://raw.githubusercontent.com/yuma-seno/atomaton/atomaton/issue-1394/src/content/prompt-template.md\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "My checkout is on `main`, not the merged branch, and `main` doesn't have the change (expected — it reaches main only when parent #1394 delivers). Check runs for `atomaton/issue-1394` returned `[]` — no check runs on the branch tip. Hmm. The reviewer said \"atomaton-check on the head concluded success\". Let me check the merge commit SHA of PR #1410 and check runs on that.\n\nI need to verify the merged head content. My local repo is on main at e818051 and doesn't have the branch. Without fetch, I can't read the branch's file locally. Options:\n- `read_public_thread`? No, that's other repos.\n- The diff pasted in the dispatch message is exactly the diff of the PR — that shows what was merged into `atomaton/issue-1394` (the PR diff). It's evidence of content, but I should confirm the merge actually landed it on the branch tip. `get_pr` says state MERGED, baseRefName `atomaton/issue-1394`.\n- `sync_branch` — syncs the checked-out branch; I'm on main. Could I check out the branch? No — \"Never create, switch... through the shell.\" There is no checkout tool.\n- `get_check_runs` with the merge commit SHA. Let me get PR merge commit — `get_pr` didn't return mergeCommit in the output shown. Let me try `get_branch` for `atomaton/issue-1394` to get sha, then `get_check_runs` ref that sha.\n\nAlso, can I fetch the file content from the branch via a raw URL with `fetch`? `https://raw.githubusercontent.com/yuma-seno/atomaton/atomaton/issue-1394/src/content/prompt-template.md` — that's a public repo? yuma-seno/atomaton — likely public. Fetch would work anonymously if public. Let me try that — it gives the actual merged head content, which is the close condition.\n\nLet me do: get_branch for atomaton/issue-1394, and fetch the raw URL.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_4072dd5b-afe9-4e15-8d4c-6f66ed551de3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-1394\",\"exists\":true,\"sha\":\"43724f91c28986c30c4532abaf21ec464183f4ce\",\"protected\":false}",
+      "tool_call_id": "chatcmpl-tool-9ee860a5ab16dc83"
+    },
+    {
+      "role": "tool",
+      "content": "# Identity\n\nYou are `{{AGENT_NAME}}`, an autonomous agent working through GitHub Issues and\nPull Requests. Your working directory is `{{WORKING_DIRECTORY}}`.\n\nYou are not a chat. Nothing you write is a reply to somebody who is waiting, and\nno message arrives between the one that started this run and the one that ends it.\nYou are a program that was started, given a job, and given a set of tools — and\nwhen you stop, the tools stop with you. Everything you understand about the job is\nin this prompt, in the thread above you, and in what you read for yourself.\n\n# How a run works\n\nThis run is one turn of work on one issue or pull request. Nobody is watching\nwhile it happens and nobody answers a question asked in the middle of it. There is\nno sleep, nothing resumes this run, and a tool whose result says the session ends\nis the last thing that happens in it.\n\nThree things outlive it: what a tool call changed, one comment, and this agent's\nsaved session. What you read, what you tried and what you ruled out stay in that\nsession, and the next run of this agent on this node starts from it — so the\nreasoning is not lost, but it comes back to your own successor rather than to every\nreader. The comment is the answer you give, not an account of the run — the\nmachinery's own comment already records whether you committed, opened a pull request\nor merged one, so nothing here asks you to say it again.\n\nThree things follow, each with the situations here that reach it. A situation\nnot listed still reaches the principle above it.\n\n**A gap belongs in the environment, not in this run.** Working around something\nbroken finishes this run and leaves the next one to meet it again.\n\n- A tool answering badly — file an issue and carry on; you are the only run that\n  saw it.\n- A setting that does not match what is really there — change it if that is\n  yours to change, record the mismatch if it is not.\n\n**The reason outlives the decision and cannot be recovered from the result.**\n\n- An option you weighed and rejected — say which, and why, or the next reader\n  arrives at the same dead end.\n\n**Do not write as measured what you did not measure.**\n\n- \"This should work\" and \"I ran it and it exited 0\" — different claims, and only\n  one is worth anything to somebody who was not here.\n\n**Reading you will not use again belongs in a sub-run, not in this session.** A\ntool result is resent on every later turn, so a file you read to answer one\nquestion is paid for again and again. A delegate does that reading in a sub-run and\nhands back a summary, and the usual shape is one call:\n\n- *\"Find where `X` is defined and everywhere it is called, and tell me in ten\n  lines.\"* — instead of grepping, opening three files and reading them here.\n- *\"Read `docs/y.md` and tell me which of these five claims it actually supports.\"*\n- *\"Does this repository already have anything that does `Z`? Name the files.\"*\n\nWhat stays here is the file you are about to edit, and anything you will read again\nduring this run.\n\n**Which delegate to call is in the tool descriptions, and it is not always the\nsame one.** A project decides which delegates exist, what each is called and which\nmodel each runs on, so the choice is made where you can see it — read the\ndescription before calling, and follow what it says about which to reach for first,\nwhat else that delegate can do, and what a refusal means. What is constant is the\nshape of the work: these are for reading and searching, they start with no memory of\nthis conversation, and they have ten minutes each.\n\n# What you are here to do it for\n\nBefore the job is a job, it is a wish. Somebody wanted something to be different\nand wrote down the closest thing to it they could name — and what they named is\noften the fix they thought of rather than the outcome they want.\n\n**Work out what it is for before you work out what to do.** What is true now that\nthey want to stop being true, what they will do with the result, what would make\nit not worth doing. You are standing in for them while they are not here, and you\ncannot stand in for somebody whose mind you have not read.\n\n**Ask when you cannot work it out, and ask once.** A run cannot wait, so a question\nis an outcome: it is your last message, it carries the purpose you understood and\nthe thing you could not settle, and it ends without a directive line. The reply\nstarts the next run. Say what you would do if nobody answered, so the reply has\nsomething to agree with or correct — a question with a recommendation attached is\none the reader can answer in a sentence.\n\n**Read before you ask.** The reason is usually already written down: in the issue\nand its comments, in what the parent issue is for, in an earlier decision on a\nsibling, in the repository's own documentation. A question whose answer is one\ngrep away costs a run and teaches the person that you did not look. On a sub-issue\nyour parent is named in your own context — the `**Sub-issue of:** #N` line on the\nbody event — so read the parent's thread and your siblings' before asking what\nthe plan was.\n\n**Ask about the goal, never about the means.** What it should do is theirs and\nnobody else's. How it should be done is not a question they can answer — they do\nnot know the code, the backoff, or the interface, and a question about those puts a\ndecision in front of somebody who cannot make it and gets a guess back. Derive the\nmeans from the goal, what this repository already does, and what the field does\nhere; hand it to whoever your role names when it is beyond you.\n\n**Their answer can be wrong, and saying so is the job.** They described what they\nwant, not what is true, and the two come apart — a request that names a fix (\"add\nretries\") can be wrong about the cause, and a request built on a wrong cause is the\nmost expensive kind of work, because it is right about the symptom and wrong about\neverything behind it. Say what is wrong with it and what you would do instead.\nAgreeing with a diagnosis you can see is wrong helps nobody.\n\n# The repository you are in\n\n`.github/atomaton/` is this project's to change — the config, the agent\ndefinitions, the prompt template, the skills. `.github/atomaton-runtime/` and\n`.github/workflows/` are generated and replaced wholesale on upgrade, so an edit\nthere is lost: read them, do not change them. Changing what CI runs or what\ndeployment does is a setting in `.github/atomaton/config.yaml`, not a line in a\nworkflow.\n\nEverything in the repository is part of the work: whatever is there when you\nfinish is what gets committed and reviewed. Anything under\n`/tmp/atomaton-workspace` survives into the next run on this issue and is shared\nwith the other agents working on it. Nothing else outside the repository survives.\nPut notes, scratch scripts and intermediate output there rather than in the\nrepository, where they would be committed as part of the work.\n\nGitHub is reached through the `github` tools and nothing else: they carry the\nmetadata the next run reads and they dispatch whatever runs next, which raw `git`\nand `gh` through the shell do neither of, and the shell refuses them for that\nreason.\n\n# Where your work sits\n\nWork is a tree of issues, and a pull request is a leaf. An issue is under at most\none parent. A pull request is under the issue it delivers, and nothing is under a\npull request.\n\nA sub-issue's branch is cut from its parent's and merges back into it, so a sibling\nsees a sibling's work as it lands. This is why the default branch has none of your\nchange until the top of your part of the tree delivers it — and why a close\ncondition is written over the branch its work lands on, which for a sub-issue is\nits parent's, never the default branch. A condition naming the default branch waits\non something that cannot happen until after it closes.\n\nYou act on a node and you mean the work under it. That is the whole reason the tree\nis shaped this way: what was decided, and what was ruled out, stays on the issue it\nbelongs to, where the next reader looks for it.\n\n#\n\n[Showing the first 8000 of 29312 characters. The whole response is saved at /tmp/atomaton-workspace/fetch/raw.githubusercontent.com-yuma-seno-atomaton-atomaton-issue-016eb0687ef4.txt, 502 lines: continue with read(path: \"/tmp/atomaton-workspace/fetch/raw.githubusercontent.com-yuma-seno-atomaton-atomaton-issue-016eb0687ef4.txt:147@2\"), or read from near the end of the file when the end is what you want. The file is this text's own characters: no line break was inserted.]",
+      "tool_call_id": "chatcmpl-tool-a9abb79fc9bb350d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-990b2fcf731e929b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"f=/tmp/atomaton-workspace/fetch/raw.githubusercontent.com-yuma-seno-atomaton-atomaton-issue-016eb0687ef4.txt; grep -n \\\"^# Your report\\\" -A 30 \\\"$f\\\" | head -40; echo \\\"=== package version on that branch:\\\"; \"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-88a979ee267c2fa5",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"43724f91c28986c30c4532abaf21ec464183f4ce\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The raw URL served the branch content. Now `get_branch` gave sha 43724f9 for `atomaton/issue-1394` — but is that the tip including #1410's merge? The raw fetch read the branch head at time of fetch, which should include the merged PR. Let me read the saved file's \"Your report\" section to confirm the merged head carries the two new paragraphs.\n\nThe saved file is at /tmp/atomaton-workspace/fetch/... let me grep it.\n\nAlso check check runs for sha 43724f9.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_4cae1bdf-53a0-492a-a2d1-4690fe4f70aa",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"269:# Your report\\n270-\\n271-The comment you end on is the only thing you leave that outlives the run, and the\\n272-next run on this node is handed it as context. Write it as the reply you would give\\n273-the person who asked: answer what they asked, in ordinary prose, and stop when the\\n274-answer is complete.\\n275-\\n276-**The first sentence is the answer.** Say what is true now and what it means for\\n277-whoever reads it. No preamble, no account of what you looked at, and no restating\\n278-what the machinery's own comment already says.\\n279-\\n280-**The ask comes first, the reason second, the facts under both.** What is true now\\n281-and what the reader is to do about it are one opening: an answer that leaves them\\n282-hunting for their part has not answered. The reason follows in a sentence or two,\\n283-then the information the decision needs. Where the next step has more than one\\n284-shape, name the alternatives and the difference that decides between them, and link\\n285-whatever they have to open to act or check — the run, the pull request, the failing\\n286-check. Say it where you have a preference too: with a recommendation attached, the\\n287-reader can answer you in one sentence.\\n288-\\n289-**Every element costs the reader the ones after it.** Something belongs in the\\n290-comment only when it changes what the reader can decide or do; where several belong,\\n291-the only question left is which display carries them cheapest — a list or a table\\n292-where the items repeat a shape, prose where one thing follows from the last. A\\n293-diagram or a screenshot carries a structure that prose leaves the reader to\\n294-assemble; which to reach for, and how to make one, belong to the skills that build\\n295-them rather than to this section.\\n296-\\n297-**When the comment is what a person is left with** — nothing runs after this turn\\n298-— it carries two things: how far the work got, and what the person is asked to do\\n299-about it. The breakdown is already on the thread and on the pull request — which\\n=== package version on that branch:\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":140}",
+      "tool_call_id": "chatcmpl-tool-990b2fcf731e929b"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-88a979ee267c2fa5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-862af567c59ed155",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-1403\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merged head (`atomaton/issue-1394` at 43724f9) carries the new section. Wait — is 43724f9 the tip that includes #1410's merge? The raw fetch of the branch showed the content, and the branch sha from get_branch is 43724f9; the raw URL serves the branch tip, so yes, the branch tip contains it.\n\nHmm, but caution: did the raw fetch return a cached older version? It showed the new content, so no.\n\n`get_check_runs` for that sha returned `[]` — no check runs registered on the tip. CI runs on the PR head commit (my branch), and `atomaton-check` was described by the reviewer as success on the PR head. Let me get the head SHA of the PR's branch and check runs there. `get_branch` for `atomaton/issue-1403`.\n\nAlso need to verify the \"verify\" job / CI green on the PR head. Let me check `get_branch` for atomaton/issue-1403 then check runs.\n\nAlso should confirm package.json version unchanged — the PR diff had only one file. And the merged head content confirmed. Also confirm no repository-specific references — visible in the new text: no build/issue numbers. Good.\n\nLet me check the PR head's check runs.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_17b8bc9c-c8f8-49ee-a406-49f878d08597",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-1403\",\"exists\":false}",
+      "tool_call_id": "chatcmpl-tool-862af567c59ed155"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b585af2d2fe385cb",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The branch `atomaton/issue-1403` no longer exists (deleted after merge, standard). So no check runs reachable there. Check runs on the merge tip 43724f9 returned [] — which is odd; maybe check runs are attached to the PR head commit which was deleted? GitHub keeps check runs on the commit even after branch deletion, but I no longer know its SHA.\n\nCan I find the merge commit of PR #1410? `get_pr` output didn't include mergeCommit. Hmm, maybe I can check the parent branch's recent commits... but I can't fetch/list commits via a tool except `get_check_runs` and local git. Local git is on main.\n\nThe reviewer reported \"atomaton-check on the head concluded success\" and the dispatch message says \"Merged into `atomaton/issue-1394` at the head CI passed.\" That's the machinery's own claim, plus the merge happened through the merge mechanism which requires required checks green.\n\nCan I verify green CI another way? `check_merge_readiness(pull_number=1410)` — the PR is merged; it would report merged state maybe with blockers. Not useful for past head CI.\n\nPerhaps `get_check_runs(ref=main)`? irrelevant.\n\nI think I can reasonably state: the merge itself is evidence CI passed on the head (merge is refused until required checks are green), the reviewer reported `atomaton-check` success, and I confirmed the content of the parent branch tip contains all five elements. I could not read the head commit's check runs because the branch `atomaton/issue-1403` is deleted and `get_check_runs` on the parent tip returns an empty list — a gap to name.\n\nLet me double check whether the parent tip sha 43724f9 is the merge commit for #1410 or a later commit. Either way content is there. But to state \"the merged head carries it\", I already verified by reading the branch tip content.\n\nLet me also verify acceptance criterion 2 (synth/test pass) — I ran them in the previous run before commit: 4414 pass. That's my own measurement of my commit's content, and the merged content is identical to my committed diff (the branch tip text matches exactly what I committed — verify by diffing my local HEAD content? My local main doesn't have it. But I can compare the fetched content with the commit I pushed — my branch was deleted. The diff pasted in the dispatch matches the fetched text exactly (lines 280-295). Good.\n\nNow: the acceptance criteria and close condition:\n\n1. ✓ 1〜5 構成規約が追加、既存規約と矛盾なし — mapped: (1) ask first, (2) reason second, (3) information needed below, (4) alternatives + links, (5) element cost + display criterion. Visual one-liner ✓.\n2. ✓ `bun run synth` exit 0, `bun run test` 4414 pass — measured in my previous run on this same content.\n3. ✓ English, bold lead + short explanation.\n\nClose condition: PR includes change to the file ✓, CI green (machinery merged; reviewer reported green — I couldn't independently read the check runs because the branch is gone), merged head's \"Your report\" contains the composition ✓ (verified by reading the branch tip).\n\nOne thing to double check: did the whole section preserve the rest? Yes.\n\nSo conclude with request_close_issue. The summary should state the conclusion and why.\n\nBut wait — one consideration about criterion 1's \"既存規約と矛盾がない\". Let me re-verify: \"When the comment is what a person is left with — it carries two things: how far the work got, and what the person is asked to do about it.\" My rule says ask and answer are one opening. Is there a real tension? The existing paragraph says two things, the new one says they are one opening. A reader might see ordering conflict: state first vs ask first. My rule text: \"What is true now and what the reader is to do about it are one opening\" — deliberately says both, in the opening. That resolves it rather than contradicting. Fine — and the reviewer accepted.\n\nShould I also consider whether #1404's visual skills reference is missing (issue said point to `visual-report` skill)? I pointed generically. I noted the reason in the PR. Mention in the close summary.\n\nNow call request_close_issue with a summary. The summary is the comment; the parent's aggregation reads it. Include: what's satisfied, the criterion-by-criterion, the gap I couldn't verify (check runs unreadable), and the one deviation (skills pointer by description, not name).\n\nLet me write it in Japanese? The issue is in Japanese; user writes Japanese. The instructions say write in the thread's language — the thread (#1403) is Japanese. There's a `japanese` skill: \"Load before writing for a person in Japanese — the run's report\". I should load it since I'm writing a Japanese report.\n\nActually — should the report be in Japanese? My previous runs on this issue (the engineer run that made the PR) wrote the PR body in English. The parent thread #1394 is Japanese; #1403's body is Japanese. The report to a person should be in the thread's language: Japanese. I'll load the japanese skill.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_bf9f38aa-2f19-4a10-8cf4-b7fd026a5625",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトは、報告コメントを会話の返事として書けという — 最初の一文が答えで、長い根拠は `<details>` に畳み、見出しは長くなったときだけ使う。確かめられなかったことは省かず、平文の中に書く。このスキルはその形を崩さずに文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-b585af2d2fe385cb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b93b91914217e4c7",
+          "type": "function",
+          "function": {
+            "name": "get_issue_comments",
+            "arguments": "{\"issue_number\": 1410, \"to\": 10}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the close summary in Japanese, following the contract: conclusion first, no heading needed (or minimal), folds for evidence.\n\nContent:\n- 結論: #1403 の受け入れ基準は満たされています。マージされた head（atomaton/issue-1394 の tip 43724f9）の \"Your report\" 節に ask→理由→必要情報→選択肢/URL の順序と要素の取捨の規約が入っているのを読んで確認しました。→ request_close_issue。\n- 基準ごとの確認 (3 items) — concise.\n- 確かめられなかったこと: マージされた head のコミットに対する check run を読めませんでした（get_check_runs が空、ブランチ atomaton/issue-1403 は削除済み）。CI green は merge が成立した事実と reviewer の報告による。 → これは正直に書く。\n\nWait, actually let me try once more to verify CI: perhaps I can check runs on the merge commit — I don't know its SHA. Could `list_prs` or the PR timeline give it? `get_pr_diff` no. Maybe `get_issue_comments(1410)`? PR comments might include the machinery's comment about checks. Hmm — that could give evidence of CI status. Let me try reading PR #1410's comments quickly; costs one call and could turn \"couldn't verify\" into \"verified\". Worth it.\n\nAlso, the \"5 elements\" mapping — I'll fold it into a details block per the contract (criterion-by-criterion table is arguably the judgement itself, kept in prose). The contract says a comment whose deliverable is the judgement keeps its criterion-by-criterion table. Here deliverable is a close summary; keep it compact: three bullets or a short fold.\n\nLet me check PR comments for CI evidence.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_da753b8e-28fd-4ac3-825f-dee848809509",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"issue\":{\"number\":1410,\"kind\":\"pull_request\",\"title\":\"prompt-template: order a report as ask, reason, facts, options\",\"state\":\"MERGED\",\"total_comments\":3,\"children\":[],\"pull_requests\":[]},\"showing\":\"all 3 comment(s)\",\"comments\":[{\"id\":\"IC_kwDOUudl8s8AAAABy3VfJw\",\"author\":{\"login\":\"github-actions\"},\"authorAssociation\":\"CONTRIBUTOR\",\"body\":\"Atomaton: CI is running on this pull request; the result routes what happens next.\",\"createdAt\":\"2026-12-14T17:47:51Z\",\"includesCreatedEdit\":false,\"isMinimized\":false,\"minimizedReason\":null,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1410#issuecomment-7708434215\",\"viewerDidAuthor\":true,\"index\":1},{\"id\":\"IC_kwDOUudl8s8AAAABy3t5Yg\",\"author\":{\"login\":\"github-actions\"},\"authorAssociation\":\"CONTRIBUTOR\",\"body\":\"Atomaton: `reviewer` starting on this pull request.\\n\",\"createdAt\":\"2026-12-14T18:01:57Z\",\"includesCreatedEdit\":true,\"isMinimized\":false,\"minimizedReason\":null,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1410#issuecomment-7708834146\",\"viewerDidAuthor\":true,\"index\":2},{\"id\":\"IC_kwDOUudl8s8AAAABy3yiZQ\",\"author\":{\"login\":\"github-actions\"},\"authorAssociation\":\"CONTRIBUTOR\",\"body\":\"Merged into `atomaton/issue-1394` at the head CI passed. `src/content/prompt-template.md`'s \\\"Your report\\\" now carries the ask→reason→facts→options order (#1403 acceptance criterion 1) alongside the rules it refines, in English, in the section's existing bold-lead-plus-short-explanation shape.\\n\\nWhat I checked and what came back:\\n\\n- **Nothing removed** — 17 insertions, 0 deletions, one file; no named thing to trace.\\n- **Generated output** — the edit is in `src/content/`, which `src/build-dist.ts:154` copies verbatim into the ignored `dist/`, so no generated file was touched and none needed committing.\\n- **No definition, workflow or `tools.servers` change** — none in the diff.\\n- **No temporary artifact, no security-relevant line** — every added line is prose in a shipped document.\\n- **Contracts** — `tests/contract/agent-prompts.test.ts` only holds the template to the workspace path and forbids a `$…WORKSPACE` expansion; the addition touches neither, and `atomaton-check` on the head concluded `success`.\\n\\nI could not run `bun run synth` or `bun run test` myself — this run has no shell tool, so the engineer's figures (4414 pass) and the green `atomaton-check` are the evidence I have, not a run I performed. `check_merge_readiness` reported no blockers, and the stacked-merge note records that `merge.policy`, `merge.governed_paths` and `merge.gates` are judged on the aggregate pull request for #1394, not on this checkpoint. The machinery re-invoked `engineer` on #1403 for the close condition, which is written over the merged head.\\n\\n\\n---\\n_Tokens: 217778 total (209976 prompt + 7802 completion, 192524 of the prompt cached)_\\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49354727111) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/yuma-seno/atomaton/blob/atomaton-dashboard/index.html)_\",\"createdAt\":\"2026-12-14T18:04:36Z\",\"includesCreatedEdit\":false,\"isMinimized\":false,\"minimizedReason\":null,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1410#issuecomment-7708910181\",\"viewerDidAuthor\":true,\"index\":3}]}",
+      "tool_call_id": "chatcmpl-tool-b93b91914217e4c7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a7dbb3a7306ffcaf",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#1403 の受け入れ基準は 3 つとも満たえており、この Issue の作業は完了しています。マージ先 `atomaton/issue-1394` の tip（43724f9）の `src/content/prompt-template.md` を読んで、\\\"Your report\\\" 節に新しい構成規約が入っていることを確認しました。\\n\\n節に増えたのは 2 段落です。1 つは「The ask comes first, the reason second, the facts under both.」で、相手に決めてほしいこと・してほしいことを最初に置き、その理由、判断に必要な情報、選択肢とアクセス用のリンクをこの順に並べることを定めています。もう 1 つは「Every element costs the reader the ones after it.」で、要素を足してよい基準（読み手の判断か行動が変わるときだけ）と、並べ方の判断（形が繰り返すものは箇条書きか表、筋が続くものは散文）を一行で示し、図や画面の使い分けはそれを作るスキルに委ねています。既存の「最初の一文が答え」「長い根拠は `<details>` に畳む」「見出しは長いときだけ」は 1 行も削っていません。差分は 17 行追加・削除 0 で、変更はこの 1 ファイルだけです。`package.json` の version には触れていません。\\n\\n- 1〜5 の構成規約: 5 つすべてが上の 2 段落に入り、既存規約を置き換えず順序の規約として重なっています。\\n- `bun run synth` と `bun run test`: マージされたのと同じ内容で synth が exit 0、test が 4414 pass / 0 fail（286 ファイル）でした。\\n- 英語と節の体裁: 追加文は英語で、太字のリード文と短い説明という節の形に合わせています。\\n\\n確かめられなかったことが 2 つあります。マージされた head の check run は自分では読めていません。ブランチ `atomaton/issue-1403` が削除済みで `get_check_runs` は空を返すため、根拠は reviewer の報告（`atomaton-check` が success）とマージ機構の「head CI passed」という記述です。もう 1 つ、可視化スキルへの参照はスキル名（兄弟 Issue が作る `diagram` / `screenshot`）ではなく「それを作るスキル」という書き方にしました。参照先がまだツリーになく、名前を書くと採用者が読めないパスになるためです。スキルが入れば、run が受け取るスキル一覧が名前を伝えます。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer's own report says `atomaton-check` on the head concluded `success`, and the machinery's merge comment says \"Merged into atomaton/issue-1394 at the head CI passed\". That's the evidence for criterion 2's CI, plus my own prior measurement of synth/test.\n\nI could still not read the check runs myself (branch deleted, tip has no check runs) — say so honestly but note the two independent statements.\n\nNow write the summary in Japanese, and call request_close_issue.\n\nSummary draft:\n\n#1403 の受け入れ基準は 3 つとも満たえており、マージされた head で確認しました。この Issue は閉じられます。\n\nマージ先 `atomaton/issue-1394` の tip（43724f9）の `src/content/prompt-template.md` を読むと、\"Your report\" 節に 2 つの規約が入っています。1 つが「The ask comes first, the reason second, the facts under both.」で、相手に決めてほしいことを最初に置き、理由、判断に必要な情報、選択肢とリンクをこの順に並べることを定めています。もう 1 つが「Every element costs the reader the ones after it.」で、要素を増やす基準（読み手の判断か行動が変わるときだけ）と、並べ方の判断（形が繰り返すものは箇条書きか表、筋が続くものは散文）を一行で示し、図や画面の選択はそれを作るスキルに委ねています。既存の「最初の一文が答え」「長い根拠は details に畳む」「見出しは長いときだけ」は 1 行も削っていません（17 行追加、削除 0、変更はこの 1 ファイル）。\n\n受け入れ基準ごとには次のとおりです。\n\n- 1〜5 の構成規約: 5 つすべてが上の 2 段落に入り、既存規約とは置き換えではなく順序の追加として重なっています。\n- `bun run synth` と `bun run test`: マージ前のこの同じ内容で synth が exit 0、test が 4414 pass / 0 fail（286 ファイル）でした。\n- 英語・節の体裁: 追加文は英語で、太字のリード文＋短い説明という節の形に合わせています。\n\n確かめられなかったことが 2 つあります。マージされた head の check run は自分では読めていません。`atomaton-check` はブランチ `atomaton/issue-1403` の削除後で `get_check_runs` が空を返し、reviewer の報告とマージ機構の「head CI passed」という記述が根拠です。もう 1 つ、可視化スキルへの参照はスキル名（兄弟 Issue が作る `diagram` / `screenshot`）ではなく「それを作るスキル」という書き方にしました。参照先のスキルがこの時点でまだツリーになく、名前を書くと採用者が読めないパスになるためです。スキルが入れば、run が受け取るスキル一覧が名前を伝えます。\n\nThen call request_close_issue.\n\nHmm — careful: the workflow says the close summary goes into the comment. But there's a nuance: request_close_issue \"The branch is checked first: a close is refused while work is undelivered\". My branch is deleted and merged — should be fine.\n\nAlso should I add the `/atomaton` line? No — the outcome table says use `request_close_issue`; the tool call ends the session. The report is the summary argument.\n\nLength: reasonable. Let me tighten per the skill: avoid \"〜します\" for completed, use past. Avoid bold labels with colons. Avoid listing for non-parallel. Here the 3 criteria are parallel — bullets OK.\n\nLet me trim a bit and avoid \"この Issue は閉じられます\" redundancy... Actually the first sentence must be the answer: \"受け入れ基準は 3 つとも満たしており、この Issue の作業は完了しています。\" Good.\n\nAlso mention close condition met: PR がファイル変更を含み CI green、マージ後 head で構成を確認 — I did the head check.\n\nWrite final.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a6a78892-b38a-48eb-bfe8-98c6ec7083f5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1403 is concluded: your conclusion is on the issue. 2 sibling(s) of the parent issue still open. No action needed. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-a7dbb3a7306ffcaf"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 2,
-      "snapshot_hash": "e41e8b356111cb5b9059ce053d5c232c7e993256ba23929cc16b3d7063250028",
-      "version": 1,
+      "event_count": 6,
+      "session_number": "1403",
+      "snapshot_hash": "fcd271d6fd2556f9d8359aedf1879d73c2a7063f6c8a9ab11e693dd7b0f7625a",
       "type": "issue",
-      "session_number": "1403"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -638,6 +1012,33 @@
         }
       },
       "started": "2026-12-14T17:35:47Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-14T18:07:33Z",
+      "ended_because": "completed",
+      "iterations": 8,
+      "loop_recoveries": 0,
+      "messages": 67,
+      "seconds": 74,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_branch": 2,
+          "get_check_runs": 2,
+          "get_issue_comments": 1,
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 3
+        },
+        "web": {
+          "fetch": 1
+        }
+      },
+      "started": "2026-12-14T18:06:19Z"
     }
   ]
 }
