@@ -99,14 +99,18 @@ What it checks:
   `deploy.your_workflow` names.
 
 Which release's rules judge that config is the release the tree says it is. An
-ordinary pull request changes nothing about which release the tree is, so the
-validator on the default branch judges it by its own rules and downloads nothing.
-A tree naming another release would be judged by that release's own declaration of
-the keys and values it accepts, read out of the release asset of the tag — and
-where that cannot be established (no release manifest, no such release, no
-declaration in its asset) the check is reported as one that could not be performed
-rather than the tree passing by default. In practice such a tree is not validated
-at all; the next paragraph is what happens to it instead.
+ordinary pull request changes nothing about which release the tree is — it names the
+release of the branch it was cut from, or the default branch's own — so the validator
+on the default branch judges it by its own rules and downloads nothing. A branch cut
+before the newest release is ordinary too: what decides is the release at its merge
+base with the branch it is based on, not what the default branch has taken since, and
+a base branch that cannot be read falls back to the default branch's comparison rather
+than letting the tree through. A tree naming another release would be judged by that
+release's own declaration of the keys and values it accepts, read out of the release
+asset of the tag — and where that cannot be established (no release manifest, no such
+release, no declaration in its asset) the check is reported as one that could not be
+performed rather than the tree passing by default. In practice such a tree is not
+validated at all; the next paragraph is what happens to it instead.
 
 One pull request is not judged this way: an update. Its tree is a whole release —
 the delivery tree overwritten, definitions, skills and config included — so the

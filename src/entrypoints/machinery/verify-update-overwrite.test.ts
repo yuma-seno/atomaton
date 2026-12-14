@@ -10,7 +10,9 @@
  *   3. a tree that merely SAYS it is a new release is refused — the claim is what an
  *      ordinary pull request could make, including when the base's own history carries
  *      an overwrite commit the branch could have inherited
- *   4. an ordinary pull request is not touched: it keeps the deliverable check
+ *   4. an ordinary pull request is not touched: it keeps the deliverable check — and that
+ *      includes a branch cut before the newest release, whose tree still names the
+ *      release it came from
  *   5. a release that cannot be read is refused with the reason, never passed — and so
  *      is a release whose manifest names a file its archive does not carry
  *
@@ -179,12 +181,13 @@ function branch(fixture: Fixture = {}): Branch {
 /** `verifyOverwrite` on a fixture, with the release lookup a test asks for. */
 function verifyOf(
   at: Branch,
-  options: { release?: ReleaseLookup; baseVersion?: string } = {},
+  options: { release?: ReleaseLookup; baseVersion?: string; cutFrom?: () => { version: string } | { why: string } } = {},
 ): OverwriteVerdict {
   return verifyOverwrite({
     root: at.root,
     baseRoot: at.base,
     baseVersion: options.baseVersion ?? BASE,
+    ...(options.cutFrom ? { cutFrom: options.cutFrom } : {}),
     release: options.release ?? (() => releaseOf(UPDATE)),
   });
 }
@@ -429,6 +432,65 @@ describe("an ordinary pull request", () => {
     expect(looked).toBe(false);
     expect(reportsFor(verdict)).toEqual({ problems: [], exempt: [] });
   });
+
+  /**
+   * A branch cut before the newest release (#1426): its tree is the adoption as it stood
+   * when the branch was cut, and the default branch has taken a release since. The branch
+   * changed nothing about which release it is, so the deliverable check applies — reading
+   * it as an update would refuse it for having no overwrite commit of its own.
+   */
+  test("is ordinary when it was cut before the newest release, and names the release it came from", () => {
+    let looked = false;
+    const verdict = verifyOf(branch({ version: BASE, trailers: null }), {
+      baseVersion: UPDATE,
+      cutFrom: () => ({ version: BASE }),
+      release: () => {
+        looked = true;
+        return releaseOf(UPDATE);
+      },
+    });
+    expect(verdict).toEqual({ kind: "ordinary", version: BASE });
+    expect(looked).toBe(false);
+    expect(reportsFor(verdict)).toEqual({ problems: [], exempt: [] });
+  });
+
+  /**
+   * The one direction the cut-from read may not take: a read that did not happen is not an
+   * answer. It falls back to the default branch's comparison, which is the behaviour the
+   * check had before the read existed — here a refusal, because a tree claiming a release
+   * it cannot show an overwrite commit for is exactly what that comparison refuses.
+   */
+  test("is not ordinary when the release it was cut from could not be read", () => {
+    const verdict = verifyOf(branch({ trailers: null }), {
+      cutFrom: () => ({ why: "#1420's base commit could not be read: HTTP 403" }),
+    });
+    expect(verdict.kind).toBe("refused");
+    if (verdict.kind !== "refused") return;
+    expect(verdict.problems[0]).toContain(OVERWRITE_TRAILER);
+  });
+
+  /** A base branch naming a release the tree does not is no help to it either. */
+  test("is not ordinary when neither branch names the release the tree does", () => {
+    const verdict = verifyOf(branch({ trailers: null }), {
+      baseVersion: LATER,
+      cutFrom: () => ({ version: BASE }),
+    });
+    expect(verdict.kind).toBe("refused");
+    if (verdict.kind !== "refused") return;
+    expect(verdict.problems[0]).toContain(OVERWRITE_TRAILER);
+  });
+
+  /**
+   * And the read never takes an update's answer away: a branch whose base is the older
+   * release is still an update, judged by the release its overwrite commit names.
+   */
+  test("leaves a genuine update an update", () => {
+    const verdict = verifyOf(branch(), {
+      cutFrom: () => ({ version: BASE }),
+      release: () => releaseOf(UPDATE, { ...machineryOf(UPDATE), ...DATA }),
+    });
+    expect(verdict.kind).toBe("exempted");
+  });
 });
 
 describe("which paths are compared", () => {
@@ -445,6 +507,42 @@ describe("which paths are compared", () => {
     expect(isMachineryCodePath(".github/atomaton-runtime-evil/x.ts")).toBe(false);
   });
 });
+
+/**
+ * A branch cut before the newest release, and the default branch that took the release
+ * since.
+ *
+ * `cut` is the commit the branch was cut from — its base branch as it stood then — and
+ * `advanced` is a checkout of the default branch, which has taken the newest release
+ * after the cut. The branch's own commit touches no machinery and nothing about which
+ * release it is, which is the pull request in the report: the tree names `BASE` while the
+ * default branch names `UPDATE`.
+ */
+function branchCutBeforeTheNewestRelease(): { readonly root: string; readonly advanced: string; readonly cut: string } {
+  const origin = repository("update-overwrite-cut-");
+  write(origin, {
+    ...machineryOf(BASE),
+    ...DATA,
+    ".github/atomaton-release.json": manifest(BASE, Object.keys(ALL_RELEASE_FILES)),
+  });
+  commit(origin, "seed");
+  const cut = gitIn(origin, ["rev-parse", "HEAD"]).trim();
+
+  // The release lands on the default branch while the pull request is open.
+  write(origin, {
+    ...machineryOf(UPDATE),
+    ...DATA,
+    ".github/atomaton-release.json": manifest(UPDATE, Object.keys(ALL_RELEASE_FILES)),
+  });
+  commit(origin, "the newest release lands");
+
+  const advanced = checkoutOf(origin);
+  const root = checkoutOf(origin);
+  gitIn(root, ["checkout", "-q", "-b", "atomaton/issue-1420", cut]);
+  write(root, { "work.md": "the pull request's own change\n" });
+  commit(root, "do the work");
+  return { root, advanced, cut };
+}
 
 /**
  * The CLI, over a real checkout and a fake `gh`: the reason a release cannot be read
@@ -469,5 +567,83 @@ describe("the script", () => {
     expect(run.status).toBe(1);
     expect(readFileSync(report, "utf8")).toContain("HTTP 404");
     expect(readFileSync(exempt, "utf8")).toBe("");
+  });
+
+  /**
+   * The state the report behind this check was measured on: a tree naming the release it
+   * was cut from, a default branch that has taken a newer one since the cut, and no
+   * overwrite commit anywhere. Judged against the default branch alone this is an update
+   * that lied; it is a branch that changed nothing.
+   */
+  test("an ordinary branch cut before the newest release is answered ordinary, from the pull request's own base", () => {
+    const at = branchCutBeforeTheNewestRelease();
+    const report = join(temp("update-overwrite-report-"), "problems.txt");
+    const exempt = join(temp("update-overwrite-exempt-"), "exempt.txt");
+    const head = gitIn(at.root, ["rev-parse", "HEAD"]).trim();
+
+    const run = runWithFakeGh(
+      join(import.meta.dir, "verify-update-overwrite.ts"),
+      [
+        "--root", at.root,
+        "--base", at.advanced,
+        "--repo", "yuma-seno/atomaton",
+        "--number", "1420",
+        "--report", report,
+        "--exempt", exempt,
+      ],
+      {
+        cwd: at.advanced,
+        rules: [
+          { match: ["pr", "view"], stdout: JSON.stringify({ baseRefOid: at.cut }) },
+          { match: ["compare"], stdout: `${at.cut}\n` },
+        ],
+      },
+    );
+
+    expect(run.status).toBe(0);
+    expect(readFileSync(report, "utf8")).toBe("");
+    expect(readFileSync(exempt, "utf8")).toBe("");
+    expect(run.stderr).toContain(`ordinary pull request at ${BASE}`);
+
+    // Both reads name the commits the question is about rather than a branch name that
+    // could have moved between them.
+    expect(run.ghCalls.find((call) => call.includes("view"))?.join(" ")).toContain("--json baseRefOid");
+    expect(
+      run.ghCalls.some((call) => call.includes(`repos/yuma-seno/atomaton/compare/${at.cut}...${head}`)),
+      "the merge base is asked of the base commit and this tree's head",
+    ).toBe(true);
+  });
+
+  /**
+   * The cut-from read may only ever ADD the ordinary answer, so a read that did not happen
+   * falls back to the default branch's comparison — which, on this tree, is the refusal the
+   * whole check exists to give. The reason goes to the log, because a fallback nobody can
+   * read is a check nobody can tell was not made.
+   */
+  test("a base branch that cannot be read is logged, and the default branch's comparison decides", () => {
+    const at = branchCutBeforeTheNewestRelease();
+    const report = join(temp("update-overwrite-report-"), "problems.txt");
+    const exempt = join(temp("update-overwrite-exempt-"), "exempt.txt");
+
+    const run = runWithFakeGh(
+      join(import.meta.dir, "verify-update-overwrite.ts"),
+      [
+        "--root", at.root,
+        "--base", at.advanced,
+        "--repo", "yuma-seno/atomaton",
+        "--number", "1420",
+        "--report", report,
+        "--exempt", exempt,
+      ],
+      {
+        cwd: at.advanced,
+        rules: [{ match: ["pr", "view"], code: 1, stderr: "HTTP 403: Resource not accessible by integration" }],
+      },
+    );
+
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain("the release the branch was cut from was not read");
+    expect(run.stderr).toContain("HTTP 403");
+    expect(readFileSync(report, "utf8")).toContain("no commit of its own");
   });
 });
