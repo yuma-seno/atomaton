@@ -118,6 +118,11 @@ export function releaseFiles(tag: string): { files: ReleaseFiles } | { why: stri
         return { why: `${RELEASE_MANIFEST} in ${tag}'s ${ASSET_NAME} holds no file list` };
       }
       manifest = { version: String(parsed.version ?? tag), files: parsed.files.map(String) };
+      // The verification entry (#1375), carried through when the release names one. Absent
+      // stays absent rather than becoming "": a caller asking which program judges this
+      // release's definitions has to be able to tell "no program" from "the program called
+      // empty", and only the first is a release that ships none.
+      if (typeof parsed.verify === "string" && parsed.verify !== "") manifest.verify = parsed.verify;
     } catch (error) {
       return { why: `could not parse the ${RELEASE_MANIFEST} inside ${tag}'s ${ASSET_NAME}: ${(error as Error).message}` };
     }

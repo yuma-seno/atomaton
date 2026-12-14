@@ -1,5 +1,5 @@
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
-import { startJob, TypedOutputsStep } from "./actions/base.ts";
+import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { AGENT_DEFINITIONS_DIR } from "../domain/machinery/machinery-layout.ts";
 import { WORKTREE_MACHINERY, machineryPath, machineryRoot, scriptCommandWithArgs } from "./actions/script-call.ts";
@@ -11,6 +11,8 @@ import { ref as expireChecksWaitRef } from "../entrypoints/machinery/expire-chec
 import { ref as validatePullRequestRef } from "../entrypoints/machinery/validate-pull-request.ts";
 import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate-deliverable.ts";
 import { ref as verifyUpdateOverwriteRef } from "../entrypoints/machinery/verify-update-overwrite.ts";
+import { ref as releaseVerifyEntryRef } from "../entrypoints/machinery/release-verify-entry.ts";
+import { ref as verifyFollowedDefinitionsRef } from "../entrypoints/machinery/verify-followed-definitions.ts";
 import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch-agent.ts";
 import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
 import { WAIT_CEILING_MINUTES, WAIT_MARGIN_MINUTES } from "../domain/delivery/wave-plan.ts";
@@ -99,6 +101,14 @@ const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.tx
  */
 const UPDATE_REPORT = "${RUNNER_TEMP}/atomaton-update-overwrite-problems.txt";
 const UPDATE_EXEMPT = "${RUNNER_TEMP}/atomaton-update-exempt.txt";
+/**
+ * The commit the exemption rests on, written by the first stage and published below.
+ *
+ * The second stage runs the release's verifier out of THAT commit's tree, not out of the
+ * branch's head: the head carries follow-up commits, and one of them can rewrite the
+ * verifier. Only the job that resolved the commit can name it.
+ */
+const OVERWRITE_COMMIT = "${RUNNER_TEMP}/atomaton-overwrite-commit.txt";
 
 /**
  * Ask the one question the base's machinery CAN answer about a tree from another
@@ -141,6 +151,7 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyUpdateOverwriteRef, {
     base: machineryRoot(WORKTREE_MACHINERY),
     report: UPDATE_REPORT,
     exempt: UPDATE_EXEMPT,
+    commit: OVERWRITE_COMMIT,
   })} || STATUS=\$?
 if [ "\$STATUS" -ne 0 ] && [ ! -s "${UPDATE_REPORT}" ]; then
   echo "::error::the update overwrite check did not run and gave no reason; see the log above"
@@ -204,13 +215,211 @@ fi
 `,
 });
 
+/**
+ * Where the second stage's answers live, one file each. `$RUNNER_TEMP` is per runner, so
+ * these are not a channel between jobs: what crosses is one string per answer, and the job
+ * that has to read a list gets it encoded.
+ */
+const VERIFY_ENTRY = "${RUNNER_TEMP}/atomaton-verify-entry.txt";
+const DEFINITIONS_REPORT = "${RUNNER_TEMP}/atomaton-definitions-problems.txt";
+
+/**
+ * The first stage's answer, and the second stage's question, in one step — because they run
+ * in one job and the second is only askable when the first said yes.
+ *
+ * The exemption is a sentence in a file, and a job output is a sentence: it is published
+ * here rather than read from the verdict job, which has its own runner and would have to run
+ * the whole comparison again to get it. `deliverable` cannot stand in for it — false covers a
+ * refusal as well as an exemption — so the two states are read apart, and the entry is only
+ * asked for when the tree was exempted. A refusal therefore publishes no entry, and the job
+ * below never starts: there is nothing it may run.
+ */
+const entryStep = new TypedOutputsStep(
+  {
+    name: "Read which program the release names to judge these definitions",
+    id: "entry",
+    shell: "bash",
+    // The release asset of the tag the tree names, read by the step above. Nothing under the
+    // pull request's tree is executed here. See `scripts/release-verify-entry.ts`.
+    env: { GH_TOKEN: "${{ github.token }}" },
+    run: `NOTE="$(tr '\\n' ' ' < "${UPDATE_EXEMPT}")"
+echo "exempt=\${NOTE}" >> "\$GITHUB_OUTPUT"
+echo "overwrite=\$(cat "${OVERWRITE_COMMIT}")" >> "\$GITHUB_OUTPUT"
+if [ -z "\${NOTE}" ]; then
+  echo "entry=" >> "\$GITHUB_OUTPUT"
+  exit 0
+fi
+${scriptCommandWithArgs(WORKTREE_MACHINERY, releaseVerifyEntryRef, {
+  root: PR_HEAD_DIR,
+  entry: VERIFY_ENTRY,
+})}
+echo "entry=\$(cat "${VERIFY_ENTRY}")" >> "\$GITHUB_OUTPUT"
+`,
+  },
+  ["exempt", "entry", "overwrite"] as const,
+);
+
+/**
+ * The job that decides whether a release's own program may be run against this tree.
+ *
+ * It holds the release download and nothing else — no check run, no comment, no write — and
+ * it publishes two facts: that the machinery was proved, and which program the release
+ * appoints. Everything after it reads those two and needs no credential.
+ *
+ * The first stage runs here as the same step the verdict job runs, against this job's own
+ * checkout and its own `${RUNNER_TEMP}`: an update pull request pays for the comparison and
+ * the asset twice in one validation, which is the price of the answer having to exist before
+ * a job with no credential can be started from it. Nothing but the two published strings
+ * crosses.
+ *
+ * `contents: read`, and the job below it the same. The narrowing is the point of splitting
+ * the work: the release's program is code this repository did not write on this commit, and
+ * the job that runs it cannot reach a token even if that code asks for one.
+ */
+const machineryJob = new DefinedJob(
+  "machinery",
+  {
+    "runs-on": "ubuntu-latest",
+    // A full clone of the branch plus one release asset. Minutes, not a wait.
+    "timeout-minutes": WAIT_MARGIN_MINUTES,
+    permissions: { contents: "read" },
+    outputs: {
+      exempt: entryStep.outputs.exempt,
+      entry: entryStep.outputs.entry,
+      overwrite: entryStep.outputs.overwrite,
+    },
+  },
+  [
+    defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+    // Full history: the overwrite commit is found by its trailer and read out of the clone,
+    // and a depth-1 checkout has only the head to look at.
+    dataCheckout("Checkout the pull request's own tree, as data", {
+      ref: "${{ inputs.branch }}",
+      path: PR_HEAD_DIR,
+      "fetch-depth": 0,
+    }),
+    new SetupBunAction({ name: "Setup Bun" }),
+    overwriteStep,
+    entryStep,
+  ],
+);
+
+/**
+ * Judge the definitions this tree carries, with the release's own verifier.
+ *
+ * This is the hole the deliverable exemption left (#1373), closed. A pull request whose
+ * machinery is the release's is waived from the deliverable check — the validator on the
+ * default branch is the older release and cannot read the newer definitions. Nothing in that
+ * waiver looks at the follow-up commits #1374 opens an issue for, and this is what looks: the
+ * program the release appoints, run against the tree as it now stands.
+ *
+ * ## Why it is a job and not a step
+ *
+ * A step would run it in the job that writes the mirrored check run, holding `checks: write`
+ * and `GH_TOKEN`. The program is a release's, and the tree it is run from was assembled by a
+ * pull request; neither should be able to reach what that job holds. So the job has
+ * `contents: read` and no secret of any kind, and the verdict waits for it.
+ */
+const definitionsStep = new TypedOutputsStep(
+  {
+    name: "Judge this tree's definitions with the release's own verifier",
+    id: "definitions",
+    shell: "bash",
+    // The entry and the commit that was proved, and nothing else. The runner extracts the
+    // entry out of that commit's tree and runs it from there against `pr-head`: what executes
+    // is what the first stage compared, and what it reads is the tree under judgement.
+    run: `STATUS=0
+${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyFollowedDefinitionsRef, {
+  root: PR_HEAD_DIR,
+  entry: machineryJob.outputs.entry,
+  overwrite: machineryJob.outputs.overwrite,
+  report: DEFINITIONS_REPORT,
+})} || STATUS=\$?
+if [ ! -s "${DEFINITIONS_REPORT}" ] && [ "\$STATUS" -ne 0 ]; then
+  printf '%s\\n' "the release's own check did not run: see the log above" > "${DEFINITIONS_REPORT}"
+fi
+echo "problems=\$(base64 -w0 < "${DEFINITIONS_REPORT}")" >> "\$GITHUB_OUTPUT"
+exit \$STATUS
+`,
+  },
+  ["problems"] as const,
+);
+
+const definitionsJob = new DefinedJob(
+  "definitions",
+  {
+    "runs-on": "ubuntu-latest",
+    // Not the five minutes a script job gets: this one installs the atoma CLI as well, and
+    // that step's own retry loop documents a worst case of about twelve minutes on a bad
+    // day. Timing out here is safe — the verdict reads it as "did not complete" and goes red
+    // — but it makes a network hiccup a red update pull request, so the budget is the thirty
+    // minutes every other job that installs the CLI gives itself.
+    "timeout-minutes": 30,
+    // Only where the first stage proved the bytes. A job that ran the release's program
+    // against a tree nobody had proved is a job running the pull request's code.
+    if: JobCondition.isNot(machineryJob.rawOutputs.exempt, ""),
+    needs: [machineryJob],
+    // The whole of the requirement (#1375): read the repository and nothing else, and no
+    // secret in reach. `tests/contract/second-stage-definitions.test.ts` pins both.
+    permissions: { contents: "read" },
+    // A problem list is lines, and `needs.<job>.outputs.<name>` is one value per name. Base64
+    // rather than a `$GITHUB_OUTPUT` delimiter block: a delimiter is a line the content could
+    // contain, and this content is paths out of a tree nobody here wrote.
+    outputs: { problems: definitionsStep.outputs.problems },
+  },
+  [
+    // The runner is machinery and runs from the default branch's checkout, like every other
+    // script here; `pr-head` beside it is the tree it judges, and the extraction reads the
+    // git objects under `pr-head`, so that clone carries its history.
+    defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+    dataCheckout("Checkout the pull request's own tree, as data", {
+      ref: "${{ inputs.branch }}",
+      path: PR_HEAD_DIR,
+      // The overwrite commit is an ancestor of this branch, not its head: a shallow clone
+      // cannot hand it to the extraction.
+      "fetch-depth": 0,
+    }),
+    new SetupBunAction({ name: "Setup Bun" }),
+    installAtomaCliStep(ATOMA_DEFAULT_VERSION),
+    definitionsStep,
+  ],
+);
+
+/**
+ * The shell that puts the two jobs' answers where the verdict reads them.
+ *
+ * Written before the script runs rather than exported as a flag, because a file is what this
+ * script reads for every other check and because the absent/empty distinction is the whole of
+ * what keeps "did not run" apart from "found nothing". Two of the paths below are failures of
+ * the machinery rather than verdicts about the tree, and both say so in the file the verdict
+ * renders instead of failing the job: a job that dies here writes no check run and leaves the
+ * pull request with a required context that never moves.
+ */
+const DEFINITIONS_SHELL = `if [ "\$MACHINERY_RESULT" != "success" ]; then
+  printf '%s\\n' "the release's definitions were not judged: the step that establishes which program judges them did not finish (\$MACHINERY_RESULT)" > "${DEFINITIONS_REPORT}"
+else
+  printf '%s' "\$DEFINITIONS_PROBLEMS" | base64 -d > "${DEFINITIONS_REPORT}"
+  if [ ! -s "${DEFINITIONS_REPORT}" ] && [ "\$DEFINITIONS_RESULT" != "success" ] && [ "\$DEFINITIONS_RESULT" != "skipped" ]; then
+    printf '%s\\n' "the release's own check did not complete (\$DEFINITIONS_RESULT): see the run's log" > "${DEFINITIONS_REPORT}"
+  fi
+fi
+`;
+
 const validateStep = new TypedOutputsStep(
   {
     name: "Run CI and write its result where the ruleset looks",
     id: "validate",
     shell: "bash",
-    env: { GH_TOKEN: "${{ github.token }}" },
-    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, validatePullRequestRef, {
+    env: {
+      GH_TOKEN: "${{ github.token }}",
+      // The two jobs ahead of this one, as the three strings a runner boundary can carry: a
+      // result each (so "passed with nothing to judge" and "never got there" stay apart) and
+      // the encoded problem list, empty when the stage that would have written it was skipped.
+      MACHINERY_RESULT: `\${{ ${machineryJob.rawResult} }}`,
+      DEFINITIONS_RESULT: `\${{ ${definitionsJob.rawResult} }}`,
+      DEFINITIONS_PROBLEMS: definitionsJob.outputs.problems,
+    },
+    run: `${DEFINITIONS_SHELL}${scriptCommandWithArgs(WORKTREE_MACHINERY, validatePullRequestRef, {
       repo: "${{ github.repository }}",
       number: "${{ inputs.number }}",
       branch: "${{ inputs.branch }}",
@@ -238,6 +447,9 @@ const validateStep = new TypedOutputsStep(
       // What the step above found. A refusal is a red verdict of its own, and an
       // exemption is what makes the deliverable check's absence a decision rather than a
       // step that died: with neither, the check ran and its report is the whole answer.
+      // What the release's own verifier said about this tree's definitions (#1375), folded
+      // into the same verdict list the deliverable check's problems go into.
+      "definitions-report": DEFINITIONS_REPORT,
       "update-report": UPDATE_REPORT,
       "update-exempt": UPDATE_EXEMPT,
     })}\n`,
@@ -317,8 +529,10 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
     // satisfy a required status check -- see validate-pull-request.ts.
     checks: "write",
   },
-}).addJobs(
-  startJob(
+}).addJobs([
+  machineryJob,
+  definitionsJob,
+  ...startJob(
     "validate",
     {
       "runs-on": "ubuntu-latest",
@@ -336,6 +550,12 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
         "cancel-in-progress": true,
       },
       permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write" },
+      // The verdict is the last word, so it waits for both stages — and runs whatever they
+      // concluded, because the one thing this job must never do is leave the pull request with
+      // a required context that never moves. A stage that failed is folded into the report
+      // above rather than ending the run here (#1375).
+      needs: [machineryJob, definitionsJob],
+      if: JobCondition.always(),
     },
     [
       defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
@@ -532,4 +752,4 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
       }),
     ],
   ).jobs(),
-);
+]);
