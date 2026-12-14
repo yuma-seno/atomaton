@@ -40122,6 +40122,73 @@
     ]
   },
   {
+    "path": "sessions/issue-1399/designer.json",
+    "agent": "designer",
+    "messages": 109,
+    "calls": 60,
+    "failed": 1,
+    "refused": 2,
+    "skills": [
+      "visual-design",
+      "japanese"
+    ],
+    "reported": true,
+    "tools": {
+      "get_issue": 2,
+      "get_issue_comments": 3,
+      "list": 1,
+      "grep": 1,
+      "bash": 30,
+      "read": 14,
+      "fetch": 1,
+      "load_skill": 2,
+      "write": 4,
+      "publish_draft": 1,
+      "request_close_issue": 1
+    },
+    "acts": {
+      "other": 18,
+      "edit": 11,
+      "verify": 1
+    },
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-14T16:49:14Z",
+        "ended_because": "completed",
+        "iterations": 46,
+        "loop_recoveries": 0,
+        "messages": 109,
+        "seconds": 633,
+        "server_calls": {
+          "atomaton_env": {
+            "request_close_issue": 1
+          },
+          "attachments": {
+            "publish_draft": 1
+          },
+          "files": {
+            "grep": 1,
+            "list": 1,
+            "read": 14,
+            "write": 4
+          },
+          "github": {
+            "get_issue": 2,
+            "get_issue_comments": 3
+          },
+          "shell": {
+            "bash": 30
+          },
+          "web": {
+            "fetch": 1
+          }
+        },
+        "started": "2026-12-14T16:38:41Z"
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-149/atomaton.json",
     "agent": "atomaton",
     "messages": 100,
