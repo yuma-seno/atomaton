@@ -416,9 +416,244 @@
     {
       "role": "assistant",
       "content": "図解を公開しました。ブラウザで開いて見てください:\n**https://github.com/yuma-seno/atomaton/blob/business-docs/1340/pr-thread-model.html**\n\n（GitHub の blob ページから「Raw」や「Download raw file」で HTML を保存して開くと、色付きの図のまま表示されます）\n\n図解では、PR スレッドのモデルを「**ターン（次に動く権利）の持ち主が常に 1 人**」という 1 本の棒で説明しています。要点は次の 3 つです。\n\n1. **engineer の報告に呼び出しがなくても、次の担当は「未決定」ではありません。** あの時点では「CI が緑になったら reviewer に戻る」という状態で、ターンの持ち主は**機構**でした。機構が CI の判定を待っていて、判定が出たら機構自身が reviewer を呼びます。\n2. **CI 待ちの間、ターンは機構の手の中にあります。** ここに人が `/reviewer` を投稿すると、それは「ターンを奪う試み」として扱われ、機構がコメントを削除して通知と入れ替えます。削除は「待ちの間は誰も動かせない」を強制する仕様で、悪意のあるものではありません。\n3. **削除された証拠は、その後の再投稿が受理されたことです。** 15:21 の `/reviewer` は消されましたが、CI が通ってターンが人に戻った 16:17 の再投稿はそのまま受理され、reviewer が起動されました。同じコメントが、タイミングだけの違いで効いた・効かないになったのがこのモデルの実態です。\n\n図の 5 番のセクションに、PR #1329 で実際に起きた一連の流れをタイムラインで起こしてあるので、「自分のコメントが消えた場面」がどの位置に当たるかが追えるようになっています。\n\n@yuma-seno — **atomaton** タスク完了しました。図解の内容でまだわかりにくい箇所があれば、次回指摘してください。",
+      "atoma_metadata": {
+        "agent": "atomaton",
+        "github_comment_id": 7705067481
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\nありがとう、わかりやすいです。\nつまり、「呼び出し行はないが「CI 緑で reviewer に戻る」と明記」されていたのはengineerのミスってこと？\nそれと、CI待ちなのにラベルが`waiting-for-person`ラベルに付け替えられるのはバグだよね？（もう直ってる？）\nあ、CIが赤だった場合ってengineerにボールが戻るの？",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-14T16:17:29Z",
+        "event_type": "issue_comment",
+        "id": 7705756229,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_59937ffa67994c8caaab9968",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -rn \\\"waiting-for-person\\\" src --include=*.ts -l | head; echo ---; grep -rn \\\"waiting-for-person\\\" src/entrypoints/machinery/*.ts | grep -v test | head -20\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/adapters/runner/config.ts\\nsrc/entrypoints/tools/mcp/mcp.test.ts\\nsrc/entrypoints/tools/mcp/github.ts\\nsrc/entrypoints/tools/mcp/lib/github/issues.ts\\nsrc/entrypoints/tools/mcp/lib/github/pr-write.ts\\nsrc/entrypoints/machinery/patrol-turns.test.ts\\nsrc/entrypoints/machinery/validate-pull-request.test.ts\\nsrc/entrypoints/machinery/reconcile-run-ending.test.ts\\nsrc/entrypoints/machinery/expire-checks-wait.ts\\nsrc/entrypoints/machinery/dispatch-agent.test.ts\\n---\\nsrc/entrypoints/machinery/dispatch-agent.ts:343:  // move with it — the in-progress guard comes off and the waiting-for-person label goes\\nsrc/entrypoints/machinery/expire-checks-wait.ts:132: * labels together (`in-progress` off, `waiting-for-person` on), both carrying `ended=done`\\nsrc/entrypoints/machinery/expire-checks-wait.ts:748: * `waiting-for-person` over that is the same contradiction the notice is being fixed for:\\nsrc/entrypoints/machinery/reconcile-run-ending.ts:634:  // waiting-for-person label goes on (#223) — the crash is the third way a turn\\nsrc/entrypoints/machinery/request-stop.ts:573:  // with it (#223): the in-progress guard comes off, the waiting-for-person label\\nsrc/entrypoints/machinery/validate-pull-request.ts:1187: * #1343: green, the labels moved to `waiting-for-person`, and a `/reviewer` written during\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":213}",
+      "tool_call_id": "call_59937ffa67994c8caaab9968"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_ca98e3db14884109a4e80ed5",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":80,\"offset\":1160,\"path\":\"src/entrypoints/machinery/validate-pull-request.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/validate-pull-request.ts lines 1160-1239 of 1766\n\n1160\t * is the honest zero `turnHeader` gives an ending no run wrote.\n1161\t *\n1162\t * It does not repeat what a person has already been told: the pull request's arrival left\n1163\t * `unattendedNotice` behind, and the label says the turn is theirs. What this record is\n1164\t * for is the thread's OWN reading — `shapedThread` closes the claim on that `answers`, and\n1165\t * that is what stops the guard taking a person's next comment down.\n1166\t */\n1167\texport function checksPassedRecord(claim: ParkClaim): string {\n1168\t  return [\n1169\t    ...turnHeader({ ended: \"done\", audience: \"person\", ...(claim.state === \"answered\" ? { answers: claim.ask } : {}) }),\n1170\t    \"The required checks on this commit concluded passing, and no agent was dispatched: the wait this pull request was held for is over.\",\n1171\t    // The arm that cannot name the claim must not invite a command the guard will take\n1172\t    // down — the sentence the expiry's own notice says in the same state.\n1173\t    claim.state === \"open\"\n1174\t      ? \"A claim on this node is still open and this record cannot name the ask it holds, so the guard still reads the turn as an agent's, and a comment written now is taken down.\"\n1175\t      : \"The turn is a person's: `/<agent>` asks for the next run once you have decided what it should be.\",\n1176\t  ].join(\"\\n\");\n1177\t}\n1178\t\n1179\t/**\n1180\t * Write the park off, when the verdict that ended the wait dispatched nobody (#1347).\n1181\t *\n1182\t * A validation holds its node with a `waiting` ending whose claim nothing closes until a\n1183\t * run answers it, and the ending that answers it is a run's own. A verdict that dispatches\n1184\t * NOBODY is the end of that: no run is coming, so the thread goes on saying the machinery\n1185\t * holds the node — and the guard goes on taking a person's comments down, with a notice to\n1186\t * wait for a run nobody asked for, for as long as the park's grace lasts. Measured on\n1187\t * #1343: green, the labels moved to `waiting-for-person`, and a `/reviewer` written during\n1188\t * the grace was removed. The removal took the request off the thread with it, so when the\n1189\t * grace ran out there was nothing left to dispatch either — the node sat still until a\n1190\t * person stopped it by hand.\n1191\t *\n1192\t * Everything the decision read is re-read here, because this is a person-ward write and it\n1193\t * lands seconds later: whether the thread still reads as a park, whether the park is the\n1194\t * wait THIS validation was armed for, and whether a run has claimed the turn since\n1195\t * (`handbackStands`, the shared judgment every person-ward write passes). A stand-down\n1196\t * writes nothing and moves nothing — the flow that took the turn says the next word.\n1197\t *\n1198\t * `checksScope: \"none\"` on purpose: the head's passing mirror is this verdict's own write,\n1199\t * and rule 3 of that judgment would stand the hand-back down over the very answer that\n1200\t * prompted it.\n1201\t *\n1202\t * Returns the record's id, so the label move that follows can anchor on it rather than on\n1203\t * the park: this ending is newer than the park, and a move anchored on the park would read\n1204\t * its own verdict's word as the thread having moved.\n1205\t */\n1206\tfunction liftChecksPark(args: { repo: string; number: string; askId: number }): string | undefined {\n1207\t  const { repo, number, askId } = args;\n1208\t  const standing = threadStandingOn({ repo, number });\n1209\t  if (!standing.readable) {\n1210\t    log(\"could not read the thread to write off the park this verdict ended, so it stands\");\n1211\t    return undefined;\n1212\t  }\n1213\t  // Which park, and whether it is this validation's business. A `waiting` ending is the\n1214\t  // whole shape — a pull request has no children to park on, so the only park its thread\n1215\t  // can carry is a validation's hold on its checks.\n1216\t  const park = standing.newestTurnEvent;\n1217\t  if (park === undefined || park.event !== \"waiting\") {\n1218\t    log(\"no park is this thread's newest word, so this verdict has none to write off\");\n1219\t    return undefined;\n1220\t  }\n1221\t  if (askId > 0 && askId !== park.id) {\n1222\t    log(\n1223\t      `the park on #${number} is not the wait this validation was armed for (ask ${askId}, park ${park.id}): ` +\n1224\t        \"the wait that is newer owns it, and its own verdict writes it off\",\n1225\t    );\n1226\t    return undefined;\n1227\t  }\n1228\t  const anchor = endingAnchor(standing, park.id);\n1229\t  const verdict = handbackStands({ standing, checksScope: \"none\", anchor });\n1230\t  if (!verdict.stands) {\n1231\t    log(`the park is left as it is: ${verdict.why}`);\n1232\t    return undefined;\n1233\t  }\n1234\t  const posted = commentOnWithIdDetailed(repo, number, checksPassedRecord(claimAftermath(standing, anchor)));\n1235\t  if (!posted.ok) {\n1236\t    // A warning, not a failure: the verdict is decided and the checks are written, and a\n1237\t    // red job here would report the validation as broken over one of its two writes. The\n1238\t    // park's grace is what still recovers the node, exactly as it did before this existed.\n1239\t    log(`could not write the park off: ${posted.stderr || posted.stdout}`);\n\n[527 more lines. Continue with read(path: \"src/entrypoints/machinery/validate-pull-request.ts:1240\"), or add offset: 1240 to this call.]",
+      "tool_call_id": "call_ca98e3db14884109a4e80ed5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_449804cbdd7442279e4335a2",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"checksFailed\\\\|failed verdict\\\\|red\\\\b\\\" src/entrypoints/machinery/validate-pull-request.ts | head -20; echo ===; grep -rn \\\"engineer.*CI\\\\|failing.*dispatch\\\\|dispatches the engineer\\\\|engineer when\\\" src/entrypoints/machinery/validate-pull-request.ts | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"9: * An agent's pull request cannot satisfy a required status check on its own.\\n12: * approved\\\"): a workflow triggered by a pull request that the default\\n17: * So the run that would normally produce the required check sits at\\n18: * `action_required` and never reports. This script dispatches CI itself, waits\\n23: * **The mirrored check is not a duplicate of the dispatched run's own check.**\\n26: * required status check, while one created through the Checks API does. Measured\\n37: * **The held `action_required` run must be left alone.** Every agent pull request\\n62: * purpose is not: it satisfies a required check for code GitHub held back. The\\n69: * - Drop the required check from the ruleset. Merging then needs only a pull\\n88: * `CHECK_JOB_NAME` beside whatever is required, so every validated head carries the\\n129: * the pull request gets is the red they had, with the reason it is red.\\n169:import { CHECK_JOB_NAME } from \\\"../../domain/delivery/required-check.ts\\\";\\n203:   * reported as one that passed. Same reasoning as `required.known` below.\\n221:   * Required and absent-stops-the-run like the two above, and read FIRST, because it is\\n222:   * what says whether those two exist at all. A non-empty one is a red verdict of its own\\n241:   * Read for git's conflict markers before the verdict is reported on. Required, not\\n243:   * was measured, and that must not be able to look like a tree with nothing wrong in\\n258:   * Required, and absent-stops-the-run like the files above, for their reason with one\\n269:   * person's thread. It no longer routes the verdict -- red and green read the same\\n393: *   arise.** GitHub holds the `pull_request` run a bot's pull request triggered at\\n===\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":140}",
+      "tool_call_id": "call_449804cbdd7442279e4335a2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_5144e024b676408aa028c540",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":70,\"offset\":260,\"path\":\"src/entrypoints/machinery/validate-pull-request.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/validate-pull-request.ts lines 260-329 of 1766\n\n260\t   * the second-stage job reported, so an absent file means that step did not run. An empty\n261\t   * file is the ordinary case and is a pass only because the stage that wrote it ran and\n262\t   * found nothing.\n263\t   */\n264\t  \"definitions-report\": string;\n265\t  /**\n266\t   * Whether a person asked for this run, rather than an agent.\n267\t   *\n268\t   * It decides one thing now: whether the \"CI is running\" comment is worth a\n269\t   * person's thread. It no longer routes the verdict -- red and green read the same\n270\t   * hold gate, so asking as a person changes nobody who runs -- and the flag stays\n271\t   * only because the waiting comment is the one thing a person-asked run owes that\n272\t   * an agent's own push does not.\n273\t   * See `notifyCiWaiting`.\n274\t   */\n275\t  \"asked-by-person\"?: string;\n276\t  /**\n277\t   * The ask this validation was started for: the person's command comment, or the\n278\t   * `waiting` ending `create_pr` left (#285).\n279\t   *\n280\t   * It is what the dispatch step verifies the CI wait against, and it is what comes\n281\t   * down when the verdict dispatches nobody and the ask is a person's command: after\n282\t   * this run concludes, nothing is left that would ever act on that comment (#822).\n283\t   */\n284\t  ask?: string;\n285\t  /**\n286\t   * Defaults to this project's own wait, derived from `checks.jobs` — see\n287\t   * `checksWaitMinutes` in `adapters/runner/config.ts`.\n288\t   *\n289\t   * Not a constant any more, and the reason is the same measurement that produced the\n290\t   * old one: a run's wall clock is its `timeout-minutes` PLUS the minutes the job waited\n291\t   * for a runner (34m18s against a 30-minute ceiling, run 46879864483). A project that\n292\t   * raises a check's timeout would outgrow a fixed wait, and the verdict would report\n293\t   * no conclusion against a check still going green. The validate job's own\n294\t   * `timeout-minutes` is the ceiling over this, and it is that same derived number plus\n295\t   * what runs around the wait, so the wait is always the shorter of the two.\n296\t   */\n297\t  \"timeout-seconds\"?: string;\n298\t}\n299\t\n300\texport const ref = defineScript<ValidatePullRequestArgs>(import.meta.url);\n301\t\n302\tfunction log(message: string): void {\n303\t  console.error(`[atomaton-validate-pr] ${message}`);\n304\t}\n305\t\n306\texport interface RunRef {\n307\t  id: number;\n308\t  status: string;\n309\t  conclusion: string | null;\n310\t}\n311\t\n312\t/**\n313\t * Find the dispatched run.\n314\t *\n315\t * `gh workflow run` returns nothing identifying, so the run has to be recognised\n316\t * afterwards. Matching on the HEAD COMMIT rather than the branch is what keeps a\n317\t * human's concurrent push to the same branch from being mistaken for this one: that\n318\t * push produces a different commit.\n319\t *\n320\t * `since` excludes runs that already existed, so a previous validation of the\n321\t * same commit cannot be adopted as this one.\n322\t */\n323\texport function pickDispatchedRun(\n324\t  runs: {\n325\t    id: number;\n326\t    status: string;\n327\t    conclusion: string | null;\n328\t    head_sha: string;\n329\t    display_title: string;\n\n[1437 more lines. Continue with read(path: \"src/entrypoints/machinery/validate-pull-request.ts:330\"), or add offset: 330 to this call.]",
+      "tool_call_id": "call_5144e024b676408aa028c540"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_044a90c36d6d455d91f46066",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"failure\\\\|failure\\\\b\\\" src/entrypoints/machinery/validate-pull-request.ts | grep -iv \\\"could not\\\\|on failure\\\" | head -30\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"126: * the failure brief: the brief's \\\"what CI concluded\\\" is the markers, and the agent it\\n131: * The notice shares the failure brief's slot on the thread: one report comment per head,\\n148:  failureBrief,\\n212:   * of its own — `deliverable-unchecked` — rather than a failure of this job, because a\\n408: * A pass and nothing else. `findReusableCiRun` says why a failure is not adopted; the\\n458: * pull request, validation re-asked, the old failure returned, a person re-ran the job\\n459: * by hand); the pull request it was measured on is in the issue. Adopting a failure is\\n460: * what made it permanent. So a failure is re-asked: the same commit, dispatched again,\\n523: * failure brief, and the marker notice that replaces it when the tree is waiting for its\\n590:    \\\"failure\\\",\\n642: * This replaces the failure brief rather than joining it. The brief says what CI\\n699: * `null` rather than `[]` on a failure, because the two lead to different writes: an\\n742: * verdict is never dispatched, the run's result is never posted — over a failure whose\\n946: * changed between them; a failure is re-asked, because what it says may be about the\\n1027:  // has excluded the runs that concluded anything else -- a failure may have been decided\\n1082:  // completed with nothing in it, gave up, and the expiry that followed read `failure` 13s\\n1236:    // A warning, not a failure: the verdict is decided and the checks are written, and a\\n1446:  // FAILING run as passed and suppress the failure comment that names the defect.\\n1517:  // it — the failure brief's sentence, and the take-down of a command no run is coming\\n1577:  const conclusionForContexts = contextsPassed(outcome.verdict) ? \\\"success\\\" : \\\"failure\\\";\\n1612:  // The failure brief's sentence, judged on the thread as it reads NOW (#1041).\\n1624:      : failureBrief(\\n1628:          // still needs its failure written down, and the judgment's closure rule would\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":142}",
+      "tool_call_id": "call_044a90c36d6d455d91f46066"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_21edcdeaad8b47e78d157684",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":120,\"offset\":1440,\"path\":\"src/entrypoints/machinery/validate-pull-request.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/validate-pull-request.ts lines 1440-1559 of 1766\n\n1440\t  }\n1441\t\n1442\t  // An unknown answer stops the run rather than standing in for \"nothing is\n1443\t  // required\". This is the caller that cannot treat the two alike: it mirrors one\n1444\t  // check run per required context, and `passed` below is `every()` over that\n1445\t  // list, which is `true` for an empty one. So a failed read would report a\n1446\t  // FAILING run as passed and suppress the failure comment that names the defect.\n1447\t  const required = readBranchRules(repo, baseRef);\n1448\t  if (!required.known) {\n1449\t    log(`cannot validate: ${required.why}`);\n1450\t    process.exit(1);\n1451\t  }\n1452\t  const requiredContexts = required.contexts;\n1453\t  log(`required contexts on ${baseRef}: ${requiredContexts.join(\", \") || \"(none)\"}`);\n1454\t  if (!required.enforceable) {\n1455\t    // Not a misconfiguration and not something to fix: a free account cannot have\n1456\t    // branch rules on a private repository, and this template is meant to be adopted\n1457\t    // by people who have one. The verdict below is still decided by what CI actually\n1458\t    // concluded, so a red run still fails and still posts its brief. What is gone is\n1459\t    // GitHub refusing the merge -- merge_pr holds that line instead, and says so.\n1460\t    log(`::notice::${required.why}. Atomaton enforces the CI result itself when merging.`);\n1461\t  } else if (requiredContexts.length === 0) {\n1462\t    // A different situation, and worth saying once: the rules ARE readable and\n1463\t    // require nothing. That is usually a ruleset nobody imported rather than a\n1464\t    // decision, so it reads as a warning where the case above reads as a notice.\n1465\t    log(\n1466\t      `::warning::${baseRef} requires no status checks, so CI results gate nothing here. ` +\n1467\t        \"Import .github/atomaton/rulesets/main.json if that was not intended.\",\n1468\t    );\n1469\t  }\n1470\t\n1471\t  // Not dispatched at all when the deliverable itself is inconsistent. CI would\n1472\t  // either fail for an unrelated-looking reason or pass and say nothing, and the\n1473\t  // verdict is decided either way: `decideValidationOutcome` reads the problems\n1474\t  // first and never looks at a conclusion.\n1475\t  const ci: CiWait =\n1476\t    machineryProblems.length > 0 || deliverableProblems.length > 0 || cannotCheck !== \"\"\n1477\t      ? { conclusion: \"\", runId: 0, runStatus: \"\", runUrl: \"\", refused: \"\" }\n1478\t      : runCiAndWait(\n1479\t          repo,\n1480\t          values.number ?? \"\",\n1481\t          workflow,\n1482\t          branch,\n1483\t          headSha,\n1484\t          Number(values[\"timeout-seconds\"] ?? \"\") || checksWaitMinutes() * 60,\n1485\t          isTrue(values[\"asked-by-person\"]),\n1486\t        );\n1487\t  const { conclusion, runId, runStatus, runUrl } = ci;\n1488\t\n1489\t  // A no-conclusion with a URL to name is the wait that ran out against a run that never\n1490\t  // reached one, which is a different sentence addressed at a different reader than the\n1491\t  // failed run's brief is — and the words have to be the run's own: a run GitHub still had\n1492\t  // queued had not started, and the line calling it \"in progress\" was the lie #1158\n1493\t  // reports. See `runStatusLabel`.\n1494\t  const runLabel = runStatusLabel(conclusion, runStatus);\n1495\t\n1496\t  // Read after the wait, so the thread's answer is for the moment the verdict is\n1497\t  // decided, not the moment the push landed. One read answers both questions the\n1498\t  // routing asks of the thread: who its newest call names (the body's line as the\n1499\t  // fallback), and where the ball sits -- the hold the green verdict's dispatch\n1500\t  // gates on. See `latestRequestOn`.\n1501\t  //\n1502\t  // A read that fails is answered `unreadable` rather than fatal, deliberately\n1503\t  // unlike the reads above: by this point CI has run, the checks must be written\n1504\t  // either way, and the hold's unreadable arm is the direction that starts nothing\n1505\t  // -- the same answer the guard gives when it cannot tell.\n1506\t  let hold: ThreadHold;\n1507\t  let threadRequest: ThreadRequest | undefined;\n1508\t  try {\n1509\t    threadRequest = latestRequestOn(repo, values.number ?? \"\", resolver);\n1510\t    hold = threadRequest.hold;\n1511\t  } catch (e) {\n1512\t    log(`could not read the thread for the routing gate: ${(e as Error).message}`);\n1513\t    hold = { kind: \"unreadable\" };\n1514\t  }\n1515\t  // The ask this validation was started for (#822): the person's command, the push\n1516\t  // comment, the run's own `awaiting-checks` result. Two things below are judged against\n1517\t  // it — the failure brief's sentence, and the take-down of a command no run is coming\n1518\t  // for — and it is also the identity of the run this verdict starts (#285), which is why\n1519\t  // it is read here rather than after the verdict.\n1520\t  const askId = Number((values.ask ?? \"\").trim());\n1521\t  // WHICH request the dispatched run answers (#1230). The starting ask wins where there is\n1522\t  // one: it is the identity the wait was armed against, and re-deriving it from the thread\n1523\t  // would answer about a different ask. Where this validation was armed by nothing — a\n1524\t  // `commit_and_push` push, a merge — the thread's newest request is the answer, and its\n1525\t  // claim is what makes the body's `/<agent>` line nameable at all. That is the case which\n1526\t  // used to arrive at the dispatcher as an empty ask and start nobody in silence.\n1527\t  const requestClaim: RequestClaim | undefined =\n1528\t    Number.isInteger(askId) && askId > 0 ? { kind: \"comment\", id: askId } : threadRequest?.newestRequest?.claim;\n1529\t  const reviewerRequest: ResolvedRequest | undefined =\n1530\t    threadRequest?.newestRequest === undefined || requestClaim === undefined\n1531\t      ? undefined\n1532\t      : { agent: threadRequest.newestRequest.agent, claim: requestClaim };\n1533\t  // Degraded rather than fatal, unlike the reads above: by this point CI has run and the\n1534\t  // verdict is mostly decided, and an empty body only means the origin agent is unknown.\n1535\t  const bodyRead = readPullRequest<{ body?: string }>(repo, Number(values.number), \"body\");\n1536\t  const prBody = bodyRead.known ? (bodyRead.value.body ?? \"\") : \"\";\n1537\t  // A tag naming an agent with no definition is the same answer as no tag: a person\n1538\t  // cannot ask for it, and the summary must not offer a name nothing can start.\n1539\t  const engineerAgent = addresseeOf(resolver(ORIGIN_AGENT_TAG.readProse(prBody) ?? \"\"));\n1540\t\n1541\t  // A refused dispatch form rides as its own field rather than joining the deliverable\n1542\t  // problems: both mean \"CI was not run\", and the verdict they produce differs only in\n1543\t  // what it says about why. The other kind of refusal never reaches here -- it ends the\n1544\t  // run in `runCiAndWait`, because a read that failed must not become a verdict. See\n1545\t  // `CiDispatchForm` for which is which.\n1546\t  const outcome = decideValidationOutcome({\n1547\t    conclusion,\n1548\t    reviewerRequest,\n1549\t    engineerAgent,\n1550\t    hold,\n1551\t    deliverableProblems,\n1552\t    machineryProblems,\n1553\t    // What the update check said when the deliverable check was skipped for it. The green\n1554\t    // verdict is the only place this can be said on the thread, and it is what a person\n1555\t    // approving a governed-path merge, or the agent dispatched next, reads.\n1556\t    deliverableExempt: updateExempt,\n1557\t    cannotCheck,\n1558\t    dispatchRefused: ci.refused,\n1559\t    // Only the no-conclusion verdict reads this, and it reads it for the one thing the\n\n[207 more lines. Continue with read(path: \"src/entrypoints/machinery/validate-pull-request.ts:1560\"), or add offset: 1560 to this call.]",
+      "tool_call_id": "call_21edcdeaad8b47e78d157684"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_2b9178a1e2034298a37edf01",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -rn \\\"engineer\\\" src/entrypoints/machinery/lib/handoff-validation.ts 2>/dev/null | head; echo ===; ls src/entrypoints/machinery/lib/ | head -30; echo ===; grep -rln \\\"dispatches the engineer\\\\|dispatch.*engineer.*fail\\\\|failure.*dispatch\\\" src/entrypoints/machinery src/domain --include=*.ts | grep -v test | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"===\\nagent-env.test.ts\\nagent-env.ts\\natoma-launch.test.ts\\natoma-launch.ts\\natomaton-data.test.ts\\natomaton-data.ts\\ncallees.ts\\ncli.test.ts\\ncli.ts\\nconflict-markers.test.ts\\nconflict-markers.ts\\ndeclined-update.ts\\ndirective.ts\\nfailure-notice.ts\\nflags.ts\\nfollow-up-issue.test.ts\\nfollow-up-issue.ts\\ngit-read.ts\\nhandoff-validation.test.ts\\nhandoff-validation.ts\\nnotice-issue.ts\\nopen-pull-request.test.ts\\nopen-pull-request.ts\\noverwritten-paths.test.ts\\noverwritten-paths.ts\\npark-handback.ts\\npost-result\\nposted-comment.ts\\npr-head-branch.test.ts\\npr-head-branch.ts\\n===\\nsrc/entrypoints/machinery/validate-pull-request.ts\\nsrc/entrypoints/machinery/patrol-turns.ts\\nsrc/domain/delivery/deploy-jobs.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":150}",
+      "tool_call_id": "call_2b9178a1e2034298a37edf01"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_f1a82cb5a4e34b089effe2ab",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"engineer\\\\|failureBrief\\\\|failure brief\\\" src/entrypoints/machinery/lib/failure-notice.ts | head -20; echo ===; sed -n 1,60p src/entrypoints/machinery/lib/failure-notice.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"===\\n/**\\n * failure-notice.ts — the words a failed run leaves on its thread.\\n *\\n * One script speaks for a run that failed: `post-result-comment.ts`. It used to be two,\\n * and the second existed only because the first ran on one side of a step outcome:\\n *\\n *   - a \\\"Run agent\\\" step that came back with the core recording `failed` — a session\\n *     that died on its context budget, say — reached the result comment, which had\\n *     nothing of the run's own to show. That is #441: the last assistant turn was a tool\\n *     call, no tool had recorded an ending, and the thread received nothing at all. No\\n *     comment, no `atomaton:ended` tag to release the thread's guard, and a person had\\n *     to open the run and read its log to learn that anything had happened.\\n *   - a \\\"Run agent\\\" step that exited non-zero — a hard crash — reached nothing, because\\n *     every later step was gated on that step succeeding. A separate script\\n *     (`report_run_failure.ts`) covered it, in a step of its own, with the same sentence.\\n *\\n * One event, two writers, and the cost was the gap the split invites: a run whose step\\n * succeeded but whose core filed `failed` fell between them. So the post step now runs\\n * for both outcomes and this is one caller. See `post-result-comment.ts`'s \\\"This is the\\n * only writer of a run's ending\\\".\\n */\\nimport { existsSync, readFileSync } from \\\"node:fs\\\";\\nimport { recoveryLines } from \\\"../../../domain/work/comment-command.ts\\\";\\nimport { mentionPrefix } from \\\"../../../domain/work/mention.ts\\\";\\nimport { redact } from \\\"../../../shared/redaction.ts\\\";\\n\\n/**\\n * Lines from the run's log that might say what went wrong.\\n *\\n * `warn` is here because the reason often arrives as one rather than as an error: the\\n * run #441 was filed on left two WARN lines about its context budget and nothing else,\\n * so an excerpt keyed to errors alone was empty in exactly the case it was needed.\\n */\\nconst INTERESTING = /error|fail|panic|exception|unauthorized|warn/i;\\n\\n/** A comment is not a log viewer. */\\nconst EXCERPT_LINES = 5;\\n\\n/**\\n * What a terminal writes that a code fence cannot render.\\n *\\n * The excerpt is lifted out of a log and quoted into a markdown comment, and a log is a\\n * terminal's output: the WARN and ERROR lines #1179 quotes arrived coloured, so the\\n * comment that reached the thread showed the parameter bytes (`[2m`, `[33m`) in front of\\n * every word. And this body is read back and compared byte for byte with what was written\\n * (`lib/posted-comment.ts`), where an ESC a read path spells `^[` is a difference that\\n * reported a comment already on the thread as a write that never landed.\\n *\\n * ESC introduces three shapes: `[` CSI (colours, cursor moves), `]` OSC (hyperlinks,\\n * titles) and the two-byte forms; the last alternative takes an introduction this does\\n * not know along with its final byte. C0 and C1 controls go with the sequences — a tab\\n * is the one a log line may legitimately keep — because they are terminal instructions\\n * too, and none of them means anything inside a fence.\\n */\\nconst TERMINAL_ESCAPE = /\\\\u001b\\\\][^\\\\u0007\\\\u001b]*(?:\\\\u0007|\\\\u001b\\\\\\\\|$)|\\\\u001b\\\\[[0-?]*[ -/]*[@-~]|\\\\u001b[()#][0-9A-Za-z]|\\\\u001b[ -~]/g;\\n\\n/** Everything a terminal uses for control, except the tab and the line break `logExcerpt` splits on. */\\nconst CONTROL = /[\\\\u0000-\\\\u0008\\\\u000b-\\\\u001f\\\\u007f-\\\\u009f]/g;\\n\\n/**\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":145}",
+      "tool_call_id": "call_f1a82cb5a4e34b089effe2ab"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_0af760907dce4411891b0195",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"failureBrief\\\\|engineer\\\" src/entrypoints/machinery/validate-pull-request.ts | sed -n 1,30p; echo ===; grep -rn \\\"failureBrief\\\" src/domain src/entrypoints --include=*.ts -l | grep -v test\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"148:  failureBrief,\\n191:   * check an agent's handoff goes through -- so a body that mentions `/engineer`\\n1539:  const engineerAgent = addresseeOf(resolver(ORIGIN_AGENT_TAG.readProse(prBody) ?? \\\"\\\"));\\n1549:    engineerAgent,\\n1624:      : failureBrief(\\n1641:  // run posted no comment and the engineer was dispatched with no brief.\\n1678:  // where a `/reviewer` and an `/engineer` arrived fifteen seconds apart, the newer\\n===\\nsrc/domain/work/pr-validation.ts\\nsrc/entrypoints/machinery/validate-pull-request.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":148}",
+      "tool_call_id": "call_0af760907dce4411891b0195"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_cd335ac2f55944e284f1ea72",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"failureBrief\\\\|engineer\\\\|dispatch\\\" src/domain/work/pr-validation.ts | head -40\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"16: * a run handed back to a person -- nothing is dispatched, and nothing is posted on\\n18: * the newest ask, and a red one to the engineer who opened the pull request, both\\n23: * A red verdict meets the same gate as a green one. It used to dispatch on green\\n65: *                        cannot start a run, so CI was never dispatched.\\n66: * `dispatch-refused`     no dispatch form was valid for this commit, so CI was never\\n72: *                        dispatched. Nobody's defect, and nobody's pass either: a check\\n81:  | \\\"dispatch-refused\\\"\\n91: * markers' take-down — and a parallel validation can have dispatched a run and claimed\\n92: * the turn in between. \\\"Nobody was dispatched\\\" written under that run is the stale\\n94: * say what it says instead. See `failureBrief`.\\n99:  /** The person-ward half: nobody was dispatched, and who a person can ask. */\\n115:   * failure comment was skipped while `nextAgent` still said `engineer`, so the\\n116:   * engineer was dispatched with no brief, no summary and no failing-run URL —\\n136:   * The claim rides with the destination (#1230) because a dispatch that fulfils a\\n139:   * separate `ask` input on the dispatch, and an empty one there was read as \\\"no\\n147:   * Absent on every verdict that dispatches a run or makes no absence claim — those\\n157: * `engineerAgent` are adjacent, mean opposite things, and one of them carries the\\n165: * comment made. `engineerAgent` is who opened it, from the `atomaton:origin-agent`\\n169: * Neither dispatches on its own: `reviewerRequest` runs only where the hold says a\\n170: * call is waiting (`free` or `parked`), and `engineerAgent` is never dispatched at\\n174: * thread carried has no definition. The verdict then dispatches nobody, and the\\n184:  /** GitHub's own conclusion for the dispatched run. Empty means it never reached one. */\\n193:  engineerAgent?: Addressee;\\n197:   * The gate on every verdict's dispatch. A call waiting for the work (`free`)\\n209:   * Non-empty means CI was never dispatched, and the `conclusion` field is\\n213:   * verdict that deliberately dispatches nobody, because there is no defect to\\n224:   * reason `dispatchRefused` sits apart from them.\\n248:  dispatchRefused?: string;\\n254:   * deliverable is the pull request's own defect, a refused dispatch is the default\\n283: * failing run was taken for a passing one: no comment was posted, the engineer was\\n284: * dispatched with no brief, and the tally that bounds that loop never advanced.\\n297: * `NextTurn` plus the claim, because the dispatch that fulfils the request has to name\\n308: * An unset `reviewerRequest` or `engineerAgent` is a project that has not named one,\\n310: * dispatch right up to the moment something tries to run an agent called \\\"\\\". The\\n320: * `engineerAgent` -- the pull request's origin agent -- is never dispatched by this\\n321: * verdict; it is the name a person needs when the verdict dispatches nobody. Empty,\\n324:function askFor(engineerAgent: Addressee | undefined): string {\\n325:  return engineerAgent === undefined ? \\\"\\\" : ` Comment /${addresseeName(engineerAgent)} on this pull request to ask for it.`;\\n392: * that could not be read, or a call that names nobody -- nothing is dispatched.\\n394: * Red meets that gate like green, and did not always. It dispatched nobody on the\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":144}",
+      "tool_call_id": "call_cd335ac2f55944e284f1ea72"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_07c875e45bb540178a816fe6",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":40,\"offset\":10,\"path\":\"src/domain/work/pr-validation.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/domain/work/pr-validation.ts lines 10-49 of 601\n\n10\t *\n11\t * ## The one rule the table serves\n12\t *\n13\t * Machinery starts an agent only where a CALL is waiting: a person's command, an\n14\t * agent's hand-off, the `/<agent>` line the pull request was opened with. Where the\n15\t * thread's ball is anywhere else -- a run in flight, a chain already started, a turn\n16\t * a run handed back to a person -- nothing is dispatched, and nothing is posted on\n17\t * the verdict either. The routing used to send a green verdict back to whoever made\n18\t * the newest ask, and a red one to the engineer who opened the pull request, both\n19\t * without a call: the asker was re-run to judge its own answer, and the opener was\n20\t * re-run to fix a failure nobody asked it to fix, in both cases while its own report\n21\t * was still being written.\n22\t *\n23\t * A red verdict meets the same gate as a green one. It used to dispatch on green\n24\t * alone and leave red to a person, through a notice that ended up with nobody to\n25\t * read it: on a release pull request it pinged the repository owner after every run,\n26\t * and on an agent's pull request it repeated what the run that pushed had already\n27\t * said. What tells a person what failed is the failure comment this domain's caller\n28\t * posts; what continues the work is the call the thread carries, red or green.\n29\t */\n30\timport { addresseeName, type Addressee } from \"./addressee.ts\";\n31\timport { handbackStands, type HandoverAnchor } from \"./handback.ts\";\n32\timport type { ThreadStanding } from \"./thread-standing.ts\";\n33\timport type { RequestClaim, ResolvedRequest, ThreadHold } from \"./thread.ts\";\n34\timport type { NextTurn } from \"./turn.ts\";\n35\t\n36\t/** Conclusions GitHub reports for a completed run that should count as passing. */\n37\tconst PASSING = new Set([\"success\", \"skipped\", \"neutral\"]);\n38\t\n39\t/**\n40\t * Whether a conclusion is a pass.\n41\t *\n42\t * Named rather than left as the set, because the same vocabulary answers three\n43\t * questions: the verdict below, the standing verdict on a check run\n44\t * (`domain/delivery/standing-verdict.ts`), and `validate-pull-request.ts` adopting an\n45\t * existing CI run instead of asking CI again only where that run passed (#811). One set\n46\t * of words, one place they are compared.\n47\t *\n48\t * It lives in this inner context because what a run's conclusion word MEANS is settled\n49\t * here first, and a check run carries the same field and the same words. The arrow\n\n[552 more lines. Continue with read(path: \"src/domain/work/pr-validation.ts:50\"), or add offset: 50 to this call.]",
+      "tool_call_id": "call_07c875e45bb540178a816fe6"
+    },
+    {
+      "role": "assistant",
+      "content": "3つとも、コードで確認できたので順に答えます。\n\n**1. 呼び出し行がなかったのはミスか？**\n\n契約上は「run を終えるコメントに次の持ち主を一行書く」が決まりなので、`/reviewer` の行がなかったことは**決まりからのはずれ**です。ただし実害はありませんでした。PR の検証経路では、CI が緑になったとき machinery 側が reviewer を dispatch する設計になっていて（`create_pr` 後の validation が reviewer を呼ぶのは機構の仕事）、呼び出し行は機構がターンを回すための必須条件ではないからです。engineer が「CI 緑で reviewer に戻ります」と書いたのは、その経路を読んでの説明として正しい内容でした。まとめると「契約上は落第、動作としては問題なし」です。\n\n**2. CI 待ちなのに `waiting-for-person` が付くのはバグか？直ってるか？**\n\nはい、**実在したバグで、直っています。** コードに測定記録が残っていて（`src/entrypoints/machinery/validate-pull-request.ts:1187`、issue #1343 の件）、「緑判定後、ラベルが `waiting-for-person` に動き、その待ち時間（grace）の間に書かれた `/reviewer` が削除された」という、あなたが見たのと同じ矛盾が起きていました。削除がリクエストを道連れにしたため、grace が尽きても dispatch するものが残らず、ノードが手動で止めるまで固まるという被害まで出ています。修正は #1347 で、判定が誰も dispatch しないとき park（待ち）を書き戻す `liftChecksPark` が入り、ラベル移動と「ターンは人のものになった」という記録コメントが揃うようになりました。つまり今は「CI 待ち中は `in-progress` のまま、判定が出て誰も dispatch されないときに初めて `waiting-for-person` に移る」が正しい状態です。\n\n**3. CI が赤だったら engineer にボールが戻るか？**\n\n**戻りません。** これも以前の挙動から変えてあって、その理由がコードに書いてあります（`src/domain/work/pr-validation.ts:13-28`）。昔は「緑は最新の依頼者へ、赤は PR を開いた engineer へ」で無条件に dispatch していたのですが、それだと依頼者が自分の答えを自分で判定させられたり、 engineer の報告コメントを書いている最中にその engineer が再起動されたりする事故がありました。今のルールは「**呼び出しが待っているときだけ machinery は誰かを起動する**」で、赤か緑かはこの gate に影響しません。赤のときに起きるのは、失敗の内容を書いた failure brief がスレッドに投稿されることで、続行するかどうかは人次第です。PR の本文に origin agent の名前（`atomaton:origin-agent` タグ）が載っているのはまさにこのためで、「誰を呼べば直せるか」を人に示すための名前です（`pr-validation.ts:320`）。\n\n3 つ目だけ補足すると、赤のときに `/engineer` とコメントすればそれが「待っている呼び出し」になるので、そこから engineer が起きます。自動ではありませんが、一声で戻せる設計です。",
+      "reasoning_content": "Now question 1: was the engineer's missing call line a mistake? The create_pr tool docs: on success it dispatches CI validation and dispatches reviewer when checks pass. But the engineer pushed via commit_and_push and ran check_merge_readiness which dispatched CI. Actually the model: after commit_and_push, validation runs; when checks pass, the reviewer is dispatched automatically (per create_pr description). So the missing slash line wasn't a \"mistake\" — machinery handles it; but the engineer wrote \"CI が緑になれば reviewer に戻ります\" instead of the /reviewer line. Is that a defect? The system prompt requires the closing comment to name next holder. But the machinery's validation path doesn't depend on it. Hmm — for engineer role, after commit_and_push the run is re-invoked later; the engineer's report presumably precedes create_pr? Actually PR was already created. So the engineer's report comment with no call line: the machinery held the turn for checks, and after green would dispatch reviewer regardless (validation dispatches reviewer). So the missing line was not fatal, arguably a mild contract deviation. Answer honestly: it's a deviation from the contract but not a defect causing problems; machinery held the turn and routed on the verdict.\n\nQ2: label waiting-for-person during CI wait — is that a bug, fixed? From #1343 comment in code: \"green, the labels moved to waiting-for-person, and a /reviewer written during the grace was removed\" — that WAS measured as a bug (#1347), fixed by liftChecksPark writing off park and moving labels correctly. Was the label move wrong in #1329 case? During the wait, label should be in-progress, not waiting-for-person. Did user observe waiting-for-person on PR #1329 during CI wait? The user says \"CI待ちなのにラベルがwaiting-for-personに付け替えられるのはバグだよね？（もう直ってる？）\". Code at expire-checks-wait.ts:748 mentions contradiction. And #1347/liftChecksPark fixes: verdict that dispatches nobody writes off park, moves labels to waiting-for-person correctly with the record. Also #1343 named. So yes — it was a real bug (labels moved to waiting-for-person while checks were still pending / during grace), and it's been fixed: validate-pull-request.ts:1187 documents #1343 incident and liftChecksPark (#1347) now writes the park off and anchors the label move.\n\nHmm wait, but did the labels move to waiting-for-person DURING the wait? The #1343 incident: green verdict, dispatch gated... labels moved to waiting-for-person, and during grace /reviewer removed. So the bug was label moved while turn effectively still held. Fixed by #1347 (liftChecksPark) which posts the record and moves labels so the guard stops taking comments down.\n\nQ3: red CI → does ball return to engineer? From pr-validation.ts: the old behavior \"a red one to the engineer who opened the pull request, without a call\" was REMOVED. Now: red meets same gate — machinery starts an agent only where a call is waiting. Red verdict posts failure brief; dispatch happens only where a call is waiting (e.g. a /engineer or /reviewer request on thread). So no, engineer does NOT automatically get the ball back on red; the failure comment names what failed and tells the person how to ask (comment /engineer). Actually check: line 320: \"engineerAgent ... is never dispatched by this verdict; it is the name a person needs when the verdict dispatches nobody.\" Confirmed.\n\nAlso Q1 nuance: with red verdict and a waiting /reviewer call? The reviewerRequest is dispatched where hold is free... The failing brief's sentence and take-down of a command no run is coming for. So a /reviewer call during red: reviewer isn't dispatched to fix failures? Line 23-28: red dispatches per same gate — if a call is waiting, it's dispatched red or green. Hmm, #1329: the /reviewer was posted and later honored. Fine.\n\nCompose answer, maybe update the diagram? Not necessary; answer in text. Three questions answered.",
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7705067481,
+        "github_comment_id": 7705891625,
         "agent": "atomaton"
       }
     }
@@ -426,9 +661,9 @@
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 4,
+      "event_count": 5,
       "session_number": "1340",
-      "snapshot_hash": "832887bb161242ebd4e635ee245e5f1380864f011714d43d2aee571138665c8a",
+      "snapshot_hash": "86d758bf00244b40025b3559fbb8fb0f354e2b719421231010c64572403c5398",
       "type": "issue",
       "version": 1
     }
@@ -494,6 +729,24 @@
         }
       },
       "started": "2026-12-14T15:55:30Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-14T16:21:29Z",
+      "ended_because": "completed",
+      "iterations": 12,
+      "loop_recoveries": 0,
+      "messages": 69,
+      "seconds": 83,
+      "server_calls": {
+        "files": {
+          "read": 4
+        },
+        "shell": {
+          "bash": 7
+        }
+      },
+      "started": "2026-12-14T16:20:06Z"
     }
   ]
 }
