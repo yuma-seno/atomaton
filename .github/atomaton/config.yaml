@@ -16,9 +16,25 @@ base_branch: ""
 
 
 # Run before checks, before deployments, and before an agent starts.
+#
+# Each entry is one `bash -c`, so a shell variable set in one entry is gone by the
+# next: what has to outlive an entry goes through `$GITHUB_ENV`, which the runner
+# turns into the environment of every later step in the job -- the agent's own step
+# among them.
 environment:
   setup_commands:
     - "bun install --frozen-lockfile"
+    # edge-tts: the narration an explainer video is made of, and a Python package
+    # with no bun equivalent. `$HOME/.local` is not writable by the user the agent's
+    # shell runs as (measured -- `$HOME` belongs to the runner user), so the package
+    # goes to a fixed path rather than a per-user one. `--upgrade` because a
+    # self-hosted runner keeps `/opt` between jobs.
+    - "pip install --quiet --upgrade --target=/opt/pylibs edge-tts"
+    # `pip --target` installs no import hook, and the `edge-tts` script it writes into
+    # the target runs under the system `python3` without seeing the modules (measured:
+    # `ModuleNotFoundError`). PYTHONPATH is therefore the whole mechanism -- appended
+    # to whatever was there, and carried into every later step by `$GITHUB_ENV`.
+    - 'echo "PYTHONPATH=/opt/pylibs${PYTHONPATH:+:$PYTHONPATH}" >> "$GITHUB_ENV"'
   # Rebuilds of the environment one piece of work may ask for. The refusal goes
   # to the agent, which carries on -- unlike the counters under `chain`.
   max_reloads: 3
@@ -365,10 +381,27 @@ tools:
   # What a server of this repository's own imports, as opposed to something the
   # runner already has. Installed beside the machinery checkout rather than in the
   # work tree, so the version here cannot be displaced by `environment.setup_commands`.
-  # `@resvg/resvg-js` is the renderer `svg` paints with.
+  #
+  # A skill's script resolves out of the same `node_modules`, because a skill lives
+  # under `.github/atomaton/skills/` in the machinery checkout and module resolution
+  # walks up from it to `$RUNNER_TEMP/node_modules` (measured: a script under a
+  # skill's `scripts/` imported a package from this list). So a library a skill
+  # spawns through `bun` belongs on this list too, and is not a second mechanism.
   packages:
     bun:
+      # The renderer `svg` paints with.
       - "@resvg/resvg-js"
+      # Chromium for the screenshot skill (#1404): a driver library, not a browser --
+      # the browser binary is the skill's own install.
+      - "playwright-core"
+      # The encoder behind every video this repository produces: MP4 for the
+      # explainer-video skill, and the frame `publish_draft` pulls out of one for its
+      # thumbnail. Neither package has an importable entry point -- each is a static
+      # binary beside its own `package.json` -- so a caller reaches `ffmpeg`/`ffprobe`
+      # through `dirname(require.resolve(".../package.json"))`. Measured: the binary
+      # carries libx264 and aac, which is what an MP4 with sound needs.
+      - "@ffmpeg-installer/linux-x64"
+      - "@ffprobe-installer/linux-x64"
 
   # Your own hooks, run after Atomaton's on every call to every server.
   # Added to what Atomaton watches, never replacing it.
