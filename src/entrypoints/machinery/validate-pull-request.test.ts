@@ -364,6 +364,13 @@ describe("notifyCiWaiting, through the whole script", () => {
      */
     produced?: { report: string; cannotCheck: string };
     /**
+     * What the second stage said about the definitions (#1375), one problem per line.
+     *
+     * Empty for every test that is not about it: the stage only runs for an update pull
+     * request, so on every other tree its report is a file that is there and empty.
+     */
+    definitionsProblems?: string;
+    /**
      * What `verify-update-overwrite.ts` wrote, in place of the ordinary pull request's two
      * empty files: a refusal naming the paths that differ, or an exemption saying why the
      * deliverable check does not apply.
@@ -436,6 +443,11 @@ describe("notifyCiWaiting, through the whole script", () => {
     try {
       const report = options.produced?.report ?? join(dir, "deliverable-report");
       const cannotCheck = options.produced?.cannotCheck ?? join(dir, "deliverable-cannot-check");
+      const definitionsReport = join(dir, "definitions-report");
+      // Written unconditionally, like the two above: the step that hands it over runs on
+      // every validation, so an absent file is that step not running, which the script
+      // refuses.
+      writeFileSync(definitionsReport, options.definitionsProblems ?? "");
       const updateReport = join(dir, "update-overwrite-problems");
       const updateExempt = join(dir, "update-exempt");
       // Written first, and unconditionally: this step always runs, and empty is the
@@ -473,6 +485,7 @@ describe("notifyCiWaiting, through the whole script", () => {
           "--deliverable-report", report,
           "--cannot-check", cannotCheck,
           "--head-tree", headTreeDir,
+          "--definitions-report", definitionsReport,
           "--update-report", updateReport,
           "--update-exempt", updateExempt,
           "--asked-by-person", asked ? "true" : "false",
@@ -797,6 +810,28 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.comments.length, "the paths reach the thread").toBe(1);
     expect(v.comments[0]).toContain(".github/workflows/atomaton-validate-pr.yml differs from v0.43.0's release");
     expect(v.comments[0]).not.toContain("is not internally consistent");
+  }, WAIT);
+
+  /**
+   * The second stage's answer, read by the same script (#1375).
+   *
+   * An exempted update pull request reaches CI with no deliverable check behind it. What
+   * replaces that check is the release's own verifier, run against the definitions the
+   * follow-up commits wrote — and the whole point of it is that finding a problem there is a
+   * red verdict rather than a green one nobody looked at. The list is folded into the same
+   * one the deliverable check's problems go into, so it reaches the thread the same way.
+   */
+  test("the release's own check finding a problem is a red verdict, and CI is not asked for", () => {
+    const problem = "agent-definitions/engineer.md names a tool no server offers";
+    const v = runValidation({
+      asked: false,
+      update: { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" },
+      definitionsProblems: `${problem}\n`,
+    });
+    expect(v.status).toBe(0);
+    expect(dispatchedCi(v.ghCalls), "CI is not run over definitions the release's check refused").toBe(false);
+    expect(v.comments.length, "the problem reaches the thread").toBe(1);
+    expect(v.comments[0]).toContain(problem);
   }, WAIT);
 
   test("a run already going for this commit is announced, with its run URL", () => {

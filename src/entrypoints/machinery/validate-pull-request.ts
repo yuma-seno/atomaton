@@ -135,7 +135,7 @@
  * Usage:
  *   validate-pull-request.ts --repo owner/name --number N --branch atomaton/issue-N
  *     --def-dir DIR --deliverable-report FILE --cannot-check FILE --head-tree DIR
- *     --update-report FILE --update-exempt FILE
+ *     --update-report FILE --update-exempt FILE --definitions-report FILE
  *     [--asked-by-person true] [--ask ID] [--timeout-seconds SECONDS]
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -243,6 +243,24 @@ export interface ValidatePullRequestArgs {
    * it. The workflow always checks this tree out.
    */
   "head-tree": string;
+  /**
+   * File the second stage wrote: what the release's own verifier said about the
+   * `.github/atomaton/` this tree carries, one problem per line (#1375).
+   *
+   * Read on every validation and folded into `deliverableProblems`, because it is the same
+   * question the deliverable check asks — do these definitions hold together? — put to the
+   * only machinery that can answer it. For an ordinary pull request the file is empty: the
+   * deliverable check ran, with the rules of the release the tree already is. For an update
+   * pull request the deliverable check is waived, and this is what stands where it did,
+   * judged by the machinery of the release the tree took.
+   *
+   * Required, and absent-stops-the-run like the files above, for their reason with one
+   * twist: this one lives in the job that runs the verdict, and is written there from what
+   * the second-stage job reported, so an absent file means that step did not run. An empty
+   * file is the ordinary case and is a pass only because the stage that wrote it ran and
+   * found nothing.
+   */
+  "definitions-report": string;
   /**
    * Whether a person asked for this run, rather than an agent.
    *
@@ -1237,6 +1255,7 @@ function main(): void {
       "update-report": { type: "string" },
       "update-exempt": { type: "string" },
       "head-tree": { type: "string" },
+      "definitions-report": { type: "string" },
       "asked-by-person": { type: "string" },
       ask: { type: "string" },
       "timeout-seconds": { type: "string" },
@@ -1250,7 +1269,7 @@ function main(): void {
     console.error(
       "usage: validate-pull-request.ts --repo owner/name --number N --branch B " +
         "--def-dir DIR --deliverable-report FILE --cannot-check FILE --head-tree DIR " +
-        "--update-report FILE --update-exempt FILE",
+        "--update-report FILE --update-exempt FILE --definitions-report FILE",
     );
     process.exit(1);
   }
@@ -1369,6 +1388,37 @@ function main(): void {
       `the pull request's tree carries conflict markers in ${conflictMarkers.length} file(s): ` +
         "the checks are reporting on a half-merged tree, not on the work",
     );
+  }
+
+  // The second stage's answer (#1375), folded into the same list as the deliverable check's
+  // problems: both ask whether this tree's `.github/atomaton/` holds together, and which
+  // release's machinery answers depends only on whether the tree took a new one. An update
+  // pull request's deliverable check is waived (`--update-exempt`, #1373) and this is what
+  // stands where it did; an ordinary pull request's file is empty, because there was no
+  // second stage to run.
+  //
+  // Read with the rule every file here is read by — absent stops the run, empty is an answer
+  // — and folded in by `push`, so the verdict below is decided on one list however the two
+  // stages were reached.
+  const definitionsPath = values["definitions-report"] ?? "";
+  if (!definitionsPath) {
+    console.error("usage: validate-pull-request.ts ... --definitions-report FILE");
+    process.exit(1);
+  }
+  if (!existsSync(definitionsPath)) {
+    log(`cannot validate: no second-stage definitions report at ${definitionsPath}`);
+    process.exit(1);
+  }
+  const definitionsProblems = readFileSync(definitionsPath, "utf8")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (definitionsProblems.length > 0) {
+    log(
+      `the release's own check found the definitions inconsistent (${definitionsProblems.length} problem(s)); ` +
+        "CI will not be dispatched",
+    );
+    deliverableProblems.push(...definitionsProblems);
   }
 
   // Two fields, and the fields are the question: the commit CI runs against and the
