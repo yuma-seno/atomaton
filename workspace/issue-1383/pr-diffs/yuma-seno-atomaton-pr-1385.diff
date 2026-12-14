@@ -58,20 +58,23 @@ index 5abadf903..f797374ee 100644
    at the first commit — by which time the parent's branch may have moved in the
    same files. The work is carried across as a three-way merge: the changes are
 diff --git a/src/adapters/github/branch-delivery.ts b/src/adapters/github/branch-delivery.ts
-index 15e5070a1..9818560aa 100644
+index 15e5070a1..14dbaa25a 100644
 --- a/src/adapters/github/branch-delivery.ts
 +++ b/src/adapters/github/branch-delivery.ts
-@@ -4,11 +4,14 @@
+@@ -3,12 +3,16 @@
+  * its work merges into, asked at the moment an issue is about to close as
   * complete (#1156).
   *
-  * A sub-issue's branch is delivered when a pull request from it has merged into
+- * A sub-issue's branch is delivered when a pull request from it has merged into
 - * the parent's branch; a root issue's, when one has merged into the base. What
 - * the close used to ask was nothing: `request_close_issue` closed on the agent's
 - * say-so, and #1069 closed that way with six children's pull requests merged into
 - * `atomaton/issue-1069` and none out of it — the parent issue, its branch, and
 - * the aggregation it promised were all done, and main had none of it.
-+ * the branch its parent's work lives on; a root issue's, when one has merged into
-+ * the base. What the close used to ask was nothing: `request_close_issue` closed
++ * A sub-issue's branch is delivered when a pull request from it has merged into a
++ * branch on the path its parent's work travels to the base — the parent's own branch,
++ * or any branch that work was delivered into before reaching the base; a root issue's,
++ * when one has merged into the base. What the close used to ask was nothing: `request_close_issue` closed
 + * on the agent's say-so, and #1069 closed that way with six children's pull
 + * requests merged into `atomaton/issue-1069` and none out of it — the parent
 + * issue, its branch, and the aggregation it promised were all done, and main had
@@ -81,7 +84,7 @@ index 15e5070a1..9818560aa 100644
   *
   * #1156 asks the judgment to read the issue's branch AND the destination's
   * actual state, so the delivery question is asked with the destination named:
-@@ -22,15 +25,15 @@
+@@ -22,52 +26,83 @@
   * whether its work landed is the failure this exists for, in the one direction
   * that loses work.
   */
@@ -95,32 +98,97 @@ index 15e5070a1..9818560aa 100644
  /**
 - * The branch an issue's work merges into: the parent's branch for a sub-issue,
 - * the base branch for a root.
-+ * The branch an issue's work merges into: the branch its parent's work lives on
-+ * for a sub-issue, the base branch for a root.
++ * Where an issue's work has to go: `branch` is where a delivery pull request aims now,
++ * and `chain` is every branch the work may land in on its way there — the parent's own
++ * branch, then each branch the parent's work was delivered into, ending at `branch`.
   *
-  * Where a delivery pull request aims, in other words — the same resolution
-  * `branch-placement.ts` cuts a branch from and `create_pr` opens one against.
-@@ -46,7 +49,18 @@ export type DestinationBranchRead =
+- * Where a delivery pull request aims, in other words — the same resolution
+- * `branch-placement.ts` cuts a branch from and `create_pr` opens one against.
+- * Read for the verdict as well as the words: the delivery question is asked
+- * with this branch as the filter, so an unread answer stops the close rather
+- * than costing the message its name.
++ * Where a delivery pull request aims is the same resolution `branch-placement.ts` cuts a
++ * branch from and `create_pr` opens one against. Read for the verdict as well as the
++ * words: the delivery question is asked with this chain as the filter, so an unread
++ * answer stops the close rather than costing the message its name.
++ *
++ * The chain, not only `branch`, because the work travels it. A child whose pull request
++ * merged into the parent's branch delivered — and that branch is then delivered onward
++ * and deleted, so a test against the last element alone calls work that has already
++ * reached the base undelivered, and refuses the close with advice nobody can act on.
++ * What the close asks is whether the work reached the tree, and every branch on the path
++ * upward is the tree.
+  */
+ export type DestinationBranchRead =
+-  | { readonly known: true; readonly branch: string }
++  | { readonly known: true; readonly branch: string; readonly chain: readonly string[] }
+   | { readonly known: false; readonly why: string };
+ 
+ /** Where the work on #issue has to land to be delivered. */
  export function readDestinationBranch(repo: string, issue: number): DestinationBranchRead {
    const parent = parentIssueOf(repo, issue);
    if (!parent.known) return { known: false, why: parent.why };
 -  if (parent.parent !== 0) return { known: true, branch: branchOfIssue(parent.parent) };
+-  // A root issue aims where `create_pr` aims: the configured base branch when
+-  // one is set, the repository's default branch when not. Asked of GitHub
+-  // rather than of the remote's HEAD symref, because the fact that decides a
+-  // close is GitHub's answer and it is a read the fake can answer; the git
+-  // reader in `branch-reads.ts` answers a push's destination, which is a
+-  // different question about the same branch.
 +  if (parent.parent !== 0) {
-+    // The parent's branch, unless that branch's work has been delivered away: then the
-+    // branch it was delivered into is where this work has to land, because that is
-+    // where the parent's own work went and where the tree above it continues from.
-+    // Without that, a child of a delivered parent is asked to deliver into a branch
-+    // that no longer exists and its close is refused forever.
++    // The parent's branch, and wherever the parent's own work has been delivered since:
++    // that is where this work has to land, because it is where the tree above it
++    // continues from. Without the walk, a child of a delivered parent is asked to
++    // deliver into a branch that no longer exists, and one whose work landed one hop
++    // below the end of the walk is read as undelivered.
 +    const work = workBranchOf(repo, parent.parent);
 +    if (!work.known) return { known: false, why: work.why };
-+    // `""` is the base branch — every branch the parent's work passed through has been
-+    // delivered upward — which is the same answer a root issue gets below.
-+    if (work.branch) return { known: true, branch: work.branch };
++    // `""` is the base branch, so the chain's last element has to be replaced with the
++    // name a pull request would use there — the same answer a root issue gets below.
++    if (work.branch) return { known: true, branch: work.branch, chain: work.chain };
++    const base = baseBranchName(repo);
++    if (!base.known) return base;
++    return { known: true, branch: base.name, chain: [...work.chain.slice(0, -1), base.name] };
 +  }
-   // A root issue aims where `create_pr` aims: the configured base branch when
-   // one is set, the repository's default branch when not. Asked of GitHub
-   // rather than of the remote's HEAD symref, because the fact that decides a
-@@ -94,10 +108,9 @@ export function readBranchDelivery(repo: string, issue: number): BranchDeliveryR
++  const base = baseBranchName(repo);
++  if (!base.known) return base;
++  return { known: true, branch: base.name, chain: [base.name] };
++}
++
++/**
++ * The base branch's name: the configured one when set, the repository's default branch
++ * when not.
++ *
++ * A root issue aims where `create_pr` aims, and a sub-issue whose parent's work reached
++ * the base aims at the base too — so both ask this. Asked of GitHub rather than of the
++ * remote's HEAD symref, because the fact that decides a close is GitHub's answer and it
++ * is a read the fake can answer; the git reader in `branch-reads.ts` answers a push's
++ * destination, which is a different question about the same branch.
++ */
++function baseBranchName(repo: string): { known: true; name: string } | { known: false; why: string } {
+   const configured = getBaseBranch().trim();
+-  if (configured) return { known: true, branch: configured };
++  if (configured) return { known: true, name: configured };
+   const read = gh("api", `repos/${repo}`, "--jq", ".default_branch");
+   if (read.code !== 0) {
+     const why = `could not read the repository's default branch: ${(read.stderr || read.stdout).trim()}`;
+     console.error(`[atomaton-branch-delivery] WARN ${why}`);
+     return { known: false, why };
+   }
+-  const branch = read.stdout.trim();
+-  if (!branch) {
++  const name = read.stdout.trim();
++  if (!name) {
+     const why = "GitHub named no default branch for the repository";
+     console.error(`[atomaton-branch-delivery] WARN ${why}`);
+     return { known: false, why };
+   }
+-  return { known: true, branch };
++  return { known: true, name };
+ }
+ 
+ /**
+@@ -94,10 +129,9 @@ export function readBranchDelivery(repo: string, issue: number): BranchDeliveryR
    const destination = readDestinationBranch(repo, issue);
    if (!destination.known) return { known: false, why: destination.why };
  
@@ -128,12 +196,12 @@ index 15e5070a1..9818560aa 100644
    const undelivered: string[] = [];
    for (const branch of listed.branches) {
 -    const read = tipDelivered(repo, owner, branch.name, branch.tip, destination.branch);
-+    const read = tipDelivered(repo, branch.name, branch.tip, destination.branch);
++    const read = tipDelivered(repo, branch.name, branch.tip, destination.chain);
      if (!read.known) return { known: false, why: read.why };
      if (!read.delivered) undelivered.push(branch.name);
    }
 diff --git a/src/adapters/github/branch-placement.ts b/src/adapters/github/branch-placement.ts
-index 1f7ec8886..d888c4335 100644
+index 1f7ec8886..58ece503c 100644
 --- a/src/adapters/github/branch-placement.ts
 +++ b/src/adapters/github/branch-placement.ts
 @@ -11,10 +11,10 @@
@@ -192,25 +260,66 @@ index 1f7ec8886..d888c4335 100644
      const fetched = gitRun("fetch", "origin", `refs/heads/${parentBranch}:refs/remotes/origin/${parentBranch}`);
      if (fetched.code) {
        log(`WARN could not fetch ${parentBranch}; cutting from the base branch instead`);
-@@ -136,8 +147,9 @@ export function stackedBaseFor(repo: string, issue: number): string {
+@@ -136,15 +147,31 @@ export function stackedBaseFor(repo: string, issue: number): string {
      return parentBranch;
    }
  
 -  // The parent has no branch yet, so this creates it — at the base branch's tip on
 -  // `origin`, not at this checkout's HEAD.
-+  // The parent has never committed: no branch of its own, and nothing landed from its
-+  // name. So this creates one — at the base branch's tip on `origin`, not at this
-+  // checkout's HEAD.
++  // Creating a branch is only ever the parent's OWN, at the base branch's tip on
++  // `origin` rather than this checkout's HEAD — the state where the parent has never
++  // committed: no branch of its own, and nothing landed from its name.
    //
-   // HEAD is the commit the dispatching run was checked out at, so it is the base as it
-   // stood when that run planned. Anything that landed on the base in between (another
-@@ -173,6 +185,74 @@ export function stackedBaseFor(repo: string, issue: number): string {
+-  // HEAD is the commit the dispatching run was checked out at, so it is the base as it
+-  // stood when that run planned. Anything that landed on the base in between (another
+-  // pull request merging, a regenerated workflow) is missing from it, and a parent
+-  // branch cut there hands every child the same older base — whose push then carries
+-  // the missed change as a rewind of it (#1247). The tip is read with `ls-remote`, so
+-  // no objects have to be fetched: `gh api` accepts a sha it has never seen locally.
++  // A branch the walk reached by following a landing is a different thing: it belongs to
++  // another issue, and it is absent because *that* branch was deleted at some merge that
++  // left no record here (its own pull request closed rather than merged). Recreating it
++  // would mint a name for that issue from a commit that never held its work, and the
++  // child would be cut from the base wearing the parent's name. Cut from the base
++  // outright instead.
++  if (parentBranch !== branchOfIssue(found.parent)) {
++    log(
++      `WARN #${found.parent}'s work went into ${parentBranch} and no branch above that is there; ` +
++        "cutting from the base branch instead",
++    );
++    return "";
++  }
++
++  // Why the base's tip rather than HEAD: HEAD is the commit the dispatching run was
++  // checked out at, so it is the base as it stood when that run planned. Anything that
++  // landed on the base in between (another pull request merging, a regenerated workflow)
++  // is missing from it, and a parent branch cut there hands every child the same older
++  // base — whose push then carries the missed change as a rewind of it (#1247). The tip
++  // is read with `ls-remote`, so no objects have to be fetched: `gh api` accepts a sha it
++  // has never seen locally.
+   let sha = "";
+   const tip = baseTipOnOrigin();
+   if (tip.known) {
+@@ -173,6 +200,88 @@ export function stackedBaseFor(repo: string, issue: number): string {
    return parentBranch;
  }
  
 +/** Where an issue's own work lives now: `branch` is `""` when the base branch holds it. */
 +export type WorkBranchRead =
-+  | { readonly known: true; readonly branch: string; readonly present: boolean }
++  | {
++      readonly known: true;
++      /** Where the work lives now. `""` means the base branch holds it. */
++      readonly branch: string;
++      /** Whether `branch` is on origin. False means this issue has never committed. */
++      readonly present: boolean;
++      /**
++       * Every branch the work has passed through, nearest first and ending at `branch`
++       * (`""` for the base branch): its own branch, then each branch a landing moved it
++       * to. The close gate reads this rather than the last element — work that landed
++       * one hop ago has delivered, even when that hop has since been delivered onward.
++       */
++      readonly chain: readonly string[];
++    }
 +  | { readonly known: false; readonly why: string };
 +
 +/**
@@ -251,10 +360,9 @@ index 1f7ec8886..d888c4335 100644
 + * only it knows which way its own guess would cost.
 + */
 +export function workBranchOf(repo: string, issue: number): WorkBranchRead {
-+  let branch = branchOfIssue(issue);
-+  const seen = new Set<string>();
-+  for (let hop = 0; hop < MAX_PARENT_HOPS && !seen.has(branch); hop++) {
-+    seen.add(branch);
++  const chain: string[] = [branchOfIssue(issue)];
++  while (chain.length <= MAX_PARENT_HOPS) {
++    const branch = chain[chain.length - 1]!;
 +    const read = readOriginBranch(branch);
 +    if (!read.known) return { known: false, why: read.why };
 +    const prs = pullRequestsFrom(repo, branch);
@@ -264,12 +372,14 @@ index 1f7ec8886..d888c4335 100644
 +    // landing from that name is the one that took the work away — the newest, if the
 +    // name was used more than once.
 +    const landed = read.present ? prs.merged.find((pr) => landingAt(pr, read.sha)) : prs.merged[0];
-+    if (!landed) return { known: true, branch, present: read.present };
++    if (!landed) return { known: true, branch, present: read.present, chain };
 +    // Delivered into something that is not a work branch: `base_branch`, or a branch
 +    // named by hand. Either way the work is on the delivery path and there is no
 +    // parent branch above this one to stack on.
-+    if (!isIssueBranch(landed.base)) return { known: true, branch: "", present: true };
-+    branch = landed.base;
++    if (!isIssueBranch(landed.base)) return { known: true, branch: "", present: true, chain: [...chain, ""] };
++    // A landing whose base is already on the chain is a cycle the walk cannot leave.
++    if (chain.includes(landed.base)) break;
++    chain.push(landed.base);
 +  }
 +  const why = `the branches above #${issue} form a chain longer than ${MAX_PARENT_HOPS} (or a cycle), so where its work lives is unknown`;
 +  log(`WARN ${why}`);
@@ -279,7 +389,7 @@ index 1f7ec8886..d888c4335 100644
  type BaseTipRead =
    | { readonly known: true; readonly sha: string }
    | { readonly known: false; readonly why: string };
-@@ -322,7 +402,13 @@ export function branchForCommit(repo: string): string {
+@@ -322,7 +431,13 @@ export function branchForCommit(repo: string): string {
  }
  
  /**
@@ -294,7 +404,7 @@ index 1f7ec8886..d888c4335 100644
   *
   * Returns undefined for a root issue, and for a sub-issue whose parent branch
   * was never created — a run that reports rather than commits reaches no
-@@ -351,18 +437,20 @@ export function stackedPrBase(repo: string): string | undefined {
+@@ -351,18 +466,20 @@ export function stackedPrBase(repo: string): string | undefined {
    }
    if (!found.parent) return undefined;
  
@@ -322,7 +432,7 @@ index 1f7ec8886..d888c4335 100644
  
  /**
 diff --git a/src/adapters/github/branch-reads.test.ts b/src/adapters/github/branch-reads.test.ts
-index bcd31be9c..d4f4203c8 100644
+index bcd31be9c..3bd4694c2 100644
 --- a/src/adapters/github/branch-reads.test.ts
 +++ b/src/adapters/github/branch-reads.test.ts
 @@ -202,6 +202,34 @@ const SUB_ISSUE: FakeGhRule = {
@@ -387,7 +497,7 @@ index bcd31be9c..d4f4203c8 100644
        });
        // Cut from the base instead — the pre-stacking behaviour — and, crucially, the
        // parent's branch is not created at a commit this run happens to be on.
-@@ -290,6 +318,125 @@ describe("branch-placement.ts creation path", () => {
+@@ -290,6 +318,154 @@ describe("branch-placement.ts creation path", () => {
      }
    });
  
@@ -510,10 +620,39 @@ index bcd31be9c..d4f4203c8 100644
 +    }
 +  });
 +
++  /**
++   * A branch the walk reached is not always the parent's own, and it is not always
++   * there. `atomaton/issue-11` is where #12's work went, and it was deleted at a merge
++   * that left no landing of its own (#11's pull request was closed, not merged) — so the
++   * walk cannot say where the work is now. Creating a branch would mint `atomaton/
++   * issue-11` for a commit that never held that issue's work, under another issue's name,
++   * and aim the child's pull request at it.
++   */
++  test("a branch belonging to another issue is never recreated", () => {
++    const { root, work } = makeRemote();
++    try {
++      const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
++      const { value, ghCalls } = run<{ base: string }>(body, work, {
++        rules: [
++          SUB_ISSUE,
++          pullRequestsFrom("atomaton/issue-12", [{ base: "atomaton/issue-11", head: "a1b2c3" }]),
++          // `atomaton/issue-11` is gone, and nothing has landed from it: the work's place
++          // above the parent is unknown.
++          noPullRequestsFrom("atomaton/issue-11"),
++          { match: ["api", "git/refs"], stdout: "" },
++        ],
++      });
++      expect(value.base).toBe("");
++      expect(createsBranch(ghCalls)).toBe(false);
++    } finally {
++      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
++    }
++  });
++
    /**
     * `stackedPrBase` decides where a pull request merges to, so it cannot fall back the
     * way `stackedBaseFor` does: guessing the base lands one child's half of a feature
-@@ -301,10 +448,33 @@ describe("branch-placement.ts creation path", () => {
+@@ -301,10 +477,33 @@ describe("branch-placement.ts creation path", () => {
        const body = `process.stdout.write(JSON.stringify({ base: placement.stackedPrBase("o/r") ?? null }));`;
        const { value } = run<{ base: string | null; threw?: string }>(body, repo, { rules: [SUB_ISSUE], env: { TYPE: "issue", NUMBER: "1" } });
        const threw = (value as { threw?: string }).threw ?? "";
@@ -549,7 +688,7 @@ index bcd31be9c..d4f4203c8 100644
 +  });
  });
 diff --git a/src/adapters/github/issue-branches.ts b/src/adapters/github/issue-branches.ts
-index b6a54e2f3..c44eb89c6 100644
+index b6a54e2f3..2975fe573 100644
 --- a/src/adapters/github/issue-branches.ts
 +++ b/src/adapters/github/issue-branches.ts
 @@ -136,9 +136,8 @@ export function listedIssueBranches(repo: string, issueNumber: number): ListedBr
@@ -573,27 +712,49 @@ index b6a54e2f3..c44eb89c6 100644
   * ## Why the tip is part of the question
   *
   * "A pull request from this branch merged" and "this branch's work is in the base"
-@@ -222,17 +224,62 @@ export type TipDelivered =
-  * branch other than its destination is exactly the shape #1156 holds a close
-  * on, and it is "delivered" to the resume rule.
+@@ -214,25 +216,82 @@ export type TipDelivered =
+   | { readonly known: false; readonly why: string };
+ 
+ /**
+- * `into` asks the question the close gate asks rather than the resume rule's:
+- * with it, "delivered" means a merged pull request from this branch whose BASE
+- * is that branch — the work reached the branch it merges into, not just some
+- * branch. Without it the answer is the resume rule's, delivered anywhere, and
+- * the two must not be confused: a pull request from the branch merged into a
+- * branch other than its destination is exactly the shape #1156 holds a close
+- * on, and it is "delivered" to the resume rule.
++ * `into` asks the question the close gate asks rather than the resume rule's: with it,
++ * "delivered" means a merged pull request from this branch whose BASE is one of those
++ * branches — the work reached the branch it merges into on the way up, not just some
++ * branch. It is a list because the destination is a path, not a name: a child that
++ * merged into the parent's branch has delivered even when that branch has since been
++ * delivered onward and deleted, and asking only for where the work ended would call
++ * that child's work undelivered.
++ *
++ * Without it the answer is the resume rule's, delivered anywhere, and the two must not
++ * be confused: a pull request from the branch merged into a branch off the path is
++ * exactly the shape #1156 holds a close on, and it is "delivered" to the resume rule.
   */
--export function tipDelivered(
--  repo: string,
+ export function tipDelivered(
+   repo: string,
 -  owner: string,
--  branch: string,
--  tip: string,
+   branch: string,
+   tip: string,
 -  into?: string,
--): TipDelivered {
-+export function tipDelivered(repo: string, branch: string, tip: string, into?: string): TipDelivered {
++  into?: string | readonly string[],
+ ): TipDelivered {
    // No tip to compare against, so the pull requests answer nothing. "Undelivered"
    // is the direction that resumes a branch which may have been delivered; the
    // other loses one that has not been.
    if (!tip) return { known: true, delivered: false };
 +  const prs = pullRequestsFrom(repo, branch);
 +  if (!prs.known) return prs;
++  const wanted = into === undefined ? undefined : typeof into === "string" ? [into] : into;
 +  return {
 +    known: true,
-+    delivered: prs.merged.some((pr) => landingAt(pr, tip) && (into === undefined || pr.base === into)),
++    delivered: prs.merged.some(
++      (pr) => landingAt(pr, tip) && (wanted === undefined || wanted.includes(pr.base)),
++    ),
 +  };
 +}
 +
@@ -643,7 +804,7 @@ index b6a54e2f3..c44eb89c6 100644
    const prs = gh("api", `repos/${repo}/pulls?state=all&per_page=100&head=${owner}:${branch}`);
    if (prs.code) {
      const why = `could not read pull requests for ${branch}: ${(prs.stderr || prs.stdout).trim()}`;
-@@ -248,12 +295,15 @@ export function tipDelivered(
+@@ -248,12 +307,15 @@ export function tipDelivered(
      }[];
      return {
        known: true,
@@ -746,7 +907,7 @@ index 3da871102..0e8a0e311 100644
    // leave the three checks ON. An empty base matches no branch any parent owns, so the
    // exemption cannot fire exactly where nobody knows the target.
 diff --git a/src/adapters/github/merge-signals.ts b/src/adapters/github/merge-signals.ts
-index 980f72ea4..8ca889d7b 100644
+index 980f72ea4..9fdd679f8 100644
 --- a/src/adapters/github/merge-signals.ts
 +++ b/src/adapters/github/merge-signals.ts
 @@ -28,7 +28,7 @@ import { listComments, type Comment } from "./thread.ts";
@@ -819,6 +980,21 @@ index 980f72ea4..8ca889d7b 100644
  }
  
  /**
+@@ -599,10 +614,10 @@ export function gatherMergeSignals(
+       // an `atomaton/issue-<n>` name, so a stacked merge here still deploys nothing
+       // there.
+       //
+-      // Read from the tree — the pull request's own delivery issue, that issue's
+-      // parent, and the branch that parent owns — and `null` when they do not agree:
+-      // a base that could not be read, a body with no parent tag, a root issue and an
+-      // unanswerable parent lookup all leave the delivery checks ON.
++      // Read from the tree — the pull request's own delivery issue, its ancestors, and
++      // the branch one of them owns — and `null` when they do not agree: a base that
++      // could not be read, a body with no parent tag, a root issue and an unanswerable
++      // lookup all leave the delivery checks ON.
+       stackedMerge: stackedMergeOf(repo, view.body ?? "", baseRefName),
+       mergePolicy: getMergePolicy(),
+       // Still fail-closed, and now truthfully. This used to put the literal
 diff --git a/src/domain/delivery/merge-readiness.test.ts b/src/domain/delivery/merge-readiness.test.ts
 index adcf691fe..b79a871fb 100644
 --- a/src/domain/delivery/merge-readiness.test.ts
@@ -939,7 +1115,7 @@ index e2e43a96d..5b13871f8 100644
    };
  }
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index d95730230..b6a3e59da 100644
+index d95730230..9cb4ca6de 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -429,6 +429,8 @@ function stackedRunEnv(dir: string): Record<string, string> {
@@ -1053,7 +1229,67 @@ index d95730230..b6a3e59da 100644
              { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 1057 } } } } }) },
            ]),
          },
-@@ -7558,6 +7590,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -7529,6 +7561,59 @@ describe("mcp/atomaton.ts", () => {
+     }
+   });
+ 
++  /**
++   * The delivery question is about the path, not its last stop. #1069's work landed in
++   * `atomaton/issue-1057`, and that branch was itself delivered into `main` and deleted —
++   * so where #1069's work has to go *now* is the base branch, and a test against that
++   * name alone says a child whose pull request merged one hop earlier delivered nothing.
++   * The close would then be refused with advice nobody can carry out: the work is on
++   * `main` already.
++   */
++  test("request_close_issue closes when the work landed one hop below the end of the walk", async () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-delivered-chain-"));
++    const log = join(dir, "gh.log");
++    try {
++      const r = await sendRequest(
++        "atomaton.ts",
++        {
++          jsonrpc: "2.0", id: 48, method: "tools/call",
++          params: { name: "request_close_issue", arguments: { summary: "The interface landed." } },
++        },
++        {
++          ...fakeGhSeam(),
++          NUMBER: "1069",
++          ATOMATON_RUN_DIR: dir,
++          FAKE_GH_LOG: log,
++          FAKE_GH_RESPONSES: JSON.stringify([
++            issueLinksGraphql(1069),
++            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
++            // #1069's own branch is there, and its pull request merged into the parent's.
++            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) },
++            { match: ["head=owner:atomaton/issue-1069"], stdout: JSON.stringify([
++              { merged_at: "2026-01-02T00:00:00Z", head: { sha: "ce8798c" }, merge_commit_sha: "", base: { ref: "atomaton/issue-1057" } },
++            ]) },
++            // #1069 is under #1057, whose own branch has been delivered into `main` and
++            // deleted: the walk reaches the base branch, and the child's landing stays
++            // where the child put it.
++            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 1057 } } } } }) },
++            { match: ["head=owner:atomaton/issue-1057"], stdout: JSON.stringify([
++              { merged_at: "2026-01-03T00:00:00Z", head: { sha: "d0d0d0" }, merge_commit_sha: "", base: { ref: "main" } },
++            ]) },
++            { match: ["repos/owner/repo", "--jq"], stdout: "main" },
++            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1069#issuecomment-4242" },
++            { match: ["issue", "close"], stdout: "" },
++          ]),
++        },
++      );
++      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
++      expect(r.result._meta).toEqual({ session_ends: true });
++      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
++      expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the work is delivered, so the close goes through").toBe(true);
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
+   /**
+    * The other half of #1156's force flag: `force: true` is still not a close.
+    * It warns a person on the issue — with the branch and the destination named —
+@@ -7558,6 +7643,7 @@ describe("mcp/atomaton.ts", () => {
              { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
              { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) },
              { match: ["head=owner:atomaton/issue-1069"], stdout: "[]" },
