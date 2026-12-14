@@ -2,11 +2,15 @@
 
 Two edits, and they have to happen together.
 
-1. Change `provider` in every definition under
-   `.github/atomaton/agent-definitions/`. The eleven values, and the credential
-   each one reads, are in [the provider
+1. Change `provider` (and `model` if needed) in every definition under
+   `.github/atomaton/agent-definitions/` and `.github/atomaton/delegates/`. The
+   eleven values, and the credential each one reads, are in [the provider
    table](../reference.md#provider) — or set the `ATOMA_PROVIDER` repository
    variable, which overrides all of them at once.
+   If moving to a CLI provider (`claude-code`, `antigravity`, or `codex`), also
+   remove `extra_headers:` / `extra_body:` from those definitions (for example the
+   shipped `X-OrcaRouter-Session-Id` header), because subprocess CLI providers refuse
+   both during validation.
 2. Add that provider's own secret, and remove the one you are leaving —
    [having two set is an error rather than a
    precedence](../reference.md#provider). For the three that run a CLI rather than

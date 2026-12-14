@@ -17,11 +17,12 @@ twice or disappears from one shelf.
 
 Three pages stand at the root, and they are the ones that are about no artifact. This
 one says where everything is. [Setup](setup.md) says what to do first, and in what
-order — an ordered path from an empty repository to a first agent run.
-[Glossary](glossary.md) says what a turn, a run, a handoff and an ending are, one line
-each, so that a page and a thread use the same word for the same thing. Everything
-that answers a question about one artifact is in the tree below. Setup carries actions
-and links only: the reason behind a step is at the other end of that step's link.
+order — an ordered path from an empty repository to a first agent run, and the one
+step that can only follow that run. [Glossary](glossary.md) says what a turn, a run,
+a handoff and an ending are, one line each, so that a page and a thread use the same
+word for the same thing. Everything that answers a question about one artifact is in
+the tree below. Setup carries actions and links only: the reason behind a step is at
+the other end of that step's link.
 
 ## By what you want to change
 
@@ -35,7 +36,7 @@ and links only: the reason behind a step is at the other end of that step's link
 | [switch between the Chat Completions and Responses APIs](agents/tasks/switch-between-the-chat-completions-and-responses-apis.md) | `provider`, in an agent definition |
 | [reach a provider the table does not list](agents/tasks/reach-a-provider-the-table-does-not-list.md) | the `OPENAI_BASE_URL` repository variable |
 | [move to a different provider](agents/tasks/move-to-a-different-provider.md) | `provider` in every agent definition, and that provider's own secret |
-| [get a credential for a CLI provider](agents/tasks/get-a-credential-for-a-cli-provider.md) | the secret, and for `codex` the binary as well |
+| [get a credential for a CLI provider](agents/tasks/get-a-credential-for-a-cli-provider.md) | the secret for `claude-code`, `antigravity`, or `codex` |
 | [prefer particular upstream providers](agents/tasks/prefer-particular-upstream-providers.md) | `extra_body`, in an agent definition |
 | [give a repository a pipeline an agent can write and maintain](pipeline/tasks/give-a-repository-a-pipeline-an-agent-can-write-and-maintain.md) | `checks.jobs` and `deploy.on_merge` |
 | [have agents start your own CI and deployment](pipeline/tasks/have-agents-start-your-own-ci-and-deployment.md) | `checks.your_workflow` and `deploy.your_workflow` |
@@ -104,6 +105,7 @@ If you know the key and not the artifact,
 [How a run ends, and what a failure leaves behind](work/how-it-works/how-a-run-ends.md) ·
 [The labels Atomaton applies](work/how-it-works/the-labels-atomaton-applies.md) ·
 [Work is a tree of issues](work/how-it-works/work-is-a-tree-of-issues.md) ·
+[The issue tree on one page](work/how-it-works/the-issue-tree-dashboard.md) ·
 [Two comments, and why they are not the same one twice](work/how-it-works/the-two-comments-a-stop-leaves.md)
 
 **`records/`** — the session and the working files a run leaves behind.

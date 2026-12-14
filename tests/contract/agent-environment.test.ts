@@ -29,10 +29,21 @@ import { describe, expect, test } from "bun:test";
 import { AGENT_ENV_NAMES, TOOL_SECRETS } from "../../src/domain/delivery/declared-secrets.ts";
 import { buildAgentEnv } from "../../src/entrypoints/machinery/lib/agent-env.ts";
 
+/** The names the step receives under an `_IN` spell and promotes. */
+const CONDITIONAL_ENV_VARS = [
+  "OPENAI_BASE_URL",
+  "ATOMA_PROVIDER",
+  "ATOMA_CLAUDE_BIN",
+  "ATOMA_CLAUDE_ACP_BIN",
+  "ATOMA_ANTIGRAVITY_BIN",
+  "ATOMA_ANTIGRAVITY_EFFORT",
+  "ATOMA_CODEX_BIN",
+  "ATOMA_CODEX_ACP_BIN",
+] as const;
+
 /** A source environment with every input the runner's step carries, and a value apiece. */
 function fakeSource(): Record<string, string> {
-  /** The names the step receives under an `_IN` spell and promotes. */
-  const conditional = new Set(["OPENAI_BASE_URL", "ATOMA_PROVIDER", "ATOMA_CODEX_BIN"]);
+  const conditional = new Set<string>(CONDITIONAL_ENV_VARS);
   const source: Record<string, string> = {};
   for (const name of AGENT_ENV_NAMES) {
     if (conditional.has(name)) continue;
@@ -40,7 +51,12 @@ function fakeSource(): Record<string, string> {
   }
   source.OPENAI_BASE_URL_IN = "https://base.example";
   source.ATOMA_PROVIDER_IN = "openrouter";
+  source.ATOMA_CLAUDE_BIN_IN = "/opt/claude";
+  source.ATOMA_CLAUDE_ACP_BIN_IN = "/opt/claude-agent-acp";
+  source.ATOMA_ANTIGRAVITY_BIN_IN = "/opt/agy";
+  source.ATOMA_ANTIGRAVITY_EFFORT_IN = "high";
   source.ATOMA_CODEX_BIN_IN = "/opt/codex";
+  source.ATOMA_CODEX_ACP_BIN_IN = "/opt/codex-acp";
   return source;
 }
 
@@ -74,23 +90,24 @@ describe("the agent's environment", () => {
     const env = buildAgentEnv(fakeSource(), { toolCache: "/cache", runDir: "/run" });
     expect(env).toContain("OPENAI_BASE_URL=https://base.example");
     expect(env).toContain("ATOMA_PROVIDER=openrouter");
+    expect(env).toContain("ATOMA_CLAUDE_BIN=/opt/claude");
+    expect(env).toContain("ATOMA_CLAUDE_ACP_BIN=/opt/claude-agent-acp");
+    expect(env).toContain("ATOMA_ANTIGRAVITY_BIN=/opt/agy");
+    expect(env).toContain("ATOMA_ANTIGRAVITY_EFFORT=high");
     expect(env).toContain("ATOMA_CODEX_BIN=/opt/codex");
-    for (const name of ["OPENAI_BASE_URL", "ATOMA_PROVIDER", "ATOMA_CODEX_BIN"]) {
+    expect(env).toContain("ATOMA_CODEX_ACP_BIN=/opt/codex-acp");
+    for (const name of CONDITIONAL_ENV_VARS) {
       expect(env.some((entry) => entry.startsWith(`${name}_IN=`)), `${name}'s _IN spell`).toBe(
         false,
       );
     }
 
-    const silent = buildAgentEnv(
-      {
-        ...fakeSource(),
-        OPENAI_BASE_URL_IN: "",
-        ATOMA_PROVIDER_IN: undefined,
-        ATOMA_CODEX_BIN_IN: "",
-      },
-      { toolCache: "/cache", runDir: "/run" },
-    );
-    for (const name of ["OPENAI_BASE_URL", "ATOMA_PROVIDER", "ATOMA_CODEX_BIN"]) {
+    const unsetSource = fakeSource();
+    for (const name of CONDITIONAL_ENV_VARS) {
+      delete unsetSource[`${name}_IN`];
+    }
+    const silent = buildAgentEnv(unsetSource, { toolCache: "/cache", runDir: "/run" });
+    for (const name of CONDITIONAL_ENV_VARS) {
       expect(silent.some((entry) => entry.startsWith(`${name}=`)), `${name} stays unset`).toBe(
         false,
       );

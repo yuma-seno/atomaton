@@ -306,18 +306,20 @@ if [ -n "$NPM_PKGS" ]; then
   done
 fi
 
-# The Claude Code CLI, which atoma's claude-code provider runs. Not in
-# \`packages.json\`: that npm list is the executables a tool server is started BY,
-# and atoma runs this one itself. A run's own shell is not a route to it --
-# \`shell-guard\` refuses \`claude\`.
+# The Claude Code CLI and its ACP adapter (\`claude-agent-acp\`), which atoma's
+# \`claude-code\` provider runs since v0.11.0. Not in \`packages.json\`: that npm list
+# is the executables a tool server is started BY, and atoma runs these itself. A
+# run's own shell is not a route to them -- \`shell-guard\` refuses \`claude\` and
+# \`claude-agent-acp\`.
 #
 # Unconditional, and here rather than in a project's \`environment.setup_commands\`:
-# every agent run needs it, and a provider's binary is the machinery's to install.
-npm install -g @anthropic-ai/claude-code
+# every agent run may pick a CLI provider, and a provider's binary is the
+# machinery's to install.
+npm install -g @anthropic-ai/claude-code @agentclientprotocol/claude-agent-acp
 
-# The Antigravity CLI (\`agy\`), which atoma's antigravity provider runs, from
-# Google's own installer for the same reason and with the same refusal in
-# \`shell-guard\`.
+# The Antigravity CLI (\`agy\`), which atoma's antigravity provider runs
+# (\`agy acp --stdio\`), from Google's own installer for the same reason and with
+# the same refusal in \`shell-guard\`.
 #
 # Installed into a directory this step owns and then placed by \`sudo install\`,
 # rather than piped straight into a root shell: the installer is fetched from the
@@ -327,12 +329,11 @@ npm install -g @anthropic-ai/claude-code
 curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir "\${RUNNER_TEMP}/antigravity-bin"
 sudo install -m 0755 "\${RUNNER_TEMP}/antigravity-bin/agy" /usr/local/bin/agy
 
-# The Codex CLI is deliberately NOT installed here. There is no Codex
-# subscription behind this repository to test an install against, so where the
-# binary comes from is a person's decision at the point they register
-# \`CODEX_API_KEY\`; \`docs/agents/reference.md\` tells them to put it at
-# \`/usr/local/bin/codex\`, or to set the \`ATOMA_CODEX_BIN\` repository variable.
-# \`shell-guard\` refuses it like the two above.
+# The Codex ACP adapter (\`codex-acp\`), which atoma's \`codex\` provider spawns
+# since v0.11.0 (\`CODEX_API_KEY\`). Distributed directly on npm alongside the two
+# adapters above, and refused in \`shell-guard\` like them; adopters with a custom
+# binary can still override \`ATOMA_CODEX_ACP_BIN\` or \`ATOMA_CODEX_BIN\`.
+npm install -g @agentclientprotocol/codex-acp
 
 # Put the global bin directory on PATH so those names resolve. Outside the block
 # above because the shipped npm list is empty and this install is not.

@@ -239,10 +239,15 @@ export const AGENT_ENV_NAMES: readonly string[] = [
   // defeat the check above it.
   "OPENAI_BASE_URL",
   "ATOMA_PROVIDER",
-  // Which program a CLI provider starts, and therefore which program a provider
-  // credential reaches. A declared secret moving it would aim a key this run
-  // holds at a binary of the project's choosing.
+  // Which program or effort a CLI provider uses, and therefore which binary a
+  // provider credential reaches. A declared secret moving one would aim a key
+  // this run holds at a binary of the project's choosing.
+  "ATOMA_CLAUDE_BIN",
+  "ATOMA_CLAUDE_ACP_BIN",
+  "ATOMA_ANTIGRAVITY_BIN",
+  "ATOMA_ANTIGRAVITY_EFFORT",
   "ATOMA_CODEX_BIN",
+  "ATOMA_CODEX_ACP_BIN",
 ];
 
 /**
@@ -267,7 +272,12 @@ const RUN_STEP_NAMES: readonly string[] = [
   // binary it starts before that check ever runs.
   "ATOMA_PROVIDER_IN",
   "OPENAI_BASE_URL_IN",
+  "ATOMA_CLAUDE_BIN_IN",
+  "ATOMA_CLAUDE_ACP_BIN_IN",
+  "ATOMA_ANTIGRAVITY_BIN_IN",
+  "ATOMA_ANTIGRAVITY_EFFORT_IN",
   "ATOMA_CODEX_BIN_IN",
+  "ATOMA_CODEX_ACP_BIN_IN",
 ];
 
 /**

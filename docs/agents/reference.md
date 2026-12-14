@@ -36,79 +36,40 @@ Selects the client, not the vendor:
 | `orcarouter-responses` | Responses | `ORCAROUTER_API_KEY` | `https://api.orcarouter.ai/v1` |
 | `anthropic` | Anthropic Messages | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` |
 | `github-copilot` | Copilot, over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |
-| `claude-code` | The Claude Code CLI, run in place of an HTTP call | `CLAUDE_CODE_OAUTH_TOKEN` | — no endpoint; the CLI is installed by the runner |
-| `antigravity` | Google Antigravity's CLI (`agy`), run in place of an HTTP call | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | — no endpoint; the CLI is installed by the runner |
-| `codex` | The OpenAI Codex CLI, run in place of an HTTP call | `CODEX_API_KEY` | — no endpoint; atoma runs `/usr/local/bin/codex`, which the runner does not install |
+| `claude-code` | Claude Code over ACP (`claude-agent-acp`) | `CLAUDE_CODE_OAUTH_TOKEN` | — no endpoint; installed by the runner |
+| `antigravity` | Google Antigravity (`agy acp --stdio`) over ACP | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | — no endpoint; installed by the runner |
+| `codex` | OpenAI Codex over ACP (`codex-acp`) | `CODEX_API_KEY` | — no endpoint; installed by the runner |
 
-`claude-code` runs the Claude Code CLI in place of an HTTP call, so it has no
-endpoint of its own: the runner installs the CLI on every run, and each
-completion is one process carrying the run's tool servers and hooks. Its
-credential is `CLAUDE_CODE_OAUTH_TOKEN`, the OAuth token from a Claude Code
-subscription, and `ANTHROPIC_API_KEY` is **not** it: that key authenticates the
-`anthropic` provider and stands in for nothing here. The provider arrived in
-atoma v0.9.0, and this template installs a later release by default, so a
-definition that names it needs nothing else set. A repository that pinned an
-older `atoma_version` is the exception: that binary has no such provider. To use
-it, register the secret and name the provider in the definitions — [moving to a
-different provider](tasks/move-to-a-different-provider.md) is those two edits,
-including removing the credential the definitions were using before. A
-definition that names it may set neither `extra_body` nor `extra_headers`: a
-subprocess has no request body to merge into and no header set to add to.
+`claude-code`, `antigravity`, and `codex` all speak the Agent Client Protocol
+(**ACP**) via local subprocesses (`claude-agent-acp`, `agy acp --stdio`, and
+`codex-acp`) that the runner installs automatically before any tool server starts.
+Because `atoma` v0.11.0 exposes every tool server — including built-in `load_skill`
+— through Atoma's own loopback HTTP MCP bridge, all three CLI providers share full
+rule parity with the HTTP API providers: `load_skill`, `before_tool` / `after_tool` /
+`before_compaction` hooks, `tool_allowlist` / `tool_denylist`, `max_output_chars`,
+`vision`, and `_meta.session_ends` all execute identically inside Atoma's runner host,
+while built-in CLI shell/file tools stay disabled and fail-closed refused.
 
-What follows from a program rather than an endpoint doing the work — the
-in-process tools that do not arrive, and the `mcp__<server>__` prefix an MCP
-tool keeps — is [atoma's own account of the
-provider](https://github.com/yuma-seno/atoma/blob/main/docs/configuration.md#provider-selection).
+Definitions selecting any of these three CLI providers must set neither
+`extra_body` nor `extra_headers` (remember to remove the shipped `X-OrcaRouter-Session-Id`
+header when switching from OrcaRouter): a subprocess has no HTTP request body or
+header set, and `atoma validate` refuses both. The default CLI release this template
+installs is v0.11.0.
 
-`antigravity` runs Google Antigravity's CLI, `agy`, the same way: one `agy -p`
-process per completion, and the runner installs the CLI like the one above. Its
-credential is `ANTIGRAVITY_OAUTH_TOKEN_FILE`, and it is the **contents** of the
-OAuth token file an interactive `agy login` writes under
-`~/.gemini/antigravity-cli/`, not the path to it — a repository secret holds a
-value, and that is what a person copies out of the file. `GEMINI_API_KEY` is
-**not** it, and neither is Application Default Credentials: one bills a Gemini
-Developer API account and the other a Google Cloud project, and this provider
-spends the subscription instead, so it removes both from the CLI's environment.
-A login writes either one token file or a token-and-session pair, and the CLI
-finds the credential under the names both shapes use whichever it was. The pair's
-second half is `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`: optional, and absent is a
-real answer, which is why only a unified login registers it — GitHub cannot store
-an empty secret. A definition that names this provider may set neither
-`extra_body` nor `extra_headers`, for the reason given above. The provider
-arrived in atoma v0.10.0; the release this template installs by default is v0.10.1.
-
-`codex` runs OpenAI's Codex CLI the same way — one `codex exec` process per
-completion, carrying the run's tool servers — so it has no endpoint of its own
-either. Its credential is `CODEX_API_KEY`, the name the CLI's own non-interactive
-documentation gives, and `OPENAI_API_KEY` is **not** it: that key authenticates
-the `openai` provider, and atoma removes it from the CLI's environment so a key
-exported in the run's shell cannot become the account that pays. A run holding
-both credentials is the ambiguity auto-detection refuses, so name the provider
-rather than leaving it to be detected. A definition that selects it may set
-neither `extra_body` nor `extra_headers`, for the reason given above. The
-provider arrived in atoma v0.10.0; a repository that pinned an older
-`atoma_version` has a binary with no such provider, and a definition naming it
-there is refused by the core before the run starts. Unlike the two above, the binary is **not** installed for you — atoma
-starts `/usr/local/bin/codex`, so put it there, or set the `ATOMA_CODEX_BIN`
-repository variable to where it is.
-
-Three things follow from who does the work, as they do for `claude-code`:
-
-1. Atoma's in-process tools do not arrive. `load_skill` has no server behind it,
-   so the run names the tools it could not carry in one warning and continues.
-2. Atoma's hook engine is not on this path. `codex` has its own hook mechanism
-   and this provider writes none, so the tools file's lists and scripts do not
-   apply to a run of this provider.
-3. The CLI's own tools cannot be removed by a flag, so every turn runs under
-   `--sandbox read-only`: they may read, and what writes during a run is atoma's
-   tools over MCP.
+- **`claude-code`** reads `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`), not
+  `ANTHROPIC_API_KEY`.
+- **`antigravity`** reads `ANTIGRAVITY_OAUTH_TOKEN_FILE` (plus optional
+  `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`) holding the bytes from `~/.gemini/antigravity-cli/`,
+  not `GEMINI_API_KEY` or ADC (which are stripped from the CLI's environment).
+- **`codex`** reads `CODEX_API_KEY`, not `OPENAI_API_KEY` (which is stripped from the
+  CLI's environment).
 
 `claude-code` and `antigravity` take a token a login produces rather than a key
-issued to an account, and `codex` takes a key while the login its own CLI would
-keep does not reach the run. Which login, what it leaves on disk, and which
-secret the result goes into is [get a credential for a CLI
-provider](tasks/get-a-credential-for-a-cli-provider.md) — made on a machine of
-yours, because an agent's shell refuses `claude`, `agy` and `codex` by name.
+issued to an account, and `codex` takes an OpenAI API key. Which login, what it
+leaves on disk, and which secret the result goes into is [get a credential for a
+CLI provider](tasks/get-a-credential-for-a-cli-provider.md) — made on a machine of
+yours, because an agent's shell refuses `claude`, `claude-agent-acp`, `agy`, `codex`,
+and `codex-acp` by name.
 
 The two `orcarouter` rows are the shipped default — [get a key from
 OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1).
@@ -196,8 +157,8 @@ nothing enforces this field beyond the definition existing.
 
 ## Repository variables
 
-Three repository **variables** — not secrets — for choosing a provider and for
-reaching it somewhere other than its default host or binary:
+Repository **variables** — not secrets — for choosing a provider and for reaching
+it somewhere other than its default host, binary, or effort setting:
 
 - `ATOMA_PROVIDER` overrides the `provider` in an agent definition. One of the
   eleven values in the table above, not two.
@@ -205,9 +166,11 @@ reaching it somewhere other than its default host or binary:
   (`OPENROUTER_BASE_URL`, `ANTHROPIC_BASE_URL`, and so on), for the same reason
   each has its own credential. Reaching a provider the table does not list is
   [a task of its own](tasks/reach-a-provider-the-table-does-not-list.md).
-- `ATOMA_CODEX_BIN` is where `codex` finds its binary when it is not at
-  `/usr/local/bin/codex`. Nothing installs that CLI for a run, so an adopter that
-  puts it somewhere else — through `environment.setup_commands`, say — names the
-  path here.
+- `ATOMA_CLAUDE_ACP_BIN` / `ATOMA_CLAUDE_BIN` override the `claude-agent-acp` /
+  `claude` executables for `claude-code`.
+- `ATOMA_ANTIGRAVITY_BIN` / `ATOMA_ANTIGRAVITY_EFFORT` override the `agy` binary
+  path or reasoning effort (`low`, `medium`, `high`, `xhigh`, `max`) for `antigravity`.
+- `ATOMA_CODEX_ACP_BIN` / `ATOMA_CODEX_BIN` override the `codex-acp` / `codex`
+  executables for `codex`.
 
 None may be declared in `tools.secrets`; each is reserved for that reason.

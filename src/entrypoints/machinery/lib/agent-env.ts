@@ -79,7 +79,16 @@ export function buildAgentEnv(
   // non-empty — an empty ATOMA_PROVIDER would defeat Atoma's provider
   // auto-detection, an empty base URL would point every request at
   // "/chat/completions", and an empty CLI path names no binary at all.
-  for (const name of ["OPENAI_BASE_URL", "ATOMA_PROVIDER", "ATOMA_CODEX_BIN"] as const) {
+  for (const name of [
+    "OPENAI_BASE_URL",
+    "ATOMA_PROVIDER",
+    "ATOMA_CLAUDE_BIN",
+    "ATOMA_CLAUDE_ACP_BIN",
+    "ATOMA_ANTIGRAVITY_BIN",
+    "ATOMA_ANTIGRAVITY_EFFORT",
+    "ATOMA_CODEX_BIN",
+    "ATOMA_CODEX_ACP_BIN",
+  ] as const) {
     const value = source[`${name}_IN`];
     if (value !== undefined && value !== "") entries.push([name, value]);
   }

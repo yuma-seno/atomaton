@@ -1,8 +1,8 @@
 # Setup
 
 Everything you do to get from an empty repository to a first agent run, in the
-order to do it. Getting the deliverable into the tree is the step before these,
-in [the README](../README.md).
+order to do it, and the one step that can only follow that run. Getting the
+deliverable into the tree is the step before these, in [the README](../README.md).
 
 1. **Enable GitHub Actions in the target repository.** Nothing dispatches an
    agent until it is on.
@@ -87,6 +87,16 @@ in [the README](../README.md).
    agent definition
    is](agents/overview.md), and how to add one of your own. [How to ask, and what happens
    next](work/how-it-works/what-starts-a-run.md#how-to-ask).
+
+10. **Turn on GitHub Pages, if you want the issue tree.** The
+    `atomaton-dashboard` branch does not exist until a run has written it, so this
+    step waits for the first run. Open **Settings > Pages**, set **Source** to
+    **Deploy from a branch**, and choose `atomaton-dashboard` with **`/ (root)`**.
+    `index.html` is then served at `https://<owner>.github.io/<repo>/`; without
+    this step the branch is written on every run and nothing serves it. GitHub
+    serves Pages from a public repository on any plan, and from a private one on
+    Pro, Team or Enterprise Cloud. [What the page shows, and when it is
+    written](work/how-it-works/the-issue-tree-dashboard.md).
 
 A repository that already has a `ci.yml`, a `release.yml` and a ruleset requiring the
 check it produces leaves this path at steps 6 and 7 — those two settings are replaced

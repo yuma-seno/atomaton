@@ -10,8 +10,9 @@ in [its configuration
 reference](https://github.com/yuma-seno/atoma/blob/main/docs/configuration.md#provider-selection).
 
 Every login here happens on a machine of yours, never inside a run: an agent's shell
-refuses `claude`, `agy` and `codex` by name, because each belongs to the provider that
-runs it and a shell is not a route to it. The secret is how the result travels.
+refuses `claude`, `claude-agent-acp`, `agy`, `codex` and `codex-acp` by name,
+because each belongs to the provider that runs it and a shell is not a route to
+it. The secret is how the result travels.
 
 ## `claude-code`
 
@@ -22,7 +23,8 @@ claude setup-token
 ```
 
 That string is `CLAUDE_CODE_OAUTH_TOKEN`, and it is the whole of the setup — the runner
-installs `claude` on every run, so nothing else has to be arranged.
+installs `@anthropic-ai/claude-code` and `@agentclientprotocol/claude-agent-acp` on
+every run, so nothing else has to be arranged.
 
 `ANTHROPIC_API_KEY` is not it. That key authenticates the `anthropic` provider and stands
 in for nothing here, and a run holding both credentials is the ambiguity auto-detection
@@ -83,7 +85,7 @@ and the CLI is given a `CODEX_HOME` of its own, so nothing under that directory 
 session included — reaches the run: the API key is the credential this provider has a name
 for, and a login-shaped one would need a name it does not have.
 
-**The binary is not installed for you.** Put `codex` at `/usr/local/bin/codex` — from
-`environment.setup_commands`, say — or set the [`ATOMA_CODEX_BIN` repository
-variable](../reference.md#repository-variables) to where you put it. Without one of the
-two the run resolves the provider and then fails to start its first completion.
+**The runner installs `@agentclientprotocol/codex-acp`** alongside the adapters
+above on every run, so the API key is the only required setup. To point at a
+different adapter or binary, set the
+[`ATOMA_CODEX_ACP_BIN` / `ATOMA_CODEX_BIN` repository variables](../reference.md#repository-variables).
