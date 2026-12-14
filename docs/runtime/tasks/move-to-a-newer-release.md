@@ -84,12 +84,17 @@ a flag:
   otherwise the issue is yours to work through, and the restoring commits go on the
   same branch.
 
-A restoring commit is an agent's, on a pull request the machinery opened, and neither
-of those facts moves the other: the update stands down on a branch whose tree is no
-longer the one it applied, so the final form goes through the ordinary lane — your CI
-and the reviewer, on that head — and is merged by a person. `.github/**` is a governed
-path, and the machinery's exemption is for the pull request it opened with nothing to
-restore.
+A restoring commit is an agent's, on a pull request the machinery opened, and neither of
+those facts moves the other. The machinery dispatches no further update onto a branch
+whose tree is no longer the one it applied — it stands down, and says so on the thread —
+so the final form goes through the ordinary lane: your CI and the reviewer, on the head
+those commits make. A person merges it.
+
+Not because the exemption has shrunk: it is bounded by the pull request the machinery
+opened and never by what that pull request's commits are. Two gates leave the merge to a
+person, and both are about this pull request rather than about who wrote the last commit
+— it is authored by a person (the token's owner), which is `human-authored`, and it
+changes `.github/**`, which is `governance-change`.
 
 ## What the verdict rests on
 
@@ -198,14 +203,17 @@ git switch -c take-release
 base=$(git show HEAD:.github/atomaton-release.json | jq -r .version)
 gh release download v0.1.115 -R yuma-seno/atomaton -p atomaton-delivery.zip
 unzip -o atomaton-delivery.zip   # the archive holds .github/, so run this at the repository root
-git add -A
 gh release download "$base" -R yuma-seno/atomaton -p atomaton-delivery.zip -O atomaton-base.zip
 d=$(mktemp -d) && unzip -q atomaton-base.zip -d "$d"
 
 # Every path this tree had written itself: it differs from the release it came from.
+# The base release first: whether it shipped the path says what the path was, and
+# only then does HEAD say what this tree did with it.
 jq -r '.files[]' .github/atomaton-release.json | while IFS= read -r p; do
-  if ! git show "HEAD:$p" > /dev/null 2>&1; then echo "deleted here: $p"
-  elif [ -f "$d/$p" ] && ! git show "HEAD:$p" | cmp -s - "$d/$p"; then echo "changed here: $p"
+  if [ ! -f "$d/$p" ]; then
+    if git show "HEAD:$p" > /dev/null 2>&1; then echo "yours where the release adds one: $p"; fi
+  elif ! git show "HEAD:$p" > /dev/null 2>&1; then echo "deleted here: $p"
+  elif ! git show "HEAD:$p" | cmp -s - "$d/$p"; then echo "changed here: $p"
   fi
 done
 
@@ -213,13 +221,18 @@ done
 rm -rf "$d" atomaton-base.zip atomaton-delivery.zip
 ```
 
-Every path that list prints is one decision. `git checkout HEAD -- <path>` puts yours
-back over the release's copy; leaving it alone keeps the release's. The comparison is
-against the release this tree came from and not against the one being taken, which is
-the half that is easy to get wrong: a path the release changed and you never touched
-differs from the new release and is not a local difference at all. Nothing on the list is
-deleted either way, so the paths upstream stopped shipping are still the separate list
-[above](#what-it-does-not-touch).
+Every path that list prints is one decision, and the line says which kind it is:
+`changed here` is a path you edited, `deleted here` one you deleted that the release still
+ships, and `yours where the release adds one` a file of yours standing where the release
+now brings its own. `git checkout HEAD -- <path>` puts yours back over the release's copy;
+leaving it alone keeps the release's. The comparison is against the release this tree came
+from and not against the one being taken, which is the half that is easy to get wrong: a
+path the release changed and you never touched differs from the new release and is not a
+local difference at all. Nothing on the list is deleted either way, so the paths upstream
+stopped shipping are still the separate list [above](#what-it-does-not-touch).
+
+The archive is downloaded into the repository root and removed at the end, so it is
+untracked while the procedure runs and nothing stages it.
 
 Name the version rather than taking `latest`, and read the upstream changes between
 yours and the next one (`gh release view`, or compare the two tags) rather than

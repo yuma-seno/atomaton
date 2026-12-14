@@ -101,11 +101,15 @@ deploy:
 #     standing where the release ships one) is written down rather than merged: the
 #     first-stage check opens one follow-up issue naming each path with the old
 #     content's source, the restoring commits go on the update branch, and the
-#     machinery does not merge that pull request on the way past. The final form is
-#     the head those commits make, judged by the ordinary CI and the reviewer like
-#     any other pull request -- and merged by a person, which is this section still
-#     applying: the exemption below is the machinery's, and a restoring commit is an
-#     agent's.
+#     machinery does not merge that pull request on the way past: a run that finds a
+#     tree it did not produce stands down, and the verdict refuses while there is
+#     something to restore. The final form is the head those commits make, judged by
+#     the ordinary CI and the reviewer like any other pull request -- and merged by a
+#     person. That is not the exemption below shrinking: it is bounded by the pull
+#     request the machinery opened, and never by what that pull request's commits
+#     are. It is `human-authored` (the update pull request is authored by the token's
+#     owner, a person) and `governance-change` (it changes `.github/**`) that leave
+#     the merge to them.
 #   - An overwrite that drops a `checks` entry is not merged on the green of the
 #     head either. A pull request's checks are planned from the DEFAULT branch's
 #     `checks` (`plan-checks.ts`), so that green is the list the tree is leaving

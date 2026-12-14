@@ -131,8 +131,16 @@ const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/ru
  *
  * The loop walks the NEW release's own file list rather than `git diff`, which is the
  * domain the plan enumerates: a path this tree DELETED is on that list and appears in no
- * diff against the extract, and a path the release adds under a file of the adopter's is
- * a file the adopter has to decide about.
+ * diff against the extract. The base release's own copy is the discriminator, and the
+ * order of the branches is the whole of it: whether `$d/$p` is there says what the path
+ * WAS, and only then does `HEAD:$p` say what this tree did with it. Asked the other way
+ * round, a path the release newly ADDS reads as one this tree deleted — and a file of
+ * the adopter's standing where the release adds one is never reported at all, which is
+ * the case the extract silently replaces.
+ *
+ * Nothing here stages anything. `gh release download` puts the archive in the working
+ * directory, which this procedure requires to be the repository root, and an
+ * `git add -A` after the extract would put that archive in the reader's next commit.
  *
  * `tag` is the release being taken.
  */
@@ -145,14 +153,17 @@ export function handProcedureCommands(tag: string): string[] {
     "base=$(git show HEAD:.github/atomaton-release.json | jq -r .version)",
     `gh release download ${tag} -R ${UPSTREAM_REPOSITORY} -p ${ASSET_NAME}`,
     `unzip -o ${ASSET_NAME}   # the archive holds .github/, so run this at the repository root`,
-    "git add -A",
     `gh release download "$base" -R ${UPSTREAM_REPOSITORY} -p ${ASSET_NAME} -O atomaton-base.zip`,
     'd=$(mktemp -d) && unzip -q atomaton-base.zip -d "$d"',
     "",
     "# Every path this tree had written itself: it differs from the release it came from.",
+    "# The base release first: whether it shipped the path says what the path was, and",
+    "# only then does HEAD say what this tree did with it.",
     "jq -r '.files[]' .github/atomaton-release.json | while IFS= read -r p; do",
-    '  if ! git show "HEAD:$p" > /dev/null 2>&1; then echo "deleted here: $p"',
-    '  elif [ -f "$d/$p" ] && ! git show "HEAD:$p" | cmp -s - "$d/$p"; then echo "changed here: $p"',
+    '  if [ ! -f "$d/$p" ]; then',
+    '    if git show "HEAD:$p" > /dev/null 2>&1; then echo "yours where the release adds one: $p"; fi',
+    '  elif ! git show "HEAD:$p" > /dev/null 2>&1; then echo "deleted here: $p"',
+    '  elif ! git show "HEAD:$p" | cmp -s - "$d/$p"; then echo "changed here: $p"',
     "  fi",
     "done",
     "",

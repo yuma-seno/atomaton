@@ -44,15 +44,25 @@
  *   cannot see a path this tree deleted: the extract created it, so it is already
  *   upstream's copy and nothing differs. The release's own manifest is the domain the
  *   plan enumerates.
+ * - **What a path was comes from the base release, and only then what happened to it.**
+ *   `HEAD` alone cannot tell a path the reader deleted from one the release has just
+ *   added, and it says nothing at all about a file of the reader's standing where the
+ *   release adds one — the case the extract replaces with the reader's copy gone.
+ * - **The block stages nothing.** The archive is downloaded into the repository root and
+ *   removed there; `git add -A` between the two would commit the archive.
  * - **The page still says what happens to what it replaces.** The prose is the part that
  *   stops the next editor from describing the route as a second way to do the same
  *   thing, and the part that tells a reader their copy is still in `HEAD`.
  *
  * What this cannot see: whether the block still works. Nothing here runs it — a shell
  * guard refuses `git init` to an agent, and the block needs a repository and two release
- * assets. Each part of it is the update's own measurement (`release-files.ts` reads the
- * same manifest, `update-plan.ts` makes the same comparison), and the restore is
- * `git show HEAD:<path>`, which needs no fixture to be right.
+ * assets. It HAS been run, once, outside this file: the extracted block against stubs for
+ * `git`, `gh` and `unzip`, over a tree with an edited path, a deleted path, a file of the
+ * reader's where the release adds one, and a path the release adds with nothing under it.
+ * Corrected, it printed `changed here` / `deleted here` / `yours where the release adds
+ * one` and nothing for the fourth. Before that fix it printed the release's new path as
+ * `deleted here` — a deletion the reader never made — and said nothing about the reader's
+ * own file, whose copy the extract had just replaced.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -131,12 +141,49 @@ describe("the by-hand upgrade route", () => {
 
     const base = lineAt("base=$(git show HEAD:.github/atomaton-release.json");
     const extract = lineAt("unzip -o ");
-    const compare = lineAt("elif [ -f \"$d/$p\" ]");
+    const compare = lineAt('elif ! git show "HEAD:$p" | cmp');
     expect(base, "the base release is read from the commit").toBeGreaterThan(-1);
     expect(extract, "the block still downloads and extracts the archive").toBeGreaterThan(-1);
     expect(base, "read before the extract replaces the file it names").toBeLessThan(extract);
     expect(compare, "the extract alone reports nothing about what it replaced").toBeGreaterThan(extract);
     expect(block.join("\n"), "the comparison needs both releases' assets").toContain('gh release download "$base"');
+  });
+
+  /**
+   * What the path WAS comes from the base release, and what this tree did with it comes
+   * from `HEAD` only after that. The order is the whole of it, and it was wrong once:
+   * with `HEAD` asked first, a path the release newly ADDS reads as one the reader
+   * deleted, and a file of the reader's standing where the release adds one is never
+   * printed at all — while the extract has already replaced it. The base release's copy
+   * is the only thing in the block that can tell the three apart.
+   */
+  test("the base release decides what a path was, before HEAD decides what happened to it", () => {
+    const block = handProcedureCommands("v0.2.0");
+    const at = (needle: string) => block.findIndex((line) => line.trimStart().startsWith(needle));
+    const baseFirst = at('if [ ! -f "$d/$p" ]');
+    const added = at('if git show "HEAD:$p" > /dev/null 2>&1; then echo "yours where the release adds one');
+    const deleted = at("elif ! git show");
+    expect(baseFirst, "the base release's own copy is the first question asked of a path").toBeGreaterThan(-1);
+    expect(added, "a file of the reader's where the release adds one is reported").toBeGreaterThan(baseFirst);
+    expect(deleted, "and only a path the base shipped can read as deleted").toBeGreaterThan(added);
+    // No branch prints anything for a path the base never shipped and HEAD does not have:
+    // that is the release adding a file, which is not a local difference.
+    expect(block.join("\n"), "a released-only path is not news").not.toContain("added here");
+  });
+
+  /**
+   * The archive is downloaded into the repository root, which the block requires, and
+   * removed at the end. Anything that stages the tree in between would put the archive
+   * itself in the reader's next commit — and nothing here reads the index: the two sides
+   * are `git show HEAD:` and the extracted base release.
+   */
+  test("the block stages nothing, so the archive is never committed", () => {
+    const joined = handProcedureCommands("v0.2.0").join("\n");
+    expect(joined, "the archive lives in the repository root while the block runs").toContain(
+      "unzip -o atomaton-delivery.zip",
+    );
+    expect(joined, "and nothing stages it").not.toMatch(/^git add /m);
+    expect(joined, "it is removed from the worktree at the end").toContain("rm -rf");
   });
 
   /**
