@@ -1,0 +1,707 @@
+diff --git a/.github/atomaton/config.yaml b/.github/atomaton/config.yaml
+index 29cd64ba7..29dbcc38e 100644
+--- a/.github/atomaton/config.yaml
++++ b/.github/atomaton/config.yaml
+@@ -50,6 +50,14 @@ checks:
+         - "bun run src/entrypoints/machinery/scan-secrets.ts"
+         - "bun run typecheck"
+         - "bun run synth"
++        # Would the release before this one survive taking this tree? The answer is not
++        # obvious from a diff: the update pull request's required check is the PREVIOUS
++        # release's code reading this release's tree, so a path this release stops
++        # shipping can leave that check unable to run at all -- and the delivered
++        # ruleset has no bypass, which leaves every adopter unable to merge the update.
++        # Needs `gh` and the network (it downloads the previous release), and a release
++        # it cannot read is a failure rather than a pass.
++        - "bun run src/verify-update.ts"
+         - "bun run test"
+ 
+   # your_workflow: ci.yml
+diff --git a/docs/template/architecture.md b/docs/template/architecture.md
+index 657fc13c6..d3e9f48ef 100644
+--- a/docs/template/architecture.md
++++ b/docs/template/architecture.md
+@@ -80,9 +80,16 @@ One more file sits at that root and is neither a driver nor a layer:
+ `src/verify-release-archive.ts`, which `publish-release.sh` runs against the built
+ artifact just before it publishes it. It ships nowhere — an adopter has no release
+ to build — so it belongs to no layer either, and the layering test pins the root's
+-contents by name so that a fourth file arrives as a decision rather than as a
++contents by name so that another file arrives as a decision rather than as a
+ directory nobody's rule covers.
+ 
++Beside it, `src/verify-update.ts` runs on every pull request, from the `verify`
++check's commands: it takes this tree's release with the release before it — the
++published one's own deliverable validation, against the tree this checkout would
++publish — which is the pair an adopter's update pull request is the first to
++exercise, and the one nothing ran before a release existed. It ships nowhere for
++the same reason the archive check does: only this repository has both ends.
++
+ **Every import in it is one an outer layer can justify.** The workflow sources
+ are the type-checked callers of the machinery scripts: each imports a script's
+ `ref` and `Args` (`entrypoints/machinery/lib/script-ref.ts`) rather than
+diff --git a/src/verify-update.ts b/src/verify-update.ts
+new file mode 100644
+index 000000000..00b5beaa6
+--- /dev/null
++++ b/src/verify-update.ts
+@@ -0,0 +1,301 @@
++#!/usr/bin/env bun
++/**
++ * verify-update.ts — take this checkout's release with the release before it, in CI.
++ *
++ * ## The stop this exists for
++ *
++ * v0.42.1 moved `defaults.yaml` from `atomaton-runtime/tools/` to the runtime root.
++ * The update's plan deleted the old path from every tree that had not touched it, and
++ * the check that gates the update pull request read it out of that same tree: the
++ * check runs the DEFAULT branch's `validate-deliverable.ts` against the pull request's
++ * tree, and the version doing the reading was the previous release's, which spells the
++ * path the release had just stopped shipping. It died with
++ *
++ *     could not write the tools file from config.yaml: ENOENT ... /tools/defaults.yaml
++ *
++ * so the required check never went green. The delivered ruleset has no bypass, so no
++ * adopter could merge the update, and every one of them needed a ruleset edit and a
++ * hand merge to take the release. Nothing anywhere had run that pair -- the previous
++ * release's machinery, the new release's tree -- before the release existed, which is
++ * the whole of what this script adds.
++ *
++ * ## What is simulated, and what is not
++ *
++ * It runs the latest published release's own `validate-deliverable.ts` against the
++ * tree `dist/` would publish, in a scratch directory. The tree is not composed by
++ * applying the update: a tree that is exactly the previous release has nothing for the
++ * plan to decide, so what the update pull request would hold IS this release's tree.
++ * The subject of the simulation is the other half -- that release's machinery reading
++ * it -- and that is the part that ran for the first time on adopter repositories.
++ *
++ * The previous release's *workflows* are not run. Neither GitHub nor this script can
++ * start them here, so the deliverable validation is the one entry point that runs as
++ * the workflows run it: from the previous release's checkout, with the tree under
++ * review passed as `--root`. A stall that only the old workflows' own plumbing could
++ * produce is not this check's.
++ *
++ * ## Why the tree's manifest is stamped with the previous version
++ *
++ * The release being published has no asset yet -- that is what "before the release"
++ * means -- and `validate-deliverable.ts` answers `cannot check` (exit 2) for a tree
++ * claiming a release it cannot download. Stamping the claim to the previous release
++ * makes it judge the tree by the rules compiled into itself, which is how it treats a
++ * tree of its own release, and which does not change a single read of the tree
++ * underneath: the tools file it failed to write in v0.42.1 is written from the tree
++ * under `--root` either way. What that leaves unmeasured is the cross-release
++ * declaration fetch these very trees will exercise once the asset exists; every
++ * pull request of this release runs it against the published asset on its own.
++ *
++ * ## Why `atoma` is a stub
++ *
++ * The binary on a runner is the current one, never the previous release's, so its
++ * verdict says nothing about the pair being simulated, and the agent-definition half
++ * of the validation is `atomaton-validate-pr.yml`'s on every pull request of this
++ * release. The stub answers success, so the run reaches the reads that ARE the
++ * subject: the previous release's own paths, against a tree that no longer has them.
++ *
++ * ## A failure to read is a failure
++ *
++ * No readable previous release, no `validate-deliverable.ts` in it, a `dist/` that was
++ * never built: each is reported as an error and fails the run. "Could not check" is
++ * not "consistent" -- the same rule `validate-deliverable.ts` holds itself to -- and a
++ * gate that passes when it did not run is cover that is not.
++ *
++ * A tree that is exactly the latest release has nothing to take and says so. That is
++ * true right after a release and lasts until the first change under `src/`.
++ *
++ * Usage:
++ *   verify-update.ts [--dist dist] [--from vX.Y.Z]
++ */
++import { spawnSync } from "node:child_process";
++import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { dirname, join } from "node:path";
++import { parseArgs } from "node:util";
++import { latestReleaseTag, releaseFiles, type ReleaseFiles } from "./entrypoints/machinery/lib/release-files.ts";
++import { RELEASE_MANIFEST } from "./domain/machinery/machinery-layout.ts";
++import { buildManifest, type ReleaseManifest } from "./domain/machinery/release-manifest.ts";
++
++/** The tree `dist/` holds, keyed the way a release keys it: `.github/...`. */
++export interface Candidate {
++  /** The release the tree claims to be, as `build-dist.ts` wrote it. */
++  readonly version: string;
++  readonly files: ReadonlyMap<string, string>;
++}
++
++/** What one simulation found. `problems` empty means the update can be taken. */
++export interface Outcome {
++  /**
++   * One line per reason the previous release cannot take this tree. Each is printed
++   * as a `::error::`, so CI annotates it and a release stops before it publishes.
++   */
++  readonly problems: readonly string[];
++  /** Worth saying when nothing is wrong: what ran, or that there was nothing to take. */
++  readonly notice?: string;
++}
++
++/** Every file under `dir`, keyed `prefix/name` with POSIX separators. */
++function walk(dir: string, prefix: string, out: string[] = []): string[] {
++  for (const entry of readdirSync(dir, { withFileTypes: true })) {
++    const here = `${prefix}/${entry.name}`;
++    if (entry.isDirectory()) walk(join(dir, entry.name), here, out);
++    else out.push(here);
++  }
++  return out;
++}
++
++/** The candidate tree, or the reason it is not there to simulate. */
++export function candidateTree(dist: string): Candidate | { why: string } {
++  const shipped = join(dist, ".github");
++  if (!existsSync(shipped)) {
++    return { why: `${shipped} does not exist: \`bun run synth\` writes it, and nothing can be simulated without it` };
++  }
++  const manifestPath = join(dist, RELEASE_MANIFEST);
++  if (!existsSync(manifestPath)) {
++    return { why: `${join(dist, RELEASE_MANIFEST)} does not exist, so this tree cannot say which release it is` };
++  }
++  let version: string;
++  try {
++    const parsed = JSON.parse(readFileSync(manifestPath, "utf8")) as Partial<ReleaseManifest>;
++    if (typeof parsed.version !== "string" || parsed.version === "") {
++      return { why: `${manifestPath} carries no version` };
++    }
++    version = parsed.version;
++  } catch (error) {
++    return { why: `${manifestPath} could not be parsed: ${(error as Error).message}` };
++  }
++  const files = new Map<string, string>();
++  for (const path of walk(shipped, ".github")) files.set(path, readFileSync(join(dist, path), "utf8"));
++  return { version, files };
++}
++
++/**
++ * The tree the previous release's check is run against: this release's, claiming to be
++ * the previous one.
++ *
++ * Nothing else is changed. The stamp is the one fact the simulation invents, and the
++ * header says why.
++ */
++export function intakeTree(candidate: Candidate, claimed: string): Map<string, string> {
++  const files = new Map(candidate.files);
++  files.set(RELEASE_MANIFEST, `${JSON.stringify(buildManifest(claimed, candidate.files.keys()), null, 2)}\n`);
++  return files;
++}
++
++/** Where the previous release keeps its deliverable validation, or null when it ships none. */
++function validationScript(files: ReadonlyMap<string, string>): string | null {
++  for (const path of files.keys()) {
++    if (path.endsWith("/scripts/validate-deliverable.ts")) return path;
++  }
++  return null;
++}
++
++function writeTree(dir: string, files: ReadonlyMap<string, string>): void {
++  for (const [path, content] of files) {
++    const at = join(dir, path);
++    mkdirSync(dirname(at), { recursive: true });
++    writeFileSync(at, content);
++  }
++}
++
++/** What the previous release's own check said. */
++interface Verdict {
++  readonly problems: readonly string[];
++}
++
++/**
++ * Run `from`'s `validate-deliverable.ts` the way its workflow runs it: from that
++ * release's own checkout, with the tree under review passed as `--root`.
++ *
++ * The three exit codes are the script's own, and they are kept apart because they mean
++ * different things to a person: 1 is the tree, 2 is the check, anything else is a crash
++ * and is relayed verbatim.
++ */
++function runPreviousCheck(from: string, previous: ReleaseFiles, intake: ReadonlyMap<string, string>): Verdict {
++  const script = validationScript(previous.files);
++  if (script === null) {
++    return { problems: [`${from} ships no \`scripts/validate-deliverable.ts\`, so there is no check to run this tree with`] };
++  }
++
++  const dir = mkdtempSync(join(tmpdir(), "verify-update-"));
++  try {
++    const previousTree = join(dir, "previous");
++    const intakeDir = join(dir, "intake");
++    writeTree(previousTree, previous.files);
++    writeTree(intakeDir, intake);
++
++    // The stub the header accounts for. `atoma validate` is asked once per agent
++    // definition in the tree; this answers what a runner's own binary cannot answer
++    // about the pair.
++    const atoma = join(dir, "atoma");
++    writeFileSync(atoma, "#!/bin/sh\nexit 0\n");
++    chmodSync(atoma, 0o755);
++
++    const report = join(dir, "report.txt");
++    const cannotCheck = join(dir, "cannot-check.txt");
++    const run = spawnSync(
++      "bun",
++      [
++        "run",
++        script,
++        "--root", intakeDir,
++        "--atoma", atoma,
++        "--report", report,
++        "--cannot-check", cannotCheck,
++      ],
++      { cwd: previousTree, encoding: "utf8" },
++    );
++
++    // Both files are written on every path the script takes, and an ABSENT one means
++    // the step never ran -- so an absent file is a crash even when the exit code looks
++    // like a verdict.
++    const readOr = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
++    const lines = (text: string): string[] => text.split("\n").map((line) => line.trim()).filter(Boolean);
++
++    if (run.status === 0) {
++      const found = lines(readOr(report));
++      return found.length === 0 ? { problems: [] } : { problems: found.map((line) => `${from}'s check reports: ${line}`) };
++    }
++    if (run.status === 1) {
++      const found = lines(readOr(report));
++      const said = found.length > 0 ? found : lines(run.stderr);
++      return { problems: said.map((line) => `${from}'s check reports: ${line}`) };
++    }
++    if (run.status === 2) {
++      const reason = lines(readOr(cannotCheck)).join(" ") || lines(run.stderr).join(" ") || "no reason given";
++      return { problems: [`${from}'s check could not be performed on this tree: ${reason}`] };
++    }
++    const detail = lines(`${run.stderr}\n${run.stdout}`).slice(0, 5).join(" / ");
++    return { problems: [`${from}'s check exited ${run.status ?? "on a signal"}: ${detail || "no output"}`] };
++  } finally {
++    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
++  }
++}
++
++/**
++ * The whole check: read both ends, then run the previous release's own validation
++ * against the tree this checkout would publish.
++ *
++ * The two readers are parameters so that the fixtures a test builds can stand in for a
++ * released asset and for GitHub's answer about which release is latest, and so that
++ * nothing outside this function decides where either comes from.
++ */
++export function verifyUpdate(opts: {
++  dist: string;
++  from?: string;
++  release?: (tag: string) => { files: ReleaseFiles } | { why: string };
++  latest?: () => string | null;
++}): Outcome {
++  const candidate = candidateTree(opts.dist);
++  if ("why" in candidate) return { problems: [candidate.why] };
++
++  const from = opts.from ?? (opts.latest ?? latestReleaseTag)();
++  if (from === null) {
++    return {
++      problems: [
++        "could not read which release is the latest, so there is no previous release's machinery to simulate: " +
++          "`gh api` needs GH_TOKEN (the workflow's `github.token` is enough), and `--from vX.Y.Z` names the release without it",
++      ],
++    };
++  }
++  const to = candidate.version;
++  if (from === to) {
++    return { problems: [], notice: `nothing to take: this tree is ${to} itself, the latest release` };
++  }
++
++  const previous = (opts.release ?? releaseFiles)(from);
++  if ("why" in previous) {
++    return { problems: [`could not read ${from}, so the pair this checks could not be assembled: ${previous.why}`] };
++  }
++
++  const verdict = runPreviousCheck(from, previous.files, intakeTree(candidate, from));
++  if (verdict.problems.length > 0) return { problems: verdict.problems };
++  return { problems: [], notice: `${from}'s own deliverable validation passes on ${to}'s tree: the update can be taken` };
++}
++
++/** Print the outcome as workflow annotations; a run with no problems exits 0. */
++function report(outcome: Outcome): void {
++  for (const problem of outcome.problems) console.log(`::error::${problem}`);
++  if (outcome.problems.length === 0 && outcome.notice) console.log(`::notice::${outcome.notice}`);
++  if (outcome.problems.length > 0) process.exitCode = 1;
++}
++
++function main(): void {
++  const usage = "usage: verify-update.ts [--dist dist] [--from vX.Y.Z]";
++
++  let values: { dist?: string; from?: string };
++  try {
++    ({ values } = parseArgs({
++      args: Bun.argv.slice(2),
++      options: { dist: { type: "string" }, from: { type: "string" } },
++      strict: true,
++    }));
++  } catch (error) {
++    return report({ problems: [`${(error as Error).message}; ${usage}`] });
++  }
++
++  const from = values.from?.trim() || undefined;
++  report(verifyUpdate({ dist: values.dist?.trim() || "dist", from }));
++}
++
++if (import.meta.main) main();
+diff --git a/tests/contract/layering.test.ts b/tests/contract/layering.test.ts
+index 174546077..e491e6f44 100644
+--- a/tests/contract/layering.test.ts
++++ b/tests/contract/layering.test.ts
+@@ -164,12 +164,13 @@ describe("the dependency rule", () => {
+   /**
+    * The root is not a layer, so what sits in it is named rather than covered.
+    *
+-   * Two are the drivers `bun run synth` runs. The third is the release verification,
+-   * which `publish-release.sh` runs at publish time from this checkout and which ships
+-   * nowhere: it has no caller in the runtime, so no layer can own it, and putting it
+-   * inside one would make a file nobody executes there part of the shipped tree.
++   * Two are the drivers `bun run synth` runs. The other two are the verifications: the
++   * release archive, which `publish-release.sh` runs at publish time, and the update,
++   * which the `verify` job runs on every pull request. Neither ships and neither has a
++   * caller in the runtime, so no layer can own them, and putting one inside a layer
++   * would make a file nobody executes there part of the shipped tree.
+    */
+-  test("only the synth drivers and the release verification sit at src/'s root", () => {
++  test("only the synth drivers and the verifications sit at src/'s root", () => {
+     const rootFiles = readdirSync(SRC, { withFileTypes: true })
+       .filter((e) => e.isFile())
+       .map((e) => e.name)
+@@ -178,6 +179,7 @@ describe("the dependency rule", () => {
+       "build-dist.ts",
+       "synth-workflows.ts",
+       "verify-release-archive.ts",
++      "verify-update.ts",
+     ]);
+   });
+ 
+diff --git a/tests/contract/verify-update.test.ts b/tests/contract/verify-update.test.ts
+new file mode 100644
+index 000000000..86a7c576a
+--- /dev/null
++++ b/tests/contract/verify-update.test.ts
+@@ -0,0 +1,322 @@
++/**
++ * verify-update.test.ts — the previous release's machinery is run against the tree
++ * this checkout would publish, before the release exists.
++ *
++ * ## The failure this exists for
++ *
++ * v0.42.1 moved `defaults.yaml` from `atomaton-runtime/tools/` to the runtime root, and
++ * the update's plan deleted the old path from every tree that had not touched it. The
++ * check that gates the update pull request runs the DEFAULT branch's
++ * `validate-deliverable.ts` against the pull request's tree, so the reading was done by
++ * the PREVIOUS release's code — which spells the path the release had just stopped
++ * shipping. It died with
++ *
++ *     could not write the tools file from config.yaml: ENOENT ... /tools/defaults.yaml
++ *
++ * and the required check never went green. No adopter could merge the update, and every
++ * one of them needed a ruleset edit and a hand merge. Nothing had run that pair before
++ * the release existed.
++ *
++ * ## What the fixtures are, and what they are not
++ *
++ * They are not a copy of v0.42.0. The previous release here ships one small script that
++ * does the two things the real one does and nothing else: refuses a tree that claims a
++ * release it is not (the fetch this check stamps around), and reads its defaults out of
++ * the tree under review (the read that died). A fixture that reproduced v0.42.0's
++ * bundles would test whether this file can copy them, not whether the check notices a
++ * release that takes a path away.
++ *
++ * Both ends are built the way the release builds them: `dist/` with `buildManifest`,
++ * the asset with the same `(cd tree && zip -qr … .github)` that `publish-release.sh`
++ * runs, and both reached through the fake `gh` the machinery's own tests use, so the
++ * download is exercised rather than stubbed.
++ */
++import { describe, expect, test } from "bun:test";
++import { spawnSync } from "node:child_process";
++import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { dirname, join } from "node:path";
++import { fileURLToPath } from "node:url";
++import { hermeticEnv, runWithFakeGh, type FakeGhRule } from "../../src/entrypoints/machinery/testing/harness.ts";
++import { RELEASE_MANIFEST } from "../../src/domain/machinery/machinery-layout.ts";
++import { buildManifest } from "../../src/domain/machinery/release-manifest.ts";
++import { candidateTree, intakeTree } from "../../src/verify-update.ts";
++
++/** The release whose machinery does the reading. */
++const TAG = "v0.1.0";
++/** The release being published — the tree the update pull request would hold. */
++const NEXT = "v0.2.0";
++
++/** Below `.github`, which is where every path a release ships begins. */
++const DEFAULTS_THEN = "atomaton-runtime/tools/defaults.yaml";
++const DEFAULTS_NOW = "atomaton-runtime/defaults.yaml";
++const VALIDATOR_THEN = "atomaton-runtime/scripts/validate-deliverable.ts";
++
++const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
++const VERIFY = join(REPO_ROOT, "src/verify-update.ts");
++
++/** The system `zip`, which is what `publish-release.sh` builds the asset with. */
++const ZIP = Bun.which("zip");
++const NO_ZIP = ZIP === null;
++
++function temporary(prefix: string): string {
++  return mkdtempSync(join(tmpdir(), prefix));
++}
++
++/** Writes `files` under `root/.github`, keyed below `.github`. */
++function tree(root: string, files: Record<string, string>, version: string): string {
++  const paths = Object.keys(files).map((path) => `.github/${path}`);
++  const manifest = buildManifest(version, paths);
++  for (const [path, content] of Object.entries(files)) {
++    const at = join(root, ".github", path);
++    mkdirSync(dirname(at), { recursive: true });
++    writeFileSync(at, content);
++  }
++  writeFileSync(join(root, RELEASE_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
++  return root;
++}
++
++/**
++ * The previous release's deliverable validation, in the two behaviours that matter here.
++ *
++ * `own` is the version it is: a tree claiming anything else is answered `cannot check`
++ * (exit 2), which is what the real script does for a release it cannot download — and
++ * what the check's stamp exists to keep out of the simulation. Otherwise it reads its
++ * defaults out of the tree under review and reports the read's failure the way the real
++ * one reported the ENOENT.
++ */
++function validator(own: string): string {
++  return `#!/usr/bin/env bun
++import { readFileSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { parseArgs } from "node:util";
++
++const { values } = parseArgs({
++  args: Bun.argv.slice(2),
++  options: {
++    root: { type: "string" },
++    atoma: { type: "string" },
++    report: { type: "string" },
++    "cannot-check": { type: "string" },
++  },
++  strict: true,
++});
++
++const root = values.root ?? ".";
++const report = values.report ?? "";
++const cannotCheck = values["cannot-check"] ?? "";
++const claim = JSON.parse(readFileSync(join(root, ${JSON.stringify(RELEASE_MANIFEST)}), "utf8")).version;
++
++if (claim !== ${JSON.stringify(own)}) {
++  writeFileSync(report, "");
++  writeFileSync(cannotCheck, \`the tree claims \${claim} and this script is ${own}: it is another release's tree\\n\`);
++  process.exit(2);
++}
++
++try {
++  readFileSync(join(root, ".github/${DEFAULTS_THEN}"), "utf8");
++} catch (error) {
++  writeFileSync(report, \`could not write the tools file from config.yaml: \${error.message}\\n\`);
++  writeFileSync(cannotCheck, "");
++  process.exit(1);
++}
++
++writeFileSync(report, "");
++writeFileSync(cannotCheck, "");
++`;
++}
++
++/** A published release: its tree on disk, and the asset `gh release download` hands over. */
++interface Previous {
++  readonly root: string;
++  readonly asset: string;
++  readonly rule: FakeGhRule;
++}
++
++/** The previous release as it ships, with `files` added or substituted below `.github`. */
++function previousRelease(version = TAG, extra: Record<string, string> = {}): Previous {
++  if (ZIP === null) throw new Error("no zip binary; the calling test should have skipped");
++  const dir = temporary("verify-update-previous-");
++  const root = join(dir, "tree");
++  tree(
++    root,
++    {
++      [VALIDATOR_THEN]: validator(version),
++      [DEFAULTS_THEN]: "tools: {}\n",
++      "atomaton/config.yaml": "checks:\n  jobs: []\n",
++      ...extra,
++    },
++    version,
++  );
++  const asset = join(dir, "atomaton-delivery.zip");
++  const zipped = spawnSync(ZIP, ["-qr", asset, ".github"], { cwd: root, env: hermeticEnv() });
++  if (zipped.status !== 0) throw new Error(`zip failed: ${zipped.stderr.toString()}`);
++  return {
++    root,
++    asset,
++    rule: { match: ["release", "download", version], writes: [{ name: "atomaton-delivery.zip", from: asset }] },
++  };
++}
++
++/** The tree this checkout would publish, at `version`, with `files` below `.github`. */
++function candidate(version = NEXT, files: Record<string, string> = {}): string {
++  const dir = temporary("verify-update-dist-");
++  const dist = join(dir, "dist");
++  tree(
++    dist,
++    {
++      [DEFAULTS_NOW]: "tools: {}\n",
++      "atomaton/config.yaml": "checks:\n  jobs: []\n",
++      ...files,
++    },
++    version,
++  );
++  return dist;
++}
++
++/** The check, run the way the `verify` job runs it. */
++function check(args: string[], rules: FakeGhRule[]): { status: number | null; stdout: string; stderr: string } {
++  const run = runWithFakeGh(VERIFY, args, { rules });
++  return { status: run.status, stdout: run.stdout, stderr: run.stderr };
++}
++
++describe("the previous release's validation against the tree a release would publish", () => {
++  test("a tree that still reads as the previous release did passes", () => {
++    if (NO_ZIP) return;
++    const previous = previousRelease();
++    // A release that did not move the file: the tree holds the path the old check reads.
++    const dist = candidate(NEXT, { [DEFAULTS_THEN]: "tools: {}\n" });
++
++    const run = check(["--dist", dist, "--from", TAG], [previous.rule]);
++
++    expect(run.stdout).toContain("::notice::");
++    expect(run.stdout).toContain(TAG);
++    expect(run.status).toBe(0);
++  });
++
++  test("a tree that takes the path the previous release reads away is red, and says which read", () => {
++    if (NO_ZIP) return;
++    // The incident: the defaults file moved, and only the new release knows where to.
++    const previous = previousRelease();
++    const dist = candidate();
++
++    const run = check(["--dist", dist, "--from", TAG], [previous.rule]);
++
++    expect(run.status).toBe(1);
++    expect(run.stdout).toContain(`::error::${TAG}'s check reports:`);
++    expect(run.stdout).toContain(`.github/${DEFAULTS_THEN}`);
++    expect(run.stdout).toContain("ENOENT");
++  });
++
++  test("the tree is judged as the previous release, so no fetch of the unpublished one happens", () => {
++    if (NO_ZIP) return;
++    // The candidate claims v0.2.0. Unstamped, the fixture answers `cannot check` — the
++    // real script's exit 2 for a release with no asset yet — and every release would be
++    // red for a reason that has nothing to do with the update. The stamp is the one
++    // fact the simulation invents, and this is what it is for.
++    const previous = previousRelease();
++    const dist = candidate(NEXT, { [DEFAULTS_THEN]: "tools: {}\n" });
++
++    const run = check(["--dist", dist, "--from", TAG], [previous.rule]);
++
++    expect(run.stdout).not.toContain("cannot");
++    expect(run.status).toBe(0);
++  });
++
++  test("which release is latest is read when none is named", () => {
++    if (NO_ZIP) return;
++    const previous = previousRelease();
++    const dist = candidate(NEXT, { [DEFAULTS_THEN]: "tools: {}\n" });
++
++    const run = check(["--dist", dist], [
++      { match: ["api", "releases/latest"], stdout: `${TAG}\n` },
++      previous.rule,
++    ]);
++
++    expect(run.status).toBe(0);
++  });
++
++  test("a tree that is exactly the latest release has nothing to take", () => {
++    if (NO_ZIP) return;
++    const previous = previousRelease();
++    const dist = candidate(TAG, { [DEFAULTS_THEN]: "tools: {}\n" });
++
++    const run = check(["--dist", dist, "--from", TAG], [previous.rule]);
++
++    expect(run.status).toBe(0);
++    expect(run.stdout).toContain("nothing to take");
++  });
++
++  test("a previous release that cannot be read is a failure, not a pass", () => {
++    const dist = candidate();
++    const run = check(["--dist", dist, "--from", TAG], [
++      { match: ["release", "download", TAG], code: 1, stderr: "HTTP 404: Not Found" },
++    ]);
++
++    expect(run.status).toBe(1);
++    expect(run.stdout).toContain("::error::");
++    expect(run.stdout).toContain(TAG);
++  });
++
++  test("a previous release that ships no validation is a failure, and names it", () => {
++    if (NO_ZIP) return;
++    // A release from before the script existed: there is nothing to run the tree past,
++    // and "nothing to run" is not "consistent".
++    const dir = temporary("verify-update-old-");
++    const root = join(dir, "tree");
++    tree(root, { [DEFAULTS_THEN]: "tools: {}\n" }, TAG);
++    const asset = join(dir, "atomaton-delivery.zip");
++    const zipped = spawnSync(ZIP!, ["-qr", asset, ".github"], { cwd: root, env: hermeticEnv() });
++    expect(zipped.status).toBe(0);
++
++    const run = check(["--dist", candidate(), "--from", TAG], [
++      { match: ["release", "download", TAG], writes: [{ name: "atomaton-delivery.zip", from: asset }] },
++    ]);
++
++    expect(run.status).toBe(1);
++    expect(run.stdout).toContain("ships no");
++    expect(run.stdout).toContain("scripts/validate-deliverable.ts");
++  });
++
++  test("a dist that was never built is a failure, and says what builds it", () => {
++    const dir = temporary("verify-update-nodist-");
++    const run = check(["--dist", join(dir, "dist"), "--from", TAG], []);
++
++    expect(run.status).toBe(1);
++    expect(run.stdout).toContain("bun run synth");
++  });
++});
++
++describe("the stamped claim", () => {
++  test("keeps the tree's own file list and changes only the version", () => {
++    const files = new Map([
++      [".github/atomaton/config.yaml", "checks:\n  jobs: []\n"],
++      [".github/atomaton-runtime/defaults.yaml", "tools: {}\n"],
++    ]);
++    const stamped = intakeTree({ version: NEXT, files }, TAG);
++    const manifest = JSON.parse(stamped.get(RELEASE_MANIFEST) ?? "{}") as { version: string; files: string[] };
++
++    expect(manifest.version).toBe(TAG);
++    expect(manifest.files).toEqual([
++      ".github/atomaton-release.json",
++      ".github/atomaton-runtime/defaults.yaml",
++      ".github/atomaton/config.yaml",
++    ]);
++    expect(stamped.get(".github/atomaton-runtime/defaults.yaml")).toBe("tools: {}\n");
++    expect(stamped.size).toBe(3);
++  });
++
++  test("the candidate tree is read from dist as a release keys it", () => {
++    if (NO_ZIP) return;
++    const dist = candidate(NEXT, { "atomaton/skills/x/SKILL.md": "# x\n" });
++    const read = candidateTree(dist);
++
++    expect("why" in read).toBe(false);
++    if ("why" in read) return;
++    expect(read.version).toBe(NEXT);
++    expect(read.files.get(".github/atomaton/skills/x/SKILL.md")).toBe("# x\n");
++    expect(read.files.has(RELEASE_MANIFEST)).toBe(true);
++    expect(readFileSync(join(dist, RELEASE_MANIFEST), "utf8")).toContain(NEXT);
++    rmSync(dist, { recursive: true, force: true });
++  });
++});
