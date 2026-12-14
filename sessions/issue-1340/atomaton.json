@@ -8,24 +8,24 @@
       "role": "user",
       "content": "Issue #1340: PRスレッドのモデルを理解する\n**Labels:** atomaton/in-progress\n\nPR #1329 にて、reviewerから指摘を受けて修正をpushしたことを報告するengineerのコメント内に、エージェント呼び出しのスラッシュコマンドも、人間あてのメンションも含まれなかった。\nつまり、CIが実行中ではあるが、次に動くエージェントは決まっていなかったということになる認識です。\nしかし、その報告コメントの直後に自分のレビュワー呼び出しのコメントが消されてしまった。\nこれはどういうこと？atomatonのPRスレッドのモデルをどのように理解すればいいか教えてほしい。実装は触らず、回答だけをお願いします。\nこの質問に対する回答を作成中にバグを見つけたら、修正せずに報告して。",
       "atoma_metadata": {
-        "author": "yuma-seno",
-        "created_at": "2026-12-13T16:25:40Z",
+        "source": "github",
+        "layer": "github-context",
         "event_type": "issue_opened",
         "id": "issue-1340",
-        "layer": "github-context",
-        "source": "github"
+        "author": "yuma-seno",
+        "created_at": "2026-12-13T16:25:40Z"
       }
     },
     {
       "role": "user",
       "content": "/atomaton recover",
       "atoma_metadata": {
-        "author": "yuma-seno",
-        "created_at": "2026-12-13T16:40:08Z",
+        "source": "github",
+        "layer": "github-context",
         "event_type": "issue_comment",
         "id": 7676130947,
-        "layer": "github-context",
-        "source": "github"
+        "author": "yuma-seno",
+        "created_at": "2026-12-13T16:40:08Z"
       }
     },
     {
@@ -170,12 +170,12 @@
       "role": "user",
       "content": "/atomaton\nありがとう。あなたがこのコメントを書いてくれてから今までの間にだいぶいろいろ修正が入ったけど、状況変わらない？",
       "atoma_metadata": {
-        "author": "yuma-seno",
-        "created_at": "2026-12-14T13:33:31Z",
+        "source": "github",
+        "layer": "github-context",
         "event_type": "issue_comment",
         "id": 7700635137,
-        "layer": "github-context",
-        "source": "github"
+        "author": "yuma-seno",
+        "created_at": "2026-12-14T13:33:31Z"
       }
     },
     {
@@ -362,12 +362,12 @@
       "role": "user",
       "content": "/atomaton\n正直全く理解できてない。\nhtmlとかでわかりやすく図解して説明できる？",
       "atoma_metadata": {
-        "author": "yuma-seno",
-        "created_at": "2026-12-14T15:52:50Z",
+        "source": "github",
+        "layer": "github-context",
         "event_type": "issue_comment",
         "id": 7704936171,
-        "layer": "github-context",
-        "source": "github"
+        "author": "yuma-seno",
+        "created_at": "2026-12-14T15:52:50Z"
       }
     },
     {
@@ -426,12 +426,12 @@
       "role": "user",
       "content": "/atomaton\nありがとう、わかりやすいです。\nつまり、「呼び出し行はないが「CI 緑で reviewer に戻る」と明記」されていたのはengineerのミスってこと？\nそれと、CI待ちなのにラベルが`waiting-for-person`ラベルに付け替えられるのはバグだよね？（もう直ってる？）\nあ、CIが赤だった場合ってengineerにボールが戻るの？",
       "atoma_metadata": {
-        "author": "yuma-seno",
-        "created_at": "2026-12-14T16:17:29Z",
+        "source": "github",
+        "layer": "github-context",
         "event_type": "issue_comment",
         "id": 7705756229,
-        "layer": "github-context",
-        "source": "github"
+        "author": "yuma-seno",
+        "created_at": "2026-12-14T16:17:29Z"
       }
     },
     {
@@ -661,12 +661,12 @@
       "role": "user",
       "content": "/atomaton\n1の挙動がまず想定と違った。\n最後のコメントに呼び出しがない場合、CIが終わったタイミングで、ボールがだれのものでもなくなるという意味で人間に通知するコメントを投稿する認識だった。\nそうなると、3も同じくで、赤か緑かにかかわらずCIは終わったタイミングで最後のエージェントのコメントの呼び出し先を起動し、いない場合は人間に通知、が想定してた挙動だった。\n今はこうなってないんだよね？直せる?直すべきかな？",
       "atoma_metadata": {
-        "author": "yuma-seno",
-        "created_at": "2026-12-14T16:57:47Z",
+        "source": "github",
+        "layer": "github-context",
         "event_type": "issue_comment",
         "id": 7706966465,
-        "layer": "github-context",
-        "source": "github"
+        "author": "yuma-seno",
+        "created_at": "2026-12-14T16:57:47Z"
       }
     },
     {
@@ -687,12 +687,12 @@
       "role": "user",
       "content": "/atomaton\nいえ、直しましょう。そもそも、「本文の常設 ask」という概念がおかしい。呼び出しはその一回のみ有効でその後使われることはあってはならないと思います。\n綺麗なルールにしておくべきだし、ミスが発生するのはプロンプトやツールが悪いと思っているので。\nいったん直して、通知が頻発するようならその時考えましょう。\n言ってくれてる通り、新しくIssue切ろう。",
       "atoma_metadata": {
-        "author": "yuma-seno",
-        "created_at": "2026-12-14T17:24:22Z",
+        "source": "github",
+        "layer": "github-context",
         "event_type": "issue_comment",
         "id": 7707757104,
-        "layer": "github-context",
-        "source": "github"
+        "author": "yuma-seno",
+        "created_at": "2026-12-14T17:24:22Z"
       }
     },
     {
@@ -760,24 +760,24 @@
       "role": "user",
       "content": "<details><summary>Report</summary>\n\n**Sub-issue #1402**\n\n## 判定: #1402 の受け入れ基準は満たされています\n\nPR #1412 は `atomaton/issue-1340` にマージされ、その head で required check の `atomaton-check` が `completed / success` でした。この check は `scan-secrets` → `bun run typecheck` → `bun run synth` → `bun run test` を PR のツリーで実行するものです（`.github/atomaton/config.yaml`）。マージされた差分 14 ファイルにも、要件ごとのテストが入っていることを読みました。\n\n| 受け入れ基準 | 判定 | 固定されている場所 |\n| --- | --- | --- |\n| 要件1: 本文の `/<agent>` 行は最初の dispatch で消費され、以降の判定で呼び出しにならない | 満たす | `src/domain/work/thread.test.ts` の「a marker that dispatched the node's body spends it」、`src/adapters/github/thread.test.ts` の fix cycle 全体、`src/domain/work/pr-validation.test.ts` の緑・赤それぞれ |\n| 要件2: 待っている呼び出しがなければ誰も dispatch せず、機構が「ターンは人のもの」を記録する | 満たす | `src/entrypoints/machinery/validate-pull-request.test.ts` の「the body's line a fix cycle already served …」が `next_agent=''`、`hand_to_person='true'`、記録コメントの文面、park の書き消し（#1347）まで固定 |\n| 要件3: 人のコメント、agent の締めコメントの hand-off、#285 / #1230 の ask は有効なまま | 満たす | `pr-validation.ts` の差分は doc コメントのみ。`dispatch.ts` は通知文と doc のみで、claim / supersede のロジックは変わっていない。`tests/contract/awaiting-checks.test.ts` の #285 / #1230 の契約テストは緑のまま |\n| 全テスト pass と `bun run typecheck` | 満たす | 上記 `atomaton-check`（head で success） |\n| adopters 向けの一言 | 満たす | PR 本文の「For adopters, in one line:」— 最初の dispatch は変わらず、その行が消費されると以降はコメントだけが経路になる |\n\n要件4（通知が頻発するリスク）は issue 自身が範囲外としているので、ここでは判定しません。\n\n<details><summary>測ったこと、測れなかったこと</summary>\n\n- マージ head の check run は `refs/pull/1412/head` に対して `atomaton-check: completed/success`（`https://github.com/yuma-seno/atomaton/runs/151925006547`）。マージ元ブランチ `atomaton/issue-1402` はマージ後に削除済みで、`atomaton/issue-1340` の tip には check run がありません。\n- この run の作業ツリーは `main` で、マージ先の `atomaton/issue-1340` はローカルに ref がなく、fetch は shell では実行できません。そのため**スイートをマージ head で自分では走らせていません**。自分で走らせたのは同一内容の 2 run 前（ルーティング変更の commit で 4419 pass / 0 fail、レビュー対応後の対象ツリーで 2439 pass / 0 fail、どちらも `bun run typecheck` clean）です。\n- マージで生じた merge commit 自体には check が無いので、`atomaton/issue-1340` の集約としての検証は親 #1340 のデリバリで判定されます。\n- マージ後の実環境で「reviewer が呼ばれなくなる」ことを観測したわけではありません。観測したのは、head でテストが pass していることと、差分がそのテストを含むことです。\n\n</details>\n\n**この変更の意味**: 呼び出しは一度だけになりました。本文の行は最初の dispatch で消費され、以後の green 判定はコメントが求めている相手だけを起動します。待っている呼び出しがないときは dispatch せず、park を書き消してラベルを `waiting-for-person` に動かすので、#1329 で起きた「締めコメントに呼び出しがない run の後に reviewer が走る」形は起きません。代わりに、修正サイクルを続けたい run は自分の締めコメントで次の担当を名指しする必要があります。\n\nLinked pull requests:\n- #1412 Spend a pull request body's /&lt;agent&gt; line on the dispatch that serves it (done)\n\n</details>",
       "atoma_metadata": {
-        "author": "github-actions[bot]",
-        "created_at": "2026-12-14T19:02:55Z",
+        "source": "github",
+        "layer": "github-context",
         "event_type": "issue_comment",
         "id": 7710547884,
-        "layer": "github-context",
-        "source": "github"
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T19:02:55Z"
       }
     },
     {
       "role": "user",
-      "content": "Atomaton: All sub-tasks completed (last: #1402). Re-invoking the parent's agent for aggregation.",
+      "content": "Atomaton: All sub-tasks completed (last: #1402). Re-invoking the parent's agent for aggregation.\n",
       "atoma_metadata": {
-        "author": "github-actions[bot]",
-        "created_at": "2026-12-14T19:02:58Z",
+        "source": "github",
+        "layer": "github-context",
         "event_type": "issue_comment",
         "id": 7710549077,
-        "layer": "github-context",
-        "source": "github"
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T19:02:58Z"
       }
     },
     {
@@ -861,14 +861,616 @@
       "role": "tool",
       "content": "{\"number\":1423,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1423\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "call_3898d25e6756429a8f58805f"
+    },
+    {
+      "role": "user",
+      "content": "PR #1423: 呼び出しは一度だけ有効にする — PR 本文の常設 ask の撤去（#1402 の取り込み）\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1340\n\n/reviewer\n\nPart of #1340\nPart of #1340\n\n## 何を取り込むか\n\nサブイシュー #1402 の成果（PR #1412、`atomaton/issue-1340` にマージ済み）を main へ届ける集約 PR です。\n\n**呼び出しは一度だけ有効になります。** PR 本文の `/<agent>` 行は、それに応答した最初の dispatch で消費され、以降の判定では呼び出しとして解決されません。締めコメントに呼び出しのない run の後は誰も dispatch されず、ターンは人に戻ります（#1329 で起きた「締めコメントに呼び出しがないのに reviewer が走る」形が起きなくなる）。人のコメント、agent の締めコメントの hand-off、#285 / #1230 の ask 契約は変わりません。\n\n## 検証\n\n- PR #1412 のマージ head で required check `atomaton-check` が success（typecheck / synth / test を含む）。\n- 差分には要件ごとのテストが入っており、`validate-pull-request.test.ts` が「最初の緑判定は本文の行で dispatch、消費後の締めコメントなし判定は誰も dispatch せず人へ」という両側を固定しています。\n\n## 補足\n\nこの issue（#1340）自体は「PR スレッドのモデルを理解する」という質問への回答が主で、この変更は回答の中で判明した挙動を yuma-seno が直すと決めたものです。質問への回答は #1340 のスレッドと図解（`business-docs` ブランチ `1340/pr-thread-model.html`）にあります。\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/49367677983)_\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_opened",
+        "id": "pr-1423",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T19:05:36Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\nこの PR をマージすると、`check_merge_readiness` で CI を待つ reviewer が呼び戻されなくなり、その経路は人が `/reviewer` と書くまで止まります。reviewer の定義は 3 行で「directive line を書かずに終われ、check が付いたら機構が呼び戻す」と指示しており、この変更のあとでは後半が成り立たないためです。\n\ndispatch の出どころが 1 本しかないことが理由です。`check_merge_readiness` が起動する validation は ask を持たず（`src/entrypoints/tools/mcp/lib/github/pr-read.ts:277`、`src/adapters/actions/dispatch-targets.ts:165`）、判定後の dispatch は `latestRequestOn` の結果だけで決まります（`src/entrypoints/machinery/validate-pull-request.ts:1509`、`src/entrypoints/machinery/validate-pull-request.ts:1527`）。最初の review が本文の行で dispatch され、その run が claim 時に `atomaton:dispatches=0` を書く（`src/entrypoints/machinery/claim-turn.ts:319`、`src/entrypoints/machinery/dispatch-agent.ts:325`）ので、消費後は `latestRequest` が undefined を返します（`src/domain/work/thread.ts:1002`）。すると `handsToPerson` が真になり、park が書き消され、ラベルは `waiting-for-person` に移ります（`src/entrypoints/machinery/validate-pull-request.ts:1593`、`src/entrypoints/machinery/validate-pull-request.ts:1607`）。この最後の一歩を、以前は本文の行が受けていました。\n\n直すのは reviewer の定義 3 行です。`.github/atomaton/agent-definitions/reviewer.md:200`、`:201`、`:203` と、同じ文面を持つ `src/content/agent-definitions/reviewer.md:200`、`:201`、`:203` を新しい規則に合わせてください。check を待って終わるなら、締めコメントに `/reviewer` を自分の行として書く。コメントからの呼び出しは判定が今も拾います（消費後のコメント経路は `src/domain/work/thread.test.ts:558` の新しいテストが固定しています）。「the machinery holds this pull request and calls you back」という約束は消してください。`checks-stale` 行の「the arm step is what makes the rewrite deliver」も同じ理由で言い過ぎです。定義を変えない選択をするなら、reviewer がこの待ちから戻る経路を機械側に残す必要があります。\n\n規則そのもの（呼び出しは一度だけ）を戻す話ではありません。定義を規則に合わせるだけです。同じ種類の文はこの PR が `src/entrypoints/tools/mcp/lib/github/git.ts:307` と `src/workflows/runner/loop.ts:264` で直しているので、reviewer の定義だけが取りこぼしになります。\n\n本文の行を fallback と書いたままの説明も 4 か所残っています。`src/entrypoints/machinery/validate-pull-request.ts:1498`、`src/adapters/actions/dispatch-targets.ts:171`、`src/entrypoints/tools/mcp/lib/github/pr-read.ts:275`、`src/adapters/github/thread.test.ts:286` です。\n\n<details><summary>測ったこと、測れなかったこと</summary>\n\n- head（`atomaton/issue-1340`）の required check `atomaton-check` は `completed / success`。typecheck / synth / test を含む check です。\n- この run にはシェルがないため、テストスイートは自分では走らせていません。判定は差分と、`thread.ts` / `pr-validation.ts` / `validate-pull-request.ts` / `pr-read.ts` / `dispatch-targets.ts` / `claim-turn.ts` / agent 定義の読みに基づきます。\n- `.github/atomaton-runtime/` の bundled runtime には `git.ts` の古い警告文が残っていますが、upgrade で置き換わる生成物なので指摘に入れていません。\n\n</details>\n\n\n---\n_Tokens: 1548460 total (1513034 prompt + 35426 completion, 1424900 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/49371126102) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/yuma-seno/atomaton/blob/atomaton-dashboard/index.html)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_comment",
+        "id": 7711185220,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T19:25:59Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts\nindex 9875ce8dd..2cae926a3 100644\n--- a/src/adapters/actions/dispatch.test.ts\n+++ b/src/adapters/actions/dispatch.test.ts\n@@ -512,7 +512,34 @@ describe(\"a request the pull request's body carries (#1230)\", () => {\n     });\n     expect(outcome).toBe(\"unidentified\");\n     expect(ghCalls.some((call) => call[0] === \"workflow\")).toBe(false);\n-    expect(notice(ghCalls)).toContain(\"no longer asks for any agent\");\n+    expect(notice(ghCalls)).toContain(\"stands behind no request for any agent\");\n+  });\n+\n+  /**\n+   * The same answer for a line that is still in the body but already SERVED (#1402).\n+   *\n+   * A run started off the body mints its own marker at claim time (`dispatches=0`), so\n+   * the line is spent from that claim on. A dispatch that reaches this check afterwards —\n+   * two validations racing within seconds — must start nobody, and the notice must not\n+   * send a person looking for a line that is not missing.\n+   */\n+  test(\"a body line an earlier dispatch already served is unidentified, and the notice says spent rather than absent\", () => {\n+    const { outcome, ghCalls } = runAnswers({\n+      target: 300,\n+      claim: \"body\",\n+      thread: [\n+        bodyNames(\"reviewer\"),\n+        threadRule(300, [\n+          { id: 4, body: \"<!-- atomaton:dispatch=reviewer -->\\n<!-- atomaton:dispatches=0 -->\\nAtomaton: `reviewer` starting.\", user: { type: \"Bot\" } },\n+          CLAIM(5, 4, 7),\n+          RESULT(6, { agent: \"reviewer\", verb: \"done\", answers: 4, run: 7 }),\n+        ]),\n+      ],\n+    });\n+    expect(outcome).toBe(\"unidentified\");\n+    expect(ghCalls.some((call) => call[0] === \"workflow\")).toBe(false);\n+    expect(notice(ghCalls)).toContain(\"is spent\");\n+    expect(notice(ghCalls)).not.toContain(\"is not on it\");\n   });\n \n   test(\"a newer comment request stands the dispatch down, quietly\", () => {\ndiff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts\nindex 7d3b68cd2..7e684b570 100644\n--- a/src/adapters/actions/dispatch.ts\n+++ b/src/adapters/actions/dispatch.ts\n@@ -1088,13 +1088,18 @@ function verifyCommentClaim(d: RunnerDispatch, askId: number): \"superseded\" | un\n  *     a hand-off named a successor. That comment is the live request and its own\n  *     dispatch is what delivers it; this one would be answering a superseded ask. Quiet,\n  *     like every other resolved thread.\n- *   - the body no longer names this agent (rewritten, or the line removed) or nothing in\n- *     the thread asks for one at all: the request this dispatch was told to fulfil is not\n- *     on the thread any more, and nobody would ever hear about it. `unidentified`.\n+ *   - the request this dispatch was told to fulfil is not standing any more: the body\n+ *     names somebody else now, the line was removed, or — since #1402 — the line was\n+ *     SERVED by an earlier dispatch and is spent, which leaves the thread asking for\n+ *     nobody. Nobody would ever hear about it. `unidentified`.\n  *   - the hold is not one this dispatch may take (`free`, or the park the machinery\n  *     promised to collect): a run is in flight, a chain is already started, or the turn\n  *     was handed back to a person. The thread decided while CI ran. Quiet.\n  *\n+ * The sentence for the spent line names both possibilities rather than saying the line is\n+ * absent: it is still in the body, and a person sent looking for a missing one would not\n+ * find it.\n+ *\n  * A hold that could not be read is `unidentified` rather than quiet: the module's\n  * standing asymmetry is that an answer nobody could determine must not be the one that\n  * lets work through, and it must not be mistaken for a judgement either.\n@@ -1126,7 +1131,7 @@ function verifyBodyClaim(d: RunnerDispatch, claim: { kind: \"body\"; agent: string\n     return refuseUnidentified(\n       d,\n       newest === undefined\n-        ? `#${d.number} no longer asks for any agent, so the \\`/${claim.agent}\\` line this dispatch was answering is not on it`\n+        ? `#${d.number} stands behind no request for any agent, so the \\`/${claim.agent}\\` line this dispatch was answering is spent — served by a dispatch before this one — or gone from the body`\n         : `#${d.number}'s body asks for \\`${newest.agent}\\` now, not the \\`${claim.agent}\\` this dispatch was answering`,\n     );\n   }\ndiff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts\nindex 692f0a8ab..12ac14a9c 100644\n--- a/src/adapters/github/tags.ts\n+++ b/src/adapters/github/tags.ts\n@@ -441,8 +441,9 @@ export const DISPATCHED_BY_TAG = stringTag(\"dispatched-by\", AGENT_NAME_PATTERN);\n  * Read by `domain/work/thread.ts`'s `latestRequest`, which believes the link only where\n  * the thread bears it out. Absent on every marker written before this field existed:\n  * those spend nothing, and the request they dispatched can read as standing again —\n- * the cost accepted in #1299. The `0` form spends nothing either, and is a record rather\n- * than a spend: the body is nobody's one-shot request (see `latestRequest`).\n+ * the cost accepted in #1299. The `0` form spends the node's own `/<agent>` line, once\n+ * and for the agent that line names (#1402): a call is made once, so the second green\n+ * verdict on a pull request routes only what a comment asks for (see `latestRequest`).\n  */\n export const DISPATCHES_TAG = makeTag<DispatchedRequest>(\n   \"dispatches\",\ndiff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts\nindex 67865c89b..08d9be962 100644\n--- a/src/adapters/github/thread.test.ts\n+++ b/src/adapters/github/thread.test.ts\n@@ -297,21 +297,24 @@ describe(\"latestRequestOn\", () => {\n   });\n \n   /**\n-   * #1381: the whole fix cycle, as the wire writes it, and the body's line still\n-   * standing at the end of it.\n+   * #1402: the whole fix cycle, as the wire writes it, and the body's line spent by the\n+   * first dispatch that served it.\n    *\n    * The pull request was opened with `/reviewer`, so the first review was dispatched off\n    * the body and its marker recorded that (`atomaton:dispatches=0`). That reviewer handed\n    * off to the engineer, the engineer's marker recorded serving the hand-off, and the\n    * engineer's own run then ended `waiting` — the park a validation collects. Every\n-   * COMMENT on this thread is served by the time the verdict lands, so the body is the\n-   * only request left, and it is the one the pull request asks for.\n+   * COMMENT on this thread is served by the time the verdict lands, and the body was\n+   * served by the first dispatch, so nothing is standing: the verdict dispatches nobody,\n+   * writes the park off, and the turn is a person's.\n    *\n-   * This is the shape that recurs in the field (atoma PR #193): the body counted as\n-   * spent, the read answered \"nothing is standing\", and the green verdict dispatched\n-   * nobody — the park was written off and a person held the pull request instead.\n+   * That is the rule, and it is the answer even though the previous one was the opposite:\n+   * a call is made once, and a fix cycle that needs another turn needs a run to ask for\n+   * it. A body line that could be served twice dispatched a reviewer over a run whose own\n+   * report had given the turn back — #1329's shape, where the closing comment named\n+   * nobody and a reviewer ran anyway.\n    */\n-  test(\"the park a fix cycle leaves routes back to the reviewer the body names\", () => {\n+  test(\"the park a served body leaves names nobody, and the turn is a person's\", () => {\n     const request = latestRequest(\"/reviewer\\n\\nPart of #157\", [\n       comment(\n         1,\n@@ -335,8 +338,9 @@ describe(\"latestRequestOn\", () => {\n       ),\n     ]) as { newestRequest?: { agent: string; claim?: unknown }; hold?: unknown };\n \n-    // The body is the request, and the park is the hold a green verdict collects in.\n-    expect(request.newestRequest).toEqual({ agent: \"reviewer\", claim: { kind: \"body\", agent: \"reviewer\" } });\n+    expect(request.newestRequest).toBeUndefined();\n+    // The hold is unchanged by any of this: a park is still the state a green verdict\n+    // collects in, and one that dispatches nobody writes it off (#1347).\n     expect(request.hold).toEqual({ kind: \"parked\" });\n   });\n \ndiff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts\nindex 1d4019554..169bd4086 100644\n--- a/src/adapters/github/thread.ts\n+++ b/src/adapters/github/thread.ts\n@@ -1130,9 +1130,12 @@ export function isAskSuperseded(\n  * The two answers the validation routing asks of one thread.\n  *\n  * The body is read for both, because a pull request's body IS a request — the\n- * `/<agent>` line `create_pr` writes. It is the oldest entry, so a person's later\n- * comment wins over it, which is the point: the body is what the node was opened\n- * asking for, and a comment is what somebody is asking for now.\n+ * `/<agent>` line `create_pr` writes — until a dispatch serves it. It is the oldest\n+ * entry, so a person's later comment wins over it, which is the point: the body is what\n+ * the node was opened asking for, and a comment is what somebody is asking for now. A\n+ * dispatch that serves the line spends it (#1402, `<agent>:dispatches=0`), so the read\n+ * that follows the first run finds no request standing there and the verdict hands the\n+ * turn to a person unless a comment asks otherwise.\n  */\n export interface ThreadRequest {\n   /**\ndiff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts\nindex 5a3312129..35ea98a8a 100644\n--- a/src/domain/work/pr-validation.test.ts\n+++ b/src/domain/work/pr-validation.test.ts\n@@ -253,6 +253,38 @@ describe(\"a red verdict meets the same gate as a green one\", () => {\n     expect(outcome.summary).toContain(\"/engineer\");\n   });\n });\n+\n+/**\n+ * The verdict a call that was already served leaves behind (#1402).\n+ *\n+ * A pull request is opened naming an agent in its body, and the first dispatch serves\n+ * that line once. From then on the routing's input is what an ordinary thread leaves: no\n+ * standing request, because the run that went last asked for nobody. This is the pair the\n+ * decision has to keep agreeing — nobody is started, and the turn is not left hanging: on\n+ * green `handsToPerson` is true, which is what writes a park off and moves the label\n+ * (#1347), and on red the brief is what carries the name a person can ask.\n+ */\n+describe(\"a call the thread has already served\", () => {\n+  const nobodyAsked = { reviewerRequest: undefined, engineerAgent: addressed(\"engineer\") };\n+\n+  test(\"green starts nobody, and hands the turn to a person\", () => {\n+    for (const hold of [{ kind: \"free\" as const }, { kind: \"parked\" as const }]) {\n+      const outcome = decideValidationOutcome({ conclusion: \"success\", ...nobodyAsked, hold });\n+      expect(outcome.verdict, hold.kind).toBe(\"passed\");\n+      expect(outcome.next, hold.kind).toBeUndefined();\n+      expect(handsToPerson(outcome, hold), hold.kind).toBe(true);\n+      expect(outcome.summary, hold.kind).toContain(\"nothing was dispatched\");\n+    }\n+  });\n+\n+  test(\"red starts nobody, and the brief names who a person can ask\", () => {\n+    const outcome = decideValidationOutcome({ conclusion: \"failure\", ...nobodyAsked, hold: free });\n+    expect(outcome.verdict).toBe(\"failed\");\n+    expect(outcome.next).toBeUndefined();\n+    expect(outcome.handOver?.clause).toContain(\"/engineer\");\n+  });\n+});\n+\n /**\n  * An update pull request whose machinery is not the release's (#1373).\n  *\ndiff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts\nindex 9aa7988b0..0cc006f70 100644\n--- a/src/domain/work/pr-validation.ts\n+++ b/src/domain/work/pr-validation.ts\n@@ -184,9 +184,10 @@ export interface ValidationInput {\n   /** GitHub's own conclusion for the dispatched run. Empty means it never reached one. */\n   conclusion: string;\n   /**\n-   * The thread's newest call — the agent, and the request that carries it — from the\n-   * body's `/<agent>` line or a comment's. This is who works next, and the ask the run\n-   * that starts for it claims (#1230).\n+   * The thread's newest call — the agent, and the request that carries it — from a\n+   * comment's `/<agent>` line or the pull request's own, which a dispatch serves once and\n+   * then leaves spent (#1402). This is who works next, and the ask the run that starts\n+   * for it claims (#1230).\n    */\n   reviewerRequest?: ResolvedRequest;\n   /** The agent that opened the pull request, from `atomaton:origin-agent` -- the name the failure comment offers. */\ndiff --git a/src/domain/work/thread.test.ts b/src/domain/work/thread.test.ts\nindex e0b10ac0b..cf86ea442 100644\n--- a/src/domain/work/thread.test.ts\n+++ b/src/domain/work/thread.test.ts\n@@ -545,13 +545,13 @@ describe(\"latestRequest\", () => {\n   });\n \n   // `0` is the node's own body: a run with no ask comment mints its marker at claim time\n-  // (#636), so there is no comment to name and the body's `/<agent>` line is the request.\n-  // Serving it does NOT spend it (#1381): a body is not one request made once, it is the\n-  // agent the node asks for. Spending it is what left a pull request's second green\n-  // verdict with nobody to start — the reviewer had been dispatched off the body, handed\n-  // to the engineer, the engineer pushed, and by then every comment was served and the\n-  // body counted as used, so the fix cycle ended with a person.\n-  test(\"a marker that dispatched the node's body leaves the body standing\", () => {\n+  // (#636), so there is no comment to name and the body's `/<agent>` line is the request\n+  // that dispatch served. Serving it SPENDS it (#1402): a call is made once, so the\n+  // second green verdict on a pull request starts nobody unless a comment asks for\n+  // someone. The cost is deliberate — a fix cycle that needs another turn needs a run to\n+  // hand it on — and it is what stops the body's line dispatching a reviewer over a run\n+  // whose own report gave the turn back to a person.\n+  test(\"a marker that dispatched the node's body spends it\", () => {\n     const marker = machineAt(\"DISPATCH engineer FULFILS 0\");\n     expect(\n       latestRequest(\n@@ -559,7 +559,22 @@ describe(\"latestRequest\", () => {\n         [marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],\n         markerReaders,\n       ),\n-    ).toEqual({ agent: \"engineer\", claim: { kind: \"body\", agent: \"engineer\" } });\n+    ).toBeUndefined();\n+  });\n+\n+  // What replaces the spent body: a comment. The other callers — a person's command, a\n+  // hand-off — are untouched by the rule, which is why the fix cycle still continues\n+  // whenever the run that pushed actually asked for the next one.\n+  test(\"a command posted after the body was spent names the next agent\", () => {\n+    const marker = machineAt(\"DISPATCH reviewer FULFILS 0\");\n+    const command = humanAt(\"/engineer\");\n+    expect(\n+      latestRequest(\n+        \"/reviewer\",\n+        [marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`), command],\n+        markerReaders,\n+      ),\n+    ).toEqual({ agent: \"engineer\", claim: { kind: \"comment\", id: command.id } });\n   });\n \n   test(\"the body's link is checked against the body's own agent\", () => {\ndiff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts\nindex 0d910b8f7..b11991a17 100644\n--- a/src/domain/work/thread.ts\n+++ b/src/domain/work/thread.ts\n@@ -572,10 +572,11 @@ export interface LatestRequest {\n  * every reader saw it standing (`latestRequest` inferred \"spent\" from a newer marker\n  * for the same agent, which is what a dedicated field replaces).\n  *\n- * Three values, and the difference between the last two is the point: `body` and\n- * `self` say the dispatch was made for something that is not an older comment, so no\n- * older request is consumed. A marker with NO link is an older thread's, and it\n- * consumes nothing either — the cost of the rewrite, accepted in #1299.\n+ * Three values, and what each spends is where they part: `comment` spends that comment,\n+ * `body` spends the node's own `/<agent>` line (#1402), and `self` spends nothing older\n+ * than the marker — the caller wrote the directive it also dispatched. A marker with NO\n+ * link is an older thread's, and consumes nothing either — the cost of the rewrite,\n+ * accepted in #1299.\n  */\n export type DispatchedRequest =\n   /** A comment on the thread, older than the marker, asking for the marker's agent. */\n@@ -944,11 +945,17 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read\n  * (#1207). The scan falls past what is spent to the next request older — a person's\n  * command, or a request no run has reached.\n  *\n- * The BODY is never spent, and the asymmetry is deliberate (#1381): a comment is one\n- * request made once, while a body's `/<agent>` line is the node's standing statement of\n- * the agent it asks for — on a pull request, the reviewer the checks conclude towards.\n- * Spending it made the second green verdict on a pull request dispatch nobody, because\n- * by then every comment had been served and the body was counted as used.\n+ * The BODY is spent by the same record, and the rule is the one that governs every\n+ * other call here: a call is made once (#1402). A run started for the body's\n+ * `/<agent>` line has no ask comment to claim, so it mints its own marker at claim time\n+ * with `atomaton:dispatches=0` (#636) — that marker is the record, and the line is\n+ * answered from the first run on.\n+ *\n+ * The cost is deliberate, and it is what the rule is for: the second green verdict on a\n+ * pull request then starts nobody unless a COMMENT asks for someone, so a fix cycle that\n+ * needs another turn needs a run to hand the turn on. A body line that could be served\n+ * again was that cycle driving itself, and it dispatched a reviewer over a run whose own\n+ * report had given the turn back to a person.\n  *\n  * `undefined` when nothing in the thread asks for an agent.\n  */\n@@ -968,7 +975,10 @@ export function latestRequest(\n     const answer = readers.answeredAsk(entry.body);\n     if (answer !== undefined && answer > 0) answered.add(answer);\n   }\n-  const dispatched = dispatchedComments(kept, readers);\n+  // The body's own line, read once: it is what a body-starved dispatch records having\n+  // served, and the fallback below when nothing on the thread asks.\n+  const bodyAgent = readers.requestedAgent(body);\n+  const dispatched = dispatchedComments(kept, readers, bodyAgent);\n   for (let index = kept.length - 1; index >= 0; index -= 1) {\n     const entry = kept[index]!;\n     if (entry.quoted) continue;\n@@ -980,20 +990,17 @@ export function latestRequest(\n     // `wrapped-up` record and never with `answers`, so only the link can say the patrol's\n     // pass served it (#986/#1207) — without it the old marker stood again once that\n     // pass's run ended, and a parked verdict started its agent a second time for one ask.\n-    if (answered.has(entry.id) || dispatched.has(entry.id)) continue;\n+    if (answered.has(entry.id) || dispatched.comments.has(entry.id)) continue;\n     return { agent, claim: { kind: \"comment\", id: entry.id } };\n   }\n-  // The body is never spent, and that is the asymmetry the two carriers need (#1381). A\n-  // comment is one request made once, so serving it ends it. A body's `/<agent>` line is\n-  // what the node was OPENED asking for, and on a pull request it is the standing\n-  // statement of who works next once the checks conclude — the reviewer `create_pr` wrote\n-  // in. Spending it on the first dispatch ended the fix cycle with the first review: the\n-  // reviewer handed off to the engineer, the engineer pushed, and the green verdict over\n-  // that push found every comment served and the body already used up, so it dispatched\n-  // nobody and the node fell to a person.\n-  const agent = readers.requestedAgent(body);\n-  if (agent === \"\") return undefined;\n-  return { agent, claim: { kind: \"body\", agent } };\n+  // The body is spent by the dispatch that served it (#1402). A run started for the\n+  // body's `/<agent>` line has no ask comment to claim, so it mints a marker at claim time\n+  // recording exactly that (`atomaton:dispatches=0`, #636) — that marker is the record,\n+  // and the line is answered from that run's claim on. The agent is matched for the reason\n+  // the comment link is: a line rewritten to name somebody else is a request no run has\n+  // served.\n+  if (bodyAgent === \"\" || dispatched.body) return undefined;\n+  return { agent: bodyAgent, claim: { kind: \"body\", agent: bodyAgent } };\n }\n \n /**\n@@ -1012,14 +1019,19 @@ export function latestRequest(\n  *     same agent — a dispatch serves the request in front of it, for the agent it\n  *     starts, never a later one or another agent's.\n  *\n- * The other two values spend nothing, and neither is a gap. `self` names the marker's own\n- * comment, which the ending answering it spends and this walk already reads. `body`\n- * records a dispatch of the node's own `/<agent>` line (#636) and spends nothing at all:\n- * that line is not a comment on the thread, and a body is not a request served once —\n- * see `latestRequest`.\n+ * `self` spends nothing, and that is not a gap: it names the marker's own comment, which\n+ * the ending answering it spends and this walk already reads. `body` names the node's\n+ * `/<agent>` line, which is not a comment and so is answered separately — by the marker\n+ * naming the agent that line asks for (#1402), which is the same \"for the agent it\n+ * starts\" check, read off the body because there is no id to compare.\n  */\n-function dispatchedComments(kept: readonly IdentifiedComment[], readers: TurnReaders): Set<number> {\n+function dispatchedComments(\n+  kept: readonly IdentifiedComment[],\n+  readers: TurnReaders,\n+  bodyAgent: string,\n+): { comments: Set<number>; body: boolean } {\n   const comments = new Set<number>();\n+  let body = false;\n   // The requests in front of the marker being read, as id -> agent. Built in the same\n   // walk, so \"older\" is the shaped thread's own order rather than a comparison of ids\n   // that a removed comment would break.\n@@ -1037,9 +1049,10 @@ function dispatchedComments(kept: readonly IdentifiedComment[], readers: TurnRea\n     if (link !== undefined && link.kind === \"comment\" && agent !== \"\" && before.get(link.id) === agent) {\n       comments.add(link.id);\n     }\n+    if (link !== undefined && link.kind === \"body\" && agent !== \"\" && agent === bodyAgent) body = true;\n     before.set(entry.id, agent);\n   }\n-  return comments;\n+  return { comments, body };\n }\n \n /**\ndiff --git a/src/domain/work/turn.ts b/src/domain/work/turn.ts\nindex 1c1935fc2..88fbb0922 100644\n--- a/src/domain/work/turn.ts\n+++ b/src/domain/work/turn.ts\n@@ -516,11 +516,18 @@ export function workOpenUnder(\n  * It is deliberately NOT suppressed by an earlier dispatch. `check_merge_readiness`\n  * starts a validation itself for a required check that has never run\n  * (`needsCiDispatch`), and that dispatch carries no ask of its own — so the verdict's\n- * dispatch answers whatever the pull request's thread asks for (#1230), which on a\n- * reviewed pull request is the reviewer again: a fresh judgement of a head no verdict\n- * has been written for. Two runs in `atomaton-validate-<number>` cancel each other on\n- * that group, so arming over the earlier one costs a cancelled start and is the only\n- * way the wait ends with a dispatch that can actually deliver (#937 review).\n+ * dispatch answers whatever the pull request's thread still asks for (#1230). Two runs\n+ * in `atomaton-validate-<number>` cancel each other on that group, so arming over the\n+ * earlier one costs a cancelled start and is the only way the wait ends with a dispatch\n+ * that can actually deliver (#937 review).\n+ *\n+ * What the arm no longer does is call the parked agent back by itself (#1402). A call is\n+ * made once, so the body's `/<agent>` line is spent by the first dispatch that served it,\n+ * and the validating verdict starts only what a COMMENT asks for: green ends the wait,\n+ * writes the verdict and the mirror, and — where nobody stands in the thread — hands the\n+ * pull request to a person, with the park written off (#1347). The recovery is still\n+ * worth arming, because that green verdict is the record and the check, and because a\n+ * thread that does carry a call routes it.\n  */\n export function armsChecksWait(ending: TurnEnding): boolean {\n   return ending.ended === \"awaiting-checks\";\ndiff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts\nindex 4503d8379..6593a34d0 100644\n--- a/src/entrypoints/machinery/validate-pull-request.test.ts\n+++ b/src/entrypoints/machinery/validate-pull-request.test.ts\n@@ -563,6 +563,34 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n     expect(v.out.hand_to_person).toBe(\"true\");\n   });\n \n+  /**\n+   * The FIRST dispatch after a pull request opens, which #1402 leaves exactly as it was.\n+   *\n+   * `create_pr` writes the `/<agent>` line into the body and ends `waiting` on the checks\n+   * its own pull request needs, so the first green verdict routes to that line — claim and\n+   * all — because no dispatch has served it yet. What changed is only what happens to it\n+   * afterwards: the run it starts records that it served it (`atomaton:dispatches=0`), and\n+   * from then on the line is spent.\n+   */\n+  test(\"the first green verdict after the pull request opens routes to the body's line\", () => {\n+    const v = runValidation({\n+      existing: ciActionRun(\"completed\", \"success\"),\n+      agents: [\"reviewer\"],\n+      thread: [\n+        {\n+          id: 600,\n+          body: \"<!-- atomaton:agent=engineer -->\\n<!-- atomaton:ended=waiting answers=0 run=2 -->\\nOpened the pull request.\",\n+          user: { type: \"Bot\" },\n+        },\n+      ],\n+      // The body `create_pr` wrote. `readThread` asks for `.body` on the node itself.\n+      extraRules: [{ match: [\"repos/o/r/issues/7\", \"--jq\", \".body\"], stdout: \"/reviewer\\n\\nFixes #7\\n\" }],\n+    });\n+    expect(v.out.next_agent).toBe(\"reviewer\");\n+    expect(v.out.next_claim_kind).toBe(\"body\");\n+    expect(v.out.hand_to_person).toBe(\"false\");\n+  });\n+\n   // Red deliberately does NOT report it. The label write runs the hand-off check\n   // (#632), which dispatches a validation for a required check that is failing on the\n   // head — on red, every time — and that validation's verdict would land here again.\n@@ -1406,6 +1434,79 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n       expect(v.out.park_record).toBe(RECORD_ID);\n     });\n \n+    /**\n+     * The same verdict over the thread a fix cycle leaves, and the one thing that decides\n+     * it (#1402): the pull request's body still says `/reviewer`, and no dispatch serves\n+     * that line a second time.\n+     *\n+     * The first review went out off the body, and its marker recorded serving it\n+     * (`atomaton:dispatches=0`) — the run's own claim, minted at claim time because a\n+     * body-started run has no ask comment to claim (#636). Every comment since has been\n+     * served too, and the engineer's closing comment asked for nobody, so the thread names\n+     * no agent at all: green dispatches nobody, the park is written off, and the turn is a\n+     * person's. Before #1402 the body's line stood here and the reviewer was dispatched\n+     * over a run that had already given the turn back.\n+     */\n+    test(\"the body's line a fix cycle already served names nobody, and the park is written off\", () => {\n+      const servedCycle = (): unknown[] => [\n+        {\n+          id: 700,\n+          body:\n+            \"<!-- atomaton:dispatch=reviewer -->\\n\" +\n+            \"<!-- atomaton:dispatches=0 -->\\n\" +\n+            \"<!-- atomaton:took=700 run=11 -->\\n\" +\n+            \"Atomaton: `reviewer` starting on this pull request.\",\n+          user: { type: \"Bot\" },\n+        },\n+        {\n+          id: 710,\n+          body:\n+            \"<!-- atomaton:agent=reviewer -->\\n\" +\n+            \"<!-- atomaton:ended=handoff answers=700 run=11 -->\\n\\n\" +\n+            \"One thing to fix.\\n\\n/engineer\",\n+          user: { type: \"Bot\" },\n+        },\n+        {\n+          id: 21,\n+          body: \"<!-- atomaton:dispatch=engineer -->\\n<!-- atomaton:dispatches=710 -->\\nAtomaton: `engineer` starting.\",\n+          user: { type: \"Bot\" },\n+        },\n+        { id: 22, body: `<!-- atomaton:took=${PARK.answers} run=${PARK.run} -->`, user: { type: \"Bot\" } },\n+        {\n+          id: PARK.id,\n+          body: [\n+            AGENT_TAG.write(\"engineer\"),\n+            CHANGED_TAG.write(\"yes\"),\n+            ENDED_TAG.write({ verb: \"waiting\", answers: PARK.answers, run: PARK.run }),\n+            \"Fixed the test that was failing. The required check has not concluded, so the turn is held for it.\",\n+          ].join(\"\\n\"),\n+          user: { type: \"Bot\" },\n+        },\n+      ];\n+      const v = runValidation({\n+        existing: ciActionRun(\"completed\", \"success\"),\n+        thread: servedCycle(),\n+        // A `/<agent>` line is a request only where a definition exists for it, so the\n+        // names on this thread have to be resolvable — otherwise the test proves nothing\n+        // about the body's line, only that an undefined agent is skipped.\n+        agents: [\"reviewer\", \"engineer\"],\n+        ask: PARK.id,\n+        asked: false,\n+        extraRules: [\n+          ...recordRules,\n+          // The body the pull request was opened with, which `create_pr` wrote and which\n+          // `readThread` asks for on the node itself.\n+          { match: [\"repos/o/r/issues/7\", \"--jq\", \".body\"], stdout: \"/reviewer\\n\\nPart of #157\\n\" },\n+        ],\n+      });\n+      expect(v.out.next_agent).toBe(\"\");\n+      expect(v.out.hand_to_person).toBe(\"true\");\n+      const [record] = records(v.ghCalls);\n+      expect(record, \"the turn is a person's, and the record says so\").toBeDefined();\n+\n```\n\n*[Diff truncated at 30000 characters due to size]*",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_diff",
+        "id": "pr-1423-diff",
+        "author": "github",
+        "created_at": "2026-12-14T19:27:41Z",
+        "sha": "119b0590"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_90e308b8b5f54126b702ec66",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":30,\"offset\":190,\"path\":\".github/atomaton/agent-definitions/reviewer.md\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The reviewer's report on PR #1423: the rule is fine, but the reviewer agent definition's prose (lines ~200-203) still promises \"machinery calls you back after checks\" — now false. Fix: reviewer definition 3 lines in `.github/atomaton/agent-definitions/reviewer.md` and `src/content/agent-definitions/reviewer.md`, plus 4 stale \"fallback\" prose spots. The reviewer flagged this as blocking-ish.\n\nThe machinery prose fix route: agent definitions under `.github/atomaton/` — this is machinery prose, can use `open_base_edit_pr`? But conventions table: \"A skill or the prompt template, as this repository runs it\" → open_base_edit_pr. Agent definitions? The reviewer's findings also include src code prose (4 spots) which are normal code changes — those should go via the issue tree PR (engineer). Also the definitions are prose but definitions changes affect runs... The reviewer definition lives both in .github (live) and src/content (master).\n\nDecision: dispatch engineer to fix the src/content definition + 4 prose spots on the issue branch; use open_base_edit_pr for the live `.github/atomaton/agent-definitions/reviewer.md`? Actually the live copy gets updated from release, but a live fix is \"prompt as this repo runs it\" — the table says skill/prompt template → open_base_edit_pr on its `.github/atomaton/` path. Agent definitions are similar. But engineer's PR can edit both copies; the .github copy is governed (.github is governed_paths → person's merge). Hmm, but reviewer definition under `.github/atomaton/agent-definitions/` — governed? merge.governed_paths covers `.github/**` per conventions. So merging PR #1423 already targets main... PR #1423 is atomaton/issue-1340→main and includes machinery code under src/** (fine) but merging is fine.\n\nSimplest: dispatch engineer on the same node to apply reviewer's fixes onto the branch and push to PR #1423. Engineer was run by reviewer dispatch... I'm atomaton on issue #1340; PR #1423 is my node's PR. I should hand to /engineer with scope: update reviewer agent definition (both copies) lines 200-203, and 4 stale fallback prose spots, then push to PR #1423.\n\nBut wait — can I write to the PR branch? engineer is dispatched via the slash line, works on this node. Yes.\n\nActually the definition prose fix is \"small and mechanical\"? It's prose changes to definitions — mechanical wording fixes with exact locations given. I could do it myself with open_base_edit_pr... but base branch is main, and the definitions on main don't have the change yet; the src/content copy changes belong with PR #1423 (the rule change). Changing the live .github copy now would create contradiction with merged rule? No — the rule isn't live yet either (PR #1423 not merged). Best: engineer fixes src/content copy + 4 code prose spots + .github copy? .github copy on the branch — .github is tracked and governed for merge; but editing it in this PR makes merge governed → person's merge. Hmm. Actually the update machinery applies .github from release; the live fix should also happen. Conventions say for prose fix \"A skill or the prompt template\" → open_base_edit_pr. Agent definitions arguably same category (prompt surface). The clean split:\n\n1. Engineer: src/content/agent-definitions/reviewer.md + 4 prose spots → push to PR #1423.\n2. open_base_edit_pr: `.github/atomaton/agent-definitions/reviewer.md` — live machinery prose fix, separate PR to main. But it targets base branch (main) — this run is on issue #1340 whose base... \"amend this project's own machinery on the BASE BRANCH\". The base branch here is main? config base. Yes fine.\n\nBut doing #2 now while rule not merged means live definition promises callback but machinery still uses old rule — actually old rule (body standing) is what's live, so the live definition is currently correct! The mismatch only appears once #1423 merges. So the live .github copy fix should land with/after #1423. But .github lags src until release anyway — the definition update will arrive via Release applying. So fixing src/content now is enough; the live copy updates at release. Wait — but live copy also won't be \"wrong\" until release applies the rule... Release ships code too, so both land together at release. Hmm, but this repo's own .github gets updated by update machinery from release; the code (workflows/runtime) also comes from release. So they stay in sync.\n\nBut reviewer explicitly asked to fix `.github/atomaton/agent-definitions/reviewer.md:200` too. Editing .github in PR #1423 makes it governed-path (person's merge). Alternatively open_base_edit_pr for the live copy is independent and lands immediately — while the rule in live runtime isn't changed yet, causing the definition to say \"write /reviewer when waiting on checks\" while machinery still dispatches reviewer off body — harmless (dispatch would just be superseded? the body line is served by first dispatch... wait live machinery currently: body never spent (#1381), so reviewer callback works). If definition says \"write /reviewer in closing comment when waiting on checks\", under live machinery that comment is a comment request → still dispatched by verdict. Compatible! And after release applies new rule, also compatible. So open_base_edit_pr for live copy is safe now.\n\nPlan: dispatch /engineer for src/content copy + 4 code prose spots on PR #1423. Do open_base_edit_pr myself for the live `.github` copy (small mechanical prose fix). Then end — but I can only call one thing at close. open_base_edit_pr is a tool, not a session ender; I can make the tool call and then end with /engineer line? The closing message must end with the call; tool calls happen in messages, the closing message's line dispatches. Order: call open_base_edit_pr in this turn, then next turn write closing with /engineer line? Actually I can do open_base_edit_pr call and then in the same... each assistant message with tool call continues. I'll call open_base_edit_pr first, get result, then close with /engineer dispatch line.\n\nWait — do I need to edit the src/content file myself to know the exact current text at lines 200-203? open_base_edit_pr needs exact old text from base branch (main). Let me read the file.\n\nLet me read reviewer.md around those lines.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": ".github/atomaton/agent-definitions/reviewer.md lines 190-212 of 212\n\n190\t\n191\tThe comment you end on is the review. There is no separate one to submit and no tool\n192\tthat would submit it, so a comment saying `LGTM` without making the merge call\n193\tmerges nothing. What you merge and what you write is the whole of your verdict.\n194\t\n195\t`blockers` is open-ended: a name not in this table is still a blocker. Copy it into\n196\tyour comment as it arrived and treat it as the last row.\n197\t\n198\t| Blocker | Meaning | Do |\n199\t| --- | --- | --- |\n200\t| `checks-missing` | a required check has not run on the head commit | report which one and end — you cannot wait for it inside your turn, and retrying the merge does not make it land. Write no directive line: the machinery holds this pull request and calls you back when the check lands, and a hand-off would take the turn off the thing that is going to deliver it |\n201\t| `checks-pending` | a required check has not finished | the same: report which one and end, with no directive line. The machinery holds the pull request and calls you back when the check lands |\n202\t| `checks-failing` | a real defect | return to the agent the body's `Opened by` line names, with the failing check and its location; never retry the merge hoping it passes |\n203\t| `checks-stale` | the mirror the ruleset reads holds an older verdict than CI's own run of the same name — CI has moved on and the check run the merge is judged by has not | alone, the same as the two rows above: report it and end with no directive line, because a re-validation rewrites the mirror and the machinery calls you back on its verdict — the tool's own `validation_dispatched` dispatch names no ask, so the arm step is what makes the rewrite deliver. Beside `checks-failing`, that row's return still wins |\n204\t| `conflicting`, `behind` | the branch is not current with its base | return to the agent `Opened by` names, to call `merge_base_into_branch` (which brings the base in; `sync_branch` only fast-forwards this branch from its own remote branch) |\n205\t| `blocked` | protection refuses for a reason no required check explains | report it and end; do not loop the engineer |\n206\t| `not-open`, `mergeability-unknown` | nothing to fix | report and end |\n207\t| `merge-policy`, `human-authored`, `governance-change` | the merge is a person's, by policy, by authorship, or because it changes how agents themselves run | say it is ready for them to merge; do not retry |\n208\t| `draft` | the author has not offered it for merging | report it; do not mark it ready and do not retry the merge |\n209\t| `merge-gate` | a condition this project declared in `merge.gates` applies | relay the project's own reason, say it is ready for a person to merge, and never edit `merge.gates` to get past it |\n210\t| `gate-config-invalid` | a declared gate could not be read, so it cannot say yes | report the problem verbatim; the agent `Opened by` names may fix the declaration, but a person merges that fix |\n211\t\n212\tDo not reject for style preference, speculative risk, or unrelated architecture. Do not accept while a known correctness, security, contract, generated-output, or regression-coverage defect remains.",
+      "tool_call_id": "call_90e308b8b5f54126b702ec66"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_e1a56ccb629640af94f8db76",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":20,\"offset\":195,\"path\":\"src/content/agent-definitions/reviewer.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/content/agent-definitions/reviewer.md lines 195-212 of 212\n\n195\t`blockers` is open-ended: a name not in this table is still a blocker. Copy it into\n196\tyour comment as it arrived and treat it as the last row.\n197\t\n198\t| Blocker | Meaning | Do |\n199\t| --- | --- | --- |\n200\t| `checks-missing` | a required check has not run on the head commit | report which one and end — you cannot wait for it inside your turn, and retrying the merge does not make it land. Write no directive line: the machinery holds this pull request and calls you back when the check lands, and a hand-off would take the turn off the thing that is going to deliver it |\n201\t| `checks-pending` | a required check has not finished | the same: report which one and end, with no directive line. The machinery holds the pull request and calls you back when the check lands |\n202\t| `checks-failing` | a real defect | return to the agent the body's `Opened by` line names, with the failing check and its location; never retry the merge hoping it passes |\n203\t| `checks-stale` | the mirror the ruleset reads holds an older verdict than CI's own run of the same name — CI has moved on and the check run the merge is judged by has not | alone, the same as the two rows above: report it and end with no directive line, because a re-validation rewrites the mirror and the machinery calls you back on its verdict — the tool's own `validation_dispatched` dispatch names no ask, so the arm step is what makes the rewrite deliver. Beside `checks-failing`, that row's return still wins |\n204\t| `conflicting`, `behind` | the branch is not current with its base | return to the agent `Opened by` names, to call `merge_base_into_branch` (which brings the base in; `sync_branch` only fast-forwards this branch from its own remote branch) |\n205\t| `blocked` | protection refuses for a reason no required check explains | report it and end; do not loop the engineer |\n206\t| `not-open`, `mergeability-unknown` | nothing to fix | report and end |\n207\t| `merge-policy`, `human-authored`, `governance-change` | the merge is a person's, by policy, by authorship, or because it changes how agents themselves run | say it is ready for them to merge; do not retry |\n208\t| `draft` | the author has not offered it for merging | report it; do not mark it ready and do not retry the merge |\n209\t| `merge-gate` | a condition this project declared in `merge.gates` applies | relay the project's own reason, say it is ready for a person to merge, and never edit `merge.gates` to get past it |\n210\t| `gate-config-invalid` | a declared gate could not be read, so it cannot say yes | report the problem verbatim; the agent `Opened by` names may fix the declaration, but a person merges that fix |\n211\t\n212\tDo not reject for style preference, speculative risk, or unrelated architecture. Do not accept while a known correctness, security, contract, generated-output, or regression-coverage defect remains.",
+      "tool_call_id": "call_e1a56ccb629640af94f8db76"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_8cf7ab7375c14bf18232282a",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"| `checks-missing` | a required check has not run on the head commit | report which one and end — you cannot wait for it inside your turn, and retrying the merge does not make it land. End with `/reviewer` as a line of its own: the verdict on the check routes only what a comment asks for (#1402), so that line is what brings you back once the check lands |\\n| `checks-pending` | a required check has not finished | the same: report which one and end, with `/reviewer` on a line of its own to be called back on the verdict |\",\"old_string\":\"| `checks-missing` | a required check has not run on the head commit | report which one and end — you cannot wait for it inside your turn, and retrying the merge does not make it land. Write no directive line: the machinery holds this pull request and calls you back when the check lands, and a hand-off would take the turn off the thing that is going to deliver it |\\n| `checks-pending` | a required check has not finished | the same: report which one and end, with no directive line. The machinery holds the pull request and calls you back when the check lands |\",\"path\":\"src/content/agent-definitions/reviewer.md\",\"replace_all\":false}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/agent-definitions/reviewer.md.",
+      "tool_call_id": "call_8cf7ab7375c14bf18232282a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_80de042647f542728322f5bb",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"| `checks-stale` | the mirror the ruleset reads holds an older verdict than CI's own run of the same name — CI has moved on and the check run the merge is judged by has not | alone, the same as the two rows above: report it and end with `/reviewer` on a line of its own — the re-validation rewrites the mirror, and its verdict routes only what a comment asks for, so that line is what delivers the rewrite to you. Beside `checks-failing`, that row's return still wins |\",\"old_string\":\"| `checks-stale` | the mirror the ruleset reads holds an older verdict than CI's own run of the same name — CI has moved on and the check run the merge is judged by has not | alone, the same as the two rows above: report it and end with no directive line, because a re-validation rewrites the mirror and the machinery calls you back on its verdict — the tool's own `validation_dispatched` dispatch names no ask, so the arm step is what makes the rewrite deliver. Beside `checks-failing`, that row's return still wins |\",\"path\":\"src/content/agent-definitions/reviewer.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/agent-definitions/reviewer.md.",
+      "tool_call_id": "call_80de042647f542728322f5bb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_4b1289a25e5c4ad1adc15eae",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"for f in src/content/agent-definitions/reviewer.md .github/atomaton/agent-definitions/reviewer.md; do cp \\\"$f\\\" \\\"/tmp/new-reviewer.md\\\"; done; diff /tmp/new-reviewer.md src/content/agent-definitions/reviewer.md && echo SAME\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"200,201c200,201\\n< | `checks-missing` | a required check has not run on the head commit | report which one and end — you cannot wait for it inside your turn, and retrying the merge does not make it land. Write no directive line: the machinery holds this pull request and calls you back when the check lands, and a hand-off would take the turn off the thing that is going to deliver it |\\n< | `checks-pending` | a required check has not finished | the same: report which one and end, with no directive line. The machinery holds the pull request and calls you back when the check lands |\\n---\\n> | `checks-missing` | a required check has not run on the head commit | report which one and end — you cannot wait for it inside your turn, and retrying the merge does not make it land. End with `/reviewer` as a line of its own: the verdict on the check routes only what a comment asks for (#1402), so that line is what brings you back once the check lands |\\n> | `checks-pending` | a required check has not finished | the same: report which one and end, with `/reviewer` on a line of its own to be called back on the verdict |\\n203c203\\n< | `checks-stale` | the mirror the ruleset reads holds an older verdict than CI's own run of the same name — CI has moved on and the check run the merge is judged by has not | alone, the same as the two rows above: report it and end with no directive line, because a re-validation rewrites the mirror and the machinery calls you back on its verdict — the tool's own `validation_dispatched` dispatch names no ask, so the arm step is what makes the rewrite deliver. Beside `checks-failing`, that row's return still wins |\\n---\\n> | `checks-stale` | the mirror the ruleset reads holds an older verdict than CI's own run of the same name — CI has moved on and the check run the merge is judged by has not | alone, the same as the two rows above: report it and end with `/reviewer` on a line of its own — the re-validation rewrites the mirror, and its verdict routes only what a comment asks for, so that line is what delivers the rewrite to you. Beside `checks-failing`, that row's return still wins |\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":239}",
+      "tool_call_id": "call_4b1289a25e5c4ad1adc15eae"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_b2bbdb3a09bd4d7b856d5dec",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cp src/content/agent-definitions/reviewer.md .github/atomaton/agent-definitions/reviewer.md && diff src/content/agent-definitions/reviewer.md .github/atomaton/agent-definitions/reviewer.md && echo SYNCED && git status -s\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"SYNCED\\n M .github/atomaton/agent-definitions/reviewer.md\\n M src/content/agent-definitions/reviewer.md\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":367}",
+      "tool_call_id": "call_b2bbdb3a09bd4d7b856d5dec"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_7beaaed5952d44c3b06c4ced",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":14,\"offset\":1493,\"path\":\"src/entrypoints/machinery/validate-pull-request.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/validate-pull-request.ts lines 1493-1506 of 1766\n\n1493\t  // reports. See `runStatusLabel`.\n1494\t  const runLabel = runStatusLabel(conclusion, runStatus);\n1495\t\n1496\t  // Read after the wait, so the thread's answer is for the moment the verdict is\n1497\t  // decided, not the moment the push landed. One read answers both questions the\n1498\t  // routing asks of the thread: who its newest call names (the body's line as the\n1499\t  // fallback), and where the ball sits -- the hold the green verdict's dispatch\n1500\t  // gates on. See `latestRequestOn`.\n1501\t  //\n1502\t  // A read that fails is answered `unreadable` rather than fatal, deliberately\n1503\t  // unlike the reads above: by this point CI has run, the checks must be written\n1504\t  // either way, and the hold's unreadable arm is the direction that starts nothing\n1505\t  // -- the same answer the guard gives when it cannot tell.\n1506\t  let hold: ThreadHold;\n\n[260 more lines. Continue with read(path: \"src/entrypoints/machinery/validate-pull-request.ts:1507\"), or add offset: 1507 to this call.]",
+      "tool_call_id": "call_7beaaed5952d44c3b06c4ced"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_02c653606d76472ea10435a5",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"  // Read after the wait, so the thread's answer is for the moment the verdict is\\n  // decided, not the moment the push landed. One read answers both questions the\\n  // routing asks of the thread: who its newest call names (a comment, or the body's\\n  // own `/<agent>` line until the first dispatch that serves it spends it — #1402),\\n  // and where the ball sits -- the hold the green verdict's dispatch\\n  // gates on. See `latestRequestOn`.\",\"old_string\":\"  // Read after the wait, so the thread's answer is for the moment the verdict is\\n  // decided, not the moment the push landed. One read answers both questions the\\n  // routing asks of the thread: who its newest call names (the body's line as the\\n  // fallback), and where the ball sits -- the hold the green verdict's dispatch\\n  // gates on. See `latestRequestOn`.\",\"path\":\"src/entrypoints/machinery/validate-pull-request.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/validate-pull-request.ts.",
+      "tool_call_id": "call_02c653606d76472ea10435a5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_3d1dc3e5f1944e13ad9a6b1d",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":16,\"offset\":160,\"path\":\"src/adapters/actions/dispatch-targets.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/adapters/actions/dispatch-targets.ts lines 160-175 of 882\n\n160\t    [\n161\t      \"--repo\", repo,\n162\t      \"-f\", `number=${prNumber}`,\n163\t      \"-f\", `branch=${branch}`,\n164\t      \"-f\", `asked_by_person=${options.askedByPerson === true ? \"true\" : \"false\"}`,\n165\t      // What THIS validation was started for: the person's command, the push comment\n166\t      // a re-validation was armed with, the run's own `awaiting-checks` result. It is\n167\t      // not the dispatch's ask any more (#1230) — that one is the request the pull\n168\t      // request carries, which `validate-pull-request.ts` reads off the thread — but it\n169\t      // is still the take-down's (#822) and the label anchor's identity, and empty is a\n170\t      // real answer there: a validation armed by `commit_and_push` or by a merge has no\n171\t      // person's command to settle, and its request is the body's.\n172\t      \"-f\", `ask=${options.ask ?? \"\"}`,\n173\t    ],\n174\t    log,\n175\t  );\n\n[707 more lines. Continue with read(path: \"src/adapters/actions/dispatch-targets.ts:176\"), or add offset: 176 to this call.]",
+      "tool_call_id": "call_3d1dc3e5f1944e13ad9a6b1d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_c0f0354cfd004eec96597909",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"      // person's command to settle, and its request is the thread's: a comment, or the\\n      // body's `/<agent>` line until the first dispatch that serves it spends it (#1402).\",\"old_string\":\"      // person's command to settle, and its request is the body's.\",\"path\":\"src/adapters/actions/dispatch-targets.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/actions/dispatch-targets.ts.",
+      "tool_call_id": "call_c0f0354cfd004eec96597909"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_fbd5a8b8d49745df980698c6",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":14,\"offset\":265,\"path\":\"src/entrypoints/tools/mcp/lib/github/pr-read.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/tools/mcp/lib/github/pr-read.ts lines 265-278 of 419\n\n265\t  // report about somebody else's pull request.\n266\t  const readiness = decideMergeReadiness(standing, declared, \"agent\");\n267\t\n268\t  // Validation, not the check workflow directly: the required context is written by the\n269\t  // mirror validation writes, and a check run of a dispatch counts for nothing on its\n270\t  // own. See `dispatchPrValidation`. Three states ask for one run, and one dispatch\n271\t  // answers whichever holds: a required context nothing has written yet\n272\t  // (`needsCiDispatch`), and the two `needsValidationDispatch` covers — a mirror holding\n273\t  // an older verdict than CI's own run of that name (#807), and a head commit nothing was\n274\t  // ever started for. The second is the stacked pull request #1229 was left with: no\n275\t  // check, no run naming it, and therefore no agent ever scheduled to look at the change.\n276\t  const dispatched =\n277\t    (readiness.needsCiDispatch || readiness.needsValidationDispatch) && headRefName\n278\t      ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false, head: refs.headRefOid })\n\n[141 more lines. Continue with read(path: \"src/entrypoints/tools/mcp/lib/github/pr-read.ts:279\"), or add offset: 279 to this call.]",
+      "tool_call_id": "call_fbd5a8b8d49745df980698c6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_8d9b7f56c2694bfbb214003c",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\":\"src/entrypoints/tools/mcp/lib/github/pr-read.ts\",\"pattern\":\"fallback\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "No match for fallback under src/entrypoints/tools/mcp/lib/github/pr-read.ts (case-sensitive).",
+      "tool_call_id": "call_8d9b7f56c2694bfbb214003c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_8c34190c501346e9adb15784",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"context\":4,\"path\":\"src/entrypoints/tools/mcp/lib/github/pr-read.ts\",\"pattern\":\"body's|body line|body's own|the body\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "No match for body's|body line|body's own|the body under src/entrypoints/tools/mcp/lib/github/pr-read.ts (case-sensitive).",
+      "tool_call_id": "call_8c34190c501346e9adb15784"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_0bcba8cf0fd044c59f0ba3ad",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"context\":6,\"path\":\"src/entrypoints/tools/mcp/lib/github/pr-read.ts\",\"pattern\":\"ask|request\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "at least 260 line(s), match and context, under src/entrypoints/tools/mcp/lib/github/pr-read.ts (case-sensitive):\n\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-1-/**\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts:2: * pr-read.ts — the reading family: a pull request and its diff, its reviews and review\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-3- * comments, branches, check runs, code search, and the readiness verdict that says\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts:4: * whether a pull request may be merged.\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-5- */\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-6-\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-7-import { gh } from \"../../../../../adapters/github/gh.ts\";\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-8-import { commentOnVerified } from \"../../../../../adapters/github/comments.ts\";\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-9-import { HOLD_TAG, withLLMContext } from \"../../../../../adapters/github/tags.ts\";\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-10-import { z } from \"../../../../../adapters/mcp/mcp-tool.ts\";\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-11-import { capText, fitItems } from \"../../../../../shared/tool-output.ts\";\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts:12:import { readPullRequestDiff, readPullRequestOrThrow } from \"../../../../../adapters/github/pull-request.ts\";\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-13-import { savePrDiff } from \"./pr-diff.ts\";\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-14-import { dispatchPrValidation } from \"../../../../../adapters/actions/dispatch-targets.ts\";\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-15-import { decideMergeReadiness, formatBlockers, type MergeDeclaration } from \"../../../../../domain/delivery/merge-readiness.ts\";\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-16-import { mergeInputOn, type MergeInput } from \"../../../../../adapters/github/merge-standing.ts\";\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-17-import { readTargetState } from \"../../../../../adapters/github/target-state.ts\";\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-18-import { logOp } from \"../../../../../adapters/runner/ops-log.ts\";\n--\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-47-}\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-48-\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-49-/**\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-50- * The state names `gh pr list` takes, in GitHub's own vocabulary.\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-51- *\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-52- * `closed` is closed AND merged, not closed alone: GitHub's API leaves a merged pull\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts:53: * request's state at `CLOSED` and carries the merge in `merged` beside it, so `gh pr\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts:54: * list --state closed` asks its lister for `[CLOSED, MERGED]` and the rows it returns\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-55- * include the merged ones. Counting `CLOSED` alone reported a total below the rows that\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-56- * had just come back -- `total: 12` beside `returned: 20`. Do not narrow it.\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-57- */\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-58-const PR_STATES: Record<string, string[]> = {\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-59-  open: [\"OPEN\"],\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-60-  closed: [\"CLOSED\", \"MERGED\"],\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-61-  merged: [\"MERGED\"],\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-62-  all: [\"OPEN\", \"CLOSED\", \"MERGED\"],\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-63-};\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-64-\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-65-/**\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts:66: * Pull request summaries, with the filters actually applied and how many there are in\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-67- * all — the same answer `list_issues` gives, for the same reason: `state` and `limit`\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-68- * are silently defaulted, so a bare array said neither what was searched nor whether\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-69- * the 30 it held were all of them.\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-70- */\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-71-export function listPrs(a: z.infer<typeof LIST_PRS_SCHEMA>): string {\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-72-  const state = a.state ?? \"open\";\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-73-  const limit = a.limit ?? 30;\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-74-  const pullRequests = ghJsonOrThrow<unknown[]>(\"pr\", \"list\", \"--repo\", REPO, \"--state\", state, \"--limit\", String(limit), \"--json\", \"number,title,state,headRefName,baseRefName\") ?? [];\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-75-  const counts = pullRequests.length < limit ? { total: pullRequests.length } : filterCount(\"pullRequests\", PR_STATES[state]!, []);\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts:76:  return JSON.stringify({ state, limit, returned: pullRequests.length, ...counts, pull_requests: pullRequests });\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-77-}\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-78-\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-79-/**\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-80- * How long to keep waiting out a rate limit before reporting one.\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-81- *\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-82- * GitHub allows ten code searches a minute, which is why this was the most-failed\n--\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-122-  }\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-123-}\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-124-\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-125-/**\n\n[max_matches 60 reached, so the count above is a lower bound rather than the total. Narrow the pattern, set glob, or raise max_matches.]",
+      "tool_call_id": "call_0bcba8cf0fd044c59f0ba3ad"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_7f4f2e45611b4c15b9b98ee4",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"context\":5,\"max_matches\":10,\"path\":\"src/entrypoints/tools/mcp/lib/github/pr-read.ts\",\"pattern\":\"carries no ask|no ask of its own|names no ask\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "at least 11 line(s), match and context, under src/entrypoints/tools/mcp/lib/github/pr-read.ts (case-sensitive):\n\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-310-  //\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-311-  // A reviewer that is told a required check has not landed reports that and stops, and\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-312-  // that fact is nowhere on the thread: `summarize-run.ts` reads the last entry of this\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-313-  // op to decide whether the turn ended waiting for a check rather than handing the node\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-314-  // back. `dispatched` is recorded beside it for the reader of the log — the dispatch\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts:315:  // above names no ask, so the recovery arms its own and this record is how a later\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-316-  // investigation tells the two dispatches apart.\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-317-  //\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-318-  // The kinds only, not the details: the reader compares kinds, and the details are\nsrc/entrypoints/tools/mcp/lib/github/pr-read.ts-319-  // already in this result for whoever asked.\n\n[max_matches 10 reached, so the count above is a lower bound rather than the total. Narrow the pattern, set glob, or raise max_matches.]",
+      "tool_call_id": "call_7f4f2e45611b4c15b9b98ee4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_f8c4d390fde045f284ac32bb",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":25,\"offset\":279,\"path\":\"src/entrypoints/tools/mcp/lib/github/pr-read.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/tools/mcp/lib/github/pr-read.ts lines 279-303 of 419\n\n279\t      : false;\n280\t\n281\t  // The pull request's own hold (#971), the one `commit_and_push`, `create_pr` and\n282\t  // `check_merge_readiness` post — see `adapters/github/tags.ts`'s `HOLD_TAG`. After a dispatch that was ACCEPTED, never\n283\t  // before: a refused one starts nothing, and a hold standing for a run nobody started\n284\t  // makes the guard remove every comment a person writes there. This dispatch names no\n285\t  // ask, so no run claims the marker; `validate-pull-request.ts` takes it down where a\n286\t  // verdict dispatches nobody.\n287\t  let holdProblem: string | undefined;\n288\t  if (dispatched) {\n289\t    // The identity this hold carries (#1318): the head it is validating (so a dispatch\n290\t    // for the same commit is recognised as one already running) and this run's own\n291\t    // #285 turn (so the hold does not stand this run's own ending down).\n292\t    const run = endingIdentity();\n293\t    const holdBody = withLLMContext(\n294\t      \"exclude\",\n295\t      `${HOLD_TAG.write({ ...(refs.headRefOid ? { head: refs.headRefOid } : {}), ask: run.answers, run: run.run })}\\nAtomaton: CI is running on this pull request; the result routes what happens next.`,\n296\t    );\n297\t    // Posted and read back (#1127), the same way `create_pr` writes the same hold: the\n298\t    // exit code says what `gh` thought, and the marker is what the guard reads for the\n299\t    // whole check. A hold that is not there is a failure of this call, not a line in the\n300\t    // log — the dispatch it stands for is already out, so the answer has to say so.\n301\t    //\n302\t    // Carried to the end rather than thrown here: this run's readiness answer is a real\n303\t    // answer and is recorded below, and that record is what keeps the turn on\n\n[116 more lines. Continue with read(path: \"src/entrypoints/tools/mcp/lib/github/pr-read.ts:304\"), or add offset: 304 to this call.]",
+      "tool_call_id": "call_f8c4d390fde045f284ac32bb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_7822803b44c94674af225cd5",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"  // was handed back to a person. This dispatch names no ask, so no run claims the marker;\\n  // `validate-pull-request.ts` takes it down where a verdict dispatches nobody — which,\\n  // since #1402, is the ordinary outcome once the body's `/<agent>` line has been spent.\",\"old_string\":\"  // was handed back to a person. This dispatch names no\\n  // ask, so no run claims the marker; `validate-pull-request.ts` takes it down where a\\n  // verdict dispatches nobody.\",\"path\":\"src/entrypoints/tools/mcp/lib/github/pr-read.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'edit' on MCP server 'files' reported an error: Error: That text is not in 'src/entrypoints/tools/mcp/lib/github/pr-read.ts'. Read the file and copy the text exactly, including indentation.",
+      "tool_call_id": "call_7822803b44c94674af225cd5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_e801df1e2d384374992a59ce",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"  // was handed back to a person. This dispatch names no ask, so no run claims the marker;\\n  // `validate-pull-request.ts` takes it down where a verdict dispatches nobody — which,\\n  // since #1402, is the ordinary outcome once the body's `/<agent>` line has been spent.\",\"old_string\":\"  // was handed back to a person. This dispatch names no\\n  // ask, so no run claims the marker; `validate-pull-request.ts` takes it down where a\\n  // verdict dispatches nobody.\",\"path\":\"src/entrypoints/tools/mcp/lib/github/pr-read.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'edit' on MCP server 'files' reported an error: Error: That text is not in 'src/entrypoints/tools/mcp/lib/github/pr-read.ts'. Read the file and copy the text exactly, including indentation.",
+      "tool_call_id": "call_e801df1e2d384374992a59ce"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_6973dd8c08b74444a083594c",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":6,\"offset\":283,\"path\":\"src/entrypoints/tools/mcp/lib/github/pr-read.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/tools/mcp/lib/github/pr-read.ts lines 283-288 of 419\n\n283\t  // before: a refused one starts nothing, and a hold standing for a run nobody started\n284\t  // makes the guard remove every comment a person writes there. This dispatch names no\n285\t  // ask, so no run claims the marker; `validate-pull-request.ts` takes it down where a\n286\t  // verdict dispatches nobody.\n287\t  let holdProblem: string | undefined;\n288\t  if (dispatched) {\n\n[131 more lines. Continue with read(path: \"src/entrypoints/tools/mcp/lib/github/pr-read.ts:289\"), or add offset: 289 to this call.]",
+      "tool_call_id": "call_6973dd8c08b74444a083594c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_b5080e23bb0e4787818aa68c",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"  // ask, so no run claims the marker; `validate-pull-request.ts` takes it down where a\\n  // verdict dispatches nobody — which, since #1402, is the ordinary outcome once the\\n  // body's `/<agent>` line has been spent.\",\"old_string\":\"  // ask, so no run claims the marker; `validate-pull-request.ts` takes it down where a\\n  // verdict dispatches nobody.\",\"path\":\"src/entrypoints/tools/mcp/lib/github/pr-read.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/tools/mcp/lib/github/pr-read.ts.",
+      "tool_call_id": "call_b5080e23bb0e4787818aa68c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_24f48cf98a904463b2a0a3c8",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"context\":4,\"path\":\"src/adapters/github/thread.test.ts\",\"pattern\":\"fallback\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "No match for fallback under src/adapters/github/thread.test.ts (case-sensitive).",
+      "tool_call_id": "call_24f48cf98a904463b2a0a3c8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_ff0071b7aaf6498582eb98fe",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"context\":6,\"path\":\"src/adapters/github/thread.test.ts\",\"pattern\":\"body.*request|request.*body\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "at least 64 line(s), match and context, under src/adapters/github/thread.test.ts (case-sensitive):\n\nsrc/adapters/github/thread.test.ts-132-  });\nsrc/adapters/github/thread.test.ts-133-\nsrc/adapters/github/thread.test.ts-134-  /**\nsrc/adapters/github/thread.test.ts-135-   * A handover that never completed ends the flight too, on a node that can still host a\nsrc/adapters/github/thread.test.ts-136-   * run (#847). An entry run cancelled before it claimed leaves the record and no claim,\nsrc/adapters/github/thread.test.ts-137-   * and every reader that asks \"is a run working or coming\" — the stop poll above all —\nsrc/adapters/github/thread.test.ts:138:   * must read the thread's newest word rather than the request nobody took up. Before\nsrc/adapters/github/thread.test.ts-139-   * the record, the newest word was the person's command, and the machinery's own\nsrc/adapters/github/thread.test.ts-140-   * comments on a node with no run behind them are what it kept deleting.\nsrc/adapters/github/thread.test.ts-141-   */\nsrc/adapters/github/thread.test.ts-142-  test(\"a wrapped-up handover record leaves no run in flight\", () => {\nsrc/adapters/github/thread.test.ts-143-    const asked = [comment(10, \"2026-10-24T09:00:00Z\", \"/engineer\", \"User\")];\nsrc/adapters/github/thread.test.ts-144-    expect(inFlight(asked)).toBe(true);\n--\nsrc/adapters/github/thread.test.ts-163-   * dispatch onto the PULL REQUEST as `ended=handoff` — a promise that the next agent\nsrc/adapters/github/thread.test.ts-164-   * runs here, on a node where nothing can ever run again. Six of them accumulated\nsrc/adapters/github/thread.test.ts-165-   * (#442, #445, #446 among them) and every one read as \"a run is working or coming\",\nsrc/adapters/github/thread.test.ts-166-   * which is what made closing a parent report stopping runs that did not exist.\nsrc/adapters/github/thread.test.ts-167-   *\nsrc/adapters/github/thread.test.ts-168-   * These threads are not repaired, they are READ: `merged` says the node can no longer\nsrc/adapters/github/thread.test.ts:169:   * host a run, so a request or a hand-off as the newest word is a promise nobody can\nsrc/adapters/github/thread.test.ts-170-   * keep rather than a run on its way.\nsrc/adapters/github/thread.test.ts-171-   */\nsrc/adapters/github/thread.test.ts-172-  describe(\"on a merged pull request\", () => {\nsrc/adapters/github/thread.test.ts-173-    test(\"the leftover hand-off is not a run in flight\", () => {\nsrc/adapters/github/thread.test.ts-174-      expect(inFlight(handoff, { merged: true })).toBe(false);\nsrc/adapters/github/thread.test.ts-175-    });\n--\nsrc/adapters/github/thread.test.ts-280-    expect(request.newestRequest?.agent).toBe(\"reviewer\");\nsrc/adapters/github/thread.test.ts-281-    // And a person's comment IS an event: nobody has taken it up, so the ball is\nsrc/adapters/github/thread.test.ts-282-    // where a green verdict may hand the standing request to its agent.\nsrc/adapters/github/thread.test.ts-283-    expect(request.hold).toEqual({ kind: \"free\" });\nsrc/adapters/github/thread.test.ts-284-  });\nsrc/adapters/github/thread.test.ts-285-\nsrc/adapters/github/thread.test.ts:286:  // The body's own `/<agent>` line is the standing request: a push is part of the\nsrc/adapters/github/thread.test.ts-287-  // work it asked for, and the hold below is the state that lets the verdict act on\nsrc/adapters/github/thread.test.ts-288-  // it -- that is the standing request's whole purpose now.\nsrc/adapters/github/thread.test.ts:289:  test(\"the body's own line is the standing request\", () => {\nsrc/adapters/github/thread.test.ts-290-    const request = latestRequest(\"/reviewer\\n\\nPart of #219\", []) as {\nsrc/adapters/github/thread.test.ts-291-      newestRequest?: { agent: string; claim?: unknown };\nsrc/adapters/github/thread.test.ts-292-      hold?: unknown;\nsrc/adapters/github/thread.test.ts-293-    };\nsrc/adapters/github/thread.test.ts-294-\nsrc/adapters/github/thread.test.ts:295:    expect(request.newestRequest).toEqual({ agent: \"reviewer\", claim: { kind: \"body\", agent: \"reviewer\" } });\nsrc/adapters/github/thread.test.ts-296-    expect(request.hold).toEqual({ kind: \"free\" });\nsrc/adapters/github/thread.test.ts-297-  });\nsrc/adapters/github/thread.test.ts-298-\nsrc/adapters/github/thread.test.ts-299-  /**\nsrc/adapters/github/thread.test.ts-300-   * #1402: the whole fix cycle, as the wire writes it, and the body's line spent by the\nsrc/adapters/github/thread.test.ts-301-   * first dispatch that served it.\n--\nsrc/adapters/github/thread.test.ts-778-    const out = proc.stdout.toString();\nsrc/adapters/github/thread.test.ts-779-    if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);\nsrc/adapters/github/thread.test.ts-780-    return JSON.parse(out);\nsrc/adapters/github/thread.test.ts-781-  }\nsrc/adapters/github/thread.test.ts-782-\nsrc/adapters/github/thread.test.ts-783-  const hold = (body = `<!-- atomaton:hold=validation head=${\"4f2a1c0e9b7d3a5f6c8e0d1b2a3c4d5e6f708192\"} ask=10 run=34 -->`) =>\nsrc/adapters/github/thread.test.ts:784:    comment(900, \"2026-10-24T09:00:00Z\", `${body}\\nAtomaton: CI is running on this pull request.`);\nsrc/adapters/github/thread.test.ts-785-  const person = comment(910, \"2026-10-24T09:00:30Z\", \"/engineer\", \"User\");\nsrc/adapters/github/thread.test.ts-786-\n\n[max_matches 60 reached, so the count above is a lower bound rather than the total. Narrow the pattern, set glob, or raise max_matches.]",
+      "tool_call_id": "call_ff0071b7aaf6498582eb98fe"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_656c52615782429f9cfb2543",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"  // The body's own `/<agent>` line is the request the node was opened with, standing\\n  // until the first dispatch that serves it spends it (#1402): a push is part of the\\n  // work it asked for, and the hold below is the state that lets the verdict act on\\n  // it -- that is the standing request's whole purpose now.\",\"old_string\":\"  // The body's own `/<agent>` line is the standing request: a push is part of the\\n  // work it asked for, and the hold below is the state that lets the verdict act on\\n  // it -- that is the standing request's whole purpose now.\",\"path\":\"src/adapters/github/thread.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/github/thread.test.ts.",
+      "tool_call_id": "call_656c52615782429f9cfb2543"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_b357f4c3d9934b30b19df749",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run synth 2>&1 | tail -3 && bun run typecheck 2>&1 | tail -3\",\"timeout_seconds\":600}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"build-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-runtime/config-declaration.json for v0.42.1\\nbuild-dist: wrote .github/atomaton-release.json for v0.42.1 (157 files)\\n$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":7826}",
+      "tool_call_id": "call_b357f4c3d9934b30b19df749"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_a4ee3ac7371d4ff18ae60c7b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun test ./src/domain/work ./src/adapters/actions ./src/adapters/github ./src/entrypoints/tools/mcp/lib/github ./src/entrypoints/machinery 2>&1 | tail -5\",\"timeout_seconds\":900}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\\n 2501 pass\\n 0 fail\\n 15402 expect() calls\\nRan 2501 tests across 157 files. [592.41s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":592628}",
+      "tool_call_id": "call_a4ee3ac7371d4ff18ae60c7b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_f2a779fc57fc41f0ad88760c",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\":\"reviewer の checks 待ちの三行を #1402 の規則に合わせる — 「機構が呼び戻す」ではなく締めコメントに /reviewer を書く。あわせて body fallback の旧文言を 4 か所更新\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "call_f2a779fc57fc41f0ad88760c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_fcbef10b1e3c4df0a9db0dd7",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\":\"Part of #1340\\n\\n## 何を取り込むか\\n\\nサブイシュー #1402 の成果（PR #1412、`atomaton/issue-1340` にマージ済み）を main へ届ける集約 PR です。\\n\\n**呼び出しは一度だけ有効になります。** PR 本文の `/<agent>` 行は、それに応答した最初の dispatch で消費され、以降の判定では呼び出しとして解決されません。締めコメントに呼び出しのない run の後は誰も dispatch されず、ターンは人に戻ります（#1329 で起きた「締めコメントに呼び出しがないのに reviewer が走る」形が起きなくなる）。人のコメント、agent の締めコメントの hand-off、#285 / #1230 の ask 契約は変わりません。\\n\\n## レビュー指摘への対応（第二ラウンド）\\n\\nreviewer の指摘により、この規則が reviewer の待ち経路を壊す問題を直しました。`check_merge_readiness` が起動する validation は ask を持たず、消費後の判定は `latestRequestOn` の結果だけで決まるため、以前は本文の行が「reviewer への再呼び出し」を受けていました。規則変更後はそれがなく、reviewer が checks 待ちで終わると人が `/reviewer` を書くまで止まります。reviewer の定義の「機構が呼び戻す」という約束はこの変更後には成立しません。\\n\\n- **reviewer の定義 3 行を新しい規則に合わせました**（`src/content/agent-definitions/reviewer.md:200-203`、`.github/atomaton/agent-definitions/reviewer.md` に同期）。`checks-missing` / `checks-pending` / `checks-stale` のいずれも「directive line を書かずに終わり、機構が呼び戻す」から「締めコメントに `/reviewer` を自分の行として書く」に変えました。コメントからの呼び出しは判定が今も拾うので、この行が戻りの経路になります。「the machinery holds this pull request and calls you back」の約束と、`checks-stale` 行の「the arm step is what makes the rewrite deliver」という言い過ぎも消しました。\\n- **body を fallback と書いたままだった説明 4 か所を更新しました**：`src/entrypoints/machinery/validate-pull-request.ts:1498`、`src/adapters/actions/dispatch-targets.ts:171`、`src/entrypoints/tools/mcp/lib/github/pr-read.ts:284`、`src/adapters/github/thread.test.ts:286`。いずれも doc コメント・テストコメントのみで、ロジックの変更はありません。\\n\\n## 検証\\n\\n- `bun run synth` + `bun run typecheck` — 通過。\\n- 対象ツリーのテスト（`src/domain/work`、`src/adapters/actions`、`src/adapters/github`、`src/entrypoints/tools/mcp/lib/github`、`src/entrypoints/machinery`）— **2501 pass / 0 fail**。\\n- PR #1412 のマージ head で required check `atomaton-check` が success（機能変更部分は #1412 側で検証済み。本 PR の追加差分は定義 2 ファイルとコメント 4 か所のみ）。\\n\\n## 補足\\n\\nこの issue（#1340）自体は「PR スレッドのモデルを理解する」という質問への回答が主で、この変更は回答の中で判明した挙動を yuma-seno が直すと決めたものです。質問への回答は #1340 のスレッドと図解（`business-docs` ブランチ `1340/pr-thread-model.html`）にあります。\",\"pull_number\":1423}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'update_pr' on MCP server 'github' reported an error: Error: The new body contains a `Part of #N` line. `update_pr` keeps those from the body it replaces and writes them around yours, so a copy in the new text would be a second one. Pass only the prose that changed, and let the machinery keep the rest.",
+      "tool_call_id": "call_fcbef10b1e3c4df0a9db0dd7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_f0aa2a3c658a4b619db65552",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\":\"## 何を取り込むか\\n\\nサブイシュー #1402 の成果（PR #1412、`atomaton/issue-1340` にマージ済み）を main へ届ける集約 PR です。\\n\\n**呼び出しは一度だけ有効になります。** PR 本文の `/<agent>` 行は、それに応答した最初の dispatch で消費され、以降の判定では呼び出しとして解決されません。締めコメントに呼び出しのない run の後は誰も dispatch されず、ターンは人に戻ります（#1329 で起きた「締めコメントに呼び出しがないのに reviewer が走る」形が起きなくなる）。人のコメント、agent の締めコメントの hand-off、#285 / #1230 の ask 契約は変わりません。\\n\\n## レビュー指摘への対応（第二ラウンド）\\n\\nreviewer の指摘により、この規則が reviewer の待ち経路を壊す問題を直しました。`check_merge_readiness` が起動する validation は ask を持たず、消費後の判定は `latestRequestOn` の結果だけで決まるため、以前は本文の行が「reviewer への再呼び出し」を受けていました。規則変更後はそれがなく、reviewer が checks 待ちで終わると人が `/reviewer` を書くまで止まります。reviewer の定義の「機構が呼び戻す」という約束はこの変更後には成立しません。\\n\\n- **reviewer の定義 3 行を新しい規則に合わせました**（`src/content/agent-definitions/reviewer.md:200-203`、`.github/atomaton/agent-definitions/reviewer.md` に同期）。`checks-missing` / `checks-pending` / `checks-stale` のいずれも「directive line を書かずに終わり、機構が呼び戻す」から「締めコメントに `/reviewer` を自分の行として書く」に変えました。コメントからの呼び出しは判定が今も拾うので、この行が戻りの経路になります。「the machinery holds this pull request and calls you back」の約束と、`checks-stale` 行の「the arm step is what makes the rewrite deliver」という言い過ぎも消しました。\\n- **body を fallback と書いたままだった説明 4 か所を更新しました**：`src/entrypoints/machinery/validate-pull-request.ts:1498`、`src/adapters/actions/dispatch-targets.ts:171`、`src/entrypoints/tools/mcp/lib/github/pr-read.ts:284`、`src/adapters/github/thread.test.ts:286`。いずれも doc コメント・テストコメントのみで、ロジックの変更はありません。\\n\\n## 検証\\n\\n- `bun run synth` + `bun run typecheck` — 通過。\\n- 対象ツリーのテスト（`src/domain/work`、`src/adapters/actions`、`src/adapters/github`、`src/entrypoints/tools/mcp/lib/github`、`src/entrypoints/machinery`）— **2501 pass / 0 fail**。\\n- PR #1412 のマージ head で required check `atomaton-check` が success（機能変更部分は #1412 側で検証済み。本 PR の追加差分は定義 2 ファイルとコメント 4 か所のみ）。\\n\\n## 補足\\n\\nこの issue（#1340）自体は「PR スレッドのモデルを理解する」という質問への回答が主で、この変更は回答の中で判明した挙動を yuma-seno が直すと決めたものです。質問への回答は #1340 のスレッドと図解（`business-docs` ブランチ `1340/pr-thread-model.html`）にあります。\",\"pull_number\":1423}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1423,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1423\"}",
+      "tool_call_id": "call_f0aa2a3c658a4b619db65552"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_a8f1053fdd5d44b7b9e56aff",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\":1423}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1423,\"ready\":false,\"blockers\":[{\"kind\":\"checks-missing\",\"detail\":\"required check \\\"atomaton-check\\\" has not run on the head commit\"},{\"kind\":\"governance-change\",\"detail\":\"this pull request changes how agents themselves run (.github/atomaton/agent-definitions/reviewer.md); review it and report, but leave the merge to a person\"}],\"stacked_merge\":false,\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":true,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-missing] required check \\\"atomaton-check\\\" has not run on the head commit\\n2. [governance-change] this pull request changes how agents themselves run (.github/atomaton/agent-definitions/reviewer.md); review it and report, but leave the merge to a person\\n\\nValidation has been started for the head commit; re-check shortly.\"}",
+      "tool_call_id": "call_a8f1053fdd5d44b7b9e56aff"
+    },
+    {
+      "role": "assistant",
+      "content": "指摘の内容を確認し、どちらも直して push しました。\n\n1. **reviewer の定義 3 行を新しい規則に合わせました**（`src/content/agent-definitions/reviewer.md:200-203`、`.github/atomaton/agent-definitions/reviewer.md` に同じ内容を同期）。`checks-missing` / `checks-pending` / `checks-stale` の 3 行を「directive line を書かずに終わり、機構が呼び戻す」から「締めコメントに `/reviewer` を自分の行として書く」に変えました。コメントからの呼び出しは判定が今も拾う（#1412 の `thread.test.ts:558` の新しいテストが固定している経路）ので、この行が戻りの経路になります。「the machinery holds this pull request and calls you back」の約束と、`checks-stale` 行の「the arm step is what makes the rewrite deliver」という言い過ぎも消しました。\n2. **body を fallback と書いたままだった説明 4 か所を更新しました**：`validate-pull-request.ts:1498`、`dispatch-targets.ts:171`、`pr-read.ts:284`、`thread.test.ts:286`。いずれも doc コメント・テストコメントのみで、ロジックの変更はありません。\n\n検証は `bun run synth` + `bun run typecheck` が通過、対象ツリーのテスト（`src/domain/work`、`src/adapters/actions`、`src/adapters/github`、`src/entrypoints/tools/mcp/lib/github`、`src/entrypoints/machinery`）が **2501 pass / 0 fail** でした。\n\n`check_merge_readiness` の結果、`atomaton-check` が head に対してまだ走っていないので validation を起動済みです。加えて `governance-change` ブロッカーが付いています。reviewer 定義はエージェント自身の動きを変える変更なので、**マージは yuma-seno の判断になります**。CI が緑になった時点で再チェックしてください。",
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7711664920,
+        "agent": "atomaton"
+      }
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 9,
+      "event_count": 12,
       "session_number": "1340",
-      "snapshot_hash": "bbef7a5481973899fcf35739134a023ff6ab7b420355e4d876411500980821f7",
+      "snapshot_hash": "1e9f2cac57274c8d2f6b47d48c0b202eaa70b054917414b4e7e6202790121139",
       "type": "issue",
       "version": 1
     }
@@ -1000,6 +1602,31 @@
         }
       },
       "started": "2026-12-14T19:04:59Z"
+    },
+    {
+      "started": "2026-12-14T19:30:13Z",
+      "ended": "2026-12-14T19:43:31Z",
+      "seconds": 798,
+      "ended_because": "completed",
+      "messages": 154,
+      "compactions": 0,
+      "iterations": 30,
+      "server_calls": {
+        "files": {
+          "edit": 8,
+          "grep": 6,
+          "read": 7
+        },
+        "github": {
+          "check_merge_readiness": 1,
+          "commit_and_push": 1,
+          "update_pr": 2
+        },
+        "shell": {
+          "bash": 4
+        }
+      },
+      "loop_recoveries": 0
     }
   ]
 }
