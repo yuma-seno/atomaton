@@ -199,8 +199,8 @@ function decompressedPixels(png: Buffer): Buffer {
 }
 
 /**
- * The ffmpeg stand-in a video publish is driven with, so the whole path runs without the
- * 68MB binary this repository does not carry.
+ * The ffmpeg stand-in a video publish is driven with: the whole path runs without the
+ * binary, which the runner installs for a run and this repository does not carry at all.
  *
  * Whatever it is asked for, it writes a PNG of a known size to its **last** argument —
  * the output path in each of the two passes a publish makes — which is the only part of
@@ -286,8 +286,11 @@ describe("the tool the agents are handed", () => {
     expect(tool!.description).not.toContain("A VIDEO gets neither");
     expect(tool!.description).toContain("thumbnail_target");
     expect(tool!.description).toContain(".thumb.png");
-    // Where the requirement comes from, because it is a config.yaml edit a run cannot make.
-    expect(tool!.description).toContain("tools.packages.bun");
+    // It has to say the runner supplies ffmpeg, or an agent reads a missing thumbnail as
+    // something it can fix by editing config.yaml — which is governed, and is not where a
+    // shipped server's packages are declared.
+    expect(tool!.description).toContain("the runner installs");
+    expect(tool!.description).not.toContain("tools.packages");
   }, 30_000);
 });
 
@@ -724,10 +727,9 @@ describe("publishing onto a real remote", () => {
    * answer carries the markdown a comment shows them by.
    *
    * ffmpeg is replaced through `ATOMATON_FAKE_FFMPEG` rather than required, because the
-   * binary is a package a project declares and this repository does not carry one — but
-   * everything the server does with it runs: the first pass, the size read out of the
-   * frame it wrote, the button drawn to that size, and the composite written where the
-   * commit takes it from.
+   * binary arrives with a run's environment and nothing here installs it — but everything
+   * the server does with it runs: the first pass, the size read out of the frame it wrote,
+   * the button drawn to that size, and the composite written where the commit takes it from.
    */
   test("a video is published with its thumbnail in the same commit, and markdown that links it", async () => {
     const { root, remote, work } = makeGitFixture();

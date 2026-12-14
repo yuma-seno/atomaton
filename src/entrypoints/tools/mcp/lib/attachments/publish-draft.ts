@@ -9,7 +9,7 @@
  */
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, dirname, join, resolve, sep } from "node:path";
+import { isAbsolute, join, resolve, sep } from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { deflateSync } from "node:zlib";
@@ -369,30 +369,37 @@ function commitAt(treeish: string): string {
 /** A video's thumbnail as one publish produced it, or the reason it has none. */
 type VideoThumbnail = { target: string; source: string } | { notice: string };
 
-/** The package a project declares under `tools.packages.bun` to give a video a thumbnail. */
-const FFMPEG_PACKAGE = "@ffmpeg-installer/linux-x64";
+/** The package the runner installs, with the other shipped servers' own, for a thumbnail. */
+const FFMPEG_PACKAGE = "@ffmpeg-installer/ffmpeg";
+
+/** What the installer exports: the absolute path of this platform's binary. */
+type FfmpegInstaller = { path?: unknown };
 
 /**
- * The ffmpeg that takes a frame out of a video, from the package a project declares.
+ * The ffmpeg that takes a frame out of a video, from the package the runner installs.
  *
  * Resolved when it is used rather than imported, for the same reason `search` loads its
- * reranker that way: this module is bundled by `src/build-dist.ts`, and a static import
- * of a package a project may not have installed would fail the bundle for every project
- * — taking `fetch_attachment`, which needs no ffmpeg, down with it. The package has no
- * `main` and no `exports` (it is a binary and a `package.json`), so it is resolved
- * through its own manifest and the binary taken from the directory beside it.
+ * reranker that way: this module is bundled by `src/build-dist.ts`, and a static import of
+ * a package this repository does not carry would fail the bundle for every project —
+ * taking `fetch_attachment`, which needs no ffmpeg, down with it. The package named is the
+ * platform-independent installer rather than a platform package, because that one picks
+ * the binary for the architecture the runner has.
  */
 function ffmpegBinary(): string {
-  let manifest: string;
+  let installer: FfmpegInstaller;
   try {
-    manifest = createRequire(import.meta.url).resolve(`${FFMPEG_PACKAGE}/package.json`);
-  } catch {
-    throw new Error(
-      `${FFMPEG_PACKAGE} is not installed where this server can resolve it, so no frame could be taken out of the ` +
-        `video. Declare it under \`tools.packages.bun\` in config.yaml to publish videos with a thumbnail.`,
-    );
+    installer = createRequire(import.meta.url)(FFMPEG_PACKAGE) as FfmpegInstaller;
+  } catch (error) {
+    // The installer throws a string, not an Error, for a platform it has no build for, and
+    // a module-not-found carries a multi-line "Require stack" this answer has no room for.
+    const said = (error instanceof Error ? error.message : String(error)).split("\n")[0];
+    throw new Error(`${FFMPEG_PACKAGE} could not be loaded, so no frame could be taken out of the video: ${said}`);
   }
-  return join(dirname(manifest), "ffmpeg");
+  const binary = installer?.path;
+  if (typeof binary !== "string" || binary === "") {
+    throw new Error(`${FFMPEG_PACKAGE} was loaded but named no binary, so no frame could be taken out of the video`);
+  }
+  return binary;
 }
 
 /**
@@ -400,11 +407,11 @@ function ffmpegBinary(): string {
  *
  * `ATOMATON_FAKE_FFMPEG` is the shape `ATOMATON_FAKE_GH` is, for the same reason: the
  * whole path — the frame, the size read out of it, the button drawn, the composite
- * written — has to be exercised by a test, and the binary is a 68MB download this
- * repository does not carry. The script is run by the runtime already running, so it
- * cannot be mistaken for configuration naming where a real ffmpeg lives. A project's
- * declaration is consulted only when the seam is unset, so a machine that has the package
- * does not change what a test exercises.
+ * written — has to be exercised by a test, and the binary is a download the runner installs
+ * for a run and this repository does not carry for a test. The script is run by the runtime
+ * already running, so it cannot be mistaken for configuration naming where a real ffmpeg
+ * lives. The installed package is consulted only when the seam is unset, so a machine that
+ * has it does not change what a test exercises.
  */
 function ffmpegCommand(): string[] {
   const fake = (process.env.ATOMATON_FAKE_FFMPEG ?? "").trim();
@@ -830,8 +837,8 @@ export const PUBLISH_DRAFT_DESCRIPTION =
   "`thumbnail_target` and `markdown`: its first frame is published in the same commit as " +
   "`<target>.thumb.png` with a play button composited on it, and `[![alt](thumbnail raw URL)](video blob URL)` shows " +
   "the thumbnail and opens the video — the blob view plays it, where the raw host refuses a reader of a private " +
-  "repository. The thumbnail needs ffmpeg: declare `@ffmpeg-installer/linux-x64` under `tools.packages.bun` in " +
-  "config.yaml. Without it the video is published alone and its entry carries `notice` saying why there is no " +
+  "repository. The thumbnail is made with ffmpeg, which the runner installs with the other shipped packages; " +
+  "where it is missing the video is published alone and its entry carries `notice` saying why there is no " +
   "thumbnail, so link the blob URL as before rather than pasting nothing. " +
   "A raw URL is not as stable as a native attachment: the same path always resolves to what the branch holds now, so " +
   "replacing the file changes what an old comment shows and rewriting the branch breaks the link. " +
