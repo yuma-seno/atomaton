@@ -38093,23 +38093,22 @@
   {
     "path": "sessions/issue-1374/engineer.json",
     "agent": "engineer",
-    "messages": 268,
-    "calls": 133,
-    "failed": 1,
-    "refused": 1,
+    "messages": 172,
+    "calls": 82,
+    "failed": 0,
+    "refused": 0,
     "skills": [],
-    "reported": false,
+    "reported": true,
     "tools": {
-      "bash": 115,
-      "write": 10,
-      "edit": 2,
+      "bash": 74,
+      "write": 4,
       "commit_and_push": 2,
-      "read": 3,
-      "create_pr": 1
+      "create_pr": 1,
+      "update_pr": 1
     },
     "acts": {
-      "other": 93,
-      "edit": 22
+      "other": 60,
+      "edit": 14
     },
     "runs": [
       {
@@ -38140,6 +38139,25 @@
           }
         },
         "started": "2026-12-14T07:42:35Z"
+      },
+      {
+        "compactions": 1,
+        "ended": "2026-12-14T09:06:05Z",
+        "ended_because": "completed",
+        "iterations": 21,
+        "loop_recoveries": 0,
+        "messages": 172,
+        "seconds": 783,
+        "server_calls": {
+          "github": {
+            "commit_and_push": 1,
+            "update_pr": 1
+          },
+          "shell": {
+            "bash": 18
+          }
+        },
+        "started": "2026-12-14T08:53:02Z"
       }
     ]
   },
@@ -100329,6 +100347,59 @@
           }
         },
         "started": "2026-12-14T06:26:26Z"
+      }
+    ]
+  },
+  {
+    "path": "sessions/pr-1386/archive/engineer-1.json",
+    "agent": "engineer",
+    "messages": 273,
+    "calls": 133,
+    "failed": 1,
+    "refused": 1,
+    "skills": [],
+    "reported": false,
+    "tools": {
+      "bash": 115,
+      "write": 10,
+      "edit": 2,
+      "commit_and_push": 2,
+      "read": 3,
+      "create_pr": 1
+    },
+    "acts": {
+      "other": 93,
+      "edit": 22
+    },
+    "runs": [
+      {
+        "compactions": 2,
+        "ended": "2026-12-14T08:30:24Z",
+        "ended_because": "completed",
+        "iterations": 191,
+        "loop_recoveries": 0,
+        "messages": 268,
+        "seconds": 2869,
+        "server_calls": {
+          "files": {
+            "edit": 2,
+            "glob": 1,
+            "read": 27,
+            "write": 12
+          },
+          "github": {
+            "commit_and_push": 2,
+            "create_pr": 1,
+            "get_branch": 1,
+            "get_issue": 4,
+            "get_issue_comments": 1,
+            "get_pr_diff": 2
+          },
+          "shell": {
+            "bash": 150
+          }
+        },
+        "started": "2026-12-14T07:42:35Z"
       }
     ]
   },
