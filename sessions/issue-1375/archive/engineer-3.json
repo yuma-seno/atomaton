@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1375: 第二段検証：配布物マニフェストから入口を引く検証を、シークレットなし・最小権限で走らせる\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1367\n\n親 #1367。**第一段検証の Issue に依存する。**\n\n## 何を\n\n第一段で「この機械コードはリリースと同一」と証明された後、その機械コード自身で追随後の定義を検証する。第二段。\n\n## 入口\n\n固定パスに依存しない。`atomaton-release.json` に検証エントリのパスを新しいフィールドで持たせ（例 `\"verify\": \".github/atomaton-runtime/scripts/validate-deliverable.ts\"`）、検証側はマニフェストから引く。\n\n`ReleaseManifest`（`src/domain/machinery/release-manifest.ts:33-38`）に1フィールド足すだけでよい: 読む側（`src/entrypoints/machinery/lib/release-files.ts:109-113`、`src/entrypoints/machinery/lib/release-files.ts:176-186` の `readLocalManifest`）は `Partial<ReleaseManifest>` から `version` と `files` だけを取るので、古い機械はこのフィールドを無視する。前方互換はここで担保される（テストで固定）。\n\n## 実行\n\n- `src/workflows/atomaton-validate-pr.wac.ts` に第二段のジョブを足す。`permissions: { contents: read }` のみ、`secrets` なし、`GH_TOKEN` の env なし。\n- 実行するのは PR ヘッドのツリーに置かれた検証スクリプトではなく、**第一段が一致を証明したバイト**（＝タグのリリース資産、またはそれと同一と証明された PR ヘッドのコピー）。\n- 検証対象は追随後の `.github/atomaton/` の定義（agent definitions、tools file、config）。規則はそのリリースのもの（`config-declaration.json` は既にリリース資産が持つ）。\n- 第二段が赤ならPRは赤。緑でも最終判定は別Issue。\n\n## 受け入れ条件\n\n1. 一致が証明された更新PRで第二段が走り、追随後の定義を検証する。\n2. 第二段のジョブにシークレットが無く、権限が `contents: read` だけであることを生成ワークフローで固定する。\n3. 入口はリリースマニフェストのフィールドから引かれ、コード中に固定パスが無い（契約テスト）。\n4. マニフェストにエントリが無い／指した先がリリースに無いときは緑にしない。\n5. 古い機械がこのフィールドを無視できる（`release-files.ts` の読み取りのテスト）。\n\n## 参考\n\n閉じた PR #1371（ブランチ `atomaton/issue-1366`）の二段検証のコードとテストが流用できる可能性がある。まずそれを読む。\n\n## 範囲外\n\n最終判定。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1375",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T04:17:10Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "35299bb0f19bfcc178e7651fff9d7f3c2a3e4fab4df4b563efd2f3c23e9d64b7",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
