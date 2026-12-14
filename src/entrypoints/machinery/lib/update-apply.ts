@@ -29,7 +29,7 @@
  * from the release's own manifest; anything else in the tree is the adopter's, and
  * this module never lists it, walks it, or writes beside it.
  */
-import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import type { UpdatePlan } from "../../../domain/machinery/update-plan.ts";
 
@@ -129,6 +129,19 @@ export function applyPlan(
     const destination = inside(path);
     if (destination === null) throw new Error(`\`${path}\` resolves outside the tree`);
     mkdirSync(dirname(destination), { recursive: true });
+    // The other half of a kind change: a path the tree holds as a directory and the
+    // release ships as a file. What was in it was the release's own and is already
+    // gone, so an empty directory is removed; one still holding something of the
+    // adopter's is a refusal, not a deletion nobody asked for.
+    if (statSync(destination, { throwIfNoEntry: false })?.isDirectory()) {
+      try {
+        // `rmdirSync`, not `rmSync`: an empty directory is what may go, and a
+        // non-empty one must fail here rather than be emptied.
+        rmdirSync(destination);
+      } catch {
+        return { why: `\`${path}\` is a directory here and holds files no release ships` };
+      }
+    }
     writeFileSync(destination, content);
   }
 

@@ -710,6 +710,33 @@ describe("an update this version refuses to apply", () => {
   });
 
   /**
+   * The modes this template ships write no notice: `pr` and `pr-agent` dispatch the
+   * update instead (`notify-new-release.ts`), so there is no notice to report into and
+   * no `--source` thread either. A stop that only logged would be a green scheduled
+   * run, every hour, with the paths somewhere nobody looks — so the update opens the
+   * issue the release would have had, marked so the next run finds it rather than
+   * opening another.
+   */
+  test("with no notice and nobody asking, the stop opens an issue rather than passing silently", () => {
+    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0", PR_AGENT);
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
+      { match: ["issue", "create"], stdout: "https://example.test/issues/21" },
+    ]);
+    expect(r.status).toBe(0);
+
+    const created = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "create");
+    expect(created).toHaveLength(1);
+    const argv = created[0] ?? [];
+    const title = argv[argv.indexOf("--title") + 1] ?? "";
+    const body = argv[argv.indexOf("--body") + 1] ?? "";
+    // The next run's search is `"Atomaton release" in:title`, so the title carries it.
+    expect(title).toContain("Atomaton release");
+    expect(body, "marked, so the next run edits this one instead of opening another").toContain(NOTICE_MARKER);
+    expect(body).toContain(`\`${CHECK}\``);
+    expect(body).toContain("Nothing was applied");
+  });
+
+  /**
    * The notice re-dispatches the update hourly for as long as the release is untaken,
    * so the same stop is a comment that would arrive every hour. The words are the key:
    * an identical body is the same report, and a different one is a different tree.

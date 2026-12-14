@@ -32,7 +32,7 @@ This repository's own:
 
 - top-level `.github/`: this repository's adoption of the deliverable, applied
   from releases by the update machinery. The files the release ships come from
-  it through the ordinary three-way plan; the files no release
+  it through the update's overwrite; the files no release
   ships — `.github/workflows/release.yml`, the release scripts, the customized
   skills — live here directly and survive every update untouched. Upgraded
   deliberately rather than on merge — that lag is what stops a change to `src/`
@@ -106,8 +106,8 @@ request opened with the workflow's own token fires no event, so the check is
 dispatched through the bridge rather than waited for), waits for the required
 check to exist and pass, merges, waits for the release to be published, and then
 dispatches the update machinery to take the release onto this repository's own
-`.github/` — the same three-way plan an adopter gets, which applies itself when it
-is clean and stops at a pull request when it needs a person:
+`.github/` — the same overwrite an adopter gets, which applies itself when the tree
+differs from its release nowhere and stops, naming the paths, when it does:
 
 ```bash
 gh workflow run release.yml --ref main -f bump=minor
@@ -256,10 +256,11 @@ gh workflow run atomaton-update.yml --ref main
 ```
 
 What runs is the same machinery an adopter's `!upgrade` runs. The manifest records
-the release this tree came from, the plan is a three-way merge against that release
-and the new one, and a path this repository edited and upstream changed opens a
-pull request with conflict markers and stops for a person. A clean application
-merges itself; a conflicted one waits. Files the release does not ship — this
+the release this tree came from, the plan compares that release and the new one
+against this tree, and the overwrite writes the release's own files. A path this
+repository edited, deleted, or stands a file of its own on stops the run before
+anything is written, and the paths are the report. A clean application merges
+itself; a stopped one waits for a person. Files the release does not ship — this
 repository's own `release.yml`, the customized skills — are not manifest paths and
 are never touched.
 
@@ -329,8 +330,8 @@ not ship, so these survive every update untouched. `.github/**` is in
 merge — a person is already reading it.
 
 Files the release also ships are ordinary customizations, held by the same rule as
-any adopter's: the next update three-way merges them, and where both sides changed
-a file, the pull request it opens stops for a person rather than picking a winner.
+any adopter's: the next update refuses to write over them and names them, rather
+than picking a winner.
 Nothing checks that every file in `.github/` is accounted for, because the plan
 does not enumerate the tree — it enumerates the release, and the tree's other
 files are invisible to it by construction.
@@ -484,7 +485,7 @@ a shell any more.
   touches a path the release does not ship, so hand-written files need no mirror
   and no copy step; `self/` is gone with the rebuild that needed one. Editing a
   file the release also ships is an ordinary customization: the next update
-  three-way merges around it, and stops for a person where both sides changed.
+  stops over it and names the path, rather than writing the release's copy there.
 
 ## PR checklist
 

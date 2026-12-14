@@ -120,16 +120,15 @@ const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/ru
  * overwrite — every path the archive holds is replaced by the release's copy,
  * whether or not the adopter changed it, with nothing compared and no conflict to
  * see — so a procedure that stops there is not a second way to take a release, it
- * is the collision the update exists to report, with the adopter's edit gone
- * silently. So the extract is followed by the merge the machinery runs: one
- * `git merge-file` per path the release ships, against the release the tree came
- * from, with the labels the update's pull request carries.
+ * is an overwrite that loses the adopter's words silently. So the extract is
+ * followed by a merge: one `git merge-file` per path the release ships, against
+ * the release the tree came from. The update does not run this — it refuses to
+ * write over a path that differs and reports it — so the merge below is the
+ * adopter's own, and the labels are what make the markers readable back.
  *
- * The label is the whole path, because that is the one `update-apply.ts` passes:
- * `mergeFile(scratch, path, ...)`. A file name alone does not say which file —
- * `SKILL.md` is one per skill — so a block spelling `basename` would write markers
- * a person cannot line up against the update's, which is the whole point of naming
- * the sides at all.
+ * The label is the whole path, because a file name alone does not say which file:
+ * `SKILL.md` is one per skill. A block spelling `basename` would write markers a
+ * person cannot line up against the path the loop holds.
  *
  * The loop walks the NEW release's own manifest rather than `git diff`, which is the
  * same domain the plan enumerates and is why the cases `git diff` cannot see are

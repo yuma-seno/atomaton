@@ -216,6 +216,57 @@ export function updateBody(report: UpdateReport): string {
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
+/** The issue title a stop opens when this run has no thread to answer in. */
+export function stopTitle(plan: UpdatePlan): string {
+  return `Atomaton release ${plan.target} is waiting on this repository: ${plan.localDifferences.length} path(s) differ from ${plan.base}`;
+}
+
+/**
+ * Tell a person the update stopped, into whichever place this run has.
+ *
+ * A notice and a `--source` thread are the two threads an update normally reports
+ * into. `pr` and `pr-agent` — the modes this template ships — have neither: no notice
+ * is written (the update is dispatched instead) and nobody asked. Leaving the paths
+ * in the run's log there is a green scheduled run every hour with the one thing the
+ * adopter needs in a place nobody opens, so the update opens the notice itself.
+ *
+ * That issue carries `NOTICE_MARKER`, which is what makes the next hourly run find it
+ * instead of opening another, and what lets the merge close it — the same marker, and
+ * the same promise, as the notice `notify-new-release.ts` writes.
+ */
+function reportStop(repo: string, plan: UpdatePlan, notice: number | null, source: number): void {
+  const said = stopComment(plan);
+  if (notice !== null && notice > 0) {
+    if (alreadyReported(repo, notice, said)) {
+      log(`${plan.target}: this stop is already reported on the notice #${notice}; nothing more was posted`);
+    } else {
+      const told = commentOnDetailed(repo, notice, said);
+      if (!told.ok) log(`WARN could not report to the notice #${notice}: ${told.stderr.trim()}`);
+    }
+    if (source > 0 && source !== notice) {
+      const told = commentOnDetailed(repo, source, said);
+      if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
+    }
+    return;
+  }
+  if (source > 0) {
+    const told = commentOnDetailed(repo, source, said);
+    if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
+    return;
+  }
+  const created = gh(
+    "issue", "create", "--repo", repo, "--title", stopTitle(plan), "--body", `${NOTICE_MARKER}\n${said}`,
+  );
+  if (created.code !== 0) {
+    log(
+      `WARN could not open an issue for the stop in ${repo}: ` +
+        `${created.stderr.trim() || `gh exited ${created.code}`} — the paths are above, in this log and nowhere else`,
+    );
+    return;
+  }
+  log(`opened ${created.stdout.trim() || "an issue"} for the stop: ${plan.localDifferences.length} path(s)`);
+}
+
 /** The comment a stopped update leaves in the threads that asked for it, or the notice. */
 export function stopComment(plan: UpdatePlan): string {
   const differences = plan.localDifferences;
@@ -546,7 +597,12 @@ function main(): void {
   const paths = new Set([...baseRelease.files.files.keys(), ...targetRelease.files.files.keys()]);
   const tree = readTreeFiles(paths);
   const plan = planUpdate(local.manifest.version, targetTag, baseRelease.files.files, targetRelease.files.files, tree);
-  if (plan.take.length + plan.add.length + plan.delete.length + plan.merge.length === 0) {
+  // No proposal AND no local difference: with a difference the overwrite has something
+  // to say even where it would write the same bytes, and the stop is where it says it.
+  if (
+    plan.take.length + plan.add.length + plan.delete.length + plan.merge.length === 0 &&
+    plan.localDifferences.length === 0
+  ) {
     log(`${targetTag} changes nothing here; nothing to apply`);
     if (source > 0) {
       const said = commentOnDetailed(repo, source,
@@ -588,21 +644,8 @@ function main(): void {
   if (localDifferences.length > 0) {
     // Nothing was written: an overwrite over these paths would replace what this
     // repository wrote with the release's copy, and there is no trace of the trade to
-    // review afterwards. The stop is the design and the paths are the report; the
-    // notice stays open, because the release was not taken.
-    const said = stopComment(plan);
-    if (notice !== null && notice !== 0) {
-      if (alreadyReported(repo, notice, said)) {
-        log(`${targetTag}: this stop is already reported on the notice #${notice}; nothing more was posted`);
-      } else {
-        const told = commentOnDetailed(repo, notice, said);
-        if (!told.ok) log(`WARN could not report to the notice #${notice}: ${told.stderr.trim()}`);
-      }
-    }
-    if (source > 0 && source !== notice) {
-      const told = commentOnDetailed(repo, source, said);
-      if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
-    }
+    // review afterwards. The stop is the design and the paths are the report.
+    reportStop(repo, plan, notice, source);
     log(
       `stopped before applying ${targetTag}: ${localDifferences.length} path(s) differ from ${plan.base}, ` +
         "and an overwrite would replace them",

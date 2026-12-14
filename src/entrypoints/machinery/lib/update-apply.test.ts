@@ -104,6 +104,21 @@ describe("the overwrite", () => {
       cleanup(dir);
     }
   });
+
+  test("a path that changes from a directory to a file replaces the emptied directory", () => {
+    const base = new Map([["atomaton/thing/inner.md", "was inside a directory\n"]]);
+    const target = new Map([["atomaton/thing", "now a file\n"]]);
+    const dir = treeOf(base);
+    try {
+      const plan = planUpdate("v1", "v2", base, target, base);
+      const applied = applyPlan(dir, plan, target);
+      if (!("result" in applied)) throw new Error(applied.why);
+      expect(onDisk(dir, "atomaton/thing")).toBe("now a file\n");
+      expect(existsSync(join(dir, "atomaton/thing/inner.md"))).toBe(false);
+    } finally {
+      cleanup(dir);
+    }
+  });
 });
 
 describe("the stop", () => {
@@ -166,6 +181,20 @@ describe("what it refuses", () => {
       const applied = applyPlan(dir, plan, target);
       expect("why" in applied).toBe(true);
       expect(onDisk(dir, "atomaton/x")).toBe("1");
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  test("a directory holding a file of the adopter's where the release ships a file is refused, not deleted", () => {
+    const own = new Map([["atomaton/thing/mine.md", "the adopter's\n"]]);
+    const dir = treeOf(own);
+    try {
+      const target = new Map([["atomaton/thing", "the release's\n"]]);
+      const plan = planUpdate("v1", "v2", new Map(), target, new Map());
+      const applied = applyPlan(dir, plan, target);
+      expect("why" in applied).toBe(true);
+      expect(onDisk(dir, "atomaton/thing/mine.md")).toBe("the adopter's\n");
     } finally {
       cleanup(dir);
     }
