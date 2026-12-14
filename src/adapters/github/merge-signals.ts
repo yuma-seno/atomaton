@@ -614,10 +614,10 @@ export function gatherMergeSignals(
       // an `atomaton/issue-<n>` name, so a stacked merge here still deploys nothing
       // there.
       //
-      // Read from the tree — the pull request's own delivery issue, that issue's
-      // parent, and the branch that parent owns — and `null` when they do not agree:
-      // a base that could not be read, a body with no parent tag, a root issue and an
-      // unanswerable parent lookup all leave the delivery checks ON.
+      // Read from the tree — the pull request's own delivery issue, its ancestors, and
+      // the branch one of them owns — and `null` when they do not agree: a base that
+      // could not be read, a body with no parent tag, a root issue and an unanswerable
+      // lookup all leave the delivery checks ON.
       stackedMerge: stackedMergeOf(repo, view.body ?? "", baseRefName),
       mergePolicy: getMergePolicy(),
       // Still fail-closed, and now truthfully. This used to put the literal

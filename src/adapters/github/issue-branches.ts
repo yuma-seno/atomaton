@@ -216,24 +216,36 @@ export type TipDelivered =
   | { readonly known: false; readonly why: string };
 
 /**
- * `into` asks the question the close gate asks rather than the resume rule's:
- * with it, "delivered" means a merged pull request from this branch whose BASE
- * is that branch — the work reached the branch it merges into, not just some
- * branch. Without it the answer is the resume rule's, delivered anywhere, and
- * the two must not be confused: a pull request from the branch merged into a
- * branch other than its destination is exactly the shape #1156 holds a close
- * on, and it is "delivered" to the resume rule.
+ * `into` asks the question the close gate asks rather than the resume rule's: with it,
+ * "delivered" means a merged pull request from this branch whose BASE is one of those
+ * branches — the work reached the branch it merges into on the way up, not just some
+ * branch. It is a list because the destination is a path, not a name: a child that
+ * merged into the parent's branch has delivered even when that branch has since been
+ * delivered onward and deleted, and asking only for where the work ended would call
+ * that child's work undelivered.
+ *
+ * Without it the answer is the resume rule's, delivered anywhere, and the two must not
+ * be confused: a pull request from the branch merged into a branch off the path is
+ * exactly the shape #1156 holds a close on, and it is "delivered" to the resume rule.
  */
-export function tipDelivered(repo: string, branch: string, tip: string, into?: string): TipDelivered {
+export function tipDelivered(
+  repo: string,
+  branch: string,
+  tip: string,
+  into?: string | readonly string[],
+): TipDelivered {
   // No tip to compare against, so the pull requests answer nothing. "Undelivered"
   // is the direction that resumes a branch which may have been delivered; the
   // other loses one that has not been.
   if (!tip) return { known: true, delivered: false };
   const prs = pullRequestsFrom(repo, branch);
   if (!prs.known) return prs;
+  const wanted = into === undefined ? undefined : typeof into === "string" ? [into] : into;
   return {
     known: true,
-    delivered: prs.merged.some((pr) => landingAt(pr, tip) && (into === undefined || pr.base === into)),
+    delivered: prs.merged.some(
+      (pr) => landingAt(pr, tip) && (wanted === undefined || wanted.includes(pr.base)),
+    ),
   };
 }
 

@@ -3,9 +3,10 @@
  * its work merges into, asked at the moment an issue is about to close as
  * complete (#1156).
  *
- * A sub-issue's branch is delivered when a pull request from it has merged into
- * the branch its parent's work lives on; a root issue's, when one has merged into
- * the base. What the close used to ask was nothing: `request_close_issue` closed
+ * A sub-issue's branch is delivered when a pull request from it has merged into a
+ * branch on the path its parent's work travels to the base — the parent's own branch,
+ * or any branch that work was delivered into before reaching the base; a root issue's,
+ * when one has merged into the base. What the close used to ask was nothing: `request_close_issue` closed
  * on the agent's say-so, and #1069 closed that way with six children's pull
  * requests merged into `atomaton/issue-1069` and none out of it — the parent
  * issue, its branch, and the aggregation it promised were all done, and main had
@@ -32,17 +33,24 @@ import { getBaseBranch } from "../runner/config.ts";
 import { gh } from "./gh.ts";
 
 /**
- * The branch an issue's work merges into: the branch its parent's work lives on
- * for a sub-issue, the base branch for a root.
+ * Where an issue's work has to go: `branch` is where a delivery pull request aims now,
+ * and `chain` is every branch the work may land in on its way there — the parent's own
+ * branch, then each branch the parent's work was delivered into, ending at `branch`.
  *
- * Where a delivery pull request aims, in other words — the same resolution
- * `branch-placement.ts` cuts a branch from and `create_pr` opens one against.
- * Read for the verdict as well as the words: the delivery question is asked
- * with this branch as the filter, so an unread answer stops the close rather
- * than costing the message its name.
+ * Where a delivery pull request aims is the same resolution `branch-placement.ts` cuts a
+ * branch from and `create_pr` opens one against. Read for the verdict as well as the
+ * words: the delivery question is asked with this chain as the filter, so an unread
+ * answer stops the close rather than costing the message its name.
+ *
+ * The chain, not only `branch`, because the work travels it. A child whose pull request
+ * merged into the parent's branch delivered — and that branch is then delivered onward
+ * and deleted, so a test against the last element alone calls work that has already
+ * reached the base undelivered, and refuses the close with advice nobody can act on.
+ * What the close asks is whether the work reached the tree, and every branch on the path
+ * upward is the tree.
  */
 export type DestinationBranchRead =
-  | { readonly known: true; readonly branch: string }
+  | { readonly known: true; readonly branch: string; readonly chain: readonly string[] }
   | { readonly known: false; readonly why: string };
 
 /** Where the work on #issue has to land to be delivered. */
@@ -50,38 +58,51 @@ export function readDestinationBranch(repo: string, issue: number): DestinationB
   const parent = parentIssueOf(repo, issue);
   if (!parent.known) return { known: false, why: parent.why };
   if (parent.parent !== 0) {
-    // The parent's branch, unless that branch's work has been delivered away: then the
-    // branch it was delivered into is where this work has to land, because that is
-    // where the parent's own work went and where the tree above it continues from.
-    // Without that, a child of a delivered parent is asked to deliver into a branch
-    // that no longer exists and its close is refused forever.
+    // The parent's branch, and wherever the parent's own work has been delivered since:
+    // that is where this work has to land, because it is where the tree above it
+    // continues from. Without the walk, a child of a delivered parent is asked to
+    // deliver into a branch that no longer exists, and one whose work landed one hop
+    // below the end of the walk is read as undelivered.
     const work = workBranchOf(repo, parent.parent);
     if (!work.known) return { known: false, why: work.why };
-    // `""` is the base branch — every branch the parent's work passed through has been
-    // delivered upward — which is the same answer a root issue gets below.
-    if (work.branch) return { known: true, branch: work.branch };
+    // `""` is the base branch, so the chain's last element has to be replaced with the
+    // name a pull request would use there — the same answer a root issue gets below.
+    if (work.branch) return { known: true, branch: work.branch, chain: work.chain };
+    const base = baseBranchName(repo);
+    if (!base.known) return base;
+    return { known: true, branch: base.name, chain: [...work.chain.slice(0, -1), base.name] };
   }
-  // A root issue aims where `create_pr` aims: the configured base branch when
-  // one is set, the repository's default branch when not. Asked of GitHub
-  // rather than of the remote's HEAD symref, because the fact that decides a
-  // close is GitHub's answer and it is a read the fake can answer; the git
-  // reader in `branch-reads.ts` answers a push's destination, which is a
-  // different question about the same branch.
+  const base = baseBranchName(repo);
+  if (!base.known) return base;
+  return { known: true, branch: base.name, chain: [base.name] };
+}
+
+/**
+ * The base branch's name: the configured one when set, the repository's default branch
+ * when not.
+ *
+ * A root issue aims where `create_pr` aims, and a sub-issue whose parent's work reached
+ * the base aims at the base too — so both ask this. Asked of GitHub rather than of the
+ * remote's HEAD symref, because the fact that decides a close is GitHub's answer and it
+ * is a read the fake can answer; the git reader in `branch-reads.ts` answers a push's
+ * destination, which is a different question about the same branch.
+ */
+function baseBranchName(repo: string): { known: true; name: string } | { known: false; why: string } {
   const configured = getBaseBranch().trim();
-  if (configured) return { known: true, branch: configured };
+  if (configured) return { known: true, name: configured };
   const read = gh("api", `repos/${repo}`, "--jq", ".default_branch");
   if (read.code !== 0) {
     const why = `could not read the repository's default branch: ${(read.stderr || read.stdout).trim()}`;
     console.error(`[atomaton-branch-delivery] WARN ${why}`);
     return { known: false, why };
   }
-  const branch = read.stdout.trim();
-  if (!branch) {
+  const name = read.stdout.trim();
+  if (!name) {
     const why = "GitHub named no default branch for the repository";
     console.error(`[atomaton-branch-delivery] WARN ${why}`);
     return { known: false, why };
   }
-  return { known: true, branch };
+  return { known: true, name };
 }
 
 /**
@@ -110,7 +131,7 @@ export function readBranchDelivery(repo: string, issue: number): BranchDeliveryR
 
   const undelivered: string[] = [];
   for (const branch of listed.branches) {
-    const read = tipDelivered(repo, branch.name, branch.tip, destination.branch);
+    const read = tipDelivered(repo, branch.name, branch.tip, destination.chain);
     if (!read.known) return { known: false, why: read.why };
     if (!read.delivered) undelivered.push(branch.name);
   }

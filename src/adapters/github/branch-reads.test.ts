@@ -438,6 +438,35 @@ describe("branch-placement.ts creation path", () => {
   });
 
   /**
+   * A branch the walk reached is not always the parent's own, and it is not always
+   * there. `atomaton/issue-11` is where #12's work went, and it was deleted at a merge
+   * that left no landing of its own (#11's pull request was closed, not merged) — so the
+   * walk cannot say where the work is now. Creating a branch would mint `atomaton/
+   * issue-11` for a commit that never held that issue's work, under another issue's name,
+   * and aim the child's pull request at it.
+   */
+  test("a branch belonging to another issue is never recreated", () => {
+    const { root, work } = makeRemote();
+    try {
+      const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
+      const { value, ghCalls } = run<{ base: string }>(body, work, {
+        rules: [
+          SUB_ISSUE,
+          pullRequestsFrom("atomaton/issue-12", [{ base: "atomaton/issue-11", head: "a1b2c3" }]),
+          // `atomaton/issue-11` is gone, and nothing has landed from it: the work's place
+          // above the parent is unknown.
+          noPullRequestsFrom("atomaton/issue-11"),
+          { match: ["api", "git/refs"], stdout: "" },
+        ],
+      });
+      expect(value.base).toBe("");
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  /**
    * `stackedPrBase` decides where a pull request merges to, so it cannot fall back the
    * way `stackedBaseFor` does: guessing the base lands one child's half of a feature
    * on the release branch.

@@ -7562,6 +7562,59 @@ describe("mcp/atomaton.ts", () => {
   });
 
   /**
+   * The delivery question is about the path, not its last stop. #1069's work landed in
+   * `atomaton/issue-1057`, and that branch was itself delivered into `main` and deleted —
+   * so where #1069's work has to go *now* is the base branch, and a test against that
+   * name alone says a child whose pull request merged one hop earlier delivered nothing.
+   * The close would then be refused with advice nobody can carry out: the work is on
+   * `main` already.
+   */
+  test("request_close_issue closes when the work landed one hop below the end of the walk", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-delivered-chain-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 48, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "The interface landed." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "1069",
+          ATOMATON_RUN_DIR: dir,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            issueLinksGraphql(1069),
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            // #1069's own branch is there, and its pull request merged into the parent's.
+            { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) },
+            { match: ["head=owner:atomaton/issue-1069"], stdout: JSON.stringify([
+              { merged_at: "2026-01-02T00:00:00Z", head: { sha: "ce8798c" }, merge_commit_sha: "", base: { ref: "atomaton/issue-1057" } },
+            ]) },
+            // #1069 is under #1057, whose own branch has been delivered into `main` and
+            // deleted: the walk reaches the base branch, and the child's landing stays
+            // where the child put it.
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 1057 } } } } }) },
+            { match: ["head=owner:atomaton/issue-1057"], stdout: JSON.stringify([
+              { merged_at: "2026-01-03T00:00:00Z", head: { sha: "d0d0d0" }, merge_commit_sha: "", base: { ref: "main" } },
+            ]) },
+            { match: ["repos/owner/repo", "--jq"], stdout: "main" },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1069#issuecomment-4242" },
+            { match: ["issue", "close"], stdout: "" },
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      expect(r.result._meta).toEqual({ session_ends: true });
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the work is delivered, so the close goes through").toBe(true);
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
    * The other half of #1156's force flag: `force: true` is still not a close.
    * It warns a person on the issue — with the branch and the destination named —
    * and asks them to decide. The comment is the run's ending, as the

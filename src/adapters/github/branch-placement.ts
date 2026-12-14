@@ -147,16 +147,31 @@ export function stackedBaseFor(repo: string, issue: number): string {
     return parentBranch;
   }
 
-  // The parent has never committed: no branch of its own, and nothing landed from its
-  // name. So this creates one — at the base branch's tip on `origin`, not at this
-  // checkout's HEAD.
+  // Creating a branch is only ever the parent's OWN, at the base branch's tip on
+  // `origin` rather than this checkout's HEAD — the state where the parent has never
+  // committed: no branch of its own, and nothing landed from its name.
   //
-  // HEAD is the commit the dispatching run was checked out at, so it is the base as it
-  // stood when that run planned. Anything that landed on the base in between (another
-  // pull request merging, a regenerated workflow) is missing from it, and a parent
-  // branch cut there hands every child the same older base — whose push then carries
-  // the missed change as a rewind of it (#1247). The tip is read with `ls-remote`, so
-  // no objects have to be fetched: `gh api` accepts a sha it has never seen locally.
+  // A branch the walk reached by following a landing is a different thing: it belongs to
+  // another issue, and it is absent because *that* branch was deleted at some merge that
+  // left no record here (its own pull request closed rather than merged). Recreating it
+  // would mint a name for that issue from a commit that never held its work, and the
+  // child would be cut from the base wearing the parent's name. Cut from the base
+  // outright instead.
+  if (parentBranch !== branchOfIssue(found.parent)) {
+    log(
+      `WARN #${found.parent}'s work went into ${parentBranch} and no branch above that is there; ` +
+        "cutting from the base branch instead",
+    );
+    return "";
+  }
+
+  // Why the base's tip rather than HEAD: HEAD is the commit the dispatching run was
+  // checked out at, so it is the base as it stood when that run planned. Anything that
+  // landed on the base in between (another pull request merging, a regenerated workflow)
+  // is missing from it, and a parent branch cut there hands every child the same older
+  // base — whose push then carries the missed change as a rewind of it (#1247). The tip
+  // is read with `ls-remote`, so no objects have to be fetched: `gh api` accepts a sha it
+  // has never seen locally.
   let sha = "";
   const tip = baseTipOnOrigin();
   if (tip.known) {
@@ -187,7 +202,20 @@ export function stackedBaseFor(repo: string, issue: number): string {
 
 /** Where an issue's own work lives now: `branch` is `""` when the base branch holds it. */
 export type WorkBranchRead =
-  | { readonly known: true; readonly branch: string; readonly present: boolean }
+  | {
+      readonly known: true;
+      /** Where the work lives now. `""` means the base branch holds it. */
+      readonly branch: string;
+      /** Whether `branch` is on origin. False means this issue has never committed. */
+      readonly present: boolean;
+      /**
+       * Every branch the work has passed through, nearest first and ending at `branch`
+       * (`""` for the base branch): its own branch, then each branch a landing moved it
+       * to. The close gate reads this rather than the last element — work that landed
+       * one hop ago has delivered, even when that hop has since been delivered onward.
+       */
+      readonly chain: readonly string[];
+    }
   | { readonly known: false; readonly why: string };
 
 /**
@@ -228,10 +256,9 @@ export type WorkBranchRead =
  * only it knows which way its own guess would cost.
  */
 export function workBranchOf(repo: string, issue: number): WorkBranchRead {
-  let branch = branchOfIssue(issue);
-  const seen = new Set<string>();
-  for (let hop = 0; hop < MAX_PARENT_HOPS && !seen.has(branch); hop++) {
-    seen.add(branch);
+  const chain: string[] = [branchOfIssue(issue)];
+  while (chain.length <= MAX_PARENT_HOPS) {
+    const branch = chain[chain.length - 1]!;
     const read = readOriginBranch(branch);
     if (!read.known) return { known: false, why: read.why };
     const prs = pullRequestsFrom(repo, branch);
@@ -241,12 +268,14 @@ export function workBranchOf(repo: string, issue: number): WorkBranchRead {
     // landing from that name is the one that took the work away — the newest, if the
     // name was used more than once.
     const landed = read.present ? prs.merged.find((pr) => landingAt(pr, read.sha)) : prs.merged[0];
-    if (!landed) return { known: true, branch, present: read.present };
+    if (!landed) return { known: true, branch, present: read.present, chain };
     // Delivered into something that is not a work branch: `base_branch`, or a branch
     // named by hand. Either way the work is on the delivery path and there is no
     // parent branch above this one to stack on.
-    if (!isIssueBranch(landed.base)) return { known: true, branch: "", present: true };
-    branch = landed.base;
+    if (!isIssueBranch(landed.base)) return { known: true, branch: "", present: true, chain: [...chain, ""] };
+    // A landing whose base is already on the chain is a cycle the walk cannot leave.
+    if (chain.includes(landed.base)) break;
+    chain.push(landed.base);
   }
   const why = `the branches above #${issue} form a chain longer than ${MAX_PARENT_HOPS} (or a cycle), so where its work lives is unknown`;
   log(`WARN ${why}`);
