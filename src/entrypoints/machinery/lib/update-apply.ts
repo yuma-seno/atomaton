@@ -17,19 +17,21 @@
  * `localDifferences` names the paths. That is a stop, not a failure: the caller
  * reports them and the release stays untaken.
  *
- * ## Everything is decided before anything is written
+ * ## Every refusal is decided before anything is written
  *
  * A plan that half-applies is worse than one that refuses outright: the tree would
- * then say something no release ever shipped. Every path is therefore validated and
- * the local differences are read before the first deletion or write, so a refusal
- * leaves the tree exactly as it found it.
+ * then say something no release ever shipped. So everything this module can refuse
+ * over — a path escaping the tree, a local difference, a kind change the releases do
+ * not account for — is decided before the first deletion or write, and a refusal
+ * leaves the tree exactly as it found it. The one thing that can still stop it
+ * half-way is the filesystem refusing a removal, and the message names that path.
  *
  * `treeRoot` is a directory this call writes into — in production the repository
  * checkout the workflow runs in, in tests a temp tree. Every path it touches comes
  * from the release's own manifest; anything else in the tree is the adopter's, and
  * this module never lists it, walks it, or writes beside it.
  */
-import { mkdirSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import type { UpdatePlan } from "../../../domain/machinery/update-plan.ts";
 
@@ -81,9 +83,42 @@ export function applyPlan(
   // costs nothing, and refusing late — at the write loop — would leave a tree holding
   // half a plan. The paths come from the release's own manifest and archive, so this
   // is the boundary a malformed release is caught at.
+  const landing = new Map<string, string>();
   for (const path of [...overwritten, ...removed]) {
-    if (inside(path) === null) return { why: `\`${path}\` resolves outside the tree` };
+    const destination = inside(path);
+    if (destination === null) return { why: `\`${path}\` resolves outside the tree` };
+    landing.set(path, destination);
   }
+  /** Where one path lands. Every path above is in the map. */
+  const at = (path: string): string => landing.get(path) ?? resolve(join(root, path));
+  /**
+   * Whether there is a file / a directory at `destination`.
+   *
+   * Not `statSync(..., { throwIfNoEntry: false })`: that suppresses only ENOENT, and a
+   * kind change puts a path under a parent that is still a FILE — a path that will be
+   * read as nothing until the deletion lands, which is exactly what these answer.
+   */
+  const isFileAt = (destination: string): boolean => {
+    try {
+      return statSync(destination).isFile();
+    } catch {
+      return false;
+    }
+  };
+  const isDirectoryAt = (destination: string): boolean => {
+    try {
+      return statSync(destination).isDirectory();
+    } catch {
+      return false;
+    }
+  };
+  /** Every file under `absolute`, as tree-relative paths under `prefix`. */
+  const filesUnder = (absolute: string, prefix: string): string[] =>
+    readdirSync(absolute, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory()
+        ? filesUnder(join(absolute, entry.name), `${prefix}/${entry.name}`)
+        : [`${prefix}/${entry.name}`],
+    );
 
   const localDifferences = plan.localDifferences.map((entry) => entry.path);
   if (localDifferences.length > 0) {
@@ -93,17 +128,18 @@ export function applyPlan(
     return { result: { overwritten: [], removed: [], localDifferences } };
   }
 
-  // A path that changes kind between releases — `x` was a file, and the target ships
-  // `x/y`, or the other way round — is why the order below is deletions first: a
-  // directory cannot be created over a file that is still there. Every parent a write
-  // needs and the tree holds as a FILE is therefore checked first, and the ones that
-  // must go are exactly the release's own deletions; one that is not is a refusal
-  // rather than a deletion this run was not asked for.
+  // A path that changes kind between releases — `x` was a file and the target ships
+  // `x/y`, or `x` was a directory and the target ships `x` — is why the order below is
+  // deletions first: nothing can be created over what is still there. Both directions
+  // are decided HERE, before the first deletion, because a refusal has to be total: the
+  // deletions are already on disk by the time the write loop runs.
+  //
+  // Every parent a write needs and the tree holds as a FILE must be a path this run
+  // removes; one that is not is a refusal rather than a deletion nobody asked for.
   for (const path of overwritten) {
     let parent = dirname(path);
     while (parent !== "." && parent !== "/") {
-      const stats = statSync(resolve(join(root, parent)), { throwIfNoEntry: false });
-      if (stats?.isFile() && !dropped.has(parent)) {
+      if (isFileAt(resolve(join(root, parent))) && !dropped.has(parent)) {
         return {
           why: `\`${path}\` needs \`${parent}\` to be a directory, but the tree holds a file there that no release owns`,
         };
@@ -112,12 +148,27 @@ export function applyPlan(
     }
   }
 
+  // The other direction: a path the tree holds as a directory and the release ships as
+  // a file. Everything under it must be a path this run removes — the release's own
+  // files — and a file of the adopter's under it is a refusal, because replacing the
+  // directory would delete what no release put there.
+  for (const path of overwritten) {
+    const destination = at(path);
+    if (!isDirectoryAt(destination)) continue;
+    const stray = filesUnder(destination, path).find((file) => !dropped.has(file));
+    if (stray !== undefined) {
+      return {
+        why: `\`${path}\` is a file in the release and a directory here, holding \`${stray}\`, which no release ships`,
+      };
+    }
+  }
+
   // Then act, deletions before writes for the reason above. A deletion of a path the
   // tree does not have is a no-op (`force`), which is the ordinary case for a path
   // the adopter had already removed.
   for (const path of removed) {
     try {
-      rmSync(resolve(join(root, path)), { force: true });
+      rmSync(at(path), { force: true });
     } catch (error) {
       return { why: `could not remove \`${path}\`: ${(error as Error).message}` };
     }
@@ -126,22 +177,12 @@ export function applyPlan(
     const content = target.get(path);
     // Unreachable: the list came from the map's own keys. Kept for the type.
     if (content === undefined) return { why: `the target release does not carry \`${path}\`` };
-    const destination = inside(path);
-    if (destination === null) throw new Error(`\`${path}\` resolves outside the tree`);
+    const destination = at(path);
     mkdirSync(dirname(destination), { recursive: true });
-    // The other half of a kind change: a path the tree holds as a directory and the
-    // release ships as a file. What was in it was the release's own and is already
-    // gone, so an empty directory is removed; one still holding something of the
-    // adopter's is a refusal, not a deletion nobody asked for.
-    if (statSync(destination, { throwIfNoEntry: false })?.isDirectory()) {
-      try {
-        // `rmdirSync`, not `rmSync`: an empty directory is what may go, and a
-        // non-empty one must fail here rather than be emptied.
-        rmdirSync(destination);
-      } catch {
-        return { why: `\`${path}\` is a directory here and holds files no release ships` };
-      }
-    }
+    // A directory where the release ships a file: everything in it was a path this run
+    // removed, so nothing of the adopter's is under it, and the recursive delete only
+    // takes the directories those removals emptied.
+    if (isDirectoryAt(destination)) rmSync(destination, { recursive: true });
     writeFileSync(destination, content);
   }
 

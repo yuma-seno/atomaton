@@ -186,15 +186,68 @@ describe("what it refuses", () => {
     }
   });
 
-  test("a directory holding a file of the adopter's where the release ships a file is refused, not deleted", () => {
-    const own = new Map([["atomaton/thing/mine.md", "the adopter's\n"]]);
-    const dir = treeOf(own);
+  /**
+   * The refusal has to be total, and this is the case that proves it: the release's own
+   * file under the directory is on the deletion list, so a check placed in the write
+   * loop would have deleted it before refusing and left the tree half-applied — with
+   * the run's own message promising the tree was untouched.
+   */
+  test("a directory holding a file of the adopter's where the release ships a file is refused before anything is deleted", () => {
+    const base = new Map([["atomaton/thing/inner.md", "the release's\n"]]);
+    const tree = new Map([...base, ["atomaton/thing/mine.md", "the adopter's\n"]]);
+    const dir = treeOf(tree);
     try {
-      const target = new Map([["atomaton/thing", "the release's\n"]]);
-      const plan = planUpdate("v1", "v2", new Map(), target, new Map());
+      const target = new Map([["atomaton/thing", "the release's, as a file\n"]]);
+      // The plan cannot see `mine.md`: it is in neither release.
+      const plan = planUpdate("v1", "v2", base, target, tree);
+      expect(plan.localDifferences).toEqual([]);
       const applied = applyPlan(dir, plan, target);
       expect("why" in applied).toBe(true);
-      expect(onDisk(dir, "atomaton/thing/mine.md")).toBe("the adopter's\n");
+      expect(onDisk(dir, "atomaton/thing/mine.md"), "nothing of the adopter's was touched").toBe("the adopter's\n");
+      expect(onDisk(dir, "atomaton/thing/inner.md"), "and the deletion did not happen either").toBe("the release's\n");
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  /**
+   * The same kind change one level deeper, in the other direction: a file the release
+   * turned into a directory, two paths under it. Nothing can be read under a parent
+   * that is still a file, so the check has to answer "nothing there" rather than fail.
+   */
+  test("a file the release turned into a directory is replaced deeply", () => {
+    const base = new Map([["atomaton/thing", "was a file\n"]]);
+    const dir = treeOf(base);
+    try {
+      const target = new Map([
+        ["atomaton/thing/inner.md", "inner\n"],
+        ["atomaton/thing/deep/leaf.md", "leaf\n"],
+      ]);
+      const plan = planUpdate("v1", "v2", base, target, base);
+      const applied = applyPlan(dir, plan, target);
+      if (!("result" in applied)) throw new Error(applied.why);
+      expect(onDisk(dir, "atomaton/thing/deep/leaf.md")).toBe("leaf\n");
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  /**
+   * The successful half of the same shape, one level deeper: a directory emptied by the
+   * release's own deletions, with a subdirectory in it, still becomes the file.
+   */
+  test("a directory emptied by the release's deletions becomes the file, however deep it was", () => {
+    const base = new Map([
+      ["atomaton/thing/a.md", "a\n"],
+      ["atomaton/thing/deep/b.md", "b\n"],
+    ]);
+    const dir = treeOf(base);
+    try {
+      const target = new Map([["atomaton/thing", "a file now\n"]]);
+      const plan = planUpdate("v1", "v2", base, target, base);
+      const applied = applyPlan(dir, plan, target);
+      if (!("result" in applied)) throw new Error(applied.why);
+      expect(onDisk(dir, "atomaton/thing")).toBe("a file now\n");
     } finally {
       cleanup(dir);
     }
