@@ -177,6 +177,16 @@ describe("renderDashboard", () => {
     expect(html).toContain('run <b>#42</b>');
   });
 
+  // A close between two runs regenerates the page with no run behind it (#1417). The
+  // header says when it was generated and nothing about a run: a workflow's own run
+  // number put here is the number a reader takes for the run of the issue.
+  test("no run is named on the page when no run wrote it", () => {
+    const html = renderDashboard([issue({ number: 1 })], { repo: meta.repo, generatedAtUtc: meta.generatedAtUtc }, now);
+    expect(html).toContain("Updated 12:00 UTC");
+    expect(html).not.toContain("run #");
+    expect(html).not.toContain("undefined");
+  });
+
   test("the page is self-contained: no external request, no script, native folding", () => {
     const html = renderDashboard([issue({ number: 1 }), issue({ number: 2, parentNumber: 1 })], meta, now);
     expect(html).not.toMatch(/<script|src="http|url\(http|@import/);
