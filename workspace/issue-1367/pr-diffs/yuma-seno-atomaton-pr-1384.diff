@@ -1,8 +1,8 @@
 diff --git a/docs/pull-requests/boundaries.md b/docs/pull-requests/boundaries.md
-index c064e50c2..0e27400d0 100644
+index c064e50c2..c28376695 100644
 --- a/docs/pull-requests/boundaries.md
 +++ b/docs/pull-requests/boundaries.md
-@@ -101,13 +101,27 @@ What it checks:
+@@ -101,13 +101,29 @@ What it checks:
  Which release's rules judge that config is the release the tree says it is. An
  ordinary pull request changes nothing about which release the tree is, so the
  validator on the default branch judges it by its own rules and downloads nothing.
@@ -31,9 +31,11 @@ index c064e50c2..0e27400d0 100644
 +commits that restore a project's own files do not turn it red. That commit has to
 +say which release it wrote — `Atomaton-Overwrite: <tag>` — and the tree has to name
 +the same one: a pull request that merely claims a version, with no such commit
-+behind it, is refused. So is a path that differs, an overwrite commit absent from
-+the history, or a release that cannot be read, each a red check naming what it
-+found. The exemption is given for a proven match, never for not knowing.
++behind it, is refused, and so is one whose only such commit is already in the base
++branch — a merged update leaves its commit there for every later branch to inherit.
++A path that differs and a release that cannot be read are refused too, each a red
++check naming what it found. The exemption is given for a proven match, never for
++not knowing.
  
  What it does not check is anything that needs a run to find out. Whether your
  commands pass, whether a deployment works, whether a model answers — that is CI's
@@ -98,10 +100,10 @@ index 000000000..95612ab9d
 +  return MACHINERY_CODE_ROOTS.some((root) => path.startsWith(`${root}/`));
 +}
 diff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts
-index 563a237db..8e49e8ab0 100644
+index 563a237db..5a3312129 100644
 --- a/src/domain/work/pr-validation.test.ts
 +++ b/src/domain/work/pr-validation.test.ts
-@@ -253,6 +253,60 @@ describe("a red verdict meets the same gate as a green one", () => {
+@@ -253,6 +253,87 @@ describe("a red verdict meets the same gate as a green one", () => {
      expect(outcome.summary).toContain("/engineer");
    });
  });
@@ -142,6 +144,33 @@ index 563a237db..8e49e8ab0 100644
 +  });
 +
 +  /**
++   * The green verdict is the only place the exemption can be said (#1373). CI concluded
++   * and the check on `.github/atomaton/` never ran; a reader of the green check — a
++   * person approving the governed-path merge, or the agent this verdict dispatches —
++   * has nothing else to go on.
++   */
++  test("a green verdict carries why the deliverable check did not run", () => {
++    const exempt = "the machinery this pull request carries is v0.43.0's, byte for byte (3 path(s))";
++    const dispatched = decideValidationOutcome({ conclusion: "success", ...agents, hold: free, deliverableExempt: exempt });
++    expect(dispatched.verdict).toBe("passed");
++    expect(dispatched.summary).toContain("CI concluded success.");
++    expect(dispatched.summary).toContain("The deliverable check did not run:");
++    expect(dispatched.summary).toContain(exempt);
++
++    // Same for the green verdict that dispatches nobody, and nothing is added when the
++    // check did run.
++    const parked = decideValidationOutcome({
++      conclusion: "success",
++      ...agents,
++      hold: { kind: "with-person" },
++      deliverableExempt: exempt,
++    });
++    expect(parked.summary).toContain("did not run");
++    const checked = decideValidationOutcome({ conclusion: "success", ...agents, hold: free });
++    expect(checked.summary).not.toContain("did not run");
++  });
++
++  /**
 +   * The two refusals cannot both be true of one tree — the update check writes one of
 +   * them — and if they ever are, the machinery is the one that says the code is wrong,
 +   * which is what the definitions would otherwise be blamed for.
@@ -163,7 +192,7 @@ index 563a237db..8e49e8ab0 100644
   * A pull request whose own `.github/atomaton/` cannot start a run.
   *
 diff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts
-index 4f556d3e4..5f8c65a95 100644
+index 4f556d3e4..9aa7988b0 100644
 --- a/src/domain/work/pr-validation.ts
 +++ b/src/domain/work/pr-validation.ts
 @@ -77,6 +77,7 @@ export type ValidationVerdict =
@@ -174,7 +203,7 @@ index 4f556d3e4..5f8c65a95 100644
    | "dispatch-refused"
    | "deliverable-unchecked";
  
-@@ -213,6 +214,16 @@ export interface ValidationInput {
+@@ -213,6 +214,27 @@ export interface ValidationInput {
     * hand anyone. Here there is one, and its author is the agent that just wrote it.
     */
    deliverableProblems?: readonly string[];
@@ -188,10 +217,21 @@ index 4f556d3e4..5f8c65a95 100644
 +   * reason `dispatchRefused` sits apart from them.
 +   */
 +  machineryProblems?: readonly string[];
++  /**
++   * Why the deliverable check did not run, from `verify-update-overwrite.ts`: an update
++   * pull request whose machinery is the release's own, so its definitions are the second
++   * stage's to judge. Absent is the normal case.
++   *
++   * Read by the green verdict, and by nothing else: a pull request whose
++   * `.github/atomaton/` was not checked is the one thing the check's own success cannot
++   * say, and this summary is what the next agent and the merge's reader are given. Red
++   * verdicts have their own answer above, which does not need it.
++   */
++  deliverableExempt?: string;
    /**
     * Why the check workflow could not be started, when `ciDispatchArgs` refused every
     * form. Absent is the normal case.
-@@ -432,6 +443,23 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+@@ -432,6 +454,23 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
    // leaves the required context pending forever — a pull request only a human can
    // rescue, for a mistake an agent makes in the ordinary course of editing its own
    // tool surface.
@@ -215,8 +255,35 @@ index 4f556d3e4..5f8c65a95 100644
    const deliverableProblems = input.deliverableProblems ?? [];
    if (deliverableProblems.length > 0) {
      const count = `${deliverableProblems.length} problem${deliverableProblems.length === 1 ? "" : "s"}`;
+@@ -446,9 +485,16 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+   const normalised = conclusion.trim().toLowerCase();
+   const passed = conclusionPassed(conclusion);
+ 
++  // An exemption is the one thing a green verdict here cannot be read as evidence for:
++  // CI concluded, and the check on `.github/atomaton/` never ran. On an update pull
++  // request that is a governed-path merge a person performs, so the summary says it —
++  // it is what the next agent is handed, and the check run itself carries no such word.
++  const exempt = (input.deliverableExempt ?? "").trim();
++  const exemptClause = exempt === "" ? "" : ` The deliverable check did not run: ${exempt}.`;
++
+   if (passed) {
+     if (handedOn) {
+-      return { verdict: "passed", ...next, summary: `CI concluded ${normalised}.` };
++      return { verdict: "passed", ...next, summary: `CI concluded ${normalised}.${exemptClause}` };
+     }
+     // Every state that hands the turn elsewhere, named: the summary is a step output
+     // and, for these verdicts, the whole of what this run says about itself.
+@@ -462,7 +508,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+     };
+     return {
+       verdict: "passed",
+-      summary: `CI concluded ${normalised}, and nothing was dispatched: ${because[hold.kind]}.`,
++      summary: `CI concluded ${normalised}, and nothing was dispatched: ${because[hold.kind]}.${exemptClause}`,
+     };
+   }
+ 
 diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
-index e8a7b4242..ea29aca18 100644
+index e8a7b4242..c0d111c7f 100644
 --- a/src/entrypoints/machinery/validate-pull-request.test.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.test.ts
 @@ -363,6 +363,16 @@ describe("notifyCiWaiting, through the whole script", () => {
@@ -260,7 +327,7 @@ index e8a7b4242..ea29aca18 100644
            "--asked-by-person", asked ? "true" : "false",
            ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
            "--timeout-seconds", options.timeoutSeconds ?? "1",
-@@ -737,6 +755,38 @@ describe("notifyCiWaiting, through the whole script", () => {
+@@ -737,6 +755,50 @@ describe("notifyCiWaiting, through the whole script", () => {
      expect(v.comments.join("\n")).not.toContain("could not be checked");
    }, WAIT);
  
@@ -284,6 +351,18 @@ index e8a7b4242..ea29aca18 100644
 +    expect(v.comments.join("\n")).not.toContain("could not be checked");
 +  }, WAIT);
 +
++  /**
++   * The other half of the same answer: the green verdict is what a person approving the
++   * governed-path merge sees, and the check on `.github/atomaton/` never ran. The
++   * summary is the step output the next agent is handed, so the exemption goes there.
++   */
++  test("a green verdict on an exempted update says the deliverable check did not run", () => {
++    const exempt = "the machinery this pull request carries is v0.43.0's, byte for byte (3 path(s))";
++    const v = runValidation({ asked: false, existing: ciActionRun("completed", "success"), update: { exempt } });
++    expect(v.out.summary).toContain("CI concluded success");
++    expect(v.out.summary).toContain(`The deliverable check did not run: ${exempt}.`);
++  }, WAIT);
++
 +  test("a machinery that is not the release's is a red verdict naming the paths", () => {
 +    const v = runValidation({
 +      asked: false,
@@ -300,7 +379,7 @@ index e8a7b4242..ea29aca18 100644
      const v = runValidation({ existing: ciActionRun("in_progress", null) });
      const notice = waiting(v.comments);
 diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index 2f8c8d33a..8cbaff159 100644
+index 2f8c8d33a..f1888f4b1 100644
 --- a/src/entrypoints/machinery/validate-pull-request.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.ts
 @@ -135,6 +135,7 @@
@@ -483,15 +562,19 @@ index 2f8c8d33a..8cbaff159 100644
        ? { conclusion: "", runId: 0, runStatus: "", runUrl: "", refused: "" }
        : runCiAndWait(
            repo,
-@@ -1425,6 +1498,7 @@ function main(): void {
+@@ -1425,6 +1498,11 @@ function main(): void {
      engineerAgent,
      hold,
      deliverableProblems,
 +    machineryProblems,
++    // What the update check said when the deliverable check was skipped for it. The green
++    // verdict is the only place this can be said on the thread, and it is what a person
++    // approving a governed-path merge, or the agent dispatched next, reads.
++    deliverableExempt: updateExempt,
      cannotCheck,
      dispatchRefused: ci.refused,
      // Only the no-conclusion verdict reads this, and it reads it for the one thing the
-@@ -1534,7 +1608,9 @@ function main(): void {
+@@ -1534,7 +1612,9 @@ function main(): void {
        );
      }
    } else if (outcome.verdict !== "passed") {
@@ -504,10 +587,10 @@ index 2f8c8d33a..8cbaff159 100644
    // The last thing this run does with the ask it was started for (#822).
 diff --git a/src/entrypoints/machinery/verify-update-overwrite.test.ts b/src/entrypoints/machinery/verify-update-overwrite.test.ts
 new file mode 100644
-index 000000000..c6ad3ad4c
+index 000000000..87f15754a
 --- /dev/null
 +++ b/src/entrypoints/machinery/verify-update-overwrite.test.ts
-@@ -0,0 +1,354 @@
+@@ -0,0 +1,473 @@
 +/**
 + * verify-update-overwrite.test.ts — the first-stage answer an update pull request gets
 + * instead of the deliverable check.
@@ -518,9 +601,11 @@ index 000000000..c6ad3ad4c
 + *      is exempted
 + *   2. one byte off, and it is refused with the differing path named
 + *   3. a tree that merely SAYS it is a new release is refused — the claim is what an
-+ *      ordinary pull request could make
++ *      ordinary pull request could make, including when the base's own history carries
++ *      an overwrite commit the branch could have inherited
 + *   4. an ordinary pull request is not touched: it keeps the deliverable check
-+ *   5. a release that cannot be read is refused with the reason, never passed
++ *   5. a release that cannot be read is refused with the reason, never passed — and so
++ *      is a release whose manifest names a file its archive does not carry
 + *
 + * The comparison is pinned to the overwrite commit's TREE rather than the branch head,
 + * so criteria 1 and 2 are also held after a follow-up commit has landed on top — that
@@ -541,6 +626,7 @@ index 000000000..c6ad3ad4c
 +  OVERWRITE_TRAILER,
 +  reportsFor,
 +  verifyOverwrite,
++  type OverwriteVerdict,
 +  type ReleaseLookup,
 +} from "./verify-update-overwrite.ts";
 +
@@ -574,8 +660,23 @@ index 000000000..c6ad3ad4c
 +  gitIn(dir, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-q", "-m", message]);
 +}
 +
++/** Where a tree starts: an empty directory with `main` as its branch. */
++function repository(prefix = "update-overwrite-"): string {
++  const dir = temp(prefix);
++  gitIn(dir, ["-c", "init.defaultBranch=main", "init", "-q"]);
++  return dir;
++}
++
++/** A second checkout of `dir` at the commit it stands at now — the base the job holds. */
++function checkoutOf(dir: string): string {
++  const base = temp("update-overwrite-base-");
++  gitIn(base, ["clone", "-q", dir, "."]);
++  return base;
++}
++
 +const BASE = "v0.42.1";
 +const UPDATE = "v0.43.0";
++const LATER = "v0.44.0";
 +
 +/** The machinery a release ships: two runtime files and a workflow. */
 +const MACHINERY = {
@@ -596,18 +697,18 @@ index 000000000..c6ad3ad4c
 +
 +const ALL_RELEASE_FILES = { ...MACHINERY, ...DATA };
 +
++/** The machinery of `tag`, as its own release would ship it. */
++function machineryOf(tag: string): Record<string, string> {
++  return Object.fromEntries(Object.keys(MACHINERY).map((path) => [path, `// ${tag}\n${MACHINERY[path as keyof typeof MACHINERY]}`]));
++}
++
 +function manifest(version: string, files: readonly string[]): string {
 +  return `${JSON.stringify({ version, files }, null, 2)}\n`;
 +}
 +
 +/** The release as `lib/release-files.ts` hands it over. */
-+function release(tag: string, files: Record<string, string> = ALL_RELEASE_FILES) {
++function releaseOf(tag: string, files: Record<string, string> = ALL_RELEASE_FILES) {
 +  return { manifest: { version: tag, files: Object.keys(files) }, files: new Map(Object.entries(files)) };
-+}
-+
-+/** A release that cannot be read, as the lookup answers one. */
-+function noRelease(why: string): ReleaseLookup {
-+  return () => ({ why });
 +}
 +
 +interface Fixture {
@@ -624,21 +725,35 @@ index 000000000..c6ad3ad4c
 +  readonly followUp?: Record<string, string>;
 +}
 +
++interface Branch {
++  /** The pull request's own checkout: its head, and the history behind it. */
++  readonly root: string;
++  /** The base's checkout: the commits the branch did not write. */
++  readonly base: string;
++}
++
 +/**
 + * A checkout of a branch: the base release's tree, then the overwrite commit, then
-+ * whatever was committed after it.
++ * whatever was committed after it — and a second checkout of the base it was cut from,
++ * standing at that base.
 + */
-+function branch(fixture: Fixture = {}): string {
-+  const dir = temp("update-overwrite-");
++function branch(fixture: Fixture = {}): Branch {
++  const dir = repository();
 +  const old: Record<string, string> = { ...DATA };
 +  for (const path of Object.keys(MACHINERY)) old[path] = `// ${BASE}\n`;
 +  const version = fixture.version ?? UPDATE;
 +
 +  write(dir, { ...old, ".github/atomaton-release.json": manifest(BASE, Object.keys(ALL_RELEASE_FILES)) });
-+  gitIn(dir, ["-c", "init.defaultBranch=main", "init", "-q"]);
 +  commit(dir, "seed");
++  // Cut from the base, exactly as the update machinery cuts it: same repository, same
++  // objects, and nothing of the branch in it yet.
++  const base = checkoutOf(dir);
 +
-+  const head = { ...(fixture.head ?? ALL_RELEASE_FILES), ".github/atomaton-release.json": manifest(version, Object.keys(ALL_RELEASE_FILES)) };
++  const head = {
++    ...(fixture.head ?? machineryOf(version)),
++    ...Object.fromEntries(Object.entries(DATA)),
++    ".github/atomaton-release.json": manifest(version, Object.keys(ALL_RELEASE_FILES)),
++  };
 +  write(dir, head);
 +  if (fixture.trailers === null) {
 +    commit(dir, "claim a new release");
@@ -651,27 +766,25 @@ index 000000000..c6ad3ad4c
 +    write(dir, fixture.followUp);
 +    commit(dir, "follow the release");
 +  }
-+  return dir;
++  return { root: dir, base };
 +}
 +
-+describe("which paths are compared", () => {
-+  test("the code that runs is machinery, and the project's own files are not", () => {
-+    expect(isMachineryCodePath(".github/atomaton-runtime/scripts/run.ts")).toBe(true);
-+    expect(isMachineryCodePath(".github/workflows/atomaton-check.yml")).toBe(true);
-+    // A project edits these, so a tree that replaces them is doing the ordinary thing:
-+    // `validate-deliverable.ts` judges them, and the second stage does after the merge.
-+    // Refusing them here would forbid what the follow-up commits restore.
-+    expect(isMachineryCodePath(".github/atomaton/config.yaml")).toBe(false);
-+    expect(isMachineryCodePath(".github/atomaton/agent-definitions/engineer.md")).toBe(false);
-+    // A root is not a file, and a directory that merely begins with its name is not it.
-+    expect(isMachineryCodePath(".github/atomaton-runtime")).toBe(false);
-+    expect(isMachineryCodePath(".github/atomaton-runtime-evil/x.ts")).toBe(false);
++/** `verifyOverwrite` on a fixture, with the release lookup a test asks for. */
++function verifyOf(
++  at: Branch,
++  options: { release?: ReleaseLookup; baseVersion?: string } = {},
++): OverwriteVerdict {
++  return verifyOverwrite({
++    root: at.root,
++    baseRoot: at.base,
++    baseVersion: options.baseVersion ?? BASE,
++    release: options.release ?? (() => releaseOf(UPDATE)),
 +  });
-+});
++}
 +
 +describe("an update pull request whose machinery is the release's", () => {
 +  test("is exempted, and the exemption names what was compared", () => {
-+    const verdict = verifyOverwrite({ root: branch(), baseVersion: BASE, release: () => release(UPDATE) });
++    const verdict = verifyOf(branch(), { release: () => releaseOf(UPDATE, { ...machineryOf(UPDATE), ...DATA }) });
 +    expect(verdict.kind).toBe("exempted");
 +    if (verdict.kind !== "exempted") return;
 +    expect(verdict.tag).toBe(UPDATE);
@@ -691,10 +804,8 @@ index 000000000..c6ad3ad4c
 +   * and a head comparison would turn this red every time.
 +   */
 +  test("stays exempted after a follow-up commit edited the machinery", () => {
-+    const verdict = verifyOverwrite({
-+      root: branch({ followUp: { ".github/atomaton-runtime/tools/mcp/github.ts": "export const github = 3;\n" } }),
-+      baseVersion: BASE,
-+      release: () => release(UPDATE),
++    const verdict = verifyOf(branch({ followUp: { ".github/atomaton-runtime/tools/mcp/github.ts": "local\n" } }), {
++      release: () => releaseOf(UPDATE, { ...machineryOf(UPDATE), ...DATA }),
 +    });
 +    expect(verdict.kind).toBe("exempted");
 +  });
@@ -705,10 +816,8 @@ index 000000000..c6ad3ad4c
 +   * demanding set equality here would refuse every update pull request there ever is.
 +   */
 +  test("a file of the project's own beside the machinery is not a difference", () => {
-+    const verdict = verifyOverwrite({
-+      root: branch({ head: { ...ALL_RELEASE_FILES, ".github/workflows/release.yml": "name: Release\n" } }),
-+      baseVersion: BASE,
-+      release: () => release(UPDATE),
++    const verdict = verifyOf(branch({ head: { ...machineryOf(UPDATE), ...DATA, ".github/workflows/release.yml": "name: Release\n" } }), {
++      release: () => releaseOf(UPDATE, { ...machineryOf(UPDATE), ...DATA }),
 +    });
 +    expect(verdict.kind).toBe("exempted");
 +  });
@@ -716,13 +825,16 @@ index 000000000..c6ad3ad4c
 +
 +describe("a machinery that is not the release's", () => {
 +  test("one byte off is refused, and the path is named", () => {
-+    const verdict = verifyOverwrite({
-+      root: branch({
-+        head: { ...ALL_RELEASE_FILES, ".github/atomaton-runtime/scripts/aggregate-sub-issues.ts": "export const aggregate = 2;\n" },
++    const verdict = verifyOf(
++      branch({
++        head: {
++          ...machineryOf(UPDATE),
++          ...DATA,
++          ".github/atomaton-runtime/scripts/aggregate-sub-issues.ts": "// one byte off\n",
++        },
 +      }),
-+      baseVersion: BASE,
-+      release: () => release(UPDATE),
-+    });
++      { release: () => releaseOf(UPDATE, { ...machineryOf(UPDATE), ...DATA }) },
++    );
 +    expect(verdict.kind).toBe("refused");
 +    if (verdict.kind !== "refused") return;
 +    expect(verdict.problems).toHaveLength(1);
@@ -736,10 +848,9 @@ index 000000000..c6ad3ad4c
 +    // A path the new release adds and this tree never received: the release's own
 +    // machinery includes it, so a tree without it is not that release's tree.
 +    const missing = ".github/atomaton-runtime/scripts/new-in-this-release.ts";
-+    const verdict = verifyOverwrite({
-+      root: branch(),
-+      baseVersion: BASE,
-+      release: () => release(UPDATE, { ...ALL_RELEASE_FILES, [missing]: "export const added = 1;\n" }),
++    const verdict = verifyOf(branch(), {
++      release: () =>
++        releaseOf(UPDATE, { ...machineryOf(UPDATE), ...DATA, [missing]: "export const added = 1;\n" }),
 +    });
 +    expect(verdict.kind).toBe("refused");
 +    if (verdict.kind !== "refused") return;
@@ -748,7 +859,7 @@ index 000000000..c6ad3ad4c
 +
 +  /** A tree claiming a release, with no overwrite commit behind the claim. */
 +  test("a tree that merely says it is a new release is refused", () => {
-+    const verdict = verifyOverwrite({ root: branch({ trailers: null }), baseVersion: BASE, release: () => release(UPDATE) });
++    const verdict = verifyOf(branch({ trailers: null }), { release: () => releaseOf(UPDATE, { ...machineryOf(UPDATE), ...DATA }) });
 +    expect(verdict.kind).toBe("refused");
 +    if (verdict.kind !== "refused") return;
 +    expect(verdict.problems[0]).toContain(OVERWRITE_TRAILER);
@@ -759,24 +870,77 @@ index 000000000..c6ad3ad4c
 +   * has to be the release the tree claims, or a tree could be judged against an older
 +   * one whose files it happens to hold. */
 +  test("an overwrite commit naming another release than the tree is refused", () => {
-+    const verdict = verifyOverwrite({
-+      root: branch({ trailers: { tag: BASE } }),
-+      baseVersion: BASE,
-+      release: () => release(UPDATE),
++    const verdict = verifyOf(branch({ trailers: { tag: BASE } }), {
++      release: () => releaseOf(UPDATE, { ...machineryOf(UPDATE), ...DATA }),
 +    });
 +    expect(verdict.kind).toBe("refused");
 +    if (verdict.kind !== "refused") return;
 +    expect(verdict.problems[0]).toContain(BASE);
 +    expect(verdict.problems[0]).toContain(UPDATE);
 +  });
++
++  /**
++   * The base's own history carries an overwrite commit, and the branch inherits it.
++   *
++   * This is what a default branch looks like after its first update: the overwrite
++   * commit is merged and never leaves. A pull request can then claim that older tag,
++   * with no overwrite of its own, and — unless what the base carries is excluded — be
++   * exempted against a tree it never wrote, free to edit `.github/atomaton/` afterwards
++   * with nothing looking at it. That is criterion 3's case.
++   *
++   * The release that moved the base past the inherited tag is applied WITHOUT a trailer
++   * here, which is a supported route (`unzip -o` over the delivery tree): it is what
++   * makes the newest inherited trailer the tag the impostor claims.
++   */
++  test("a trailer commit the base already carries is not the branch's own", () => {
++    const origin = repository();
++    write(origin, {
++      ...machineryOf(BASE),
++      ...DATA,
++      ".github/atomaton-release.json": manifest(BASE, Object.keys(ALL_RELEASE_FILES)),
++    });
++    commit(origin, "seed");
++    // The update that left its mark on the history.
++    write(origin, {
++      ...machineryOf(UPDATE),
++      ...DATA,
++      ".github/atomaton-release.json": manifest(UPDATE, Object.keys(ALL_RELEASE_FILES)),
++    });
++    commit(origin, `Overwrite the delivery tree\n\n${OVERWRITE_TRAILER}: ${UPDATE}\nAtomaton-From: ${BASE}`);
++    // And a later release, applied without one.
++    write(origin, {
++      ...machineryOf(LATER),
++      ...DATA,
++      ".github/atomaton-release.json": manifest(LATER, Object.keys(ALL_RELEASE_FILES)),
++    });
++    commit(origin, "Apply the delivery tree by hand");
++    const base = checkoutOf(origin);
++
++    // A branch from that base, claiming the inherited tag and adding an edit of its own
++    // that nothing in this check looks at.
++    const root = checkoutOf(origin);
++    write(root, {
++      ".github/atomaton-release.json": manifest(UPDATE, Object.keys(ALL_RELEASE_FILES)),
++      ".github/atomaton/agent-definitions/engineer.md": "role: engineer\nmcp_servers: whatever I like\n",
++    });
++    commit(root, "claim an older release");
++
++    const verdict = verifyOverwrite({
++      root,
++      baseRoot: base,
++      baseVersion: LATER,
++      release: (tag) => releaseOf(tag, { ...machineryOf(tag), ...DATA }),
++    });
++    expect(verdict.kind).toBe("refused");
++    if (verdict.kind !== "refused") return;
++    expect(verdict.problems[0]).toContain(OVERWRITE_TRAILER);
++  });
 +});
 +
 +describe("what must never come back green", () => {
 +  test("a release asset that cannot be read refuses with the reason", () => {
-+    const verdict = verifyOverwrite({
-+      root: branch(),
-+      baseVersion: BASE,
-+      release: noRelease(`could not download ${UPDATE}'s asset: HTTP 404`),
++    const verdict = verifyOf(branch(), {
++      release: () => ({ why: `could not download ${UPDATE}'s asset: HTTP 404` }),
 +    });
 +    expect(verdict.kind).toBe("refused");
 +    if (verdict.kind !== "refused") return;
@@ -785,46 +949,71 @@ index 000000000..c6ad3ad4c
 +  });
 +
 +  test("an asset whose own manifest names another release refuses", () => {
-+    const verdict = verifyOverwrite({
-+      root: branch(),
-+      baseVersion: BASE,
-+      release: () => ({ manifest: { version: BASE, files: [] }, files: new Map() }),
-+    });
++    const verdict = verifyOf(branch(), { release: () => ({ manifest: { version: BASE, files: [] }, files: new Map() }) });
 +    expect(verdict.kind).toBe("refused");
 +    if (verdict.kind !== "refused") return;
 +    expect(verdict.problems[0]).toContain(BASE);
 +  });
 +
 +  test("an asset with no machinery code in it refuses", () => {
-+    const verdict = verifyOverwrite({
-+      root: branch(),
-+      baseVersion: BASE,
-+      release: () => release(UPDATE, DATA),
-+    });
++    const verdict = verifyOf(branch(), { release: () => releaseOf(UPDATE, DATA) });
 +    expect(verdict.kind).toBe("refused");
 +    if (verdict.kind !== "refused") return;
 +    expect(verdict.problems[0]).toContain("no machinery code");
 +  });
 +
++  /**
++   * The manifest is the release's list of what it ships, and the archive reader hands
++   * back only the members it found — so an incomplete asset would narrow the comparison
++   * to nothing and pass. It refuses instead, naming what it could not read.
++   */
++  test("a machinery path its own manifest names and its archive lacks refuses, named", () => {
++    const unreadable = ".github/workflows/atomaton-validate-pr.yml";
++    // A manifest that lists the path, and an archive that does not carry it: `releaseOf`
++    // derives one list from the other, so this one is spelled out.
++    const shipped: Record<string, string> = { ...machineryOf(UPDATE), ...DATA };
++    delete shipped[unreadable];
++    const verdict = verifyOf(branch(), {
++      release: () => ({
++        manifest: { version: UPDATE, files: Object.keys({ ...machineryOf(UPDATE), ...DATA }) },
++        files: new Map(Object.entries(shipped)),
++      }),
++    });
++    expect(verdict.kind).toBe("refused");
++    if (verdict.kind !== "refused") return;
++    expect(verdict.problems.some((problem) => problem.includes(unreadable) && problem.includes("not in its asset"))).toBe(true);
++  });
++
 +  test("a tree with no release manifest refuses", () => {
-+    const dir = branch();
-+    rmSync(join(dir, ".github/atomaton-release.json"));
-+    const verdict = verifyOverwrite({ root: dir, baseVersion: BASE, release: () => release(UPDATE) });
++    const at = branch();
++    rmSync(join(at.root, ".github/atomaton-release.json"));
++    const verdict = verifyOf(at);
 +    expect(verdict.kind).toBe("refused");
 +    if (verdict.kind !== "refused") return;
 +    expect(verdict.problems[0]).toContain("atomaton-release.json");
++  });
++
++  test("a base whose own history cannot be read refuses", () => {
++    const at = branch();
++    const verdict = verifyOverwrite({
++      root: at.root,
++      baseRoot: join(at.base, "not-a-checkout"),
++      baseVersion: BASE,
++      release: () => releaseOf(UPDATE),
++    });
++    expect(verdict.kind).toBe("refused");
++    if (verdict.kind !== "refused") return;
++    expect(verdict.problems[0]).toContain("base");
 +  });
 +});
 +
 +describe("an ordinary pull request", () => {
 +  test("is not an update, and keeps the deliverable check", () => {
 +    let looked = false;
-+    const verdict = verifyOverwrite({
-+      root: branch({ version: BASE, trailers: null }),
-+      baseVersion: BASE,
++    const verdict = verifyOf(branch({ version: BASE, trailers: null }), {
 +      release: (tag) => {
 +        looked = true;
-+        return release(tag);
++        return releaseOf(tag);
 +      },
 +    });
 +    expect(verdict).toEqual({ kind: "ordinary", version: BASE });
@@ -835,6 +1024,21 @@ index 000000000..c6ad3ad4c
 +  });
 +});
 +
++describe("which paths are compared", () => {
++  test("the code that runs is machinery, and the project's own files are not", () => {
++    expect(isMachineryCodePath(".github/atomaton-runtime/scripts/run.ts")).toBe(true);
++    expect(isMachineryCodePath(".github/workflows/atomaton-check.yml")).toBe(true);
++    // A project edits these, so a tree that replaces them is doing the ordinary thing:
++    // `validate-deliverable.ts` judges them, and the second stage does after the merge.
++    // Refusing them here would forbid what the follow-up commits restore.
++    expect(isMachineryCodePath(".github/atomaton/config.yaml")).toBe(false);
++    expect(isMachineryCodePath(".github/atomaton/agent-definitions/engineer.md")).toBe(false);
++    // A root is not a file, and a directory that merely begins with its name is not it.
++    expect(isMachineryCodePath(".github/atomaton-runtime")).toBe(false);
++    expect(isMachineryCodePath(".github/atomaton-runtime-evil/x.ts")).toBe(false);
++  });
++});
++
 +/**
 + * The CLI, over a real checkout and a fake `gh`: the reason a release cannot be read
 + * has to reach `--report`, because the caller's rule is that a non-zero exit with an
@@ -842,17 +1046,15 @@ index 000000000..c6ad3ad4c
 + */
 +describe("the script", () => {
 +  test("writes why a release could not be read and exits refused", () => {
-+    const base = temp("update-overwrite-base-");
-+    write(base, { ".github/atomaton-release.json": manifest(BASE, []) });
-+    const root = branch();
++    const at = branch();
 +    const report = join(temp("update-overwrite-report-"), "problems.txt");
 +    const exempt = join(temp("update-overwrite-exempt-"), "exempt.txt");
 +
 +    const run = runWithFakeGh(
 +      join(import.meta.dir, "verify-update-overwrite.ts"),
-+      ["--root", root, "--report", report, "--exempt", exempt],
++      ["--root", at.root, "--base", at.base, "--report", report, "--exempt", exempt],
 +      {
-+        cwd: base,
++        cwd: at.base,
 +        rules: [{ match: ["release", "download"], code: 1, stderr: "HTTP 404: Not Found" }],
 +      },
 +    );
@@ -864,10 +1066,10 @@ index 000000000..c6ad3ad4c
 +});
 diff --git a/src/entrypoints/machinery/verify-update-overwrite.ts b/src/entrypoints/machinery/verify-update-overwrite.ts
 new file mode 100644
-index 000000000..e06470c09
+index 000000000..e9fac5239
 --- /dev/null
 +++ b/src/entrypoints/machinery/verify-update-overwrite.ts
-@@ -0,0 +1,397 @@
+@@ -0,0 +1,445 @@
 +#!/usr/bin/env bun
 +/**
 + * verify-update-overwrite.ts — is an update pull request's machinery the machinery of
@@ -911,6 +1113,14 @@ index 000000000..e06470c09
 + * could name a release whose machinery it does carry in the commit while telling the
 + * rest of the machinery it is a newer one.
 + *
++ * And the commit has to be the BRANCH's own: every commit the base branch already
++ * carries is excluded from the search. A merged update leaves its overwrite commit in
++ * the default branch's history for good, so after the first release that lands this way
++ * every later branch inherits one — and a pull request claiming that older tag, with no
++ * overwrite of its own, would otherwise be exempted against a tree it never wrote, free
++ * to edit `.github/atomaton/` afterwards. Excluding what the base carries is the whole
++ * of what makes "the commit that overwrote this tree" mean this tree.
++ *
 + * ## What is compared, and against what
 + *
 + * Every path the release ships under [`MACHINERY_CODE_ROOTS`] — the code that runs:
@@ -930,15 +1140,16 @@ index 000000000..e06470c09
 + *
 + * ## Nothing here can end in green by not knowing
 + *
-+ * No trailer in the branch's history, a git read that fails, an asset that cannot be
-+ * downloaded, a manifest that names another tag, an asset with no machinery paths in
-+ * it: each is a refusal carrying its reason. The one direction this check may never
-+ * take is "could not establish, so pass" — that is what a pull request claiming an
-+ * update it did not make would be counting on.
++ * No trailer in the branch's own history, a base or a history that cannot be read, an
++ * asset that cannot be downloaded, a manifest that names another tag, an asset with no
++ * machinery paths in it, a path its manifest names and its archive does not carry: each
++ * is a refusal carrying its reason. The one direction this check may never take is
++ * "could not establish, so pass" — that is what a pull request claiming an update it
++ * did not make would be counting on.
 + *
 + * ## Usage
 + *
-+ *   verify-update-overwrite.ts --root pr-head --report FILE --exempt FILE
++ *   verify-update-overwrite.ts --root pr-head --base . --report FILE --exempt FILE
 + *
 + * Exit 0 means the question was answered: either an ordinary pull request (both files
 + * empty, the deliverable check runs as always) or an exempted one (`--exempt` carries
@@ -962,6 +1173,11 @@ index 000000000..e06470c09
 +export interface VerifyUpdateOverwriteArgs {
 +  /** The pull request's tree: a checkout of its head branch, history included. */
 +  root?: string;
++  /**
++   * The default branch's checkout, whose HEAD is the base — the commits the pull request
++   * is judged against and the ones it cannot inherit a trailer from.
++   */
++  base?: string;
 +  /** Where to write the refusal, one problem per line. Written empty when there is none. */
 +  report?: string;
 +  /** Where to write why the deliverable check does not apply. Written empty when it does. */
@@ -1072,11 +1288,20 @@ index 000000000..e06470c09
 + * full clone of the pull request's tree for this read, and a shallow one would answer
 + * "no such commit" about every genuine update.
 + */
-+function overwriteCommitOf(root: string): { commit: string; tag: string } | { why: string } {
++function overwriteCommitOf(root: string, baseHead: string): { commit: string; tag: string } | { why: string } {
 +  const read = gitOrFail(
 +    root,
-+    ["log", "--no-color", `--format=%H%x1f%(trailers:key=${OVERWRITE_TRAILER},valueonly)`, "HEAD"],
-+    "read the pull request's history",
++    [
++      "log",
++      "--no-color",
++      `--format=%H%x1f%(trailers:key=${OVERWRITE_TRAILER},valueonly)`,
++      "HEAD",
++      // `--not` rather than `baseHead..HEAD` for what it says: everything reachable from
++      // the base is the base's, and everything else is the branch's own work.
++      "--not",
++      baseHead,
++    ],
++    "read the pull request's own history",
 +  );
 +  if ("why" in read) return read;
 +  for (const line of read.stdout.split("\n")) {
@@ -1088,8 +1313,8 @@ index 000000000..e06470c09
 +  }
 +  return {
 +    why:
-+      `the branch carries no commit with an \`${OVERWRITE_TRAILER}: <tag>\` trailer, so it is not an update ` +
-+      "this check can exempt: the machinery it deploys has not been shown to be any release's",
++      `the branch carries no commit of its own with an \`${OVERWRITE_TRAILER}: <tag>\` trailer, so it is not an ` +
++      "update this check can exempt: the machinery it deploys has not been shown to be any release's",
 +  };
 +}
 +
@@ -1123,6 +1348,8 @@ index 000000000..e06470c09
 +export interface VerifyOverwriteInput {
 +  /** The pull request's tree: a checkout of its head branch, history included. */
 +  readonly root: string;
++  /** The default branch's checkout: whose HEAD is the base, and its commits are not the branch's. */
++  readonly baseRoot: string;
 +  /** The release the default branch's machinery is, from its own manifest. */
 +  readonly baseVersion: string;
 +  /** Where a release's files come from. Injected so the comparison is testable without a network. */
@@ -1142,7 +1369,13 @@ index 000000000..e06470c09
 +  if ("why" in claimed) return refused([claimed.why]);
 +  if (claimed.version === input.baseVersion) return { kind: "ordinary", version: claimed.version };
 +
-+  const overwrite = overwriteCommitOf(input.root);
++  // What the base carries, read from the base's own checkout. A base that cannot be read
++  // refuses: without it, "the commit that overwrote this tree" cannot be told from a
++  // commit the branch inherited, and the whole exemption rests on that difference.
++  const baseHead = gitOrFail(input.baseRoot, ["rev-parse", "HEAD"], "read the base branch's head");
++  if ("why" in baseHead) return refused([baseHead.why]);
++
++  const overwrite = overwriteCommitOf(input.root, baseHead.stdout.trim());
 +  if ("why" in overwrite) return refused([overwrite.why]);
 +
 +  const tag = claimed.version;
@@ -1162,24 +1395,39 @@ index 000000000..e06470c09
 +    return refused([`${tag}'s release asset says it is ${assets.manifest.version}, so its files are not ${tag}'s`]);
 +  }
 +
-+  // The release's own machinery, sorted so a refusal lists the same order twice. The map
-+  // is read as entries rather than consulted per path: the content is what is compared,
-+  // and a lookup that can miss would need a fallback for a state that does not exist.
-+  const shipped = [...assets.files.entries()]
-+    .filter(([path]) => isMachineryCodePath(path))
-+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-+  if (shipped.length === 0) {
++  // The release's own list of what it ships, not the archive reader's contents: that map
++  // holds only the members the archive turned out to carry, so a path the manifest names
++  // and the archive lacks would silently narrow the comparison — the one direction this
++  // check may not take. A named path with no member is refused, by name, below.
++  //
++  // Sorted so two refusals list the same paths in the same order.
++  const listed = [...assets.manifest.files].filter(isMachineryCodePath).sort();
++  if (listed.length === 0) {
 +    return refused([
 +      `${tag}'s release asset carries no machinery code under ${MACHINERY_CODE_ROOTS.join(" or ")}, ` +
 +        "so there is nothing to hold the tree against",
 +    ]);
++  }
++  const shipped: { path: string; content: string }[] = [];
++  const unreadable = listed.filter((path) => {
++    const content = assets.files.get(path);
++    if (content === undefined) return true;
++    shipped.push({ path, content });
++    return false;
++  });
++  if (unreadable.length > 0) {
++    return refused(
++      unreadable.map(
++        (path) => `${path} is in ${tag}'s release manifest and not in its asset, so there is nothing to compare it with`,
++      ),
++    );
 +  }
 +
 +  const tree = machineryBlobs(input.root, overwrite.commit);
 +  if ("why" in tree) return refused([tree.why]);
 +
 +  const differing: string[] = [];
-+  for (const [path, content] of shipped) {
++  for (const { path, content } of shipped) {
 +    const objectId = tree.blobs.get(path);
 +    if (objectId === undefined) {
 +      differing.push(`${path} is not in the overwrite commit's tree, and ${tag}'s release ships it`);
@@ -1199,7 +1447,7 @@ index 000000000..e06470c09
 +  }
 +  if (differing.length > 0) return refused(differing);
 +
-+  return { kind: "exempted", tag, commit: overwrite.commit, paths: shipped.length };
++  return { kind: "exempted", tag, commit: overwrite.commit, paths: listed.length };
 +}
 +
 +/** Write `lines` to `path`, one per line and empty when there are none. */
@@ -1211,7 +1459,7 @@ index 000000000..e06470c09
 +export function exemptionSentence(verdict: { tag: string; commit: string; paths: number }): string {
 +  return (
 +    `the machinery this pull request carries is ${verdict.tag}'s, byte for byte ` +
-+    `(${verdict.paths} path(s) at ${verdict.commit.slice(0, 12)}), so the deliverable check does not apply`
++    `(${verdict.paths} path(s), in the overwrite commit ${verdict.commit.slice(0, 12)})`
 +  );
 +}
 +
@@ -1233,11 +1481,13 @@ index 000000000..e06470c09
 +    args: Bun.argv.slice(2),
 +    options: {
 +      root: { type: "string" },
++      base: { type: "string" },
 +      report: { type: "string" },
 +      exempt: { type: "string" },
 +    },
 +  });
 +  const root = values.root?.trim() || ".";
++  const baseRoot = values.base?.trim() || ".";
 +
 +  // The base is this process's own tree: `atomaton-validate-pr.yml` runs this script
 +  // from the default branch checkout, and that is the only tree whose release may
@@ -1246,7 +1496,7 @@ index 000000000..e06470c09
 +  const base = readLocalManifest();
 +  const verdict = "why" in base
 +    ? refused([`the base's own ${RELEASE_MANIFEST} could not be read: ${base.why}`])
-+    : verifyOverwrite({ root, baseVersion: base.manifest.version });
++    : verifyOverwrite({ root, baseRoot, baseVersion: base.manifest.version });
 +
 +  const { problems, exempt } = reportsFor(verdict);
 +  writeReport(values.report, problems);
@@ -1287,9 +1537,18 @@ index 60b04da90..ca60db46b 100644
    return new ActionsCheckoutV4({ name, with: at });
  }
 diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
-index 6649e77ce..c400dd218 100644
+index 6649e77ce..d00db84ba 100644
 --- a/src/workflows/atomaton-validate-pr.wac.ts
 +++ b/src/workflows/atomaton-validate-pr.wac.ts
+@@ -2,7 +2,7 @@ import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-wo
+ import { startJob, TypedOutputsStep } from "./actions/base.ts";
+ import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
+ import { AGENT_DEFINITIONS_DIR } from "../domain/machinery/machinery-layout.ts";
+-import { WORKTREE_MACHINERY, machineryPath, scriptCommandWithArgs } from "./actions/script-call.ts";
++import { WORKTREE_MACHINERY, machineryPath, machineryRoot, scriptCommandWithArgs } from "./actions/script-call.ts";
+ import { dataCheckout, defaultBranchCheckout } from "./actions/machinery-checkout.ts";
+ import { SetupBunAction } from "./actions/third-party.ts";
+ import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
 @@ -10,6 +10,7 @@ import { RUN_DIR_EXPR } from "./runner/paths.ts";
  import { ref as expireChecksWaitRef } from "../entrypoints/machinery/expire-checks-wait.ts";
  import { ref as validatePullRequestRef } from "../entrypoints/machinery/validate-pull-request.ts";
@@ -1298,7 +1557,7 @@ index 6649e77ce..c400dd218 100644
  import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch-agent.ts";
  import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
  import { WAIT_CEILING_MINUTES, WAIT_MARGIN_MINUTES } from "../domain/delivery/wave-plan.ts";
-@@ -86,6 +87,69 @@ const DELIVERABLE_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-problems.txt";
+@@ -86,6 +87,75 @@ const DELIVERABLE_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-problems.txt";
   */
  const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.txt";
  
@@ -1331,6 +1590,11 @@ index 6649e77ce..c400dd218 100644
 + * Ordinary pull requests are unaffected: a tree naming the default branch's own release
 + * writes nothing in either file, and the step below runs exactly as it always has.
 + *
++ * `--base` is this job's own checkout, and it is not decoration: the commits the default
++ * branch already carries are not the branch's, and an overwrite commit left in the base
++ * by a previous update is one every later branch inherits. Without that comparison a
++ * pull request could claim the older tag and be exempted against a tree it never wrote.
++ *
 + * The exit code is handled the way `deliverableStep`'s is, and for its reason: 1 is a
 + * verdict about the pull request and must reach the script that writes the check run,
 + * while a non-zero exit with nothing written is this step having failed, which fails the
@@ -1348,6 +1612,7 @@ index 6649e77ce..c400dd218 100644
 +    run: `STATUS=0
 +${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyUpdateOverwriteRef, {
 +    root: PR_HEAD_DIR,
++    base: machineryRoot(WORKTREE_MACHINERY),
 +    report: UPDATE_REPORT,
 +    exempt: UPDATE_EXEMPT,
 +  })} || STATUS=\$?
@@ -1368,7 +1633,7 @@ index 6649e77ce..c400dd218 100644
  /**
   * Check the deliverable, and let both of its answers through to the next step.
   *
-@@ -108,6 +172,13 @@ const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.tx
+@@ -108,6 +178,13 @@ const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.tx
  const deliverableStep = new TypedOutputsStep({
    name: "Validate the deliverable this pull request would merge",
    shell: "bash",
@@ -1382,7 +1647,7 @@ index 6649e77ce..c400dd218 100644
    // The one credential this step needs, and the only thing it is for: a tree from
    // another release is judged by that release's own config declaration, which the
    // script downloads from the release asset of the version the tree names. Nothing
-@@ -158,6 +229,11 @@ const validateStep = new TypedOutputsStep(
+@@ -158,6 +235,11 @@ const validateStep = new TypedOutputsStep(
        // them is waiting for somebody to resolve it rather than failing at the work, and
        // this is where the pull request is told which of the two it is (#674).
        "head-tree": PR_HEAD_DIR,
@@ -1394,7 +1659,7 @@ index 6649e77ce..c400dd218 100644
      })}\n`,
    },
    // `ci_run` is the run this wait was on, and one reader below needs it: the expiry that
-@@ -257,9 +333,13 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
+@@ -257,9 +339,13 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
      },
      [
        defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
@@ -1408,7 +1673,7 @@ index 6649e77ce..c400dd218 100644
        }),
        new SetupBunAction({ name: "Setup Bun" }),
        // The version the runner would install by default. A dispatch that overrides
-@@ -267,6 +347,7 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
+@@ -267,6 +353,7 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
        // deliverable as the default-version binary does — which is what a repository
        // that never overrides it gets, and what an adopter's next run will use.
        installAtomaCliStep(ATOMA_DEFAULT_VERSION),
@@ -1437,7 +1702,7 @@ index 585b2a715..6fb319100 100644
        });
        expect(outcome.verdict, verdict).toBe(verdict);
 diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
-index 89d3a8ab4..5c5eb6043 100644
+index 89d3a8ab4..f244cfa48 100644
 --- a/tests/contract/generated-workflows.test.ts
 +++ b/tests/contract/generated-workflows.test.ts
 @@ -645,7 +645,14 @@ describe("generated workflows", () => {
@@ -1456,7 +1721,7 @@ index 89d3a8ab4..5c5eb6043 100644
      expect(argument(check, "--root"), "the check reads the tree the checkout brought").toBe(
        String(head?.with?.path),
      );
-@@ -659,6 +666,54 @@ describe("generated workflows", () => {
+@@ -659,6 +666,55 @@ describe("generated workflows", () => {
      );
    });
  
@@ -1488,6 +1753,7 @@ index 89d3a8ab4..5c5eb6043 100644
 +      head?.with?.["fetch-depth"],
 +      "the overwrite commit is found in the history, so this checkout is not shallow",
 +    ).toBe(0);
++    expect(argument(check, "--base"), "the commits the base carries are not the branch's").toBe(".");
 +
 +    const report = "${RUNNER_TEMP}/atomaton-update-overwrite-problems.txt";
 +    const exempt = "${RUNNER_TEMP}/atomaton-update-exempt.txt";
