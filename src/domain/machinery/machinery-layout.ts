@@ -222,13 +222,14 @@ export const RELEASE_VERIFY_ENTRY = `${SCRIPTS_DIR}/validate-deliverable.ts`;
  * version.
  *
  * A pull request's `.github/atomaton/config.yaml` is judged by the validator on the
- * DEFAULT BRANCH. An ordinary pull request changes nothing about which release the tree
- * is, so that validator's own rules are the right ones; an update pull request's tree
- * carries a newer release, and the validator on the default branch is the older one. It
- * cannot know a key the newer release added unless the newer release says so, and this
- * is where it says so: written by `build-dist.ts` from the same typed source the
- * deployed validator derives its own copy from, and read out of the release asset of
- * the tree's own tag.
+ * DEFAULT BRANCH, by its own rules when the tree names the release that validator is.
+ * An ordinary pull request changes nothing about which release the tree is, so that is
+ * its case; a tree naming any other release — an update's newer one, or an ordinary
+ * branch's older one, cut before the newest release — is not, and the validator on the
+ * default branch is then asking about a release it is not. It cannot know a key that
+ * release added or dropped unless that release says so, and this is where it says so:
+ * written by `build-dist.ts` from the same typed source the deployed validator derives
+ * its own copy from, and read out of the release asset of the tree's own tag.
  *
  * In the runtime root rather than `.github/atomaton/`, for the reason the whole root
  * exists: it is a rule the machinery is judged by, not a setting a project edits.

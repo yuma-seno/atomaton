@@ -306,11 +306,11 @@ function releaseDeclaration(tag: string): { declaration: ConfigDeclaration } | {
 /**
  * The rules this tree is judged by, or why no rules can be chosen.
  *
- * A tree of the same release as this script — every ordinary pull request, which changes
- * nothing about the release — is judged by the rules compiled into this script, which
- * costs no network call and is exactly what it was judged by before any of this existed.
- * A tree of another release is judged by that release's own declaration, downloaded from
- * the asset of the tag the tree claims.
+ * A tree of the same release as this script is judged by the rules compiled into this
+ * script, which costs no network call and is exactly what it was judged by before any of
+ * this existed. A tree of another release — the newer one an update brings, or the older
+ * one an ordinary branch cut before the newest release still names — is judged by that
+ * release's own declaration, downloaded from the asset of the tag the tree claims.
  *
  * The tag is the tree's only say in it, and it can only send the check to a release this
  * repository published: the asset is bound to its tag by the manifest inside it and by

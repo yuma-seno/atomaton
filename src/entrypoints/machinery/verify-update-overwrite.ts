@@ -19,11 +19,19 @@
  *
  * ## Which pull request is an update
  *
- * Not the branch name. The tree's `.github/atomaton-release.json` names a release
- * different from the one the base branch is — the same comparison
- * `validate-deliverable.ts` makes to decide whose config rules judge a tree. A tree
- * that names the base's own release is an ordinary pull request, and nothing here
- * applies to it: it keeps the deliverable check, exactly as before.
+ * Not the branch name. The tree's `.github/atomaton-release.json` names a release, and
+ * this is an update only when that release is neither the default branch's nor the one
+ * the branch was cut from. A tree naming either is an ordinary pull request, and
+ * nothing here applies to it: it keeps the deliverable check, exactly as before.
+ *
+ * The second comparison is what a branch cut before the newest release needs (#1426).
+ * The default branch moves ahead on every release, so a stacked or long-open branch is
+ * behind it by construction while having changed nothing about which release it is —
+ * judged against the default branch alone, every such branch read as an update that
+ * lied about its machinery. "The release the branch was cut from" is the manifest at
+ * the merge base of the tree and the pull request's own base branch; the merge base
+ * rather than the base's tip, because the base can take a release after the cut, and a
+ * tip comparison would refuse the child for its parent's step.
  *
  * Claiming a release is not enough on its own, which is the point of the commit
  * below. An ordinary pull request can edit that file to say anything.
@@ -75,9 +83,15 @@
  * "could not establish, so pass" — that is what a pull request claiming an update it
  * did not make would be counting on.
  *
+ * The release the branch was cut from is the one read here that may fail without being a
+ * refusal: it can only ever add the "ordinary" answer, so a read that did not happen
+ * falls back to the default branch's comparison — the behaviour this check had before it
+ * existed — with the reason in the log.
+ *
  * ## Usage
  *
- *   verify-update-overwrite.ts --root pr-head --base . --report FILE --exempt FILE
+ *   verify-update-overwrite.ts --root pr-head --base . --repo owner/name --number N \
+ *                              --report FILE --exempt FILE
  *
  * Exit 0 means the question was answered: either an ordinary pull request (both files
  * empty, the deliverable check runs as always) or an exempted one (`--exempt` carries
@@ -93,6 +107,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { ghRead } from "../../adapters/github/gh.ts";
+import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { MACHINERY_CODE_ROOTS, isMachineryCodePath } from "../../domain/machinery/machinery-code.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
 import { OVERWRITE_TRAILER, git, gitOrFail } from "./lib/git-read.ts";
@@ -107,6 +123,16 @@ export interface VerifyUpdateOverwriteArgs {
    * is judged against and the ones it cannot inherit a trailer from.
    */
   base?: string;
+  /**
+   * The pull request, as `owner/name` and a number, for the one fact this cannot read out
+   * of a checkout: which branch it was cut from.
+   *
+   * Both or neither. Absent, the release the branch was cut from is not read and the
+   * default branch's comparison decides alone, which is what this check did before the
+   * cut-from read existed.
+   */
+  repo?: string;
+  number?: string;
   /** Where to write the refusal, one problem per line. Written empty when there is none. */
   report?: string;
   /** Where to write why the deliverable check does not apply. Written empty when it does. */
@@ -172,6 +198,27 @@ function refused(problems: readonly string[]): OverwriteVerdict {
 }
 
 /**
+ * The release a manifest's JSON names.
+ *
+ * Split from `versionOf` because the manifest is read from two places now — the working
+ * tree's copy, and the copy committed at the merge base — and "which version does this
+ * text say" is the one thing both mean.
+ */
+function versionIn(text: string, from: string): { version: string } | { why: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    return { why: `${from} could not be parsed: ${(error as Error).message}` };
+  }
+  const version = typeof parsed === "object" && parsed !== null ? (parsed as { version?: unknown }).version : undefined;
+  if (typeof version !== "string" || version.trim() === "") {
+    return { why: `${from} carries no release version, so whether this pull request is an update cannot be decided` };
+  }
+  return { version: version.trim() };
+}
+
+/**
  * The release a tree's manifest names.
  *
  * Written here rather than imported from `validate-deliverable.ts`, which reads the
@@ -185,17 +232,67 @@ function versionOf(root: string): { version: string } | { why: string } {
   if (!existsSync(path)) {
     return { why: `${path} is missing, so whether this pull request is an update cannot be decided` };
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
-    return { why: `${path} could not be parsed: ${(error as Error).message}` };
+  return versionIn(readFileSync(path, "utf8"), path);
+}
+
+/**
+ * The release the pull request's branch was cut from, or the reason it could not be read.
+ *
+ * The seam a test passes in place of the network, the way `--release`'s is: this is the
+ * one input that comes from GitHub rather than from a tree on disk.
+ */
+export type CutFromLookup = () => { version: string } | { why: string };
+
+/**
+ * Where two histories part, as GitHub computes it.
+ *
+ * Asked of the API rather than of git, because the base branch's recent commits are not
+ * in the pull request's clone — `actions/checkout` fetches the one ref it was told to, at
+ * full depth — and a `git fetch` here would write into a tree this module only reads.
+ * The answer is also the reason no fetch is needed: a merge base is an ancestor of the
+ * head by definition, so the commit is already in the clone the checkout brought.
+ */
+function mergeBaseOf(repo: string, base: string, head: string): { sha: string } | { why: string } {
+  const what = `gh api repos/${repo}/compare/${base}...${head} (their merge base)`;
+  const read = ghRead("api", `repos/${repo}/compare/${base}...${head}`, "--jq", ".merge_base_commit.sha");
+  if (read.code !== 0) return { why: `${what}: ${read.stderr || read.stdout || `gh exited ${read.code}`}` };
+  const sha = read.stdout.trim();
+  if (!/^[0-9a-f]{40}$/.test(sha)) return { why: `${what}: gh printed no commit` };
+  return { sha };
+}
+
+/**
+ * The release the pull request's branch was cut from: the manifest at its merge base with
+ * the branch it is based on.
+ *
+ * `gh` names the base commit; `gh` then names where the two histories part; git reads the
+ * manifest out of that commit, which the clone already holds. Every step answers `why`
+ * rather than a guess — a base branch that was deleted, a fork's base, a history that does
+ * not reach the commit all end here as a reason the caller logs and falls back on.
+ */
+function cutFromRelease(root: string, repo: string, number: string): { version: string } | { why: string } {
+  const id = Number(number);
+  if (!Number.isInteger(id) || id <= 0) return { why: `"${number}" is not a pull request number` };
+
+  // The base's commit rather than its name: a name can point somewhere else by the time
+  // the second read lands, and the merge base of two named commits is one answer.
+  const pr = readPullRequest<{ baseRefOid?: string }>(repo, id, ["baseRefOid"]);
+  if (!pr.known) return { why: pr.why };
+  const base = (pr.value.baseRefOid ?? "").trim();
+  if (base === "") return { why: `#${id}'s base commit could not be read, so its branch's release is unknown` };
+
+  const head = gitOrFail(root, ["rev-parse", "HEAD"], "read the pull request's head");
+  if ("why" in head) return head;
+
+  const mergeBase = mergeBaseOf(repo, base, head.stdout.trim());
+  if ("why" in mergeBase) return mergeBase;
+
+  const at = `${RELEASE_MANIFEST} at the merge base ${mergeBase.sha.slice(0, 12)}`;
+  const shown = git(root, ["show", `${mergeBase.sha}:${RELEASE_MANIFEST}`]);
+  if (shown.code !== 0) {
+    return { why: `${at} could not be read: ${shown.stderr.trim() || `git exited ${shown.code}`}` };
   }
-  const version = typeof parsed === "object" && parsed !== null ? (parsed as { version?: unknown }).version : undefined;
-  if (typeof version !== "string" || version.trim() === "") {
-    return { why: `${path} carries no release version, so whether this pull request is an update cannot be decided` };
-  }
-  return { version: version.trim() };
+  return versionIn(shown.text, at);
 }
 
 /**
@@ -275,6 +372,12 @@ export interface VerifyOverwriteInput {
   readonly baseRoot: string;
   /** The release the default branch's machinery is, from its own manifest. */
   readonly baseVersion: string;
+  /**
+   * The release at the merge base with the pull request's own base branch — the one the
+   * branch was cut from. Injected for the same reason `release` is: it is a read of
+   * GitHub, and the decision it feeds is what a test is about.
+   */
+  readonly cutFrom?: CutFromLookup;
   /** Where a release's files come from. Injected so the comparison is testable without a network. */
   readonly release?: ReleaseLookup;
 }
@@ -291,6 +394,22 @@ export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
   const claimed = versionOf(input.root);
   if ("why" in claimed) return refused([claimed.why]);
   if (claimed.version === input.baseVersion) return { kind: "ordinary", version: claimed.version };
+
+  // The release the branch was cut from: a tree that still names it changed nothing about
+  // which release it is, however far behind the default branch the branch itself is.
+  //
+  // This read can only ever answer "ordinary", and a read that did not happen falls
+  // through to the comparison below rather than past it — the reason goes to the log,
+  // because a fallback nobody can see is a check nobody can tell was not made.
+  const cutFrom: { version: string } | { why: string } = input.cutFrom
+    ? input.cutFrom()
+    : { why: "no pull request was named, so its base branch was not read" };
+  if ("version" in cutFrom) {
+    if (cutFrom.version === claimed.version) return { kind: "ordinary", version: claimed.version };
+    log(`the branch was cut from ${cutFrom.version}, and the tree names ${claimed.version}`);
+  } else {
+    log(`the release the branch was cut from was not read, so only the default branch's is compared: ${cutFrom.why}`);
+  }
 
   // What the base carries, read from the base's own checkout. A base that cannot be read
   // refuses: without it, "the commit that overwrote this tree" cannot be told from a
@@ -405,6 +524,8 @@ function main(): void {
     options: {
       root: { type: "string" },
       base: { type: "string" },
+      repo: { type: "string" },
+      number: { type: "string" },
       report: { type: "string" },
       exempt: { type: "string" },
       commit: { type: "string" },
@@ -412,6 +533,8 @@ function main(): void {
   });
   const root = values.root?.trim() || ".";
   const baseRoot = values.base?.trim() || ".";
+  const repo = values.repo?.trim() ?? "";
+  const number = values.number?.trim() ?? "";
 
   // The base is this process's own tree: `atomaton-validate-pr.yml` runs this script
   // from the default branch checkout, and that is the only tree whose release may
@@ -420,7 +543,12 @@ function main(): void {
   const base = readLocalManifest();
   const verdict = "why" in base
     ? refused([`the base's own ${RELEASE_MANIFEST} could not be read: ${base.why}`])
-    : verifyOverwrite({ root, baseRoot, baseVersion: base.manifest.version });
+    : verifyOverwrite({
+      root,
+      baseRoot,
+      baseVersion: base.manifest.version,
+      ...(repo && number ? { cutFrom: () => cutFromRelease(root, repo, number) } : {}),
+    });
 
   const { problems, exempt } = reportsFor(verdict);
   writeReport(values.report, problems);

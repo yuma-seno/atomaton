@@ -695,6 +695,12 @@ describe("generated workflows", () => {
       "the overwrite commit is found in the history, so this checkout is not shallow",
     ).toBe(0);
     expect(argument(check, "--base"), "the commits the base carries are not the branch's").toBe(".");
+    // The release the branch was cut from is a fact about the pull request, so the step is
+    // told which one to ask about rather than which branch to believe (#1426).
+    expect(argument(check, "--repo"), "the base branch is read from the pull request").toBe(
+      "${{ github.repository }}",
+    );
+    expect(argument(check, "--number"), "and so is its number").toBe("${{ inputs.number }}");
 
     const report = "${RUNNER_TEMP}/atomaton-update-overwrite-problems.txt";
     const exempt = "${RUNNER_TEMP}/atomaton-update-exempt.txt";
@@ -713,6 +719,21 @@ describe("generated workflows", () => {
     expect(at(steps, check?.name ?? ""), "the judgement comes before what it replaces").toBeLessThan(
       at(steps, "Validate the deliverable this pull request would merge"),
     );
+  });
+
+  /**
+   * The overwrite check asks one question about the pull request itself — which branch it
+   * was cut from (#1426) — and the job that runs it holds nothing else.
+   *
+   * Declaring any permission sets every other one to `none`, so the read needs its scope
+   * named or a private repository refuses it (`permissions.ts` carries the measurement).
+   * Pinned whole rather than field by field: a widening beyond these two reads is the thing
+   * worth a second look, and this is where it is seen.
+   */
+  test("the machinery job may read the pull request whose base branch it compares", () => {
+    const job = load("atomaton-validate-pr.yml").jobs?.["machinery"];
+    expect(job, "no job decides which machinery a tree deploys").toBeDefined();
+    expect(job?.permissions).toEqual({ contents: "read", "pull-requests": "read" });
   });
 
   /**

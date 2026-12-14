@@ -123,8 +123,16 @@ const OVERWRITE_COMMIT = "${RUNNER_TEMP}/atomaton-overwrite-commit.txt";
  * byte for byte against `<tag>`'s release asset. Matching, and the deliverable check
  * does not apply; not matching, and the differences are named.
  *
- * Ordinary pull requests are unaffected: a tree naming the default branch's own release
- * writes nothing in either file, and the step below runs exactly as it always has.
+ * Ordinary pull requests are unaffected: a tree naming either the default branch's own
+ * release or the one its branch was cut from writes nothing in either file, and the step
+ * below runs exactly as it always has.
+ *
+ * `--repo`/`--number` are there for the second of those two comparisons. Which branch a
+ * pull request is based on is a fact about the pull request, not about either tree, so it
+ * is read from the pull request rather than passed in by the dispatcher — a dispatch
+ * argument would be a second answer that goes stale the moment the pull request is
+ * validated again. Without them the check compares the default branch alone, which is
+ * what it did before the cut-from read existed.
  *
  * `--base` is this job's own checkout, and it is not decoration: the commits the default
  * branch already carries are not the branch's, and an overwrite commit left in the base
@@ -149,6 +157,8 @@ const overwriteStep = new TypedOutputsStep(
 ${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyUpdateOverwriteRef, {
     root: PR_HEAD_DIR,
     base: machineryRoot(WORKTREE_MACHINERY),
+    repo: "${{ github.repository }}",
+    number: "${{ inputs.number }}",
     report: UPDATE_REPORT,
     exempt: UPDATE_EXEMPT,
     commit: OVERWRITE_COMMIT,
@@ -275,6 +285,12 @@ echo "entry=\$(cat "${VERIFY_ENTRY}")" >> "\$GITHUB_OUTPUT"
  * `contents: read`, and the job below it the same. The narrowing is the point of splitting
  * the work: the release's program is code this repository did not write on this commit, and
  * the job that runs it cannot reach a token even if that code asks for one.
+ *
+ * `pull-requests: read` is the one thing added to that, and it is for `overwriteStep`'s
+ * single question about the pull request rather than either tree: which branch it is based
+ * on. Declaring any permission sets every other one to `none`, and a private repository
+ * refuses the read without it — measured in `permissions.ts`'s note. It is a read, and it
+ * is the narrowest scope that answers the question.
  */
 const machineryJob = new DefinedJob(
   "machinery",
@@ -282,7 +298,7 @@ const machineryJob = new DefinedJob(
     "runs-on": "ubuntu-latest",
     // A full clone of the branch plus one release asset. Minutes, not a wait.
     "timeout-minutes": WAIT_MARGIN_MINUTES,
-    permissions: { contents: "read" },
+    permissions: { contents: "read", "pull-requests": "read" },
     outputs: {
       exempt: entryStep.outputs.exempt,
       entry: entryStep.outputs.entry,
