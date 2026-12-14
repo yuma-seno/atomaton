@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1374: 第一段緑の後に追随Issueを冪等に自動起票し、追随エージェント指定に読み替える\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1367\n\n親 #1367。**上書き適用と第一段検証の Issue に依存する。**\n\n## 何を\n\nローカル差分（旧版配布物との差分。意図的な削除、新版追加パスと同名の adopter 固有ファイルを含む）がある更新PRについて、第一段が緑になった後に追随Issueを自動起票する。冪等。差分が空なら起票しない。\n\n## どこで\n\n`src/entrypoints/machinery/validate-pull-request.ts` の合格verdict経路。起票は `gh issue create` を adapter 経由で（`tests/contract/dispatch-sites.test.ts` の規則に従う）。\n\nローカル差分の出所は上書きコミットの `Atomaton-From`: 親コミットのツリーと旧リリース資産を比べれば、PR本文を信用せずに再計算できる。`planUpdate` の `oursModified` を使う。\n\n## Issue 本文に書くこと\n\n- 復元すべきパスと、それぞれの旧内容の出所（旧リリース資産の該当パス、または adopter 固有ファイルなら親コミットのそのパス）。\n- 追随コミットは**更新PRのブランチへ直接積む**（別ブランチ・別PRにしない）。\n- 第一段の判定は上書きコミットに固定されているので、追随コミットでは落ちないこと。\n- 完了条件: 追随後に通常CIとreviewerを通る。\n\n一件目は `assign` しない。誰が拾うかは下の「追随エージェント」が決める。\n\n## 冪等\n\nIssue 本文に機械可読マーカー（例 `<!-- atomaton:follow-up:<branch>@<tag> -->`）を入れ、同じマーカーを持つオープンIssueがあれば起票しない。閉じたIssueがあれば起票し直す。\n\n## pr-agent / agents.on_update_conflict\n\n`.github/atomaton/config.yaml:173`（`update.on_new_release: pr-agent`）と `:252`（`agents.on_update_conflict: engineer`）。**設定キーは廃止しない。** 追随Issueが起票されたときに開始するエージェントの指定として読み替える。`pr-agent` の意味は「追随が必要な更新を人に投げずエージェントに渡す」。キーの廃止はスキーマ変更なので、検証方式を配る最初の版では行わない。\n\n## 受け入れ条件\n\n1. ローカル差分のある更新PRで、第一段緑の後に追随Issueが1件起票される。同じPRで再実行しても増えない。\n2. ローカル差分が空の更新PRでは起票されない。\n3. 起票されたIssueに、復元すべきパスと旧内容の出所、ブランチへの直接コミット手順、完了条件が書かれている。\n4. `pr-agent` のときだけ追随エージェントが開始され、`issue` / `pr` のときは開始されない。\n5. 上書き適用の Issue が入れた「ローカル差分があれば適用を拒否する」安全弁を外し、代わりに適用＋起票に回す（テストで固定）。\n\n## 範囲外\n\n第二段検証、最終判定。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1374",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T04:17:05Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "409ca8573f18e71ec0aa6575e970f5f766f0d42799852c051264934b69687032",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
