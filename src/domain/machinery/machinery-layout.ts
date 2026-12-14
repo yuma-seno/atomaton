@@ -18,7 +18,7 @@
  *     model, a tool list or a role prompt in a person's hands. A redirected
  *     `agent-definitions/` leaves that gate permanently, on one approval that
  *     reads as tidying.
- *   - Both upgrade paths — the update machinery's three-way plan here, `unzip -o`
+ *   - Both upgrade paths — the update machinery's overwrite here, `unzip -o`
  *     for an adopter without the machinery — replace by POSITION. A redirected tree
  *     is never upgraded again, and the new upstream copy lands beside it unread.
  *

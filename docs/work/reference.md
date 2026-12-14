@@ -98,10 +98,11 @@ agents:
   on_update_conflict: engineer
 ```
 
-The agent started on an update pull request that stopped on a conflict — the third
-of the [ways to take a newer release](../runtime/tasks/move-to-a-newer-release.md),
-and the one place where a run nobody asked for is started on work that has to be
-judged.
+The agent a stopped update hands its work to — the setting that goes with
+`update.on_new_release: pr-agent` above. Nothing is started at present: an update
+stops on a path that differs from the release it came from, before the pull request
+an agent would work on exists, so what a stop hands over is the list of those paths
+and a person decides what happens to them.
 
 It is required only when `update.on_new_release` is `pr-agent`, and it is the only
 key in this section that is not required outright: until the mode asks for an agent,
@@ -113,22 +114,13 @@ keys, because either one is the edit that fixes it.
 
 It is a different question from `on_config_finding`, and the difference is the shape
 of the condition: that one is `atoma` reporting a defect in a tools file, which
-happens on any repository at any time; this one is a collision between your tree and
-a release, which happens only when you have asked for updates to be taken for you.
-A project that never sets `pr-agent` never needs this key.
+happens on any repository at any time; this one is a path where your tree and the
+release it came from disagree, which happens only when you have asked for updates to
+be taken for you. A project that never sets `pr-agent` never needs this key.
 
-`plan.kept` does not start an agent, whatever the mode. The plan declining to touch a
-path is it asking a person, and a mode decides what happens when two edits actually
-collide — not who answers a question the plan refused to answer.
-
-A conflicted path under `.github/workflows/` is a person's, not the agent's: GitHub
-refuses a workflow file written with a token that holds no `workflow` scope, and the
-agent's holds none. The agent is told this and started anyway, because the conflicts
-are the input it resolves from — it leaves those markers where they are, resolves the
-rest, and names the workflow paths in its report. A pull request whose conflicts mix
-the two kinds therefore stops half-resolved: the ordinary files for the agent, the
-workflow files for a person. Nothing here withholds a path from the agent before it
-has read the conflict.
+A path under `.github/workflows/` is a person's, never an agent's: GitHub refuses a
+workflow file written with a token that holds no `workflow` scope, and an agent's
+holds none. That rule outlives the hand-over this key names.
 
 ## `base_branch`
 
@@ -268,26 +260,24 @@ there. Taking the release is a person's decision, made with **`!upgrade`** or th
 Actions button, and nothing in the tree changes until somebody makes it.
 
 `pr` starts the update instead of writing the notice: no notice is opened at all, and
-the pull request the update opens is the one thread. It applies the release on a
-branch and merges it itself when nothing collided. A collision stops that pull
-request with markers in the files, where resolving it is a person's; its body names
-the files.
+the pull request the update opens is the one thread. It overwrites the delivery tree
+with the release's own files on a branch and merges it itself when nothing in your
+tree differs from the release you came from. A path that does differ stops it before
+anything is written — no branch, no pull request — and the paths are reported where
+the update was asked for.
 
-`pr-agent` is `pr` plus `agents.on_update_conflict` above, started on that pull
-request. It resolves the markers it can and stops there: a conflicted path under
-`.github/workflows/` cannot be written with the agent's token, so it is left for a
-person and named in the agent's report — see
-[`agents.on_update_conflict`](#agentson_update_conflict). The run that started the
-update has already ended, the checks run on the resolved tree, and the merge is a
-person's.
+`pr-agent` is `pr` plus `agents.on_update_conflict` above, which names who that work
+would go to. Nothing is started at present, because the stop happens before the pull
+request an agent would work on exists — see
+[`agents.on_update_conflict`](#agentson_update_conflict).
 
 This is the mode this template ships, the name shipped beside it as one pair.
 
 Two things this setting does **not** do. It does not decide who may start an update:
-`pr-agent` on a repository where a person typed `!upgrade` still starts the agent if
-that run collides, because the mode is a policy for the collision and not a property
-of the command that started the run. And it does not apply to `plan.kept`, which is
-never something an agent is started for.
+the mode is a policy for what an update does when it stops, not a property of the
+command that started the run, so `!upgrade` and the Actions button follow the same
+one. And it does not make a stop anybody's to apply: the paths are reported, and
+nothing of the repository's is replaced.
 
 `pr` and `pr-agent` need the `ATOMATON_UPDATE_TOKEN` secret — the same one the update
 needs to push and merge at all. Without it nothing is started, and the machinery

@@ -120,16 +120,15 @@ const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/ru
  * overwrite — every path the archive holds is replaced by the release's copy,
  * whether or not the adopter changed it, with nothing compared and no conflict to
  * see — so a procedure that stops there is not a second way to take a release, it
- * is the collision the update exists to report, with the adopter's edit gone
- * silently. So the extract is followed by the merge the machinery runs: one
- * `git merge-file` per path the release ships, against the release the tree came
- * from, with the labels the update's pull request carries.
+ * is an overwrite that loses the adopter's words silently. So the extract is
+ * followed by a merge: one `git merge-file` per path the release ships, against
+ * the release the tree came from. The update does not run this — it refuses to
+ * write over a path that differs and reports it — so the merge below is the
+ * adopter's own, and the labels are what make the markers readable back.
  *
- * The label is the whole path, because that is the one `update-apply.ts` passes:
- * `mergeFile(scratch, path, ...)`. A file name alone does not say which file —
- * `SKILL.md` is one per skill — so a block spelling `basename` would write markers
- * a person cannot line up against the update's, which is the whole point of naming
- * the sides at all.
+ * The label is the whole path, because a file name alone does not say which file:
+ * `SKILL.md` is one per skill. A block spelling `basename` would write markers a
+ * person cannot line up against the path the loop holds.
  *
  * The loop walks the NEW release's own manifest rather than `git diff`, which is the
  * same domain the plan enumerates and is why the cases `git diff` cannot see are
@@ -342,10 +341,12 @@ export interface PlanSummary {
   readonly add: readonly string[];
   /** Files upstream removed that this tree still has, unmodified. */
   readonly deleted: readonly string[];
-  /** Files changed on BOTH sides: the ones a merge has to reconcile. */
-  readonly both: readonly string[];
-  /** Paths the plan will not touch without a person. */
-  readonly kept: readonly PlanEntry[];
+  /**
+   * Every path where this tree differs from the release it came from: the ones an
+   * overwrite would replace, and therefore the whole of what stands between this
+   * tree and the release.
+   */
+  readonly localDifferences: readonly PlanEntry[];
 }
 
 /** The issue's title: what changed, and where this tree stands. */
@@ -407,14 +408,14 @@ export function noticeBody(input: NoticeInput): string {
     );
   } else {
     lines.push(
-      verdictSentence(input.localVersion, input.latestVersion, input.plan.both.length, input.plan.kept.length),
+      verdictSentence(input.localVersion, input.latestVersion, input.plan.localDifferences.length),
       "",
       "Nothing has been changed for you: this is a notice, and the upgrade is a decision.",
       "",
       "Comment **`!upgrade`** on this issue, or run the **Atomaton Update** workflow from the Actions tab.",
-      "The update applies the release to `.github/` on a branch and merges it itself when nothing in this",
-      "tree collides; a file this tree changed AND upstream changed is what stops it at a pull request,",
-      "where the resolution is yours to make — comment on that pull request and ask an agent to help.",
+      "The update overwrites `.github/` with the release's own files on a branch, and merges it itself only",
+      "when this tree differs from its release nowhere; a path that does differ is what stops it, before",
+      "anything is written, and the paths below are that whole list.",
       "",
     );
     const plan = input.plan;
@@ -426,25 +427,16 @@ export function noticeBody(input: NoticeInput): string {
       `| Files updated (this tree never changed them) | ${plan.take.length} |`,
       `| Files added | ${plan.add.length} |`,
       `| Files removed (unmodified here) | ${plan.deleted.length} |`,
-      `| Files changed on **both** sides | ${plan.both.length} |`,
-      `| Paths the plan will not touch without a person | ${plan.kept.length} |`,
+      `| Paths where this tree differs from ${input.localVersion} | ${plan.localDifferences.length} |`,
       "",
     );
-    if (plan.both.length > 0) {
+    if (plan.localDifferences.length > 0) {
       lines.push(
-        "The both-sides files are where your edits and upstream's meet:",
+        "These are the paths an overwrite would replace. Until they are reconciled the update stops,",
+        "before anything is written, rather than lose them:",
         "",
-        ...plan.both.slice(0, 10).map((path) => `- \`${path}\``),
-        ...(plan.both.length > 10 ? [`- …and ${plan.both.length - 10} more`] : []),
-        "",
-      );
-    }
-    if (plan.kept.length > 0) {
-      lines.push(
-        "The plan leaves these alone until a person says otherwise:",
-        "",
-        ...plan.kept.slice(0, 10).map((entry) => `- \`${entry.path}\``),
-        ...(plan.kept.length > 10 ? [`- …and ${plan.kept.length - 10} more`] : []),
+        ...plan.localDifferences.slice(0, 10).map((entry) => `- \`${entry.path}\` (upstream ${entry.upstream})`),
+        ...(plan.localDifferences.length > 10 ? [`- …and ${plan.localDifferences.length - 10} more`] : []),
         "",
       );
     }
@@ -453,11 +445,12 @@ export function noticeBody(input: NoticeInput): string {
   lines.push(
     "**Or by hand.** `unzip -o` on its own is an overwrite, not a merge: it replaces every",
     "path the release ships, including a file you edited and upstream never touched. The",
-    "commands below add the merge back — the same `git merge-file` the update runs, with the",
-    "labels it writes into the markers — so a file both sides changed is reconciled rather",
-    "than overwritten. What they are still not is the update: no pull request, no checks run",
-    "on it, no record of what was decided, and no deletion of a path upstream stopped",
-    "shipping — the section below is that list:",
+    "commands below put a merge back — one `git merge-file` per path the release ships, so a",
+    "file both sides changed is reconciled rather than overwritten. That merge is yours alone:",
+    "the update no longer runs one, and stops over these paths instead. What the commands are",
+    "still not is the update: no pull request, no checks run on it, no record of what was",
+    "decided, and no deletion of a path upstream stopped shipping — the section below is that",
+    "list:",
     "",
     "```bash",
     ...handProcedureCommands(input.latestVersion),
@@ -780,8 +773,7 @@ function main(): void {
       take: computed.take,
       add: computed.add,
       deleted: computed.delete,
-      both: computed.merge,
-      kept: computed.kept,
+      localDifferences: computed.localDifferences,
     };
   }
 

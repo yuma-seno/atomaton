@@ -27,15 +27,14 @@ is the notice alone:
 - `issue` — what this page has described so far, and what an unset key means.
   Nothing is taken until somebody says so.
 - `pr` — no notice is written: the update is started instead, and the pull request
-  it opens is the thread. A clean plan merges itself once your checks pass; a
-  collision stops at the pull request, whose body names the files.
-- `pr-agent` — the same, and
+  it opens is the thread. It merges itself once your checks pass; a tree that
+  differs from its release anywhere stops it before anything is written, and the
+  thread that asked is told which paths.
+- `pr-agent` — the same as `pr`, with
   [`agents.on_update_conflict`](../../work/reference.md#agentson_update_conflict)
-  is started on the pull request that stopped, to resolve the conflict markers it can.
-  A conflicted path under `.github/workflows/` is a person's — GitHub refuses a
-  workflow file written with the agent's token — so the agent leaves those markers in
-  place and names the paths in its report, and a pull request mixing the two kinds
-  stops half-resolved.
+  naming who a stopped update would hand the work to. Nothing is started at present:
+  a stop happens before the pull request an agent would work on exists, so a stop is
+  the paths, reported to a person.
 
 The template itself ships `pr-agent`, the agent name included. A repository that
 would rather read the notice first deletes the line, or sets `issue` — which is
@@ -58,8 +57,8 @@ written in `issue` mode — headed by a warning that says so — rather than lea
 green run with nothing to show for it. The same happens, with a different sentence,
 if GitHub refuses the dispatch.
 
-The mode is a policy for the collision, not for the command that started the run:
-on a `pr-agent` repository, `!upgrade` that collides gets the agent too.
+The mode is a policy for what an update does when it stops, not for the command that
+started it: `!upgrade` and the Actions button follow the same one.
 
 ## Taking it
 
@@ -68,22 +67,19 @@ Two ways, same machinery:
 - Comment **`!upgrade`** on the notice (or any thread), or
 - run **Atomaton Update** from the Actions tab.
 
-The run reads your tree and the releases, applies the plan — the one the notice
-previewed — on a branch, pushes it, and opens a pull request. What happens next
-is decided by what the merge measured, not by a flag:
+The run reads your tree and the releases, overwrites the delivery tree with the
+release's own files on a branch, pushes it, and opens a pull request. What happens
+next is decided by what your tree measured against the release it came from, not by
+a flag:
 
-- **Nothing collided.** The pull request requests the auto-merge; your
+- **Your tree differs nowhere.** The pull request requests the auto-merge; your
   repository's own checks run first, and when they pass it merges itself. The
   notice closes.
-- **You changed a file upstream also changed.** The pull request stands with
-  conflict markers in those files, naming both sides. Nothing merges until
-  someone resolves them: comment on that pull request and ask an agent, or edit
-  the files yourself. The checks run on the resolved tree, and then it can merge.
-- **Upstream adds, removes or rewrites a path your tree stands differently on.**
-  Not a collision, and no markers: the plan leaves that path as your tree has it
-  and lists it, so the pull request stands and does not merge itself. Read it, and
-  merge by hand when it reads right — or comment on that pull request and ask an
-  agent to help.
+- **Your tree differs somewhere.** An edit, a deletion, or a file of yours standing
+  where the release ships one: the same fact, and the run stops on it before it
+  writes anything. No branch is pushed and no pull request is opened; the paths are
+  reported in the thread that asked and on the notice, so nothing of yours is
+  replaced and the list is what to work through — by hand, or by asking an agent.
 
 The update cannot run without `ATOMATON_UPDATE_TOKEN`, a repository secret holding
 a token with `repo` and `workflow` scope — or, fine-grained, `Contents` and
@@ -151,14 +147,18 @@ jq -r .version .github/atomaton-release.json
 ```
 
 How the machinery decides what replaces what is [what an upgrade
-replaces](../boundaries.md): in one sentence, the ordinary three-way merge between
-the release you took, your tree, and the release you are taking.
+replaces](../boundaries.md): in one sentence, a comparison between the release you
+took, the release you are taking, and your tree — and the upgrade overwrites the
+delivery tree with the release's own files only where your tree still matches the
+release it came from.
 
 ## Appendix: by hand
 
-The workflow takes a release by applying a three-way merge — the release you are
-on, your tree, and the release you are taking — and the commands below are that
-merge, run yourself. **By hand is not the same route.** `unzip -o` overwrites, and
+The workflow takes a release by overwriting the delivery tree with the release's own
+files, and stops — writing nothing — over any path where your tree differs from the
+release it came from. The commands below are the other way to do it: a merge you run
+yourself, which reconciles those paths instead of stopping at them. **By hand is not
+the same route.** `unzip -o` overwrites, and
 an overwrite is not a merge: every path the release ships is replaced by the
 release's own copy, whether or not you changed it, with nothing compared and no
 conflict to see. An edit of yours to a file upstream also changed is gone, and so
@@ -171,8 +171,8 @@ exception of its own. So the procedure does not stop at the extract: it walks th
 release's own file list — the list the plan walks, not the diff, which cannot see a
 path the extract left untracked or one your tree deleted — and merges each, one
 `git merge-file` at a time, against the release this tree came from and with the
-labels the update's pull request carries — the whole path, because a file name
-alone would not say which file (`SKILL.md` is one per skill). Where upstream
+whole path as the label, because a file name alone would not say which file
+(`SKILL.md` is one per skill). Where upstream
 changed a file you did not, that merge returns upstream's copy; where you changed
 one upstream left alone, it returns yours; where both moved, it leaves the markers
 for you. What by

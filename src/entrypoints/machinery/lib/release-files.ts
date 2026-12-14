@@ -2,10 +2,9 @@
  * release-files.ts — the release assets as file contents, and the tree beside them.
  *
  * The update machinery answers questions that need FILE CONTENTS, not just the
- * manifest's path list: whether the adopter changed a file, whether upstream's
- * change collides with it, what a three-way merge would do. Everything here
- * exists to put three content maps on the table — the release the tree came
- * from, the release being taken, and the tree itself — which is what
+ * manifest's path list: whether this tree changed a file, and what upstream did to
+ * it. Everything here exists to put three content maps on the table — the release
+ * the tree came from, the release being taken, and the tree itself — which is what
  * `domain/machinery/update-plan.ts` reads.
  *
  * ## The zip, read here rather than through a binary

@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
  * `release.yml` used to be two files: `release.yml` prepared the pull request and
  * stopped, and `release-pipeline.yml` called it (`workflow_call`), merged, waited
  * for the publish, and applied the release with a rebuild of `.github/`. The
- * application became the update machinery's three-way plan, the rebuild -- and the
+ * application became the update machinery's overwrite of the same tree, the rebuild -- and the
  * `self/` mirror it needed -- went away, and with them the reason a release was
  * two files declaring its inputs twice. That duplication was not free: a
  * `workflow_call` that declared `type: choice` (a dispatch-only shape) was an

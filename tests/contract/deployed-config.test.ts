@@ -22,7 +22,7 @@
  *
  * `config-contract.test.ts` validates the SHIPPED config against `configProblems`,
  * `merge-gate-targets.test.ts` compares the two copies' merge gates, and the
- * machinery's own update three-way merges the deployed copy — so a change to the
+ * machinery's own update overwrites the deployed copy — so a change to the
  * shipped copy alone is already visible. The hole is the case nobody reads: the
  * deployed copy the agents here actually run under, against the validator, with the
  * names that sit beside it. `src/content/config.yaml` is not that — it is the
@@ -46,7 +46,7 @@ const CONFIGS = [".github/atomaton/config.yaml"];
  * and it refuses a key it
  * does not know -- so writing `agents.on_agent_issue` here first fails validation for
  * every pull request in this repository, including ones that touch nothing, until the
- * release carrying the key arrives and the update machinery three-way merges it in.
+ * release carrying the key arrives and this copy is reconciled with it.
  * The failure is the same one this file was written for, from the other side.
  *
  * An entry is a state, not a decision: `a key the deployed validator knows is set here`
