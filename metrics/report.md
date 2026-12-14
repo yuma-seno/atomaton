@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 1,086 | 2.1% | 150 | 5,108 | 14 | 11.1 |
-| Last 30 days | 2,326 | 5.5% | 189 | 5,108 | 14 | 12.3 |
-| Last year | 3,082 | 5.9% | 213 | 10,246 | 14 | 13.8 |
-| All time | 3,082 | 5.9% | 213 | 10,246 | 14 | 13.8 |
+| Last 7 days | 1,087 | 2.1% | 150 | 5,108 | 14 | 11.1 |
+| Last 30 days | 2,327 | 5.5% | 188 | 5,108 | 14 | 12.3 |
+| Last year | 3,083 | 5.9% | 213 | 10,246 | 14 | 13.8 |
+| All time | 3,083 | 5.9% | 213 | 10,246 | 14 | 13.8 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,7 +21,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 2,901 |
+| `completed` | 2,902 |
 | `failed` | 138 |
 | `stopped` | 37 |
 | `context_limit` | 6 |
@@ -32,14 +32,14 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 **Ran to an end without a report:** 150 of 450 sessions whose last run the core recorded as `completed` — 33.3%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
-**1,092,478,000 tokens** over 478 runs that reported them, **99.2% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
+**1,092,596,451 tokens** over 479 runs that reported them, **99.2% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
 
 **94.1% of that prompt was served from cache**, over the runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tokens per run | 1,310,718 | 4,739,375 | 21,326,450 | 35,882,108 | 1,092,478,000 |
-| messages per session | 125 | 263 | 337 | 523 | 64,383 |
+| tokens per run | 1,309,718 | 4,739,375 | 21,326,450 | 35,882,108 | 1,092,596,451 |
+| messages per session | 125 | 263 | 337 | 523 | 64,385 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -122,14 +122,14 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 **Ran to an end without a report:** 312 of 995 sessions whose last run the core recorded as `completed` — 31.4%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
-**2,163,496,737 tokens** over 1,005 runs that reported them, **99% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
+**2,163,615,188 tokens** over 1,006 runs that reported them, **99% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
 
 **93.3% of that prompt was served from cache**, over the runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tokens per run | 1,266,684 | 4,527,281 | 12,751,838 | 35,882,108 | 2,163,496,737 |
-| messages per session | 114 | 252 | 376 | 598 | 139,190 |
+| tokens per run | 1,266,684 | 4,527,281 | 12,751,838 | 35,882,108 | 2,163,615,188 |
+| messages per session | 114 | 252 | 376 | 598 | 139,192 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -221,14 +221,14 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 **Ran to an end without a report:** 364 of 1,274 sessions whose last run the core recorded as `completed` — 28.6%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
-**3,247,245,352 tokens** over 1,386 runs that reported them, **98.6% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
+**3,247,363,803 tokens** over 1,387 runs that reported them, **98.6% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
 
-**93.9% of that prompt was served from cache**, over the 1,384 of 1,386 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
+**93.9% of that prompt was served from cache**, over the 1,385 of 1,387 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tokens per run | 1,286,863 | 5,062,615 | 20,635,167 | 73,718,100 | 3,247,245,352 |
-| messages per session | 117 | 273 | 458 | 731 | 188,549 |
+| tokens per run | 1,284,387 | 5,062,615 | 20,635,167 | 73,718,100 | 3,247,363,803 |
+| messages per session | 117 | 273 | 458 | 731 | 188,551 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -363,14 +363,14 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 Neither figure covers 112 sessions with no run record at all — without one, neither question can be asked. Everything from before atoma recorded its runs is in there.
 
-**3,247,245,352 tokens** over 1,386 runs that reported them, **98.6% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
+**3,247,363,803 tokens** over 1,387 runs that reported them, **98.6% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
 
-**93.9% of that prompt was served from cache**, over the 1,384 of 1,386 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
+**93.9% of that prompt was served from cache**, over the 1,385 of 1,387 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tokens per run | 1,286,863 | 5,062,615 | 20,635,167 | 73,718,100 | 3,247,245,352 |
-| messages per session | 110 | 264 | 450 | 731 | 189,022 |
+| tokens per run | 1,284,387 | 5,062,615 | 20,635,167 | 73,718,100 | 3,247,363,803 |
+| messages per session | 110 | 264 | 450 | 731 | 189,024 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
