@@ -7,7 +7,7 @@ const [file, widthArg, out, scaleArg] = Bun.argv.slice(2);
 const width = Number(widthArg ?? 1440);
 const scale = Number(scaleArg ?? 1);
 
-const targets = (await (await fetch("http://127.0.0.1:9222/json")).json()) as any[];
+const targets = (await (await fetch(`http://127.0.0.1:${process.env.CDP_PORT ?? "9222"}/json`)).json()) as any[];
 const page = targets.find((t) => t.type === "page");
 if (!page) throw new Error("no page target");
 

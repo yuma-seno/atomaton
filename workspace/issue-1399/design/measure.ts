@@ -1,7 +1,7 @@
 // Print the box of every column in the first row, so layout is measured rather than eyeballed.
 const [file, widthArg] = Bun.argv.slice(2);
 const width = Number(widthArg ?? 1440);
-const targets = (await (await fetch("http://127.0.0.1:9222/json")).json()) as any[];
+const targets = (await (await fetch(`http://127.0.0.1:${process.env.CDP_PORT ?? "9222"}/json`)).json()) as any[];
 const page = targets.find((t) => t.type === "page")!;
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 let id = 0;
