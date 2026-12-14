@@ -430,7 +430,7 @@
     },
     {
       "role": "user",
-      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-14T16:14:46Z",
@@ -470,12 +470,12 @@
           }
         }
       ],
-      "reasoning_content": "Reviewer flagged one ambiguity: temporary-file-only PR — both \"return as merge-blocking defect\" and \"hand close to person\". Reviewer suggested a sentence clarifying. The issue asked to add the check; merged PR satisfies the ask but the ambiguity is a real defect of the instruction. I should fix it — small mechanical edit (prose fix in agent definition). Conventions say prose fixes go via open_base_edit_pr. Apply both copies via open_base_edit_pr (it edits base branch files). Fix: when only content is temporary, end with no directive line, tell person to close and author to re-deliver via publish_draft.\n\nEdit the third bullet: \"…let the person close it\" and add: in that case write no directive line — the Outcome table's return-to-author rule is for PRs whose essential changes can survive; a temporary-only PR is reported to the person, who closes it and the author is told to re-deliver via publish_draft.\n\nSimpler: adjust the bullet: \"…A PR whose essential changes survive after the temporary files are dropped is fixed by dropping them, not closed. When the only content on the branch is temporary, end with no directive line — report the finding and the close recommendation to the person, since the Outcome table notifies a person only when the reviewer ends without a directive line.\"\n\nThe merged PR is on main now; I'm on the issue run. open_base_edit_pr edits base branch — good for prose. Files: both copies.",
-      "finish_reason": "tool_calls",
       "atoma_metadata": {
-        "github_comment_id": 7705787675,
-        "agent": "atomaton"
-      }
+        "agent": "atomaton",
+        "github_comment_id": 7705787675
+      },
+      "reasoning_content": "Reviewer flagged one ambiguity: temporary-file-only PR — both \"return as merge-blocking defect\" and \"hand close to person\". Reviewer suggested a sentence clarifying. The issue asked to add the check; merged PR satisfies the ask but the ambiguity is a real defect of the instruction. I should fix it — small mechanical edit (prose fix in agent definition). Conventions say prose fixes go via open_base_edit_pr. Apply both copies via open_base_edit_pr (it edits base branch files). Fix: when only content is temporary, end with no directive line, tell person to close and author to re-deliver via publish_draft.\n\nEdit the third bullet: \"…let the person close it\" and add: in that case write no directive line — the Outcome table's return-to-author rule is for PRs whose essential changes can survive; a temporary-only PR is reported to the person, who closes it and the author is told to re-deliver via publish_draft.\n\nSimpler: adjust the bullet: \"…A PR whose essential changes survive after the temporary files are dropped is fixed by dropping them, not closed. When the only content on the branch is temporary, end with no directive line — report the finding and the close recommendation to the person, since the Outcome table notifies a person only when the reviewer ends without a directive line.\"\n\nThe merged PR is on main now; I'm on the issue run. open_base_edit_pr edits base branch — good for prose. Files: both copies.",
+      "finish_reason": "tool_calls"
     },
     {
       "role": "tool",
@@ -614,14 +614,100 @@
       "role": "tool",
       "content": "{\"number\":1397,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1397\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "call_4190440000be4efd832c82bf"
+    },
+    {
+      "role": "user",
+      "content": "PR #1397: src/reviewer: 一時ファイルのみの PR で人へ close を依頼する文言を .github 側に揃える\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1392\n\n/reviewer\n\nPart of #1392\n## 何を変えたか\n\nPR #1393 が `src/content/agent-definitions/reviewer.md` に入れた「一時的な成果物」チェックに、レビューで指摘された矛盾の解消を適用した。`.github/atomaton/agent-definitions/reviewer.md` 側には同じ文が `open_base_edit_pr` で入っており（#1396）、この PR は durable master である `src/` 側に同一の文を入れて2つのコピーを揃えるもの。揃わないまま次のリリースが当たると、更新機構がこのファイルの差分で止まる。\n\n## 内容\n\n一時ファイルのみの PR に対して、従来は「`Opened by` のエージェントへ差し戻す」と「人に close を委ねる」の両方を指示しており、Outcome 表はどちらか一方しか許さないため矛盾していた。解消として: ブランチの内容が一時ファイルのみのときは、修復の余地が差し戻し先にない（唯一の対応が close である）ため、reviewer は directive line を書かずに終わり、所見と close の推奨を人へ渡す。人が author へ `publish_draft` での出し直しを伝える。本質的な変更が残る PR への差し戻し経路は従来どおり。\n\n## 検証\n\n- 両ファイルに同一の文が入ったことを確認（#1396 側はツールが適用した同一の new テキスト、`src/` 側は同一文字列の編集）\n- `mcp_servers` は不変のため `atoma validate` の判定に影響しない\n\nPart of #1392\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/49332190344)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T16:18:20Z",
+        "event_type": "pr_opened",
+        "id": "pr-1397",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/content/agent-definitions/reviewer.md b/src/content/agent-definitions/reviewer.md\nindex fe420aa4..91a71dd5 100644\n--- a/src/content/agent-definitions/reviewer.md\n+++ b/src/content/agent-definitions/reviewer.md\n@@ -136,7 +136,12 @@ reference — is not a finding. When the file is temporary, the PR cannot be mer\n   person's decision: say the PR should be closed rather than fixed when the only\n   content on the branch is temporary, and let the person close it. A PR whose\n   essential changes survive after the temporary files are dropped is fixed by\n-  dropping them, not closed.\n+  dropping them, not closed. When the only content on the branch is temporary,\n+  end with no directive line — report the finding and the close recommendation\n+  to the person, who notifies the author to re-deliver through `publish_draft`,\n+  because the Outcome table brings a person in only when a review ends without\n+  one; the return to the author above is for the PR whose essential changes\n+  survive once the temporary files are dropped.\n \n **A security-relevant line changed.** Four shapes, and this is a look rather than an\n audit. A whole-codebase pass is a separate audit, run when somebody asks for one; a\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-14T16:34:51Z",
+        "event_type": "pr_diff",
+        "id": "pr-1397-diff",
+        "layer": "github-context",
+        "sha": "93d813b6",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T16:34:54Z",
+        "event_type": "issue_comment",
+        "id": 7706283672,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_a7b4ab5fbbf34afaa945c8a4",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\":1396}"
+          }
+        }
+      ],
+      "reasoning_content": "Verify both PRs merged (#1396 and #1397), then conclude the issue. Check #1396 merge status.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-14T16:17:40Z\",\"headRefName\":\"atomaton/amend-mxnh7lwr\",\"number\":1396,\"state\":\"OPEN\",\"title\":\"reviewer: 一時ファイルのみの PR では directive line を書かず人へ close を依頼するよう明記\",\"body\":\"/reviewer\\n\\nAtomaton: the run working on #1392 amended this project's own machinery on `main`. That run's checkout is untouched, and its work continues — this pull request is separate from it on purpose, so review it as a change to how agents behave rather than as part of a feature.\\n\\n- `.github/atomaton/agent-definitions/reviewer.md`\\n\\n---\\n\\nPR #1393 added the temporary-artifact check to reviewer's mandatory checks; its review found one unresolved contradiction: for a PR whose content is only temporary, the check orders both a return to the author (a merge-blocking defect with a directive line) and a hand-off to a person for closing, and the Outcome table only permits one — a person is notified only when the reviewer ends without a directive line. This resolves it the way the check itself already implies: a temporary-only PR cannot be fixed by its author (the only correction is closing), so the reviewer reports the finding and the close recommendation to the person and ends with no directive line. The return-to-author path stays for PRs whose essential changes survive once the temporary files are dropped.\\n\\nThe tool confines edits to `.github/atomaton/`, so only the live copy is amended here. The identical change to `src/content/agent-definitions/reviewer.md` — the durable master the release ships — needs a normal pull request against `src/`, and I am following the same run with one for it. The two copies must land the same wording or the next release stops over the difference. `mcp_servers` is untouched, so `atoma validate` is unaffected.\\n\\n---\\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/49332190344)_\\n\"}",
+      "tool_call_id": "call_a7b4ab5fbbf34afaa945c8a4"
+    },
+    {
+      "role": "assistant",
+      "content": "依頼は満たされているので、この issue は締めます。\n\n**満たされた基準**\n\n- reviewer の確認観点に「追加ファイルがリポジトリの本質的な内容か（提出用ドキュメント、ユーザー実行用スクリプト、確認用画像でないか）」のチェックが入った — PR #1393 が マージ済みで、`src/content/agent-definitions/reviewer.md` と `.github/atomaton/agent-definitions/reviewer.md` の両方に入っています。\n- 該当時の返答方針（添付ツール `publish_draft` での出し直しを指示）も同じ箇所に書かれています。\n- 質問への回答済み: PR をマージせずに閉じるツールは存在しない（github サーバーのツールに close は無く、`request_close_issue` は PR run で拒否される）。よってチェックは「差し戻し + 人による close の要求」として設計されています。\n- レビューで指摘された矛盾（一時ファイルのみの PR で「差し戻す」と「人に委ねる」が両方指示される）は、`src/` 側に解消文言が入って修正済みです（#1397 マージ済み、`src/content/agent-definitions/reviewer.md:139` 付近）。一時ファイルのみのときは reviewer が directive line を書かずに終わり、人が author へ `publish_draft` での出し直しを伝える形になりました。\n\n**未達・残るもの（1件）**\n\n- `.github/atomaton/agent-definitions/reviewer.md`（このリポジトリの実行コピー）への同じ解消文言は **PR #1396 がまだ open** です。`.github/` は governed path なのでマージは人の判断で、私からは閉じられません。マージされるまで、実行中の reviewer は一時ファイルのみの PR で旧文言（2つの指示が並んだ状態）を読みます。実害は指示の優先順位の読みにくさだけで、durable master は正しく直っています。\n\n#1396 のマージは @yuma-seno の判断です。マージされればこの issue の作業はすべて揃います。",
+      "tool_calls": [
+        {
+          "id": "call_bb54795daecc4cc7b0937cdc",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\":\"reviewer の確認観点に「一時的な成果物（提出用ドキュメント、ユーザー実行用スクリプト、確認用画像）が紛れ込んでいないか」のチェックを追加した。PR #1393 がマージされ、src/ と .github/ の両方の reviewer 定義に入っている。該当時は publish_draft（orphan branch への添付公開）での出し直しを指示し、本質的な変更が残る PR は差し戻し、一時ファイルのみの PR は人へ close を依頼する（directive line なしで終わる）形。質問「PR をマージせずに閉じるツールはあるか」への回答: ない（github サーバーのツールに close は無く、request_close_issue は PR run で拒否される）ため、close は人の判断として設計した。レビューで指摘された2指示の矛盾は src/ 側に解消済み（#1397 マージ済み）。残る1点: .github 側の同一解消文言は PR #1396 が open のまま — governed path のためマージは人の判断で、これがマージされると作業は完全に揃う。\"}"
+          }
+        }
+      ],
+      "reasoning_content": "PR #1396 is still open (governance — person merges). #1397 merged. The `.github/` copy of the resolution lands when #1396 merges — that's a person's decision, noted. Nothing further for me: issue's ask is satisfied on the durable master. The `.github` live copy update is pending #1396's merge (human, governance-change). Conclude, noting that.",
+      "finish_reason": "tool_calls",
+      "atoma_metadata": {
+        "github_comment_id": 7706356201,
+        "agent": "atomaton"
+      }
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1392 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "call_bb54795daecc4cc7b0937cdc"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 5,
+      "event_count": 8,
       "session_number": "1392",
-      "snapshot_hash": "2362a4243b3b0e8ebabac25e13b5daef54393688e0fdbf25d0518a492ae99aa2",
+      "snapshot_hash": "fa6f87e1e2a372381159b7d5684ff3db71ab552c090694c136be92f37e3dae47",
       "type": "issue",
       "version": 1
     }
@@ -673,6 +759,24 @@
         }
       },
       "started": "2026-12-14T16:16:55Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-14T16:37:15Z",
+      "ended_because": "completed",
+      "iterations": 2,
+      "loop_recoveries": 0,
+      "messages": 71,
+      "seconds": 25,
+      "server_calls": {
+        "atomaton": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_pr": 1
+        }
+      },
+      "started": "2026-12-14T16:36:50Z"
     }
   ]
 }
