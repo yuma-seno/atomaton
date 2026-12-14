@@ -1,0 +1,1327 @@
+diff --git a/src/content/README.md b/src/content/README.md
+index 9952fbe0e..77b1a1cd4 100644
+--- a/src/content/README.md
++++ b/src/content/README.md
+@@ -57,6 +57,7 @@ themselves.
+ | --- | --- | --- |
+ | `agent-prompt-surface` | `security/` | An audit covers an agent, its prompts, or its tool configuration. |
+ | `customer-doc` | `docs/` | A run must deliver a document a customer will open — a docx report, a pptx deck or an xlsx estimate. |
++| `diagram` | `design/` | A run needs an explanatory figure — a loop, a before/after, a branch, a message exchange, a breakdown, or numbers as the headline — rendered from a JSON spec to SVG. |
+ | `environment` | `engineering/` | Something needed is not installed, an install fails, or the work tree is broken. |
+ | `gh-actions-surface` | `security/` | An audit covers CI and workflow files. |
+ | `invariant-shape` | `engineering/` | A design or review touches a boundary, a handover, a permission, or a value other code will trust. |
+@@ -64,6 +65,7 @@ themselves.
+ | `on-demand-audit` | `security/` | Asked to run a security audit, or dispatching one — the procedure both ends follow. |
+ | `pipeline-setup` | `delivery/` | `checks` is empty, a pull request comes back with no required check, or nothing deploys on merge. |
+ | `reference-repos` | `research/` | The answer may live in another repository — a prior implementation, a worked example, or the discussion that decided it. |
++| `screenshot` | `design/` | A run must deliver a raster image — a summary card, a comparison table, or a step list as PNG — rendered from HTML with a system Chrome. |
+ | `secrets-in-a-check` | `engineering/` | A check you were asked for needs a real credential to mean anything. |
+ | `vector-design` | `design/` | A run makes a mark as vector art — a logo, an icon, a mascot, an illustration — written by hand and rendered to be looked at. |
+ | `visual-design` | `design/` | A run designs visual work for a product or a document: the brief, judging candidates, and what a handover names. |
+diff --git a/src/content/skills/design/diagram/LICENSE.txt b/src/content/skills/design/diagram/LICENSE.txt
+new file mode 100644
+index 000000000..278a02595
+--- /dev/null
++++ b/src/content/skills/design/diagram/LICENSE.txt
+@@ -0,0 +1,21 @@
++MIT License
++
++Copyright (c) 2026 Paldom
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+diff --git a/src/content/skills/design/diagram/SKILL.md b/src/content/skills/design/diagram/SKILL.md
+new file mode 100644
+index 000000000..8b0c94a15
+--- /dev/null
++++ b/src/content/skills/design/diagram/SKILL.md
+@@ -0,0 +1,62 @@
++---
++name: diagram
++description: Load when a run needs an explanatory figure — a loop, a before/after, a flow with branches, a message exchange, a breakdown, or numbers as the headline. Chooses the diagram kind from the relationship being shown, renders it from a JSON spec to SVG, and requires visual confirmation before delivery.
++---
++
++# 図を JSON spec から描く
++
++図は「見た目」からではなく「関係性」から選ぶ。描きたいものが 2 つ以上の
++要素の **関係** であるなら、その関係の型が図の種類を決める。以下の手順に
++従って spec を書き、`scripts/render.mjs` で SVG を生成してから出す。
++
++## 図の種類を「関係性」で選ぶ
++
++説明しようとしている関係がどの型かを先に特定する。
++
++| 説明したい関係 | 種類 (`kind`) |
++| --- | --- |
++| 最後のステップが最初に戻る(循環する手順・状態) | `cycle` |
++| 変化の前後(改善・リファクタ・移行の効果) | `before_after` |
++| 登場人物間の受け渡し(誰が誰に何を渡すか) | `swimlane` |
++| 条件分岐(はい/いいえで先が変わる) | `decision` |
++| 時間軸に沿ったメッセージ交換(上から下へ時系列) | `sequence` |
++| 分解(全体を部分へ割っていく) | `tree` |
++| 数値が主役(率・倍率・件数を見せる) | `metrics` |
++
++迷ったら 1 文で説明を書いてみる。その 1 文が上の表のどの行に載るかで
++決まる。「手順を説明したい」では不十分 — 手順が **戻ってくる** なら
++`cycle`、分岐するなら `decision`、時間軸で参加者が並ぶなら `sequence`。
++
++## 使い方
++
++1. spec(JSON)を書く。書き方と種類ごとの例は
++   `scripts/spec.schema.md` にある。まずそちらを読む。
++2. render スクリプトに spec を渡して SVG を生成する:
++
++   ```
++   bun scripts/render.mjs spec.json -o out.svg
++   ```
++
++   spec が壊れている場合は、スクリプトが spec のどのフィールドが
++   問題かを指摘するので、その通りに直して再実行する。
++3. PNG が必要な場合(スレッド投稿・OGP・カードなど)は、SVG を
++   screenshot スキルの `shot.mjs` に渡してラスタライズする。日本語が
++   豆腐(□)になっていないかは、そのスクリプトが検出して止まる。
++
++図の内容は spec だけで決まる。レイアウトは固定ジオメトリなので、
++座標をいじるより spec の文言・粒度を整えるほうが常に効く。
++
++## 規約
++
++- **生成後、SVG/PNG を read ツールで実際に目視確認してから出す。**
++  ラベルの折り返し、矢印の向き、文字のはみ出しは spec を見ても
++  わからない。目視確認を 1 回の変更ごとに挟む。
++- **1 図 1 spec。** spec ファイルは図の内容の記録でもあるので、
++  図ごとに分けて保存する。
++
++## ライセンス
++
++このスキルの図の考え方とレンダリングの設計は
++**Paldom/diagram-skills (MIT, Copyright (c) 2026 Paldom)** をベースに、
++atomaton 向けに簡略化・変更したものである。元の MIT ライセンスの全文は
++同ディレクトリの `LICENSE.txt` に記載する。
+diff --git a/src/content/skills/design/diagram/scripts/render.mjs b/src/content/skills/design/diagram/scripts/render.mjs
+new file mode 100644
+index 000000000..56d10e190
+--- /dev/null
++++ b/src/content/skills/design/diagram/scripts/render.mjs
+@@ -0,0 +1,568 @@
++// Render a diagram spec (JSON) to a standalone SVG file.
++// No dependencies. Usage:
++//   bun run scripts/render.mjs <spec.json> [-o out.svg]
++// The spec format is documented in scripts/spec.schema.md.
++import { readFileSync, writeFileSync } from "node:fs";
++const FONT = "ui-sans-serif, 'Noto Sans JP', sans-serif";
++const INK = "#1b1b1f";
++const ACCENT = "#2563eb";
++const MUTED = "#6b7280";
++const FILL = "#f4f4f3";
++const FILL_ACCENT = "#eff4fd";
++const STROKE = 1.5;
++class SpecError extends Error {
++}
++function fail(msg) {
++    throw new SpecError(msg);
++}
++function obj(v, what) {
++    if (typeof v !== "object" || v === null || Array.isArray(v)) {
++        fail(`${what} must be a JSON object`);
++    }
++    return v;
++}
++function arr(v, what) {
++    if (!Array.isArray(v))
++        fail(`${what} must be an array`);
++    return v;
++}
++function str(v, what) {
++    if (typeof v !== "string")
++        fail(`${what} must be a string`);
++    return v;
++}
++function optStr(v, what) {
++    if (v === undefined)
++        return undefined;
++    if (typeof v !== "string")
++        fail(`${what} must be a string`);
++    return v;
++}
++function num(v, what) {
++    if (typeof v !== "number" || !Number.isFinite(v))
++        fail(`${what} must be a number`);
++    return v;
++}
++function optNum(v, what) {
++    if (v === undefined)
++        return undefined;
++    return num(v, what);
++}
++function esc(s) {
++    return s
++        .replaceAll("&", "&amp;")
++        .replaceAll("<", "&lt;")
++        .replaceAll(">", "&gt;")
++        .replaceAll('"', "&quot;");
++}
++// ---------------------------------------------------------------- primitives
++function wrapText(text, maxChars) {
++    const lines = [];
++    for (const raw of text.split("\n")) {
++        if (raw.length <= maxChars) {
++            lines.push(raw);
++            continue;
++        }
++        let cur = "";
++        for (const ch of raw) {
++            cur += ch;
++            if (cur.length >= maxChars) {
++                lines.push(cur);
++                cur = "";
++            }
++        }
++        if (cur)
++            lines.push(cur);
++    }
++    return lines.length ? lines : [""];
++}
++function text(x, y, content, opts = {}) {
++    const size = opts.size ?? 14;
++    const attrs = [
++        `x="${x}"`,
++        `y="${y}"`,
++        `font-family="${FONT}"`,
++        `font-size="${size}"`,
++        opts.weight ? `font-weight="${opts.weight}"` : "",
++        opts.fill ? `fill="${opts.fill}"` : "",
++        opts.anchor ? `text-anchor="${opts.anchor}"` : "",
++    ]
++        .filter(Boolean)
++        .join(" ");
++    return `<text ${attrs}>${esc(content)}</text>`;
++}
++function multiText(cx, cy, content, opts = {}) {
++    const size = opts.size ?? 14;
++    const lines = wrapText(content, opts.maxChars ?? 12);
++    const start = cy - ((lines.length - 1) * size * 1.3) / 2 + size * 0.35;
++    return lines
++        .map((l, i) => text(cx, start + i * size * 1.3, l, { size, anchor: "middle", fill: opts.fill, weight: opts.weight }))
++        .join("\n");
++}
++function rect(x, y, w, h, opts = {}) {
++    const attrs = [
++        `x="${x}"`,
++        `y="${y}"`,
++        `width="${w}"`,
++        `height="${h}"`,
++        `rx="${opts.rx ?? 8}"`,
++        `fill="${opts.fill ?? FILL}"`,
++        `stroke="${opts.stroke ?? INK}"`,
++        `stroke-width="${STROKE}"`,
++    ].join(" ");
++    return `<rect ${attrs}/>`;
++}
++function arrow(x1, y1, x2, y2, opts = {}) {
++    const dx = x2 - x1;
++    const dy = y2 - y1;
++    const len = Math.hypot(dx, dy) || 1;
++    const ux = dx / len;
++    const uy = dy / len;
++    const px = -uy;
++    const py = ux;
++    const hx = 8;
++    const head = `${x2},${y2} ${x2 - ux * hx + px * 4},${y2 - uy * hx + py * 4} ${x2 - ux * hx - px * 4},${y2 - uy * hx - py * 4}`;
++    const sx = x1 + ux * 4;
++    const sy = y1 + uy * 4;
++    const parts = [
++        `<line x1="${sx}" y1="${sy}" x2="${x2}" y2="${y2}" stroke="${MUTED}" stroke-width="${STROKE}"/>`,
++        `<polygon points="${head}" fill="${MUTED}"/>`,
++    ];
++    if (opts.label) {
++        const mx = (x1 + x2) / 2;
++        const my = (y1 + y2) / 2;
++        parts.push(text(mx, my - 6, opts.label, { size: 12, fill: MUTED, anchor: "middle" }));
++    }
++    return parts.join("\n");
++}
++function canvas(width, height, body) {
++    return { width, height, body };
++}
++function withTitle(spec, width, body, titleY = 40) {
++    const t = optStr(spec.title, "title");
++    return t ? text(width / 2, titleY, t, { size: 20, weight: 700, anchor: "middle", fill: INK }) + "\n" + body : body;
++}
++// ------------------------------------------------------------------ kinds
++const renderCycle = (spec) => {
++    const steps = arr(spec.steps, "steps").map((s) => str(s, "steps[i]"));
++    if (steps.length < 2)
++        fail("cycle needs at least two steps");
++    if (steps.length > 10)
++        fail("cycle takes at most ten steps");
++    const width = 760;
++    const height = 560;
++    const cx = width / 2;
++    const cy = height / 2 + 20;
++    const r = 190;
++    const bw = 170;
++    const bh = 56;
++    const pts = steps.map((_, i) => {
++        const a = (i / steps.length) * Math.PI * 2 - Math.PI / 2;
++        return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
++    });
++    const parts = [];
++    for (let i = 0; i < steps.length; i++) {
++        const p = pts[i] ?? [0, 0];
++        const [x, y] = p;
++        const accent = i === 0;
++        parts.push(rect(x - bw / 2, y - bh / 2, bw, bh, { fill: accent ? FILL_ACCENT : FILL, stroke: accent ? ACCENT : INK }));
++        parts.push(multiText(x, y, steps[i] ?? "", { maxChars: 10 }));
++        const next = pts[(i + 1) % steps.length] ?? [0, 0];
++        const [nx, ny] = next;
++        const ma = Math.atan2(ny - y, nx - x);
++        const ax1 = x + (bw / 2 + 6) * Math.cos(ma);
++        const ay1 = y + (bh / 2 + 6) * Math.sin(ma);
++        const ax2 = nx - (bw / 2 + 6) * Math.cos(ma);
++        const ay2 = ny - (bh / 2 + 6) * Math.sin(ma);
++        parts.push(arrow(ax1, ay1, ax2, ay2));
++    }
++    return canvas(width, height, withTitle(spec, width, parts.join("\n")));
++};
++const renderBeforeAfter = (spec) => {
++    const before = arr(spec.before, "before").map((s) => str(s, "before[i]"));
++    const after = arr(spec.after, "after").map((s) => str(s, "after[i]"));
++    if (!before.length)
++        fail("before_after needs at least one item in before");
++    if (!after.length)
++        fail("before_after needs at least one item in after");
++    // Two columns plus the arrow gutter between them: 20 + colW + gap + colW + 20.
++    const width = 900;
++    const rowH = 48;
++    const top = 90;
++    const colW = 380;
++    const gap = 100;
++    const height = Math.max(top + Math.max(before.length, after.length) * rowH + 40, 240);
++    const parts = [];
++    const col = (x, items, accent, header) => {
++        parts.push(text(x + colW / 2, top - 16, header, { size: 16, weight: 700, anchor: "middle", fill: accent ? ACCENT : MUTED }));
++        items.forEach((item, i) => {
++            const y = top + i * rowH;
++            parts.push(rect(x, y, colW, 38, { fill: accent ? FILL_ACCENT : FILL, stroke: accent ? ACCENT : INK }));
++            parts.push(multiText(x + colW / 2, y + 19, item, { maxChars: 24, size: 13 }));
++        });
++    };
++    col(20, before, false, "前");
++    col(20 + colW + gap, after, true, "後");
++    parts.push(arrow(20 + colW + 16, height / 2 + 10, 20 + colW + gap - 16, height / 2 + 10));
++    return canvas(width, height, withTitle(spec, width, parts.join("\n")));
++};
++const renderSwimlane = (spec) => {
++    const lanes = arr(spec.lanes, "lanes").map((s) => str(s, "lanes[i]"));
++    const steps = arr(spec.steps, "steps").map((s, i) => {
++        const o = obj(s, `steps[${i}]`);
++        return { lane: str(o.lane, `steps[${i}].lane`), text: str(o.text, `steps[${i}].text`) };
++    });
++    if (lanes.length < 1)
++        fail("swimlane needs at least one lane");
++    if (steps.length < 1)
++        fail("swimlane needs at least one step");
++    const unknown = steps.find((s) => !lanes.includes(s.lane));
++    if (unknown)
++        fail(`step "${unknown.text}" has lane "${unknown.lane}", which is not in lanes`);
++    const laneH = 90;
++    const laneW = 120;
++    const colW = 190;
++    const width = laneW + steps.length * colW + 60;
++    const height = lanes.length * laneH + 140;
++    const parts = [];
++    // One column per step, wherever its lane puts it, so a step is placed by
++    // its position in the sequence rather than by its lane's own counter.
++    const boxes = [];
++    lanes.forEach((lane, li) => {
++        const y = 80 + li * laneH;
++        parts.push(rect(20, y, laneW, laneH - 8, { fill: FILL }));
++        parts.push(multiText(20 + laneW / 2, y + (laneH - 8) / 2, lane, { maxChars: 7, weight: 700 }));
++        steps.forEach((s, si) => {
++            if (s.lane !== lane)
++                return;
++            const x = laneW + 40 + si * colW;
++            boxes[si] = { x, cy: y + 16 + (laneH - 40) / 2, w: colW - 30 };
++            parts.push(rect(x, y + 16, colW - 30, laneH - 40, { fill: FILL_ACCENT, stroke: ACCENT }));
++            parts.push(multiText(x + (colW - 30) / 2, y + 16 + (laneH - 40) / 2, s.text, { maxChars: 12, size: 13 }));
++        });
++    });
++    // Arrows join consecutive steps, not consecutive columns: a lane whose next
++    // column is empty used to point its arrow at nothing.
++    for (let i = 0; i + 1 < steps.length; i++) {
++        const from = boxes[i];
++        const to = boxes[i + 1];
++        parts.push(arrow(from.x + from.w, from.cy, to.x, to.cy));
++    }
++    return canvas(width, height, withTitle(spec, width, parts.join("\n")));
++};
++const renderDecision = (spec) => {
++    const nodes = arr(spec.nodes, "nodes").map((n, i) => {
++        const o = obj(n, `nodes[${i}]`);
++        const shape = optStr(o.shape, `nodes[${i}].shape`) ?? "box";
++        if (shape !== "box" && shape !== "diamond")
++            fail(`nodes[${i}].shape must be "box" or "diamond", got "${shape}"`);
++        return { id: str(o.id, `nodes[${i}].id`), text: str(o.text, `nodes[${i}].text`), shape };
++    });
++    const edges = arr(spec.edges, "edges").map((e, i) => {
++        const o = obj(e, `edges[${i}]`);
++        return { from: str(o.from, `edges[${i}].from`), to: str(o.to, `edges[${i}].to`), label: optStr(o.label, `edges[${i}].label`) };
++    });
++    if (nodes.length < 1)
++        fail("decision needs at least one node");
++    const ids = new Set(nodes.map((n) => n.id));
++    for (const e of edges) {
++        if (!ids.has(e.from))
++            fail(`edge references unknown node id "${e.from}"`);
++        if (!ids.has(e.to))
++            fail(`edge references unknown node id "${e.to}"`);
++        if (e.from === e.to)
++            fail(`edge from "${e.from}" to itself: a self-loop has no direction to draw`);
++    }
++    const nw = 190;
++    const nh = 70;
++    const colGap = 60;
++    // One row per layer, where a node's layer is one below the deepest node
++    // pointing at it. A fixed two-column grid put an arrow's two ends beside
++    // each other with a third node between them, so the line crossed that node
++    // and its label landed on the other edge's label; rows by distance keep a
++    // chain going down the page instead of sideways across it.
++    const layer = new Map(nodes.map((n) => [n.id, 0]));
++    for (let pass = 0; pass < nodes.length; pass++) {
++        let moved = false;
++        for (const e of edges) {
++            const want = (layer.get(e.from) ?? 0) + 1;
++            // `want < nodes.length` bounds a cycle: no node sinks forever.
++            if (want > (layer.get(e.to) ?? 0) && want < nodes.length) {
++                layer.set(e.to, want);
++                moved = true;
++            }
++        }
++        if (!moved)
++            break;
++    }
++    const rows = [];
++    for (const n of nodes)
++        (rows[layer.get(n.id) ?? 0] ??= []).push(n);
++    const rowWidth = (row) => row.length * nw + (row.length - 1) * colGap;
++    const width = Math.max(rowWidth(rows.reduce((a, b) => (rowWidth(b) > rowWidth(a) ? b : a), [])), 640);
++    const rowH = 150;
++    const height = 110 + rows.length * rowH + 20;
++    const pos = new Map();
++    rows.forEach((row, li) => {
++        if (!row)
++            return;
++        const left = (width - rowWidth(row)) / 2;
++        row.forEach((n, i) => pos.set(n.id, [left + i * (nw + colGap) + nw / 2, 110 + li * rowH]));
++    });
++    const byId = new Map(nodes.map((n) => [n.id, n]));
++    // Where the line between two centres leaves a node: at its outline, so an
++    // arrow starts and ends at the edge of a box or a diamond rather than at
++    // its middle.
++    const exit = (n, cx, cy, tx, ty) => {
++        const dx = tx - cx;
++        const dy = ty - cy;
++        const len = Math.hypot(dx, dy) || 1;
++        const t = n.shape === "diamond"
++            ? 1 / (Math.abs(dx) / (nw / 2) + Math.abs(dy) / (nh / 2))
++            : Math.min(Math.abs(dx) > 1e-6 ? nw / 2 / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-6 ? nh / 2 / Math.abs(dy) : Infinity);
++        return [cx + (dx * (t * len + 4)) / len, cy + (dy * (t * len + 4)) / len];
++    };
++    const parts = [];
++    for (const n of nodes) {
++        const [cx, cy] = pos.get(n.id);
++        const x = cx - nw / 2;
++        const y = cy - nh / 2;
++        if (n.shape === "diamond") {
++            const pts = `${cx},${cy - nh / 2} ${cx + nw / 2},${cy} ${cx},${cy + nh / 2} ${cx - nw / 2},${cy}`;
++            parts.push(`<polygon points="${pts}" fill="${FILL_ACCENT}" stroke="${ACCENT}" stroke-width="${STROKE}"/>`);
++        }
++        else {
++            parts.push(rect(x, y, nw, nh, { fill: FILL }));
++        }
++        parts.push(multiText(cx, cy, n.text, { maxChars: 12, size: 13 }));
++    }
++    for (const e of edges) {
++        const [fcx, fcy] = pos.get(e.from);
++        const [tcx, tcy] = pos.get(e.to);
++        const [sx, sy] = exit(byId.get(e.from), fcx, fcy, tcx, tcy);
++        const [ex, ey] = exit(byId.get(e.to), tcx, tcy, fcx, fcy);
++        parts.push(arrow(sx, sy, ex, ey));
++        if (e.label) {
++            // Two edges leaving one diamond share a midpoint, so the label sits
++            // nearer the source, where they have already diverged.
++            parts.push(text(sx + (ex - sx) * 0.45, sy + (ey - sy) * 0.45 - 6, e.label, { size: 12, fill: MUTED, anchor: "middle" }));
++        }
++    }
++    return canvas(width, height, withTitle(spec, width, parts.join("\n")));
++};
++const renderSequence = (spec) => {
++    const actors = arr(spec.actors, "actors").map((s) => str(s, "actors[i]"));
++    const messages = arr(spec.messages, "messages").map((m, i) => {
++        const o = obj(m, `messages[${i}]`);
++        return { from: str(o.from, `messages[${i}].from`), to: str(o.to, `messages[${i}].to`), text: str(o.text, `messages[${i}].text`) };
++    });
++    if (actors.length < 2)
++        fail("sequence needs at least two actors");
++    if (messages.length < 1)
++        fail("sequence needs at least one message");
++    for (const m of messages) {
++        if (!actors.includes(m.from))
++            fail(`message "${m.text}" has unknown from "${m.from}"`);
++        if (!actors.includes(m.to))
++            fail(`message "${m.text}" has unknown to "${m.to}"`);
++    }
++    const aw = 160;
++    const gap = Math.max(100, 860 - actors.length * aw) / Math.max(1, actors.length - 1);
++    const width = actors.length * aw + (actors.length - 1) * gap + 80;
++    const msgH = 64;
++    const height = 130 + messages.length * msgH + 40;
++    const parts = [];
++    const xs = actors.map((a, i) => 40 + aw / 2 + i * (aw + gap));
++    actors.forEach((a, i) => {
++        const x = xs[i] ?? 0;
++        parts.push(rect(x - aw / 2, 70, aw, 44, { fill: FILL_ACCENT, stroke: ACCENT }));
++        parts.push(multiText(x, 92, a, { maxChars: 10, weight: 700 }));
++        parts.push(`<line x1="${x}" y1="114" x2="${x}" y2="${height - 30}" stroke="${MUTED}" stroke-width="${STROKE}" stroke-dasharray="4 4"/>`);
++    });
++    messages.forEach((m, mi) => {
++        const y = 140 + mi * msgH;
++        const fx = xs[actors.indexOf(m.from)] ?? 0;
++        const tx = xs[actors.indexOf(m.to)] ?? 0;
++        parts.push(arrow(fx, y, tx, y));
++        parts.push(text((fx + tx) / 2, y - 8, m.text, { size: 13, anchor: "middle", fill: INK }));
++    });
++    return canvas(width, height, withTitle(spec, width, parts.join("\n")));
++};
++function parseNode(v, what) {
++    const o = obj(v, what);
++    const node = { text: str(o.text, `${what}.text`) };
++    if (o.children !== undefined) {
++        node.children = arr(o.children, `${what}.children`).map((c, i) => parseNode(c, `${what}.children[${i}]`));
++    }
++    return node;
++}
++const renderTree = (spec) => {
++    // `root` is a string with `children` beside it, or a nested `{ text, children }`.
++    // The first is what spec.schema.md documents, so it has to render.
++    const root = typeof spec.root === "string"
++        ? parseNode({ text: spec.root, children: spec.children }, "root")
++        : parseNode(spec.root, "root");
++    const nodeW = 170;
++    const nodeH = 44;
++    const levelH = 110;
++    const siblingGap = 30;
++    let maxDepth = 0;
++    // Width-based placement: leaves consume columns; parents centre over children.
++    let cursor = 0;
++    const placed = [];
++    const measure = (n, depth) => {
++        maxDepth = Math.max(maxDepth, depth);
++        if (!n.children?.length)
++            return nodeW;
++        const kidsWidth = n.children.reduce((s, c) => s + measure(c, depth + 1) + siblingGap, -siblingGap);
++        return Math.max(nodeW, kidsWidth);
++    };
++    const place = (n, depth, midX, parent) => {
++        const y = 110 + depth * levelH;
++        placed.push({ x: midX, y, node: n, parentX: parent?.x, parentY: parent?.y });
++        if (!n.children?.length)
++            return;
++        const total = measure(n, depth);
++        const childTotal = n.children.reduce((s, c) => s + measure(c, depth + 1) + siblingGap, -siblingGap);
++        const start = midX - total / 2 + (total - childTotal) / 2;
++        let acc = start;
++        for (const c of n.children) {
++            const cw = measure(c, depth + 1);
++            const cmid = acc + cw / 2;
++            place(c, depth + 1, cmid, { x: midX, y });
++            acc += cw + siblingGap;
++        }
++    };
++    measure(root, 0);
++    place(root, 0, 0);
++    // Normalise so the leftmost node sits at x=80.
++    const minX = Math.min(...placed.map((p) => p.x - nodeW / 2));
++    const shift = 80 - minX;
++    for (const p of placed) {
++        p.x += shift;
++        if (p.parentX !== undefined)
++            p.parentX += shift;
++    }
++    const width = Math.max(Math.max(...placed.map((p) => p.x + nodeW / 2)) + 80, 640);
++    const height = 110 + (maxDepth + 1) * levelH + 40;
++    const parts = [];
++    for (const p of placed) {
++        if (p.parentX !== undefined && p.parentY !== undefined) {
++            parts.push(`<path d="M ${p.parentX} ${p.parentY + nodeH / 2} C ${p.parentX} ${p.parentY + nodeH / 2 + levelH / 2}, ${p.x} ${p.y - nodeH / 2 - levelH / 2}, ${p.x} ${p.y - nodeH / 2}" fill="none" stroke="${MUTED}" stroke-width="${STROKE}"/>`);
++        }
++    }
++    for (const p of placed) {
++        const accent = p.parentX === undefined;
++        parts.push(rect(p.x - nodeW / 2, p.y - nodeH / 2, nodeW, nodeH, { fill: accent ? FILL_ACCENT : FILL, stroke: accent ? ACCENT : INK }));
++        parts.push(multiText(p.x, p.y, p.node.text, { maxChars: 11, size: 13 }));
++    }
++    return canvas(width, height, withTitle(spec, width, parts.join("\n")));
++};
++const renderMetrics = (spec) => {
++    const items = arr(spec.items, "items").map((v, i) => {
++        const o = obj(v, `items[${i}]`);
++        return { value: str(o.value, `items[${i}].value`), label: str(o.label, `items[${i}].label`) };
++    });
++    if (items.length < 1)
++        fail("metrics needs at least one item");
++    if (items.length > 5)
++        fail("metrics takes at most five items");
++    const cardW = 240;
++    const cardH = 150;
++    const gap = 40;
++    const width = Math.max(items.length * (cardW + gap) - gap + 80, 640);
++    const height = 320;
++    const parts = [];
++    items.forEach((item, i) => {
++        const x = 40 + i * (cardW + gap);
++        const y = 110;
++        parts.push(rect(x, y, cardW, cardH, { fill: FILL_ACCENT, stroke: ACCENT }));
++        parts.push(text(x + cardW / 2, y + 78, item.value, { size: 44, weight: 700, anchor: "middle", fill: ACCENT }));
++        parts.push(text(x + cardW / 2, y + 116, item.label, { size: 15, anchor: "middle", fill: INK }));
++    });
++    return canvas(width, height, withTitle(spec, width, parts.join("\n")));
++};
++const RENDERERS = {
++    cycle: renderCycle,
++    before_after: renderBeforeAfter,
++    swimlane: renderSwimlane,
++    decision: renderDecision,
++    sequence: renderSequence,
++    tree: renderTree,
++    metrics: renderMetrics,
++};
++// ------------------------------------------------------------------- main
++function parseArgs(argv) {
++    let specPath = null;
++    let outPath = null;
++    for (let i = 0; i < argv.length; i++) {
++        const a = argv[i] ?? "";
++        if (a === "-o" || a === "--output") {
++            const next = argv[i + 1];
++            if (typeof next !== "string")
++                fail("-o requires a file path");
++            outPath = next;
++            i++;
++        }
++        else if (a === "-h" || a === "--help") {
++            console.log("usage: bun run scripts/render.mjs <spec.json> [-o out.svg]");
++            process.exit(0);
++        }
++        else if (specPath === null) {
++            specPath = a;
++        }
++        else {
++            fail(`unexpected argument "${a}"`);
++        }
++    }
++    if (!specPath)
++        fail("usage: bun run scripts/render.mjs <spec.json> [-o out.svg]");
++    return { specPath, outPath };
++}
++function main() {
++    const { specPath, outPath } = parseArgs(process.argv.slice(2));
++    let raw;
++    try {
++        raw = readFileSync(specPath, "utf8");
++    }
++    catch {
++        fail(`cannot read spec file "${specPath}"`);
++    }
++    let parsed;
++    try {
++        parsed = JSON.parse(raw);
++    }
++    catch (e) {
++        fail(`spec is not valid JSON: ${e.message}`);
++    }
++    const spec = obj(parsed, "spec");
++    const kind = str(spec.kind, "kind");
++    const renderer = RENDERERS[kind];
++    if (!renderer)
++        fail(`unknown kind "${kind}" (expected one of: ${Object.keys(RENDERERS).join(", ")})`);
++    const { width, height, body } = renderer(spec);
++    const svg = [
++        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">`,
++        `<rect width="${width}" height="${height}" fill="#ffffff"/>`,
++        body,
++        `</svg>`,
++        "",
++    ].join("\n");
++    if (outPath) {
++        writeFileSync(outPath, svg, "utf8");
++        console.log(`wrote ${outPath} (${width}x${height})`);
++    }
++    else {
++        process.stdout.write(svg);
++    }
++}
++try {
++    main();
++}
++catch (e) {
++    if (e instanceof SpecError) {
++        console.error(`spec error: ${e.message}`);
++        process.exit(1);
++    }
++    throw e;
++}
+diff --git a/src/content/skills/design/diagram/scripts/spec.schema.md b/src/content/skills/design/diagram/scripts/spec.schema.md
+new file mode 100644
+index 000000000..4b57a9b03
+--- /dev/null
++++ b/src/content/skills/design/diagram/scripts/spec.schema.md
+@@ -0,0 +1,118 @@
++# diagram spec の書き方
++
++`scripts/render.mjs` は JSON spec を 1 つ読み、SVG ファイルを 1 つ書き出す。
++
++```
++bun scripts/render.mjs spec.json -o out.svg   # ファイルに書き出す
++bun scripts/render.mjs spec.json              # stdout に出す
++```
++
++共通フィールド:
++
++| フィールド | 型 | 必須 | 説明 |
++| --- | --- | --- | --- |
++| `kind` | string | ○ | `cycle` / `before_after` / `swimlane` / `decision` / `sequence` / `tree` / `metrics` |
++| `title` | string | | 上部に描かれる見出し |
++
++キャンバスの大きさは種類ごとに固定で、spec からは変えられない。入りきらない
++ときは文言を短くするか、要素を減らす。
++
++`labels`・`nodes` 等の配列が空のときは「〜 needs at least one …」というエラー
++が出る。エラー文言が spec の該当フィールドを指すので、その通りに直すこと。
++
++## cycle — 最後のステップが最初に戻る
++
++循環する手順・状態。`steps` は 2〜10 個。円環上に配置し、最後から最初へ
++戻る矢印を描く。
++
++```json
++{ "kind": "cycle", "title": "デプロイの循環",
++  "steps": ["計画", "実装", "テスト", "リリース"] }
++```
++
++## before_after — 変化の前後
++
++左に「前」、右に「後」。`before` / `after` はそれぞれ項目配列。
++
++```json
++{ "kind": "before_after", "title": "リファクタ後の効果",
++  "before": ["1ファイル 2000行", "テストなし"],
++  "after": ["モジュール分割", "カバレッジ 90%"] }
++```
++
++## swimlane — 登場人物間の受け渡し
++
++`lanes`(登場人物)× `steps`(`{ lane, text }`)。`steps` の並びが時系列で、
++連続する 2 つの step の間を矢印がつなぐ。レーンが変わると矢印も斜めに渡る。
++
++```json
++{ "kind": "swimlane", "title": "申請フロー",
++  "lanes": ["ユーザー", "管理者"],
++  "steps": [
++    { "lane": "ユーザー", "text": "申請を送る" },
++    { "lane": "管理者", "text": "承認する" }
++  ] }
++```
++
++## decision — 条件分岐
++
++`nodes`(`{ id, text, shape }`,`shape` は `box` / `diamond`)と
++`edges`(`{ from, to, label? }`)。自由なフローチャート。
++
++配置は edges から決まる。入ってくる辺を持たないノードが 1 段目、そこから
++n 本たどった先が n+1 段目で、1 段が 1 行。nodes の並び順は同じ段の中の
++左右の順にだけ効く。辺はノードの輪郭から出て輪郭で終わる。
++
++```json
++{ "kind": "decision", "title": "ビルド判定",
++  "nodes": [
++    { "id": "a", "text": "テスト通過?", "shape": "diamond" },
++    { "id": "yes", "text": "デプロイ", "shape": "box" },
++    { "id": "no", "text": "修正する", "shape": "box" }
++  ],
++  "edges": [
++    { "from": "a", "to": "yes", "label": "はい" },
++    { "from": "a", "to": "no", "label": "いいえ" }
++  ] }
++```
++
++## sequence — 時間軸のメッセージ交換
++
++`actors`(参加者)と `messages`(`{ from, to, text }`)。矢印が上から下へ
++時系列で並ぶ。
++
++```json
++{ "kind": "sequence", "title": "API 呼び出し",
++  "actors": ["クライアント", "サーバー"],
++  "messages": [
++    { "from": "クライアント", "to": "サーバー", "text": "GET /api/items" },
++    { "from": "サーバー", "to": "クライアント", "text": "200 OK" }
++  ] }
++```
++
++## tree — 分解
++
++`root`(文字列)と直下の `children`。`children` の各要素は
++`{ "text", "children"? }` で、任意の深さまでネストできる。階層図。
++
++```json
++{ "kind": "tree", "title": "責務の分解",
++  "root": "フロントエンド",
++  "children": [
++    { "text": "UI" },
++    { "text": "状態管理",
++      "children": [ { "text": "store" }, { "text": "actions" } ] }
++  ] }
++```
++
++## metrics — 数値が主役
++
++`items`(`{ value, label }`)を大きな数字のカードとして並べる。
++
++```json
++{ "kind": "metrics", "title": "改善結果",
++  "items": [
++    { "value": "1.8x", "label": "ビルド速度" },
++    { "value": "42%", "label": "バグ削減" }
++  ] }
++```
+diff --git a/src/content/skills/design/screenshot/SKILL.md b/src/content/skills/design/screenshot/SKILL.md
+new file mode 100644
+index 000000000..27db92458
+--- /dev/null
++++ b/src/content/skills/design/screenshot/SKILL.md
+@@ -0,0 +1,79 @@
++---
++name: screenshot
++description: Load when a run must deliver a raster image — a summary card, a comparison table, or a step list as PNG. Renders self-contained HTML with playwright-core and a system Chrome, and requires visual confirmation of the PNG before delivery.
++---
++
++# HTML を指定サイズで PNG にする
++
++画像として見せるもの(サマリーカード・比較表・手順)は、HTML を
++テンプレートに書いて `scripts/shot.mjs` でレンダリングし、PNG にする。
++
++## 手順
++
++1. `templates/` からテンプレートを選び、中のサンプル文を置き換えて
++   HTML を作る(テンプレートは自己完結:インライン CSS、外部依存なし)。
++2. `scripts/shot.mjs` で PNG にする:
++
++   ```
++   bun scripts/shot.mjs card.html card.png --width 1200 --height 630
++   ```
++
++   - `--full-page` でページ全体を撮る(指定サイズで切り取りたくないとき)
++   - `--wait-ms N` でレンダリング後の待ち時間を足す
++   - 日本語が豆腐(□)になっていれば終了コード 1 で止まる(次の節)
++3. スクリプトは **playwright-core(npm)** と **システム Chrome** を使う
++   (`channel: 'chrome'`, `args: ['--no-sandbox']`)。環境に playwright-core
++   が無い場合、または Chrome が見つからない場合、スクリプトの doctor
++   チェックが `bun add playwright-core` と Chrome のインストールを案内
++   する。その案内に従って導入してから再実行する。
++
++## 日本語が豆腐になるとき
++
++画像の中の文字が □ になるのは、その環境のどのフォントにもその字が無い
++ときである。フォントの無い環境では、英数字だけの画像は正しく出て、日本語
++だけが空の箱になる。
++
++`scripts/shot.mjs` はレンダリングのあとにページの日本語を 1 字ずつ描いて、
++どのフォントにも無い字を検出する。見つけたら PNG を書いたうえで警告を出し、
++終了コード 1 で止まる。目視確認の代わりではなく、画像を見られないときや
++見落としたときに箱を納品しないための歯止めである。
++
++直し方は 2 つ。
++
++1. フォントを入れる(権限が要るので、環境の準備として行う)
++   - Debian/Ubuntu: `sudo apt-get install -y fonts-noto-cjk`
++   - macOS: `brew install --cask font-noto-sans-cjk`
++2. HTML に `@font-face` で埋め込む(権限が無いとき)。`file://` の
++   ページから `file://` のフォントは読めないので、フォントは `data:`
++   URL にする。woff2 を base64 にして
++   `src: url("data:font/woff2;base64,...") format("woff2")` と書く。
++
++## テンプレートの選び方
++
++| 見せたいもの | テンプレート |
++| --- | --- |
++| 1 つの要約を見出し + 本文 + 強調の 3 段で見せる(サマリー、結論、数値) | `summary-card.html` |
++| 2 つ以上の選択肢を項目ごとに並べて比べる(ツール比較、before/after) | `comparison-table.html` |
++| 順番に従う手順を見せる(セットアップ、ワークフロー) | `steps.html` |
++
++## 規約
++
++- **テンプレートから逸脱した HTML を自由に作ってよい。** テンプレートは
++  出発点であり上限ではない。文字数が合わない、色を変えたい、段を増やしたい
++  場合は HTML を直接編集してよい。ただし自己完結(インライン CSS のみ)と
++  ライトテーマだけは保つ。
++- **生成後は必ず PNG を read ツールで目視確認してから出す。** 文字の
++  折り返し・はみ出し、余白の崩れは HTML を見てもわからない。確認は
++  1 回の変更ごとに挟む。
++
++## alt テキスト指針
++
++PNG を文字で囲んで出すとき、画像の内容をスレッドの言語(日本語)で
++具体的に書く。「グラフ」「比較表」では alt として機能しない。画像から
++**何が読めるか** を書く。
++
++- 悪い例: `グラフ` / `比較表` / `図`
++- 良い例: `Bun 移行前後のビルド時間比較。平均 12.4 秒から 3.1 秒に短縮`
++
++読み手が画像を見えない場合に、同じ情報が alt だけで伝わる長さを目指す。
++数値・件名・結論は alt に入れる。
+diff --git a/src/content/skills/design/screenshot/scripts/shot.mjs b/src/content/skills/design/screenshot/scripts/shot.mjs
+new file mode 100644
+index 000000000..8eba56682
+--- /dev/null
++++ b/src/content/skills/design/screenshot/scripts/shot.mjs
+@@ -0,0 +1,187 @@
++// Render an HTML file to a PNG at a fixed size using playwright-core and a
++// system Chrome. Usage:
++//   bun run scripts/shot.mjs <input.html> <output.png> [--width N] [--height N]
++//                          [--full-page] [--wait-ms N]
++// If playwright-core or Chrome is missing, the doctor message below says
++// what to install. No other dependencies.
++function parseArgs(argv) {
++    let input = null;
++    let output = null;
++    let width = 1200;
++    let height = 630;
++    let fullPage = false;
++    let waitMs = 100;
++    for (let i = 0; i < argv.length; i++) {
++        const a = argv[i] ?? "";
++        switch (a) {
++            case "--width": {
++                const n = argv[i + 1];
++                width = typeof n === "string" ? Number(n) : NaN;
++                if (!Number.isFinite(width) || width <= 0) {
++                    console.error("--width must be a positive number");
++                    return null;
++                }
++                i++;
++                break;
++            }
++            case "--height": {
++                const n = argv[i + 1];
++                height = typeof n === "string" ? Number(n) : NaN;
++                if (!Number.isFinite(height) || height <= 0) {
++                    console.error("--height must be a positive number");
++                    return null;
++                }
++                i++;
++                break;
++            }
++            case "--full-page":
++                fullPage = true;
++                break;
++            case "--wait-ms": {
++                const n = argv[i + 1];
++                waitMs = typeof n === "string" ? Number(n) : NaN;
++                if (!Number.isFinite(waitMs) || waitMs < 0) {
++                    console.error("--wait-ms must be a non-negative number");
++                    return null;
++                }
++                i++;
++                break;
++            }
++            case "-h":
++            case "--help":
++                console.log("usage: bun run scripts/shot.mjs <input.html> <output.png> [--width N] [--height N] [--full-page] [--wait-ms N]");
++                return null;
++            default:
++                if (input === null)
++                    input = a;
++                else if (output === null)
++                    output = a;
++                else {
++                    console.error(`unexpected argument "${a}"`);
++                    return null;
++                }
++        }
++    }
++    if (input === null || output === null) {
++        console.log("usage: bun run scripts/shot.mjs <input.html> <output.png> [--width N] [--height N] [--full-page] [--wait-ms N]");
++        return null;
++    }
++    return { input, output, width, height, fullPage, waitMs };
++}
++function doctor(why) {
++    console.error(`cannot launch a browser: ${why}`);
++    console.error("");
++    console.error("The screenshot skill renders HTML with playwright-core plus a system Chrome.");
++    console.error("To fix this:");
++    console.error("  1. bun add playwright-core        # install the library (npm package)");
++    console.error("  2. install Chrome if it is not present, e.g.:");
++    console.error("       - Ubuntu/Debian: sudo apt-get install chromium-browser (or download google-chrome-stable)");
++    console.error("       - macOS: brew install --cask google-chrome");
++    console.error("  3. re-run this script");
++    process.exit(1);
++}
++/**
++ * Characters the page draws as an empty box, because no font it can reach
++ * covers them. This runs in the page, so it sees @font-face too.
++ *
++ * Widths cannot decide it: a full-width CJK font measures a missing glyph and a
++ * real one at the same 1em. Comparing rendered pixels against a private-use code
++ * point that nothing covers can -- a glyph that draws identically to that one is
++ * not drawn at all.
++ */
++function findMissingGlyphs() {
++    const canvas = document.createElement("canvas");
++    canvas.width = 64;
++    canvas.height = 64;
++    const ctx = canvas.getContext("2d");
++    if (!ctx)
++        return [];
++    const family = getComputedStyle(document.body).fontFamily || "sans-serif";
++    const signature = (ch) => {
++        ctx.clearRect(0, 0, 64, 64);
++        ctx.fillStyle = "#000";
++        ctx.font = `48px ${family}`;
++        ctx.fillText(ch, 4, 50);
++        const data = ctx.getImageData(0, 0, 64, 64).data;
++        let hash = 2166136261;
++        for (let i = 3; i < data.length; i += 4) {
++            if (data[i]) {
++                hash ^= data[i];
++                hash = Math.imul(hash, 16777619);
++            }
++        }
++        return hash >>> 0;
++    };
++    const missingSignature = signature("\uE000");
++    const missing = [];
++    const seen = new Set();
++    for (const ch of (document.body.innerText || "").slice(0, 4000)) {
++        if (seen.has(ch) || !/[\u3040-\u30ff\u3400-\u9fff]/.test(ch))
++            continue;
++        seen.add(ch);
++        if (signature(ch) === missingSignature)
++            missing.push(ch);
++        if (seen.size >= 64)
++            break;
++    }
++    return missing;
++}
++async function main() {
++    const args = parseArgs(process.argv.slice(2));
++    if (!args)
++        process.exit(1);
++    let pw;
++    try {
++        const specifier = "playwright-core";
++        pw = await import(specifier);
++    }
++    catch (e) {
++        doctor(`playwright-core is not installed (${e.message.split("\n")[0] ?? "unknown error"})`);
++    }
++    const playwright = pw;
++    let browser = null;
++    const channels = ["chrome", "chromium"];
++    let lastError = "";
++    for (const channel of channels) {
++        try {
++            browser = (await playwright.chromium.launch({ channel, args: ["--no-sandbox"] }));
++            break;
++        }
++        catch (e) {
++            lastError = e.message.split("\n")[0] ?? "";
++        }
++    }
++    if (!browser)
++        doctor(lastError || "no chromium launch succeeded");
++    const active = browser;
++    try {
++        const page = (await active.newPage());
++        await page.setViewportSize({ width: args.width, height: args.height });
++        const url = new URL(`file://${args.input.startsWith("/") ? args.input : process.cwd() + "/" + args.input}`).href;
++        await page.goto(url, { waitUntil: "load", timeout: 30000 });
++        await page.waitForLoadState("load");
++        if (args.waitMs > 0)
++            await new Promise((r) => setTimeout(r, args.waitMs));
++        const missing = await page.evaluate(findMissingGlyphs);
++        const png = await page.screenshot({ path: args.output, fullPage: args.fullPage });
++        console.log(`wrote ${args.output} (${png.length} bytes)`);
++        // The file is written first, so it can still be looked at; the exit code
++        // is what stops an agent that cannot see the image from shipping boxes.
++        if (missing.length) {
++            console.error("");
++            console.error(`warning: no font draws ${missing.slice(0, 8).join("")} — ${args.output} shows them as empty boxes.`);
++            console.error("Install a font that covers them, or embed one with @font-face in the HTML:");
++            console.error("  Debian/Ubuntu: sudo apt-get install -y fonts-noto-cjk");
++            console.error("  macOS:         brew install --cask font-noto-sans-cjk");
++            console.error("Do not deliver the PNG until those characters render.");
++            process.exitCode = 1;
++        }
++    }
++    finally {
++        await active.close();
++    }
++}
++main().catch((e) => {
++    console.error(e.message);
++    process.exit(1);
++});
+diff --git a/src/content/skills/design/screenshot/templates/comparison-table.html b/src/content/skills/design/screenshot/templates/comparison-table.html
+new file mode 100644
+index 000000000..a389c31c3
+--- /dev/null
++++ b/src/content/skills/design/screenshot/templates/comparison-table.html
+@@ -0,0 +1,73 @@
++<!doctype html>
++<html lang="ja">
++<head>
++<meta charset="utf-8">
++<title>comparison-table</title>
++<style>
++  * { margin: 0; padding: 0; box-sizing: border-box; }
++  body {
++    /* 日本語のフォントは環境ごとに別のファミリ名で入る。1 つに絞ると、
++       その名前を持たない環境で全部が豆腐(□)になる。 */
++    font-family: "Noto Sans JP", "Noto Sans CJK JP", "Hiragino Kaku Gothic ProN",
++      "Yu Gothic", Meiryo, ui-sans-serif, sans-serif;
++    background: #f7f7f5;
++  }
++  .sheet {
++    width: 1200px;
++    margin: 0 auto;
++    padding: 64px 72px;
++    background: #ffffff;
++    border: 1.5px solid #e4e4e2;
++  }
++  h1 { font-size: 44px; line-height: 1.35; color: #1b1b1f; margin-bottom: 36px; }
++  table { width: 100%; border-collapse: collapse; }
++  th, td {
++    padding: 20px 24px;
++    font-size: 24px;
++    line-height: 1.5;
++    text-align: left;
++    border: 1.5px solid #e4e4e2;
++  }
++  th { background: #f4f4f3; color: #1b1b1f; font-weight: 700; }
++  td.criterion { background: #f4f4f3; font-weight: 700; width: 240px; }
++  td.best { background: #eff4fd; color: #1b1b1f; font-weight: 700; }
++  .verdict {
++    margin-top: 36px;
++    padding: 20px 32px;
++    border-left: 4px solid #2563eb;
++    background: #eff4fd;
++    font-size: 26px;
++    color: #1b1b1f;
++  }
++  /* ▼▼ すべてのセルは呼び出し側が置き換えるプレースホルダ ▼▼ */
++</style>
++</head>
++<body>
++  <div class="sheet">
++    <h1>【見出し:何と何を比べるか】</h1>
++    <table>
++      <tr>
++        <th>【基準の見出し】</th>
++        <th>【選択肢 A の名前】</th>
++        <th>【選択肢 B の名前】</th>
++      </tr>
++      <tr>
++        <td class="criterion">【比較基準 1】</td>
++        <td class="best">【A の値・特徴】</td>
++        <td>【B の値・特徴】</td>
++      </tr>
++      <tr>
++        <td class="criterion">【比較基準 2】</td>
++        <td>【A の値・特徴】</td>
++        <td class="best">【B の値・特徴】</td>
++      </tr>
++      <tr>
++        <td class="criterion">【比較基準 3】</td>
++        <td>【A の値・特徴】</td>
++        <td>【B の値・特徴】</td>
++      </tr>
++    </table>
++    <div class="verdict">【結論:どちらをどんな条件で選ぶべきかを 1 文で】</div>
++  </div>
++</body>
++</html>
+diff --git a/src/content/skills/design/screenshot/templates/steps.html b/src/content/skills/design/screenshot/templates/steps.html
+new file mode 100644
+index 000000000..2e60d617b
+--- /dev/null
++++ b/src/content/skills/design/screenshot/templates/steps.html
+@@ -0,0 +1,83 @@
++<!doctype html>
++<html lang="ja">
++<head>
++<meta charset="utf-8">
++<title>steps</title>
++<style>
++  * { margin: 0; padding: 0; box-sizing: border-box; }
++  body {
++    /* 日本語のフォントは環境ごとに別のファミリ名で入る。1 つに絞ると、
++       その名前を持たない環境で全部が豆腐(□)になる。 */
++    font-family: "Noto Sans JP", "Noto Sans CJK JP", "Hiragino Kaku Gothic ProN",
++      "Yu Gothic", Meiryo, ui-sans-serif, sans-serif;
++    background: #f7f7f5;
++  }
++  .sheet {
++    width: 1200px;
++    margin: 0 auto;
++    padding: 64px 72px;
++    background: #ffffff;
++    border: 1.5px solid #e4e4e2;
++  }
++  h1 { font-size: 44px; line-height: 1.35; color: #1b1b1f; margin-bottom: 44px; }
++  .step {
++    display: flex;
++    align-items: flex-start;
++    gap: 28px;
++    padding: 24px 0;
++    border-top: 1.5px solid #e4e4e2;
++  }
++  .step:last-child { border-bottom: 1.5px solid #e4e4e2; }
++  .num {
++    flex: 0 0 64px;
++    width: 64px;
++    height: 64px;
++    border-radius: 50%;
++    background: #eff4fd;
++    border: 1.5px solid #2563eb;
++    color: #2563eb;
++    font-size: 30px;
++    font-weight: 700;
++    display: flex;
++    align-items: center;
++    justify-content: center;
++  }
++  .step h2 { font-size: 27px; color: #1b1b1f; margin-bottom: 8px; line-height: 1.4; }
++  .step p { font-size: 22px; line-height: 1.65; color: #3a3a40; }
++  .step code {
++    font-family: ui-monospace, "Noto Sans CJK JP", monospace;
++    background: #f4f4f3;
++    padding: 2px 8px;
++    border-radius: 4px;
++    font-size: 20px;
++  }
++  /* ▼▼ すべてのテキストは呼び出し側が置き換えるプレースホルダ ▼▼ */
++</style>
++</head>
++<body>
++  <div class="sheet">
++    <h1>【見出し:何の手順かを 1 文で】</h1>
++    <div class="step">
++      <div class="num">1</div>
++      <div>
++        <h2>【手順 1 のタイトル】</h2>
++        <p>【手順 1 の説明。コマンドは <code>bun install</code> のように書く】</p>
++      </div>
++    </div>
++    <div class="step">
++      <div class="num">2</div>
++      <div>
++        <h2>【手順 2 のタイトル】</h2>
++        <p>【手順 2 の説明】</p>
++      </div>
++    </div>
++    <div class="step">
++      <div class="num">3</div>
++      <div>
++        <h2>【手順 3 のタイトル】</h2>
++        <p>【手順 3 の説明】</p>
++      </div>
++    </div>
++  </div>
++</body>
++</html>
+diff --git a/src/content/skills/design/screenshot/templates/summary-card.html b/src/content/skills/design/screenshot/templates/summary-card.html
+new file mode 100644
+index 000000000..a38366057
+--- /dev/null
++++ b/src/content/skills/design/screenshot/templates/summary-card.html
+@@ -0,0 +1,62 @@
++<!doctype html>
++<html lang="ja">
++<head>
++<meta charset="utf-8">
++<title>summary-card</title>
++<style>
++  * { margin: 0; padding: 0; box-sizing: border-box; }
++  body {
++    /* 日本語のフォントは環境ごとに別のファミリ名で入る。1 つに絞ると、
++       その名前を持たない環境で全部が豆腐(□)になる。 */
++    font-family: "Noto Sans JP", "Noto Sans CJK JP", "Hiragino Kaku Gothic ProN",
++      "Yu Gothic", Meiryo, ui-sans-serif, sans-serif;
++    background: #f7f7f5;
++  }
++  .card {
++    width: 1200px;
++    margin: 0 auto;
++    padding: 72px 80px;
++    background: #ffffff;
++    border: 1.5px solid #e4e4e2;
++  }
++  .eyebrow {
++    font-size: 20px;
++    font-weight: 700;
++    letter-spacing: 0.08em;
++    color: #2563eb;
++    margin-bottom: 20px;
++  }
++  h1 {
++    font-size: 52px;
++    line-height: 1.3;
++    color: #1b1b1f;
++    margin-bottom: 28px;
++  }
++  .body {
++    font-size: 26px;
++    line-height: 1.75;
++    color: #3a3a40;
++    margin-bottom: 40px;
++    max-width: 980px;
++  }
++  .highlight {
++    display: inline-block;
++    padding: 20px 36px;
++    background: #eff4fd;
++    border-left: 4px solid #2563eb;
++    font-size: 30px;
++    font-weight: 700;
++    color: #1b1b1f;
++  }
++  /* ▼▼ すべてのテキストは呼び出し側が置き換えるプレースホルダ ▼▼ */
++</style>
++</head>
++<body>
++  <div class="card">
++    <div class="eyebrow">【カテゴリ:ここを置き換え】</div>
++    <h1>【見出し:このカードが伝えたい結論を 1 文で】</h1>
++    <p class="body">【本文:結論を支える補足を 2〜3 文で。数値や具体名を入れる】</p>
++    <div class="highlight">【強調:最も読ませたい一文または数値】</div>
++  </div>
++</body>
++</html>
