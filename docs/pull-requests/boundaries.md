@@ -101,13 +101,27 @@ What it checks:
 Which release's rules judge that config is the release the tree says it is. An
 ordinary pull request changes nothing about which release the tree is, so the
 validator on the default branch judges it by its own rules and downloads nothing.
-An update pull request's tree is a newer release than that validator, which has
-never heard of a key that release added — so for that tree the validator reads the
-release's own declaration of its keys and values out of the release asset of the
-tag the tree names. Where it cannot establish them — the tree has no release
-manifest, no such release exists, or that release shipped no declaration — it says
-the check could not be performed and fails, rather than passing the tree by
-default.
+A tree naming another release would be judged by that release's own declaration of
+the keys and values it accepts, read out of the release asset of the tag — and
+where that cannot be established (no release manifest, no such release, no
+declaration in its asset) the check is reported as one that could not be performed
+rather than the tree passing by default. In practice such a tree is not validated
+at all; the next paragraph is what happens to it instead.
+
+One pull request is not judged this way: an update. Its tree is a whole release —
+the delivery tree overwritten, definitions, skills and config included — so the
+validator on the default branch, being the older release, would be reading
+definitions no rule of its own knows. What decides its fate instead is the one
+thing the older machinery can establish: that the code the update would deploy,
+everything under `.github/atomaton-runtime/` and `.github/workflows/`, is the
+release asset's own, byte for byte, at the commit that overwrote the tree. The
+commit is where the criteria are pinned, not the branch's head, so the follow-up
+commits that restore a project's own files do not turn it red. That commit has to
+say which release it wrote — `Atomaton-Overwrite: <tag>` — and the tree has to name
+the same one: a pull request that merely claims a version, with no such commit
+behind it, is refused. So is a path that differs, an overwrite commit absent from
+the history, or a release that cannot be read, each a red check naming what it
+found. The exemption is given for a proven match, never for not knowing.
 
 What it does not check is anything that needs a run to find out. Whether your
 commands pass, whether a deployment works, whether a model answers — that is CI's

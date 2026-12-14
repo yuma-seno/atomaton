@@ -645,7 +645,14 @@ describe("generated workflows", () => {
 
     const check = steps.find((candidate) => scriptsOf(candidate).includes("validate-deliverable.ts"));
     expect(check, "no step runs validate-deliverable.ts").toBeDefined();
-    expect(check?.if, "the deliverable check must not be conditional").toBeUndefined();
+    // Conditional on exactly one thing since the first-stage update check (#1373): an
+    // update pull request's definitions are a newer release's, which this validator is
+    // too old to judge, and the step above decides that from the pull request's own
+    // history. A condition reading anything else — a config value, a branch name — would
+    // be the adopter deciding whether our integrity check runs.
+    expect(check?.if, "the deliverable check is gated on the update check and nothing else").toBe(
+      "steps.overwrite.outputs.deliverable == 'true'",
+    );
     expect(argument(check, "--root"), "the check reads the tree the checkout brought").toBe(
       String(head?.with?.path),
     );
@@ -656,6 +663,54 @@ describe("generated workflows", () => {
     );
     expect(argument(validate, "--head-tree"), "the marker scan reads the pull request's tree too").toBe(
       String(head?.with?.path),
+    );
+  });
+
+  /**
+   * An update pull request is judged by the base's own machinery, before the deliverable
+   * check it replaces (#1373).
+   *
+   * The three properties each are a way for the exemption to be given to the wrong
+   * pull request. The comparison is read out of the pull request's HISTORY — the commit
+   * carrying `Atomaton-Overwrite:` wrote that tree, and the follow-up commits on top
+   * must not turn it red — so that checkout is a full clone while every other data
+   * checkout stays shallow. It is a step of its own, before the deliverable check,
+   * because a refusal has to reach the verdict script as a red verdict rather than as a
+   * dead job. And the two files it writes are the ones the verdict reads: the exemption
+   * is then a decision the script is told about, not an absence it has to guess at.
+   */
+  test("an update pull request is judged against the release before the deliverable check", () => {
+    const steps = stepsIn("atomaton-validate-pr.yml", "validate");
+    const check = steps.find((candidate) => scriptsOf(candidate).includes("verify-update-overwrite.ts"));
+    expect(check, "no step runs verify-update-overwrite.ts").toBeDefined();
+
+    const head = steps.find(
+      (candidate) => candidate.uses?.startsWith("actions/checkout@") && candidate.with?.path !== undefined,
+    );
+    expect(argument(check, "--root"), "the comparison is of the pull request's own tree").toBe(
+      String(head?.with?.path),
+    );
+    expect(
+      head?.with?.["fetch-depth"],
+      "the overwrite commit is found in the history, so this checkout is not shallow",
+    ).toBe(0);
+
+    const report = "${RUNNER_TEMP}/atomaton-update-overwrite-problems.txt";
+    const exempt = "${RUNNER_TEMP}/atomaton-update-exempt.txt";
+    expect(argument(check, "--report"), "a refusal names the paths that differ").toBe(report);
+    expect(argument(check, "--exempt"), "and an exemption says why the check does not apply").toBe(exempt);
+
+    const validate = steps.find((candidate) => scriptsOf(candidate).includes("validate-pull-request.ts"));
+    expect(argument(validate, "--update-report"), "the verdict reads the refusal").toBe(report);
+    expect(argument(validate, "--update-exempt"), "and the exemption").toBe(exempt);
+
+    // A refusal exits 1 and must not kill the job: the check run and the comment are
+    // written by the next step, and a job that dies leaves the context pending forever.
+    expect(executed(check), "a refusal is a verdict, not a dead job").toContain(
+      `[ -s "${report}" ]`,
+    );
+    expect(at(steps, check?.name ?? ""), "the judgement comes before what it replaces").toBeLessThan(
+      at(steps, "Validate the deliverable this pull request would merge"),
     );
   });
 

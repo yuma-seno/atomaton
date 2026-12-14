@@ -10,6 +10,7 @@ import { RUN_DIR_EXPR } from "./runner/paths.ts";
 import { ref as expireChecksWaitRef } from "../entrypoints/machinery/expire-checks-wait.ts";
 import { ref as validatePullRequestRef } from "../entrypoints/machinery/validate-pull-request.ts";
 import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate-deliverable.ts";
+import { ref as verifyUpdateOverwriteRef } from "../entrypoints/machinery/verify-update-overwrite.ts";
 import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch-agent.ts";
 import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
 import { WAIT_CEILING_MINUTES, WAIT_MARGIN_MINUTES } from "../domain/delivery/wave-plan.ts";
@@ -87,6 +88,69 @@ const DELIVERABLE_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-problems.txt";
 const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.txt";
 
 /**
+ * Where the update-overwrite check writes what it found, before the deliverable check
+ * is either run or skipped.
+ *
+ * Two files, both written on every path the check reaches, for the reason the two above
+ * are files: one of them is a list of paths, and an absent file means the step did not
+ * run. They are handed to `validate-pull-request.ts`, which is what turns them into
+ * failing checks and a comment — so the step that writes them must not be the step that
+ * decides to stop the job.
+ */
+const UPDATE_REPORT = "${RUNNER_TEMP}/atomaton-update-overwrite-problems.txt";
+const UPDATE_EXEMPT = "${RUNNER_TEMP}/atomaton-update-exempt.txt";
+
+/**
+ * Ask the one question the base's machinery CAN answer about a tree from another
+ * release: would the code it deploys be that release's code?
+ *
+ * An update pull request's `.github/atomaton/` is a newer release's definitions, and the
+ * validator on the default branch is the older one — it cannot know what the newer
+ * release added, so it stops on every update and the alternative was a branch-name
+ * exemption any pull request could claim. `scripts/verify-update-overwrite.ts` answers
+ * from the pull request's own history instead: the commit carrying
+ * `Atomaton-Overwrite: <tag>` wrote that tree, and its machinery paths are compared
+ * byte for byte against `<tag>`'s release asset. Matching, and the deliverable check
+ * does not apply; not matching, and the differences are named.
+ *
+ * Ordinary pull requests are unaffected: a tree naming the default branch's own release
+ * writes nothing in either file, and the step below runs exactly as it always has.
+ *
+ * The exit code is handled the way `deliverableStep`'s is, and for its reason: 1 is a
+ * verdict about the pull request and must reach the script that writes the check run,
+ * while a non-zero exit with nothing written is this step having failed, which fails the
+ * job rather than being reported as a tree nobody could judge.
+ */
+const overwriteStep = new TypedOutputsStep(
+  {
+    name: "Check an update pull request's machinery against the release it overwrote from",
+    id: "overwrite",
+    shell: "bash",
+    // A release asset of the tag the tree names, from this repository's releases. Nothing
+    // under the pull request's tree is executed, and the tag is only a claim: the asset
+    // binds itself to the tag it was downloaded by. See `scripts/verify-update-overwrite.ts`.
+    env: { GH_TOKEN: "${{ github.token }}" },
+    run: `STATUS=0
+${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyUpdateOverwriteRef, {
+    root: PR_HEAD_DIR,
+    report: UPDATE_REPORT,
+    exempt: UPDATE_EXEMPT,
+  })} || STATUS=\$?
+if [ "\$STATUS" -ne 0 ] && [ ! -s "${UPDATE_REPORT}" ]; then
+  echo "::error::the update overwrite check did not run and gave no reason; see the log above"
+  exit 1
+fi
+if [ -s "${UPDATE_EXEMPT}" ] || [ -s "${UPDATE_REPORT}" ]; then
+  echo "deliverable=false" >> "\$GITHUB_OUTPUT"
+else
+  echo "deliverable=true" >> "\$GITHUB_OUTPUT"
+fi
+`,
+  },
+  ["deliverable"] as const,
+);
+
+/**
  * Check the deliverable, and let both of its answers through to the next step.
  *
  * The distinction the exit code carries is the point. 1 means the deliverable is
@@ -108,6 +172,13 @@ const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.tx
 const deliverableStep = new TypedOutputsStep({
   name: "Validate the deliverable this pull request would merge",
   shell: "bash",
+  // Skipped for an update pull request, and for one of the two answers the step above
+  // gives: exempted, where the machinery is a newer release's and so are the definitions
+  // this script's rules are too old to judge; refused, where the differing paths are the
+  // verdict instead. `validate-pull-request.ts` reads the same two files, so the skip is a
+  // recorded answer rather than an absence it has to guess at — and the condition reads
+  // that step and nothing else, so no project setting decides whether this runs.
+  if: `${overwriteStep.rawOutputs.deliverable} == 'true'`,
   // The one credential this step needs, and the only thing it is for: a tree from
   // another release is judged by that release's own config declaration, which the
   // script downloads from the release asset of the version the tree names. Nothing
@@ -158,6 +229,11 @@ const validateStep = new TypedOutputsStep(
       // them is waiting for somebody to resolve it rather than failing at the work, and
       // this is where the pull request is told which of the two it is (#674).
       "head-tree": PR_HEAD_DIR,
+      // What the step above found. A refusal is a red verdict of its own, and an
+      // exemption is what makes the deliverable check's absence a decision rather than a
+      // step that died: with neither, the check ran and its report is the whole answer.
+      "update-report": UPDATE_REPORT,
+      "update-exempt": UPDATE_EXEMPT,
     })}\n`,
   },
   // `ci_run` is the run this wait was on, and one reader below needs it: the expiry that
@@ -257,9 +333,13 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
     },
     [
       defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+      // With its history, unlike every other data checkout: the overwrite check reads
+      // the commit that wrote this tree out of the branch's log, and a shallow clone
+      // would answer "no such commit" about every genuine update.
       dataCheckout("Checkout the pull request's own tree, as data", {
         ref: "${{ inputs.branch }}",
         path: PR_HEAD_DIR,
+        "fetch-depth": 0,
       }),
       new SetupBunAction({ name: "Setup Bun" }),
       // The version the runner would install by default. A dispatch that overrides
@@ -267,6 +347,7 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
       // deliverable as the default-version binary does — which is what a repository
       // that never overrides it gets, and what an adopter's next run will use.
       installAtomaCliStep(ATOMA_DEFAULT_VERSION),
+      overwriteStep,
       deliverableStep,
       validateStep,
       // Through `scripts/dispatch-agent.ts`, and so through `adapters/actions/dispatch.ts`, rather

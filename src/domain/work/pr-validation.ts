@@ -77,6 +77,7 @@ export type ValidationVerdict =
   | "failed"
   | "no-conclusion"
   | "deliverable-invalid"
+  | "machinery-mismatch"
   | "dispatch-refused"
   | "deliverable-unchecked";
 
@@ -213,6 +214,16 @@ export interface ValidationInput {
    * hand anyone. Here there is one, and its author is the agent that just wrote it.
    */
   deliverableProblems?: readonly string[];
+  /**
+   * The machinery paths an update pull request carries that are not the release it
+   * overwrote from's, from `verify-update-overwrite.ts`. Absent is the normal case.
+   *
+   * Its own field rather than more `deliverableProblems`, because the headline this
+   * domain renders for those is `.github/atomaton/ is not internally consistent` — and a
+   * brief saying that about a runtime script sends its reader to the wrong files. Same
+   * reason `dispatchRefused` sits apart from them.
+   */
+  machineryProblems?: readonly string[];
   /**
    * Why the check workflow could not be started, when `ciDispatchArgs` refused every
    * form. Absent is the normal case.
@@ -432,6 +443,23 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   // leaves the required context pending forever — a pull request only a human can
   // rescue, for a mistake an agent makes in the ordinary course of editing its own
   // tool surface.
+  // The update pull request's machinery, before the definitions below: where a tree's
+  // code is not the release's, nothing about its definitions is worth saying, and CI was
+  // not run for either. Its own verdict and its own sentence, because "not internally
+  // consistent" is a claim about `.github/atomaton/` and this one is about the code.
+  const machineryProblems = input.machineryProblems ?? [];
+  if (machineryProblems.length > 0) {
+    const count = `${machineryProblems.length} difference${machineryProblems.length === 1 ? "" : "s"}`;
+    const headline =
+      `the machinery this pull request would deploy is not the release it overwrote from's ` +
+      `(${count}), so CI was not run.`;
+    return {
+      verdict: "machinery-mismatch",
+      ...next,
+      summary: handedOn ? headline : `${headline}${askFor(engineerAgent)}`,
+    };
+  }
+
   const deliverableProblems = input.deliverableProblems ?? [];
   if (deliverableProblems.length > 0) {
     const count = `${deliverableProblems.length} problem${deliverableProblems.length === 1 ? "" : "s"}`;
