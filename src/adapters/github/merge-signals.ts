@@ -28,7 +28,7 @@ import { listComments, type Comment } from "./thread.ts";
 import { readPullRequest } from "./pull-request.ts";
 import { readBranchRules } from "./branch-rules.ts";
 import { branchOfIssue } from "./branch-names.ts";
-import { parentIssueOf } from "./parent-issue.ts";
+import { parentChain, parentIssueOf } from "./parent-issue.ts";
 import { HOLD_TAG, PARENT_ISSUE_TAG } from "./tags.ts";
 import { getGovernedPaths, getMergeGates, getMergePolicy, getWorkflowName } from "../../adapters/runner/config.ts";
 import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
@@ -357,16 +357,25 @@ function readCiRunsNamingHead(repo: string, sha: string): { active: ActiveRun[];
 }
 
 /**
- * Whether this pull request merges into a parent issue's branch, read from the tree.
+ * Whether this pull request merges into a branch of the tree it delivers, read from
+ * the tree.
  *
- * A stacked merge is not a name: it is a pull request whose base is the branch of the
- * parent of the issue it delivers. So three facts are read, and this answers the tree
- * only when all three are there and agree:
+ * A stacked merge is not a name: it is a pull request whose base is a work branch
+ * that an ancestor of the issue it delivers owns. So these facts are read, and this
+ * answers the tree only when they are there and agree:
  *
  *   1. the issue the pull request delivers — `atomaton:parent-issue` in its body,
  *      written by `create_pr` for every pull request, stacked or not;
- *   2. that issue's parent — GitHub's own sub-issue link, through `parentIssueOf`;
- *   3. the base branch being the branch that parent owns — `branchOfIssue`.
+ *   2. that issue's parent, then its parent, and so on — GitHub's own sub-issue link,
+ *      through `parentIssueOf`;
+ *   3. the base branch being the branch one of them owns — `branchOfIssue`.
+ *
+ * The walk is what makes a grandchild a stacked merge too. A parent whose own branch
+ * was delivered upward leaves its children stacked on the branch that delivery landed
+ * in, which belongs to a grandparent (`workBranchOf` in `branch-placement.ts`); a rule
+ * that stopped at the immediate parent would judge that merge as a delivery to the
+ * base, refusing it for a person under `merge.policy: manual` and reading it at the
+ * wrong level under every other gate.
  *
  * Every failure answers `null`, which leaves the delivery checks ON. Three of them
  * are worth naming: a body with no parent tag, which is a pull request `create_pr`
@@ -375,16 +384,22 @@ function readCiRunsNamingHead(repo: string, sha: string): { active: ActiveRun[];
  * why. The direction is the point: a merge whose target the tree does not establish
  * is exactly the merge `merge.policy`, `merge.governed_paths` and `merge.gates` least
  * want to skip. The same tree decides where the child's work was cut — `stackedBaseFor`
- * in `branch-placement.ts` cuts it from this parent's branch — so the branch this
- * answers for is the one the child was written against.
+ * in `branch-placement.ts` cuts it from the branch this answers for.
  */
 export function stackedMergeOf(repo: string, body: string, baseRefName: string): StackedMerge | null {
   const deliveryIssue = PARENT_ISSUE_TAG.readProse(body);
   if (deliveryIssue === undefined) return null;
-  const parent = parentIssueOf(repo, deliveryIssue);
-  if (!parent.known || parent.parent === 0) return null;
-  if (branchOfIssue(parent.parent) !== baseRefName) return null;
-  return { deliveryIssue, parentIssue: parent.parent, baseRefName };
+  const above = parentChain<number>(deliveryIssue, (current) => ({
+    data: current,
+    parent: parentIssueOf(repo, current),
+  }));
+  for (const hop of above) {
+    if (!hop.parent.known || hop.parent.parent === 0) return null;
+    if (branchOfIssue(hop.parent.parent) === baseRefName) {
+      return { deliveryIssue, baseBranchOwner: hop.parent.parent, baseRefName };
+    }
+  }
+  return null;
 }
 
 /**

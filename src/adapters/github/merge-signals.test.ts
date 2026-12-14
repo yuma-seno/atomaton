@@ -99,7 +99,7 @@ interface Answer {
     stale: boolean;
   }[];
   governanceUnknown?: string;
-  stackedMerge?: { deliveryIssue: number; parentIssue: number; baseRefName: string } | null;
+  stackedMerge?: { deliveryIssue: number; baseBranchOwner: number; baseRefName: string } | null;
   activeRuns?: { name: string; evidence: { status: string } }[];
   headStarted?: boolean;
   gateProblems?: string[];
@@ -279,8 +279,59 @@ describe("how gatherMergeSignals reads one pull request", () => {
       );
       expect(answer.stackedMerge).toEqual({
         deliveryIssue: 13,
-        parentIssue: 12,
+        baseBranchOwner: 12,
         baseRefName: "atomaton/issue-12",
+      });
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
+  /**
+   * A grandchild, when its parent's own work has already been delivered upward: the
+   * branch the parent's work lives on is then its own parent's, and a child cut from
+   * there opens its pull request against it. The tree says this merge is a checkpoint
+   * as well — refusing it as a delivery would put every child of a delivered parent in
+   * front of a person before the aggregate could be judged at all.
+   */
+  test("a pull request into a grandparent issue's branch is a stacked merge too", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          {
+            match: ["pr", "view", "7", "isDraft,author"],
+            stdout: JSON.stringify({
+              ...PR_VIEW,
+              baseRefName: "atomaton/issue-11",
+              body: "<!-- atomaton:parent-issue=13 -->\nPart of #13\n",
+            }),
+          },
+          {
+            match: ["pr", "view", "7", "mergeStateStatus"],
+            stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }),
+          },
+          { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+          RUNS_ON_HEAD,
+          { match: ["rules/branches/atomaton/issue-11"], stdout: "[]" },
+          { match: ["pulls/7/files"], stdout: "" },
+          // #13 is #12's child and #12 is #11's: the walk passes over #12, whose own
+          // branch was delivered into #11's and deleted with that merge.
+          {
+            match: ["graphql", "num=13"],
+            stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }),
+          },
+          {
+            match: ["graphql", "num=12"],
+            stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 11 } } } } }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.stackedMerge).toEqual({
+        deliveryIssue: 13,
+        baseBranchOwner: 11,
+        baseRefName: "atomaton/issue-11",
       });
     } finally {
       cleanUp();

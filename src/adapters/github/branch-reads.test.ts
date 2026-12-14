@@ -202,6 +202,34 @@ const SUB_ISSUE: FakeGhRule = {
   stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }),
 };
 
+/**
+ * The pull requests GitHub answers for `branch`, as the two fields the walk reads.
+ *
+ * The path is the one `pullRequestsFrom` asks: a head filter on the branch, so a rule
+ * for one branch cannot answer for another.
+ */
+function pullRequestsFrom(
+  branch: string,
+  prs: { base: string; head: string; mergeCommit?: string }[],
+): FakeGhRule {
+  return {
+    match: ["pulls", `head=o:${branch}`],
+    stdout: JSON.stringify(
+      prs.map((pr) => ({
+        merged_at: "2026-01-01T00:00:00Z",
+        head: { sha: pr.head },
+        merge_commit_sha: pr.mergeCommit ?? "",
+        base: { ref: pr.base },
+      })),
+    ),
+  };
+}
+
+/** No merged pull request from `branch`: the parent never committed, or never delivered. */
+function noPullRequestsFrom(branch: string): FakeGhRule {
+  return pullRequestsFrom(branch, []);
+}
+
 /** The `git/refs` POST that creates a branch, and nothing else about it. */
 function createsBranch(ghCalls: string[][]): boolean {
   return ghCalls.some((argv) => argv.some((arg) => arg.includes("git/refs")) && argv.includes("POST"));
@@ -227,7 +255,7 @@ describe("branch-placement.ts creation path", () => {
     try {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
       const { value, ghCalls } = run<{ base: string }>(body, work, {
-        rules: [SUB_ISSUE, { match: ["api", "git/refs"], stdout: "" }],
+        rules: [SUB_ISSUE, noPullRequestsFrom("atomaton/issue-12"), { match: ["api", "git/refs"], stdout: "" }],
       });
       // The fetch after the creation fails, because the fake `gh` created nothing on
       // the remote -- so the base falls back. What is asserted is that the creation
@@ -261,7 +289,7 @@ describe("branch-placement.ts creation path", () => {
 
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
       const { ghCalls } = run<{ base: string }>(body, work, {
-        rules: [SUB_ISSUE, { match: ["api", "git/refs"], stdout: "" }],
+        rules: [SUB_ISSUE, noPullRequestsFrom("atomaton/issue-12"), { match: ["api", "git/refs"], stdout: "" }],
       });
       // The fake `gh` creates nothing on the remote, so the fetch after the creation
       // still falls back — as in the test above. What is asserted is the commit the
@@ -279,10 +307,129 @@ describe("branch-placement.ts creation path", () => {
     try {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
       const { value, ghCalls } = run<{ base: string }>(body, repo, {
-        rules: [SUB_ISSUE, { match: ["api", "git/refs"], stdout: "" }],
+        rules: [SUB_ISSUE, noPullRequestsFrom("atomaton/issue-12"), { match: ["api", "git/refs"], stdout: "" }],
       });
       // Cut from the base instead — the pre-stacking behaviour — and, crucially, the
       // parent's branch is not created at a commit this run happens to be on.
+      expect(value.base).toBe("");
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  /**
+   * hisho #305/#306, the defect this suite exists for now. A merge deletes the head
+   * branch, so `atomaton/issue-12` is gone the moment #12's work is delivered into
+   * `atomaton/issue-290`. Asking only whether that branch exists answers "the parent
+   * has no branch yet", and the child is cut from the base tip — a tree without a line
+   * of the parent's work, whose next merge collides with changes the child could not
+   * see.
+   *
+   * The merged pull request from the branch is where the answer is: its base ref is the
+   * branch the parent's work went into, and that is the tree the child has to be cut
+   * from.
+   */
+  test("a parent branch delivered into its own parent's branch is followed there", () => {
+    const { root, work } = makeRemote(["atomaton/issue-290"]);
+    try {
+      const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
+      const { value, ghCalls } = run<{ base: string }>(body, work, {
+        rules: [
+          SUB_ISSUE,
+          pullRequestsFrom("atomaton/issue-12", [{ base: "atomaton/issue-290", head: "a1b2c3" }]),
+          // The branch it was delivered into carries the work now, and has not been
+          // delivered onward itself.
+          noPullRequestsFrom("atomaton/issue-290"),
+          { match: ["api", "git/refs"], stdout: "" },
+        ],
+      });
+      expect(value.base).toBe("atomaton/issue-290");
+      // Nothing was created: the branch the child stacks on already exists, and making
+      // a parent branch here is the defect itself.
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  /**
+   * The same branch that was NOT deleted on merge. Stacking on merged history is what
+   * the tree's rule forbids, and a child's pull request aimed at it would deliver
+   * nowhere — nothing merges that branch upward again. So a branch whose tip is one a
+   * landing produced is followed too, exactly as an absent one is.
+   */
+  test("a parent branch still on origin after its merge is followed as well", () => {
+    const { root, seed, work } = makeRemote(["atomaton/issue-12", "atomaton/issue-290"]);
+    try {
+      const tip = git(seed, "rev-parse", "atomaton/issue-12");
+      const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
+      const { value, ghCalls } = run<{ base: string }>(body, work, {
+        rules: [
+          SUB_ISSUE,
+          pullRequestsFrom("atomaton/issue-12", [{ base: "atomaton/issue-290", head: tip }]),
+          noPullRequestsFrom("atomaton/issue-290"),
+          { match: ["api", "git/refs"], stdout: "" },
+        ],
+      });
+      expect(value.base).toBe("atomaton/issue-290");
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  /**
+   * A branch that has taken no work since its last merge is the ordinary stacked case,
+   * and the one thing the walk must not break: the parent's own branch is the cut
+   * point while it still carries undelivered work.
+   */
+  test("a parent branch with no landing is the cut point itself", () => {
+    const { root, work } = makeRemote(["atomaton/issue-12"]);
+    try {
+      const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
+      const { value, ghCalls } = run<{ base: string }>(body, work, {
+        rules: [SUB_ISSUE, noPullRequestsFrom("atomaton/issue-12"), { match: ["api", "git/refs"], stdout: "" }],
+      });
+      expect(value.base).toBe("atomaton/issue-12");
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  /**
+   * The parent's work was delivered all the way to the base branch: the tree the child
+   * needs IS the base branch, and creating a parent branch at its tip would leave a
+   * branch with no route upward.
+   */
+  test("a parent whose work reached the base branch cuts from the base branch", () => {
+    const { root, work } = makeRemote();
+    try {
+      const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
+      const { value, ghCalls } = run<{ base: string }>(body, work, {
+        rules: [SUB_ISSUE, pullRequestsFrom("atomaton/issue-12", [{ base: "main", head: "a1b2c3" }])],
+      });
+      expect(value.base).toBe("");
+      expect(createsBranch(ghCalls)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  /**
+   * A pull-request read that failed is not "nothing has landed from this branch". The
+   * two are the same answer only if the defect above is acceptable, and it is not: the
+   * walk cannot tell whether the branch it found is the tree the child belongs on, so
+   * it cuts from the base rather than creating a parent branch over the real one.
+   */
+  test("a pull-request list that cannot be read does not create the parent branch", () => {
+    const { root, work } = makeRemote();
+    try {
+      const body = `process.stdout.write(JSON.stringify({ base: placement.stackedBaseFor("o/r", 1) }));`;
+      const { value, ghCalls } = run<{ base: string }>(body, work, {
+        rules: [SUB_ISSUE, { match: ["api", "git/refs"], stdout: "" }],
+      });
       expect(value.base).toBe("");
       expect(createsBranch(ghCalls)).toBe(false);
     } finally {
@@ -301,8 +448,31 @@ describe("branch-placement.ts creation path", () => {
       const body = `process.stdout.write(JSON.stringify({ base: placement.stackedPrBase("o/r") ?? null }));`;
       const { value } = run<{ base: string | null; threw?: string }>(body, repo, { rules: [SUB_ISSUE], env: { TYPE: "issue", NUMBER: "1" } });
       const threw = (value as { threw?: string }).threw ?? "";
-      expect(threw).toContain("Cannot tell whether atomaton/issue-12 exists on origin");
+      expect(threw).toContain("cannot tell where #12's work lives".replace("cannot", "Cannot"));
+      expect(threw).toContain("could not read 'atomaton/issue-12' from origin");
       expect(threw).toContain("Retry the call");
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  /**
+   * The pull request has to aim where the work was cut from, or a child cut from one
+   * branch opens a pull request against another. Same walk, same answer.
+   */
+  test("stackedPrBase aims at the branch the parent's work was delivered into", () => {
+    const { root, work } = makeRemote(["atomaton/issue-290"]);
+    try {
+      const body = `process.stdout.write(JSON.stringify({ base: placement.stackedPrBase("o/r") ?? null }));`;
+      const { value } = run<{ base: string | null }>(body, work, {
+        rules: [
+          SUB_ISSUE,
+          pullRequestsFrom("atomaton/issue-12", [{ base: "atomaton/issue-290", head: "a1b2c3" }]),
+          noPullRequestsFrom("atomaton/issue-290"),
+        ],
+        env: { TYPE: "issue", NUMBER: "1" },
+      });
+      expect(value.base).toBe("atomaton/issue-290");
     } finally {
       rmSync(root, { recursive: true, force: true, maxRetries: 5 });
     }

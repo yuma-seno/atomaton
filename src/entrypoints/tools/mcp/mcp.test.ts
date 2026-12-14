@@ -429,6 +429,8 @@ function stackedRunEnv(dir: string): Record<string, string> {
     FAKE_GH_RESPONSES: JSON.stringify([
       { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 149 } } } } }) },
       { match: ["matching-refs"], stdout: "[]" },
+      // #149's branch has no landing of its own: the branch #149 owns is the cut point itself.
+      { match: ["head=owner:atomaton/issue-149"], stdout: "[]" },
       { match: ["pr", "list"], stdout: "[]" },
       { match: ["workflow", "run"], stdout: "" },
     ]),
@@ -785,6 +787,9 @@ describe("mcp/github.ts", () => {
           FAKE_GH_RESPONSES: JSON.stringify([
             // #1 is a sub-issue of #12, and #12's branch is the base.
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // `stackedPrBase` follows #12's branch to where its work went; nothing has
+            // landed from it, so it is still the cut point and the base.
+            { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             { match: ["workflow", "run"], stdout: "" },
@@ -842,6 +847,9 @@ describe("mcp/github.ts", () => {
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // `stackedPrBase` follows #12's branch to where its work went; nothing has
+            // landed from it, so it is still the cut point and the base.
+            { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             { match: ["workflow", "run"], stdout: "" },
@@ -901,6 +909,9 @@ describe("mcp/github.ts", () => {
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // `stackedPrBase` follows #12's branch to where its work went; nothing has
+            // landed from it, so it is still the cut point and the base.
+            { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             { match: ["workflow", "run"], stdout: "" },
@@ -952,6 +963,9 @@ describe("mcp/github.ts", () => {
           FAKE_GH_LOG: join(dir, "gh.log"),
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // `stackedPrBase` follows #12's branch to where its work went; nothing has
+            // landed from it, so it is still the cut point and the base.
+            { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             { match: ["workflow", "run"], code: 1 },
@@ -1021,6 +1035,9 @@ describe("mcp/github.ts", () => {
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // `stackedPrBase` follows #12's branch to where its work went; nothing has
+            // landed from it, so it is still the cut point and the base.
+            { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             // The first ask is refused, the way the GitHub window refused it; the second
@@ -1089,6 +1106,9 @@ describe("mcp/github.ts", () => {
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // `stackedPrBase` follows #12's branch to where its work went; nothing has
+            // landed from it, so it is still the cut point and the base.
+            { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             { match: ["workflow", "run"], stdout: "" },
@@ -1157,6 +1177,9 @@ describe("mcp/github.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // `stackedPrBase` follows #12's branch to where its work went; nothing has
+            // landed from it, so it is still the cut point and the base.
+            { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             { match: ["workflow", "run"], stdout: "" },
@@ -1273,6 +1296,9 @@ describe("mcp/github.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // `stackedPrBase` follows #12's branch to where its work went; nothing has
+            // landed from it, so it is still the cut point and the base.
+            { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             { match: ["workflow", "run"], code: 1 },
@@ -1328,6 +1354,9 @@ describe("mcp/github.ts", () => {
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            // `stackedPrBase` follows #12's branch to where its work went; nothing has
+            // landed from it, so it is still the cut point and the base.
+            { match: ["head=owner:atomaton/issue-12"], stdout: "[]" },
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             // The waiting comment, and the notice the failure path posts after it.
@@ -7506,7 +7535,10 @@ describe("mcp/atomaton.ts", () => {
             // tip has landed nowhere.
             { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) },
             { match: ["head=owner:atomaton/issue-1069"], stdout: "[]" },
-            // #1069 is under #1057, so the work has to reach the parent's branch.
+            // #1069 is under #1057, so the work has to reach the parent's branch — which
+            // is the parent's, and not somewhere above it: no landing out of #1057's
+            // branch has moved its work upward.
+            { match: ["head=owner:atomaton/issue-1057"], stdout: "[]" },
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 1057 } } } } }) },
           ]),
         },
@@ -7558,6 +7590,7 @@ describe("mcp/atomaton.ts", () => {
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-1069", object: { sha: "ce8798c" } }]) },
             { match: ["head=owner:atomaton/issue-1069"], stdout: "[]" },
+            { match: ["head=owner:atomaton/issue-1057"], stdout: "[]" },
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 1057 } } } } }) },
             // resolveNotify: the notify tag is on the issue itself, so the walk
             // stops at the first hop.

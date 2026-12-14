@@ -136,9 +136,8 @@ export function listedIssueBranches(repo: string, issueNumber: number): ListedBr
 export function collectIssueBranches(repo: string, issueNumber: number): IssueBranchesRead {
   const listed = listedIssueBranches(repo, issueNumber);
   if (!listed.known) return listed;
-  const owner = repo.split("/", 1)[0] ?? "";
   const branches = listed.branches.map((entry) => {
-    const read = tipDelivered(repo, owner, entry.name, entry.tip);
+    const read = tipDelivered(repo, entry.name, entry.tip);
     // A failed read stays "unmerged": resuming a branch that turned out to have
     // nothing new costs a run that starts one branch too early, and reporting a
     // branch with undelivered work as landed loses it. The failure is carried so a
@@ -161,6 +160,9 @@ export function collectIssueBranches(repo: string, issueNumber: number): IssueBr
  * list is paginated newest-first, so a branch whose pull request has since
  * fallen off the first page would read as unmerged. The number of branches one
  * issue owns is small, and this is only reached for those.
+ *
+ * The read itself is `pullRequestsFrom`, shared with the branch walk in
+ * `branch-placement.ts` that follows a delivered branch to where its work went.
  *
  * ## Why the tip is part of the question
  *
@@ -222,17 +224,62 @@ export type TipDelivered =
  * branch other than its destination is exactly the shape #1156 holds a close
  * on, and it is "delivered" to the resume rule.
  */
-export function tipDelivered(
-  repo: string,
-  owner: string,
-  branch: string,
-  tip: string,
-  into?: string,
-): TipDelivered {
+export function tipDelivered(repo: string, branch: string, tip: string, into?: string): TipDelivered {
   // No tip to compare against, so the pull requests answer nothing. "Undelivered"
   // is the direction that resumes a branch which may have been delivered; the
   // other loses one that has not been.
   if (!tip) return { known: true, delivered: false };
+  const prs = pullRequestsFrom(repo, branch);
+  if (!prs.known) return prs;
+  return {
+    known: true,
+    delivered: prs.merged.some((pr) => landingAt(pr, tip) && (into === undefined || pr.base === into)),
+  };
+}
+
+/**
+ * Whether this landing left `tip` on its base: the commit it delivered, or the merge
+ * commit it created.
+ *
+ * The one spelling of "this branch's work is delivered". `tipDelivered` asks it of a
+ * branch that is still there; `workBranchOf` in `branch-placement.ts` asks it to find
+ * the landing whose base the work moved to.
+ */
+export function landingAt(pr: BranchPullRequest, tip: string): boolean {
+  return pr.head === tip || pr.mergeCommit === tip;
+}
+
+/** One pull request FROM a named branch, reduced to what the branch questions ask of it. */
+export interface BranchPullRequest {
+  /** The branch it merged into — where the work from `head` went. */
+  readonly base: string;
+  /** The commit delivered from the branch. */
+  readonly head: string;
+  /** The commit the landing left on its base: a merge commit, or `head` itself. */
+  readonly mergeCommit: string;
+  /** When it landed. The list is newest landing first, which is the order an absent branch is read in. */
+  readonly mergedAt: string;
+}
+
+export type BranchPullRequestsRead =
+  | { readonly known: true; readonly merged: BranchPullRequest[] }
+  | { readonly known: false; readonly why: string };
+
+/**
+ * Every pull request FROM `branch` that has merged, newest landing first.
+ *
+ * The one read behind both questions asked of a branch's landings: whether this
+ * branch's work is delivered (`tipDelivered`), and — when the branch itself is gone
+ * — which branch took the work in (`branch-placement.ts`, where a sub-issue stacks
+ * on the branch its parent's work was delivered into).
+ *
+ * By head branch, so a child's landing INTO `branch` never appears here; that is a
+ * base-side question with the opposite answer. A head branch GitHub has since
+ * deleted still answers: the pull request keeps its head name, which is the whole
+ * reason a deleted branch can be followed to its destination at all.
+ */
+export function pullRequestsFrom(repo: string, branch: string): BranchPullRequestsRead {
+  const owner = repo.split("/", 1)[0] ?? "";
   const prs = gh("api", `repos/${repo}/pulls?state=all&per_page=100&head=${owner}:${branch}`);
   if (prs.code) {
     const why = `could not read pull requests for ${branch}: ${(prs.stderr || prs.stdout).trim()}`;
@@ -248,12 +295,15 @@ export function tipDelivered(
     }[];
     return {
       known: true,
-      delivered: parsed.some(
-        (pr) =>
-          Boolean(pr.merged_at) &&
-          (into === undefined || pr.base?.ref === into) &&
-          (pr.head?.sha === tip || pr.merge_commit_sha === tip),
-      ),
+      merged: parsed
+        .filter((pr) => Boolean(pr.merged_at))
+        .map((pr) => ({
+          base: pr.base?.ref ?? "",
+          head: pr.head?.sha ?? "",
+          mergeCommit: pr.merge_commit_sha ?? "",
+          mergedAt: pr.merged_at ?? "",
+        }))
+        .sort((a, b) => (a.mergedAt === b.mergedAt ? 0 : a.mergedAt < b.mergedAt ? 1 : -1)),
     };
   } catch {
     const why = `pull request list for ${branch} was not valid JSON`;

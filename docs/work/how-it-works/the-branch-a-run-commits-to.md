@@ -23,7 +23,17 @@
   carries it to release. `merge.policy`, `merge.governed_paths` and `merge.gates`
   are not applied to that merge either, for the same reason: they describe the
   merge into the base branch, and the parent's own pull request is judged against
-  all three on the whole aggregate.
+  all three on the whole aggregate. The merge that skips them is the one into a
+  branch any ancestor owns, not only the immediate parent's — a deeper child
+  stacks on a grandparent's branch, and that merge is the same checkpoint.
+- A parent's branch stops existing the moment its own work is delivered, so the
+  branch a child stacks on is found by following the delivery: cut from the branch
+  the parent's work was merged into — a grandparent's branch, or the base branch
+  once the work has gone all the way up — not from a parent branch made again from
+  the base tip. Only a parent that has never committed leaves no branch of its own,
+  and only then is one created. A branch that merged but was not deleted counts as
+  delivered too: its work has already gone where the merge put it, and nothing
+  merges that branch upward again.
 - The run is checked out on the base branch, so it learns where its work goes only
   at the first commit — by which time the parent's branch may have moved in the
   same files. The work is carried across as a three-way merge: the changes are

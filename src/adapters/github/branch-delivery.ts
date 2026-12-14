@@ -4,11 +4,14 @@
  * complete (#1156).
  *
  * A sub-issue's branch is delivered when a pull request from it has merged into
- * the parent's branch; a root issue's, when one has merged into the base. What
- * the close used to ask was nothing: `request_close_issue` closed on the agent's
- * say-so, and #1069 closed that way with six children's pull requests merged into
- * `atomaton/issue-1069` and none out of it — the parent issue, its branch, and
- * the aggregation it promised were all done, and main had none of it.
+ * the branch its parent's work lives on; a root issue's, when one has merged into
+ * the base. What the close used to ask was nothing: `request_close_issue` closed
+ * on the agent's say-so, and #1069 closed that way with six children's pull
+ * requests merged into `atomaton/issue-1069` and none out of it — the parent
+ * issue, its branch, and the aggregation it promised were all done, and main had
+ * none of it. That branch is `workBranchOf`'s answer rather than the parent
+ * issue's own branch name: once the parent's work has been delivered upward its
+ * branch is gone, and the work it carried lands where that delivery put it.
  *
  * #1156 asks the judgment to read the issue's branch AND the destination's
  * actual state, so the delivery question is asked with the destination named:
@@ -22,15 +25,15 @@
  * whether its work landed is the failure this exists for, in the one direction
  * that loses work.
  */
-import { branchOfIssue } from "./branch-names.ts";
 import { listedIssueBranches, tipDelivered } from "./issue-branches.ts";
 import { parentIssueOf } from "./parent-issue.ts";
+import { workBranchOf } from "./branch-placement.ts";
 import { getBaseBranch } from "../runner/config.ts";
 import { gh } from "./gh.ts";
 
 /**
- * The branch an issue's work merges into: the parent's branch for a sub-issue,
- * the base branch for a root.
+ * The branch an issue's work merges into: the branch its parent's work lives on
+ * for a sub-issue, the base branch for a root.
  *
  * Where a delivery pull request aims, in other words — the same resolution
  * `branch-placement.ts` cuts a branch from and `create_pr` opens one against.
@@ -46,7 +49,18 @@ export type DestinationBranchRead =
 export function readDestinationBranch(repo: string, issue: number): DestinationBranchRead {
   const parent = parentIssueOf(repo, issue);
   if (!parent.known) return { known: false, why: parent.why };
-  if (parent.parent !== 0) return { known: true, branch: branchOfIssue(parent.parent) };
+  if (parent.parent !== 0) {
+    // The parent's branch, unless that branch's work has been delivered away: then the
+    // branch it was delivered into is where this work has to land, because that is
+    // where the parent's own work went and where the tree above it continues from.
+    // Without that, a child of a delivered parent is asked to deliver into a branch
+    // that no longer exists and its close is refused forever.
+    const work = workBranchOf(repo, parent.parent);
+    if (!work.known) return { known: false, why: work.why };
+    // `""` is the base branch — every branch the parent's work passed through has been
+    // delivered upward — which is the same answer a root issue gets below.
+    if (work.branch) return { known: true, branch: work.branch };
+  }
   // A root issue aims where `create_pr` aims: the configured base branch when
   // one is set, the repository's default branch when not. Asked of GitHub
   // rather than of the remote's HEAD symref, because the fact that decides a
@@ -94,10 +108,9 @@ export function readBranchDelivery(repo: string, issue: number): BranchDeliveryR
   const destination = readDestinationBranch(repo, issue);
   if (!destination.known) return { known: false, why: destination.why };
 
-  const owner = repo.split("/", 1)[0] ?? "";
   const undelivered: string[] = [];
   for (const branch of listed.branches) {
-    const read = tipDelivered(repo, owner, branch.name, branch.tip, destination.branch);
+    const read = tipDelivered(repo, branch.name, branch.tip, destination.branch);
     if (!read.known) return { known: false, why: read.why };
     if (!read.delivered) undelivered.push(branch.name);
   }
