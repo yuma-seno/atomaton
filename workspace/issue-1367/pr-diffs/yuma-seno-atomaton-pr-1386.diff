@@ -197,6 +197,36 @@ index b7a6a170a..1346850dc 100644
      }) === "dispatched"
    );
  }
+diff --git a/src/adapters/runner/config.test.ts b/src/adapters/runner/config.test.ts
+index 0f853e2eb..649f500b4 100644
+--- a/src/adapters/runner/config.test.ts
++++ b/src/adapters/runner/config.test.ts
+@@ -271,6 +271,25 @@ console.log(JSON.stringify({ first, second, problems: problems ?? null }));
+     }
+   });
+ 
++  /**
++   * The gate that makes the pair a pair: the name is read only when the mode asks for an
++   * agent. `pr` and `issue` take the release and open their pull request on their own, and
++   * the follow-up issue they file is a person's — a name sitting in `agents` must not
++   * start a run the mode never asked for.
++   */
++  for (const mode of ["pr", "issue"]) {
++    test(`\`${mode}\` with an agent named starts nobody`, () => {
++      const root = tree(`update:\n  on_new_release: ${mode}\nagents:\n  on_update_conflict: engineer\n`);
++      try {
++        const r = inChild(root, "console.log(JSON.stringify(config.tryGetUpdateConflictPolicy()));");
++        expect(r.status, r.stderr).toBe(0);
++        expect(JSON.parse(r.stdout)).toEqual({ agent: "", readable: true });
++      } finally {
++        removeTemp(root);
++      }
++    });
++  }
++
+   /**
+    * The third state: a file that is there, parses, and declares nothing.
+    *
 diff --git a/src/adapters/runner/config.ts b/src/adapters/runner/config.ts
 index 99f38de30..1af61ae33 100644
 --- a/src/adapters/runner/config.ts
@@ -1605,10 +1635,10 @@ index 60133c619..fd102523b 100644
  }
 diff --git a/src/entrypoints/machinery/lib/update-follow-up.test.ts b/src/entrypoints/machinery/lib/update-follow-up.test.ts
 new file mode 100644
-index 000000000..a91d32ee1
+index 000000000..68f232860
 --- /dev/null
 +++ b/src/entrypoints/machinery/lib/update-follow-up.test.ts
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,196 @@
 +import { afterAll, describe, expect, test } from "bun:test";
 +import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 +import { tmpdir } from "node:os";
@@ -1705,7 +1735,14 @@ index 000000000..a91d32ee1
 +
 +describe("filing the follow-up", () => {
 +  test("one issue is opened, with the release and the replaced path in it, and nobody is started", () => {
-+    const { answer, calls } = run({ headTree: history() }, [openIssueList, created, dispatched]);
++    // The policy is passed rather than read: `fileUpdateFollowUp`'s default reads this
++    // repository's own config.yaml, which ships `pr-agent` and a name, so a run without
++    // it starts somebody and this test would be measuring that instead of `pr`.
++    const { answer, calls } = run({ headTree: history(), policy: { agent: "", readable: true } }, [
++      openIssueList,
++      created,
++      dispatched,
++    ]);
 +    expect(answer).toEqual({ number: 1502, opened: true, why: "" });
 +
 +    const create = calls.filter((call) => call[0] === "issue" && call[1] === "create");
@@ -1719,8 +1756,11 @@ index 000000000..a91d32ee1
 +    );
 +    expect(body).toContain("<!-- atomaton:follow-up:atomaton/update-v0.2.0@v0.2.0 -->");
 +    expect(body, "the branch the restoring commits go on").toContain("atomaton/update-v0.2.0");
-+    // `pr` and `issue` name no agent: the issue is for a person.
++    // `pr` and `issue` name no agent: the issue is for a person. Nothing at all is
++    // started — no dispatch, and no directive comment either, which is what would have
++    // been posted before one.
 +    expect(calls.filter((call) => call[0] === "workflow")).toEqual([]);
++    expect(calls.filter((call) => call[0] === "api" && call.includes("POST"))).toEqual([]);
 +  });
 +
 +  /**
@@ -2070,7 +2110,7 @@ index 000000000..085aff621
 +  return root;
 +}
 diff --git a/src/entrypoints/machinery/update-atomaton.test.ts b/src/entrypoints/machinery/update-atomaton.test.ts
-index 9ad4bb6d1..880b70f35 100644
+index 9ad4bb6d1..2ed28f2f6 100644
 --- a/src/entrypoints/machinery/update-atomaton.test.ts
 +++ b/src/entrypoints/machinery/update-atomaton.test.ts
 @@ -641,7 +641,7 @@ describe("a clean update continued", () => {
@@ -2157,7 +2197,7 @@ index 9ad4bb6d1..880b70f35 100644
      // The tree lacks `GONE`, which its own release shipped, and the target still ships it.
      const { dir, bare } = fixtureRepo(keptOnly, "v0.1.0");
      const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
-@@ -691,86 +711,26 @@ describe("an update this version refuses to apply", () => {
+@@ -691,64 +711,55 @@ describe("an update this version refuses to apply", () => {
        rules: rules("v0.2.0", { base: BASE_FILES, target, notice: 12 }),
      });
      expect(r.status).toBe(0);
@@ -2167,7 +2207,9 @@ index 9ad4bb6d1..880b70f35 100644
 -    const comment = (comments[0] ?? [])[(comments[0] ?? []).indexOf("--body") + 1] ?? "";
 -    expect(comment).toContain(`\`${GONE}\``);
 -  });
--
++    expect(pushedTip(bare, updateBranchFor("v0.2.0"))).not.toBeNull();
++    expect(existsSync(join(dir, GONE)), "the overwrite put the release's copy back").toBe(true);
+ 
 -  test("a run that came from a thread answers that thread too", () => {
 -    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0");
 -    const r = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
@@ -2177,23 +2219,38 @@ index 9ad4bb6d1..880b70f35 100644
 -    expect(comments).toHaveLength(2);
 -    const toSource = (comments[1] ?? [])[(comments[1] ?? []).indexOf("--body") + 1] ?? "";
 -    expect(toSource).toContain("stopped before anything was written");
--  });
--
--  /**
++    const created = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create");
++    const create = created[0] ?? [];
++    const body = create[create.indexOf("--body") + 1] ?? "";
++    expect(body).toContain(`\`${GONE}\``);
+   });
+ 
+   /**
 -   * The modes this template ships write no notice: `pr` and `pr-agent` dispatch the
 -   * update instead (`notify-new-release.ts`), so there is no notice to report into and
 -   * no `--source` thread either. A stop that only logged would be a green scheduled
 -   * run, every hour, with the paths somewhere nobody looks — so the update opens the
 -   * issue the release would have had, marked so the next run finds it rather than
 -   * opening another.
--   */
++   * The thread that asked hears the state it is actually in.
++   *
++   * `--source` is the thread a `!upgrade` came from, and the note this run leaves there
++   * used to say "once the checks pass, it can merge" for every unmerged pull request.
++   * On this pull request that is the one piece of advice that undoes the change: the
++   * merge waits for the commits the follow-up issue asks for, and a person who merges
++   * first puts the release on the base branch with this repository's own words still
++   * missing.
+    */
 -  test("with no notice and nobody asking, the stop opens an issue rather than passing silently", () => {
 -    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0", PR_AGENT);
 -    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
 -      { match: ["issue", "create"], stdout: "https://example.test/issues/21" },
 -    ]);
--    expect(r.status).toBe(0);
--
++  test("the thread that asked is told the merge waits for the restoring commits", () => {
++    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "check: customised by the adopter\n" }, "v0.1.0");
++    const r = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
+     expect(r.status).toBe(0);
+ 
 -    const created = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "create");
 -    expect(created).toHaveLength(1);
 -    const argv = created[0] ?? [];
@@ -2204,35 +2261,54 @@ index 9ad4bb6d1..880b70f35 100644
 -    expect(body, "marked, so the next run edits this one instead of opening another").toContain(NOTICE_MARKER);
 -    expect(body).toContain(`\`${CHECK}\``);
 -    expect(body).toContain("Nothing was applied");
--  });
--
--  /**
++    const writes = commentWrites(r.ghCalls);
++    const asked = writes.find((write) => write.number === "31")?.body ?? "";
++    expect(asked).toContain("does not merge itself yet");
++    expect(asked).toContain("follow-up issue");
++    expect(asked, "the sentence that would undo the follow-up").not.toContain("once they pass, it can merge");
+   });
+ 
+   /**
 -   * The notice re-dispatches the update hourly for as long as the release is untaken,
 -   * so the same stop is a comment that would arrive every hour. The words are the key:
 -   * an identical body is the same report, and a different one is a different tree.
--   */
++   * And the notice hears it too, which is the half an `!upgrade` on the notice itself
++   * loses: there `--source` IS the notice, so the source thread is skipped as a
++   * duplicate and the replaced paths would otherwise reach nobody. The hourly
++   * re-dispatch re-posts the same body, so the report is deduped by its words.
+    */
 -  test("the same stop is put on the notice once, however often the update is dispatched", () => {
 -    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0");
 -    const first = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
 -    expect(first.status).toBe(0);
 -    const said = commentWrites(first.ghCalls)[0]?.body ?? "";
 -    expect(said).toContain("stopped before anything was written");
-+    expect(pushedTip(bare, updateBranchFor("v0.2.0"))).not.toBeNull();
-+    expect(existsSync(join(dir, GONE)), "the overwrite put the release's copy back").toBe(true);
- 
+-
 -    const second = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, [
--      {
--        match: ["api", "repos/owner/repo/issues/12/comments"],
--        notMatch: ["POST"],
--        stdout: JSON.stringify([{ id: 1, body: said }]),
--      },
--    ]);
--    expect(second.status).toBe(0);
++  test("the notice is told once, however often the update is re-dispatched", () => {
++    // Two dispatches of one release are two checkouts of the tree it is applied to, not
++    // one tree run twice: the first run takes the release, and a second run in the same
++    // checkout is an update with nothing to do.
++    const first = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0");
++    const began = run(first.dir, ["--source", "12"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
++    expect(began.status).toBe(0);
++    const said = commentWrites(began.ghCalls).find((write) => write.number === "12")?.body ?? "";
++    expect(said).toContain("does not merge itself yet");
++
++    const again = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0");
++    const second = run(again.dir, ["--source", "12"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, [
+       {
+         match: ["api", "repos/owner/repo/issues/12/comments"],
+         notMatch: ["POST"],
+@@ -756,21 +767,23 @@ describe("an update this version refuses to apply", () => {
+       },
+     ]);
+     expect(second.status).toBe(0);
 -    expect(commentWrites(second.ghCalls), "the notice already says it").toEqual([]);
-+    const created = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create");
-+    const create = created[0] ?? [];
-+    const body = create[create.indexOf("--body") + 1] ?? "";
-+    expect(body).toContain(`\`${GONE}\``);
++    expect(
++      commentWrites(second.ghCalls).filter((write) => write.number === "12"),
++      "the notice already says it",
++    ).toEqual([]);
    });
  
    /**
@@ -2256,7 +2332,7 @@ index 9ad4bb6d1..880b70f35 100644
  });
  
 diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
-index da7d6ccfd..5e27ea558 100644
+index da7d6ccfd..73b9d6767 100644
 --- a/src/entrypoints/machinery/update-atomaton.ts
 +++ b/src/entrypoints/machinery/update-atomaton.ts
 @@ -99,7 +99,7 @@ import { commentOnDetailed } from "../../adapters/github/comments.ts";
@@ -2300,7 +2376,7 @@ index da7d6ccfd..5e27ea558 100644
      "",
      "## The plan",
      "",
-@@ -207,86 +215,34 @@ export function updateBody(report: UpdateReport): string {
+@@ -207,95 +215,57 @@ export function updateBody(report: UpdateReport): string {
      );
    }
  
@@ -2338,7 +2414,7 @@ index da7d6ccfd..5e27ea558 100644
 -  return `Atomaton release ${plan.target} is waiting on this repository: ${plan.localDifferences.length} path(s) differ from ${plan.base}`;
 -}
 -
--/**
+ /**
 - * Tell a person the update stopped, into whichever place this run has.
 - *
 - * A notice and a `--source` thread are the two threads an update normally reports
@@ -2350,7 +2426,15 @@ index da7d6ccfd..5e27ea558 100644
 - * That issue carries `NOTICE_MARKER`, which is what makes the next hourly run find it
 - * instead of opening another, and what lets the merge close it — the same marker, and
 - * the same promise, as the notice `notify-new-release.ts` writes.
-- */
++ * The comment a settled update leaves, when it was asked for from a thread.
++ *
++ * Three states, and the one that is not `merging` is not automatically "it can merge":
++ * a pull request whose overwrite replaced paths this repository had written is waiting
++ * for the commits that restore them, and telling a person it merges once the checks pass
++ * is the one piece of advice that would undo the follow-up. The state is read from the
++ * plan rather than passed in, because the plan is the same fact the pull request's body
++ * is rendered from and a second parameter could carry the other answer.
+  */
 -function reportStop(repo: string, plan: UpdatePlan, notice: number | null, source: number): void {
 -  const said = stopComment(plan);
 -  if (notice !== null && notice > 0) {
@@ -2404,10 +2488,48 @@ index da7d6ccfd..5e27ea558 100644
 -  );
 -}
 -
- /** The comment a settled update leaves, when it was asked for from a thread. */
+-/** The comment a settled update leaves, when it was asked for from a thread. */
  export function doneComment(plan: UpdatePlan, prNumber: number, merging: boolean): string {
++  const replaced = plan.localDifferences.length;
    return withLLMContext(
-@@ -641,18 +597,15 @@ function main(): void {
+     "exclude",
+     [
+       `Taking ${plan.target} onto ${plan.base} is applied on #${prNumber}.`,
+       merging
+         ? "The repository's checks passed there, and the merge is made; the merge's push starts the deploy."
+-        : "The repository's checks run on it; once they pass, it can merge.",
++        : replaced > 0
++          ? `It replaced ${replaced} path(s) this repository had written, so it does not merge itself yet: one ` +
++            `follow-up issue names each of them with where its old content still is, the commits that restore ` +
++            `them go on #${prNumber}, and the merge follows those commits.`
++          : "The repository's checks run on it; once they pass, it can merge.",
+     ].join("\n"),
+   );
+ }
+@@ -386,6 +356,22 @@ function reportBranchDisagreement(
+   if (!told.ok) log(`WARN could not report the stand-down in #${thread}: ${told.stderr.trim()}`);
+ }
+ 
++/**
++ * Post `said` on `thread`, unless the identical comment is already there.
++ *
++ * `alreadyReported` below is the guard, and it is the same one a stand-down uses: the
++ * body is built from facts a re-dispatch keeps, so an exact match is the same report
++ * arriving twice rather than a second piece of news.
++ */
++function reportOnce(repo: string, thread: number, said: string): void {
++  if (alreadyReported(repo, thread, said)) {
++    log(`#${thread} already carries this report; nothing more was posted`);
++    return;
++  }
++  const told = commentOnDetailed(repo, thread, said);
++  if (!told.ok) log(`WARN could not answer in #${thread}: ${told.stderr.trim()}`);
++}
++
+ /**
+  * Whether the identical comment is already on the thread.
+  *
+@@ -641,18 +627,15 @@ function main(): void {
      process.exit(1);
    }
    const { overwritten, removed, localDifferences } = applied.result;
@@ -2435,7 +2557,7 @@ index da7d6ccfd..5e27ea558 100644
  
    const branched = gitOrFail(["switch", "-C", branch], `create the branch ${branch}`);
    if ("fail" in branched) {
-@@ -820,67 +773,77 @@ function main(): void {
+@@ -820,79 +803,99 @@ function main(): void {
      );
    }
  
@@ -2569,6 +2691,31 @@ index da7d6ccfd..5e27ea558 100644
    }
    // Past the poll above: the merge was made, or one of the WARN
    // paths left the pull request standing. Either way the notice closes only on
+   // a merge that happened, and the thread that asked hears where things stand.
++  const said = doneComment(plan, prNumber, merging);
+   if (merging && notice !== null && notice !== 0) {
+     const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
+-      `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${doneComment(plan, prNumber, merging)}`);
++      `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`);
+     if (closed.code !== 0) log(`WARN could not close the notice #${notice}: ${closed.stderr.trim()}`);
+   }
++  // A pull request standing on a replaced path is the one verdict a person has to act
++  // on, and the notice is that person's thread: in `issue` mode the notice re-dispatches
++  // this update hourly, and when the update was asked for from the notice itself
++  // (`!upgrade` on it) the thread below is the same one and would have been skipped.
++  // Posted once per tree, because the hourly re-dispatch is the same news; the restoring
++  // commits move the PR's head and change the count, so a second report is a real one.
++  if (!merging && plan.localDifferences.length > 0 && notice !== null && notice !== 0) {
++    reportOnce(repo, notice, said);
++  }
+   if (source > 0 && source !== notice) {
+-    const said = commentOnDetailed(repo, source, doneComment(plan, prNumber, merging));
+-    if (!said.ok) log(`WARN could not answer in #${source}: ${said.stderr.trim()}`);
++    const told = commentOnDetailed(repo, source, said);
++    if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
+   }
+   log(`update to ${targetTag} is on #${prNumber}${merging ? ", merged after the repository's checks passed" : ""}`);
+ }
 diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
 index c0d111c7f..8a3aadc20 100644
 --- a/src/entrypoints/machinery/validate-pull-request.test.ts
