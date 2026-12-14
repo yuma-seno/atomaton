@@ -1,0 +1,136 @@
+/**
+ * follow-up-issue.ts — the one issue an update's overwritten paths live on.
+ *
+ * `domain/machinery/update-follow-up.ts` says what the issue contains; this module
+ * asks GitHub whether it already exists and, if it does not, opens it. The two halves
+ * are apart because only one of them needs a network, and the body — the part with a
+ * requirement in it — is the part a test can hold without one.
+ *
+ * ## One issue, and the direction the search must not fail in
+ *
+ * A validation runs every time the update branch moves, and each green first stage
+ * asks the same question about the same branch and tag. Opening an issue without
+ * looking first would leave one per push. So the search comes first, and a search that
+ * could not be performed opens nothing: the failure that compounds is a duplicate, and
+ * the failure that does not is an issue this run did not write and the next validation
+ * will. `notice-issue.ts` argues the same choice for the release notice.
+ *
+ * The marker is checked in the body rather than searched for, and the search is the
+ * title's own words, for that file's reason: title words are certainly indexed and a
+ * hidden HTML comment is not. Both directions stay safe — an issue whose title happens
+ * to match and which no update wrote is not counted, and one this update wrote is
+ * found however it was retitled, because the marker goes with the body.
+ *
+ * ## A closed issue is not the answer
+ *
+ * The search asks for every state and the answer is filtered to open. A follow-up
+ * somebody closed without restoring the paths is a decision about that branch as it
+ * stood; a branch whose update is re-run needs the paths named again, and reopening
+ * somebody's closed issue is not this machinery's to do.
+ */
+import { gh, ghRead } from "../../../adapters/github/gh.ts";
+
+function log(message: string): void {
+  console.error(`[follow-up-issue] ${message}`);
+}
+
+/** What became of the one issue this update's paths live on. */
+export interface FollowUpOutcome {
+  /** The issue's number, or 0 when this run knows of none. */
+  readonly number: number;
+  /** Whether THIS call opened it. False for one that already stood, and for a search that failed. */
+  readonly opened: boolean;
+  /** Why nothing was opened, when nothing was. Empty otherwise. */
+  readonly why: string;
+}
+
+export interface FollowUpIssueRequest {
+  readonly repo: string;
+  /** The issue's title, from `followUpTitle`. */
+  readonly title: string;
+  /** The issue search, from `followUpTitleQuery`. */
+  readonly query: string;
+  /** The body's first line: what makes this update's issue findable, from `followUpMarker`. */
+  readonly marker: string;
+  /** The whole body, from `followUpBody`. */
+  readonly body: string;
+}
+
+/**
+ * The issue's number from the URL `gh issue create` prints.
+ *
+ * 0 when the last segment is not a number, which leaves the caller with an issue that
+ * exists and no number to say so — logged, never fatal: the work is there either way,
+ * and a number is what a comment would name.
+ */
+function numberOf(url: string): number {
+  const match = /\/issues\/(\d+)\s*$/.exec(url.trim());
+  return match?.[1] === undefined ? 0 : Number(match[1]);
+}
+
+/** Whether an issue the search answered is this update's follow-up, and still open. */
+function isThisFollowUp(entry: unknown, marker: string): boolean {
+  const issue = entry as { body?: unknown; state?: unknown };
+  // `state` absent is left to the server's own filter; present and not open is a
+  // closed follow-up, which is not one this run may count.
+  return (
+    typeof issue.body === "string" &&
+    issue.body.includes(marker) &&
+    (issue.state === undefined || issue.state === "OPEN")
+  );
+}
+
+/**
+ * Open the follow-up issue for this update, unless one already stands.
+ *
+ * `opened` is what tells the caller whether anything new happened, and it is the
+ * answer the dispatch reads: an issue this run did not open has already been given to
+ * whoever the project names, or it is waiting for a person, and starting an agent on
+ * it again would be a second run on one piece of work.
+ */
+export function ensureFollowUpIssue(request: FollowUpIssueRequest): FollowUpOutcome {
+  const listed = ghRead(
+    "issue", "list", "--repo", request.repo, "--state", "all",
+    "--search", request.query,
+    "--json", "number,body,state",
+  );
+  if (listed.code !== 0) {
+    const why = listed.stderr.trim() || `gh exited ${listed.code}`;
+    log(`WARN could not look for an existing follow-up in ${request.repo}: ${why}`);
+    return { number: 0, opened: false, why };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(listed.stdout || "[]");
+  } catch {
+    log(`WARN the follow-up search in ${request.repo} did not answer with JSON`);
+    return { number: 0, opened: false, why: "the issue search did not answer with JSON" };
+  }
+  if (!Array.isArray(parsed)) {
+    log(`WARN the follow-up search in ${request.repo} did not answer with a list`);
+    return { number: 0, opened: false, why: "the issue search did not answer with a list" };
+  }
+  const standing = parsed.find((entry) => isThisFollowUp(entry, request.marker)) as { number?: unknown } | undefined;
+  const standingNumber = Number(standing?.number ?? 0);
+  if (Number.isInteger(standingNumber) && standingNumber > 0) {
+    log(`#${standingNumber} already carries this update's follow-up; nothing was opened`);
+    return { number: standingNumber, opened: false, why: "" };
+  }
+
+  const created = gh(
+    "issue", "create", "--repo", request.repo,
+    "--title", request.title,
+    "--body", request.body,
+  );
+  if (created.code !== 0) {
+    const why = created.stderr.trim() || `gh exited ${created.code}`;
+    log(`WARN could not open the follow-up issue in ${request.repo}: ${why}`);
+    return { number: 0, opened: false, why };
+  }
+  const number = numberOf(created.stdout);
+  // No `--assignee`: whose run picks this up is `agents.on_update_conflict`'s answer
+  // where the project chose `pr-agent`, and a person's where it did not. An assignee
+  // here would be this module naming an agent or a person, which it has no way to know.
+  log(`opened${number > 0 ? ` #${number}` : ""}: ${created.stdout.trim()}`);
+  return { number, opened: true, why: "" };
+}
