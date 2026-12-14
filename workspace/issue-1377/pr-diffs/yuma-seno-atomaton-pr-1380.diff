@@ -1,0 +1,179 @@
+diff --git a/docs/README.md b/docs/README.md
+index c45be4e85..a0fc9430f 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -35,6 +35,7 @@ and links only: the reason behind a step is at the other end of that step's link
+ | [switch between the Chat Completions and Responses APIs](agents/tasks/switch-between-the-chat-completions-and-responses-apis.md) | `provider`, in an agent definition |
+ | [reach a provider the table does not list](agents/tasks/reach-a-provider-the-table-does-not-list.md) | the `OPENAI_BASE_URL` repository variable |
+ | [move to a different provider](agents/tasks/move-to-a-different-provider.md) | `provider` in every agent definition, and that provider's own secret |
++| [get a credential for a CLI provider](agents/tasks/get-a-credential-for-a-cli-provider.md) | the secret, and for `codex` the binary as well |
+ | [prefer particular upstream providers](agents/tasks/prefer-particular-upstream-providers.md) | `extra_body`, in an agent definition |
+ | [give a repository a pipeline an agent can write and maintain](pipeline/tasks/give-a-repository-a-pipeline-an-agent-can-write-and-maintain.md) | `checks.jobs` and `deploy.on_merge` |
+ | [have agents start your own CI and deployment](pipeline/tasks/have-agents-start-your-own-ci-and-deployment.md) | `checks.your_workflow` and `deploy.your_workflow` |
+diff --git a/docs/agents/reference.md b/docs/agents/reference.md
+index d1fc1cdfe..0a756e45e 100644
+--- a/docs/agents/reference.md
++++ b/docs/agents/reference.md
+@@ -55,6 +55,11 @@ including removing the credential the definitions were using before. A
+ definition that names it may set neither `extra_body` nor `extra_headers`: a
+ subprocess has no request body to merge into and no header set to add to.
+ 
++What follows from a program rather than an endpoint doing the work — the
++in-process tools that do not arrive, and the `mcp__<server>__` prefix an MCP
++tool keeps — is [atoma's own account of the
++provider](https://github.com/yuma-seno/atoma/blob/main/docs/configuration.md#provider-selection).
++
+ `antigravity` runs Google Antigravity's CLI, `agy`, the same way: one `agy -p`
+ process per completion, and the runner installs the CLI like the one above. Its
+ credential is `ANTIGRAVITY_OAUTH_TOKEN_FILE`, and it is the **contents** of the
+@@ -98,6 +103,13 @@ Three things follow from who does the work, as they do for `claude-code`:
+    `--sandbox read-only`: they may read, and what writes during a run is atoma's
+    tools over MCP.
+ 
++`claude-code` and `antigravity` take a token a login produces rather than a key
++issued to an account, and `codex` takes a key while the login its own CLI would
++keep does not reach the run. Which login, what it leaves on disk, and which
++secret the result goes into is [get a credential for a CLI
++provider](tasks/get-a-credential-for-a-cli-provider.md) — made on a machine of
++yours, because an agent's shell refuses `claude`, `agy` and `codex` by name.
++
+ The two `orcarouter` rows are the shipped default — [get a key from
+ OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1).
+ 
+diff --git a/docs/agents/tasks/get-a-credential-for-a-cli-provider.md b/docs/agents/tasks/get-a-credential-for-a-cli-provider.md
+new file mode 100644
+index 000000000..a1624d459
+--- /dev/null
++++ b/docs/agents/tasks/get-a-credential-for-a-cli-provider.md
+@@ -0,0 +1,89 @@
++# Get a credential for a CLI provider
++
++`claude-code`, `antigravity` and `codex` each run a program in place of an HTTP call.
++Two of the three take a token a login produces, and the third takes an API key while the
++login its own CLI would keep does not reach the run. This page is the setup half: what to
++run, what it leaves on disk, and which repository secret the result goes into. What each
++provider then does with it — what it strips from the environment, what it writes under its
++home — is [the provider table](../reference.md#provider), and atoma's own account of it is
++in [its configuration
++reference](https://github.com/yuma-seno/atoma/blob/main/docs/configuration.md#provider-selection).
++
++Every login here happens on a machine of yours, never inside a run: an agent's shell
++refuses `claude`, `agy` and `codex` by name, because each belongs to the provider that
++runs it and a shell is not a route to it. The secret is how the result travels.
++
++## `claude-code`
++
++Mint the token the CLI reads, on a machine already signed in to the subscription:
++
++```bash
++claude setup-token
++```
++
++That string is `CLAUDE_CODE_OAUTH_TOKEN`, and it is the whole of the setup — the runner
++installs `claude` on every run, so nothing else has to be arranged.
++
++`ANTHROPIC_API_KEY` is not it. That key authenticates the `anthropic` provider and stands
++in for nothing here, and a run holding both credentials is the ambiguity auto-detection
++refuses: register the one this provider reads, and remove the other.
++
++A token that expires or is revoked fails the next run's first request. Mint another and
++replace the secret; nothing in the tree changes.
++
++## `antigravity`
++
++1. **Log in with file storage forced.** On a machine that has a platform keyring, `agy`
++   may keep the token there, and a keyring is outside the home directory a run is given —
++   so it is not a place the credential can be read from:
++
++   ```bash
++   AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy login
++   ```
++
++   If an earlier login left no token file under `~/.gemini/antigravity-cli/`, that is the
++   case you are in: log in again with the variable set.
++
++2. **Take the contents, not the path.** The login writes one of two shapes —
++   `antigravity-oauth-token`, or the pair `antigravity-oauth-token-unified` and
++   `antigravity-oauth-token-unified-session`. Whichever you have, `ANTIGRAVITY_OAUTH_TOKEN_FILE`
++   holds what is inside the file: the contents of `antigravity-oauth-token-unified`, or of
++   `antigravity-oauth-token` if that is the one there. The run writes what the secret holds
++   under every one of those names, so the version of the CLI it starts finds the credential
++   under whichever name its own login used.
++
++3. **Register the second half when there is one.** When the pair exists, the contents of
++   `antigravity-oauth-token-unified-session` go into `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`.
++   It may be empty, and an empty one is left unregistered: GitHub cannot store an empty
++   secret, and the run treats its absence as the answer rather than as a gap.
++
++The runner installs `agy` at `/usr/local/bin/agy` on every run, so the token is the only
++thing to arrange.
++
++**The token rotates, and the secret goes stale.** The CLI refreshes its OAuth token and
++rewrites the token file when it does. A run notices — every file the run wrote is compared
++with what it holds — keeps using the rotated token, and logs one warning that the secret is
++now stale. It cannot write the secret back: a run has no route to a repository secret, so
++the next run starts from the stale copy and may fail to authenticate. The fix is a login
++again and the new contents in the secret.
++
++`GEMINI_API_KEY` and Application Default Credentials are not it either: one bills a Gemini
++Developer API account and the other a Google Cloud project, and this provider spends the
++subscription, so the run removes both from the CLI's environment.
++
++## `codex`
++
++`codex` is the one that takes a key: register an OpenAI API key as `CODEX_API_KEY`.
++`OPENAI_API_KEY` is not it, and the run removes that name from the CLI's environment so a
++key exported in the shell cannot become the account that pays. A run holding both
++credentials is the ambiguity auto-detection refuses.
++
++The subscription login does not travel. `codex login` leaves a session under `~/.codex`,
++and the CLI is given a `CODEX_HOME` of its own, so nothing under that directory — the
++session included — reaches the run: the API key is the credential this provider has a name
++for, and a login-shaped one would need a name it does not have.
++
++**The binary is not installed for you.** Put `codex` at `/usr/local/bin/codex` — from
++`environment.setup_commands`, say — or set the [`ATOMA_CODEX_BIN` repository
++variable](../reference.md#repository-variables) to where you put it. Without one of the
++two the run resolves the provider and then fails to start its first completion.
+diff --git a/docs/agents/tasks/move-to-a-different-provider.md b/docs/agents/tasks/move-to-a-different-provider.md
+index a7da29ad5..aa3e4aad5 100644
+--- a/docs/agents/tasks/move-to-a-different-provider.md
++++ b/docs/agents/tasks/move-to-a-different-provider.md
+@@ -9,7 +9,10 @@ Two edits, and they have to happen together.
+    variable, which overrides all of them at once.
+ 2. Add that provider's own secret, and remove the one you are leaving —
+    [having two set is an error rather than a
+-   precedence](../reference.md#provider).
++   precedence](../reference.md#provider). For the three that run a CLI rather than
++   calling a host, the secret is the second half of the move: [get a credential
++   for a CLI provider](get-a-credential-for-a-cli-provider.md) is the login, the
++   file it writes, and the secret the contents go into.
+ 
+ Make only one of the two and nothing starts; what you see then, and where it says
+ so, is [when an agent will not start](../when-it-breaks.md). It costs a dispatch
+diff --git a/docs/agents/when-it-breaks.md b/docs/agents/when-it-breaks.md
+index 4bf3a11b6..9be66c1ad 100644
+--- a/docs/agents/when-it-breaks.md
++++ b/docs/agents/when-it-breaks.md
+@@ -4,3 +4,4 @@
+ | --- | --- | --- |
+ | Agent exits immediately with a provider error | The credential is missing or invalid, or the `provider` in the agent definition is not the one the secret belongs to | Check the secret against [the provider the definition names](reference.md#provider). The runner resolves the provider before it builds anything, so a missing credential is named on the run rather than found by the agent — [step 4 of setup](../setup.md). This is also what half of [moving to a different provider](tasks/move-to-a-different-provider.md) looks like |
+ | `More than one provider credential is set` | Two providers' secrets are both present, so the credentials no longer decide which provider to use | Remove the one your repository does not use, or name the provider in the `ATOMA_PROVIDER` repository variable |
++| A run says the `antigravity` token is now stale, and a later one fails to authenticate | The CLI refreshed the OAuth token during the run, which rewrites the file the secret was copied from — and a run cannot write a secret back | Log in again and put the new contents in `ANTIGRAVITY_OAUTH_TOKEN_FILE` — [get a credential for a CLI provider](tasks/get-a-credential-for-a-cli-provider.md) |
+diff --git a/docs/setup.md b/docs/setup.md
+index 9bb82fc8d..756f6f4d9 100644
+--- a/docs/setup.md
++++ b/docs/setup.md
+@@ -41,7 +41,11 @@ in [the README](../README.md).
+    OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1). [Why that
+    provider](agents/overview.md#why-the-shipped-provider-is-a-recommendation),
+    and [how to run on another
+-   one](agents/tasks/move-to-a-different-provider.md).
++   one](agents/tasks/move-to-a-different-provider.md). Three of the providers in
++   that table run a CLI rather than calling a host, and their credential is not a
++   key from an account page: [get a credential for a CLI
++   provider](agents/tasks/get-a-credential-for-a-cli-provider.md) is that step,
++   for all three.
+ 
+ 5. **Put your install and build commands in `environment.setup_commands`,** in
+    `.github/atomaton/config.yaml`:
