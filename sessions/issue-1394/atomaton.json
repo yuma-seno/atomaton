@@ -796,10 +796,36 @@
     {
       "role": "assistant",
       "content": "（補足として fonts ディレクトリの確認を試みましたが、GitHub API のレート制限で読めませんでした。本体の判断には影響しません。）\n\n以上が調査と検討の結果です。上記3点のご判断をいただければ、実装の分解に進みます。",
+      "atoma_metadata": {
+        "agent": "atomaton",
+        "github_comment_id": 7705999978
+      },
       "reasoning_content": "API rate limited — that was just a confirmation check on fonts directory, not load-bearing. I have enough. End with the answer.",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n調査結果と判断いただきたい3点がこのスレッドに投稿されていません。結果をこのスレッドに投稿してください。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-14T16:29:41Z",
+        "event_type": "issue_comment",
+        "id": 7706127185,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "調査結果の再投稿です。実装はまだ行っていません。\n\n## 結論\n\n進め方に引っかかる点は3つあります。方向を変えるものではなく、決めておくと実装が一度で済むものです。\n\n**1. ライセンスはMITではなく Apache 2.0。** 取り込み候補として最も近いのは [anthropics/skills](https://github.com/anthropics/skills)（公式 Agent Skills 集）です。該当するのは `algorithmic-art`、`canvas-design`（PNG/PDFのグラフィック生成）、`slack-gif-creator`（PILベースのGIFビルダー＋イージング関数付き）で、LICENSE.txt はいずれも Apache 2.0 です。MITにこだわる場合、同等に整備された別のMITリポジトリは見つけられていません（一般的な検索エンジンは自動クライアントを拒否したため、直接参照で調査しました）。Apache 2.0 での取り込みでよいかの確認が必要です。\n\n**2. スクリーンショットはこの環境では作れません。** ブラウザレンダリング（Playwright等）が環境になく、`config.yaml` の `tools.packages` にもありません。追加は可能ですがネイティブ依存が重い選択です。代替は既存の `svg` サーバー＋`designer` による図解です。要件から外すか、図解で置き換えるかの決定が必要です。\n\n**3. 動画よりGIFが現実的です。** `publish_draft` は画像に `![alt](raw_url)` を返しコメント内で表示されますが、動画は blob URL のリンクしか得られず、GitHubは生URLをプレイヤーにしません。「動きを見せる」はGIF（インライン表示される）が実質的な上限です。\n\n構造上の制約も一つ：`atomaton` は `vision: false` で画像を見られないため（designer / reviewer / engineer は `vision: true`）、「見た目を確認しながら作る」ループは `designer` に委ねるのが正しく、atomaton が自ら視覚要素を作るのは避けるべきです。\n\n## 各手法の配置案\n\n| 手法 | 置き場所 | 論拠 |\n| --- | --- | --- |\n| 文章構成の規約（結論→理由→必要情報→選択肢/URL） | `prompt-template.md` の \"Your report\" 節 | すべての報告に無条件に効くべき規約。skillは読み込んだときしか効かないので、報告の形そのものには合わない |\n| mermaid・図解の使い分け | 新skill（`skills/writing/` 配下） | 使うかどうかの判断が入るため |\n| GIF・図の生成スクリプト | 新skill（`skills/design/` 配下、designer が読む）＋ anthropics/skills からのコード取り込み | 視覚品質のループは designer の職務。vision:false の agent には渡さない |\n\nなお `prompt-template.md` の \"Your report\" はすでに「最初の一文が答え」「長い根拠は details に畳む」「見出しは長いときだけ」の形を持ち、日本語の文章構成は `skills/writing/japanese` が担っています。今回の依頼はこれらの**強化**であり、ゼロからの新設ではない、というのが調査の結論です。\n\n## 判断をいただきたい3点\n\n1. **ライセンス**： Apache 2.0 の取り込みでよいか\n2. **スクリーンショット**: 要件から外す／図解で代替、のどちらか（環境追加を承認するなら Playwright の追加も可能）\n3. **動画**： GIF優先でよいか\n\nこの3点の回答の後、配置案に沿った実装の分解に入ります。",
+      "reasoning_content": "Re-post the findings as this turn's closing comment.",
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7705999978,
+        "github_comment_id": 7706208728,
         "agent": "atomaton"
       }
     }
@@ -807,11 +833,11 @@
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 3,
-      "snapshot_hash": "13e37b481da982ecb3289e52e9ad346357660e1487e9f51ef8e27c7e6a02c71a",
-      "version": 1,
+      "event_count": 4,
+      "session_number": "1394",
+      "snapshot_hash": "956259f38cfccc69c51436d2be0b8922bbcc1b8ad7056b0ea7fa2c1ef29d9d7b",
       "type": "issue",
-      "session_number": "1394"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -838,6 +864,17 @@
         }
       },
       "started": "2026-12-14T16:14:43Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-14T16:32:14Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 87,
+      "seconds": 17,
+      "server_calls": {},
+      "started": "2026-12-14T16:31:57Z"
     }
   ]
 }
