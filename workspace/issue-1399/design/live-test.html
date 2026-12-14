@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>atomaton — issue trees (v4 design, issue #1399)</title>
+<!--
+  dashboard v4 — design prototype for #1399, not the generator.
+
+  What changed against v3, on the owner's reply:
+
+    1. A pull request is a row of its own, beside the issue rows, under the issue it
+       delivers. It carries a title, its own state (draft / CI running / CI failing /
+       CI green / merged / closed), the agent on it, and who wrote it. The "review"
+       word is gone: an open pull request is not in review because its checks passed.
+    2. Every row carries the agent that holds it — `designer`, `engineer`, `reviewer`,
+       `atomaton` — with a blue dot while a run is live on it and grey once the run
+       has parked.
+    3. The scope is a dropdown, not a row of chips: Active / Needs you / Running /
+       Open / Done / All, with the counts inside the menu. One number stays on the
+       header — how many need you.
+    4. Issues and pull requests are told apart three ways at once: the `PR` label on
+       the number, the purple it is written in, and the purple rail the row sits on.
+    5. Narrow: the pull requests of an issue fold under one `Pull requests · n` line,
+       with their titles already on them once opened.
+
+  Sample data, English titles, avatar initials — this sandbox has no network and no
+  CJK font, and the real page uses GitHub's own avatars and the real titles.
+-->
+<style>
+  :root{
+    --ground:#F6F7F9; --paper:#FFFFFF; --line:#E5E8ED; --line-soft:#EEF0F3;
+    --ink:#15191F; --ink2:#5A6472; --ink3:#6B7280; --hover:#F7F8FA;
+    /* live work owns the colour; done recedes. Every state keeps a word. */
+    --run:#1D4ED8; --run-bg:#E9EFFD; --run-bar:#A9BEF2;
+    --need:#B42318; --need-bg:#FDECEA; --need-bar:#F0A79B;
+    --open:#0F7A48; --open-bg:#E7F4EC; --open-bar:#9CCFB5;
+    --done:#5A6472; --done-bg:#F1F2F4; --done-bar:#D5DAE2;
+    /* a pull request's own two colours: GitHub's purple for the row, and for merged */
+    --pr:#6E40C9; --pr-bg:#F3EEFC; --pr-rail:#D9CCF6;
+    --mono: ui-monospace, "DejaVu Sans Mono", "SF Mono", Menlo, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", "Liberation Sans", Arial, sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);font:13px/1.5 var(--sans)}
+  .wrap{max-width:1320px;margin:0 auto;padding:0 28px}
+  a{color:inherit}
+  :focus-visible{outline:2px solid var(--run);outline-offset:2px;border-radius:4px}
+
+  /* ---------- header ---------- */
+  header.bar{background:var(--paper);border-bottom:1px solid var(--line)}
+  .bar-inner{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding:15px 28px 13px}
+  .repo{font:11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);text-decoration:none}
+  .repo:hover{color:var(--ink2)}
+  .headline{display:flex;align-items:center;gap:10px}
+  h1{margin:7px 0 0;font-size:21px;line-height:1.15;font-weight:600;letter-spacing:-.01em}
+  .needpill{display:inline-flex;align-items:center;gap:6px;margin-top:6px;height:22px;padding:0 9px;border-radius:999px;
+            background:var(--need-bg);color:var(--need);font-size:11.5px;font-weight:500;text-decoration:none}
+  .needpill .pip{width:6px;height:6px;border-radius:50%;background:var(--need)}
+  .head-right{display:flex;flex-direction:column;align-items:flex-end;gap:9px}
+  .btn-new{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 13px 0 11px;border-radius:7px;
+           background:var(--run);color:#fff;font-size:12.5px;font-weight:600;text-decoration:none;
+           box-shadow:0 1px 2px rgba(16,24,40,.18)}
+  .btn-new:hover{background:#1A45BE}
+  .bar-meta{text-align:right;font-size:11.5px;color:var(--ink3);line-height:1.7}
+  .bar-meta b{color:var(--ink2);font-weight:500;font-family:var(--mono)}
+  .bar-meta a{color:var(--ink2);text-decoration:none;border-bottom:1px solid var(--line)}
+  .bar-meta a:hover{border-bottom-color:var(--ink3)}
+
+  /* ---------- the filter bar: it stays under the header while the trees scroll ---------- */
+  .filters{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--line);
+           box-shadow:0 8px 14px -12px rgba(16,24,40,.5)}
+  .filters .wrap{padding:10px 28px 11px}
+  .fbar{display:flex;align-items:center;gap:8px}
+  .fbar + .fbar{margin-top:9px}
+  .result{margin-left:auto;font-size:12px;color:var(--ink3);white-space:nowrap}
+  .result b{color:var(--ink);font-weight:600;font-family:var(--mono)}
+
+  /* the scope dropdown — one control, six views */
+  .scope{position:relative;flex:none}
+  .scope > summary{list-style:none;cursor:pointer}
+  .scope > summary::-webkit-details-marker{display:none}
+  .scope > summary::marker{content:""}
+  .scope[open] > summary{border-color:#B9C0CB;background:var(--hover)}
+  .scope .menu{position:absolute;top:calc(100% + 6px);left:0;z-index:40;width:236px;padding:6px;
+               background:var(--paper);border:1px solid var(--line);border-radius:10px;
+               box-shadow:0 14px 30px -12px rgba(16,24,40,.34)}
+  .mitem{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;color:var(--ink);
+         text-decoration:none;font-size:12.5px}
+  .mitem:hover{background:var(--hover)}
+  .mitem .mname{flex:1}
+  .mitem .n{font:11.5px/1 var(--mono);color:var(--ink3)}
+  .mitem .pip{width:7px;height:7px;border-radius:50%;flex:none}
+  .mitem.on{background:#F2F6FF}
+  .mitem.on .n{color:var(--ink2)}
+  .mrule{height:1px;background:var(--line-soft);margin:6px 4px}
+
+  .search{display:flex;align-items:center;gap:8px;height:32px;padding:0 9px 0 10px;border:1px solid var(--line);
+          border-radius:8px;background:var(--paper);width:360px;flex:none;color:var(--ink3)}
+  .search:focus-within{border-color:#B9C0CB;box-shadow:0 0 0 3px rgba(29,78,216,.08)}
+  .search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:13px var(--sans);color:var(--ink)}
+  .search input::placeholder{color:var(--ink3)}
+  .search kbd{font:10.5px/1 var(--mono);border:1px solid var(--line);border-radius:4px;padding:3px 5px;color:var(--ink3)}
+  .ctl{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 10px;border:1px solid var(--line);
+       border-radius:8px;background:var(--paper);color:var(--ink2);font-size:12px;text-decoration:none;white-space:nowrap}
+  .ctl:hover{border-color:#C9CFD8;background:var(--hover)}
+  .ctl .val{color:var(--ink);font-weight:500}
+  .ctl .n{font:600 12px/1 var(--mono);color:var(--ink)}
+  .caret-d{width:0;height:0;border-left:3.5px solid transparent;border-right:3.5px solid transparent;
+           border-top:4px solid var(--ink3);margin-left:1px}
+
+  /* the people popover */
+  .pop{position:absolute;z-index:30;width:260px;padding:10px;border:1px solid var(--line);border-radius:10px;
+       background:var(--paper);box-shadow:0 14px 30px -12px rgba(16,24,40,.34)}
+  .pop h4{margin:0 0 6px;padding:0 6px;font:10.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+  .pmodes{display:flex;gap:2px;padding:0 4px}
+  .pm{display:inline-block;padding:3px 7px;border-radius:6px;font-size:11.5px;color:var(--ink2);text-decoration:none}
+  .pm.on{background:var(--ink);color:#fff}
+  .pm:hover{background:var(--hover)}
+  .pm.on:hover{background:#000}
+  .prow{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;text-decoration:none;color:var(--ink)}
+  .prow:hover{background:var(--hover)}
+  .prow .login{flex:1;font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .prow .c{font:11px/1 var(--mono);color:var(--ink3)}
+  .prow .tick{width:14px;height:14px;border-radius:4px;border:1.5px solid #C9CFD8;flex:none}
+  .prow.on .tick{background:var(--run);border-color:var(--run);box-shadow:inset 0 0 0 2px #fff}
+  .pop .rule{height:1px;background:var(--line-soft);margin:8px 0}
+  .pop .foot{padding:4px 6px 0;font-size:11.5px;color:var(--ink3)}
+
+  /* ---------- a tree ---------- */
+  main.wrap{padding-top:14px}
+  .tree{background:var(--paper);border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+  .row{display:grid;grid-template-columns:16px 96px 92px minmax(0,1fr) 176px 80px 92px 40px;align-items:center;
+       gap:12px;padding:8px 14px 8px 10px}
+  .row > .caret{grid-column:1}
+  .row > .id{grid-column:2}
+  .row > .state{grid-column:3}
+  .row > .issue{grid-column:4}
+  .row > .on{grid-column:5}
+  .row > .prog{grid-column:6}
+  .row > .who{grid-column:7}
+  .row > .age{grid-column:8}
+  .row{border-top:1px solid var(--line-soft)}
+  .tree > details > summary.row{border-top:none}
+  .row:hover{background:var(--hover)}
+  .row.needs{background:#FFFCFB}
+  .row.needs:hover{background:#FEF8F7}
+  .row.root{padding-top:10px;padding-bottom:10px}
+  .row.root .ttl{font-size:14px;font-weight:600;letter-spacing:-.005em}
+
+  details.node{margin:0}
+  details.node > summary{list-style:none;cursor:pointer}
+  details.node > summary::-webkit-details-marker{display:none}
+  details.node > summary::marker{content:""}
+  .caret{position:relative;height:14px}
+  details.node > summary .caret::before{content:"";position:absolute;left:2px;top:4px;width:5px;height:5px;
+    border-right:1.5px solid #6B7280;border-bottom:1.5px solid #6B7280;transform:rotate(45deg);transition:transform .12s}
+  details.node:not([open]) > summary .caret::before{transform:rotate(-45deg)}
+
+  .state{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:5px;
+         font-size:11.5px;font-weight:500;white-space:nowrap;width:fit-content}
+  .state .pip{width:6px;height:6px;border-radius:50%;flex:none}
+  .state.needs{color:var(--need);background:var(--need-bg)}
+  .state.running{color:var(--run);background:var(--run-bg)}
+  .state.open{color:var(--open);background:var(--open-bg)}
+  .state.done{color:var(--done);background:var(--done-bg)}
+  /* a pull request's states: the CI verdict, not a guess at what stage it is in */
+  .state.ci{color:var(--run);background:var(--run-bg)}
+  .state.fail{color:var(--need);background:var(--need-bg)}
+  .state.green{color:var(--open);background:var(--open-bg)}
+  .state.merged{color:var(--pr);background:var(--pr-bg)}
+  .state.draft{color:var(--done);background:var(--done-bg);border:1px dashed #CBD2DC}
+  .state.closed{color:var(--done);background:var(--done-bg)}
+
+  .id{display:flex;align-items:center;gap:6px;min-width:0}
+  .num{font:12px/1 var(--mono);color:var(--ink3);text-decoration:none;white-space:nowrap}
+  .num:hover{color:var(--ink);text-decoration:underline}
+  .row.root .num{color:var(--ink2)}
+  .plabel{font:600 9.5px/1 var(--mono);letter-spacing:.06em;color:var(--pr);background:var(--pr-bg);
+          border-radius:4px;padding:3px 4px;flex:none}
+  .issue{display:flex;align-items:baseline;gap:8px;min-width:0}
+  .ttl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;text-decoration:underline;
+       text-decoration-color:#CDD4DE;text-decoration-thickness:1px;text-underline-offset:3px}
+  .ttl:hover{text-decoration-color:currentColor}
+  .row.done .ttl{color:var(--ink2)}
+  .row.context .ttl,.row.context .num{color:#9AA2AE}
+  .row.context .prog,.row.context .av{opacity:.55}
+
+  /* who is on it — the one thing the tree never showed */
+  .agent{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:5px;
+         background:#F1F2F4;color:var(--ink2);font:11px/1 var(--mono);white-space:nowrap;width:fit-content;
+         max-width:96px;overflow:hidden;text-overflow:ellipsis}
+  .agent .dot{width:5px;height:5px;border-radius:50%;background:#AEB6C2;flex:none}
+  .agent.none{background:transparent;padding:0;color:#C3C9D2}
+  /* what the pull request's own checks say, beside whoever is on it */
+  .on{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
+  .ci{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:5px;
+      font:10.5px/1 var(--mono);white-space:nowrap;border:1px solid transparent}
+  .ci .mark{font-size:10px;line-height:1}
+  .ci-run{color:var(--run);background:var(--run-bg)}
+  .ci-fail{color:var(--need);background:var(--need-bg)}
+  .ci-green{color:var(--open);background:var(--open-bg)}
+  .ci-draft{color:var(--done);background:var(--done-bg);border-color:#CBD2DC;border-style:dashed}
+  .ci-merged{color:var(--pr);background:var(--pr-bg)}
+  /* the page keeps itself current: a dot that says so */
+  .live{display:inline-flex;align-items:center;gap:6px;color:var(--ink3)}
+  .live .pulse{width:6px;height:6px;border-radius:50%;background:#0F7A48;box-shadow:0 0 0 3px #E7F4EC}
+  .live.swap .pulse{background:#0F7A48;box-shadow:0 0 0 6px #E7F4EC;transition:none}
+  .agent.live{background:var(--run-bg);color:var(--run);font-weight:600}
+  .agent.live .dot{background:var(--run);box-shadow:0 0 0 2px #D5E0FA}
+
+  .prog{display:flex;align-items:center;gap:7px}
+  .meter{display:flex;width:46px;height:6px;border-radius:3px;overflow:hidden;background:#E6E9ED;flex:none}
+  .meter i{display:block;height:100%}
+  .prog .t{font:11px/1 var(--mono);color:var(--ink3)}
+
+  .children{margin-left:22px;border-left:1px solid var(--line)}
+  .children .row{padding-left:14px}
+  .children .ttl{font-size:12.5px}
+  .children .children{margin-left:14px}
+
+  /* a pull request row: purple rail, purple number, the word PR — three cues, one glance */
+  .prrow{box-shadow:inset 3px 0 0 var(--pr-rail);background:#FDFCFF}
+  .prrow:hover{background:#F9F6FE}
+  .prrow .id .num{color:var(--pr)}
+  .prrow .id .num:hover{color:#553093}
+  .prsum{display:none}
+
+  /* who opened it (full size) and who joined the thread (smaller) */
+  .who{display:flex;align-items:center;justify-content:flex-end;gap:3px}
+  .av{display:inline-flex;align-items:center;justify-content:center;width:21px;height:21px;border-radius:50%;
+      color:#fff;font:600 10px/1 var(--sans);text-decoration:none;
+      box-shadow:0 0 0 2px var(--paper),0 0 0 3px #DCE1E8;background:var(--bg,#7A8595);flex:none}
+  .av.sm{width:18px;height:18px;font-size:9px;box-shadow:0 0 0 1px #E3E7ED}
+  .more{font:11px/1 var(--mono);color:var(--ink3);margin-left:2px}
+  .age{font:11.5px/1 var(--mono);color:var(--ink3);text-align:right}
+
+  .empty{padding:40px 20px;text-align:center;background:var(--paper);border:1px solid var(--line);border-radius:10px}
+  .empty p{margin:0 0 12px;color:var(--ink2)}
+  .lede{margin:0 0 10px;font-size:12px;color:var(--ink3)}
+  .lede b{color:var(--ink2);font-weight:600}
+
+  footer{margin:18px 0 40px;color:var(--ink3);font-size:11.5px;display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+  .legend{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .legend i{width:7px;height:7px;border-radius:50%;display:inline-block}
+  .legend .prlbl{color:var(--pr);font:600 9.5px/1 var(--mono);letter-spacing:.06em;background:var(--pr-bg);
+                 border-radius:4px;padding:3px 4px}
+
+  /* ---------- narrow: the pull requests fold, and the row keeps three bands ---------- */
+  @media (max-width: 900px){
+    .wrap{padding:0 14px}
+    .bar-inner{flex-direction:column;align-items:stretch;gap:10px;padding:13px 14px 12px}
+    .head-right{flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
+    .bar-meta{text-align:left}
+    .filters .wrap{padding:9px 14px 10px}
+    .fbar{gap:6px;flex-wrap:wrap}
+    .result{order:9;width:100%;margin-left:0;text-align:right}
+    .search{width:100%;order:-1;height:36px}
+    .pop{left:14px;right:14px;width:auto}
+    .scope .menu{width:min(260px,calc(100vw - 28px))}
+    main.wrap{padding-top:10px}
+    .row{grid-template-columns:14px auto minmax(0,1fr);align-items:start;gap:4px 8px;padding:9px 12px 9px 8px}
+    .row > .caret{grid-column:1;grid-row:1;padding-top:7px}
+    .row > .state{grid-column:2;grid-row:1}
+    .row > .id{grid-column:2;grid-row:2;padding-left:2px}
+    .row > .issue{grid-column:3;grid-row:1 / 3}
+    .row > .on{grid-column:2 / 4;grid-row:3;margin-top:4px}
+    .row > .prog{grid-column:2;grid-row:4;margin-top:2px}
+    .row > .who{grid-column:2 / 4;grid-row:4;justify-self:end}
+    .row > .age{grid-column:3;grid-row:2;justify-self:end;font-size:11px}
+    .issue .ttl{white-space:normal}
+    .children{margin-left:14px}
+    .children .row{padding-left:8px}
+    .children .children{margin-left:8px}
+    .av{width:19px;height:19px}.av.sm{width:17px;height:17px}
+    /* the pull requests of an issue fold under one line */
+    .prsum{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 10px;font-size:11.5px;color:var(--ink3);
+           cursor:pointer;list-style:none;border-top:1px solid var(--line-soft)}
+    .prsum::-webkit-details-marker{display:none}
+    .prsum .tri{width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;
+                border-top:5px solid var(--ink3);transition:transform .12s}
+    details.prfold:not([open]) > .prsum .tri{transform:rotate(-90deg)}
+    .prsum b{font-weight:600;color:var(--pr);font-family:var(--mono);font-size:11px}
+  }
+
+  /* ---------- phone: one row becomes a card, four things wide and no more ---------- */
+  @media (max-width: 560px){
+    h1{font-size:19px}
+    .needpill{height:21px;padding:0 8px}
+    .bar-meta{font-size:11px}
+    .tree{border-radius:8px;margin-bottom:8px}
+    .row{grid-template-columns:16px auto minmax(0,1fr) auto;
+         grid-template-areas:"caret state id age" "title title title title" "on on on who";
+         align-items:center;gap:7px 8px;padding:12px 12px 12px 10px}
+    .row > .caret{grid-area:caret;align-self:center;padding:0}
+    .row > .state{grid-area:state}
+    .row > .id{grid-area:id;padding:0}
+    .row > .age{grid-area:age;justify-self:end;font-size:11px}
+    .row > .issue{grid-area:title}
+    .row > .on{grid-area:on;margin:0}
+    .row > .who{grid-area:who;justify-self:end;margin:0}
+    .row > .prog{display:none}
+    .issue .ttl{white-space:normal;font-size:13.5px;line-height:1.42}
+    .children .ttl{font-size:13px}
+    .row.root{padding:13px 12px 13px 10px}
+    .row.root .ttl{font-size:15px}
+    .row.root .num{font-size:13px}
+    .children{margin-left:10px}
+    .children .row{padding-left:9px}
+    .children .children{margin-left:6px}
+    .prsum{padding:9px 12px 9px 10px;font-size:12px}
+    .agent.none{display:none}
+    .row{gap:5px 8px}
+    .legend span:has(.prlbl) em{display:none}
+    footer .legend{font-size:11px}
+    footer{margin:14px 0 32px}
+  }
+</style>
+</head>
+<body data-build="run-326">
+
+<header class="bar">
+  <div class="wrap bar-inner">
+    <div>
+      <a class="repo" href="https://github.com/yuma-seno/atomaton">yuma-seno / atomaton</a>
+      <div class="headline">
+        <h1>Issue trees</h1>
+        <a class="needpill" href="#needs-you"><span class="pip"></span>3 need you</a>
+      </div>
+    </div>
+    <div class="head-right">
+      <a class="btn-new" href="https://github.com/yuma-seno/atomaton/issues/new">
+        <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><path d="M6.5 1v11M1 6.5h11" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>
+        New issue
+      </a>
+      <div class="bar-meta" data-live="meta">
+        Updated 16:38 UTC · <a href="https://github.com/yuma-seno/atomaton/actions/runs/1">run #325</a>
+        · <span class="live" id="live-dot"><span class="pulse"></span>auto</span><br>
+        9 trees · 339 issues · 302 pull requests
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="filters">
+  <div class="wrap" style="position:relative">
+    <div class="fbar">
+      <details class="scope" __SCOPE_OPEN__>
+        <summary class="ctl">Show: <span class="val">Active</span> <span class="n">12</span> <span class="caret-d"></span></summary>
+        <div class="menu">
+          <a class="mitem on" href="#"><span class="mname">Active</span><span class="n">12</span></a>
+          <a class="mitem" href="#"><span class="pip" style="background:var(--need)"></span><span class="mname">Needs you</span><span class="n">3</span></a>
+          <a class="mitem" href="#"><span class="pip" style="background:var(--run)"></span><span class="mname">Running</span><span class="n">4</span></a>
+          <a class="mitem" href="#"><span class="pip" style="background:var(--open)"></span><span class="mname">Open</span><span class="n">5</span></a>
+          <div class="mrule"></div>
+          <a class="mitem" href="#"><span class="pip" style="background:#A2AAB6"></span><span class="mname">Done</span><span class="n">327</span></a>
+          <a class="mitem" href="#"><span class="mname">All</span><span class="n">339</span></a>
+        </div>
+      </details>
+      <span class="result" data-live="counts"><b>12</b> of 339 issues · <b>15</b> of 302 pull requests</span>
+    </div>
+    <div class="fbar">
+      <label class="search">
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.4" fill="none" stroke="#6B7280" stroke-width="1.5"/><path d="M9.4 9.4L13 13" stroke="#6B7280" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <input type="search" placeholder="Search titles and #numbers" aria-label="Search issues by title or number">
+        <kbd>/</kbd>
+      </label>
+      <a class="ctl" style="margin-left:auto" href="#people">
+        <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="4.2" r="2.6" fill="none" stroke="#6B7280" stroke-width="1.4"/><path d="M1.6 12c.5-2.4 2.5-3.8 4.9-3.8s4.4 1.4 4.9 3.8" fill="none" stroke="#6B7280" stroke-width="1.4" stroke-linecap="round"/></svg>
+        People <span class="caret-d"></span>
+      </a>
+      <a class="ctl" href="#sort">Sort: <span class="val">Needs you first</span> <span class="caret-d"></span></a>
+    </div>
+  </div>
+</div>
+
+<main class="wrap" data-live="board">
+  <!-- tree 1: needs you; a child running with its pull request, a child open with two -->
+  <section class="tree">
+    <details class="node" open>
+        <summary class="row root needs">
+          <span class="caret"></span>
+          <span class="id"><a class="num" href="https://github.com/yuma-seno/atomaton/issues/1394">#1394</a></span>
+          <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
+          <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/issues/1394">Discussion on an issue or a pull request is hard to follow</a></span>
+          <span class="on"><span class="agent" title="parked: no run is on it. Last run: atomaton"><span class="dot"></span>atomaton</span></span>
+          <span class="prog"><span class="meter"><i style="flex:1;background:var(--run-bar)"></i><i style="flex:1;background:var(--open-bar)"></i></span><span class="t">0/2</span></span>
+          <span class="who"><a class="av" style="--bg:#5B6B84" href="https://github.com/yuma-seno" title="opened by @yuma-seno">Y</a><a class="av sm" style="--bg:#444B55" href="https://github.com/github-actions" title="comment by @github-actions">G</a></span>
+          <span class="age">30m</span>
+        </summary>
+      <div class="children">
+
+        <details class="node" open>
+        <summary class="row running">
+          <span class="caret"></span>
+          <span class="id"><a class="num" href="https://github.com/yuma-seno/atomaton/issues/1395">#1395</a></span>
+          <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+          <span class="issue"><a class="ttl" data-fresh="1" href="https://github.com/yuma-seno/atomaton/issues/1395">Model a PR thread as its own record</a></span>
+          <span class="on"><span class="agent live" title="engineer is on it now"><span class="dot"></span>engineer</span></span>
+          <span class="prog"></span>
+          <span class="who"><a class="av" style="--bg:#5B6B84" href="https://github.com/yuma-seno" title="opened by @yuma-seno">Y</a><a class="av sm" style="--bg:#6E5E92" href="https://github.com/designer" title="comment by @designer">D</a></span>
+          <span class="age">1h</span>
+        </summary>
+          <div class="children">
+            <details class="prfold" open>
+              <summary class="prsum"><span class="tri"></span>Pull requests · <b>1</b></summary>
+        <div class="row prrow">
+          <span class="caret"></span>
+          <span class="id"><span class="plabel">PR</span><a class="num" href="https://github.com/yuma-seno/atomaton/pull/1402">#1402</a></span>
+          <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+          <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/pull/1402">Render a thread as its own record</a></span>
+          <span class="on"><span class="agent live" title="reviewer is on it now"><span class="dot"></span>reviewer</span><span class="ci ci-run"><span class="mark">◷</span>CI running</span></span>
+          <span class="prog"></span>
+          <span class="who"><a class="av" style="--bg:#3F6B6B" href="https://github.com/engineer" title="opened by @engineer">G</a><a class="av sm" style="--bg:#444B55" href="https://github.com/github-actions" title="comment by @github-actions">G</a></span>
+          <span class="age">12m</span>
+        </div>
+            </details>
+          </div>
+        </details>
+
+        <details class="node" open>
+        <summary class="row open">
+          <span class="caret"></span>
+          <span class="id"><a class="num" href="https://github.com/yuma-seno/atomaton/issues/1396">#1396</a></span>
+          <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+          <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/issues/1396">Nothing reads a thread yet</a></span>
+          <span class="on"><span class="agent none">—</span></span>
+          <span class="prog"></span>
+          <span class="who"><a class="av" style="--bg:#5B6B84" href="https://github.com/yuma-seno" title="opened by @yuma-seno">Y</a></span>
+          <span class="age">2h</span>
+        </summary>
+          <div class="children">
+            <details class="prfold" open>
+              <summary class="prsum"><span class="tri"></span>Pull requests · <b>2</b></summary>
+        <div class="row prrow">
+          <span class="caret"></span>
+          <span class="id"><span class="plabel">PR</span><a class="num" href="https://github.com/yuma-seno/atomaton/pull/1405">#1405</a></span>
+          <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+          <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/pull/1405">Read a thread lazily</a></span>
+          <span class="on"><span class="agent live" title="engineer is on it now"><span class="dot"></span>engineer</span><span class="ci ci-fail"><span class="mark">✗</span>CI failing</span></span>
+          <span class="prog"></span>
+          <span class="who"><a class="av" style="--bg:#3F6B6B" href="https://github.com/engineer" title="opened by @engineer">G</a><a class="av sm" style="--bg:#444B55" href="https://github.com/github-actions" title="comment by @github-actions">G</a></span>
+          <span class="age">40m</span>
+        </div>
+        <div class="row prrow">
+          <span class="caret"></span>
+          <span class="id"><span class="plabel">PR</span><a class="num" href="https://github.com/yuma-seno/atomaton/pull/1406">#1406</a></span>
+          <span class="state done"><span class="pip" style="background:var(--done)"></span>done</span>
+          <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/pull/1406">Attach the thread to the row</a></span>
+          <span class="on"><span class="agent" title="no run is on it"><span class="dot"></span>engineer</span></span>
+          <span class="prog"></span>
+          <span class="who"><a class="av" style="--bg:#3F6B6B" href="https://github.com/engineer" title="opened by @engineer">G</a></span>
+          <span class="age">2h</span>
+        </div>
+            </details>
+          </div>
+        </details>
+
+      </div>
+    </details>
+  </section>
+
+  <!-- tree 2: running; this issue is one of its children -->
+  <section class="tree">
+    <details class="node" open>
+        <summary class="row root running">
+          <span class="caret"></span>
+          <span class="id"><a class="num" href="https://github.com/yuma-seno/atomaton/issues/1399">#1399</a></span>
+          <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+          <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/issues/1399">Make atomaton-dashboard rich enough to develop from</a></span>
+          <span class="on"><span class="agent live" title="designer is on it now"><span class="dot"></span>designer</span></span>
+          <span class="prog"><span class="meter"><i style="flex:1;background:var(--run-bar)"></i><i style="flex:1;background:var(--open-bar)"></i></span><span class="t">0/2</span></span>
+          <span class="who"><a class="av" style="--bg:#5B6B84" href="https://github.com/yuma-seno" title="opened by @yuma-seno">Y</a><a class="av sm" style="--bg:#444B55" href="https://github.com/github-actions" title="comment by @github-actions">G</a></span>
+          <span class="age">12m</span>
+        </summary>
+      <div class="children">
+
+        <details class="node" open>
+        <summary class="row running">
+          <span class="caret"></span>
+          <span class="id"><a class="num" href="https://github.com/yuma-seno/atomaton/issues/1400">#1400</a></span>
+          <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+          <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/issues/1400">Filter and sort the issue list inside the page</a></span>
+          <span class="on"><span class="agent live" title="reviewer is on it now"><span class="dot"></span>reviewer</span></span>
+          <span class="prog"></span>
+          <span class="who"><a class="av" style="--bg:#3F6B6B" href="https://github.com/engineer" title="opened by @engineer">G</a><a class="av sm" style="--bg:#8A6A4F" href="https://github.com/reviewer" title="comment by @reviewer">R</a></span>
+          <span class="age">8m</span>
+        </summary>
+          <div class="children">
+            <details class="prfold" open>
+              <summary class="prsum"><span class="tri"></span>Pull requests · <b>1</b></summary>
+        <div class="row prrow">
+          <span class="caret"></span>
+          <span class="id"><span class="plabel">PR</span><a class="num" href="https://github.com/yuma-seno/atomaton/pull/1404">#1404</a></span>
+          <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+          <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/pull/1404">Filter and sort rows in the page</a></span>
+          <span class="on"><span class="agent live" title="reviewer is on it now"><span class="dot"></span>reviewer</span><span class="ci ci-green"><span class="mark">✓</span>CI green</span></span>
+          <span class="prog"></span>
+          <span class="who"><a class="av" style="--bg:#3F6B6B" href="https://github.com/engineer" title="opened by @engineer">G</a><a class="av sm" style="--bg:#8A6A4F" href="https://github.com/reviewer" title="comment by @reviewer">R</a></span>
+          <span class="age">5m</span>
+        </div>
+            </details>
+          </div>
+        </details>
+
+        <details class="node" open>
+        <summary class="row open">
+          <span class="caret"></span>
+          <span class="id"><a class="num" href="https://github.com/yuma-seno/atomaton/issues/1401">#1401</a></span>
+          <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+          <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/issues/1401">Filter by who opened an issue or joined it</a></span>
+          <span class="on"><span class="agent none">—</span></span>
+          <span class="prog"></span>
+          <span class="who"><a class="av" style="--bg:#5B6B84" href="https://github.com/yuma-seno" title="opened by @yuma-seno">Y</a></span>
+          <span class="age">20m</span>
+        </summary>
+          <div class="children">
+            <details class="prfold" open>
+              <summary class="prsum"><span class="tri"></span>Pull requests · <b>1</b></summary>
+        <div class="row prrow">
+          <span class="caret"></span>
+          <span class="id"><span class="plabel">PR</span><a class="num" href="https://github.com/yuma-seno/atomaton/pull/1407">#1407</a></span>
+          <span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>
+          <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/pull/1407">Show the people who joined a thread</a></span>
+          <span class="on"><span class="agent none">—</span><span class="ci ci-fail"><span class="mark">✗</span>CI failing</span></span>
+          <span class="prog"></span>
+          <span class="who"><a class="av" style="--bg:#3F6B6B" href="https://github.com/engineer" title="opened by @engineer">G</a></span>
+          <span class="age">6m</span>
+        </div>
+            </details>
+          </div>
+        </details>
+
+      </div>
+    </details>
+  </section>
+
+  <!-- tree 3: one issue, its pull request already merged -->
+  <section class="tree">
+    <details class="node" open>
+        <summary class="row root running">
+          <span class="caret"></span>
+          <span class="id"><a class="num" href="https://github.com/yuma-seno/atomaton/issues/1392">#1392</a></span>
+          <span class="state running"><span class="pip" style="background:var(--run)"></span>running</span>
+          <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/issues/1392">A stray temp file must not reach the tree</a></span>
+          <span class="on"><span class="agent live" title="engineer is on it now"><span class="dot"></span>engineer</span></span>
+          <span class="prog"></span>
+          <span class="who"><a class="av" style="--bg:#5B6B84" href="https://github.com/yuma-seno" title="opened by @yuma-seno">Y</a><a class="av sm" style="--bg:#444B55" href="https://github.com/github-actions" title="comment by @github-actions">G</a></span>
+          <span class="age">3h</span>
+        </summary>
+      <div class="children">
+        <details class="prfold" open>
+          <summary class="prsum"><span class="tri"></span>Pull requests · <b>1</b></summary>
+        <div class="row prrow">
+          <span class="caret"></span>
+          <span class="id"><span class="plabel">PR</span><a class="num" href="https://github.com/yuma-seno/atomaton/pull/1397">#1397</a></span>
+          <span class="state done"><span class="pip" style="background:var(--done)"></span>done</span>
+          <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/pull/1397">Ignore temp files in the tree</a></span>
+          <span class="on"><span class="agent" title="no run is on it"><span class="dot"></span>reviewer</span><span class="ci ci-merged"><span class="mark">✓</span>merged</span></span>
+          <span class="prog"></span>
+          <span class="who"><a class="av" style="--bg:#3F6B6B" href="https://github.com/engineer" title="opened by @engineer">G</a><a class="av sm" style="--bg:#5B6B84" href="https://github.com/yuma-seno" title="comment by @yuma-seno">Y</a></span>
+          <span class="age">3h</span>
+        </div>
+        </details>
+      </div>
+    </details>
+  </section>
+
+  <!-- tree 4: three levels, the middle one carrying a draft -->
+  <section class="tree">
+    <details class="node" open>
+        <summary class="row root open">
+          <span class="caret"></span>
+          <span class="id"><a class="num" href="https://github.com/yuma-seno/atomaton/issues/1388">#1388</a></span>
+          <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+          <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/issues/1388">Split tools/mcp/github.ts by tool family</a></span>
+          <span class="on"><span class="agent none">—</span></span>
+          <span class="prog"><span class="meter"><i style="flex:2;background:var(--open-bar)"></i></span><span class="t">0/2</span></span>
+          <span class="who"><a class="av" style="--bg:#5B6B84" href="https://github.com/yuma-seno" title="opened by @yuma-seno">Y</a></span>
+          <span class="age">3d</span>
+        </summary>
+      <div class="children">
+
+        <details class="node" open>
+        <summary class="row open">
+          <span class="caret"></span>
+          <span class="id"><a class="num" href="https://github.com/yuma-seno/atomaton/issues/1389">#1389</a></span>
+          <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+          <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/issues/1389">Pull the issue readers out</a></span>
+          <span class="on"><span class="agent" title="no run is on it"><span class="dot"></span>engineer</span></span>
+          <span class="prog"><span class="meter"><i style="flex:1;background:var(--open-bar)"></i></span><span class="t">0/1</span></span>
+          <span class="who"><a class="av" style="--bg:#3F6B6B" href="https://github.com/engineer" title="opened by @engineer">G</a><a class="av sm" style="--bg:#5B6B84" href="https://github.com/yuma-seno" title="comment by @yuma-seno">Y</a></span>
+          <span class="age">3d</span>
+        </summary>
+          <div class="children">
+            <details class="prfold" open>
+              <summary class="prsum"><span class="tri"></span>Pull requests · <b>1</b></summary>
+        <div class="row prrow">
+          <span class="caret"></span>
+          <span class="id"><span class="plabel">PR</span><a class="num" href="https://github.com/yuma-seno/atomaton/pull/1390">#1390</a></span>
+          <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+          <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/pull/1390">Pull the issue readers out</a></span>
+          <span class="on"><span class="agent" title="no run is on it"><span class="dot"></span>engineer</span><span class="ci ci-draft"><span class="mark">◌</span>draft</span></span>
+          <span class="prog"></span>
+          <span class="who"><a class="av" style="--bg:#3F6B6B" href="https://github.com/engineer" title="opened by @engineer">G</a></span>
+          <span class="age">2d</span>
+        </div>
+            </details>
+            <div class="row open">
+              <span class="caret"></span>
+              <span class="id"><a class="num" href="https://github.com/yuma-seno/atomaton/issues/1391">#1391</a></span>
+              <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+              <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/issues/1391">Keep the tool names unchanged</a></span>
+              <span class="on"><span class="agent none">—</span></span>
+              <span class="prog"></span>
+              <span class="who"><a class="av" style="--bg:#3F6B6B" href="https://github.com/engineer" title="opened by @engineer">G</a></span>
+              <span class="age">3d</span>
+            </div>
+          </div>
+        </details>
+
+        <div class="row open">
+          <span class="caret"></span>
+          <span class="id"><a class="num" href="https://github.com/yuma-seno/atomaton/issues/1393">#1393</a></span>
+          <span class="state open"><span class="pip" style="background:var(--open)"></span>open</span>
+          <span class="issue"><a class="ttl" href="https://github.com/yuma-seno/atomaton/issues/1393">Split the remaining servers</a></span>
+          <span class="on"><span class="agent none">—</span></span>
+          <span class="prog"></span>
+          <span class="who"><a class="av" style="--bg:#6E5E92" href="https://github.com/designer" title="opened by @designer">D</a></span>
+          <span class="age">2d</span>
+        </div>
+
+      </div>
+    </details>
+  </section>
+
+  <footer>
+    <div class="legend">
+      <span><i style="background:var(--need)"></i>needs you</span>
+      <span><i style="background:var(--run)"></i>running</span>
+      <span><i style="background:var(--open)"></i>open</span>
+      <span><i style="background:#A2AAB6"></i>done</span>
+      <span><span class="prlbl">PR</span>pull request</span>
+    </div>
+    <span>Click a row to fold it · the bar counts that issue's own sub-issues</span>
+    <span style="margin-left:auto">Generated by Atomaton · as of 16:38 UTC</span>
+  </footer>
+</main>
+
+<script>
+/* The page's own pass over the DOM: Show, People, Sort, and which pull requests
+   are folded. Called once on load and again after every swap, so what the person
+   chose survives new data. */
+function applyState() {
+  // narrow: an issue's pull requests start folded, the title is on the row anyway
+  const narrow = matchMedia("(max-width: 900px)").matches;
+  document.querySelectorAll("details.prfold").forEach((d) => {
+    if (narrow && d.dataset.seen !== "1") d.removeAttribute("open");
+    d.dataset.seen = "1";
+  });
+}
+applyState();
+
+/* Keeps the page current without a reload.
+   Every 10s, and the moment the tab comes back, fetch this same URL and compare
+   the build stamp on <body>. When it moved, replace the regions the generator
+   owns and run applyState() over the new DOM. */
+(() => {
+  const POLL = 10000;
+  const MAX = 300000;
+  const REGIONS = ["meta", "counts", "board"];
+  const dot = document.getElementById("live-dot");
+  let timer;
+  let fails = 0;
+  let swaps = 0;
+  window.__atomatonSwaps = 0;
+
+  const stamp = (root = document) => root.body?.dataset.build ?? "";
+
+  async function tick() {
+    clearTimeout(timer);
+    if (!document.hidden) {
+      try {
+        // 'no-cache' revalidates rather than trusting the cache: an unchanged
+        // page answers 304 and costs a few hundred bytes, not 200KB.
+        const res = await fetch(location.href, { cache: "no-cache" });
+        if (!res.ok) throw new Error(String(res.status));
+        const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+        if (stamp(doc) !== stamp()) swap(doc);
+        fails = 0;
+      } catch {
+        fails += 1;
+      }
+    }
+    timer = setTimeout(tick, Math.min(POLL * 2 ** fails, MAX));
+  }
+
+  function swap(doc) {
+    const input = document.querySelector(".search input");
+    const typed = input ? input.value : "";
+    const y = window.scrollY;
+    // a menu open in the old DOM has nowhere to be in the new one
+    document.querySelectorAll(".fbar details[open]").forEach((d) => (d.open = false));
+    for (const name of REGIONS) {
+      const here = document.querySelector('[data-live="' + name + '"]');
+      const next = doc.querySelector('[data-live="' + name + '"]');
+      if (here && next) here.replaceWith(document.importNode(next, true));
+    }
+    document.body.dataset.build = stamp(doc);
+    const back = document.querySelector(".search input");
+    if (back) back.value = typed;
+    applyState();
+    window.scrollTo(0, y);
+    window.__atomatonSwaps = ++swaps;
+    if (dot) {
+      dot.classList.add("swap");
+      setTimeout(() => dot.classList.remove("swap"), 900);
+    }
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) tick();
+  });
+  tick();
+})();
+</script>
+
+</body>
+</html>
