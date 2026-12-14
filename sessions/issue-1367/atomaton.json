@@ -410,7 +410,7 @@
     },
     {
       "role": "user",
-      "content": "Atomaton: All sub-tasks completed (last: #1372). Re-invoking the parent's agent for aggregation.",
+      "content": "Atomaton: All sub-tasks completed (last: #1372). Re-invoking the parent's agent for aggregation.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-14T06:05:15Z",
@@ -443,14 +443,67 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#1373→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_11df27aa8b5e4138974c627c"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1373**\n\nAll six acceptance criteria are met by what merged, read on the branch the pull request landed on (`atomaton/issue-1367`, head `e9905d1`), not on the default branch.\n\n**1. A matching update pull request is exempted and `validate-deliverable.ts` does not run.** `src/workflows/atomaton-validate-pr.wac.ts` on that branch defines `overwriteStep` (id `overwrite`) ahead of the deliverable step, and the deliverable step's only condition is `if: steps.overwrite.outputs.deliverable == 'true'`. A pull request whose tree names the base's release writes `deliverable=true` (both files empty); one whose machinery matches the release asset writes `deliverable=false` and the exemption sentence. `validate-pull-request.ts` reads `--update-exempt` and treats the deliverable step's absent reports as a decision rather than a dead step, and the green verdict's summary says the deliverable check did not run — so the skip is visible on the thread, not just in a step log.\n\n**2. One byte different is red, naming the paths.** `verify-update-overwrite.ts` compares every path the release's manifest names under `.github/atomaton-runtime/` and `.github/workflows/` out of the overwrite commit's tree, by blob bytes. A difference refuses with the path; `pr-validation.ts` renders `machinery-mismatch`, writes failing checks and dispatches no CI.\n\n**3. A tree merely claiming a newer release is not green.** No trailer in the branch's own history refuses. The search excludes everything the base's head reaches (`--not <base-head>`, `--base` passed from the workflow as this job's own checkout), so an overwrite commit a merged update left in the base — which every later branch inherits — cannot be claimed by a pull request that never overwrote anything. A trailer naming another release than the tree refuses too.\n\n**4. Ordinary pull requests are unchanged.** Same release as the base returns `ordinary` before any git read or download; both files are empty and the deliverable check runs exactly as before.\n\n**5. Unreadable releases are not green.** No manifest, an asset that cannot be downloaded, an asset whose manifest names another tag, an asset with no machinery, a manifest naming a path its archive does not carry, a base or history that cannot be read — each refuses with its reason, one per line in `--report`.\n\n**6. Pinned by tests.** `verify-update-overwrite.test.ts` is on the branch with 17 tests over real git repositories, one per case above plus the follow-up-commit and project-own-file cases; the workflow wiring is pinned in `tests/contract/generated-workflows.test.ts` against generated output (`--root pr-head --base . --report --exempt`, `fetch-depth: 0` on the pr-head checkout, the deliverable step's single condition, both flags on the verdict script). Locally: `bun run typecheck`, `bun run synth`, and the full suite 4290 pass / 0 fail; the last edits before the merge were prose only, typecheck clean, and the required check on the merged head is what let it merge.\n\nTwo things this does not establish, and neither is a criterion. The real release download is still unexercised — no pull request check holds a credential, so the fetch is stubbed on both sides of the boundary and `lib/release-files.ts` is unchanged and separately tested; the first genuine update pull request after a release is the live proof, and what to look for is a green check whose summary says the deliverable check did not run and a log line with the machinery path count. And this repository's own adopted `.github/workflows/atomaton-validate-pr.yml` still shows the previous generation, by design: `.github/**` here is deployment output refreshed from a release, so the wiring arrives with the release built from this branch, which is what the issue's own ordering note asks for. The trailer the check reads is written by `#1372`'s overwrite machinery, on this same branch and not yet on `main`; the check reads the trailer and does not need that code present.\n\nThe two follow-ups stay where they are written: #1374 (the verdict pinning after follow-up commits) and #1375 (the second stage).\n\nLinked pull requests:\n- #1384 Exempt an update pull request from definition validation on proof, not on trust (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T07:38:47Z",
+        "event_type": "issue_comment",
+        "id": 7691228900,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1373). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T07:38:52Z",
+        "event_type": "issue_comment",
+        "id": 7691230651,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "#1373 完了。依存が揃った #1374 と #1375 を並行で起動します。",
+      "tool_calls": [
+        {
+          "id": "call_829c3c28d41743a59a99152d",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\": \"engineer\", \"issue\": 1374}, {\"agent\": \"engineer\", \"issue\": 1375}]}"
+          }
+        }
+      ],
+      "reasoning_content": "#1374 and #1375 are now both unblocked (1374 depends on 1372+1373; 1375 on 1373). Launch both.",
+      "finish_reason": "tool_calls",
+      "atoma_metadata": {
+        "github_comment_id": 7691275407,
+        "agent": "atomaton"
+      }
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1374→engineer\",\"#1375→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_829c3c28d41743a59a99152d"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 8,
+      "event_count": 10,
       "session_number": "1367",
-      "snapshot_hash": "332b228f838d6ecb65d6b2dd574b2e138ec84260fe223c98b2e454c4c1dede98",
+      "snapshot_hash": "a9a21649098fb669ebb81684a416f899320f00510ee971ee852a490705f625ee",
       "type": "issue",
       "version": 1
     }
@@ -525,6 +578,21 @@
         }
       },
       "started": "2026-12-14T06:07:15Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-14T07:41:00Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 48,
+      "seconds": 18,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        }
+      },
+      "started": "2026-12-14T07:40:42Z"
     }
   ]
 }
