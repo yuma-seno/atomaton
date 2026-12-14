@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1405: 動画スキル（explainer-video）＋ publish_draft の動画対応＋環境追加\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1394\n\n# #1394 の一部: 動画スキル・動画納品経路・環境追加\n\n**Sub-issue of:** #1394\n\n## スコープ\n\n3つの作業。いずれも実測済みの情報に基づく。\n\n### 1. `src/content/skills/design/explainer-video/`（SKILL.md + スクリプト + template.html）\n\n[junjie721/canvas-explainer-videos](https://github.com/junjie721/canvas-explainer-videos)（MIT, Copyright (c) 2026 WANG JUN）をベースにカスタマイズ。\n\n- 同梱するもの: LICENSE.txt（MIT 原文）＋ 変更明記、`template.html`（単一ファイル、`renderFrame(n)` が純関数、CONTENT 節だけ編集）、`check.js`（フレーム全レンダリング＋ナレーション収まり検証＋プレビュー PNG）、`make-video.js`（フレーム→ffmpeg で MP4 化）、`doctor.js`（依存チェック）\n- [addsumtech/topic-to-video](https://github.com/addsumtech/topic-to-video)（MIT, Copyright (c) 2026 Leo-Lyu）から構成論を取り込む: ビートシート（hook → tension → mechanism → boundary → payoff）、1セグメント1主張、ファクトチェックの視点（出典のない数字は言わない）。コードは取り込まず、**指針として SKILL.md に反映**する\n- ナレーションは edge-tts。日本語既定は `ja-JP-NanamiNeural` / `ja-JP-KeitaNeural`（実測で到達確認済み）。SKILL.md に音声選択と長さの目安（15〜90秒の explainer を既定とする）を書く\n- 「生成後は必ず目視確認する」（check.js のプレビューを見てから出す）と「テンプレートから逸脱してよい」の2規約を明記\n\n### 2. `publish_draft` の動画対応（machinery コード変更）\n\n`src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts` を編集:\n\n- 動画拡張子（mp4 / webm）を検知したら、ffmpeg（`@ffmpeg-installer/linux-x64` の静的バイナリ、実測で動作確認済み）で**最初のフレームを抽出**する\n- 抽出したフレームに再生ボタンを合成する（SVG→resvg 合成、既存の `svg` サーバーと同じ依存。あるいは Canvas 描画。実装者に選ばせる）\n- サムネイル画像（PNG）を同じコミットに載せ、返り値に `[![alt](サムネイルraw_url)](動画blob_url)` 形の **markdown** を足す。クリックすると動画の raw URL（ブラウザで再生できる）が開く\n- `INLINE_IMAGE_EXTENSIONS` の隣に動画用の分岐を足す形。既存の `inlineImageFor` とは分離した関数にする\n- tool description も更新する（現状は「A VIDEO gets neither」と書いてあり、この変更で嘘になる）\n- このパスは governed なので PR レビューは人。テストも既存の attachments の契約テストに合わせて足す\n\n### 3. 環境追加（`.github/atomaton/config.yaml`）\n\n- `tools.packages` に `playwright-core`、`@ffmpeg-installer/linux-x64`、`@ffprobe-installer/linux-x64` を足す\n- `environment.setup_commands` に edge-tts のインストールを足す。`$HOME/.local` は書き込み不可（実測）なので `pip install --target=<固定パス>` 形にする（例: `/opt/pylibs`）。PYTHONPATH の扱いもここで決める\n- `config.yaml` はこのツールが refuse するので、**PR で人がマージする**。この変更は machinery の動作に関わるので、受け入れ条件に「CI green」に加えて「実際に1本のMP4が作れた」ことを含める\n\n## 制約\n\n- `src/content/**` は採用者にも配布される正本。このリポジトリ固有の話は書かない\n- `package.json` の version は触らない\n- `config.yaml` は governed path\n- 動画の長さとボリューム: 親 Issue の「音声付きでがっつり説明する動画」が要件。GIF は要件を満たさないと決定済みなので、GIF は作らない\n\n## 受け入れ基準\n\n- `explainer-video` スキルが存在し、MIT 帰属と変更明記がある\n- 実際に1本の日本語ナレーション付き MP4（15〜90秒）が作れ、check.js のプレビューで目視確認した記録が PR にある\n- `publish_draft` が動画に対してサムネイル合成＋`[![alt](thumb)](video)` markdown を返し、その動作をテストしている\n- `config.yaml` の環境追加後、`bun run synth` / `bun run test` が pass する\n- edge-tts の PYTHONPATH の扱いが setup_commands に書かれている\n\n## クローズ条件\n\nPR がマージされ、マージ head で上記すべてが存在し CI が green。動画の品質判断はリリース後の実使用で行う。\n\n## 依存\n\n#1404（screenshot スキル）と同時に進められるが、`playwright-core` の依存は共通なので、環境追加の部分（この Issue の作業3）を先にマージすると #1404 の実動作確認が楽になる。着手順はこの順を推奨するが、blocker ではない。",
+      "content": "Issue #1405: 動画スキル（explainer-video）＋ publish_draft の動画対応＋環境追加\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1394\n\n# #1394 の一部: 動画スキル・動画納品経路・環境追加\n\n**Sub-issue of:** #1394\n\n## スコープ\n\n3つの作業。いずれも実測済みの情報に基づく。\n\n### 1. `src/content/skills/design/explainer-video/`（SKILL.md + スクリプト + template.html）\n\n[junjie721/canvas-explainer-videos](https://github.com/junjie721/canvas-explainer-videos)（MIT, Copyright (c) 2026 WANG JUN）をベースにカスタマイズ。\n\n- 同梱するもの: LICENSE.txt（MIT 原文）＋ 変更明記、`template.html`（単一ファイル、`renderFrame(n)` が純関数、CONTENT 節だけ編集）、`check.js`（フレーム全レンダリング＋ナレーション収まり検証＋プレビュー PNG）、`make-video.js`（フレーム→ffmpeg で MP4 化）、`doctor.js`（依存チェック）\n- [addsumtech/topic-to-video](https://github.com/addsumtech/topic-to-video)（MIT, Copyright (c) 2026 Leo-Lyu）から構成論を取り込む: ビートシート（hook → tension → mechanism → boundary → payoff）、1セグメント1主張、ファクトチェックの視点（出典のない数字は言わない）。コードは取り込まず、**指針として SKILL.md に反映**する\n- ナレーションは edge-tts。日本語既定は `ja-JP-NanamiNeural` / `ja-JP-KeitaNeural`（実測で到達確認済み）。SKILL.md に音声選択と長さの目安（15〜90秒の explainer を既定とする）を書く\n- 「生成後は必ず目視確認する」（check.js のプレビューを見てから出す）と「テンプレートから逸脱してよい」の2規約を明記\n\n### 2. `publish_draft` の動画対応（machinery コード変更）\n\n`src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts` を編集:\n\n- 動画拡張子（mp4 / webm）を検知したら、ffmpeg（`@ffmpeg-installer/linux-x64` の静的バイナリ、実測で動作確認済み）で**最初のフレームを抽出**する\n- 抽出したフレームに再生ボタンを合成する（SVG→resvg 合成、既存の `svg` サーバーと同じ依存。あるいは Canvas 描画。実装者に選ばせる）\n- サムネイル画像（PNG）を同じコミットに載せ、返り値に `[![alt](サムネイルraw_url)](動画blob_url)` 形の **markdown** を足す。クリックすると動画の raw URL（ブラウザで再生できる）が開く\n- `INLINE_IMAGE_EXTENSIONS` の隣に動画用の分岐を足す形。既存の `inlineImageFor` とは分離した関数にする\n- tool description も更新する（現状は「A VIDEO gets neither」と書いてあり、この変更で嘘になる）\n- このパスは governed なので PR レビューは人。テストも既存の attachments の契約テストに合わせて足す\n\n### 3. 環境追加（`.github/atomaton/config.yaml`）\n\n- `tools.packages` に `playwright-core`、`@ffmpeg-installer/linux-x64`、`@ffprobe-installer/linux-x64` を足す\n- `environment.setup_commands` に edge-tts のインストールを足す。`$HOME/.local` は書き込み不可（実測）なので `pip install --target=<固定パス>` 形にする（例: `/opt/pylibs`）。PYTHONPATH の扱いもここで決める\n- `config.yaml` はこのツールが refuse するので、**PR で人がマージする**。この変更は machinery の動作に関わるので、受け入れ条件に「CI green」に加えて「実際に1本のMP4が作れた」ことを含める\n\n## 制約\n\n- `src/content/**` は採用者にも配布される正本。このリポジトリ固有の話は書かない\n- `package.json` の version は触らない\n- `config.yaml` は governed path\n- 動画の長さとボリューム: 親 Issue の「音声付きでがっつり説明する動画」が要件。GIF は要件を満たさないと決定済みなので、GIF は作らない\n\n## 受け入れ基準\n\n- `explainer-video` スキルが存在し、MIT 帰属と変更明記がある\n- 実際に1本の日本語ナレーション付き MP4（15〜90秒）が作れ、check.js のプレビューで目視確認した記録が PR にある\n- `publish_draft` が動画に対してサムネイル合成＋`[![alt](thumb)](video)` markdown を返し、その動作をテストしている\n- `config.yaml` の環境追加後、`bun run synth` / `bun run test` が pass する\n- edge-tts の PYTHONPATH の扱いが setup_commands に書かれている\n\n## クローズ条件\n\nPR がマージされ、マージ head で上記すべてが存在し CI が green。動画の品質判断はリリース後の実使用で行う。\n\n## 依存\n\n#1404（screenshot スキル）と同時に進められるが、`playwright-core` の依存は共通なので、環境追加の部分（この Issue の作業3）を先にマージすると #1404 の実動作確認が楽になる。着手順はこの順を推奨するが、blocker ではない。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-14T17:29:10Z",
@@ -355,12 +355,12 @@
           }
         }
       ],
-      "reasoning_content": "I have a good picture. Now this is a substantial multi-part task: three deliverables. Sub-issue of #1394. As this role (this run was started by atomaton — wait, actually I *am* an agent run on this issue #1405; started by atomaton agent. My role section says I'm atomaton front desk... Actually the prompt says \"You are the agent a person reaches first\" — the atomaton role. Hmm, but started by `atomaton` agent? The identity section says I am `atomaton`. So I should decompose/dispatch.\n\nThe work: 3 parts — skill (src/content), publish_draft machinery change (governed? no — src/entrypoints is not governed; governed is .github/** and package.json). Wait, issue says \"このパスは governed なので PR レビューは人\" — but governed_paths are .github/** and package.json. src/entrypoints is not governed. But config.yaml changes ARE governed (.github/**). Actually the issue claims publish-draft.ts is governed — that seems wrong; governed paths are .github/** and package.json. Hmm, but adding packages to config.yaml requires touching .github/atomaton/config.yaml which IS governed, and the issue says config.yaml must be merged by a person via PR — consistent.\n\nActually note open_base_edit_pr refuses config.yaml. And commit_and_push on a branch with config.yaml changes → PR merge would be blocked by governed path → person merges. Fine.\n\nDependency: environment addition (work 3) should merge first. But work 3 touches config.yaml only — one PR. Works 1 & 2 can proceed in parallel; work 2's testing of ffmpeg needs the packages installed (via environment setup... but setup_commands come from default branch). Hmm — engineer can still write code + tests; running an actual MP4 requires ffmpeg installed. Could add via config.yaml PR first.\n\nPlan: decompose into 3 sub-issues:\n- A: 環境追加 (config.yaml: tools.packages bun += playwright-core, @ffmpeg-installer/linux-x64, @ffprobe-installer/linux-x64; setup_commands += edge-tts pip install --target). Launch to engineer (leaf). Person merges PR (governed).\n- B: explainer-video skill (src/content/skills/design/explainer-video). Needs ffmpeg+edge-tts to make a real MP4 — depends on A merged. Assign engineer, note dependency.\n- C: publish_draft video support (src/entrypoints machinery + tests + tool description). Thumbnail synthesis needs ffmpeg/resvg — depends on A for actual runtime verification, but code+unit tests can be written with mocks; real verification after A.\n\nThis run is an issue run on #1405 (sub-issue of #1394). I should create 3 sub-issues and launch. B and C depend on A for full verification. Should I launch all three? A first; B and C's code can be written but acceptance requires real MP4. Options: launch A now, launch B & C after A closes (I'll be re-invoked when children close). Also correction: issue says publish-draft.ts is governed — it's not; only config.yaml is. I should note that.\n\nActually correction to issue: `src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts` is NOT in governed_paths (.github/**, package.json). Only config.yaml is person-merged. I'll note this in the sub-issue.\n\nAlso issue says INLINE branch next to INLINE_IMAGE_EXTENSIONS, separate function from inlineImageFor — clear.\n\nLet me create 3 sub-issues and launch A (engineer). Actually can I launch all three to engineer with notes that B/C verify after A? Dependencies: \"Keep dependent children pending until their prerequisites land.\" B and C implementation is largely independent; only final real verification depends on A. To be safe: launch A alone; B and C pending.\n\nActually, C (publish_draft) code+tests can be fully written and pass tests without ffmpeg installed if thumbnail logic is mocked/injected — but the issue requires \"実際に動作する\" testing. Hmm, tests contract style uses pure functions; thumbnail extraction with ffmpeg could be tested with real binary which isn't installed until A merges... but engineer's branch cut from parent (#1405's branch = main-ish?). This is a sub-issue of #1394; my branch... anyway.\n\nSimplest safe plan: create A, B, C; launch A only. Report.\n\nWait — but #1405's own branch: sub-issue branches cut from parent's branch (#1394). Not important now.\n\nWrite sub-issue bodies in Japanese (thread language), with close conditions. Then launch A → engineer.\n\nOne more thing: pip install --target example /opt/pylibs — /opt writable? Issue says measured. Fine, engineer verifies.\n\nLet me create the sub-issues.",
-      "finish_reason": "tool_calls",
       "atoma_metadata": {
-        "github_comment_id": 7708067140,
-        "agent": "atomaton"
-      }
+        "agent": "atomaton",
+        "github_comment_id": 7709947892
+      },
+      "reasoning_content": "I have a good picture. Now this is a substantial multi-part task: three deliverables. Sub-issue of #1394. As this role (this run was started by atomaton — wait, actually I *am* an agent run on this issue #1405; started by atomaton agent. My role section says I'm atomaton front desk... Actually the prompt says \"You are the agent a person reaches first\" — the atomaton role. Hmm, but started by `atomaton` agent? The identity section says I am `atomaton`. So I should decompose/dispatch.\n\nThe work: 3 parts — skill (src/content), publish_draft machinery change (governed? no — src/entrypoints is not governed; governed is .github/** and package.json). Wait, issue says \"このパスは governed なので PR レビューは人\" — but governed_paths are .github/** and package.json. src/entrypoints is not governed. But config.yaml changes ARE governed (.github/**). Actually the issue claims publish-draft.ts is governed — that seems wrong; governed paths are .github/** and package.json. Hmm, but adding packages to config.yaml requires touching .github/atomaton/config.yaml which IS governed, and the issue says config.yaml must be merged by a person via PR — consistent.\n\nActually note open_base_edit_pr refuses config.yaml. And commit_and_push on a branch with config.yaml changes → PR merge would be blocked by governed path → person merges. Fine.\n\nDependency: environment addition (work 3) should merge first. But work 3 touches config.yaml only — one PR. Works 1 & 2 can proceed in parallel; work 2's testing of ffmpeg needs the packages installed (via environment setup... but setup_commands come from default branch). Hmm — engineer can still write code + tests; running an actual MP4 requires ffmpeg installed. Could add via config.yaml PR first.\n\nPlan: decompose into 3 sub-issues:\n- A: 環境追加 (config.yaml: tools.packages bun += playwright-core, @ffmpeg-installer/linux-x64, @ffprobe-installer/linux-x64; setup_commands += edge-tts pip install --target). Launch to engineer (leaf). Person merges PR (governed).\n- B: explainer-video skill (src/content/skills/design/explainer-video). Needs ffmpeg+edge-tts to make a real MP4 — depends on A merged. Assign engineer, note dependency.\n- C: publish_draft video support (src/entrypoints machinery + tests + tool description). Thumbnail synthesis needs ffmpeg/resvg — depends on A for actual runtime verification, but code+unit tests can be written with mocks; real verification after A.\n\nThis run is an issue run on #1405 (sub-issue of #1394). I should create 3 sub-issues and launch. B and C depend on A for full verification. Should I launch all three? A first; B and C's code can be written but acceptance requires real MP4. Options: launch A now, launch B & C after A closes (I'll be re-invoked when children close). Also correction: issue says publish-draft.ts is governed — it's not; only config.yaml is. I should note that.\n\nActually correction to issue: `src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts` is NOT in governed_paths (.github/**, package.json). Only config.yaml is person-merged. I'll note this in the sub-issue.\n\nAlso issue says INLINE branch next to INLINE_IMAGE_EXTENSIONS, separate function from inlineImageFor — clear.\n\nLet me create 3 sub-issues and launch A (engineer). Actually can I launch all three to engineer with notes that B/C verify after A? Dependencies: \"Keep dependent children pending until their prerequisites land.\" B and C implementation is largely independent; only final real verification depends on A. To be safe: launch A alone; B and C pending.\n\nActually, C (publish_draft) code+tests can be fully written and pass tests without ffmpeg installed if thumbnail logic is mocked/injected — but the issue requires \"実際に動作する\" testing. Hmm, tests contract style uses pure functions; thumbnail extraction with ffmpeg could be tested with real binary which isn't installed until A merges... but engineer's branch cut from parent (#1405's branch = main-ish?). This is a sub-issue of #1394; my branch... anyway.\n\nSimplest safe plan: create A, B, C; launch A only. Report.\n\nWait — but #1405's own branch: sub-issue branches cut from parent's branch (#1394). Not important now.\n\nWrite sub-issue bodies in Japanese (thread language), with close conditions. Then launch A → engineer.\n\nOne more thing: pip install --target example /opt/pylibs — /opt writable? Issue says measured. Fine, engineer verifies.\n\nLet me create the sub-issues.",
+      "finish_reason": "tool_calls"
     },
     {
       "role": "tool",
@@ -395,16 +395,97 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#1406→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_af98477a77c24ae5a48f4300"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1406**\n\n環境追加は `atomaton/issue-1405` のブランチに載りました。#1411（本体）と #1414（コメント修正）の2本で、両方マージ済みです。\n\n## 受け入れ基準\n\n| 基準 | 判定 | 根拠 |\n| --- | --- | --- |\n| config.yaml に3パッケージと edge-tts インストールが記載 | 満たす | 親ブランチ tip `ac4ebdc` の config.yaml を取得して確認: `playwright-core` / `@ffmpeg-installer/linux-x64` / `@ffprobe-installer/linux-x64`（`@resvg/resvg-js` は残置）、`setup_commands` に `pip install --quiet --upgrade --target=/opt/pylibs edge-tts` と `PYTHONPATH` の `$GITHUB_ENV` 行 |\n| CI green（`bun run synth` / `bun run test`） | 満たす | マージされた head で `bun run synth` / `bun run typecheck` 成功、`bun run test` **4414 pass / 0 fail（286ファイル）**、`scan-secrets` 追加コミットなし。両 PR ともマージ済み |\n| 実測記録が PR 上に存在 | 満たす（記録の形は下記の制約つき） | #1411 の本文に表で記録 |\n\n## 実測できなかったこと（親の集約に必要）\n\n**「環境が再構築された状態で」の確認は、このノードからは原理的に取れません。** `environment.setup_commands` は default branch（main）から読まれる一方、この変更は `atomaton/issue-1405` に載るためです。#1411 がマージされた直後の run で実測しました: `PYTHONPATH` は unset、`/opt/pylibs` は無し、`$RUNNER_TEMP/node_modules` に `@ffmpeg-installer` も無し。つまり **#1405 が main に届くまで、どの run の環境にも入りません。**\n\n代わりに、宣言したコマンドをそのまま手で実行して到達を実測しました（#1411 の表）: ffmpeg は libx264/aac 付きで起動し edge-tts のナレーションと合わせて 2.0 秒の h264+aac MP4 を生成、`python3 -m edge_tts --list-voices` は 312 音声（`ja-JP-NanamiNeural` 等）、実合成 1.4 秒、`pip` 再実行は冪等。\n\n## 兄弟 issue への申し送り\n\n#1407（動画スキル）/ #1408（publish_draft）/ #1404（screenshot）は、**#1405 が main に届くまで setup に依存できません**。各 run で次の2つを自前で実行すれば同じ状態になります（実測 2.8 秒 + 0.5 秒）:\n\n```\npip install --quiet --upgrade --target=/opt/pylibs edge-tts\nexport PYTHONPATH=/opt/pylibs\n```\n\n`tools.packages.bun` 側（ffmpeg / playwright-core）も同じく未反映なので、検証時は `BUN_INSTALL_CACHE_DIR=/tmp/... bun add --no-save ...` で回避できます（このシェルでは既定のキャッシュ先が書けず `EACCES`、実測）。反映後はスキルのスクリプトが machinery 配下から `require.resolve` で解決できることも確認済みです。\n\n## 判断が必要な点はありません\n\n#1414 は #1411 のコメントに残した「セルフホスト runner が `/opt` をジョブ間で保持する」という**未実測の根拠**を、pip の実測挙動（`--upgrade` なしは既存パスに警告して置き換えない、exit 0）に差し替えたものです。governed path につき人のマージで、両方マージ済み。\n\nLinked pull requests:\n- #1411 環境追加: playwright-core / ffmpeg / ffprobe / edge-tts（config.yaml） (done)\n- #1414 config.yaml: `--upgrade` の根拠を実測に合わせる（#1411 のコメント修正） (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T18:38:15Z",
+        "event_type": "issue_comment",
+        "id": 7709868045,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1406). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T18:38:19Z",
+        "event_type": "issue_comment",
+        "id": 7709870114,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_1c3971ea923c4a88977bc157",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":1407}"
+          }
+        },
+        {
+          "id": "call_19c396c44d0a4babb3be7438",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":1408}"
+          }
+        }
+      ],
+      "reasoning_content": "#1406 closed; #1407, #1408 still open. Launch them now — environment merged to issue branch atomaton/issue-1405 (children branch from parent). Both can be launched together.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-14T17:34:37Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"}],\"number\":1407,\"state\":\"OPEN\",\"title\":\"explainer-video スキルの作成（src/content/skills/design/）\",\"body\":\"**Sub-issue of:** #1405（#1394 の一部）\\n\\n## スコープ\\n\\n`src/content/skills/design/explainer-video/` の作成。`src/content/**` は採用者にも配布される正本なので、このリポジトリ固有の話は書かない。\\n\\n- ベース: [junjie721/canvas-explainer-videos](https://github.com/junjie721/canvas-explainer-videos)（MIT, Copyright (c) 2026 WANG JUN）。カスタマイズ前提。コード取り込みはコピペでなく、LICENSE.txt（MIT 原文）＋変更明記を必ず同梱\\n- 同梱物: `LICENSE.txt`、`template.html`（単一ファイル、`renderFrame(n)` が純関数、CONTENT 節だけ編集する構成）、`check.js`（全フレームレンダリング＋ナレーション収まり検証＋プレビュー PNG 出力）、`make-video.js`（フレーム→ffmpeg で MP4 化）、`doctor.js`（依存チェック: ffmpeg / edge-tts / PYTHONPATH）\\n- 構成論は [addsumtech/topic-to-video](https://github.com/addsumtech/topic-to-video)（MIT, Copyright (c) 2026 Leo-Lyu）から指針として SKILL.md に反映。コードは取り込まない。盛り込むもの: ビートシート（hook → tension → mechanism → boundary → payoff）、1セグメント1主張、出典のない数字は言わないファクトチェック規律\\n- ナレーションは edge-tts。日本語既定ボイス `ja-JP-NanamiNeural` / `ja-JP-KeitaNeural`（実測で到達確認済み）。音声選択と長さの目安（既定 15〜90 秒の explainer）を SKILL.md に書く\\n- SKILL.md に2つの規約を明記: 「生成後は必ず check.js のプレビューで目視確認してから出す」「テンプレートから逸脱してよい」\\n\\n## 制約\\n\\n- `src/content/skills/` の既存スキル（`visual-design/SKILL.md` など）の frontmatter 形式に合わせる\\n- `package.json` の version は触らない\\n- GIF は作らない（親 Issue で要件外と決定済み）。音声付き MP4 が要件\\n- ffmpeg と edge-tts は環境追加サブIssue（#1405 配下の config.yaml 変更）がマージされた環境で実測する\\n\\n## 受け入れ基準\\n\\n- スキルが存在し、MIT 帰属と変更明記がある\\n- 実際に1本の日本語ナレーション付き MP4（15〜90 秒）が作れており、check.js のプレビュー PNG を目視確認した記録が PR にある\\n- `bun run synth` / `bun run test` が pass\\n\\n## クローズ条件\\n\\nPR がマージされ、マージ head で上記がすべて存在し CI が green であること。\\n\\n## 依存\\n\\n環境追加サブIssue（config.yaml）のマージ後に着手・検証する。#1404 と並行可能だが playwright-core は共用。\",\"total_comments\":0,\"parent\":{\"number\":1405,\"title\":\"動画スキル（explainer-video）＋ publish_draft の動画対応＋環境追加\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[]}",
+      "tool_call_id": "call_1c3971ea923c4a88977bc157"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-14T17:34:42Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"}],\"number\":1408,\"state\":\"OPEN\",\"title\":\"publish_draft の動画対応（サムネイル合成＋markdown 返却）\",\"body\":\"**Sub-issue of:** #1405（#1394 の一部）\\n\\n## スコープ\\n\\n`src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts` の動画対応。\\n\\n- 動画拡張子（mp4 / webm）を検知したら、`@ffmpeg-installer/linux-x64` の静的バイナリ（実測で動作確認済み）で**最初のフレームを抽出**する\\n- 抽出フレームに再生ボタンを合成する（SVG→resvg 合成＝既存 `svg` サーバーと同じ依存、または Canvas 描画。実装者が選ぶ）\\n- サムネイル PNG を同じコミットに載せ、返り値の当該 file に `[![alt](サムネイルraw_url)](動画blob_url)` 形の **markdown** を足す。クリックで動画の raw URL（ブラウザで再生可能）を開く\\n- 実装の置き場所: `INLINE_IMAGE_EXTENSIONS` の隣に動画用の分岐を足す形。既存 `inlineImageFor` とは分離した関数にする（例: `videoMarkdownFor`）\\n- `PUBLISH_DRAFT_DESCRIPTION` を更新する。現状の「A VIDEO gets neither」はこの変更で嘘になる\\n- テスト: `tests/contract/attachments-publish.test.ts` の既存の image 系テスト（`inlineImageFor` の拡張子網羅、alt エスケープ、括弧エンコード）に合わせて動画系を追加。ffmpeg 実行を含むパスはバイナリ有無で分岐可能な形にするか、純関数部分（URL・markdown組み立て）を単体テストし、ffmpeg 抽出は別関数に切り出す\\n\\n## 訂正（親 issue への返信）\\n\\n`src/entrypoints/**` は governed path ではない（governed は `.github/**` と `package.json` のみ）。レビューは通常の reviewer でよい。人がマージする必要があるのは `config.yaml` を触る環境追加 PR のみ。\\n\\n## 制約\\n\\n- `package.json` の version は触らない（依存は `tools.packages` で賄う）\\n- サムネイルは動画本体と同じコミットに載せる（target は動画パスの隣、例: `videos/12/intro.mp4` → `videos/12/intro.mp4.thumb.png` など。命名は実装者が決め、衝突しないこと）\\n- `publishDraft` の既存の拒否経路（default branch、作業 branch、パス検証）は壊さない\\n\\n## 受け入れ基準\\n\\n- mp4 を publish すると、サムネイル PNG が同じコミットに載り、返り値に `[![alt](thumb)](video raw URL)` 形の markdown が含まれる\\n- その動作をテストしている（`bun run test` で pass）\\n- tool description が動画対応後の挙動を正しく説明している\\n- `bun run synth` / `bun run test` が pass\\n\\n## クローズ条件\\n\\nPR がマージされ、マージ head で CI が green であること。実際の動画を使った動作確認（実 MP4 の publish）は環境追加マージ後に行い、その記録を PR に残す。\\n\\n## 依存\\n\\nコードとテストは環境追加サブIssueと並行で書けるが、ffmpeg を使う実測は環境追加マージ後。\",\"total_comments\":0,\"parent\":{\"number\":1405,\"title\":\"動画スキル（explainer-video）＋ publish_draft の動画対応＋環境追加\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[]}",
+      "tool_call_id": "call_19c396c44d0a4babb3be7438"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_7c6d5603baa04774b3f4f5a5",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\": \"engineer\", \"issue\": 1407}, {\"agent\": \"engineer\", \"issue\": 1408}]}"
+          }
+        }
+      ],
+      "reasoning_content": "#1406 is done (merged). #1407 and #1408 are open, unlaunched. Their dependency (env addition merged into main) is per reporter satisfied only when #1405 reaches main — but they self-provisioned workarounds documented. Launch both now.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1407→engineer\",\"#1408→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_7c6d5603baa04774b3f4f5a5"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 1,
-      "snapshot_hash": "c7a830c627f0f3571db409fe475332fafca10222aa0115a7ca97935c6d941a2f",
-      "version": 1,
+      "event_count": 3,
+      "session_number": "1405",
+      "snapshot_hash": "0d00bbffb11e05e0c61b9893ede0522aa19b22b4b8b75ef1bf609815b4fca3be",
       "type": "issue",
-      "session_number": "1405"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -431,6 +512,24 @@
         }
       },
       "started": "2026-12-14T17:31:20Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-14T18:41:08Z",
+      "ended_because": "completed",
+      "iterations": 2,
+      "loop_recoveries": 0,
+      "messages": 48,
+      "seconds": 28,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "github": {
+          "get_issue": 2
+        }
+      },
+      "started": "2026-12-14T18:40:40Z"
     }
   ]
 }
