@@ -1,3 +1,35 @@
+diff --git a/.github/atomaton/agent-definitions/reviewer.md b/.github/atomaton/agent-definitions/reviewer.md
+index 91a71dd5a..2963947de 100644
+--- a/.github/atomaton/agent-definitions/reviewer.md
++++ b/.github/atomaton/agent-definitions/reviewer.md
+@@ -197,10 +197,10 @@ your comment as it arrived and treat it as the last row.
+ 
+ | Blocker | Meaning | Do |
+ | --- | --- | --- |
+-| `checks-missing` | a required check has not run on the head commit | report which one and end — you cannot wait for it inside your turn, and retrying the merge does not make it land. Write no directive line: the machinery holds this pull request and calls you back when the check lands, and a hand-off would take the turn off the thing that is going to deliver it |
+-| `checks-pending` | a required check has not finished | the same: report which one and end, with no directive line. The machinery holds the pull request and calls you back when the check lands |
++| `checks-missing` | a required check has not run on the head commit | report which one and end — you cannot wait for it inside your turn, and retrying the merge does not make it land. End with `/reviewer` as a line of its own: a verdict routes only the call a comment asks for, so that line is what brings you back once the check lands |
++| `checks-pending` | a required check has not finished | the same: report which one and end, with `/reviewer` on a line of its own to be called back on the verdict |
+ | `checks-failing` | a real defect | return to the agent the body's `Opened by` line names, with the failing check and its location; never retry the merge hoping it passes |
+-| `checks-stale` | the mirror the ruleset reads holds an older verdict than CI's own run of the same name — CI has moved on and the check run the merge is judged by has not | alone, the same as the two rows above: report it and end with no directive line, because a re-validation rewrites the mirror and the machinery calls you back on its verdict — the tool's own `validation_dispatched` dispatch names no ask, so the arm step is what makes the rewrite deliver. Beside `checks-failing`, that row's return still wins |
++| `checks-stale` | the mirror the ruleset reads holds an older verdict than CI's own run of the same name — CI has moved on and the check run the merge is judged by has not | alone, the same as the two rows above: report it and end with `/reviewer` on a line of its own — the re-validation rewrites the mirror, and its verdict routes only what a comment asks for, so that line is what delivers the rewrite to you. Beside `checks-failing`, that row's return still wins |
+ | `conflicting`, `behind` | the branch is not current with its base | return to the agent `Opened by` names, to call `merge_base_into_branch` (which brings the base in; `sync_branch` only fast-forwards this branch from its own remote branch) |
+ | `blocked` | protection refuses for a reason no required check explains | report it and end; do not loop the engineer |
+ | `not-open`, `mergeability-unknown` | nothing to fix | report and end |
+diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
+index 1346850dc..a4a07b09f 100644
+--- a/src/adapters/actions/dispatch-targets.ts
++++ b/src/adapters/actions/dispatch-targets.ts
+@@ -168,7 +168,8 @@ export function dispatchPrValidation(
+       // request carries, which `validate-pull-request.ts` reads off the thread — but it
+       // is still the take-down's (#822) and the label anchor's identity, and empty is a
+       // real answer there: a validation armed by `commit_and_push` or by a merge has no
+-      // person's command to settle, and its request is the body's.
++      // person's command to settle, and its request is the thread's: a comment, or the
++      // body's `/<agent>` line until the first dispatch that serves it spends it (#1402).
+       "-f", `ask=${options.ask ?? ""}`,
+     ],
+     log,
 diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
 index 9875ce8dd..2cae926a3 100644
 --- a/src/adapters/actions/dispatch.test.ts
@@ -90,10 +122,20 @@ index 692f0a8ab..12ac14a9c 100644
  export const DISPATCHES_TAG = makeTag<DispatchedRequest>(
    "dispatches",
 diff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts
-index 67865c89b..08d9be962 100644
+index 67865c89b..b96003863 100644
 --- a/src/adapters/github/thread.test.ts
 +++ b/src/adapters/github/thread.test.ts
-@@ -297,21 +297,24 @@ describe("latestRequestOn", () => {
+@@ -283,7 +283,8 @@ describe("latestRequestOn", () => {
+     expect(request.hold).toEqual({ kind: "free" });
+   });
+ 
+-  // The body's own `/<agent>` line is the standing request: a push is part of the
++  // The body's own `/<agent>` line is the request the node was opened with, standing
++  // until the first dispatch that serves it spends it (#1402): a push is part of the
+   // work it asked for, and the hold below is the state that lets the verdict act on
+   // it -- that is the standing request's whole purpose now.
+   test("the body's own line is the standing request", () => {
+@@ -297,21 +298,24 @@ describe("latestRequestOn", () => {
    });
  
    /**
@@ -126,7 +168,7 @@ index 67865c89b..08d9be962 100644
      const request = latestRequest("/reviewer\n\nPart of #157", [
        comment(
          1,
-@@ -335,8 +338,9 @@ describe("latestRequestOn", () => {
+@@ -335,8 +339,9 @@ describe("latestRequestOn", () => {
        ),
      ]) as { newestRequest?: { agent: string; claim?: unknown }; hold?: unknown };
  
@@ -158,6 +200,24 @@ index 1d4019554..169bd4086 100644
   */
  export interface ThreadRequest {
    /**
+diff --git a/src/content/agent-definitions/reviewer.md b/src/content/agent-definitions/reviewer.md
+index 91a71dd5a..2963947de 100644
+--- a/src/content/agent-definitions/reviewer.md
++++ b/src/content/agent-definitions/reviewer.md
+@@ -197,10 +197,10 @@ your comment as it arrived and treat it as the last row.
+ 
+ | Blocker | Meaning | Do |
+ | --- | --- | --- |
+-| `checks-missing` | a required check has not run on the head commit | report which one and end — you cannot wait for it inside your turn, and retrying the merge does not make it land. Write no directive line: the machinery holds this pull request and calls you back when the check lands, and a hand-off would take the turn off the thing that is going to deliver it |
+-| `checks-pending` | a required check has not finished | the same: report which one and end, with no directive line. The machinery holds the pull request and calls you back when the check lands |
++| `checks-missing` | a required check has not run on the head commit | report which one and end — you cannot wait for it inside your turn, and retrying the merge does not make it land. End with `/reviewer` as a line of its own: a verdict routes only the call a comment asks for, so that line is what brings you back once the check lands |
++| `checks-pending` | a required check has not finished | the same: report which one and end, with `/reviewer` on a line of its own to be called back on the verdict |
+ | `checks-failing` | a real defect | return to the agent the body's `Opened by` line names, with the failing check and its location; never retry the merge hoping it passes |
+-| `checks-stale` | the mirror the ruleset reads holds an older verdict than CI's own run of the same name — CI has moved on and the check run the merge is judged by has not | alone, the same as the two rows above: report it and end with no directive line, because a re-validation rewrites the mirror and the machinery calls you back on its verdict — the tool's own `validation_dispatched` dispatch names no ask, so the arm step is what makes the rewrite deliver. Beside `checks-failing`, that row's return still wins |
++| `checks-stale` | the mirror the ruleset reads holds an older verdict than CI's own run of the same name — CI has moved on and the check run the merge is judged by has not | alone, the same as the two rows above: report it and end with `/reviewer` on a line of its own — the re-validation rewrites the mirror, and its verdict routes only what a comment asks for, so that line is what delivers the rewrite to you. Beside `checks-failing`, that row's return still wins |
+ | `conflicting`, `behind` | the branch is not current with its base | return to the agent `Opened by` names, to call `merge_base_into_branch` (which brings the base in; `sync_branch` only fast-forwards this branch from its own remote branch) |
+ | `blocked` | protection refuses for a reason no required check explains | report it and end; do not loop the engineer |
+ | `not-open`, `mergeability-unknown` | nothing to fix | report and end |
 diff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts
 index 5a3312129..35ea98a8a 100644
 --- a/src/domain/work/pr-validation.test.ts
@@ -538,6 +598,22 @@ index 4503d8379..6593a34d0 100644
      /**
       * What the write is FOR: the thread a person's next comment lands on. The guard reads
       * the shaping rather than the label, so this is the fact that decides whether the
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index d2012520c..85b843131 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -1495,8 +1495,9 @@ function main(): void {
+ 
+   // Read after the wait, so the thread's answer is for the moment the verdict is
+   // decided, not the moment the push landed. One read answers both questions the
+-  // routing asks of the thread: who its newest call names (the body's line as the
+-  // fallback), and where the ball sits -- the hold the green verdict's dispatch
++  // routing asks of the thread: who its newest call names (a comment, or the body's
++  // own `/<agent>` line until the first dispatch that serves it spends it — #1402),
++  // and where the ball sits -- the hold the green verdict's dispatch
+   // gates on. See `latestRequestOn`.
+   //
+   // A read that fails is answered `unreadable` rather than fatal, deliberately
 diff --git a/src/entrypoints/tools/mcp/lib/github/git.ts b/src/entrypoints/tools/mcp/lib/github/git.ts
 index 76480b205..4e145bebb 100644
 --- a/src/entrypoints/tools/mcp/lib/github/git.ts
@@ -589,6 +665,20 @@ index 76480b205..4e145bebb 100644
          // No `head`: this dispatch is the first word about the commit it just pushed, so
          // there is nothing an earlier run could be validating for it — the hold above is
          // newer than any run that exists. See `dispatchPrValidation`'s `head`.
+diff --git a/src/entrypoints/tools/mcp/lib/github/pr-read.ts b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
+index 5b13871f8..e3ba575ea 100644
+--- a/src/entrypoints/tools/mcp/lib/github/pr-read.ts
++++ b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
+@@ -283,7 +283,8 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
+   // before: a refused one starts nothing, and a hold standing for a run nobody started
+   // makes the guard remove every comment a person writes there. This dispatch names no
+   // ask, so no run claims the marker; `validate-pull-request.ts` takes it down where a
+-  // verdict dispatches nobody.
++  // verdict dispatches nobody — which, since #1402, is the ordinary outcome once the
++  // body's `/<agent>` line has been spent.
+   let holdProblem: string | undefined;
+   if (dispatched) {
+     // The identity this hold carries (#1318): the head it is validating (so a dispatch
 diff --git a/src/workflows/runner/loop.ts b/src/workflows/runner/loop.ts
 index 55de56f3a..99b4afe1f 100644
 --- a/src/workflows/runner/loop.ts
