@@ -1616,20 +1616,118 @@
     {
       "role": "assistant",
       "content": "ご指定の3リポジトリを確認しました。いずれも MIT（`diagram-skills` は Copyright (c) 2026 Paldom、`canvas-explainer-videos` は WANG JUN、`topic-to-video` は Leo-Lyu）で、取り込み条件を満たします。環境の実測も済ませました。固まった計画を書きます。\n\n## 実測で確認できたこと\n\n- **スクリーンショットは現状「動いていない」** です。Playwright もヘッドレス描画の経路も環境になく、過去の Issue（#1011, #1260）も「`publish_draft` が唯一の納品経路」で画像生成は `svg`サーバー（resvg）だけと記録されています。「勝手に出してきている」のは SVG の図解で、HTML→画像ではありません。\n- ただし **今の環境で Chrome＋Playwright の描画は実証できました**。システムの Chrome（158）を `playwright-core` で driver、HTML に日本語文字列＋SVG を置いて PNG 保存まで成功。ブラウザのダウンロードも不要です。\n- **ffmpeg は未インストールですが、静的バイナリ（npm の `@ffmpeg-installer/linux-x64`）が動きました**。フレーム抽出・動画エンコードに使えます。\n- **edge-tts の日本語音声（ja-JP-KeitaNeural / ja-JP-NanamiNeural）も到達を確認しました**。`$HOME/.local` は書き込み不可なので、`pip install --target=<固定パス>` 形で環境に組みむ必要があります。\n\n## 固まった計画\n\n**1. 文章構成の規約 → `prompt-template.md` の \"Your report\" 節を強化**（`src/content/prompt-template.md` が正本）。採用する構成はご指定の「相手に決めてほしいこと→理由→判断に必要な情報→選択肢/URL」の順。mermaid・図解・動画の使い分け判断は、ここでは一行だけ触れ、詳細は下のスキル側に置きます。\n\n**2. `diagram` スキル（`src/content/skills/design/`）** — Paldom/diagram-skills を取り込み、atomaton 用にカスタマイズ。フロー・比較・層構造など図の種類選択の判断基準と、JSON スペック→SVG/PNG の生成スクリプトを含めます。\n\n**3. `screenshot` スキル** — 自前で新設。`playwright-core` + システム Chrome で HTML を指定サイズでレンダリング→PNG 化するスクリプトと、**視覚テンプレート**を含めます。テンプレートは「自分とやり取りしながら作る」ので、実装の最初の工程としてこのスレッドでラフ→確認→修正を回します。スキルには「テンプレートから逸脱するものを自由に作ってよい」「生成後は必ず目視確認する（`render` の画像を見てから出す）」を明記します。\n\n**4. `explainer-video` スキル** — junjie721/canvas-explainer-videos をベースに（HTML+Canvas の1ファイル、`renderFrame(n)` が純関数、`check.js` でナレーション収まりを検証、Playwright＋ffmpeg で MP4 化、edge-tts でナレーション）、topic-to-video の構成要素（ファクトチェックの視点、ビートシートの構成論）を組み合わせて atomaton 用にカスタマイズします。日本語ナレーションは ja-JP 音声を既定にします。\n\n**5. `publish_draft` の動画対応（machinery コード変更）** — ご指定の動きをそのまま実装します。動画（mp4/webm）を検知したら ffmpeg で最初のフレームを抽出→resvg で再生ボタンを合成→サムネイル画像も同じコミットに載せ、`[![alt](サムネイルraw_url)](動画blob_url)` の markdown を返す。クリックで raw URL（ブラウザ再生）が開きます。`src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts` の `INLINE_IMAGE_EXTENSIONS` 分岐の隣に動画用分岐を足す形で、governed path になるのでレビューは人です。\n\n**6. 環境追加（`config.yaml`）** — `tools.packages` に `playwright-core` と `@ffmpeg-installer/linux-x64` ＋ `@ffprobe-installer/linux-x64`、`setup_commands` に edge-tts の `--target` インストール。実測済みの3点のみで、ネイティブの新規依存はありません。\n\n## 進め方\n\n分割は「①規約文＋diagram/screenshot スキル」「②explainer-video スキル＋publish_draft 動画対応＋環境追加」の二系統で、①のテンプレート作りだけはまずこのスレッドでご確認いただく形にします（①②は互いに依存しないので並行可）。\n\n一点だけ決めてほしいのが残っています。スキルを **`src/content/skills/`（採用者にも配布される正本）に置くか、このリポジトリ専用の `.github/atomaton/skills/`（配布されない）に置くか** です。視覚報告は一般的な能力なので配布正本に置くのが筋と考えますが、あなたの判断なので確認まで。ここに同意いただければ、次のターンで sub-issue に分解して実装に入ります。",
-      "reasoning_content": "Now I have the full picture. Key points for the plan:\n\n**Video delivery** — the user's request: \"publish_draftで置いた動画は、raw URLを踏めばブラウザで再生できるはずです。コメントには、動画の最初のフレームに再生ボタンを合成した画像を置き、タップしたら動画が開く形にしたいです。アップロードツールが動画を検知したら、その画像を自動で作って、貼れば動くmarkdown要素を返すイメージ\"\n\nThis is implementable entirely within publish_draft: when a published file is a video (.mp4/.webm), extract first frame with ffmpeg (must add ffmpeg to packages), compose a play-button overlay (e.g., with resvg SVG overlay or canvas), publish the thumbnail image too, and return markdown `[![alt](thumbnail_raw_url)](video_blob_url)` — an image wrapped in a link. That's \"貼れば動くmarkdown要素\". Needs: ffmpeg in tools.packages (npm @ffmpeg-installer works — proven above), code change in publish-draft.ts, plus thumbnail compositing (resvg already a package for overlay SVG→PNG, or PIL-free node approach: use resvg to draw play button over extracted frame? compositing needs an image library — sharp is heavy; simpler: render frame PNG via ffmpeg, then overlay an SVG play button using @resvg/resvg-js? resvg renders SVG only; compositing two PNGs needs canvas lib. Alternative: ffmpeg drawtext/drawbox overlay filter can draw a play triangle? ffmpeg has `drawbox`, and overlay filter can overlay a PNG play-button image rendered by resvg onto the frame. That works: ffmpeg -i frame.png -i playbtn.png -filter_complex overlay. Proven feasible.)\n\nSo this is a code change in src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts — machinery code, ships with release, governed path.\n\n**Environment additions** needed (config.yaml tools.packages + setup_commands):\n- playwright-core (bun/npm) — proven works with system Chrome, no browser download needed\n- @ffmpeg-installer/linux-x64 + @ffprobe-installer — proven static binaries work\n- edge-tts (pip) — proven via --target=/tmp; need persistent path, e.g. pip install --target a fixed dir under setup_commands, or python3 -m venv. Note $HOME/.local not writable — use /tmp is not persistent; setup_commands could create venv. Actually setup_commands run at environment build, so installing into a venv at a fixed path works.\n\nNote: user says \"スクリーンショットは必須です...今も勝手に出してきてるので、すでに動いてそうな気はする\" — actually no screenshot capability existed; I verified none. But I just proved chrome+playwright works. Fine.\n\nNow the deliverable: 議論を固める段階 — user asked earlier \"いったん実装には入らないで\", and now gave decisions. This turn: 固まった計画を提示, then presumably ask for final go? User said \"まず、内容を読んで理解できたらその調査と検討をお願い。議論して形を固めてから、実装に入りたい\". The last message gives all decisions including implementation details. The natural ending: post the consolidated plan (implementation design) and ask for confirmation to proceed — decision is theirs (they explicitly want to discuss before implementing). So end with @yuma-seno call.\n\nPlan shape:\n\n1. **文書構成規約** → prompt-template.md \"Your report\" 強化 + src/content (deliverable) both.\n2. **diagram skill** — Paldom/diagram-skills (MIT confirmed, Copyright (c) 2026 Paldom) を取り込みカスタマイズ。HTMLテンプレート+スクリーンショット経路も。\n3. **screenshot skill** — new skill using playwright-core + system Chrome; environment additions.\n4. **video skill** — canvas-explainer-videos (MIT, WANG JUN) をベースに、topic-to-video の構成要素を組み合わせ、atomaton用にカスタマイズ。日本語TTS (ja-JP-Keita/NanamiNeural confirmed).\n5. **publish_draft の動画対応** — machinery code change: detect video, thumbnail+play button, return `[![...](thumb)](bloburl)`.\n6. License attribution: MIT, keep copyright notices.\n\nWhere skills live: this repo's own `.github/atomaton/skills/` (durable, update-proof) vs src/content/skills (adopters). Decision needed? Probably src/content so adopters get them too — but that's a product question. The repo is Atomaton itself; its own operation = .github/atomaton. But these skills change how agents report for everyone... The user is the owner; propose putting them in src/content/skills (ships to adopters) with templates. Actually conventions say src/content must hold for any project. Visual reporting skills are generic enough. I'll propose src/content/skills, note the alternative, and ask confirmation as part of the plan.\n\nOne point to flag: user said \"今も勝手に出してきてるので、すでに動いてそうな気はする\" — correct that: measured, there was no screenshot capability; I verified chrome+playwright works from scratch (evidence: /tmp screenshot succeeded).\n\nAlso note image.ts generate route 503 etc — not needed.\n\nAlso flag: video rendering times — canvas-explainer-videos 15-90s videos with frame-by-frame render + edge-tts + ffmpeg; feasible in a run but heavy; request_timeout for shell fine.\n\nKeep report compact. End with @yuma-seno asking to confirm the plan (the decision: proceed, and src vs .github placement).",
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7707663407,
+        "agent": "atomaton",
+        "github_comment_id": 7707663407
+      },
+      "reasoning_content": "Now I have the full picture. Key points for the plan:\n\n**Video delivery** — the user's request: \"publish_draftで置いた動画は、raw URLを踏めばブラウザで再生できるはずです。コメントには、動画の最初のフレームに再生ボタンを合成した画像を置き、タップしたら動画が開く形にしたいです。アップロードツールが動画を検知したら、その画像を自動で作って、貼れば動くmarkdown要素を返すイメージ\"\n\nThis is implementable entirely within publish_draft: when a published file is a video (.mp4/.webm), extract first frame with ffmpeg (must add ffmpeg to packages), compose a play-button overlay (e.g., with resvg SVG overlay or canvas), publish the thumbnail image too, and return markdown `[![alt](thumbnail_raw_url)](video_blob_url)` — an image wrapped in a link. That's \"貼れば動くmarkdown要素\". Needs: ffmpeg in tools.packages (npm @ffmpeg-installer works — proven above), code change in publish-draft.ts, plus thumbnail compositing (resvg already a package for overlay SVG→PNG, or PIL-free node approach: use resvg to draw play button over extracted frame? compositing needs an image library — sharp is heavy; simpler: render frame PNG via ffmpeg, then overlay an SVG play button using @resvg/resvg-js? resvg renders SVG only; compositing two PNGs needs canvas lib. Alternative: ffmpeg drawtext/drawbox overlay filter can draw a play triangle? ffmpeg has `drawbox`, and overlay filter can overlay a PNG play-button image rendered by resvg onto the frame. That works: ffmpeg -i frame.png -i playbtn.png -filter_complex overlay. Proven feasible.)\n\nSo this is a code change in src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts — machinery code, ships with release, governed path.\n\n**Environment additions** needed (config.yaml tools.packages + setup_commands):\n- playwright-core (bun/npm) — proven works with system Chrome, no browser download needed\n- @ffmpeg-installer/linux-x64 + @ffprobe-installer — proven static binaries work\n- edge-tts (pip) — proven via --target=/tmp; need persistent path, e.g. pip install --target a fixed dir under setup_commands, or python3 -m venv. Note $HOME/.local not writable — use /tmp is not persistent; setup_commands could create venv. Actually setup_commands run at environment build, so installing into a venv at a fixed path works.\n\nNote: user says \"スクリーンショットは必須です...今も勝手に出してきてるので、すでに動いてそうな気はする\" — actually no screenshot capability existed; I verified none. But I just proved chrome+playwright works. Fine.\n\nNow the deliverable: 議論を固める段階 — user asked earlier \"いったん実装には入らないで\", and now gave decisions. This turn: 固まった計画を提示, then presumably ask for final go? User said \"まず、内容を読んで理解できたらその調査と検討をお願い。議論して形を固めてから、実装に入りたい\". The last message gives all decisions including implementation details. The natural ending: post the consolidated plan (implementation design) and ask for confirmation to proceed — decision is theirs (they explicitly want to discuss before implementing). So end with @yuma-seno call.\n\nPlan shape:\n\n1. **文書構成規約** → prompt-template.md \"Your report\" 強化 + src/content (deliverable) both.\n2. **diagram skill** — Paldom/diagram-skills (MIT confirmed, Copyright (c) 2026 Paldom) を取り込みカスタマイズ。HTMLテンプレート+スクリーンショット経路も。\n3. **screenshot skill** — new skill using playwright-core + system Chrome; environment additions.\n4. **video skill** — canvas-explainer-videos (MIT, WANG JUN) をベースに、topic-to-video の構成要素を組み合わせ、atomaton用にカスタマイズ。日本語TTS (ja-JP-Keita/NanamiNeural confirmed).\n5. **publish_draft の動画対応** — machinery code change: detect video, thumbnail+play button, return `[![...](thumb)](bloburl)`.\n6. License attribution: MIT, keep copyright notices.\n\nWhere skills live: this repo's own `.github/atomaton/skills/` (durable, update-proof) vs src/content/skills (adopters). Decision needed? Probably src/content so adopters get them too — but that's a product question. The repo is Atomaton itself; its own operation = .github/atomaton. But these skills change how agents report for everyone... The user is the owner; propose putting them in src/content/skills (ships to adopters) with templates. Actually conventions say src/content must hold for any project. Visual reporting skills are generic enough. I'll propose src/content/skills, note the alternative, and ask confirmation as part of the plan.\n\nOne point to flag: user said \"今も勝手に出してきてるので、すでに動いてそうな気はする\" — correct that: measured, there was no screenshot capability; I verified chrome+playwright works from scratch (evidence: /tmp screenshot succeeded).\n\nAlso note image.ts generate route 503 etc — not needed.\n\nAlso flag: video rendering times — canvas-explainer-videos 15-90s videos with frame-by-frame render + edge-tts + ffmpeg; feasible in a run but heavy; request_timeout for shell fine.\n\nKeep report compact. End with @yuma-seno asking to confirm the plan (the decision: proceed, and src vs .github placement).",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n進め方は任せます。\n実際にリリースして使ってみないとわからないので、確認は要らない気がします。\n採用者にも配布される正本のほうを直してください。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-14T17:25:29Z",
+        "event_type": "issue_comment",
+        "id": 7707792098,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "計画が確定したので sub-issue に分解して実装に入ります。",
+      "tool_calls": [
+        {
+          "id": "call_24d9d28dac9c46d3be394732",
+          "type": "function",
+          "function": {
+            "name": "create_sub_issue",
+            "arguments": "{\"title\":\"prompt-template.md の報告規約を強化する（結論→理由→必要情報→選択肢/URL）\",\"body\":\"# #1394 の一部: 報告コメントの文章構成規約を強化する\\n\\n**Sub-issue of:** #1394\\n\\n## スコープ\\n\\n`src/content/prompt-template.md` の \\\"Your report\\\" 節を編集し、報告コメントの構成規約を強化する。正本は `src/**`（dist は生成物なので触らない）。\\n\\n採用する構成（Issue #1394 の要望そのもの）:\\n\\n1. **相手に何を決めてほしい・してほしいかを最初に書く**\\n2. **その次に、なぜか（判断・行動の理由）を簡潔に書く**\\n3. **判断・行動に必要な情報をその下に簡潔に並べる**\\n4. **具体的な選択肢や、アクション・確認に必要な URL を付けられるときは付ける**\\n5. 要素を増やすと認知負荷が上がるため、**不要なものは付けない**。並べるか見せ方を工夫するかの判断基準も一行で書く\\n\\n既存の \\\"Your report\\\" 節（最初の一文が答え、長い根拠は details に畳む、見出しは長いときだけ、など）と矛盾させないこと。既存規約の**強化**であり、置き換えではない。英語で書く（ファイルの他節と同じ体裁）。mermaid・図解・視覚要素の使い分け判断は一行だけ触れ、詳細はスキル側（兄弟 Issue で作る `visual-report` スキル）に委ねる、という一文を含める。\\n\\n## 制約\\n\\n- `src/content/**` は採用者にも配布される正本。このリポジトリ固有の話（build、issue 番号など）は書かない\\n- `package.json` の version は絶対に触らない（merge-blocking defect）\\n- `main` は保護されており、PR 必須。`.github/**` と `src/**` は governed なのでレビューは人だが、この規約文自体は通常の issue-tree PR で良い\\n\\n## 受け入れ基準\\n\\n- `src/content/prompt-template.md` に上記1〜5の構成規約が追加され、既存規約と矛盾がない\\n- `bun run synth` と `bun run test`（契約テスト含む）が pass する\\n- 追加した文は英語で、ファイルの既存の節と同じ体裁（太字の見出し文＋短い説明）である\\n\\n## クローズ条件\\n\\nPR が `src/content/prompt-template.md` への変更を含み CI（verify ジョブ）が green であり、マージ後に \\\"Your report\\\" 節が上記構成を含んでいることをマージされた head で確認して閉じる。\\n\\n## 依存\\n\\nなし。他の兄弟 Issue と独立して着手できる。\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Plan approved. Decompose into sub-issues and launch. Per dispatch workflow: create sub-issues, launch. Work: two branches. Also note the repo has three trees — changes go to src/content/ (deliverable). Skills: diagram, screenshot, explainer-video under src/content/skills/. Config changes are governed (person merges). prompt-template edit.\n\nCreate sub-issues:\n1. 文章構成規約 + diagram skill + screenshot skill (with templates built without confirmation; no visual check possible for atomaton... designer has vision, but children are engineer work).\n2. explainer-video skill + publish_draft video support + config.yaml env additions.\n\nMaybe 3 children: (a) prompt-template report conventions, (b) diagram + screenshot skills, (c) video skill + publish_draft + config. Launch all independent. Assign to engineer if leaves; these are bigger — atomaton children better. Assign engineer for (a)? It's a leaf-ish writing task. Let me assign: (a) engineer (leaf, prose edit), (b) atomaton (research/customize skills), (c) atomaton. Actually simpler: 3 sub-issues, launch all.\n\nWrite bodies with scope, acceptance criteria, close conditions.",
+      "finish_reason": "tool_calls",
+      "atoma_metadata": {
+        "github_comment_id": 7707912907,
         "agent": "atomaton"
       }
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1403,\"url\":\"https://github.com/yuma-seno/atomaton/issues/1403\",\"parent\":1394}",
+      "tool_call_id": "call_24d9d28dac9c46d3be394732"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_5350fca8838b41278592cb8a",
+          "type": "function",
+          "function": {
+            "name": "create_sub_issue",
+            "arguments": "{\"body\":\"# #1394 の一部: 視覚報告スキル（diagram / screenshot）を作る\\n\\n**Sub-issue of:** #1394\\n\\n## スコープ\\n\\n`src/content/skills/` に採用者にも配布される**正本**としてスキルを2つ作る。`src/content/**` は採用者に配布されるので、このリポジトリ固有の話は書かない。\\n\\n### 1. `src/content/skills/design/diagram/`（SKILL.md + スクリプト）\\n\\n[Paldom/diagram-skills](https://github.com/Paldom/diagram-skills)（MIT, Copyright (c) 2026 Paldom）をベースに atomaton 用へカスタマイズ。\\n\\n- LICENSE.txt（MIT の原文）を同梱し、変更箇所を README か SKILL.md に明記（Apache/MIT とも MIT 条件は「著作権表示と許諾文の保持」「変更の明記」）\\n- 図の種類選択の判断基準（関係性ベース: loop / before_after / swimlane / decision など）と JSON spec → SVG/PNG 生成スクリプトを含める\\n- 目視確認の規約を必ず書く: 生成後、画像を実際に**見て**から出す\\n\\n### 2. `src/content/skills/design/screenshot/`（SKILL.md + スクリプト + テンプレート）\\n\\n新規に自作。HTML を指定サイズでレンダリングして PNG 化する:\\n\\n- **実測済みの手順**: `playwright-core`（npm）＋システム Chrome（`channel: 'chrome'`、`--no-sandbox`）でブラウザダウンロード不要の描画ができる。この手順をスクリプト化する\\n- **視覚テンプレートを含める**（サマリーカード型、比較表型、手順型など2〜3種。親 Issue で「テンプレートが大事」「自分とやり取りしながら作る」とあるが、実際にリリースして使ってみないと分からないので確認プロセスは省略し、着手時に作ってよい）\\n- SKILL.md に明記する2つの規約:\\n  1. 「テンプレートから逸脱するものを自由に作ってよい」\\n  2. 「生成後は必ず目視確認する」\\n- alt テキストは画像の内容を日本語（スレッドの言語）で具体的に書く、という指針も入れる\\n\\n## 制約\\n\\n- スキルは Atomaton の skill 形式（`SKILL.md` + YAML frontmatter の `name`/`description`）に従う。既存スキル（例: `src/content/skills/design/vector-design/`）を体裁の参考にする\\n- `src/content/**` に新規非コードファイルを追加した場合は `build-dist.ts` の verbatim-copy リストにも足す必要がある（`tests/contract/deployment-contract.test.ts` が強制する）。スクリプトがコード扱いか、静的ファイル扱いかは既存の分類に合わせる\\n- 環境の依存（playwright-core, ffmpeg）は兄弟 Issue #1405 が `config.yaml` に足す。この Issue のスクリプトは「環境が整っていること」を前提に書き、依存のインストール手順は doctor 的なチェックで案内する形にする\\n- `package.json` の version は触らない\\n\\n## 受け入れ基準\\n\\n- 2つのスキルが `src/content/skills/design/` 配下に存在し、MIT の帰属表示と変更明記がある\\n- screenshot スクリプトが実測手順（playwright-core + system Chrome + no-sandbox）で動き、実際に1枚 PNG を作って確認済みであることを PR に書く\\n- 目視確認とテンプレート逸脱許可の2規約が SKILL.md に書かれている\\n- `bun run synth` / `bun run test` が pass する\\n\\n## クローズ条件\\n\\nPR がマージされ、マージ head の `src/content/skills/design/` に2スキルが存在し CI が green であること。テンプレートの見た目の最終判断はリリース後の実使用で行う（親 Issue で決定済み）ので、確認ラウンドは作らない。\\n\\n## 依存\\n\\n#1403 とは独立。#1405（環境追加）と並行で良いが、実動作確認のところだけ #1405 の環境が先に整っていると早い。整っていなければローカル実証（/tmp への一時インストール）で代替して良い。\",\"title\":\"視覚報告スキル2種（diagram / screenshot）を src/content/skills に作る\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1404,\"url\":\"https://github.com/yuma-seno/atomaton/issues/1404\",\"parent\":1394}",
+      "tool_call_id": "call_5350fca8838b41278592cb8a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_8013165a1ecc4989afb41123",
+          "type": "function",
+          "function": {
+            "name": "create_sub_issue",
+            "arguments": "{\"body\":\"# #1394 の一部: 動画スキル・動画納品経路・環境追加\\n\\n**Sub-issue of:** #1394\\n\\n## スコープ\\n\\n3つの作業。いずれも実測済みの情報に基づく。\\n\\n### 1. `src/content/skills/design/explainer-video/`（SKILL.md + スクリプト + template.html）\\n\\n[junjie721/canvas-explainer-videos](https://github.com/junjie721/canvas-explainer-videos)（MIT, Copyright (c) 2026 WANG JUN）をベースにカスタマイズ。\\n\\n- 同梱するもの: LICENSE.txt（MIT 原文）＋ 変更明記、`template.html`（単一ファイル、`renderFrame(n)` が純関数、CONTENT 節だけ編集）、`check.js`（フレーム全レンダリング＋ナレーション収まり検証＋プレビュー PNG）、`make-video.js`（フレーム→ffmpeg で MP4 化）、`doctor.js`（依存チェック）\\n- [addsumtech/topic-to-video](https://github.com/addsumtech/topic-to-video)（MIT, Copyright (c) 2026 Leo-Lyu）から構成論を取り込む: ビートシート（hook → tension → mechanism → boundary → payoff）、1セグメント1主張、ファクトチェックの視点（出典のない数字は言わない）。コードは取り込まず、**指針として SKILL.md に反映**する\\n- ナレーションは edge-tts。日本語既定は `ja-JP-NanamiNeural` / `ja-JP-KeitaNeural`（実測で到達確認済み）。SKILL.md に音声選択と長さの目安（15〜90秒の explainer を既定とする）を書く\\n- 「生成後は必ず目視確認する」（check.js のプレビューを見てから出す）と「テンプレートから逸脱してよい」の2規約を明記\\n\\n### 2. `publish_draft` の動画対応（machinery コード変更）\\n\\n`src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts` を編集:\\n\\n- 動画拡張子（mp4 / webm）を検知したら、ffmpeg（`@ffmpeg-installer/linux-x64` の静的バイナリ、実測で動作確認済み）で**最初のフレームを抽出**する\\n- 抽出したフレームに再生ボタンを合成する（SVG→resvg 合成、既存の `svg` サーバーと同じ依存。あるいは Canvas 描画。実装者に選ばせる）\\n- サムネイル画像（PNG）を同じコミットに載せ、返り値に `[![alt](サムネイルraw_url)](動画blob_url)` 形の **markdown** を足す。クリックすると動画の raw URL（ブラウザで再生できる）が開く\\n- `INLINE_IMAGE_EXTENSIONS` の隣に動画用の分岐を足す形。既存の `inlineImageFor` とは分離した関数にする\\n- tool description も更新する（現状は「A VIDEO gets neither」と書いてあり、この変更で嘘になる）\\n- このパスは governed なので PR レビューは人。テストも既存の attachments の契約テストに合わせて足す\\n\\n### 3. 環境追加（`.github/atomaton/config.yaml`）\\n\\n- `tools.packages` に `playwright-core`、`@ffmpeg-installer/linux-x64`、`@ffprobe-installer/linux-x64` を足す\\n- `environment.setup_commands` に edge-tts のインストールを足す。`$HOME/.local` は書き込み不可（実測）なので `pip install --target=<固定パス>` 形にする（例: `/opt/pylibs`）。PYTHONPATH の扱いもここで決める\\n- `config.yaml` はこのツールが refuse するので、**PR で人がマージする**。この変更は machinery の動作に関わるので、受け入れ条件に「CI green」に加えて「実際に1本のMP4が作れた」ことを含める\\n\\n## 制約\\n\\n- `src/content/**` は採用者にも配布される正本。このリポジトリ固有の話は書かない\\n- `package.json` の version は触らない\\n- `config.yaml` は governed path\\n- 動画の長さとボリューム: 親 Issue の「音声付きでがっつり説明する動画」が要件。GIF は要件を満たさないと決定済みなので、GIF は作らない\\n\\n## 受け入れ基準\\n\\n- `explainer-video` スキルが存在し、MIT 帰属と変更明記がある\\n- 実際に1本の日本語ナレーション付き MP4（15〜90秒）が作れ、check.js のプレビューで目視確認した記録が PR にある\\n- `publish_draft` が動画に対してサムネイル合成＋`[![alt](thumb)](video)` markdown を返し、その動作をテストしている\\n- `config.yaml` の環境追加後、`bun run synth` / `bun run test` が pass する\\n- edge-tts の PYTHONPATH の扱いが setup_commands に書かれている\\n\\n## クローズ条件\\n\\nPR がマージされ、マージ head で上記すべてが存在し CI が green。動画の品質判断はリリース後の実使用で行う。\\n\\n## 依存\\n\\n#1404（screenshot スキル）と同時に進められるが、`playwright-core` の依存は共通なので、環境追加の部分（この Issue の作業3）を先にマージすると #1404 の実動作確認が楽になる。着手順はこの順を推奨するが、blocker ではない。\",\"title\":\"動画スキル（explainer-video）＋ publish_draft の動画対応＋環境追加\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1405,\"url\":\"https://github.com/yuma-seno/atomaton/issues/1405\",\"parent\":1394}",
+      "tool_call_id": "call_8013165a1ecc4989afb41123"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_79a737ef74fc47c3a26604b3",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\": \"atomaton\", \"issue\": 1403}, {\"agent\": \"atomaton\", \"issue\": 1405}, {\"agent\": \"atomaton\", \"issue\": 1404}]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1403→atomaton\",\"#1405→atomaton\",\"#1404→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_79a737ef74fc47c3a26604b3"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 5,
+      "event_count": 6,
       "session_number": "1394",
-      "snapshot_hash": "696981820604cf3555543024361cba62f450f74aa723992dd504929346ebee22",
+      "snapshot_hash": "717f9603f2741cb1f7d6f3d5952361cb80214ba1468c7c5b5b84badffe412e37",
       "type": "issue",
       "version": 1
     }
@@ -1695,6 +1793,24 @@
         }
       },
       "started": "2026-12-14T17:15:11Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-14T17:29:33Z",
+      "ended_because": "completed",
+      "iterations": 4,
+      "loop_recoveries": 0,
+      "messages": 178,
+      "seconds": 106,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "github": {
+          "create_sub_issue": 3
+        }
+      },
+      "started": "2026-12-14T17:27:47Z"
     }
   ]
 }
