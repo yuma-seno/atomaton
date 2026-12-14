@@ -68,9 +68,10 @@ export const atomatonUpdate = new Workflow("atomaton-update", {
   //
   // `actions` is here for the one dispatch this run makes: with
   // `update.on_new_release: pr-agent` it starts `agents.on_update_conflict` on the
-  // pull request that stopped on a conflict. That is not a way around the paragraph
-  // above: `checks: write` stays absent, so this token cannot make a check result,
-  // while the checks the merge waits on are started by the update token's push.
+  // update pull request, to write back the paths the overwrite replaced. That is not
+  // a way around the paragraph above: `checks: write` stays absent, so this token
+  // cannot make a check result, while the checks the merge waits on are started by
+  // the update token's push.
   permissions: { contents: "read", issues: "write", "pull-requests": "write", checks: "read", actions: "write" },
   concurrency: { group: "atomaton-update", "cancel-in-progress": false },
 }).addJobs(

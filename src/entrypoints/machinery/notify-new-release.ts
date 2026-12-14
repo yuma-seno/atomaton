@@ -332,7 +332,7 @@ function autoUpdateWarningLines(failure: AutoUpdateFailure): string[] {
   return [
     "> [!WARNING]",
     `> \`update.on_new_release\` is \`${failure.mode}\` here, but nothing was started: ${failure.why}.`,
-    `> Take the release by hand with the steps below — they run the merge the update would, without a pull request — or see [move to a newer release](${UPGRADE_DOC}).`,
+    `> Take the release by hand with the steps below — they overwrite the delivery tree with the release's own files, without a pull request — or see [move to a newer release](${UPGRADE_DOC}).`,
     "",
   ];
 }
