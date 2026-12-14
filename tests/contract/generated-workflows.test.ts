@@ -694,6 +694,7 @@ describe("generated workflows", () => {
       head?.with?.["fetch-depth"],
       "the overwrite commit is found in the history, so this checkout is not shallow",
     ).toBe(0);
+    expect(argument(check, "--base"), "the commits the base carries are not the branch's").toBe(".");
 
     const report = "${RUNNER_TEMP}/atomaton-update-overwrite-problems.txt";
     const exempt = "${RUNNER_TEMP}/atomaton-update-exempt.txt";

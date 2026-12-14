@@ -775,6 +775,18 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.comments.join("\n")).not.toContain("could not be checked");
   }, WAIT);
 
+  /**
+   * The other half of the same answer: the green verdict is what a person approving the
+   * governed-path merge sees, and the check on `.github/atomaton/` never ran. The
+   * summary is the step output the next agent is handed, so the exemption goes there.
+   */
+  test("a green verdict on an exempted update says the deliverable check did not run", () => {
+    const exempt = "the machinery this pull request carries is v0.43.0's, byte for byte (3 path(s))";
+    const v = runValidation({ asked: false, existing: ciActionRun("completed", "success"), update: { exempt } });
+    expect(v.out.summary).toContain("CI concluded success");
+    expect(v.out.summary).toContain(`The deliverable check did not run: ${exempt}.`);
+  }, WAIT);
+
   test("a machinery that is not the release's is a red verdict naming the paths", () => {
     const v = runValidation({
       asked: false,

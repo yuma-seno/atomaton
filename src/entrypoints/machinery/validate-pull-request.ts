@@ -1499,6 +1499,10 @@ function main(): void {
     hold,
     deliverableProblems,
     machineryProblems,
+    // What the update check said when the deliverable check was skipped for it. The green
+    // verdict is the only place this can be said on the thread, and it is what a person
+    // approving a governed-path merge, or the agent dispatched next, reads.
+    deliverableExempt: updateExempt,
     cannotCheck,
     dispatchRefused: ci.refused,
     // Only the no-conclusion verdict reads this, and it reads it for the one thing the

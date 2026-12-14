@@ -2,7 +2,7 @@ import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-wo
 import { startJob, TypedOutputsStep } from "./actions/base.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { AGENT_DEFINITIONS_DIR } from "../domain/machinery/machinery-layout.ts";
-import { WORKTREE_MACHINERY, machineryPath, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, machineryPath, machineryRoot, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { dataCheckout, defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
@@ -116,6 +116,11 @@ const UPDATE_EXEMPT = "${RUNNER_TEMP}/atomaton-update-exempt.txt";
  * Ordinary pull requests are unaffected: a tree naming the default branch's own release
  * writes nothing in either file, and the step below runs exactly as it always has.
  *
+ * `--base` is this job's own checkout, and it is not decoration: the commits the default
+ * branch already carries are not the branch's, and an overwrite commit left in the base
+ * by a previous update is one every later branch inherits. Without that comparison a
+ * pull request could claim the older tag and be exempted against a tree it never wrote.
+ *
  * The exit code is handled the way `deliverableStep`'s is, and for its reason: 1 is a
  * verdict about the pull request and must reach the script that writes the check run,
  * while a non-zero exit with nothing written is this step having failed, which fails the
@@ -133,6 +138,7 @@ const overwriteStep = new TypedOutputsStep(
     run: `STATUS=0
 ${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyUpdateOverwriteRef, {
     root: PR_HEAD_DIR,
+    base: machineryRoot(WORKTREE_MACHINERY),
     report: UPDATE_REPORT,
     exempt: UPDATE_EXEMPT,
   })} || STATUS=\$?

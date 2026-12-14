@@ -290,6 +290,33 @@ describe("machinery that is not the release it overwrote from's", () => {
   });
 
   /**
+   * The green verdict is the only place the exemption can be said (#1373). CI concluded
+   * and the check on `.github/atomaton/` never ran; a reader of the green check — a
+   * person approving the governed-path merge, or the agent this verdict dispatches —
+   * has nothing else to go on.
+   */
+  test("a green verdict carries why the deliverable check did not run", () => {
+    const exempt = "the machinery this pull request carries is v0.43.0's, byte for byte (3 path(s))";
+    const dispatched = decideValidationOutcome({ conclusion: "success", ...agents, hold: free, deliverableExempt: exempt });
+    expect(dispatched.verdict).toBe("passed");
+    expect(dispatched.summary).toContain("CI concluded success.");
+    expect(dispatched.summary).toContain("The deliverable check did not run:");
+    expect(dispatched.summary).toContain(exempt);
+
+    // Same for the green verdict that dispatches nobody, and nothing is added when the
+    // check did run.
+    const parked = decideValidationOutcome({
+      conclusion: "success",
+      ...agents,
+      hold: { kind: "with-person" },
+      deliverableExempt: exempt,
+    });
+    expect(parked.summary).toContain("did not run");
+    const checked = decideValidationOutcome({ conclusion: "success", ...agents, hold: free });
+    expect(checked.summary).not.toContain("did not run");
+  });
+
+  /**
    * The two refusals cannot both be true of one tree — the update check writes one of
    * them — and if they ever are, the machinery is the one that says the code is wrong,
    * which is what the definitions would otherwise be blamed for.

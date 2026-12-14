@@ -119,9 +119,11 @@ commit is where the criteria are pinned, not the branch's head, so the follow-up
 commits that restore a project's own files do not turn it red. That commit has to
 say which release it wrote — `Atomaton-Overwrite: <tag>` — and the tree has to name
 the same one: a pull request that merely claims a version, with no such commit
-behind it, is refused. So is a path that differs, an overwrite commit absent from
-the history, or a release that cannot be read, each a red check naming what it
-found. The exemption is given for a proven match, never for not knowing.
+behind it, is refused, and so is one whose only such commit is already in the base
+branch — a merged update leaves its commit there for every later branch to inherit.
+A path that differs and a release that cannot be read are refused too, each a red
+check naming what it found. The exemption is given for a proven match, never for
+not knowing.
 
 What it does not check is anything that needs a run to find out. Whether your
 commands pass, whether a deployment works, whether a model answers — that is CI's
