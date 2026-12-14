@@ -1,0 +1,681 @@
+diff --git a/docs/README.md b/docs/README.md
+index a0fc9430f..2d6e03264 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -35,7 +35,7 @@ and links only: the reason behind a step is at the other end of that step's link
+ | [switch between the Chat Completions and Responses APIs](agents/tasks/switch-between-the-chat-completions-and-responses-apis.md) | `provider`, in an agent definition |
+ | [reach a provider the table does not list](agents/tasks/reach-a-provider-the-table-does-not-list.md) | the `OPENAI_BASE_URL` repository variable |
+ | [move to a different provider](agents/tasks/move-to-a-different-provider.md) | `provider` in every agent definition, and that provider's own secret |
+-| [get a credential for a CLI provider](agents/tasks/get-a-credential-for-a-cli-provider.md) | the secret, and for `codex` the binary as well |
++| [get a credential for a CLI provider](agents/tasks/get-a-credential-for-a-cli-provider.md) | the secret for `claude-code`, `antigravity`, or `codex` |
+ | [prefer particular upstream providers](agents/tasks/prefer-particular-upstream-providers.md) | `extra_body`, in an agent definition |
+ | [give a repository a pipeline an agent can write and maintain](pipeline/tasks/give-a-repository-a-pipeline-an-agent-can-write-and-maintain.md) | `checks.jobs` and `deploy.on_merge` |
+ | [have agents start your own CI and deployment](pipeline/tasks/have-agents-start-your-own-ci-and-deployment.md) | `checks.your_workflow` and `deploy.your_workflow` |
+diff --git a/docs/agents/boundaries.md b/docs/agents/boundaries.md
+index 43c77dc64..d04e31c32 100644
+--- a/docs/agents/boundaries.md
++++ b/docs/agents/boundaries.md
+@@ -3,11 +3,11 @@
+ ## Moving an endpoint is moving a credential
+ 
+ A provider's `*_BASE_URL` variable may not be declared in `tools.secrets`, and
+-neither may `ATOMA_PROVIDER` or `ATOMA_CODEX_BIN`. All three are reserved for the
+-same reason: the credential is chosen by the provider, the endpoint is where the
+-credential is sent, and a CLI path is which program it reaches — so anything that
+-can move one of them into a tool's environment can send that provider's key
+-somewhere else.
++neither may `ATOMA_PROVIDER` or any `ATOMA_*_BIN` / `ATOMA_ANTIGRAVITY_EFFORT`
++variable. All of them are reserved for the same reason: the credential is chosen
++by the provider, the endpoint is where the credential is sent, and a CLI path is
++which program it reaches — so anything that can move one of them into a tool's
++environment can send that provider's key somewhere else.
+ 
+ ## Why there is no provider-side tool block
+ 
+diff --git a/docs/agents/reference.md b/docs/agents/reference.md
+index 0a756e45e..291649cbc 100644
+--- a/docs/agents/reference.md
++++ b/docs/agents/reference.md
+@@ -36,79 +36,40 @@ Selects the client, not the vendor:
+ | `orcarouter-responses` | Responses | `ORCAROUTER_API_KEY` | `https://api.orcarouter.ai/v1` |
+ | `anthropic` | Anthropic Messages | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` |
+ | `github-copilot` | Copilot, over Chat Completions | `ATOMA_COPILOT_TOKEN` | `https://api.githubcopilot.com` |
+-| `claude-code` | The Claude Code CLI, run in place of an HTTP call | `CLAUDE_CODE_OAUTH_TOKEN` | — no endpoint; the CLI is installed by the runner |
+-| `antigravity` | Google Antigravity's CLI (`agy`), run in place of an HTTP call | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | — no endpoint; the CLI is installed by the runner |
+-| `codex` | The OpenAI Codex CLI, run in place of an HTTP call | `CODEX_API_KEY` | — no endpoint; atoma runs `/usr/local/bin/codex`, which the runner does not install |
+-
+-`claude-code` runs the Claude Code CLI in place of an HTTP call, so it has no
+-endpoint of its own: the runner installs the CLI on every run, and each
+-completion is one process carrying the run's tool servers and hooks. Its
+-credential is `CLAUDE_CODE_OAUTH_TOKEN`, the OAuth token from a Claude Code
+-subscription, and `ANTHROPIC_API_KEY` is **not** it: that key authenticates the
+-`anthropic` provider and stands in for nothing here. The provider arrived in
+-atoma v0.9.0, and this template installs a later release by default, so a
+-definition that names it needs nothing else set. A repository that pinned an
+-older `atoma_version` is the exception: that binary has no such provider. To use
+-it, register the secret and name the provider in the definitions — [moving to a
+-different provider](tasks/move-to-a-different-provider.md) is those two edits,
+-including removing the credential the definitions were using before. A
+-definition that names it may set neither `extra_body` nor `extra_headers`: a
+-subprocess has no request body to merge into and no header set to add to.
+-
+-What follows from a program rather than an endpoint doing the work — the
+-in-process tools that do not arrive, and the `mcp__<server>__` prefix an MCP
+-tool keeps — is [atoma's own account of the
+-provider](https://github.com/yuma-seno/atoma/blob/main/docs/configuration.md#provider-selection).
+-
+-`antigravity` runs Google Antigravity's CLI, `agy`, the same way: one `agy -p`
+-process per completion, and the runner installs the CLI like the one above. Its
+-credential is `ANTIGRAVITY_OAUTH_TOKEN_FILE`, and it is the **contents** of the
+-OAuth token file an interactive `agy login` writes under
+-`~/.gemini/antigravity-cli/`, not the path to it — a repository secret holds a
+-value, and that is what a person copies out of the file. `GEMINI_API_KEY` is
+-**not** it, and neither is Application Default Credentials: one bills a Gemini
+-Developer API account and the other a Google Cloud project, and this provider
+-spends the subscription instead, so it removes both from the CLI's environment.
+-A login writes either one token file or a token-and-session pair, and the CLI
+-finds the credential under the names both shapes use whichever it was. The pair's
+-second half is `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`: optional, and absent is a
+-real answer, which is why only a unified login registers it — GitHub cannot store
+-an empty secret. A definition that names this provider may set neither
+-`extra_body` nor `extra_headers`, for the reason given above. The provider
+-arrived in atoma v0.10.0; the release this template installs by default is v0.10.1.
+-
+-`codex` runs OpenAI's Codex CLI the same way — one `codex exec` process per
+-completion, carrying the run's tool servers — so it has no endpoint of its own
+-either. Its credential is `CODEX_API_KEY`, the name the CLI's own non-interactive
+-documentation gives, and `OPENAI_API_KEY` is **not** it: that key authenticates
+-the `openai` provider, and atoma removes it from the CLI's environment so a key
+-exported in the run's shell cannot become the account that pays. A run holding
+-both credentials is the ambiguity auto-detection refuses, so name the provider
+-rather than leaving it to be detected. A definition that selects it may set
+-neither `extra_body` nor `extra_headers`, for the reason given above. The
+-provider arrived in atoma v0.10.0; a repository that pinned an older
+-`atoma_version` has a binary with no such provider, and a definition naming it
+-there is refused by the core before the run starts. Unlike the two above, the binary is **not** installed for you — atoma
+-starts `/usr/local/bin/codex`, so put it there, or set the `ATOMA_CODEX_BIN`
+-repository variable to where it is.
+-
+-Three things follow from who does the work, as they do for `claude-code`:
+-
+-1. Atoma's in-process tools do not arrive. `load_skill` has no server behind it,
+-   so the run names the tools it could not carry in one warning and continues.
+-2. Atoma's hook engine is not on this path. `codex` has its own hook mechanism
+-   and this provider writes none, so the tools file's lists and scripts do not
+-   apply to a run of this provider.
+-3. The CLI's own tools cannot be removed by a flag, so every turn runs under
+-   `--sandbox read-only`: they may read, and what writes during a run is atoma's
+-   tools over MCP.
++| `claude-code` | Claude Code over ACP (`claude-agent-acp`) | `CLAUDE_CODE_OAUTH_TOKEN` | — no endpoint; installed by the runner |
++| `antigravity` | Google Antigravity (`agy acp --stdio`) over ACP | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | — no endpoint; installed by the runner |
++| `codex` | OpenAI Codex over ACP (`codex-acp`) | `CODEX_API_KEY` | — no endpoint; installed by the runner |
++
++`claude-code`, `antigravity`, and `codex` all speak the Agent Client Protocol
++(**ACP**) via local subprocesses (`claude-agent-acp`, `agy acp --stdio`, and
++`codex-acp`) that the runner installs automatically before any tool server starts.
++Because `atoma` v0.11.0 exposes every tool server — including built-in `load_skill`
++— through Atoma's own loopback HTTP MCP bridge, all three CLI providers share full
++rule parity with the HTTP API providers: `load_skill`, `before_tool` / `after_tool` /
++`before_compaction` hooks, `tool_allowlist` / `tool_denylist`, `max_output_chars`,
++`vision`, and `_meta.session_ends` all execute identically inside Atoma's runner host,
++while built-in CLI shell/file tools stay disabled and fail-closed refused.
++
++Definitions selecting any of these three CLI providers must set neither
++`extra_body` nor `extra_headers` (remember to remove the shipped `X-OrcaRouter-Session-Id`
++header when switching from OrcaRouter): a subprocess has no HTTP request body or
++header set, and `atoma validate` refuses both. The default CLI release this template
++installs is v0.11.0.
++
++- **`claude-code`** reads `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`), not
++  `ANTHROPIC_API_KEY`.
++- **`antigravity`** reads `ANTIGRAVITY_OAUTH_TOKEN_FILE` (plus optional
++  `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE`) holding the bytes from `~/.gemini/antigravity-cli/`,
++  not `GEMINI_API_KEY` or ADC (which are stripped from the CLI's environment).
++- **`codex`** reads `CODEX_API_KEY`, not `OPENAI_API_KEY` (which is stripped from the
++  CLI's environment).
+ 
+ `claude-code` and `antigravity` take a token a login produces rather than a key
+-issued to an account, and `codex` takes a key while the login its own CLI would
+-keep does not reach the run. Which login, what it leaves on disk, and which
+-secret the result goes into is [get a credential for a CLI
+-provider](tasks/get-a-credential-for-a-cli-provider.md) — made on a machine of
+-yours, because an agent's shell refuses `claude`, `agy` and `codex` by name.
++issued to an account, and `codex` takes an OpenAI API key. Which login, what it
++leaves on disk, and which secret the result goes into is [get a credential for a
++CLI provider](tasks/get-a-credential-for-a-cli-provider.md) — made on a machine of
++yours, because an agent's shell refuses `claude`, `claude-agent-acp`, `agy`, `codex`,
++and `codex-acp` by name.
+ 
+ The two `orcarouter` rows are the shipped default — [get a key from
+ OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1).
+@@ -196,8 +157,8 @@ nothing enforces this field beyond the definition existing.
+ 
+ ## Repository variables
+ 
+-Three repository **variables** — not secrets — for choosing a provider and for
+-reaching it somewhere other than its default host or binary:
++Repository **variables** — not secrets — for choosing a provider and for reaching
++it somewhere other than its default host, binary, or effort setting:
+ 
+ - `ATOMA_PROVIDER` overrides the `provider` in an agent definition. One of the
+   eleven values in the table above, not two.
+@@ -205,9 +166,11 @@ reaching it somewhere other than its default host or binary:
+   (`OPENROUTER_BASE_URL`, `ANTHROPIC_BASE_URL`, and so on), for the same reason
+   each has its own credential. Reaching a provider the table does not list is
+   [a task of its own](tasks/reach-a-provider-the-table-does-not-list.md).
+-- `ATOMA_CODEX_BIN` is where `codex` finds its binary when it is not at
+-  `/usr/local/bin/codex`. Nothing installs that CLI for a run, so an adopter that
+-  puts it somewhere else — through `environment.setup_commands`, say — names the
+-  path here.
++- `ATOMA_CLAUDE_ACP_BIN` / `ATOMA_CLAUDE_BIN` override the `claude-agent-acp` /
++  `claude` executables for `claude-code`.
++- `ATOMA_ANTIGRAVITY_BIN` / `ATOMA_ANTIGRAVITY_EFFORT` override the `agy` binary
++  path or reasoning effort (`low`, `medium`, `high`, `xhigh`, `max`) for `antigravity`.
++- `ATOMA_CODEX_ACP_BIN` / `ATOMA_CODEX_BIN` override the `codex-acp` / `codex`
++  executables for `codex`.
+ 
+ None may be declared in `tools.secrets`; each is reserved for that reason.
+diff --git a/docs/agents/tasks/get-a-credential-for-a-cli-provider.md b/docs/agents/tasks/get-a-credential-for-a-cli-provider.md
+index a1624d459..77682c4e1 100644
+--- a/docs/agents/tasks/get-a-credential-for-a-cli-provider.md
++++ b/docs/agents/tasks/get-a-credential-for-a-cli-provider.md
+@@ -10,8 +10,9 @@ in [its configuration
+ reference](https://github.com/yuma-seno/atoma/blob/main/docs/configuration.md#provider-selection).
+ 
+ Every login here happens on a machine of yours, never inside a run: an agent's shell
+-refuses `claude`, `agy` and `codex` by name, because each belongs to the provider that
+-runs it and a shell is not a route to it. The secret is how the result travels.
++refuses `claude`, `claude-agent-acp`, `agy`, `codex` and `codex-acp` by name,
++because each belongs to the provider that runs it and a shell is not a route to
++it. The secret is how the result travels.
+ 
+ ## `claude-code`
+ 
+@@ -22,7 +23,8 @@ claude setup-token
+ ```
+ 
+ That string is `CLAUDE_CODE_OAUTH_TOKEN`, and it is the whole of the setup — the runner
+-installs `claude` on every run, so nothing else has to be arranged.
++installs `@anthropic-ai/claude-code` and `@agentclientprotocol/claude-agent-acp` on
++every run, so nothing else has to be arranged.
+ 
+ `ANTHROPIC_API_KEY` is not it. That key authenticates the `anthropic` provider and stands
+ in for nothing here, and a run holding both credentials is the ambiguity auto-detection
+@@ -83,7 +85,7 @@ and the CLI is given a `CODEX_HOME` of its own, so nothing under that directory
+ session included — reaches the run: the API key is the credential this provider has a name
+ for, and a login-shaped one would need a name it does not have.
+ 
+-**The binary is not installed for you.** Put `codex` at `/usr/local/bin/codex` — from
+-`environment.setup_commands`, say — or set the [`ATOMA_CODEX_BIN` repository
+-variable](../reference.md#repository-variables) to where you put it. Without one of the
+-two the run resolves the provider and then fails to start its first completion.
++**The runner installs `@agentclientprotocol/codex-acp`** alongside the adapters
++above on every run, so the API key is the only required setup. To point at a
++different adapter or binary, set the
++[`ATOMA_CODEX_ACP_BIN` / `ATOMA_CODEX_BIN` repository variables](../reference.md#repository-variables).
+diff --git a/docs/agents/tasks/move-to-a-different-provider.md b/docs/agents/tasks/move-to-a-different-provider.md
+index aa3e4aad5..fb6ba76c5 100644
+--- a/docs/agents/tasks/move-to-a-different-provider.md
++++ b/docs/agents/tasks/move-to-a-different-provider.md
+@@ -2,11 +2,15 @@
+ 
+ Two edits, and they have to happen together.
+ 
+-1. Change `provider` in every definition under
+-   `.github/atomaton/agent-definitions/`. The eleven values, and the credential
+-   each one reads, are in [the provider
++1. Change `provider` (and `model` if needed) in every definition under
++   `.github/atomaton/agent-definitions/` and `.github/atomaton/delegates/`. The
++   eleven values, and the credential each one reads, are in [the provider
+    table](../reference.md#provider) — or set the `ATOMA_PROVIDER` repository
+    variable, which overrides all of them at once.
++   If moving to a CLI provider (`claude-code`, `antigravity`, or `codex`), also
++   remove `extra_headers:` / `extra_body:` from those definitions (for example the
++   shipped `X-OrcaRouter-Session-Id` header), because subprocess CLI providers refuse
++   both during validation.
+ 2. Add that provider's own secret, and remove the one you are leaving —
+    [having two set is an error rather than a
+    precedence](../reference.md#provider). For the three that run a CLI rather than
+diff --git a/src/domain/delivery/declared-secrets.ts b/src/domain/delivery/declared-secrets.ts
+index 03f765b93..502862489 100644
+--- a/src/domain/delivery/declared-secrets.ts
++++ b/src/domain/delivery/declared-secrets.ts
+@@ -239,10 +239,15 @@ export const AGENT_ENV_NAMES: readonly string[] = [
+   // defeat the check above it.
+   "OPENAI_BASE_URL",
+   "ATOMA_PROVIDER",
+-  // Which program a CLI provider starts, and therefore which program a provider
+-  // credential reaches. A declared secret moving it would aim a key this run
+-  // holds at a binary of the project's choosing.
++  // Which program or effort a CLI provider uses, and therefore which binary a
++  // provider credential reaches. A declared secret moving one would aim a key
++  // this run holds at a binary of the project's choosing.
++  "ATOMA_CLAUDE_BIN",
++  "ATOMA_CLAUDE_ACP_BIN",
++  "ATOMA_ANTIGRAVITY_BIN",
++  "ATOMA_ANTIGRAVITY_EFFORT",
+   "ATOMA_CODEX_BIN",
++  "ATOMA_CODEX_ACP_BIN",
+ ];
+ 
+ /**
+@@ -267,7 +272,12 @@ const RUN_STEP_NAMES: readonly string[] = [
+   // binary it starts before that check ever runs.
+   "ATOMA_PROVIDER_IN",
+   "OPENAI_BASE_URL_IN",
++  "ATOMA_CLAUDE_BIN_IN",
++  "ATOMA_CLAUDE_ACP_BIN_IN",
++  "ATOMA_ANTIGRAVITY_BIN_IN",
++  "ATOMA_ANTIGRAVITY_EFFORT_IN",
+   "ATOMA_CODEX_BIN_IN",
++  "ATOMA_CODEX_ACP_BIN_IN",
+ ];
+ 
+ /**
+diff --git a/src/entrypoints/machinery/lib/agent-env.test.ts b/src/entrypoints/machinery/lib/agent-env.test.ts
+index 1a59e5725..71d71e767 100644
+--- a/src/entrypoints/machinery/lib/agent-env.test.ts
++++ b/src/entrypoints/machinery/lib/agent-env.test.ts
+@@ -66,19 +66,57 @@ describe("buildAgentEnv", () => {
+   });
+ 
+   test("the provider settings are promoted from their _IN spell, and only when set", () => {
+-    const both = buildAgentEnv(source({ OPENAI_BASE_URL_IN: "https://base.example", ATOMA_PROVIDER_IN: "openrouter", ATOMA_CODEX_BIN_IN: "/opt/codex" }), { toolCache: "/c", runDir: "/r" });
++    const both = buildAgentEnv(
++      source({
++        OPENAI_BASE_URL_IN: "https://base.example",
++        ATOMA_PROVIDER_IN: "openrouter",
++        ATOMA_CLAUDE_BIN_IN: "/opt/claude",
++        ATOMA_CLAUDE_ACP_BIN_IN: "/opt/claude-agent-acp",
++        ATOMA_ANTIGRAVITY_BIN_IN: "/opt/agy",
++        ATOMA_ANTIGRAVITY_EFFORT_IN: "high",
++        ATOMA_CODEX_BIN_IN: "/opt/codex",
++        ATOMA_CODEX_ACP_BIN_IN: "/opt/codex-acp",
++      }),
++      { toolCache: "/c", runDir: "/r" },
++    );
+     expect(both, "a set base URL arrives under the name atoma reads").toContain("OPENAI_BASE_URL=https://base.example");
+     expect(both).toContain("ATOMA_PROVIDER=openrouter");
++    expect(both).toContain("ATOMA_CLAUDE_BIN=/opt/claude");
++    expect(both).toContain("ATOMA_CLAUDE_ACP_BIN=/opt/claude-agent-acp");
++    expect(both).toContain("ATOMA_ANTIGRAVITY_BIN=/opt/agy");
++    expect(both).toContain("ATOMA_ANTIGRAVITY_EFFORT=high");
+     expect(both, "a CLI path arrives where the provider looks for it").toContain("ATOMA_CODEX_BIN=/opt/codex");
++    expect(both).toContain("ATOMA_CODEX_ACP_BIN=/opt/codex-acp");
+     expect(both.some((entry) => entry.startsWith("OPENAI_BASE_URL_IN=")), "the _IN spell never reaches a server").toBe(false);
+ 
+-    const empty = buildAgentEnv(source({ OPENAI_BASE_URL_IN: "", ATOMA_PROVIDER_IN: undefined, ATOMA_CODEX_BIN_IN: "" }), { toolCache: "/c", runDir: "/r" });
++    const empty = buildAgentEnv(
++      source({
++        OPENAI_BASE_URL_IN: "",
++        ATOMA_PROVIDER_IN: undefined,
++        ATOMA_CLAUDE_BIN_IN: "",
++        ATOMA_CLAUDE_ACP_BIN_IN: undefined,
++        ATOMA_ANTIGRAVITY_BIN_IN: "",
++        ATOMA_ANTIGRAVITY_EFFORT_IN: "",
++        ATOMA_CODEX_BIN_IN: "",
++        ATOMA_CODEX_ACP_BIN_IN: undefined,
++      }),
++      { toolCache: "/c", runDir: "/r" },
++    );
+     // An empty base URL is not "unset" to atoma — it points every request at
+     // "/chat/completions" — and an empty CLI path names no binary, so an empty _IN
+     // arrives as no entry at all.
+-    expect(empty.some((entry) => entry.startsWith("OPENAI_BASE_URL="))).toBe(false);
+-    expect(empty.some((entry) => entry.startsWith("ATOMA_PROVIDER="))).toBe(false);
+-    expect(empty.some((entry) => entry.startsWith("ATOMA_CODEX_BIN="))).toBe(false);
++    for (const name of [
++      "OPENAI_BASE_URL",
++      "ATOMA_PROVIDER",
++      "ATOMA_CLAUDE_BIN",
++      "ATOMA_CLAUDE_ACP_BIN",
++      "ATOMA_ANTIGRAVITY_BIN",
++      "ATOMA_ANTIGRAVITY_EFFORT",
++      "ATOMA_CODEX_BIN",
++      "ATOMA_CODEX_ACP_BIN",
++    ]) {
++      expect(empty.some((entry) => entry.startsWith(`${name}=`)), name).toBe(false);
++    }
+   });
+ });
+ 
+diff --git a/src/entrypoints/machinery/lib/agent-env.ts b/src/entrypoints/machinery/lib/agent-env.ts
+index dfc2274bb..bbbbc71fa 100644
+--- a/src/entrypoints/machinery/lib/agent-env.ts
++++ b/src/entrypoints/machinery/lib/agent-env.ts
+@@ -79,7 +79,16 @@ export function buildAgentEnv(
+   // non-empty — an empty ATOMA_PROVIDER would defeat Atoma's provider
+   // auto-detection, an empty base URL would point every request at
+   // "/chat/completions", and an empty CLI path names no binary at all.
+-  for (const name of ["OPENAI_BASE_URL", "ATOMA_PROVIDER", "ATOMA_CODEX_BIN"] as const) {
++  for (const name of [
++    "OPENAI_BASE_URL",
++    "ATOMA_PROVIDER",
++    "ATOMA_CLAUDE_BIN",
++    "ATOMA_CLAUDE_ACP_BIN",
++    "ATOMA_ANTIGRAVITY_BIN",
++    "ATOMA_ANTIGRAVITY_EFFORT",
++    "ATOMA_CODEX_BIN",
++    "ATOMA_CODEX_ACP_BIN",
++  ] as const) {
+     const value = source[`${name}_IN`];
+     if (value !== undefined && value !== "") entries.push([name, value]);
+   }
+diff --git a/src/entrypoints/tools/hooks/shell-guard.test.ts b/src/entrypoints/tools/hooks/shell-guard.test.ts
+index 546ffa3c0..03ce58421 100644
+--- a/src/entrypoints/tools/hooks/shell-guard.test.ts
++++ b/src/entrypoints/tools/hooks/shell-guard.test.ts
+@@ -217,10 +217,11 @@ describe("shell-guard.ts", () => {
+      * claude-code provider, so the refusal names the provider rather than sending the
+      * agent through its tool set for something that is not there.
+      */
+-    test("the claude CLI is refused, naming the provider it belongs to", () => {
++    test("the claude CLI and claude-agent-acp are refused, naming the provider they belong to", () => {
+       for (const command of [
+         "claude --version",
+         "/usr/local/bin/claude -p hi",
++        "claude-agent-acp --help",
+         "sudo claude -p hi",
+         "echo hi | claude -p hi",
+         "x=$(claude -p hi)",
+@@ -247,13 +248,13 @@ describe("shell-guard.ts", () => {
+     });
+ 
+     /**
+-     * And the one whose binary the runner does not install: a repository that put it
+-     * on the run's PATH is exactly the case this rule is for.
++     * And codex / codex-acp, refused the same way and for the same reason.
+      */
+-    test("the codex CLI is refused, naming the provider it belongs to", () => {
++    test("the codex CLI and codex-acp are refused, naming the provider they belong to", () => {
+       for (const command of [
+         "codex exec hi",
+         "/usr/local/bin/codex exec hi",
++        "codex-acp --help",
+         "sudo codex exec hi",
+         "echo hi | codex exec hi",
+         "x=$(codex exec hi)",
+@@ -266,7 +267,7 @@ describe("shell-guard.ts", () => {
+ 
+     /** And the same reading as every other name: an argument or a path is not a call. */
+     test("the claude CLI named rather than run is allowed", () => {
+-      for (const command of ["grep -rn claude src/", "ls -l /usr/local/bin/claude"]) {
++      for (const command of ["grep -rn claude src/", "ls -l /usr/local/bin/claude", "ls -l /usr/local/bin/claude-agent-acp"]) {
+         expect(guard({ command }), command).toContain('"allow":true');
+       }
+     });
+@@ -278,7 +279,7 @@ describe("shell-guard.ts", () => {
+     });
+ 
+     test("the codex CLI named rather than run is allowed", () => {
+-      for (const command of ["grep -rn 'codex exec' src/", "ls -l /usr/local/bin/codex"]) {
++      for (const command of ["grep -rn 'codex exec' src/", "ls -l /usr/local/bin/codex", "ls -l /usr/local/bin/codex-acp"]) {
+         expect(guard({ command }), command).toContain('"allow":true');
+       }
+     });
+diff --git a/src/entrypoints/tools/hooks/shell-guard.ts b/src/entrypoints/tools/hooks/shell-guard.ts
+index 71edd5237..d2599d538 100755
+--- a/src/entrypoints/tools/hooks/shell-guard.ts
++++ b/src/entrypoints/tools/hooks/shell-guard.ts
+@@ -99,8 +99,12 @@ const OTHER_HOSTS: Record<string, string> = {
+ const ROUTING_RULES: Record<GuardScope, Record<string, string>> = {
+   agent: {
+     claude: "claude CLI is disabled: it belongs to atoma's claude-code provider, and an agent's shell is not a route to it.",
++    "claude-agent-acp":
++      "claude-agent-acp is disabled: it belongs to atoma's claude-code provider, and an agent's shell is not a route to it.",
+     agy: "agy CLI is disabled: it belongs to atoma's antigravity provider, and an agent's shell is not a route to it.",
+     codex: "codex CLI is disabled: it belongs to atoma's codex provider, and an agent's shell is not a route to it.",
++    "codex-acp":
++      "codex-acp is disabled: it belongs to atoma's codex provider, and an agent's shell is not a route to it.",
+     gh: "gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations.",
+     curl: "curl is disabled. Use fetch, which returns the page as text.",
+     wget: "wget is disabled. Use fetch.",
+@@ -108,8 +112,12 @@ const ROUTING_RULES: Record<GuardScope, Record<string, string>> = {
+   },
+   delegate: {
+     claude: "claude is disabled here too: it belongs to atoma's claude-code provider, which a delegated run does not call.",
++    "claude-agent-acp":
++      "claude-agent-acp is disabled here too: it belongs to atoma's claude-code provider, which a delegated run does not call.",
+     agy: "agy is disabled here too: it belongs to atoma's antigravity provider, which a delegated run does not call.",
+     codex: "codex is disabled here too: it belongs to atoma's codex provider, which a delegated run does not call.",
++    "codex-acp":
++      "codex-acp is disabled here too: it belongs to atoma's codex provider, which a delegated run does not call.",
+     gh: "gh is disabled here. A delegated run holds no GitHub tool and no GitHub credential. Report what you were looking for; the caller decides where it is read.",
+     curl: "curl is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.",
+     wget: "wget is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.",
+diff --git a/src/workflows/actions/atoma-cli.ts b/src/workflows/actions/atoma-cli.ts
+index 7c18b3502..246250100 100644
+--- a/src/workflows/actions/atoma-cli.ts
++++ b/src/workflows/actions/atoma-cli.ts
+@@ -221,28 +221,31 @@ import { TypedOutputsStep } from "./base.ts";
+  * in-run and surfaces at the second turn as before, so nothing here breaks by it --
+  * this is the raise that turns the two-layer recovery on.
+  *
+- * **`claude-code`, the provider that runs the Claude Code CLI in place of an HTTP
+- * call.** Written by the core from v0.9.0: a definition may name
+- * `provider: claude-code`, and each completion is one `claude -p` process carrying
+- * the run's tool servers, its hooks and its session transcript. Two halves of it
+- * live here rather than in the core -- the runner installs the CLI before the tool
+- * servers start, and `CLAUDE_CODE_OAUTH_TOKEN`, which `RUN_CREDENTIALS` routes to
+- * the run and to its delegates, is the only credential it accepts; an
+- * `ANTHROPIC_API_KEY` authenticates the `anthropic` provider and stands in for
+- * nothing here. Naming the provider against an older binary resolves to nothing,
+- * which is the coupling the `agent-definitions/*.md` entry above describes.
+- *
+- * **`antigravity`, the provider that runs Google Antigravity's CLI the same way.**
+- * Written by the core from v0.10.0: a definition may name `provider: antigravity`,
+- * and each completion is one `agy -p` process. The two halves that live here are the
+- * same two: the runner installs the CLI, and `ANTIGRAVITY_OAUTH_TOKEN_FILE` -- the
+- * *contents* of the OAuth token file an interactive `agy login` writes, not its path --
+- * is the only credential it accepts, routed by `RUN_CREDENTIALS` to the run and to its
+- * delegates. `GEMINI_API_KEY` and ADC are not it and the provider strips them from the
+- * CLI's environment, because each bills an API account rather than the subscription
+- * this provider spends.
++ * **`claude-code`, the provider that runs Claude Code over ACP.** Written by
++ * the core from v0.9.0 and unified onto ACP in v0.11.0: `atoma` spawns
++ * `claude-agent-acp` (overridable via `ATOMA_CLAUDE_ACP_BIN`, with
++ * `ATOMA_CLAUDE_BIN` setting `CLAUDE_CODE_EXECUTABLE`) and routes all tool
++ * servers, hooks, `load_skill`, and limits through Atoma's HTTP MCP bridge.
++ * `CLAUDE_CODE_OAUTH_TOKEN`, which `RUN_CREDENTIALS` routes to the run and to
++ * its delegates, is the subscription credential it reads; an
++ * `ANTHROPIC_API_KEY` authenticates the `anthropic` provider instead.
++ *
++ * **`antigravity`, the provider that runs Google Antigravity (`agy acp --stdio`)
++ * over ACP.** Written by the core from v0.10.0 and unified onto ACP in v0.11.0:
++ * `atoma` runs `agy acp --stdio` (`ATOMA_ANTIGRAVITY_BIN`, `ATOMA_ANTIGRAVITY_EFFORT`),
++ * with full tool/hook/`load_skill` parity via Atoma's HTTP MCP bridge.
++ * `ANTIGRAVITY_OAUTH_TOKEN_FILE` -- the *contents* of the OAuth token file an
++ * interactive `agy login` writes, not its path -- and optional
++ * `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` travel via `RUN_CREDENTIALS`.
++ * `GEMINI_API_KEY` and ADC are stripped from the CLI's environment.
++ *
++ * **`codex`, the provider that runs OpenAI Codex (`codex-acp`) over ACP.**
++ * Unified onto ACP in v0.11.0: `atoma` spawns `codex-acp` (`ATOMA_CODEX_ACP_BIN`,
++ * alongside `ATOMA_CODEX_BIN` setting `CODEX_PATH`) with built-in tools disabled
++ * and full hook/`load_skill` parity via Atoma's HTTP MCP bridge. Its credential
++ * is `CODEX_API_KEY` (`OPENAI_API_KEY` is stripped).
+  */
+-export const ATOMA_DEFAULT_VERSION = "v0.10.1";
++export const ATOMA_DEFAULT_VERSION = "v0.11.0";
+ 
+ export const ATOMA_VERSION_DESC =
+   "Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.";
+diff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts
+index b31b6975b..99f7d8886 100644
+--- a/src/workflows/atomaton-runner.test.ts
++++ b/src/workflows/atomaton-runner.test.ts
+@@ -211,10 +211,22 @@ describe("the agent step's exit, and the flag that says whose failure it was", (
+  * puts the global bin where the shell that starts atoma looks.
+  */
+ describe("the Claude Code CLI the provider starts", () => {
+-  test("every agent run installs it and finds it on PATH", () => {
++  test("every agent run installs it and its ACP adapter and finds them on PATH", () => {
+     const run = runOf("Install MCP server packages");
+-    expect(run, "the provider's binary is installed by the runner").toContain(
+-      "npm install -g @anthropic-ai/claude-code",
++    expect(run, "the provider's binaries are installed by the runner").toContain(
++      "npm install -g @anthropic-ai/claude-code @agentclientprotocol/claude-agent-acp",
++    );
++    expect(run, "and the npm global bin is on PATH").toContain(
++      'echo "$NPM_BIN" >> "$GITHUB_PATH"',
++    );
++  });
++});
++
++describe("the Codex ACP adapter the provider starts", () => {
++  test("every agent run installs codex-acp and finds it on PATH", () => {
++    const run = runOf("Install MCP server packages");
++    expect(run, "the Codex ACP adapter is installed by the runner").toContain(
++      "npm install -g @agentclientprotocol/codex-acp",
+     );
+     expect(run, "and the npm global bin is on PATH").toContain(
+       'echo "$NPM_BIN" >> "$GITHUB_PATH"',
+diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
+index 59a5ca325..95ed8cb8d 100644
+--- a/src/workflows/atomaton-runner.wac.ts
++++ b/src/workflows/atomaton-runner.wac.ts
+@@ -306,18 +306,20 @@ if [ -n "$NPM_PKGS" ]; then
+   done
+ fi
+ 
+-# The Claude Code CLI, which atoma's claude-code provider runs. Not in
+-# \`packages.json\`: that npm list is the executables a tool server is started BY,
+-# and atoma runs this one itself. A run's own shell is not a route to it --
+-# \`shell-guard\` refuses \`claude\`.
++# The Claude Code CLI and its ACP adapter (\`claude-agent-acp\`), which atoma's
++# \`claude-code\` provider runs since v0.11.0. Not in \`packages.json\`: that npm list
++# is the executables a tool server is started BY, and atoma runs these itself. A
++# run's own shell is not a route to them -- \`shell-guard\` refuses \`claude\` and
++# \`claude-agent-acp\`.
+ #
+ # Unconditional, and here rather than in a project's \`environment.setup_commands\`:
+-# every agent run needs it, and a provider's binary is the machinery's to install.
+-npm install -g @anthropic-ai/claude-code
++# every agent run may pick a CLI provider, and a provider's binary is the
++# machinery's to install.
++npm install -g @anthropic-ai/claude-code @agentclientprotocol/claude-agent-acp
+ 
+-# The Antigravity CLI (\`agy\`), which atoma's antigravity provider runs, from
+-# Google's own installer for the same reason and with the same refusal in
+-# \`shell-guard\`.
++# The Antigravity CLI (\`agy\`), which atoma's antigravity provider runs
++# (\`agy acp --stdio\`), from Google's own installer for the same reason and with
++# the same refusal in \`shell-guard\`.
+ #
+ # Installed into a directory this step owns and then placed by \`sudo install\`,
+ # rather than piped straight into a root shell: the installer is fetched from the
+@@ -327,12 +329,11 @@ npm install -g @anthropic-ai/claude-code
+ curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir "\${RUNNER_TEMP}/antigravity-bin"
+ sudo install -m 0755 "\${RUNNER_TEMP}/antigravity-bin/agy" /usr/local/bin/agy
+ 
+-# The Codex CLI is deliberately NOT installed here. There is no Codex
+-# subscription behind this repository to test an install against, so where the
+-# binary comes from is a person's decision at the point they register
+-# \`CODEX_API_KEY\`; \`docs/agents/reference.md\` tells them to put it at
+-# \`/usr/local/bin/codex\`, or to set the \`ATOMA_CODEX_BIN\` repository variable.
+-# \`shell-guard\` refuses it like the two above.
++# The Codex ACP adapter (\`codex-acp\`), which atoma's \`codex\` provider spawns
++# since v0.11.0 (\`CODEX_API_KEY\`). Distributed directly on npm alongside the two
++# adapters above, and refused in \`shell-guard\` like them; adopters with a custom
++# binary can still override \`ATOMA_CODEX_ACP_BIN\` or \`ATOMA_CODEX_BIN\`.
++npm install -g @agentclientprotocol/codex-acp
+ 
+ # Put the global bin directory on PATH so those names resolve. Outside the block
+ # above because the shipped npm list is empty and this install is not.
+diff --git a/src/workflows/runner/run-agent.ts b/src/workflows/runner/run-agent.ts
+index 6a62b845d..bce003b10 100644
+--- a/src/workflows/runner/run-agent.ts
++++ b/src/workflows/runner/run-agent.ts
+@@ -113,10 +113,12 @@ export const atomatonRunEnv = {
+   // variable cannot defeat provider auto-detection by arriving as an empty string.
+   OPENAI_BASE_URL_IN: "${{ vars.OPENAI_BASE_URL }}",
+   ATOMA_PROVIDER_IN: "${{ vars.ATOMA_PROVIDER }}",
+-  // The codex provider runs `/usr/local/bin/codex` unless this says otherwise, and
+-  // nothing installs that binary for it: an adopter that puts it somewhere else has
+-  // no other name to say so with.
++  ATOMA_CLAUDE_BIN_IN: "${{ vars.ATOMA_CLAUDE_BIN }}",
++  ATOMA_CLAUDE_ACP_BIN_IN: "${{ vars.ATOMA_CLAUDE_ACP_BIN }}",
++  ATOMA_ANTIGRAVITY_BIN_IN: "${{ vars.ATOMA_ANTIGRAVITY_BIN }}",
++  ATOMA_ANTIGRAVITY_EFFORT_IN: "${{ vars.ATOMA_ANTIGRAVITY_EFFORT }}",
+   ATOMA_CODEX_BIN_IN: "${{ vars.ATOMA_CODEX_BIN }}",
++  ATOMA_CODEX_ACP_BIN_IN: "${{ vars.ATOMA_CODEX_ACP_BIN }}",
+ };
+ 
+ export const runAgentStep = new TypedOutputsStep(
+diff --git a/tests/contract/agent-environment.test.ts b/tests/contract/agent-environment.test.ts
+index 02f450e08..99da01cbb 100644
+--- a/tests/contract/agent-environment.test.ts
++++ b/tests/contract/agent-environment.test.ts
+@@ -29,10 +29,21 @@ import { describe, expect, test } from "bun:test";
+ import { AGENT_ENV_NAMES, TOOL_SECRETS } from "../../src/domain/delivery/declared-secrets.ts";
+ import { buildAgentEnv } from "../../src/entrypoints/machinery/lib/agent-env.ts";
+ 
++/** The names the step receives under an `_IN` spell and promotes. */
++const CONDITIONAL_ENV_VARS = [
++  "OPENAI_BASE_URL",
++  "ATOMA_PROVIDER",
++  "ATOMA_CLAUDE_BIN",
++  "ATOMA_CLAUDE_ACP_BIN",
++  "ATOMA_ANTIGRAVITY_BIN",
++  "ATOMA_ANTIGRAVITY_EFFORT",
++  "ATOMA_CODEX_BIN",
++  "ATOMA_CODEX_ACP_BIN",
++] as const;
++
+ /** A source environment with every input the runner's step carries, and a value apiece. */
+ function fakeSource(): Record<string, string> {
+-  /** The names the step receives under an `_IN` spell and promotes. */
+-  const conditional = new Set(["OPENAI_BASE_URL", "ATOMA_PROVIDER", "ATOMA_CODEX_BIN"]);
++  const conditional = new Set<string>(CONDITIONAL_ENV_VARS);
+   const source: Record<string, string> = {};
+   for (const name of AGENT_ENV_NAMES) {
+     if (conditional.has(name)) continue;
+@@ -40,7 +51,12 @@ function fakeSource(): Record<string, string> {
+   }
+   source.OPENAI_BASE_URL_IN = "https://base.example";
+   source.ATOMA_PROVIDER_IN = "openrouter";
++  source.ATOMA_CLAUDE_BIN_IN = "/opt/claude";
++  source.ATOMA_CLAUDE_ACP_BIN_IN = "/opt/claude-agent-acp";
++  source.ATOMA_ANTIGRAVITY_BIN_IN = "/opt/agy";
++  source.ATOMA_ANTIGRAVITY_EFFORT_IN = "high";
+   source.ATOMA_CODEX_BIN_IN = "/opt/codex";
++  source.ATOMA_CODEX_ACP_BIN_IN = "/opt/codex-acp";
+   return source;
+ }
+ 
+@@ -74,23 +90,24 @@ describe("the agent's environment", () => {
+     const env = buildAgentEnv(fakeSource(), { toolCache: "/cache", runDir: "/run" });
+     expect(env).toContain("OPENAI_BASE_URL=https://base.example");
+     expect(env).toContain("ATOMA_PROVIDER=openrouter");
++    expect(env).toContain("ATOMA_CLAUDE_BIN=/opt/claude");
++    expect(env).toContain("ATOMA_CLAUDE_ACP_BIN=/opt/claude-agent-acp");
++    expect(env).toContain("ATOMA_ANTIGRAVITY_BIN=/opt/agy");
++    expect(env).toContain("ATOMA_ANTIGRAVITY_EFFORT=high");
+     expect(env).toContain("ATOMA_CODEX_BIN=/opt/codex");
+-    for (const name of ["OPENAI_BASE_URL", "ATOMA_PROVIDER", "ATOMA_CODEX_BIN"]) {
++    expect(env).toContain("ATOMA_CODEX_ACP_BIN=/opt/codex-acp");
++    for (const name of CONDITIONAL_ENV_VARS) {
+       expect(env.some((entry) => entry.startsWith(`${name}_IN=`)), `${name}'s _IN spell`).toBe(
+         false,
+       );
+     }
+ 
+-    const silent = buildAgentEnv(
+-      {
+-        ...fakeSource(),
+-        OPENAI_BASE_URL_IN: "",
+-        ATOMA_PROVIDER_IN: undefined,
+-        ATOMA_CODEX_BIN_IN: "",
+-      },
+-      { toolCache: "/cache", runDir: "/run" },
+-    );
+-    for (const name of ["OPENAI_BASE_URL", "ATOMA_PROVIDER", "ATOMA_CODEX_BIN"]) {
++    const unsetSource = fakeSource();
++    for (const name of CONDITIONAL_ENV_VARS) {
++      delete unsetSource[`${name}_IN`];
++    }
++    const silent = buildAgentEnv(unsetSource, { toolCache: "/cache", runDir: "/run" });
++    for (const name of CONDITIONAL_ENV_VARS) {
+       expect(silent.some((entry) => entry.startsWith(`${name}=`)), `${name} stays unset`).toBe(
+         false,
+       );
