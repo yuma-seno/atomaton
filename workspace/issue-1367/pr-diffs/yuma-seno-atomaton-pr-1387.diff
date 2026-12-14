@@ -664,25 +664,27 @@ index f1888f4b..408cc9d1 100644
    // this script mirrors one check run per required context and decides with `every()`,
 diff --git a/src/entrypoints/machinery/verify-followed-definitions.test.ts b/src/entrypoints/machinery/verify-followed-definitions.test.ts
 new file mode 100644
-index 00000000..52b3d991
+index 00000000..09084040
 --- /dev/null
 +++ b/src/entrypoints/machinery/verify-followed-definitions.test.ts
-@@ -0,0 +1,178 @@
+@@ -0,0 +1,300 @@
 +/**
-+ * verify-followed-definitions.test.ts — the second stage's runner, and the one rule it
-+ * must not break: nothing that is not a verdict about the definitions may read as one.
++ * verify-followed-definitions.test.ts — the second stage's runner, and the two rules it must
++ * not break: nothing that is not a verdict about the definitions may read as one, and the
++ * program that reaches a verdict is the one the first stage proved.
 + *
-+ * The first stage proves a tree's machinery is a release's, and the deliverable check is
-+ * waived on that proof. The waiver is what makes the definitions a pull request writes
-+ * afterwards invisible, and this runner is what looks at them. So the three answers it can
-+ * get — consistent, problems, could not judge — must stay three answers here, and every
-+ * way of running the program that ends in neither must end in a failure somebody can act
-+ * on: a crash, an exit that is not the interface's, a report that never appeared, an entry
-+ * the release named and the tree does not carry.
++ * ## Why the second rule is a rule
 + *
-+ * The interface is the point of the last group. If the program were run differently from
-+ * how the default branch's own deliverable check is run, the two could disagree about the
-+ * same tree with nothing to say which was right.
++ * The first stage compares the OVERWRITE COMMIT's machinery with the release asset. The
++ * branch's head is not that tree — the follow-up commits sit on top of it — so a stage that
++ * ran the head's copy of the verifier would let the pull request choose its own judge. Write
++ * an entry that empties the report and exits 0, and every tree is consistent. The tests below
++ * build exactly that: an overwrite commit whose verifier finds a problem, and a head that
++ * rewrote it into one that finds none.
++ *
++ * The runner therefore extracts the entry from the overwrite commit and runs it with `cwd`
++ * set there, which also takes `bunfig.toml` and `.env` at the head's root out of the
++ * decision: nothing in the tree under judgement decides what tooling the verifier is.
 + */
 +import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 +import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -694,87 +696,9 @@ index 00000000..52b3d991
 +const SCRIPT = join(import.meta.dir, "verify-followed-definitions.ts");
 +const ENTRY = ".github/atomaton-runtime/scripts/verify-definitions.ts";
 +
-+let root = "";
-+
-+beforeEach(() => {
-+  root = mkdtempSync(join(tmpdir(), "atomaton-followed-"));
-+  mkdirSync(join(root, dirname(ENTRY)), { recursive: true });
-+  writeFileSync(join(root, ENTRY), "// a program the release ships\n");
-+});
-+
-+afterEach(() => {
-+  rmSync(root, { recursive: true, force: true });
-+});
-+
-+/** A run that said what the test wants it to have said. */
-+function said(over: Partial<EntryRun>): EntryRun {
-+  return { status: 0, stdout: "", stderr: "", reported: "", cannotCheck: "", ...over };
-+}
-+
-+describe("what the release's own verifier said about a tree", () => {
-+  test("an empty report from an exit 0 is a tree that holds together", () => {
-+    expect(followedDefinitions(root, ENTRY, () => said({})).problems).toEqual([]);
-+  });
-+
-+  test("its problems are the problems, one per line", () => {
-+    const answered = followedDefinitions(root, ENTRY, () =>
-+      said({ status: 1, reported: "engineer.md names a tool no server offers\nreviewer.md has no frontmatter\n" }),
-+    );
-+    expect(answered.problems).toEqual([
-+      "engineer.md names a tool no server offers",
-+      "reviewer.md has no frontmatter",
-+    ]);
-+  });
-+
-+  /**
-+   * Exit 2 is the answer that has to survive the trip. The program could not judge the tree
-+   * — its own release's rules did not reach it — and a stage that treated that as "no
-+   * problems found" would report a pull request green on the strength of a check that never
-+   * ran (#1185 made the same distinction for the deliverable check).
-+   */
-+  test("a check that could not be performed is a failure, and says why", () => {
-+    const answered = followedDefinitions(root, ENTRY, () =>
-+      said({ status: 2, cannotCheck: "the tools file could not be written\n" }),
-+    );
-+    expect(answered.problems).toHaveLength(1);
-+    expect(answered.problems[0]).toContain("could not judge this tree");
-+    expect(answered.problems[0]).toContain("the tools file could not be written");
-+  });
-+
-+  test("an exit that is not the interface's is reported as what it is", () => {
-+    const answered = followedDefinitions(root, ENTRY, () => said({ status: 7, stderr: "boom", reported: null }));
-+    expect(answered.problems[0]).toContain("exited 7 without a verdict");
-+    expect(answered.problems[0]).toContain("boom");
-+  });
-+
-+  test("an exit 0 that wrote nothing is not a pass", () => {
-+    const answered = followedDefinitions(root, ENTRY, () => said({ status: 0, reported: null }));
-+    expect(answered.problems).toHaveLength(1);
-+    expect(answered.problems[0]).toContain("without writing its answer");
-+  });
-+
-+  test("an exit 1 that said nothing is not a pass either", () => {
-+    const answered = followedDefinitions(root, ENTRY, () => said({ status: 1, reported: "", stderr: "" }));
-+    expect(answered.problems[0]).toContain("without saying what it found");
-+  });
-+
-+  test("a release that names no entry is a failure, not a tree with nothing to judge", () => {
-+    const answered = followedDefinitions(root, "", () => said({}));
-+    expect(answered.problems[0]).toContain("no verification entry was named");
-+  });
-+
-+  test("an entry the release names and the tree lacks is a failure that names it", () => {
-+    const answered = followedDefinitions(root, ".github/atomaton-runtime/scripts/gone.ts", () => said({}));
-+    expect(answered.problems[0]).toContain("is not in this tree");
-+  });
-+});
-+
-+describe("the runner, started the way the workflow starts it", () => {
-+  /** A program written to look like the release's: it answers what its own name says. */
-+  function stub(answer: "consistent" | "problems" | "cannot" | "crash" | "silent"): void {
-+    writeFileSync(
-+      join(root, ENTRY),
-+      `#!/usr/bin/env bun
++/** A verifier a release could have shipped: it answers what it was written to answer. */
++function entryProgram(answer: "consistent" | "problems" | "cannot" | "crash" | "silent"): string {
++  return `#!/usr/bin/env bun
 +import { writeFileSync } from "node:fs";
 +import { parseArgs } from "node:util";
 +const { values } = parseArgs({
@@ -796,124 +720,330 @@ index 00000000..52b3d991
 +} else if (answer === "crash") {
 +  process.exit(9);
 +}
-+`,
-+    );
-+  }
++`;
++}
 +
-+  /** The runner as the workflow runs it, with the report file it writes. */
-+  function run(report: string): { code: number | null; report: string } {
++let root = "";
++
++beforeEach(() => {
++  root = mkdtempSync(join(tmpdir(), "atomaton-followed-"));
++});
++
++afterEach(() => {
++  rmSync(root, { recursive: true, force: true });
++});
++
++/** Write a file under the test's tree, creating what it needs on the way. */
++function put(path: string, content: string): void {
++  mkdirSync(join(root, dirname(path)), { recursive: true });
++  writeFileSync(join(root, path), content);
++}
++
++/** One git command, failing the test rather than the reader when it cannot run. */
++function git(...args: string[]): string {
++  const proc = Bun.spawnSync({ cmd: ["git", ...args], cwd: root, env: hermeticEnv(), stdout: "pipe", stderr: "pipe" });
++  if (proc.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${proc.stderr.toString("utf8")}`);
++  return proc.stdout.toString("utf8").trim();
++}
++
++function commit(message: string): string {
++  git("add", "-A");
++  git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", message);
++  return git("rev-parse", "HEAD");
++}
++
++/** A repository whose overwrite commit carries `entry`, and whose head carries `head`. */
++function repository(overwrite: string, head = overwrite): { overwrite: string; head: string } {
++  git("init", "-q", "-b", "main");
++  put(ENTRY, overwrite);
++  put(".github/atomaton-release.json", `${JSON.stringify({ version: "v2.0.0", files: [] })}\n`);
++  const at = commit("Atomaton-Overwrite: v2.0.0");
++  if (head !== overwrite) {
++    put(ENTRY, head);
++    return { overwrite: at, head: commit("follow-up") };
++  }
++  return { overwrite: at, head: at };
++}
++
++/** A run that said what the test wants it to have said. */
++function said(over: Partial<EntryRun>): EntryRun {
++  return { status: 0, stdout: "", stderr: "", reported: "", cannotCheck: "", ...over };
++}
++
++describe("what the release's own verifier said about a tree", () => {
++  test("an empty report from an exit 0 is a tree that holds together", () => {
++    expect(followedDefinitions(root, ENTRY, "abc1234", () => said({})).problems).toEqual([]);
++  });
++
++  test("its problems are the problems, one per line", () => {
++    const answered = followedDefinitions(root, ENTRY, "abc1234", () =>
++      said({ status: 1, reported: "engineer.md names a tool no server offers\nreviewer.md has no frontmatter\n" }),
++    );
++    expect(answered.problems).toEqual([
++      "engineer.md names a tool no server offers",
++      "reviewer.md has no frontmatter",
++    ]);
++  });
++
++  /**
++   * Exit 2 is the answer that has to survive the trip. The program could not judge the tree,
++   * and a stage that treated that as "no problems found" would report a pull request green on
++   * the strength of a check that never ran (#1185 made the same distinction for the
++   * deliverable check).
++   */
++  test("a check that could not be performed is a failure, and says why", () => {
++    const answered = followedDefinitions(root, ENTRY, "abc1234", () =>
++      said({ status: 2, cannotCheck: "the tools file could not be written\n" }),
++    );
++    expect(answered.problems).toHaveLength(1);
++    expect(answered.problems[0]).toContain("could not judge this tree");
++    expect(answered.problems[0]).toContain("the tools file could not be written");
++  });
++
++  test("an exit that is not the interface's is reported as what it is", () => {
++    const answered = followedDefinitions(root, ENTRY, "abc1234", () => said({ status: 7, stderr: "boom", reported: null }));
++    expect(answered.problems[0]).toContain("exited 7 without a verdict");
++    expect(answered.problems[0]).toContain("boom");
++  });
++
++  test("an exit 0 that wrote nothing is not a pass", () => {
++    const answered = followedDefinitions(root, ENTRY, "abc1234", () => said({ status: 0, reported: null }));
++    expect(answered.problems).toHaveLength(1);
++    expect(answered.problems[0]).toContain("without writing its answer");
++  });
++
++  test("an exit 1 that said nothing is not a pass either", () => {
++    const answered = followedDefinitions(root, ENTRY, "abc1234", () => said({ status: 1, reported: "", stderr: "" }));
++    expect(answered.problems[0]).toContain("without saying what it found");
++  });
++
++  test("a release that names no entry is a failure, not a tree with nothing to judge", () => {
++    const answered = followedDefinitions(root, "", "abc1234", () => said({}));
++    expect(answered.problems[0]).toContain("no verification entry was named");
++  });
++
++  /** No proved commit means no proved bytes, and unproved bytes are exactly what this stage
++   * exists not to run. */
++  test("no overwrite commit is a failure, not a run against the head's copy", () => {
++    const answered = followedDefinitions(root, ENTRY, "", () => said({}));
++    expect(answered.problems[0]).toContain("no overwrite commit was named");
++  });
++
++  test("bytes that could not be produced are reported rather than run", () => {
++    const answered = followedDefinitions(root, ENTRY, "abc1234", () =>
++      said({ refused: "the overwrite commit abc1234 is not in this clone", reported: null }),
++    );
++    expect(answered.problems).toEqual(["the overwrite commit abc1234 is not in this clone"]);
++  });
++});
++
++describe("the runner, over a repository with an overwrite commit", () => {
++  function run(args: { entry?: string; overwrite: string; report: string }): {
++    code: number | null;
++    report: string;
++    output: string;
++  } {
 +    const proc = Bun.spawnSync({
-+      cmd: ["bun", "run", SCRIPT, "--root", root, "--entry", ENTRY, "--report", report],
++      cmd: [
++        "bun",
++        "run",
++        SCRIPT,
++        "--root",
++        root,
++        "--entry",
++        args.entry ?? ENTRY,
++        "--overwrite",
++        args.overwrite,
++        "--report",
++        args.report,
++      ],
 +      env: hermeticEnv(),
 +      stdout: "pipe",
 +      stderr: "pipe",
 +    });
-+    return { code: proc.exitCode, report: readFileSync(report, "utf8") };
++    return {
++      code: proc.exitCode,
++      report: readFileSync(args.report, "utf8"),
++      output: `${proc.stdout.toString("utf8")}\n${proc.stderr.toString("utf8")}`,
++    };
 +  }
 +
-+  test("a consistent tree is exit 0 and an empty report", () => {
-+    stub("consistent");
-+    const answered = run(join(root, "problems.txt"));
-+    expect(answered.code).toBe(0);
++  test("the release's entry runs, and a consistent tree is exit 0 with an empty report", () => {
++    const repo = repository(entryProgram("consistent"));
++    const answered = run({ overwrite: repo.overwrite, report: join(root, "problems.txt") });
++    expect(answered.code, answered.output).toBe(0);
 +    expect(answered.report).toBe("");
 +  });
 +
-+  test("a problem is exit 1 and the lines the program wrote", () => {
-+    stub("problems");
-+    const answered = run(join(root, "problems.txt"));
-+    expect(answered.code).toBe(1);
++  test("its problem is exit 1, and the line is the report", () => {
++    const repo = repository(entryProgram("problems"));
++    const answered = run({ overwrite: repo.overwrite, report: join(root, "problems.txt") });
++    expect(answered.code, answered.output).toBe(1);
 +    expect(answered.report).toContain("no tools line");
 +  });
 +
-+  test("a check that could not be performed is exit 1 with the reason in the report", () => {
-+    stub("cannot");
-+    const answered = run(join(root, "problems.txt"));
-+    expect(answered.code).toBe(1);
-+    expect(answered.report).toContain("no config declaration for this release");
++  /**
++   * The reason the entry is extracted rather than taken from the checkout the job already
++   * has. The head rewrote the verifier into one that approves everything; the verdict must
++   * still be the overwrite commit's, which found a problem.
++   */
++  test("a head that rewrote the verifier cannot choose the verdict", () => {
++    const repo = repository(entryProgram("problems"), entryProgram("consistent"));
++    const answered = run({ overwrite: repo.overwrite, report: join(root, "problems.txt") });
++    expect(answered.code, answered.output).toBe(1);
++    expect(answered.report).toContain("no tools line");
 +  });
 +
-+  test("a program that crashed is exit 1, never exit 0", () => {
-+    stub("crash");
-+    const answered = run(join(root, "problems.txt"));
++  /** And the other direction: a head that broke its own verifier is not the verdict either. */
++  test("a head that broke its verifier does not turn a consistent tree red", () => {
++    const repo = repository(entryProgram("consistent"), entryProgram("cannot"));
++    const answered = run({ overwrite: repo.overwrite, report: join(root, "problems.txt") });
++    expect(answered.code, answered.output).toBe(0);
++    expect(answered.report).toBe("");
++  });
++
++  test("a commit the clone does not hold is a refusal naming it, never a pass", () => {
++    const repo = repository(entryProgram("consistent"));
++    const answered = run({ overwrite: "0".repeat(40), report: join(root, "problems.txt") });
 +    expect(answered.code).toBe(1);
-+    expect(answered.report).not.toBe("");
++    expect(answered.report).toContain("is not in this clone");
++    expect(repo.head).toBeTruthy();
++  });
++
++  /**
++   * A follow-up commit can also ADD a verifier. The release's own bytes are still the ones
++   * that decide, and that release shipped none — so there is nothing proved to run, and the
++   * tree's new program is not it.
++   */
++  test("a tree the proved commit does not carry the entry in is a refusal naming it", () => {
++    git("init", "-q", "-b", "main");
++    put(".github/atomaton-runtime/scripts/other.ts", "// a program that is not the entry\n");
++    put(".github/atomaton-release.json", `${JSON.stringify({ version: "v2.0.0", files: [] })}\n`);
++    const empty = commit("Atomaton-Overwrite: v2.0.0");
++    put(ENTRY, entryProgram("consistent"));
++    const head = commit("follow-up added the verifier");
++    expect(head).not.toBe(empty);
++    const answered = run({ overwrite: empty, report: join(root, "problems.txt") });
++    expect(answered.code, answered.output).toBe(1);
++    expect(answered.report).toContain("does not carry");
++  });
++
++  /** The SHA reaches a command line, so anything that is not one is refused before it does. */
++  test("a revision that is not a commit id is refused before it reaches a command line", () => {
++    const repo = repository(entryProgram("consistent"));
++    const answered = run({ overwrite: "HEAD~1", report: join(root, "problems.txt") });
++    expect(answered.code).toBe(1);
++    expect(answered.report).toContain("is not a commit id");
++  });
++
++  test("a program that crashed is exit 1 with the reason in the report", () => {
++    const repo = repository(entryProgram("crash"));
++    const answered = run({ overwrite: repo.overwrite, report: join(root, "problems.txt") });
++    expect(answered.code, answered.output).toBe(1);
++    expect(answered.report).toContain("without a verdict");
 +  });
 +
 +  test("a program that exited 0 and wrote nothing is exit 1", () => {
-+    stub("silent");
-+    const answered = run(join(root, "problems.txt"));
-+    expect(answered.code).toBe(1);
++    const repo = repository(entryProgram("silent"));
++    const answered = run({ overwrite: repo.overwrite, report: join(root, "problems.txt") });
++    expect(answered.code, answered.output).toBe(1);
 +    expect(answered.report).toContain("without writing its answer");
++  });
++
++  test("the tree under judgement is what the entry is pointed at", () => {
++    // The entry writes what it was given, so the report proves `--root` reached it. It is the
++    // whole point of the split: the program is the proved commit's, the tree is the head's.
++    const repo = repository(
++      `#!/usr/bin/env bun
++import { writeFileSync } from "node:fs";
++import { parseArgs } from "node:util";
++const { values } = parseArgs({ args: Bun.argv.slice(2), options: { root: { type: "string" }, report: { type: "string" }, "cannot-check": { type: "string" } } });
++writeFileSync(values.report ?? "", \`judged \${values.root}\\n\`);
++writeFileSync(values["cannot-check"] ?? "", "");
++process.exit(1);
++`,
++    );
++    const answered = run({ overwrite: repo.overwrite, report: join(root, "problems.txt") });
++    expect(answered.code, answered.output).toBe(1);
++    expect(answered.report.trim()).toBe(`judged ${root}`);
 +  });
 +});
 diff --git a/src/entrypoints/machinery/verify-followed-definitions.ts b/src/entrypoints/machinery/verify-followed-definitions.ts
 new file mode 100644
-index 00000000..77db7e2b
+index 00000000..86b1e119
 --- /dev/null
 +++ b/src/entrypoints/machinery/verify-followed-definitions.ts
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,292 @@
 +#!/usr/bin/env bun
 +/**
-+ * verify-followed-definitions.ts — run a release's own verifier against the tree that
-+ * took it, in a job that holds nothing.
++ * verify-followed-definitions.ts — run a release's own verifier, from the release's own
++ * bytes, against the tree an update pull request has become.
 + *
 + * ## What this is the second half of
 + *
-+ * An update pull request overwrites the delivery tree with a release's, and the first
-+ * stage (`verify-update-overwrite.ts`, #1373) refuses it unless every path the release
-+ * ships as CODE — everything under `.github/atomaton-runtime/` and
-+ * `.github/workflows/` — is that release's bytes, exactly. When that holds, the ordinary
-+ * deliverable check is waived: the definitions in the tree are the release's, and the
-+ * validator on the default branch is the older release and cannot read them.
++ * An update pull request overwrites the delivery tree with a release's, and the first stage
++ * (`verify-update-overwrite.ts`, #1373) refuses it unless every path the release ships as
++ * CODE — everything under `.github/atomaton-runtime/` and `.github/workflows/` — is that
++ * release's bytes, exactly. When that holds, the ordinary deliverable check is waived: the
++ * definitions in the tree are the release's, and the validator on the default branch is the
++ * older release and cannot read them.
 + *
-+ * That waiver is a hole by itself. A pull request whose machinery is the release's can
-+ * still edit `.github/atomaton/` afterwards — the follow-up commits #1374 opens an issue
-+ * for — and nothing in the waiver looks at what those commits wrote. This is what looks:
-+ * the release's own verifier, against the tree as it now stands.
++ * That waiver is a hole by itself. A pull request whose machinery is the release's can still
++ * edit `.github/atomaton/` afterwards — the follow-up commits #1374 opens an issue for — and
++ * nothing in the waiver looks at what those commits wrote. This is what looks.
 + *
-+ * ## Why the program is a path in the tree
++ * ## Why the program is run out of the overwrite commit, not out of the head
 + *
-+ * The entry comes from the release manifest, read out of the release asset by
-+ * `release-verify-entry.ts` — never spelled here, and never taken from the tree's own
-+ * claim. It is run from the pull request's checkout because that checkout is the tree
-+ * under judgement and, for the paths that matter, its bytes are the asset's by the first
-+ * stage's own finding. Nothing in this job can reach a release to check that again, and
-+ * that is the point of the job: `contents: read`, no `GH_TOKEN`, no secret slot at all, so
-+ * a program from a release can be run without the release being able to reach what the
-+ * rest of the pipeline holds.
++ * The bytes the first stage proved are the OVERWRITE COMMIT's tree. The branch's head is not
++ * that tree: the follow-up commits sit on top of it, and nothing stops one of them from
++ * rewriting `.github/atomaton-runtime/scripts/validate-deliverable.ts`, or a module it
++ * imports, into a program that writes an empty report and exits 0.
++ *
++ * That is not a hypothetical shape. The release's program judges a tree by rules that live
++ * in the program, so whoever chooses the program chooses the verdict; a stage that ran the
++ * head's copy would let the pull request under judgement do exactly that. Nor is it only the
++ * entry: `bun` reads `bunfig.toml` from the working directory and will preload whatever that
++ * names, so a head-tree file that never reaches the entry can still decide what it says.
++ *
++ * So the entry is extracted FROM the overwrite commit into a directory of its own — the
++ * runtime root and the release's manifest, which is what the program reads to know its own
++ * version — and run from there, with `--root` pointed at the head tree. What executes is the
++ * archive's own code by the first stage's finding; what it reads is the tree under
++ * judgement. `--overwrite` is that commit, resolved and published by the first stage, which
++ * is the only thing in the pipeline that resolves it.
 + *
 + * ## The interface a release's entry must keep
 + *
-+ * Fixed here, because a program and its caller have to agree on something and this is the
-+ * shape a deliverable check already has in this tree (#1185). Started from the tree's
-+ * root:
++ * Fixed here, because a program and its caller have to agree on something, and this is the
++ * shape a deliverable check already has in this tree (#1185):
 + *
-+ *     <entry> --root . --report FILE --cannot-check FILE
++ *     <entry> --root DIR --report FILE --cannot-check FILE
 + *
 + * exit 0 consistent, 1 problems (one per line in `--report`), 2 could not be checked (the
 + * reason in `--cannot-check`). Read as the answer it is, with the rules that keep each of
 + * them from being read as a pass:
 + *
-+ * - exit 2 is NOT a pass. A release whose verifier cannot judge its own tree has
-+ *   established nothing about it, and "nothing was established" must never read as
-+ *   "nothing was wrong".
-+ * - an exit that is not one of the three is NOT a pass either. A program that crashed, or
-+ *   was not there to run, is reported as what it is rather than as a verdict about the
-+ *   definitions.
-+ * - an exit 0 with no `--report` written is NOT a pass. Nothing distinguishes a program
-+ *   that judged the tree from one that never started, and the empty report a consistent
-+ *   tree produces is a file the program writes, not the absence of a file.
++ * - exit 2 is NOT a pass. A release whose verifier cannot judge the tree has established
++ *   nothing about it, and "nothing was established" must never read as "nothing was wrong".
++ * - an exit that is not one of the three is NOT a pass either. A program that crashed is
++ *   reported as what it is rather than as a verdict about the definitions.
++ * - an exit 0 with no `--report` written is NOT a pass. Nothing distinguishes a program that
++ *   judged the tree from one that never started, and the empty report a consistent tree
++ *   produces is a file the program writes, not the absence of a file.
++ * - nor is a run that could not be started at all: a commit this clone does not hold, an
++ *   extraction that failed, an entry the extract does not carry.
 + *
 + * Usage:
-+ *   verify-followed-definitions.ts --root pr-head --entry <manifest path> --report FILE
++ *   verify-followed-definitions.ts --root pr-head --entry <path> --overwrite <sha> --report FILE
 + *
-+ * Both files are written on every path: `--report` empty means the definitions were judged
-+ * and found consistent, and an ABSENT one means this script never ran.
++ * `--report` is written on every path: empty means the definitions were judged and found
++ * consistent, and an ABSENT one means this script never ran.
 + */
 +import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 +import { tmpdir } from "node:os";
-+import { join } from "node:path";
++import { join, resolve } from "node:path";
 +import { parseArgs } from "node:util";
++import { RELEASE_MANIFEST, RUNTIME_ROOT } from "../../domain/machinery/machinery-layout.ts";
 +import { defineScript } from "./lib/script-ref.ts";
 +
 +export interface VerifyFollowedDefinitionsArgs {
@@ -921,13 +1051,15 @@ index 00000000..77db7e2b
 +  root: string;
 +  /** The verification entry the release names, repository-relative. */
 +  entry: string;
++  /** The commit whose machinery the first stage proved, as a SHA. */
++  overwrite: string;
 +  /** File to write the problems into, one per line. Written empty when there are none. */
 +  report: string;
 +}
 +
 +export const ref = defineScript<VerifyFollowedDefinitionsArgs>(import.meta.url);
 +
-+/** What running the entry produced, as the three facts this script reads. */
++/** What running the entry produced, as the facts this script reads. */
 +export interface EntryRun {
 +  /** The entry's exit code, or null when a signal ended it. */
 +  readonly status: number | null;
@@ -937,6 +1069,8 @@ index 00000000..77db7e2b
 +  readonly reported: string | null;
 +  /** The entry's reason it could not check, when it said so. */
 +  readonly cannotCheck: string | null;
++  /** Set when the proved bytes could not be produced, so nothing was run at all. */
++  readonly refused?: string;
 +}
 +
 +function lines(text: string): string[] {
@@ -952,30 +1086,38 @@ index 00000000..77db7e2b
 + * What the release's verifier said about the tree, as problems it found.
 + *
 + * Empty means it judged the tree and found nothing. Everything else — a problem line, a
-+ * "could not check", a crash, a report that never appeared, an entry that is not there —
-+ * is a reason the pull request cannot go green, and each says which of those it is so a
++ * "could not check", a crash, a report that never appeared, bytes that could not be produced
++ * — is a reason the pull request cannot go green, and each says which of those it is so a
 + * reader can act.
 + */
 +export function followedDefinitions(
 +  root: string,
 +  entry: string,
-+  run: (entry: string, root: string) => EntryRun,
++  overwrite: string,
++  run: (entry: string, root: string, overwrite: string) => EntryRun,
 +): { problems: string[] } {
 +  if (entry === "") {
 +    return {
 +      problems: ["no verification entry was named for this tree, so the definitions it carries were not judged"],
 +    };
 +  }
-+  if (!existsSync(join(root, entry))) {
-+    return { problems: [`the release's verification entry ${entry} is not in this tree, so nothing could judge its definitions`] };
++  if (overwrite === "") {
++    return {
++      problems: [
++        "no overwrite commit was named, so there are no bytes this tree's machinery was proved to be: " +
++          "the release's verifier was not run",
++      ],
++    };
 +  }
 +
-+  const ran = run(entry, root);
++  const ran = run(entry, root, overwrite);
++  if (ran.refused !== undefined) return { problems: [ran.refused] };
++
 +  const said = lines(ran.reported ?? "");
 +
-+  // Exit 0 is the verdict, and the report it was asked for is the trace that the verdict
-+  // was reached by running. Exit 0 with a list is the entry disagreeing with itself, and
-+  // the lines are what a reader acts on, so they are what is reported.
++  // Exit 0 is the verdict, and the report it was asked for is the trace that the verdict was
++  // reached by running. Exit 0 with a list is the entry disagreeing with itself, and the
++  // lines are what a reader acts on, so they are what is reported.
 +  if (ran.status === 0) {
 +    return ran.reported === null
 +      ? {
@@ -1002,15 +1144,78 @@ index 00000000..77db7e2b
 +  };
 +}
 +
-+/** Run the entry the way a release's verifier is asked, from the tree's own root. */
-+function spawnEntry(entry: string, root: string): EntryRun {
-+  const dir = mkdtempSync(join(tmpdir(), "atomaton-definitions-"));
++/** One `git` in a tree, as the extraction needs it: no shell, no interpolation. */
++function git(root: string, args: string[]): { code: number | null; out: string; err: string } {
++  const proc = Bun.spawnSync({ cmd: ["git", "-C", root, ...args], stdout: "pipe", stderr: "pipe" });
++  return {
++    code: proc.exitCode,
++    out: proc.stdout ? proc.stdout.toString("utf8") : "",
++    err: proc.stderr ? proc.stderr.toString("utf8") : "",
++  };
++}
++
++/**
++ * The overwrite commit's runtime root and manifest, in a directory of their own.
++ *
++ * Two paths and not the whole tree: the runtime root is the release's code, and the manifest
++ * is how that code answers "which release am I" — `validate-deliverable.ts` reads it from its
++ * own directory to decide whether it must fetch another release's declaration, so without it
++ * the extracted program could not run at all.
++ */
++function extractProved(overwrite: string, root: string, dir: string): { dir: string } | { refused: string } {
++  // A SHA and nothing else: it reaches a command line, so a trailer that carried a ref
++  // expression or a path must not become one here.
++  if (!/^[0-9a-f]{7,40}$/.test(overwrite)) {
++    return { refused: `the overwrite commit ${JSON.stringify(overwrite)} is not a commit id, so nothing can be run from it` };
++  }
++  const known = git(root, ["cat-file", "-e", `${overwrite}^{commit}`]);
++  if (known.code !== 0) {
++    return {
++      refused:
++        `the overwrite commit ${overwrite} is not in this clone, so the bytes the first stage compared cannot be run: ` +
++        `${lines(known.err).join(" ") || "git could not read it"}`,
++    };
++  }
++  const archive = join(dir, "proved.tar");
++  const made = git(root, ["archive", "--format=tar", "-o", archive, overwrite, RUNTIME_ROOT, RELEASE_MANIFEST]);
++  if (made.code !== 0) {
++    return { refused: `the overwrite commit's runtime could not be extracted: ${lines(made.err).join(" ") || `git exited ${made.code}`}` };
++  }
++  const untar = Bun.spawnSync({ cmd: ["tar", "-xf", archive, "-C", dir], stdout: "pipe", stderr: "pipe" });
++  if (untar.exitCode !== 0) {
++    const err = untar.stderr ? untar.stderr.toString("utf8") : "";
++    return { refused: `the overwrite commit's runtime could not be unpacked: ${lines(err).join(" ") || `tar exited ${untar.exitCode}`}` };
++  }
++  return { dir };
++}
++
++/** Run the release's entry out of the proved bytes, against the tree under judgement. */
++function spawnProved(entry: string, root: string, overwrite: string): EntryRun {
++  const dir = mkdtempSync(join(tmpdir(), "atomaton-proved-"));
 +  try {
-+    const report = join(dir, "report.txt");
-+    const cannotCheck = join(dir, "cannot-check.txt");
++    const proved = extractProved(overwrite, root, dir);
++    if ("refused" in proved) return { refused: proved.refused, status: null, stdout: "", stderr: "", reported: null, cannotCheck: null };
++
++    const program = join(proved.dir, entry);
++    if (!existsSync(program)) {
++      return {
++        refused: `the overwrite commit ${overwrite} does not carry ${entry}, so the release's verifier is not in the tree that was proved`,
++        status: null,
++        stdout: "",
++        stderr: "",
++        reported: null,
++        cannotCheck: null,
++      };
++    }
++
++    const report = join(proved.dir, "report.txt");
++    const cannotCheck = join(proved.dir, "cannot-check.txt");
++    // `cwd` is the extracted tree, so `bun`'s own config discovery and the program's answer to
++    // "which release am I" both come from the proved bytes; `--root` is the tree under
++    // judgement, which is the only thing that is not.
 +    const proc = Bun.spawnSync({
-+      cmd: ["bun", "run", entry, "--root", ".", "--report", report, "--cannot-check", cannotCheck],
-+      cwd: root,
++      cmd: ["bun", "run", program, "--root", resolve(root), "--report", report, "--cannot-check", cannotCheck],
++      cwd: proved.dir,
 +      stdout: "pipe",
 +      stderr: "pipe",
 +    });
@@ -1033,17 +1238,22 @@ index 00000000..77db7e2b
 +function main(): void {
 +  const { values } = parseArgs({
 +    args: Bun.argv.slice(2),
-+    options: { root: { type: "string" }, entry: { type: "string" }, report: { type: "string" } },
++    options: {
++      root: { type: "string" },
++      entry: { type: "string" },
++      overwrite: { type: "string" },
++      report: { type: "string" },
++    },
 +  });
 +
 +  const root = values.root?.trim() ?? "";
 +  const report = values.report?.trim() ?? "";
 +  if (!root || !report) {
-+    console.error("usage: verify-followed-definitions.ts --root <tree> --entry <path> --report <file>");
++    console.error("usage: verify-followed-definitions.ts --root <tree> --entry <path> --overwrite <sha> --report <file>");
 +    process.exit(1);
 +  }
 +
-+  const found = followedDefinitions(root, values.entry?.trim() ?? "", spawnEntry);
++  const found = followedDefinitions(root, values.entry?.trim() ?? "", values.overwrite?.trim() ?? "", spawnProved);
 +  writeFileSync(report, found.problems.map((problem) => `${problem}\n`).join(""));
 +
 +  if (found.problems.length === 0) {
@@ -1056,8 +1266,46 @@ index 00000000..77db7e2b
 +}
 +
 +if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/verify-update-overwrite.ts b/src/entrypoints/machinery/verify-update-overwrite.ts
+index e9fac523..f701fae3 100644
+--- a/src/entrypoints/machinery/verify-update-overwrite.ts
++++ b/src/entrypoints/machinery/verify-update-overwrite.ts
+@@ -110,6 +110,17 @@ export interface VerifyUpdateOverwriteArgs {
+   report?: string;
+   /** Where to write why the deliverable check does not apply. Written empty when it does. */
+   exempt?: string;
++  /**
++   * Where to write the SHA of the commit the exemption rests on. Written empty otherwise.
++   *
++   * The second stage (#1375) runs the release's verifier out of THAT commit's tree rather
++   * than out of the branch's head, because that commit is the tree this comparison proved.
++   * A follow-up commit can rewrite any module under the runtime root, and a stage that ran
++   * the head's copy would be running bytes nobody compared — chosen, in effect, by the pull
++   * request it is judging. So the commit this check resolved is the one thing the stage
++   * below cannot work out for itself.
++   */
++  commit?: string;
+ }
+ 
+ export const ref = defineScript<VerifyUpdateOverwriteArgs>(import.meta.url);
+@@ -412,6 +423,7 @@ function main(): void {
+       base: { type: "string" },
+       report: { type: "string" },
+       exempt: { type: "string" },
++      commit: { type: "string" },
+     },
+   });
+   const root = values.root?.trim() || ".";
+@@ -429,6 +441,7 @@ function main(): void {
+   const { problems, exempt } = reportsFor(verdict);
+   writeReport(values.report, problems);
+   writeReport(values.exempt, exempt);
++  writeReport(values.commit, verdict.kind === "exempted" ? [verdict.commit] : []);
+ 
+   if (verdict.kind === "refused") {
+     log(`refused (${verdict.problems.length} problem(s))`);
 diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
-index d00db84b..1ab6ff85 100644
+index d00db84b..fc1819d2 100644
 --- a/src/workflows/atomaton-validate-pr.wac.ts
 +++ b/src/workflows/atomaton-validate-pr.wac.ts
 @@ -1,5 +1,5 @@
@@ -1076,7 +1324,30 @@ index d00db84b..1ab6ff85 100644
  import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch-agent.ts";
  import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
  import { WAIT_CEILING_MINUTES, WAIT_MARGIN_MINUTES } from "../domain/delivery/wave-plan.ts";
-@@ -204,13 +206,192 @@ fi
+@@ -99,6 +101,14 @@ const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.tx
+  */
+ const UPDATE_REPORT = "${RUNNER_TEMP}/atomaton-update-overwrite-problems.txt";
+ const UPDATE_EXEMPT = "${RUNNER_TEMP}/atomaton-update-exempt.txt";
++/**
++ * The commit the exemption rests on, written by the first stage and published below.
++ *
++ * The second stage runs the release's verifier out of THAT commit's tree, not out of the
++ * branch's head: the head carries follow-up commits, and one of them can rewrite the
++ * verifier. Only the job that resolved the commit can name it.
++ */
++const OVERWRITE_COMMIT = "${RUNNER_TEMP}/atomaton-overwrite-commit.txt";
+ 
+ /**
+  * Ask the one question the base's machinery CAN answer about a tree from another
+@@ -141,6 +151,7 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyUpdateOverwriteRef, {
+     base: machineryRoot(WORKTREE_MACHINERY),
+     report: UPDATE_REPORT,
+     exempt: UPDATE_EXEMPT,
++    commit: OVERWRITE_COMMIT,
+   })} || STATUS=\$?
+ if [ "\$STATUS" -ne 0 ] && [ ! -s "${UPDATE_REPORT}" ]; then
+   echo "::error::the update overwrite check did not run and gave no reason; see the log above"
+@@ -204,13 +215,211 @@ fi
  `,
  });
  
@@ -1109,6 +1380,7 @@ index d00db84b..1ab6ff85 100644
 +    env: { GH_TOKEN: "${{ github.token }}" },
 +    run: `NOTE="$(tr '\\n' ' ' < "${UPDATE_EXEMPT}")"
 +echo "exempt=\${NOTE}" >> "\$GITHUB_OUTPUT"
++echo "overwrite=\$(cat "${OVERWRITE_COMMIT}")" >> "\$GITHUB_OUTPUT"
 +if [ -z "\${NOTE}" ]; then
 +  echo "entry=" >> "\$GITHUB_OUTPUT"
 +  exit 0
@@ -1120,7 +1392,7 @@ index d00db84b..1ab6ff85 100644
 +echo "entry=\$(cat "${VERIFY_ENTRY}")" >> "\$GITHUB_OUTPUT"
 +`,
 +  },
-+  ["exempt", "entry"] as const,
++  ["exempt", "entry", "overwrite"] as const,
 +);
 +
 +/**
@@ -1147,7 +1419,11 @@ index d00db84b..1ab6ff85 100644
 +    // A full clone of the branch plus one release asset. Minutes, not a wait.
 +    "timeout-minutes": WAIT_MARGIN_MINUTES,
 +    permissions: { contents: "read" },
-+    outputs: { exempt: entryStep.outputs.exempt, entry: entryStep.outputs.entry },
++    outputs: {
++      exempt: entryStep.outputs.exempt,
++      entry: entryStep.outputs.entry,
++      overwrite: entryStep.outputs.overwrite,
++    },
 +  },
 +  [
 +    defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
@@ -1185,12 +1461,14 @@ index d00db84b..1ab6ff85 100644
 +    name: "Judge this tree's definitions with the release's own verifier",
 +    id: "definitions",
 +    shell: "bash",
-+    // The entry, and nothing else, is handed to the program. It runs from the tree's own
-+    // root, so the release's rules for its own version are the ones compiled into it.
++    // The entry and the commit that was proved, and nothing else. The runner extracts the
++    // entry out of that commit's tree and runs it from there against `pr-head`: what executes
++    // is what the first stage compared, and what it reads is the tree under judgement.
 +    run: `STATUS=0
 +${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyFollowedDefinitionsRef, {
 +  root: PR_HEAD_DIR,
 +  entry: machineryJob.outputs.entry,
++  overwrite: machineryJob.outputs.overwrite,
 +  report: DEFINITIONS_REPORT,
 +})} || STATUS=\$?
 +if [ ! -s "${DEFINITIONS_REPORT}" ] && [ "\$STATUS" -ne 0 ]; then
@@ -1207,7 +1485,12 @@ index d00db84b..1ab6ff85 100644
 +  "definitions",
 +  {
 +    "runs-on": "ubuntu-latest",
-+    "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
++    // Not the five minutes a script job gets: this one installs the atoma CLI as well, and
++    // that step's own retry loop documents a worst case of about twelve minutes on a bad
++    // day. Timing out here is safe — the verdict reads it as "did not complete" and goes red
++    // — but it makes a network hiccup a red update pull request, so the budget is the thirty
++    // minutes every other job that installs the CLI gives itself.
++    "timeout-minutes": 30,
 +    // Only where the first stage proved the bytes. A job that ran the release's program
 +    // against a tree nobody had proved is a job running the pull request's code.
 +    if: JobCondition.isNot(machineryJob.rawOutputs.exempt, ""),
@@ -1221,9 +1504,16 @@ index d00db84b..1ab6ff85 100644
 +    outputs: { problems: definitionsStep.outputs.problems },
 +  },
 +  [
++    // The runner is machinery and runs from the default branch's checkout, like every other
++    // script here; `pr-head` beside it is the tree it judges, and the extraction reads the
++    // git objects under `pr-head`, so that clone carries its history.
++    defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
 +    dataCheckout("Checkout the pull request's own tree, as data", {
 +      ref: "${{ inputs.branch }}",
 +      path: PR_HEAD_DIR,
++      // The overwrite commit is an ancestor of this branch, not its head: a shallow clone
++      // cannot hand it to the extraction.
++      "fetch-depth": 0,
 +    }),
 +    new SetupBunAction({ name: "Setup Bun" }),
 +    installAtomaCliStep(ATOMA_DEFAULT_VERSION),
@@ -1271,7 +1561,7 @@ index d00db84b..1ab6ff85 100644
        repo: "${{ github.repository }}",
        number: "${{ inputs.number }}",
        branch: "${{ inputs.branch }}",
-@@ -238,6 +419,9 @@ const validateStep = new TypedOutputsStep(
+@@ -238,6 +447,9 @@ const validateStep = new TypedOutputsStep(
        // What the step above found. A refusal is a red verdict of its own, and an
        // exemption is what makes the deliverable check's absence a decision rather than a
        // step that died: with neither, the check ran and its report is the whole answer.
@@ -1281,7 +1571,7 @@ index d00db84b..1ab6ff85 100644
        "update-report": UPDATE_REPORT,
        "update-exempt": UPDATE_EXEMPT,
      })}\n`,
-@@ -317,8 +501,10 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
+@@ -317,8 +529,10 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
      // satisfy a required status check -- see validate-pull-request.ts.
      checks: "write",
    },
@@ -1294,7 +1584,7 @@ index d00db84b..1ab6ff85 100644
      "validate",
      {
        "runs-on": "ubuntu-latest",
-@@ -336,6 +522,12 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
+@@ -336,6 +550,12 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
          "cancel-in-progress": true,
        },
        permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write" },
@@ -1307,7 +1597,7 @@ index d00db84b..1ab6ff85 100644
      },
      [
        defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
-@@ -532,4 +724,4 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
+@@ -532,4 +752,4 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
        }),
      ],
    ).jobs(),
@@ -1315,10 +1605,10 @@ index d00db84b..1ab6ff85 100644
 +]);
 diff --git a/tests/contract/second-stage-definitions.test.ts b/tests/contract/second-stage-definitions.test.ts
 new file mode 100644
-index 00000000..c9796cf9
+index 00000000..6770fea2
 --- /dev/null
 +++ b/tests/contract/second-stage-definitions.test.ts
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,276 @@
 +/**
 + * second-stage-definitions.test.ts — the update pull request's second stage, as the
 + * workflow that runs it declares (#1375).
@@ -1368,6 +1658,7 @@ index 00000000..c9796cf9
 +type Job = {
 +  if?: string;
 +  needs?: string[];
++  "timeout-minutes"?: number;
 +  permissions?: Record<string, string>;
 +  secrets?: unknown;
 +  outputs?: Record<string, string>;
@@ -1490,6 +1781,71 @@ index 00000000..c9796cf9
 +    expect(machinery.outputs?.exempt, "beside the first stage's answer, which gates it").toBe(
 +      "${{ steps.entry.outputs.exempt }}",
 +    );
++  });
++
++  /**
++   * Criterion 1's other half, and the one the first draft of this change got wrong: a job
++   * that runs a machinery script runs it from ITS OWN checkout — `WORKTREE_MACHINERY` is `.`
++   * — so a job whose only checkout is the pull request's, under `pr-head/`, has no script at
++   * all and fails with "module not found" before the release's verifier is ever asked.
++   *
++   * Asserted for every job in the workflow rather than for this one, because the same mistake
++   * is available to any job that runs a script, and a green undo is what it produces: the
++   * step fails, the fallback in the shell writes a problem, and the verdict is red for a
++   * reason that reads like a defect in the release.
++   */
++  test("every job that runs a machinery script has the default branch checked out for it", () => {
++    const jobs = Object.entries(load("atomaton-validate-pr.yml").jobs ?? {});
++    const running = jobs.filter(([, job]) =>
++      (job.steps ?? []).some((step) => (step.run ?? "").includes("./.github/atomaton-runtime/scripts/")),
++    );
++    expect(running.map(([name]) => name).length, "some job runs a machinery script").toBeGreaterThan(0);
++    for (const [name, job] of running) {
++      const root = (job.steps ?? []).find(
++        (step) => step.uses?.startsWith("actions/checkout@") && step.with?.path === undefined,
++      );
++      expect(root, `${name} runs a machinery script but checks out no tree to run it from`).toBeDefined();
++    }
++  });
++
++  /**
++   * The commit the first stage proved, published for the stage that has to run its bytes.
++   *
++   * The branch's head is not that commit — the follow-up commits sit on top of it — so a
++   * stage without it can only run the head's copy of the verifier, which is the pull
++   * request's own program judging the pull request.
++   */
++  test("the proved commit is published by the job that resolved it, and reaches the stage", () => {
++    const tighten = job("machinery");
++    expect(tighten.outputs?.overwrite, "resolved by the first stage and published").toBe(
++      "${{ steps.entry.outputs.overwrite }}",
++    );
++    const definitions = stepRunning(job("definitions").steps ?? [], SECOND_STAGE);
++    expect(argument(definitions, "--overwrite"), "and handed to the runner as the commit to run").toBe(
++      "${{ needs.machinery.outputs.overwrite }}",
++    );
++  });
++
++  /**
++   * The runner reads the commit's objects out of the pull request's clone, so that clone needs
++   * its history: the overwrite commit is an ancestor of the head, not the head.
++   */
++  test("the pull request's clone carries the history the extraction reads", () => {
++    const definitions = job("definitions");
++    const head = (definitions.steps ?? []).find(
++      (step) => step.uses?.startsWith("actions/checkout@") && step.with?.path !== undefined,
++    );
++    expect(head?.with?.["fetch-depth"], "the overwrite commit is reachable from the head, not the head").toBe(0);
++  });
++
++  /**
++   * The job's budget covers the steps it actually runs, one of which installs the atoma CLI
++   * and documents a worst case of about twelve minutes. A budget below that turns a network
++   * hiccup into a red update pull request — safe, since the verdict reads a timeout as "did
++   * not complete", but red for a reason nobody in the pull request caused.
++   */
++  test("its budget is sized for its own install step", () => {
++    expect(job("definitions")["timeout-minutes"]).toBeGreaterThanOrEqual(30);
 +  });
 +
 +  /**
