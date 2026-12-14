@@ -209,13 +209,13 @@ export type WorkBranchRead =
       /** Whether `branch` is on origin. False means this issue has never committed. */
       readonly present: boolean;
       /**
-       * Every branch a delivery pull request from below this issue may aim at, newest
-       * first and ending at `branch` (`""` for the base branch): the issue's own
-       * branches, then each branch its newest one's work was delivered into. The close
-       * gate reads this rather than the last element — work that landed one hop ago has
-       * delivered, even when that hop has since been delivered onward — and an older own
-       * branch is on it because a child cut before the issue's newest branch existed
-       * merged into that one, which is delivery all the same.
+       * Every branch a delivery pull request from below this issue may aim at, ending at
+       * `branch` (`""` for the base branch): each name this issue has used for a branch,
+       * and each branch its first round's work was delivered into. The close gate reads
+       * this rather than the last element — work that landed one hop ago has delivered,
+       * even when that hop has since been delivered onward — and the earlier rounds are on
+       * it because a child cut back then merged into the branch that was current then,
+       * which is delivery all the same.
        */
       readonly chain: readonly string[];
     }
@@ -272,17 +272,23 @@ export type WorkBranchRead =
  * close gate in `branch-delivery.ts` holds the close — each decides for itself, because
  * only it knows which way its own guess would cost.
  */
-export function workBranchOf(repo: string, issue: number): WorkBranchRead {
-  const listed = listedIssueBranches(repo, issue);
-  if (!listed.known) return { known: false, why: listed.why };
-  const own = newestFirst(listed.branches);
-  const start = own[0]?.name ?? branchOfIssue(issue);
-  // The own branches below `start`. They stay on the chain rather than being walked:
-  // they are stops a delivery may have landed in, not steps on the way up.
-  const below = own.slice(1).map((branch) => branch.name);
+/** Where one branch's work went: the branch itself, then each branch a landing moved it to. */
+type DeliveryPath =
+  | { readonly known: true; readonly path: readonly string[]; readonly present: boolean }
+  | { readonly known: false; readonly why: string };
 
-  const path: string[] = [start];
-  const chainEnding = (end: string[] = []): string[] => [start, ...below, ...path.slice(1), ...end];
+/**
+ * Follow `from` to where its work lives now: the branch itself, then the branch each
+ * landing moved it to, ending at `""` when the work has gone all the way to the base
+ * branch. `present` is whether the branch the path ends at is on origin — always true for
+ * `""`, which is not a branch this issue could have failed to create.
+ *
+ * One walk, because every branch question here asks it the same way: the branch the issue
+ * is on now is walked for the answer, and the branch its first round was on is walked for
+ * the stops that round left on the chain.
+ */
+function deliveryPathOf(repo: string, from: string): DeliveryPath {
+  const path: string[] = [from];
   while (path.length <= MAX_PARENT_HOPS) {
     const branch = path[path.length - 1]!;
     const read = readOriginBranch(branch);
@@ -294,18 +300,63 @@ export function workBranchOf(repo: string, issue: number): WorkBranchRead {
     // landing from that name is the one that took the work away — the newest, if the
     // name was used more than once.
     const landed = read.present ? prs.merged.find((pr) => landingAt(pr, read.sha)) : prs.merged[0];
-    if (!landed) return { known: true, branch, present: read.present, chain: chainEnding() };
+    if (!landed) return { known: true, path, present: read.present };
     // Delivered into something that is not a work branch: `base_branch`, or a branch
     // named by hand. Either way the work is on the delivery path and there is no
     // parent branch above this one to stack on.
-    if (!isIssueBranch(landed.base)) return { known: true, branch: "", present: true, chain: chainEnding([""]) };
+    if (!isIssueBranch(landed.base)) return { known: true, path: [...path, ""], present: true };
     // A landing whose base is already on the path is a cycle the walk cannot leave.
     if (path.includes(landed.base)) break;
     path.push(landed.base);
   }
-  const why = `the branches above #${issue} form a chain longer than ${MAX_PARENT_HOPS} (or a cycle), so where its work lives is unknown`;
+  const why = `the branches above ${from} form a chain longer than ${MAX_PARENT_HOPS} (or a cycle), so where its work lives is unknown`;
   log(`WARN ${why}`);
   return { known: false, why };
+}
+
+export function workBranchOf(repo: string, issue: number): WorkBranchRead {
+  const listed = listedIssueBranches(repo, issue);
+  if (!listed.known) return { known: false, why: listed.why };
+
+  // Every name this issue has used for a branch, newest first — from the highest ordinal
+  // the list holds, not from the list's names. A branch deleted at its merge is still a
+  // stop work below it was delivered into, and the list only has what origin still has;
+  // `nextOrdinal` is what minted the higher numbers, so the names in between were used.
+  const newest = newestFirst(listed.branches)[0]?.ordinal;
+  const owned = newest === undefined
+    ? [branchOfIssue(issue)]
+    : Array.from({ length: newest }, (_, at) => branchNameFor(issue, newest - at));
+
+  const answer = deliveryPathOf(repo, owned[0]!);
+  if (!answer.known) return { known: false, why: answer.why };
+
+  // The first branch's own walk as well. Every round is cut from where the round before it
+  // landed, so one walk covers where all of them went — and those branches are stops too:
+  // a child of a parent whose first branch was already gone aimed its pull request at the
+  // branch that work had been delivered into.
+  let earlier: readonly string[] = [];
+  if (newest !== undefined && newest > 1) {
+    const first = deliveryPathOf(repo, branchOfIssue(issue));
+    if (!first.known) return { known: false, why: first.why };
+    // `""` is the base branch, and nothing is delivered into it from below.
+    earlier = first.path.filter((branch) => branch !== "");
+  }
+
+  const branch = answer.path[answer.path.length - 1]!;
+  // Every stop a delivery from below may have landed in: the earlier rounds' branch and
+  // where that went, every name in between (deleted or not), then the path from the
+  // branch the work is on now. `branch` is put at the end rather than left where it fell
+  // — an earlier round can have reached the same branch, and the end of the chain is what
+  // `readDestinationBranch` replaces with the base branch's name once the work has gone
+  // all the way up.
+  const stops = new Set([...earlier, ...owned.slice(1), ...answer.path.slice(0, -1)]);
+  stops.delete(branch);
+  return {
+    known: true,
+    branch,
+    present: answer.present,
+    chain: [...stops, branch],
+  };
 }
 
 type BaseTipRead =

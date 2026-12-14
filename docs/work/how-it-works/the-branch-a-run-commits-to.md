@@ -38,9 +38,10 @@
   first name. An issue can work again after its first branch was delivered, and the
   next piece of work takes `atomaton/issue-N-2`; a first branch that outlived its
   merge is still there, still delivered, and following it would hand the child the
-  tree the parent's first piece of work went to. A landing in any of the parent's
-  own branches is delivery all the same, so a child that merged into the first one
-  before the second one existed has still delivered.
+  tree the parent's first piece of work went to. Landing in any of the parent's own
+  branches is delivery all the same — deleted ones included, and so is the branch an
+  earlier round's work was delivered into — so a child that merged there before the
+  second branch existed has still delivered.
 - The run is checked out on the base branch, so it learns where its work goes only
   at the first commit — by which time the parent's branch may have moved in the
   same files. The work is carried across as a three-way merge: the changes are
