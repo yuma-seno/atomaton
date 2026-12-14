@@ -217,10 +217,11 @@ describe("shell-guard.ts", () => {
      * claude-code provider, so the refusal names the provider rather than sending the
      * agent through its tool set for something that is not there.
      */
-    test("the claude CLI is refused, naming the provider it belongs to", () => {
+    test("the claude CLI and claude-agent-acp are refused, naming the provider they belong to", () => {
       for (const command of [
         "claude --version",
         "/usr/local/bin/claude -p hi",
+        "claude-agent-acp --help",
         "sudo claude -p hi",
         "echo hi | claude -p hi",
         "x=$(claude -p hi)",
@@ -247,13 +248,13 @@ describe("shell-guard.ts", () => {
     });
 
     /**
-     * And the one whose binary the runner does not install: a repository that put it
-     * on the run's PATH is exactly the case this rule is for.
+     * And codex / codex-acp, refused the same way and for the same reason.
      */
-    test("the codex CLI is refused, naming the provider it belongs to", () => {
+    test("the codex CLI and codex-acp are refused, naming the provider they belong to", () => {
       for (const command of [
         "codex exec hi",
         "/usr/local/bin/codex exec hi",
+        "codex-acp --help",
         "sudo codex exec hi",
         "echo hi | codex exec hi",
         "x=$(codex exec hi)",
@@ -266,7 +267,7 @@ describe("shell-guard.ts", () => {
 
     /** And the same reading as every other name: an argument or a path is not a call. */
     test("the claude CLI named rather than run is allowed", () => {
-      for (const command of ["grep -rn claude src/", "ls -l /usr/local/bin/claude"]) {
+      for (const command of ["grep -rn claude src/", "ls -l /usr/local/bin/claude", "ls -l /usr/local/bin/claude-agent-acp"]) {
         expect(guard({ command }), command).toContain('"allow":true');
       }
     });
@@ -278,7 +279,7 @@ describe("shell-guard.ts", () => {
     });
 
     test("the codex CLI named rather than run is allowed", () => {
-      for (const command of ["grep -rn 'codex exec' src/", "ls -l /usr/local/bin/codex"]) {
+      for (const command of ["grep -rn 'codex exec' src/", "ls -l /usr/local/bin/codex", "ls -l /usr/local/bin/codex-acp"]) {
         expect(guard({ command }), command).toContain('"allow":true');
       }
     });

@@ -221,28 +221,31 @@ import { TypedOutputsStep } from "./base.ts";
  * in-run and surfaces at the second turn as before, so nothing here breaks by it --
  * this is the raise that turns the two-layer recovery on.
  *
- * **`claude-code`, the provider that runs the Claude Code CLI in place of an HTTP
- * call.** Written by the core from v0.9.0: a definition may name
- * `provider: claude-code`, and each completion is one `claude -p` process carrying
- * the run's tool servers, its hooks and its session transcript. Two halves of it
- * live here rather than in the core -- the runner installs the CLI before the tool
- * servers start, and `CLAUDE_CODE_OAUTH_TOKEN`, which `RUN_CREDENTIALS` routes to
- * the run and to its delegates, is the only credential it accepts; an
- * `ANTHROPIC_API_KEY` authenticates the `anthropic` provider and stands in for
- * nothing here. Naming the provider against an older binary resolves to nothing,
- * which is the coupling the `agent-definitions/*.md` entry above describes.
+ * **`claude-code`, the provider that runs Claude Code over ACP.** Written by
+ * the core from v0.9.0 and unified onto ACP in v0.11.0: `atoma` spawns
+ * `claude-agent-acp` (overridable via `ATOMA_CLAUDE_ACP_BIN`, with
+ * `ATOMA_CLAUDE_BIN` setting `CLAUDE_CODE_EXECUTABLE`) and routes all tool
+ * servers, hooks, `load_skill`, and limits through Atoma's HTTP MCP bridge.
+ * `CLAUDE_CODE_OAUTH_TOKEN`, which `RUN_CREDENTIALS` routes to the run and to
+ * its delegates, is the subscription credential it reads; an
+ * `ANTHROPIC_API_KEY` authenticates the `anthropic` provider instead.
  *
- * **`antigravity`, the provider that runs Google Antigravity's CLI the same way.**
- * Written by the core from v0.10.0: a definition may name `provider: antigravity`,
- * and each completion is one `agy -p` process. The two halves that live here are the
- * same two: the runner installs the CLI, and `ANTIGRAVITY_OAUTH_TOKEN_FILE` -- the
- * *contents* of the OAuth token file an interactive `agy login` writes, not its path --
- * is the only credential it accepts, routed by `RUN_CREDENTIALS` to the run and to its
- * delegates. `GEMINI_API_KEY` and ADC are not it and the provider strips them from the
- * CLI's environment, because each bills an API account rather than the subscription
- * this provider spends.
+ * **`antigravity`, the provider that runs Google Antigravity (`agy acp --stdio`)
+ * over ACP.** Written by the core from v0.10.0 and unified onto ACP in v0.11.0:
+ * `atoma` runs `agy acp --stdio` (`ATOMA_ANTIGRAVITY_BIN`, `ATOMA_ANTIGRAVITY_EFFORT`),
+ * with full tool/hook/`load_skill` parity via Atoma's HTTP MCP bridge.
+ * `ANTIGRAVITY_OAUTH_TOKEN_FILE` -- the *contents* of the OAuth token file an
+ * interactive `agy login` writes, not its path -- and optional
+ * `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` travel via `RUN_CREDENTIALS`.
+ * `GEMINI_API_KEY` and ADC are stripped from the CLI's environment.
+ *
+ * **`codex`, the provider that runs OpenAI Codex (`codex-acp`) over ACP.**
+ * Unified onto ACP in v0.11.0: `atoma` spawns `codex-acp` (`ATOMA_CODEX_ACP_BIN`,
+ * alongside `ATOMA_CODEX_BIN` setting `CODEX_PATH`) with built-in tools disabled
+ * and full hook/`load_skill` parity via Atoma's HTTP MCP bridge. Its credential
+ * is `CODEX_API_KEY` (`OPENAI_API_KEY` is stripped).
  */
-export const ATOMA_DEFAULT_VERSION = "v0.10.1";
+export const ATOMA_DEFAULT_VERSION = "v0.11.0";
 
 export const ATOMA_VERSION_DESC =
   "Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.";

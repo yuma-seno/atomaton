@@ -113,10 +113,12 @@ export const atomatonRunEnv = {
   // variable cannot defeat provider auto-detection by arriving as an empty string.
   OPENAI_BASE_URL_IN: "${{ vars.OPENAI_BASE_URL }}",
   ATOMA_PROVIDER_IN: "${{ vars.ATOMA_PROVIDER }}",
-  // The codex provider runs `/usr/local/bin/codex` unless this says otherwise, and
-  // nothing installs that binary for it: an adopter that puts it somewhere else has
-  // no other name to say so with.
+  ATOMA_CLAUDE_BIN_IN: "${{ vars.ATOMA_CLAUDE_BIN }}",
+  ATOMA_CLAUDE_ACP_BIN_IN: "${{ vars.ATOMA_CLAUDE_ACP_BIN }}",
+  ATOMA_ANTIGRAVITY_BIN_IN: "${{ vars.ATOMA_ANTIGRAVITY_BIN }}",
+  ATOMA_ANTIGRAVITY_EFFORT_IN: "${{ vars.ATOMA_ANTIGRAVITY_EFFORT }}",
   ATOMA_CODEX_BIN_IN: "${{ vars.ATOMA_CODEX_BIN }}",
+  ATOMA_CODEX_ACP_BIN_IN: "${{ vars.ATOMA_CODEX_ACP_BIN }}",
 };
 
 export const runAgentStep = new TypedOutputsStep(

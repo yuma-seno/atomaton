@@ -35,7 +35,7 @@ and links only: the reason behind a step is at the other end of that step's link
 | [switch between the Chat Completions and Responses APIs](agents/tasks/switch-between-the-chat-completions-and-responses-apis.md) | `provider`, in an agent definition |
 | [reach a provider the table does not list](agents/tasks/reach-a-provider-the-table-does-not-list.md) | the `OPENAI_BASE_URL` repository variable |
 | [move to a different provider](agents/tasks/move-to-a-different-provider.md) | `provider` in every agent definition, and that provider's own secret |
-| [get a credential for a CLI provider](agents/tasks/get-a-credential-for-a-cli-provider.md) | the secret, and for `codex` the binary as well |
+| [get a credential for a CLI provider](agents/tasks/get-a-credential-for-a-cli-provider.md) | the secret for `claude-code`, `antigravity`, or `codex` |
 | [prefer particular upstream providers](agents/tasks/prefer-particular-upstream-providers.md) | `extra_body`, in an agent definition |
 | [give a repository a pipeline an agent can write and maintain](pipeline/tasks/give-a-repository-a-pipeline-an-agent-can-write-and-maintain.md) | `checks.jobs` and `deploy.on_merge` |
 | [have agents start your own CI and deployment](pipeline/tasks/have-agents-start-your-own-ci-and-deployment.md) | `checks.your_workflow` and `deploy.your_workflow` |
