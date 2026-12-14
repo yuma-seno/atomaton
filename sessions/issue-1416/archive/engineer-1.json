@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1416: dashboard の実装: リンク・検索・エージェント表示・自動最新化JS\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1399\n\n**Sub-issue of:** #1399 — atomaton-dashboardをリッチにする（実装ハーフ）\n\n`designs/1399/v6/`（business-docs ブランチ、見た目は承認済み）を土頭に、dashboard の生成・レンダリングを実装する。\n\n## スコープ\n\n1. **データ収集の拡張**（`src/entrypoints/machinery/write-issue-tree-dashboard.ts`）\n   - Issue/PR の author、issue の直近コメント者（avatar URL 付き）を GraphQL で取得して `IssueData` に載せる。\n   - PR を issue にぶら下げるだけでなく、ツリー上で issue と**同列の行**としても表示できる形にする。\n2. **レンダリングの刷新**（`src/domain/record/issue-tree-dashboard.ts`、テストも更新）\n   - 見た目は v6 デザインに従う（余白・2段/3段行・PR状態語はエージェント名の左右）。\n   - Issue と PR は**一目で見分けられる**（アイコン/色）。PR 行のラベルは hover で PR タイトルを出す。モバイルではタイトルを最初から表示し \"PR's\" のように折りたたむ。\n   - Issue/PR ごとに動いているエージェントを見せる（`atomaton/in-progress` 等ラベル由来。CI 赤だけでは判断しない——人の指示）。PR の状態語（review 等）はエージェント名の左右に置く。\n   - タイトル・番号・PRラベル等に GitHub へのリンク。ヘッダに **New Issue ボタン**（GitHub の new issue ページへ飛ぶだけ）。\n3. **クライアント JS**（静的ページに埋め込み）\n   - 検索（タイトル部分一致）、絞り込み（状態。Active/Closed/All は**プルダウン**、author・コメント者）、並び替え。\n   - 既定は open だけ表示。クローズだけ・全部に切替。\n   - 折りたたみ状態・検索条件は localStorage で保持。\n   - テーマ切替 Auto/Light/Dark（Auto は `prefers-color-scheme` 追随、選択は localStorage）。\n   - 全部折り畳み・全部展開ボタン（v6 のもの）。\n   - **自動最新化**：10秒ごと・タブ再オープン時に自分自身の URL を fetch し、可変領域をその DOM でそのまま入れ替え、検索/ソート/折りたたみを再適用する。\n\n## 制約\n\n- 生成ページと `designs/1399/v6` の HTML が比較できる形を保つ（CSS は v6 から持ってくる）。\n- dashboard はランを壊さない（既存の `::warning::` 規約を維持）。\n- 検索・フィルタはクライアント側のみ。サーバ側生成ロジックはツリー構築のまま。\n\n## 検証\n\n- `bun test src/domain/record/issue-tree-dashboard.test.ts src/entrypoints/machinery/write-issue-tree-dashboard.test.ts` を通す（新データ項目のテストを追加）。\n- `--stdout` で生成ページを確認し、検索/絞込/折りたたみ/テーマ/自動更新が動くこと。PR と Issue の行の見分け、モバイル幅（390px）での表示を確認。\n\n## クローズ条件\n\nこの issue のブランチにマージされた PR の head で、`--stdout` 生成ページに (a) リンク・New Issue ボタン、(b) 検索/プルダウン絞込/並び替え、(c) エージェント表示付きの PR 同列行、(d) テーマ切替・全部展開/折り畳み・自動最新化 JS が含まれ、テストが緑であること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1416",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T18:23:15Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "edbfd73ef109041e8e975f07094cbe0fab9d90733e0150c64b7e76c1b91b5086",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
