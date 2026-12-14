@@ -24,11 +24,12 @@ base_branch: ""
 environment:
   setup_commands:
     - "bun install --frozen-lockfile"
-    # edge-tts: the narration an explainer video is made of, and a Python package
-    # with no bun equivalent. `$HOME/.local` is not writable by the user the agent's
-    # shell runs as (measured -- `$HOME` belongs to the runner user), so the package
-    # goes to a fixed path rather than a per-user one. `--upgrade` because a
-    # self-hosted runner keeps `/opt` between jobs.
+    # edge-tts: the narration an explainer video is made of, and a Python package with
+    # no bun equivalent. `$HOME/.local` is not writable by the user the agent's shell
+    # runs as (measured -- `$HOME` belongs to the runner user), so the package goes to a
+    # fixed path rather than a per-user one. `--upgrade` because a second install into a
+    # target that is already there otherwise warns over every path it finds and leaves
+    # it as it was (measured): a reload in the same container is that second install.
     - "pip install --quiet --upgrade --target=/opt/pylibs edge-tts"
     # `pip --target` installs no import hook, and the `edge-tts` script it writes into
     # the target runs under the system `python3` without seeing the modules (measured:
