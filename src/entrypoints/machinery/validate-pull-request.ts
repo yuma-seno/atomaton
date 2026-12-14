@@ -1495,8 +1495,9 @@ function main(): void {
 
   // Read after the wait, so the thread's answer is for the moment the verdict is
   // decided, not the moment the push landed. One read answers both questions the
-  // routing asks of the thread: who its newest call names (the body's line as the
-  // fallback), and where the ball sits -- the hold the green verdict's dispatch
+  // routing asks of the thread: who its newest call names (a comment, or the body's
+  // own `/<agent>` line until the first dispatch that serves it spends it — #1402),
+  // and where the ball sits -- the hold the green verdict's dispatch
   // gates on. See `latestRequestOn`.
   //
   // A read that fails is answered `unreadable` rather than fatal, deliberately

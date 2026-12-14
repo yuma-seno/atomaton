@@ -168,7 +168,8 @@ export function dispatchPrValidation(
       // request carries, which `validate-pull-request.ts` reads off the thread — but it
       // is still the take-down's (#822) and the label anchor's identity, and empty is a
       // real answer there: a validation armed by `commit_and_push` or by a merge has no
-      // person's command to settle, and its request is the body's.
+      // person's command to settle, and its request is the thread's: a comment, or the
+      // body's `/<agent>` line until the first dispatch that serves it spends it (#1402).
       "-f", `ask=${options.ask ?? ""}`,
     ],
     log,

@@ -283,7 +283,8 @@ describe("latestRequestOn", () => {
     expect(request.hold).toEqual({ kind: "free" });
   });
 
-  // The body's own `/<agent>` line is the standing request: a push is part of the
+  // The body's own `/<agent>` line is the request the node was opened with, standing
+  // until the first dispatch that serves it spends it (#1402): a push is part of the
   // work it asked for, and the hold below is the state that lets the verdict act on
   // it -- that is the standing request's whole purpose now.
   test("the body's own line is the standing request", () => {
@@ -297,21 +298,24 @@ describe("latestRequestOn", () => {
   });
 
   /**
-   * #1381: the whole fix cycle, as the wire writes it, and the body's line still
-   * standing at the end of it.
+   * #1402: the whole fix cycle, as the wire writes it, and the body's line spent by the
+   * first dispatch that served it.
    *
    * The pull request was opened with `/reviewer`, so the first review was dispatched off
    * the body and its marker recorded that (`atomaton:dispatches=0`). That reviewer handed
    * off to the engineer, the engineer's marker recorded serving the hand-off, and the
    * engineer's own run then ended `waiting` — the park a validation collects. Every
-   * COMMENT on this thread is served by the time the verdict lands, so the body is the
-   * only request left, and it is the one the pull request asks for.
+   * COMMENT on this thread is served by the time the verdict lands, and the body was
+   * served by the first dispatch, so nothing is standing: the verdict dispatches nobody,
+   * writes the park off, and the turn is a person's.
    *
-   * This is the shape that recurs in the field (atoma PR #193): the body counted as
-   * spent, the read answered "nothing is standing", and the green verdict dispatched
-   * nobody — the park was written off and a person held the pull request instead.
+   * That is the rule, and it is the answer even though the previous one was the opposite:
+   * a call is made once, and a fix cycle that needs another turn needs a run to ask for
+   * it. A body line that could be served twice dispatched a reviewer over a run whose own
+   * report had given the turn back — #1329's shape, where the closing comment named
+   * nobody and a reviewer ran anyway.
    */
-  test("the park a fix cycle leaves routes back to the reviewer the body names", () => {
+  test("the park a served body leaves names nobody, and the turn is a person's", () => {
     const request = latestRequest("/reviewer\n\nPart of #157", [
       comment(
         1,
@@ -335,8 +339,9 @@ describe("latestRequestOn", () => {
       ),
     ]) as { newestRequest?: { agent: string; claim?: unknown }; hold?: unknown };
 
-    // The body is the request, and the park is the hold a green verdict collects in.
-    expect(request.newestRequest).toEqual({ agent: "reviewer", claim: { kind: "body", agent: "reviewer" } });
+    expect(request.newestRequest).toBeUndefined();
+    // The hold is unchanged by any of this: a park is still the state a green verdict
+    // collects in, and one that dispatches nobody writes it off (#1347).
     expect(request.hold).toEqual({ kind: "parked" });
   });
 

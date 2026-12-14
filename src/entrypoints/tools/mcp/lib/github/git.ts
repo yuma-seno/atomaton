@@ -307,15 +307,22 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
         // thread names the head this validation is for, and no hold stands there while it
         // runs (#965) — the take-down anchor (#822) the comment would have been is gone
         // with it. Starting nothing would cost those two AND the check AND the hand-off.
+        //
+        // What the run answers with no ask is the request the thread still carries, and
+        // since #1402 that is not the pull request's body line once a dispatch has served
+        // it: on a reviewed pull request whose newest run named nobody, the verdict
+        // dispatches nobody and the pull request goes to a person. The warning says so
+        // rather than promising the reviewer back.
         else
           report(
             "warning",
             `could not post the push comment (${(posted.stderr || posted.stdout || "").trim().slice(0, 300)}); ` +
-              "the validation this push starts still goes out, ask-less — it answers whatever the pull " +
-              "request's own thread asks for, which on a reviewed pull request is the reviewer again " +
-              "(#1230). What the failed comment costs is the record and the hold, not the run: nothing " +
-              "on the thread names the head this validation is for, and while it runs a comment a person " +
-              "posts on the pull request is kept rather than removed with a wait notice (#965).",
+              "the validation this push starts still goes out, ask-less — it answers the request the pull " +
+              "request's thread still carries, and where that is nobody (a body line a dispatch already " +
+              "served, a newest run whose closing comment named no agent) it dispatches nobody and the pull " +
+              "request waits for a person (#1402). What the failed comment costs is the record and the hold, " +
+              "not the run: nothing on the thread names the head this validation is for, and while it runs a " +
+              "comment a person posts on the pull request is kept rather than removed with a wait notice (#965).",
           );
       }
       if (pr && pushBody !== undefined) {
@@ -328,12 +335,12 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
         // the dispatch was sent: a false here means the push is out and nothing will
         // validate it, so the pushing run is told through the report channel (#917).
         // One recovery, and it now covers both halves: a validation dispatched with no ask
-        // answers whatever the pull request's own thread asks for, which on a reviewed
-        // pull request is the reviewer again (`domain/work/turn.ts`, #1230). So
-        // `check_merge_readiness` re-dispatches validation for a head nothing has started
-        // for, and the agent hand-off this push was starting comes back with it — for a
-        // pull request whose thread names somebody. A body that names nobody still needs
-        // the person, which is what the warning below says.
+        // answers whatever the pull request's own thread still asks for (`domain/work/turn.ts`,
+        // #1230). So `check_merge_readiness` re-dispatches validation for a head nothing has
+        // started for, and the agent hand-off this push was starting comes back with it —
+        // for a pull request whose thread names somebody. Since #1402 that excludes the
+        // body line once a dispatch has served it: a thread whose newest run named nobody
+        // needs the person, which is what the warning below says.
         // No `head`: this dispatch is the first word about the commit it just pushed, so
         // there is nothing an earlier run could be validating for it — the hold above is
         // newer than any run that exists. See `dispatchPrValidation`'s `head`.

@@ -1088,12 +1088,17 @@ function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | un
  *     a hand-off named a successor. That comment is the live request and its own
  *     dispatch is what delivers it; this one would be answering a superseded ask. Quiet,
  *     like every other resolved thread.
- *   - the body no longer names this agent (rewritten, or the line removed) or nothing in
- *     the thread asks for one at all: the request this dispatch was told to fulfil is not
- *     on the thread any more, and nobody would ever hear about it. `unidentified`.
+ *   - the request this dispatch was told to fulfil is not standing any more: the body
+ *     names somebody else now, the line was removed, or — since #1402 — the line was
+ *     SERVED by an earlier dispatch and is spent, which leaves the thread asking for
+ *     nobody. Nobody would ever hear about it. `unidentified`.
  *   - the hold is not one this dispatch may take (`free`, or the park the machinery
  *     promised to collect): a run is in flight, a chain is already started, or the turn
  *     was handed back to a person. The thread decided while CI ran. Quiet.
+ *
+ * The sentence for the spent line names both possibilities rather than saying the line is
+ * absent: it is still in the body, and a person sent looking for a missing one would not
+ * find it.
  *
  * A hold that could not be read is `unidentified` rather than quiet: the module's
  * standing asymmetry is that an answer nobody could determine must not be the one that
@@ -1126,7 +1131,7 @@ function verifyBodyClaim(d: RunnerDispatch, claim: { kind: "body"; agent: string
     return refuseUnidentified(
       d,
       newest === undefined
-        ? `#${d.number} no longer asks for any agent, so the \`/${claim.agent}\` line this dispatch was answering is not on it`
+        ? `#${d.number} stands behind no request for any agent, so the \`/${claim.agent}\` line this dispatch was answering is spent — served by a dispatch before this one — or gone from the body`
         : `#${d.number}'s body asks for \`${newest.agent}\` now, not the \`${claim.agent}\` this dispatch was answering`,
     );
   }
