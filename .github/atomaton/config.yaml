@@ -50,6 +50,14 @@ checks:
         - "bun run src/entrypoints/machinery/scan-secrets.ts"
         - "bun run typecheck"
         - "bun run synth"
+        # Would the release before this one survive taking this tree? The answer is not
+        # obvious from a diff: the update pull request's required check is the PREVIOUS
+        # release's code reading this release's tree, so a path this release stops
+        # shipping can leave that check unable to run at all -- and the delivered
+        # ruleset has no bypass, which leaves every adopter unable to merge the update.
+        # Needs `gh` and the network (it downloads the previous release), and a release
+        # it cannot read is a failure rather than a pass.
+        - "bun run src/verify-update.ts"
         - "bun run test"
 
   # your_workflow: ci.yml

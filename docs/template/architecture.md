@@ -80,8 +80,15 @@ One more file sits at that root and is neither a driver nor a layer:
 `src/verify-release-archive.ts`, which `publish-release.sh` runs against the built
 artifact just before it publishes it. It ships nowhere — an adopter has no release
 to build — so it belongs to no layer either, and the layering test pins the root's
-contents by name so that a fourth file arrives as a decision rather than as a
+contents by name so that another file arrives as a decision rather than as a
 directory nobody's rule covers.
+
+Beside it, `src/verify-update.ts` runs on every pull request, from the `verify`
+check's commands: it takes this tree's release with the release before it — the
+published one's own deliverable validation, against the tree this checkout would
+publish — which is the pair an adopter's update pull request is the first to
+exercise, and the one nothing ran before a release existed. It ships nowhere for
+the same reason the archive check does: only this repository has both ends.
 
 **Every import in it is one an outer layer can justify.** The workflow sources
 are the type-checked callers of the machinery scripts: each imports a script's
