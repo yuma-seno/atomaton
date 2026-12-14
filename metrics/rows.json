@@ -39892,6 +39892,42 @@
     "runs": []
   },
   {
+    "path": "sessions/issue-1395/atomaton.json",
+    "agent": "atomaton",
+    "messages": 10,
+    "calls": 3,
+    "failed": 0,
+    "refused": 0,
+    "skills": [
+      "japanese"
+    ],
+    "reported": true,
+    "tools": {
+      "load_skill": 1,
+      "bash": 2
+    },
+    "acts": {
+      "other": 2
+    },
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-14T16:14:56Z",
+        "ended_because": "completed",
+        "iterations": 4,
+        "loop_recoveries": 0,
+        "messages": 10,
+        "seconds": 52,
+        "server_calls": {
+          "shell": {
+            "bash": 2
+          }
+        },
+        "started": "2026-12-14T16:14:04Z"
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-149/atomaton.json",
     "agent": "atomaton",
     "messages": 100,
