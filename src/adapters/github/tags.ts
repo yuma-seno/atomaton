@@ -441,7 +441,8 @@ export const DISPATCHED_BY_TAG = stringTag("dispatched-by", AGENT_NAME_PATTERN);
  * Read by `domain/work/thread.ts`'s `latestRequest`, which believes the link only where
  * the thread bears it out. Absent on every marker written before this field existed:
  * those spend nothing, and the request they dispatched can read as standing again —
- * the cost accepted in #1299.
+ * the cost accepted in #1299. The `0` form spends nothing either, and is a record rather
+ * than a spend: the body is nobody's one-shot request (see `latestRequest`).
  */
 export const DISPATCHES_TAG = makeTag<DispatchedRequest>(
   "dispatches",
