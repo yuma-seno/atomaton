@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1373: 第一段検証：上書きコミットの機械コード完全一致を base の機械で判定し、定義バリデーションを免除する\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1367\n\n親 #1367。**上書きコミットのトレーラー（別Issue「更新ブランチを配布物ツリーの完全上書きに…」）に依存する。**\n\n## 何を\n\n更新PRでは定義バリデーション（`validate-deliverable.ts`）を行わない。代わりに base（デフォルトブランチ）の機械が「機械コードが新版配布物と完全一致するか」だけを見る。一致したPRだけが定義バリデーション免除を受ける。\n\n## どこで\n\n`src/workflows/atomaton-validate-pr.wac.ts:108-128` の `deliverableStep` の前段に更新PR専用の判定を置く。実体は新スクリプト `src/entrypoints/machinery/verify-update-overwrite.ts`（`defineScript` で `atomaton-runtime/scripts/` に配られる）。\n\n**更新PRの識別はブランチ名ではない。** PRツリーの `.github/atomaton-release.json` の `version` が base のそれと異なること（既存の `treeVersion` / `deployedVersion`、`src/entrypoints/machinery/validate-deliverable.ts:247-254` と同じ判定）。同じなら通常PRで、今までどおり `validate-deliverable.ts` が走る。\n\n## 判定の中身\n\n1. `pr-head` ブランチの履歴から `Atomaton-Overwrite: <tag>` を持つコミットを探す。\n2. そのコミットの**ツリー**（ヘッドではない）について、機械コードの全パスを `<tag>` のリリース資産（`src/entrypoints/machinery/lib/release-files.ts` が既にタグでダウンロードする）とバイト比較する。\n3. 機械コードの一覧は base の機械の定数。`src/domain/machinery/machinery-layout.ts` の隣に新設する。**PRツリーから読まない。** 対象は `RUNTIME_ROOT` 配下の全パスと `.github/workflows/**`。\n4. 一致 → 緑（免除）。不一致 → 赤（差分パスを名指し）。上書きコミットが無い／リリース資産が読めない → 赤。判定不能を緑にしない。\n\n`validate-pull-request.ts` の verdict がこの結果を読み、免除された更新PRでは `--deliverable-report` の欠如を「問題なし」として扱う。\n\n## 受け入れ条件\n\n1. 上書きコミットを持ち、機械コードがリリースと一致するPRは緑になり、`validate-deliverable.ts` が走らない。\n2. 機械コードが1バイトでも異なる上書きコミットを持つPRは赤になり、差分パスが名指しされる。\n3. 上書きコミットを持たないPRが新しい `atomaton-release.json` を名乗っても緑にならない（任意のPRが更新PRを装って免除を受けられない）。\n4. 通常PR（base と同じリリース）は今までどおり定義バリデーションを受ける。\n5. リリース資産が取れないときは緑にならない（理由を出す）。\n6. `verify-update-overwrite.test.ts` で1-5を固定し、ワークフローの配線を生成結果（`bun run synth`）で固定する。\n\n## 範囲外\n\n追随コミット後に落ちないための固定（追随IssueのIssueが上書きコミット基準を確定させる）、第二段検証。\n\n## 順序\n\nパスを動かさないので、上書き適用と同じ版に載せられる。**レイアウトを動かす版は、採用先の base がこの検証を持つ版になってから。**\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1373",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T04:17:01Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "9775e5335054d3ca2afdf731a822f858c5d4c95a28a9aa9ecf70b864c112cb45",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
