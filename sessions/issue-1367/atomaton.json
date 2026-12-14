@@ -384,25 +384,73 @@
           }
         }
       ],
-      "reasoning_content": "5つのIssueはすべてオープンで未起動。順序: #1372 と #1373 は「パスを動かさないので同じ版に載せられる」が、#1373 は #1372 のトレーラーに依存する。architect/runの指示「再分解せず依存順に開始」。#1373は #1372 の上書きコミットのトレーラーに依存するため、同時に開始すると依存が満たされない。launch_sub_agentは全起動後にセッションを終了し、子が閉じたときに再開される仕組み。#1372のみを起動する。",
-      "finish_reason": "tool_calls",
       "atoma_metadata": {
-        "github_comment_id": 7687489884,
-        "agent": "atomaton"
-      }
+        "agent": "atomaton",
+        "github_comment_id": 7689383330
+      },
+      "reasoning_content": "5つのIssueはすべてオープンで未起動。順序: #1372 と #1373 は「パスを動かさないので同じ版に載せられる」が、#1373 は #1372 のトレーラーに依存する。architect/runの指示「再分解せず依存順に開始」。#1373は #1372 の上書きコミットのトレーラーに依存するため、同時に開始すると依存が満たされない。launch_sub_agentは全起動後にセッションを終了し、子が閉じたときに再開される仕組み。#1372のみを起動する。",
+      "finish_reason": "tool_calls"
     },
     {
       "role": "tool",
       "content": "{\"dispatched\":[\"#1372→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_15766fc6e3f34a4d9dbcbc4a"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1372**\n\n#1372 の受け入れ条件は、マージされた内容で 8 件すべて満たしています。条件ごとの根拠は下表のとおりで、いずれもマージ済みのテストが固定しています。\n\n| # | 受け入れ条件 | 状態 | 根拠（マージ後のテスト） |\n| --- | --- | --- | --- |\n| 1 | ローカル差分ゼロの適用結果が対象マニフェストとバイト一致 | 満たす | `update-apply.test.ts`「the applied tree is the target release's, path for path and byte for byte」が `TARGET` の全パスを照合 |\n| 2 | 変更・削除・追加パスと同名の adopter ファイルの3種が `localDifferences` に載る | 満たす | `update-plan.test.ts`「where this tree differs from its release」の3ケースと、`update-apply.test.ts`「the stop」の同じ3ケース |\n| 3 | 旧リリースのみが配るパス（未変更）は削除される | 満たす | `update-apply.test.ts`「a path only the old release carried is removed, and the result says which」 |\n| 4 | どちらのリリースにも無い adopter のファイルは残る | 満たす | `update-apply.test.ts`「a file of the adopter's that neither release carries is left exactly where it is」 |\n| 5 | ローカル差分があるときは適用を拒否し、パスを列挙して停止 | 満たす | `update-atomaton.test.ts`「an update this version refuses to apply」が実リポジトリで、status 0・push なし・PR なし・パス列挙を確認 |\n| 6 | `git merge-file` を起動するコードが無い | 満たす | `update-apply.ts` は `node:fs` と `node:path` だけを読み、`update-apply.test.ts`「nothing in the apply module starts a merge」が `merge-file` と `Bun.spawn` の不在を固定 |\n| 7 | 上書きコミットに両方のトレーラー | 満たす | `update-atomaton.test.ts`「names both releases, as trailers git can read」が `git log --format=%(trailers)` で読み戻す |\n| 8 | 2つのテストファイルを条件1-7に合わせて置き換え | 満たす | 26ファイル・+945/-1366。`mergeFile`・「a merge both sides made」・kept パス前提のケースは削除 |\n\nあわせて、`updateBody` / `stopComment` からコンフリクトマーカーの記述は消え（`keptComment` と `ConflictResolution` は削除）、自己マージの条件は「ローカル差分が空」になりました。安全弁は、notice も `--source` も無い `pr` / `pr-agent` では更新自身が Issue を開いてパスを列挙します。\n\n## 残っているもの（人の手が要ります）\n\n1. `.github/workflows/release.yml` の3箇所（15-17行、96行、99行）が、まだ「三方向マージ」「pull request で停止」と書いています。この run の資格情報は workflow ファイルを push できず（`without workflows permission`）、PR の「Left for a person」に置き換え後の文面を載せてあります。\n2. `src/entrypoints/machinery/update-atomaton.ts:640` が、適用失敗のあらゆる経路に「The tree is left as it was before this run」を付けます。ファイルシステムが削除を拒んだ場合は当てはまりません。直前の段落はパスを名指しして正確なので、次にこのファイルへ手を入れるときの文言修正です。\n\n## 確かめていないこと\n\n実リリースの zip を差分のあるツリーへ当てる経路は未検証です（テストは zip を内製し、停止判定は書き込み前に行うため、壊れた zip はこのテストでは捕まりません）。また `30e65b1` で CI は一度も走っておらず、4264 件 pass はこの run 自身の計測です（`check_merge_readiness` は必須チェック無しで `ready: true` を返しました。`atomaton/issue-1367` への PR はツリー内のチェックポイントで、マージ規則は base へ運ぶ集約で判定されるためです）。\n\nLinked pull requests:\n- #1378 Overwrite the delivery tree on update instead of three-way merging it (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T06:05:11Z",
+        "event_type": "issue_comment",
+        "id": 7689340307,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1372). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T06:05:15Z",
+        "event_type": "issue_comment",
+        "id": 7689341771,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_11df27aa8b5e4138974c627c",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\": \"engineer\", \"issue\": 1373}]}"
+          }
+        }
+      ],
+      "reasoning_content": "#1372 merged into parent branch. Next dependent: #1373 depends on #1372 — launch it. #1375 depends on #1373 only, #1374 on both #1372/#1373. So launch #1373 now.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1373→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_11df27aa8b5e4138974c627c"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 6,
+      "event_count": 8,
       "session_number": "1367",
-      "snapshot_hash": "325a516b97bc4b2f0fa4e1eb25ba09075f0240d760a5d0a6c463ee661a1533cb",
+      "snapshot_hash": "332b228f838d6ecb65d6b2dd574b2e138ec84260fe223c98b2e454c4c1dede98",
       "type": "issue",
       "version": 1
     }
@@ -462,6 +510,21 @@
         }
       },
       "started": "2026-12-14T04:21:37Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-14T06:07:27Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 43,
+      "seconds": 12,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        }
+      },
+      "started": "2026-12-14T06:07:15Z"
     }
   ]
 }
