@@ -6,10 +6,10 @@
  * `workflows/atomaton-runner.wac.ts`), and again from
  * `workflows/atomaton-sub-issue-closed.wac.ts` as an issue closes — so a node that
  * ends `needs you` stops reading that way the moment the close lands, rather than on
- * the next run's start. It collects every issue with its sub-issue parent and its
- * pull requests, renders the page the approved design
- * (`designs/1305/v2/issue-tree-dashboard.html`) specifies, and pushes it to the
- * root of the orphan `atomaton-dashboard` branch — `index.html`, so Pages needs
+ * the next run's start. It collects every issue with its sub-issue parent, its pull
+ * requests and the people in both, renders the page the approved design
+ * (`designs/1399/v6/dashboard-v6.html` on `business-docs`) specifies, and pushes it
+ * to the root of the orphan `atomaton-dashboard` branch — `index.html`, so Pages needs
  * nothing more than "branch: atomaton-dashboard / root".
  *
  * Usage:
@@ -30,18 +30,33 @@
  *
  * ## What is collected
  *
- * One GraphQL walk: open and recently-updated closed issues with their `parent`
+ * Two GraphQL walks: open and recently-updated closed issues with their `parent`
  * (GitHub's sub-issue link), and the repository's pull requests with their head
- * commit's check verdict. A pull request is attached to the issues its body closes
- * and to the issue its `atomaton/issue-N` branch names — the two ways this tree's
- * own machinery links them.
+ * commit's check verdict. Each node also brings its author, its recent commenters
+ * (logins and avatar URLs — the page draws GitHub's own images) and its last three
+ * comments, which is where the agent's name is: every run's ending comment ends
+ * `_run by [engineer](run url)_`, and nothing else on the thread says which agent
+ * holds the node. Three comments is what that needs — the run that just ended, and
+ * the claim the machinery posts after it. Asking for more would put every agent's
+ * full report in the response, for names that are in the footers anyway.
+ *
+ * A pull request is attached to the issues its body closes and to the issue its
+ * `atomaton/issue-N` branch names — the two ways this tree's own machinery links
+ * them — and is rendered as a row of its own under its issue.
  */
 import { parseArgs } from "node:util";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { ghGraphqlRead, gitRun, type RunResult } from "../../adapters/github/gh.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import type { DashboardMeta, IssueData, MachineState, PrData } from "../../domain/record/issue-tree-dashboard.ts";
+import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
+import type {
+  DashboardMeta,
+  IssueData,
+  MachineState,
+  Person,
+  PrData,
+} from "../../domain/record/issue-tree-dashboard.ts";
 import { renderDashboard } from "../../domain/record/issue-tree-dashboard.ts";
 
 export interface WriteDashboardArgs {
@@ -64,10 +79,14 @@ const BRANCH = "atomaton-dashboard";
 /** The page's name on that branch, at the root so Pages can serve the branch as-is. */
 const PAGE_PATH = "index.html";
 
-/** How many closed issues are worth fetching, newest first. The page folds them. */
+/** How many closed issues are worth fetching, newest first. The page filters them. */
 const CLOSED_CEILING = 400;
 /** Bound on the walk, so a pathological repo cannot make the step unbounded. */
 const MAX_PAGES = 60;
+/** How many of a node's most recent comments the walk asks for. */
+const COMMENTS = 3;
+/** How many commenters a row has room for, beside the person who opened it. */
+const COMMENTERS_SHOWN = 2;
 
 export interface RepoCoordinates {
   owner: string;
@@ -80,6 +99,18 @@ export function repoCoordinates(repo: string): RepoCoordinates {
   return { owner, name };
 }
 
+/** A login and the avatar GitHub keeps for it. */
+export interface PersonNode {
+  login: string;
+  avatarUrl: string;
+}
+
+export interface CommentNode {
+  /** Null for a comment whose author's account is gone. */
+  author: PersonNode | null;
+  body: string;
+}
+
 export interface IssueNode {
   number: number;
   title: string;
@@ -87,15 +118,21 @@ export interface IssueNode {
   updatedAt: string;
   labels: { nodes: { name: string }[] };
   parent?: { number: number } | null;
+  author?: PersonNode | null;
+  comments?: { nodes: CommentNode[] };
 }
 
 export interface PrNode {
   number: number;
+  title: string;
   state: "OPEN" | "MERGED" | "CLOSED";
   isDraft: boolean;
   updatedAt: string;
   body: string;
   headRefName: string;
+  labels: { nodes: { name: string }[] };
+  author?: PersonNode | null;
+  comments?: { nodes: CommentNode[] };
   commits: {
     nodes: {
       commit: {
@@ -113,12 +150,21 @@ interface GraphqlPage {
   } | null;
 }
 
+/** The one read the walk makes, injectable so the mapping can be tested without a network. */
+export type GraphqlReader = <T>(query: string, variables: Record<string, string | number>) => T;
+
 const ISSUES_QUERY = `
   query($owner: String!, $name: String!, $cursor: String) {
     repository(owner: $owner, name: $name) {
       issues(first: 80, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}, states: [OPEN, CLOSED]) {
         pageInfo { hasNextPage endCursor }
-        nodes { number title state updatedAt labels(first: 40) { nodes { name } } parent { number } }
+        nodes {
+          number title state updatedAt
+          labels(first: 40) { nodes { name } }
+          parent { number }
+          author { login avatarUrl }
+          comments(last: ${COMMENTS}) { nodes { author { login avatarUrl } body } }
+        }
       }
     }
   }`;
@@ -129,7 +175,10 @@ const PRS_QUERY = `
       pullRequests(first: 80, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}, states: [OPEN, MERGED, CLOSED]) {
         pageInfo { hasNextPage endCursor }
         nodes {
-          number state isDraft updatedAt body headRefName
+          number title state isDraft updatedAt body headRefName
+          labels(first: 40) { nodes { name } }
+          author { login avatarUrl }
+          comments(last: ${COMMENTS}) { nodes { author { login avatarUrl } body } }
           commits(last: 1) { nodes { commit { status { state } checkSuites(first: 10) { nodes { conclusion } } } } }
         }
       }
@@ -140,12 +189,13 @@ const PRS_QUERY = `
 function walk(
   kind: "issues" | "pullRequests",
   coords: RepoCoordinates,
+  read: GraphqlReader,
 ): { issues: IssueNode[]; prs: PrNode[] } {
   const issues: IssueNode[] = [];
   const prs: PrNode[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const data: GraphqlPage = ghGraphqlRead<GraphqlPage>(kind === "issues" ? ISSUES_QUERY : PRS_QUERY, {
+    const data: GraphqlPage = read<GraphqlPage>(kind === "issues" ? ISSUES_QUERY : PRS_QUERY, {
       owner: coords.owner,
       name: coords.name,
       cursor: cursor ?? "",
@@ -195,41 +245,95 @@ export function issuesForPr(pr: PrNode): number[] {
   return [...found];
 }
 
-export function collectIssues(
-  coords: RepoCoordinates,
-): { issues: IssueData[]; prCount: number } {
-  const { issues: rawIssues } = walk("issues", coords);
-  const prWalk = walk("pullRequests", coords);
-  const prData: (PrData & { links: number[] })[] = prWalk.prs.map((pr) => ({
+/** Who opened a node, when the API named somebody — a deleted account's author is null. */
+export function personOf(author: PersonNode | null | undefined): Person | undefined {
+  if (!author?.login) return undefined;
+  return { login: author.login, avatarUrl: author.avatarUrl || undefined };
+}
+
+/**
+ * The agent the node's last run named.
+ *
+ * Every run's ending comment carries `_run by [engineer](run url)_` (the footer in
+ * `entrypoints/machinery/lib/post-result/footer.ts`), and that is the only place the
+ * thread says which agent holds a node — the turn label says a run is on it, never
+ * whose. The newest comment with a footer wins, because the claim the machinery posts
+ * after a run carries none.
+ */
+export function agentOf(node: { comments?: { nodes: CommentNode[] } }): string | undefined {
+  const footer = new RegExp(`_run by \\[(${AGENT_NAME_PATTERN})\\]\\(`);
+  const comments = node.comments?.nodes ?? [];
+  for (let i = comments.length - 1; i >= 0; i--) {
+    const named = footer.exec(comments[i]?.body ?? "");
+    if (named?.[1]) return named[1];
+  }
+  return undefined;
+}
+
+/** Who joined the thread, most recent first, the person who opened it left out. */
+export function commentersOf(
+  node: { comments?: { nodes: CommentNode[] } },
+  author: string | undefined,
+): Person[] {
+  const seen = new Set<string>(author ? [author] : []);
+  const people: Person[] = [];
+  for (const comment of [...(node.comments?.nodes ?? [])].reverse()) {
+    const person = personOf(comment.author);
+    if (!person || seen.has(person.login)) continue;
+    seen.add(person.login);
+    people.push(person);
+    if (people.length === COMMENTERS_SHOWN) break;
+  }
+  return people;
+}
+
+/** An issue as the page takes it, before its pull requests are attached. */
+export function issueDataOf(issue: IssueNode): Omit<IssueData, "prs"> {
+  return {
+    number: issue.number,
+    title: issue.title,
+    labels: issue.labels.nodes.map((l) => l.name),
+    updatedAt: issue.updatedAt,
+    state: issue.state as MachineState,
+    parentNumber: issue.parent?.number ?? undefined,
+    author: personOf(issue.author),
+    commenters: commentersOf(issue, issue.author?.login),
+    agent: agentOf(issue),
+  };
+}
+
+/** A pull request as the page takes it — a row of its own, not a chip on its issue. */
+export function prDataOf(pr: PrNode): PrData {
+  return {
     number: pr.number,
+    title: pr.title,
     state: pr.state,
     draft: pr.isDraft,
     checks: checksOf(pr),
-    links: issuesForPr(pr),
-  }));
+    labels: pr.labels.nodes.map((l) => l.name),
+    updatedAt: pr.updatedAt,
+    author: personOf(pr.author),
+    commenters: commentersOf(pr, pr.author?.login),
+    agent: agentOf(pr),
+  };
+}
 
-  const issueNumbers = new Set(rawIssues.map((i) => i.number));
-  const byIssue = new Map<number, PrData[]>();
-  for (const pr of prData) {
-    for (const n of pr.links) {
-      if (!issueNumbers.has(n)) continue;
-      const list = byIssue.get(n) ?? [];
-      list.push({ number: pr.number, state: pr.state, draft: pr.draft, checks: pr.checks });
-      byIssue.set(n, list);
-    }
+export function collectIssues(
+  coords: RepoCoordinates,
+  read: GraphqlReader = ghGraphqlRead,
+): IssueData[] {
+  const { issues: rawIssues } = walk("issues", coords, read);
+  const { prs: rawPrs } = walk("pullRequests", coords, read);
+
+  // Only issues the walk fetched can carry a pull request: a closed parent beyond the
+  // ceiling is not on the page, so neither is the pull request that named it.
+  const byIssue = new Map<number, PrData[]>(rawIssues.map((i) => [i.number, []]));
+  for (const pr of rawPrs) {
+    const data = prDataOf(pr);
+    for (const number of issuesForPr(pr)) byIssue.get(number)?.push(data);
   }
 
-  const issues: IssueData[] = rawIssues.map((i) => ({
-    number: i.number,
-    title: i.title,
-    labels: i.labels.nodes.map((l) => l.name),
-    updatedAt: i.updatedAt,
-    state: i.state as MachineState,
-    parentNumber: i.parent?.number ?? undefined,
-    prs: byIssue.get(i.number) ?? [],
-  }));
-  const prCount = prData.length;
-  return { issues, prCount };
+  return rawIssues.map((issue) => ({ ...issueDataOf(issue), prs: byIssue.get(issue.number) ?? [] }));
 }
 
 function utcClock(now: number): string {
@@ -313,7 +417,7 @@ async function main(): Promise<void> {
   const runNumber = values["run-number"];
   const now = Date.now();
   const coords = repoCoordinates(repo);
-  const { issues } = collectIssues(coords);
+  const issues = collectIssues(coords);
   const meta: DashboardMeta = {
     repo,
     generatedAtUtc: utcClock(now),
