@@ -1,5 +1,5 @@
 diff --git a/src/domain/machinery/machinery-layout.ts b/src/domain/machinery/machinery-layout.ts
-index caefcf75..db406c1f 100644
+index caefcf75b..db406c1f6 100644
 --- a/src/domain/machinery/machinery-layout.ts
 +++ b/src/domain/machinery/machinery-layout.ts
 @@ -203,6 +203,20 @@ export const SCRIPTS_DIR = `${RUNTIME_ROOT}/scripts`;
@@ -24,7 +24,7 @@ index caefcf75..db406c1f 100644
   * The config declaration a release carries, for a validator judging a tree of another
   * version.
 diff --git a/src/domain/machinery/release-manifest.test.ts b/src/domain/machinery/release-manifest.test.ts
-index c969a142..d3c85b7b 100644
+index c969a1427..d3c85b7bd 100644
 --- a/src/domain/machinery/release-manifest.test.ts
 +++ b/src/domain/machinery/release-manifest.test.ts
 @@ -1,5 +1,5 @@
@@ -62,7 +62,7 @@ index c969a142..d3c85b7b 100644
      const manifest = buildManifest("v1", [".github\\atomaton\\config.yaml"]);
      expect(manifest.files).toContain(".github/atomaton/config.yaml");
 diff --git a/src/domain/machinery/release-manifest.ts b/src/domain/machinery/release-manifest.ts
-index 1f872fb6..1c8c98c9 100644
+index 1f872fb64..1c8c98c93 100644
 --- a/src/domain/machinery/release-manifest.ts
 +++ b/src/domain/machinery/release-manifest.ts
 @@ -28,11 +28,50 @@
@@ -133,7 +133,7 @@ index 1f872fb6..1c8c98c9 100644
  /**
 diff --git a/src/entrypoints/machinery/lib/release-files.test.ts b/src/entrypoints/machinery/lib/release-files.test.ts
 new file mode 100644
-index 00000000..8f1d0fcb
+index 000000000..8f1d0fcbb
 --- /dev/null
 +++ b/src/entrypoints/machinery/lib/release-files.test.ts
 @@ -0,0 +1,64 @@
@@ -202,7 +202,7 @@ index 00000000..8f1d0fcb
 +  });
 +});
 diff --git a/src/entrypoints/machinery/lib/release-files.ts b/src/entrypoints/machinery/lib/release-files.ts
-index 21489539..d866985a 100644
+index 214895393..d866985ae 100644
 --- a/src/entrypoints/machinery/lib/release-files.ts
 +++ b/src/entrypoints/machinery/lib/release-files.ts
 @@ -110,6 +110,11 @@ export function releaseFiles(tag: string): { files: ReleaseFiles } | { why: stri
@@ -219,7 +219,7 @@ index 21489539..d866985a 100644
      }
 diff --git a/src/entrypoints/machinery/release-verify-entry.test.ts b/src/entrypoints/machinery/release-verify-entry.test.ts
 new file mode 100644
-index 00000000..d113325d
+index 000000000..d113325d4
 --- /dev/null
 +++ b/src/entrypoints/machinery/release-verify-entry.test.ts
 @@ -0,0 +1,123 @@
@@ -348,7 +348,7 @@ index 00000000..d113325d
 +});
 diff --git a/src/entrypoints/machinery/release-verify-entry.ts b/src/entrypoints/machinery/release-verify-entry.ts
 new file mode 100644
-index 00000000..70b0d798
+index 000000000..70b0d7984
 --- /dev/null
 +++ b/src/entrypoints/machinery/release-verify-entry.ts
 @@ -0,0 +1,150 @@
@@ -503,7 +503,7 @@ index 00000000..70b0d798
 +
 +if (import.meta.main) main();
 diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
-index c0d111c7..17a259d0 100644
+index c0d111c7f..17a259d04 100644
 --- a/src/entrypoints/machinery/validate-pull-request.test.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.test.ts
 @@ -363,6 +363,13 @@ describe("notifyCiWaiting, through the whole script", () => {
@@ -570,7 +570,7 @@ index c0d111c7..17a259d0 100644
      const v = runValidation({ existing: ciActionRun("in_progress", null) });
      const notice = waiting(v.comments);
 diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index f1888f4b..408cc9d1 100644
+index f1888f4b1..408cc9d10 100644
 --- a/src/entrypoints/machinery/validate-pull-request.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.ts
 @@ -135,7 +135,7 @@
@@ -664,7 +664,7 @@ index f1888f4b..408cc9d1 100644
    // this script mirrors one check run per required context and decides with `every()`,
 diff --git a/src/entrypoints/machinery/verify-followed-definitions.test.ts b/src/entrypoints/machinery/verify-followed-definitions.test.ts
 new file mode 100644
-index 00000000..09084040
+index 000000000..09084040e
 --- /dev/null
 +++ b/src/entrypoints/machinery/verify-followed-definitions.test.ts
 @@ -0,0 +1,300 @@
@@ -970,7 +970,7 @@ index 00000000..09084040
 +});
 diff --git a/src/entrypoints/machinery/verify-followed-definitions.ts b/src/entrypoints/machinery/verify-followed-definitions.ts
 new file mode 100644
-index 00000000..86b1e119
+index 000000000..86b1e1194
 --- /dev/null
 +++ b/src/entrypoints/machinery/verify-followed-definitions.ts
 @@ -0,0 +1,292 @@
@@ -1267,7 +1267,7 @@ index 00000000..86b1e119
 +
 +if (import.meta.main) main();
 diff --git a/src/entrypoints/machinery/verify-update-overwrite.ts b/src/entrypoints/machinery/verify-update-overwrite.ts
-index e9fac523..f701fae3 100644
+index e9fac5239..f701fae3b 100644
 --- a/src/entrypoints/machinery/verify-update-overwrite.ts
 +++ b/src/entrypoints/machinery/verify-update-overwrite.ts
 @@ -110,6 +110,17 @@ export interface VerifyUpdateOverwriteArgs {
@@ -1305,7 +1305,7 @@ index e9fac523..f701fae3 100644
    if (verdict.kind === "refused") {
      log(`refused (${verdict.problems.length} problem(s))`);
 diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
-index d00db84b..fc1819d2 100644
+index d00db84ba..fc1819d25 100644
 --- a/src/workflows/atomaton-validate-pr.wac.ts
 +++ b/src/workflows/atomaton-validate-pr.wac.ts
 @@ -1,5 +1,5 @@
@@ -1605,7 +1605,7 @@ index d00db84b..fc1819d2 100644
 +]);
 diff --git a/tests/contract/second-stage-definitions.test.ts b/tests/contract/second-stage-definitions.test.ts
 new file mode 100644
-index 00000000..6770fea2
+index 000000000..6770fea2c
 --- /dev/null
 +++ b/tests/contract/second-stage-definitions.test.ts
 @@ -0,0 +1,276 @@
