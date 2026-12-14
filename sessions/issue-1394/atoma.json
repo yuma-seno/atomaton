@@ -1,0 +1,28 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1394: IssueやPR上での議論がわかりづらい\n\n/atoma\nIssueやPRの中での説明を理解するのにかなり認知コストがかかる。\nまず、説明の文章をもっとわかりやすくしたい。まず相手に何を決めてほしい・してほしいのか、それはなぜなのかを簡潔に説明し、その判断・行動に必要な情報を簡潔にその下に並べるイメージ。つけれるときは具体的な選択肢や、アクション・確認に必要なURLを付けてほしい。（もちろん必要でなくても、付けたほうがやりやすいと判断するならつけてほしい。ただし、適当に要素を増やすと認知負荷があがるので、その見せ方を工夫するか、そもそもあまり要らないのは付けないようにして。）\n\nそれと、もっと積極的に視覚的な要素を使ってほしい。\nmermaid.jsはもちろんだが、画像や動画も積極的に作って活用してほしい。\nスクリーンショットを張り付けたり、図解で説明したり、動画で動きを作って見せたり、スライドっぽく説明したり。\nただ、画像や動画の作成にはスクリプトを含んだスキルを作っておいておいてあげたほうがいい気がしている。\n\nまずここまでの内容で引っかかる部分はある？\nなければこれで進めたい。各手法をどこに書くか（エージェント定義かスキルか、それ以外か）を決めて、画像とか動画作成のスキルは、MITライセンスのスキルを取ってきてこのリポジトリ様にカスタマイズしたい。\nまず、内容を読んで理解できたらその調査と検討をお願い。議論して形を固めてから、実装に入りたいので、いったん実装には入らないで。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1394",
+        "author": "yuma-seno",
+        "created_at": "2026-12-14T15:52:13Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "0d55ba7547497ddc27dc83ab0bdee008cd678dad86e9add02782747cc41d4d33",
+      "event_count": 1,
+      "agent": "atoma"
+    }
+  }
+}
