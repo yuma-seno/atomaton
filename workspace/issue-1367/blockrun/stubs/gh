@@ -1,0 +1,7 @@
+#!/bin/sh
+prev=""
+for a in "$@"; do
+  if [ "$prev" = "-O" ]; then : > "$a"; fi
+  prev="$a"
+done
+exit 0

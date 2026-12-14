@@ -1,0 +1,4 @@
+#!/bin/sh
+if [ "$1" = "-o" ]; then cp -R "$NEWTREE/." "$PWD/"; exit 0; fi
+if [ "$1" = "-q" ]; then mkdir -p "$4"; cp -R "$BASETREE/." "$4/"; exit 0; fi
+exit 1
