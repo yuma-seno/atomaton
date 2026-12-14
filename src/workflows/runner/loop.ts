@@ -264,19 +264,21 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
  * machinery holding it —
  * one Validate PR for this pull request, whose run is where the waiting happens: it
  * dispatches CI, waits for it, writes the verdict the ruleset reads, and dispatches
- * whoever the verdict calls for. On green that is the same reviewer, called back as a
- * new turn (#282's refusal cannot fire: an `awaiting-checks` turn delivered no verdict
- * to re-deliver). Red and no-conclusion are the paths they already are.
+ * whoever the verdict calls for — which after #1402 is a COMMENT's request, never the
+ * pull request's own body line, because that line is spent by the first dispatch that
+ * served it. So a green verdict here ends the wait and records the verdict, and where the
+ * thread carries no call it dispatches nobody and the pull request is a person's, with the
+ * park written off (#1347). Red and no-conclusion are the paths they already are.
  *
  * One arm per ending, and `arm_checks` is that rule: a step runs once per run, so the
  * arming is a property of the shape rather than of a flag. It is deliberately NOT
  * suppressed by a dispatch that already happened. `check_merge_readiness` starts a
  * validation itself for a required check that has never run (`needsCiDispatch`), and
  * that dispatch names no ask of its own — the verdict's dispatch takes its request from
- * the pull request's thread instead (#1230), which is the reviewer again while the turn
- * is free. Two runs in `atomaton-validate-<number>` cancel each other on that group, so
- * arming over the earlier one costs a cancelled start and is the only way the wait ends
- * with a dispatch that can actually deliver.
+ * the pull request's thread instead (#1230), whichever call that thread still carries.
+ * Two runs in `atomaton-validate-<number>` cancel each other on that group, so arming
+ * over the earlier one costs a cancelled start and is the only way the wait ends with a
+ * dispatch that can actually deliver.
  *
  * The ask is this run's result comment (`postResultCommentStep`), the same identity a
  * hand-off uses: the comment the reviewer's own report landed on, and what the run

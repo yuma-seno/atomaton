@@ -15,9 +15,9 @@
  *   1. the ending is `awaiting-checks`, from BOTH conditions and only from both, and
  *      the guard stays held, so the label write never says `waiting-for-person`
  *   2. exactly one Validate PR is armed for it, carrying the ask #285 verifies
- *   3. the comment it writes reads as `waiting`, which is what lets the green verdict
- *      dispatch the same reviewer again — and what makes neither the run watch nor
- *      #822's take-down fire in the meantime
+ *   3. the comment it writes reads as `waiting`, so the turn is the machinery's: the
+ *      green verdict serves whatever call the thread still carries — the reviewer again,
+ *      while one stands — and neither the run watch nor #822's take-down fires meanwhile
  *   4. a turn that delivered a judgement is not this ending at all
  *
  * What is NOT here: that a reviewer is told to do this. That is prose in
@@ -212,7 +212,12 @@ describe("the recovery, from the thread the ending left (#937)", () => {
   const shaped = shapedThread(entries, readers);
   const hold = threadHold(shaped.events, shaped.openClaim);
 
-  /** Criterion 3, green: the same reviewer, called back — and #282 does not refuse it. */
+  /**
+   * Criterion 3, green: a call the thread still carries is served — the same reviewer,
+   * called back — and #282 does not refuse it. Since #1402 that call is a comment or an
+   * unspent body line, never the body once a dispatch has served it; the companion test
+   * below asserts the other half of the same rule.
+   */
   test("a green verdict dispatches the reviewer again, and the standing-verdict refusal stays shut", () => {
     const outcome = decideValidationOutcome({
       conclusion: "success",

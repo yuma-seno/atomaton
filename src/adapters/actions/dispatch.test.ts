@@ -512,7 +512,34 @@ describe("a request the pull request's body carries (#1230)", () => {
     });
     expect(outcome).toBe("unidentified");
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
-    expect(notice(ghCalls)).toContain("no longer asks for any agent");
+    expect(notice(ghCalls)).toContain("stands behind no request for any agent");
+  });
+
+  /**
+   * The same answer for a line that is still in the body but already SERVED (#1402).
+   *
+   * A run started off the body mints its own marker at claim time (`dispatches=0`), so
+   * the line is spent from that claim on. A dispatch that reaches this check afterwards —
+   * two validations racing within seconds — must start nobody, and the notice must not
+   * send a person looking for a line that is not missing.
+   */
+  test("a body line an earlier dispatch already served is unidentified, and the notice says spent rather than absent", () => {
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      claim: "body",
+      thread: [
+        bodyNames("reviewer"),
+        threadRule(300, [
+          { id: 4, body: "<!-- atomaton:dispatch=reviewer -->\n<!-- atomaton:dispatches=0 -->\nAtomaton: `reviewer` starting.", user: { type: "Bot" } },
+          CLAIM(5, 4, 7),
+          RESULT(6, { agent: "reviewer", verb: "done", answers: 4, run: 7 }),
+        ]),
+      ],
+    });
+    expect(outcome).toBe("unidentified");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    expect(notice(ghCalls)).toContain("is spent");
+    expect(notice(ghCalls)).not.toContain("is not on it");
   });
 
   test("a newer comment request stands the dispatch down, quietly", () => {
