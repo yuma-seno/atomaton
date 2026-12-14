@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1372: 更新ブランチを配布物ツリーの完全上書きにし、三方向マージを廃止する\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1367\n\n親 #1367。更新の適用を三方向マージから「配布物ツリーの完全上書き」に変える。後続の第一段・追随・第二段はすべてこの上に載る。\n\n## なぜ\n\n更新PRの停止は、旧い機械が PR ツリーを自分で決めた固定パスから読んで定義を検証する向きに原因がある。上書きにすると更新ブランチは「配布物そのもの」になり、第一段は定義を読まずバイト比較だけで判定できる。三方向マージはその比較を成立させない唯一の要素なので先に消す。\n\n## 変えるもの\n\n- `src/entrypoints/machinery/update-atomaton.ts:703` の `applyPlan` 呼び出しを上書き適用に置き換える。\n- `src/entrypoints/machinery/lib/update-apply.ts` から `git merge-file` 実行部（`mergeFile` と 123-155 の `plan.merge` ループ）を削除する。`ApplyResult` は `overwritten` / `removed` / `localDifferences` を持つ形にする。\n- `src/domain/machinery/update-plan.ts` は**残す**。`PlanEntry.oursModified` がローカル差分の分類そのもの。`merge` / `keep` は「差分の種類」として読む。\n- 上書きコミット（`update-atomaton.ts:724-732`）のメッセージに `Atomaton-Overwrite: <target>` と `Atomaton-From: <base>` の2行を入れる。第一段はこの2行で上書きコミットを特定し、`Atomaton-From` のリリース資産と親コミットのツリーからローカル差分を再計算する。\n- `updateBody` / `stopComment` / `keptComment`（同 219-360）からコンフリクトマーカーの記述を落とし、ローカル差分の一覧に置き換える。\n- 自己マージ条件（同 898）を「ローカル差分が空」に置き換える。\n\n## 安全弁（このIssueの範囲）\n\n追随Issueの自動起票（別Issue）が入る版までは、**ローカル差分があるときは適用せず停止**する。上書きだけを先に配ると adopter のカスタマイズが黙って消えるため。停止時は差分パスを列挙して報告する。\n\n## 受け入れ条件\n\n1. ローカル差分ゼロのツリーへ適用すると、適用後のツリーは対象リリースのマニフェスト全パスとバイト一致する。\n2. adopter が変更したパス、削除したパス、新リリースが追加するパスと同名の adopter のファイル、の3種すべてが `localDifferences` に載る。\n3. 旧リリースのみが配るパスで adopter 未変更のものは削除される。\n4. どちらのリリースにも無い adopter のファイルは適用後も残る。\n5. ローカル差分があるときは、このIssueの版では適用を拒否し、パスを列挙して停止する（テストで固定）。\n6. `git merge-file` を起動するコードが無くなる。\n7. 上書きコミットのメッセージに両方のトレーラーが入る。\n8. `src/entrypoints/machinery/lib/update-apply.test.ts` と `src/domain/machinery/update-plan.test.ts` を上記1-7に合わせて置き換える（マージ前提のケースは削除）。\n\n## 範囲外\n\n第一段検証・追随Issue・第二段・最終判定。`config.yaml` のスキーマ。ファイル配置の変更。\n\n## 順序\n\nこのIssueと第一段検証はパスを動かさないので同じ版に載せられる。レイアウトを動かす版は、採用先の base が第一段検証を持つ版になってから。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1372",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T04:16:56Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "76ee47fc04ff33739aa31b00a6416b38372259731238e73adc9a5da10c3be10b",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
