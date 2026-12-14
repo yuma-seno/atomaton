@@ -42,11 +42,12 @@ export interface WriteDashboardArgs {
   "run-number": string;
 }
 
-import { DASHBOARD_BRANCH, DASHBOARD_PATH as PAGE_PATH } from "../../domain/machinery/dashboard.ts";
-
 export const ref = defineScript<WriteDashboardArgs>(import.meta.url);
 
-const BRANCH = DASHBOARD_BRANCH;
+/** The orphan branch the dashboard is the only thing on. */
+const BRANCH = "atomaton-dashboard";
+/** The page's name on that branch, at the root so Pages can serve the branch as-is. */
+const PAGE_PATH = "index.html";
 
 /** How many closed issues are worth fetching, newest first. The page folds them. */
 const CLOSED_CEILING = 400;

@@ -1161,7 +1161,7 @@ describe("post-result-comment.ts main", () => {
       const patched = (r.ghCalls.find((c) => c.includes("PATCH")) ?? []).join(" ");
       // The appended footer is the same one any result comment carries.
       expect(patched).toContain(
-        "_run by [atomaton](http://example.com/run/1) · [metrics](https://github.com/owner/repo/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/owner/repo/blob/atomaton-dashboard/index.html)_",
+        "_run by [atomaton](http://example.com/run/1) · [metrics](https://github.com/owner/repo/blob/atomaton-data/metrics/report.md)_",
       );
       expect(patched).toContain("Atomaton: PR #123 created");
     } finally {
@@ -1792,9 +1792,9 @@ describe("the metrics link in the footer", () => {
     output: "done",
   };
 
-  test("it points at the report on atomaton-data", () => {
+  test("it points at the report on atomaton-data, and is the run line's only link", () => {
     expect(buildCommentBody({ ...base, repo: "acme/widgets" })).toContain(
-      "[metrics](https://github.com/acme/widgets/blob/atomaton-data/metrics/report.md)",
+      "_run by [engineer](https://example.com/run) · [metrics](https://github.com/acme/widgets/blob/atomaton-data/metrics/report.md)_",
     );
   });
 
@@ -1824,25 +1824,20 @@ describe("the metrics link in the footer", () => {
 });
 
 /**
- * The second link on the run line. Same two rules as the metrics one above: the
- * branch tip, and nothing at all when the repository is unknown.
+ * The dashboard link is not on the run line, and a known repository is the case
+ * that matters: checking only the unknown-repository footer would pass while every
+ * real comment carried the link.
  */
-describe("the dashboard link in the footer", () => {
-  const base = {
-    agent: "engineer",
-    runUrl: "https://example.com/run",
-    output: "done",
-  };
-
-  test("the run line reads run by · metrics · dashboard", () => {
-    expect(buildCommentBody({ ...base, repo: "acme/widgets" })).toContain(
-      "_run by [engineer](https://example.com/run) · [metrics](https://github.com/acme/widgets/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/acme/widgets/blob/atomaton-dashboard/index.html)_",
-    );
-  });
-
-  /** A broken link in every comment is worse than no link in any of them. */
-  test("an unknown repository means no link rather than a guessed one", () => {
-    expect(buildCommentBody(base)).not.toContain("dashboard");
+describe("the dashboard link the footer no longer carries", () => {
+  test("the run line has it nowhere, metrics being its only link", () => {
+    const body = buildCommentBody({
+      agent: "engineer",
+      runUrl: "https://example.com/run",
+      output: "done",
+      repo: "acme/widgets",
+    });
+    expect(body).not.toContain("dashboard");
+    expect(body).toContain("[metrics](https://github.com/acme/widgets/blob/atomaton-data/metrics/report.md)");
   });
 });
 
@@ -1899,7 +1894,7 @@ describe("buildFooter", () => {
     });
     expect(footer).toContain("_Tokens: 100 total (90 prompt + 10 completion)_");
     expect(footer).toContain(
-      "_run by [engineer](https://example.com/run) · [metrics](https://github.com/acme/widgets/blob/atomaton-data/metrics/report.md) · [dashboard](https://github.com/acme/widgets/blob/atomaton-dashboard/index.html)_",
+      "_run by [engineer](https://example.com/run) · [metrics](https://github.com/acme/widgets/blob/atomaton-data/metrics/report.md)_",
     );
     expect(footer).toContain("_Counted from the session: 1 refused or errored tool call._");
   });
