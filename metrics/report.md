@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 1,052 | 3.5% | 160 | 5,108 | 14 | 11.2 |
-| Last 30 days | 2,195 | 5.7% | 185 | 5,108 | 13 | 12.2 |
-| Last year | 2,933 | 6% | 213 | 10,246 | 14 | 13.8 |
-| All time | 2,933 | 6% | 213 | 10,246 | 14 | 13.8 |
+| Last 7 days | 1,053 | 3.5% | 160 | 5,108 | 14 | 11.2 |
+| Last 30 days | 2,196 | 5.7% | 185 | 5,108 | 13 | 12.2 |
+| Last year | 2,934 | 6% | 213 | 10,246 | 14 | 13.7 |
+| All time | 2,934 | 6% | 213 | 10,246 | 14 | 13.7 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,30 +21,30 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 2,757 |
+| `completed` | 2,758 |
 | `failed` | 136 |
 | `stopped` | 37 |
 | `context_limit` | 3 |
 
 ## Last 7 days
 
-458 sessions.
+459 sessions.
 
-**Ran to an end without a report:** 139 of 431 sessions whose last run the core recorded as `completed` — 32.3%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
+**Ran to an end without a report:** 139 of 432 sessions whose last run the core recorded as `completed` — 32.2%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
-**1,032,216,870 tokens** over 449 runs that reported them, **99.2% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
+**1,034,510,803 tokens** over 450 runs that reported them, **99.2% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
 
 **94.2% of that prompt was served from cache**, over the runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tokens per run | 1,231,574 | 4,596,674 | 27,870,484 | 35,882,108 | 1,032,216,870 |
-| messages per session | 117 | 256 | 337 | 523 | 62,013 |
+| tokens per run | 1,234,702 | 4,596,674 | 27,870,484 | 35,882,108 | 1,034,510,803 |
+| messages per session | 117 | 256 | 337 | 523 | 62,109 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
-| `engineer` | 165 | 36% |
-| `reviewer` | 152 | 33.2% |
+| `engineer` | 165 | 35.9% |
+| `reviewer` | 153 | 33.3% |
 | `atomaton` | 133 | 29% |
 | `architect` | 7 | 1.5% |
 | `designer` | 1 | 0.2% |
@@ -54,29 +54,29 @@ What is left over is not the same as work delivered. `completed` is the core say
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
 | `bash` | 12,939 | 280 | 163 | 2.2% |
-| `read` | 7,447 | 46 | 5 | 0.6% |
-| `grep` | 3,691 | 40 | 5 | 1.1% |
+| `read` | 7,467 | 46 | 5 | 0.6% |
+| `grep` | 3,708 | 40 | 5 | 1.1% |
 | `edit` | 2,045 | 52 | 0 | 2.5% |
-| `fetch` | 516 | 55 | 1 | 10.7% |
-| `load_skill` | 476 | 0 | 0 | 0% |
+| `fetch` | 524 | 55 | 1 | 10.5% |
+| `load_skill` | 477 | 0 | 0 | 0% |
 | `get_issue_comments` | 432 | 0 | 0 | 0% |
 | `get_check_runs` | 408 | 19 | 0 | 4.7% |
-| `get_pr` | 405 | 3 | 0 | 0.7% |
-| `check_merge_readiness` | 346 | 6 | 0 | 1.7% |
-| `get_issue` | 322 | 0 | 0 | 0% |
+| `get_pr` | 406 | 3 | 0 | 0.7% |
+| `check_merge_readiness` | 347 | 6 | 0 | 1.7% |
+| `get_issue` | 323 | 0 | 0 | 0% |
 | `commit_and_push` | 311 | 23 | 0 | 7.4% |
 | `write` | 239 | 4 | 0 | 1.7% |
-| `get_pr_diff` | 228 | 0 | 0 | 0% |
+| `get_pr_diff` | 229 | 0 | 0 | 0% |
 | `get_branch` | 219 | 4 | 0 | 1.8% |
 | `create_pr` | 193 | 10 | 0 | 5.2% |
-| `get_pr_reviews` | 180 | 0 | 0 | 0% |
-| `glob` | 144 | 0 | 1 | 0% |
+| `get_pr_reviews` | 181 | 0 | 0 | 0% |
+| `glob` | 146 | 0 | 1 | 0% |
+| `merge_pr` | 136 | 2 | 0 | 1.5% |
 | `request_close_issue` | 136 | 2 | 0 | 1.5% |
-| `merge_pr` | 135 | 2 | 0 | 1.5% |
-| `list` | 122 | 1 | 0 | 0.8% |
+| `list` | 123 | 1 | 0 | 0.8% |
 | `update_pr` | 115 | 9 | 0 | 7.8% |
 | `search_code` | 107 | 0 | 0 | 0% |
-| `list_pr_review_comments` | 103 | 0 | 0 | 0% |
+| `list_pr_review_comments` | 104 | 0 | 0 | 0% |
 | `search_issues` | 101 | 0 | 0 | 0% |
 | `create_sub_issue` | 70 | 2 | 0 | 2.9% |
 | `list_prs` | 32 | 0 | 0 | 0% |
@@ -105,10 +105,10 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | skill | loads | share |
 | --- | ---: | ---: |
-| `conventions` | 259 | 54.4% |
-| `japanese` | 200 | 42% |
+| `conventions` | 260 | 54.5% |
+| `japanese` | 200 | 41.9% |
 | `invariant-shape` | 8 | 1.7% |
-| `web-search` | 5 | 1.1% |
+| `web-search` | 5 | 1% |
 | `atomaton-surface` | 1 | 0.2% |
 | `environment` | 1 | 0.2% |
 | `on-demand-audit` | 1 | 0.2% |
@@ -116,22 +116,22 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 ## Last 30 days
 
-975 sessions.
+976 sessions.
 
-**Ran to an end without a report:** 288 of 933 sessions whose last run the core recorded as `completed` — 30.9%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
+**Ran to an end without a report:** 288 of 934 sessions whose last run the core recorded as `completed` — 30.8%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
-**2,019,594,591 tokens** over 947 runs that reported them, **99% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
+**2,021,888,524 tokens** over 948 runs that reported them, **99% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
 
-**93.2% of that prompt was served from cache**, over the 945 of 947 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
+**93.2% of that prompt was served from cache**, over the 946 of 948 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tokens per run | 1,231,574 | 4,596,674 | 16,096,532 | 35,882,108 | 2,019,594,591 |
-| messages per session | 114 | 250 | 394 | 598 | 130,249 |
+| tokens per run | 1,234,702 | 4,596,674 | 16,096,532 | 35,882,108 | 2,021,888,524 |
+| messages per session | 114 | 250 | 394 | 598 | 130,345 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
-| `reviewer` | 363 | 37.2% |
+| `reviewer` | 364 | 37.3% |
 | `engineer` | 322 | 33% |
 | `atomaton` | 278 | 28.5% |
 | `architect` | 10 | 1% |
@@ -142,29 +142,29 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
 | `bash` | 24,936 | 539 | 367 | 2.2% |
-| `read` | 16,549 | 129 | 14 | 0.8% |
-| `grep` | 8,508 | 94 | 22 | 1.1% |
+| `read` | 16,569 | 129 | 14 | 0.8% |
+| `grep` | 8,525 | 94 | 22 | 1.1% |
 | `edit` | 4,690 | 116 | 0 | 2.5% |
-| `fetch` | 1,297 | 122 | 1 | 9.4% |
-| `load_skill` | 1,157 | 0 | 0 | 0% |
+| `fetch` | 1,305 | 122 | 1 | 9.3% |
+| `load_skill` | 1,158 | 0 | 0 | 0% |
 | `get_issue_comments` | 928 | 1 | 1 | 0.1% |
 | `get_check_runs` | 925 | 35 | 0 | 3.8% |
-| `get_pr` | 901 | 4 | 2 | 0.4% |
-| `get_issue` | 754 | 1 | 2 | 0.1% |
-| `check_merge_readiness` | 748 | 10 | 0 | 1.3% |
+| `get_pr` | 902 | 4 | 2 | 0.4% |
+| `get_issue` | 755 | 1 | 2 | 0.1% |
+| `check_merge_readiness` | 749 | 10 | 0 | 1.3% |
 | `commit_and_push` | 650 | 44 | 0 | 6.8% |
-| `list` | 585 | 4 | 0 | 0.7% |
+| `list` | 586 | 4 | 0 | 0.7% |
 | `get_branch` | 527 | 4 | 0 | 0.8% |
-| `glob` | 508 | 0 | 1 | 0% |
+| `glob` | 510 | 0 | 1 | 0% |
 | `write` | 506 | 8 | 0 | 1.6% |
 | `create_pr` | 452 | 44 | 0 | 9.7% |
-| `get_pr_diff` | 438 | 0 | 0 | 0% |
-| `get_pr_reviews` | 419 | 0 | 0 | 0% |
+| `get_pr_diff` | 439 | 0 | 0 | 0% |
+| `get_pr_reviews` | 420 | 0 | 0 | 0% |
 | `request_close_issue` | 318 | 4 | 0 | 1.3% |
-| `merge_pr` | 300 | 2 | 0 | 0.7% |
+| `merge_pr` | 301 | 2 | 0 | 0.7% |
 | `search_issues` | 258 | 0 | 0 | 0% |
 | `search_code` | 249 | 0 | 2 | 0% |
-| `list_pr_review_comments` | 238 | 0 | 0 | 0% |
+| `list_pr_review_comments` | 239 | 0 | 0 | 0% |
 | `update_pr` | 172 | 13 | 0 | 7.6% |
 | `create_sub_issue` | 134 | 5 | 0 | 3.7% |
 | `list_prs` | 114 | 0 | 4 | 0% |
@@ -197,12 +197,12 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | skill | loads | share |
 | --- | ---: | ---: |
-| `conventions` | 603 | 52.1% |
+| `conventions` | 604 | 52.2% |
 | `japanese` | 476 | 41.1% |
 | `project/conventions` | 26 | 2.2% |
 | `writing/japanese` | 15 | 1.3% |
 | `web-search` | 13 | 1.1% |
-| `invariant-shape` | 11 | 1% |
+| `invariant-shape` | 11 | 0.9% |
 | `pipeline-setup` | 3 | 0.3% |
 | `research/web-search` | 3 | 0.3% |
 | `environment` | 2 | 0.2% |
@@ -213,22 +213,22 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 ## Last year
 
-1,259 sessions.
+1,260 sessions.
 
-**Ran to an end without a report:** 340 of 1,206 sessions whose last run the core recorded as `completed` — 28.2%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
+**Ran to an end without a report:** 340 of 1,207 sessions whose last run the core recorded as `completed` — 28.2%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
-**3,065,120,994 tokens** over 1,314 runs that reported them, **98.6% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
+**3,067,414,927 tokens** over 1,315 runs that reported them, **98.6% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
 
-**93.9% of that prompt was served from cache**, over the 1,312 of 1,314 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
+**93.9% of that prompt was served from cache**, over the 1,313 of 1,315 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tokens per run | 1,254,452 | 5,040,204 | 20,635,167 | 73,718,100 | 3,065,120,994 |
-| messages per session | 115 | 273 | 459 | 731 | 178,495 |
+| tokens per run | 1,254,452 | 5,040,204 | 20,635,167 | 73,718,100 | 3,067,414,927 |
+| messages per session | 115 | 273 | 459 | 731 | 178,591 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
-| `reviewer` | 479 | 38% |
+| `reviewer` | 480 | 38.1% |
 | `engineer` | 414 | 32.9% |
 | `atomaton` | 354 | 28.1% |
 | `architect` | 10 | 0.8% |
@@ -239,30 +239,30 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
 | `bash` | 32,687 | 699 | 481 | 2.1% |
-| `read` | 22,272 | 157 | 14 | 0.7% |
-| `grep` | 12,829 | 202 | 39 | 1.6% |
+| `read` | 22,292 | 157 | 14 | 0.7% |
+| `grep` | 12,846 | 202 | 39 | 1.6% |
 | `edit` | 6,789 | 151 | 0 | 2.2% |
-| `fetch` | 2,202 | 187 | 1 | 8.5% |
+| `fetch` | 2,210 | 187 | 1 | 8.5% |
 | `shell__shell_execute` | 1,548 | 19 | 20 | 1.2% |
 | `get_issue_comments` | 1,259 | 1 | 11 | 0.1% |
 | `get_check_runs` | 1,248 | 47 | 0 | 3.8% |
-| `get_pr` | 1,228 | 13 | 2 | 1.1% |
-| `load_skill` | 1,214 | 9 | 0 | 0.7% |
-| `get_issue` | 1,100 | 15 | 7 | 1.4% |
-| `check_merge_readiness` | 942 | 10 | 0 | 1.1% |
-| `list` | 919 | 9 | 0 | 1% |
+| `get_pr` | 1,229 | 13 | 2 | 1.1% |
+| `load_skill` | 1,215 | 9 | 0 | 0.7% |
+| `get_issue` | 1,101 | 15 | 7 | 1.4% |
+| `check_merge_readiness` | 943 | 10 | 0 | 1.1% |
+| `list` | 920 | 9 | 0 | 1% |
 | `commit_and_push` | 838 | 53 | 0 | 6.3% |
-| `glob` | 791 | 1 | 2 | 0.1% |
+| `glob` | 793 | 1 | 2 | 0.1% |
 | `get_branch` | 718 | 4 | 0 | 0.6% |
 | `write` | 700 | 10 | 0 | 1.4% |
 | `create_pr` | 617 | 99 | 0 | 16% |
-| `get_pr_diff` | 570 | 3 | 0 | 0.5% |
-| `get_pr_reviews` | 493 | 0 | 0 | 0% |
+| `get_pr_diff` | 571 | 3 | 0 | 0.5% |
+| `get_pr_reviews` | 494 | 0 | 0 | 0% |
 | `request_close_issue` | 416 | 5 | 0 | 1.2% |
 | `search_issues` | 383 | 0 | 3 | 0% |
-| `merge_pr` | 363 | 2 | 0 | 0.6% |
+| `merge_pr` | 364 | 2 | 0 | 0.5% |
+| `list_pr_review_comments` | 296 | 0 | 0 | 0% |
 | `search_code` | 296 | 0 | 2 | 0% |
-| `list_pr_review_comments` | 295 | 0 | 0 | 0% |
 | `atoma_builtin__load_skill` | 210 | 1 | 0 | 0.5% |
 | `list_prs` | 173 | 0 | 4 | 0% |
 | `update_pr` | 172 | 13 | 0 | 7.6% |
@@ -330,7 +330,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | skill | loads | share |
 | --- | ---: | ---: |
-| `conventions` | 603 | 42.3% |
+| `conventions` | 604 | 42.4% |
 | `japanese` | 476 | 33.4% |
 | `project/conventions` | 241 | 16.9% |
 | `writing/japanese` | 33 | 2.3% |
@@ -351,24 +351,24 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 ## All time
 
-1,360 sessions.
+1,361 sessions.
 
-**Ran to an end without a report:** 340 of 1,206 sessions whose last run the core recorded as `completed` — 28.2%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
+**Ran to an end without a report:** 340 of 1,207 sessions whose last run the core recorded as `completed` — 28.2%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
 Neither figure covers 101 sessions with no run record at all — without one, neither question can be asked. Everything from before atoma recorded its runs is in there.
 
-**3,065,120,994 tokens** over 1,314 runs that reported them, **98.6% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
+**3,067,414,927 tokens** over 1,315 runs that reported them, **98.6% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
 
-**93.9% of that prompt was served from cache**, over the 1,312 of 1,314 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
+**93.9% of that prompt was served from cache**, over the 1,313 of 1,315 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tokens per run | 1,254,452 | 5,040,204 | 20,635,167 | 73,718,100 | 3,065,120,994 |
-| messages per session | 109 | 266 | 458 | 731 | 178,936 |
+| tokens per run | 1,254,452 | 5,040,204 | 20,635,167 | 73,718,100 | 3,067,414,927 |
+| messages per session | 109 | 264 | 458 | 731 | 179,032 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
-| `reviewer` | 488 | 35.9% |
+| `reviewer` | 489 | 35.9% |
 | `engineer` | 482 | 35.4% |
 | `atomaton` | 378 | 27.8% |
 | `architect` | 10 | 0.7% |
@@ -379,30 +379,30 @@ Neither figure covers 101 sessions with no run record at all — without one, ne
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
 | `bash` | 32,687 | 699 | 481 | 2.1% |
-| `read` | 22,272 | 157 | 14 | 0.7% |
-| `grep` | 12,829 | 202 | 39 | 1.6% |
+| `read` | 22,292 | 157 | 14 | 0.7% |
+| `grep` | 12,846 | 202 | 39 | 1.6% |
 | `edit` | 6,789 | 151 | 0 | 2.2% |
-| `fetch` | 2,202 | 187 | 1 | 8.5% |
+| `fetch` | 2,210 | 187 | 1 | 8.5% |
 | `shell__shell_execute` | 1,548 | 19 | 20 | 1.2% |
 | `get_issue_comments` | 1,259 | 1 | 11 | 0.1% |
 | `get_check_runs` | 1,248 | 47 | 0 | 3.8% |
-| `get_pr` | 1,228 | 13 | 2 | 1.1% |
-| `load_skill` | 1,214 | 9 | 0 | 0.7% |
-| `get_issue` | 1,100 | 15 | 7 | 1.4% |
-| `check_merge_readiness` | 942 | 10 | 0 | 1.1% |
-| `list` | 919 | 9 | 0 | 1% |
+| `get_pr` | 1,229 | 13 | 2 | 1.1% |
+| `load_skill` | 1,215 | 9 | 0 | 0.7% |
+| `get_issue` | 1,101 | 15 | 7 | 1.4% |
+| `check_merge_readiness` | 943 | 10 | 0 | 1.1% |
+| `list` | 920 | 9 | 0 | 1% |
 | `commit_and_push` | 838 | 53 | 0 | 6.3% |
-| `glob` | 791 | 1 | 2 | 0.1% |
+| `glob` | 793 | 1 | 2 | 0.1% |
 | `get_branch` | 718 | 4 | 0 | 0.6% |
 | `write` | 700 | 10 | 0 | 1.4% |
 | `create_pr` | 617 | 99 | 0 | 16% |
-| `get_pr_diff` | 570 | 3 | 0 | 0.5% |
-| `get_pr_reviews` | 493 | 0 | 0 | 0% |
+| `get_pr_diff` | 571 | 3 | 0 | 0.5% |
+| `get_pr_reviews` | 494 | 0 | 0 | 0% |
 | `request_close_issue` | 416 | 5 | 0 | 1.2% |
 | `search_issues` | 383 | 0 | 3 | 0% |
-| `merge_pr` | 363 | 2 | 0 | 0.6% |
+| `merge_pr` | 364 | 2 | 0 | 0.5% |
+| `list_pr_review_comments` | 296 | 0 | 0 | 0% |
 | `search_code` | 296 | 0 | 2 | 0% |
-| `list_pr_review_comments` | 295 | 0 | 0 | 0% |
 | `atoma_builtin__load_skill` | 210 | 1 | 0 | 0.5% |
 | `list_prs` | 173 | 0 | 4 | 0% |
 | `update_pr` | 172 | 13 | 0 | 7.6% |
@@ -470,7 +470,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | skill | loads | share |
 | --- | ---: | ---: |
-| `conventions` | 603 | 42.3% |
+| `conventions` | 604 | 42.4% |
 | `japanese` | 476 | 33.4% |
 | `project/conventions` | 241 | 16.9% |
 | `writing/japanese` | 33 | 2.3% |
