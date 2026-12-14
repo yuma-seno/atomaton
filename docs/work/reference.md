@@ -98,11 +98,11 @@ agents:
   on_update_conflict: engineer
 ```
 
-The agent a stopped update hands its work to — the setting that goes with
-`update.on_new_release: pr-agent` above. Nothing is started at present: an update
-stops on a path that differs from the release it came from, before the pull request
-an agent would work on exists, so what a stop hands over is the list of those paths
-and a person decides what happens to them.
+The agent started on the update pull request whose overwrite replaced paths this
+repository had written — the setting that goes with `update.on_new_release: pr-agent`
+above. It is started on the pull request rather than on the follow-up issue, because
+the restoring commits land on that branch; the issue is what it reads for the paths and
+where their old content is.
 
 It is required only when `update.on_new_release` is `pr-agent`, and it is the only
 key in this section that is not required outright: until the mode asks for an agent,
@@ -261,14 +261,17 @@ Actions button, and nothing in the tree changes until somebody makes it.
 
 `pr` starts the update instead of writing the notice: no notice is opened at all, and
 the pull request the update opens is the one thread. It overwrites the delivery tree
-with the release's own files on a branch and merges it itself when nothing in your
-tree differs from the release you came from. A path that does differ stops it before
-anything is written — no branch, no pull request — and the paths are reported where
-the update was asked for.
+with the release's own files on a branch and merges it itself when nothing in your tree
+differs from the release you came from. A path that does differ is replaced too — by
+the release's copy — and what was there is not lost: the first-stage check on that pull
+request reads the paths back out of the branch's own history and opens one follow-up
+issue naming each of them, with its old content and where it still is. The pull request
+does not merge itself while that work is outstanding, so the commits that restore the
+paths land on it before it lands.
 
-`pr-agent` is `pr` plus `agents.on_update_conflict` above, which names who that work
-would go to. Nothing is started at present, because the stop happens before the pull
-request an agent would work on exists — see
+`pr-agent` is `pr` plus `agents.on_update_conflict` above, which names the agent started
+on that pull request to write the replaced paths back. `pr` and `issue` start nobody and
+leave the follow-up issue for a person — see
 [`agents.on_update_conflict`](#agentson_update_conflict).
 
 This is the mode this template ships, the name shipped beside it as one pair.

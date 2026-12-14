@@ -422,8 +422,8 @@ describe("the plan inside the notice", () => {
     expect(body).not.toContain("These are the paths an overwrite would replace");
   });
 
-  /** A path this tree changed is the whole reason the update refuses to overwrite. */
-  test("a path this tree changed is named in the verdict, as the reason the update stops", () => {
+  /** A path this tree changed is named, with what taking the release does to it. */
+  test("a path this tree changed is named in the verdict, as what the overwrite replaces", () => {
     const dir = checkout({ ...BASE_FILES, [CHECK]: "check: customised by the adopter\n" }, "v0.1.0");
     const r = runWithFakeGh(scriptPath("notify-new-release.ts"), ["--repo", "owner/repo"], {
       cwd: dir,
@@ -431,7 +431,7 @@ describe("the plan inside the notice", () => {
     });
     expect(r.status).toBe(0);
     const body = writeBody(r.ghCalls.find((call) => call[1] === "create") ?? []);
-    expect(body).toContain("the decision to make first");
+    expect(body).toContain("the follow-up issue the update opens names each of them");
     expect(body).toContain(`\`${CHECK}\``);
   });
 

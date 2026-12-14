@@ -135,10 +135,12 @@ describe("the verdict", () => {
     expect(verdictSentence("v1", "v2", 0)).toContain("applies itself");
   });
 
-  test("a tree with differences is told how many an overwrite would replace", () => {
+  test("a tree with differences is told how many an overwrite replaces, and where they come back", () => {
     const said = verdictSentence("v1", "v2", 3);
     expect(said).toContain("3");
     expect(said).toContain("differs");
+    expect(said, "the copy is replaced, not preserved").toContain("release's copy stands there afterwards");
+    expect(said, "and the follow-up is where the old content is named").toContain("follow-up issue");
     expect(said).not.toContain("applies itself");
   });
 });

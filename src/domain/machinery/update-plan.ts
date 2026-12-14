@@ -191,5 +191,9 @@ export function verdictSentence(base: string, target: string, differenceCount: n
   if (differenceCount === 0) {
     return `Nothing in this tree differs from ${base}: taking ${target} overwrites the delivery tree with the release's own files and loses nothing, so the update applies itself.`;
   }
-  return `Taking ${target} onto ${base} would overwrite ${differenceCount} path(s) where this tree differs from the release it came from — that is the decision to make first.`;
+  return (
+    `Taking ${target} onto ${base} replaces ${differenceCount} path(s) where this tree differs from the ` +
+    "release it came from: the release's copy stands there afterwards, and the follow-up issue the update " +
+    "opens names each of them with its old content, so what was written here can be put back."
+  );
 }

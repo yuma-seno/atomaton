@@ -334,33 +334,36 @@ export function getPatrolMode(fallback: PatrolMode = "on"): PatrolMode {
 }
 
 /**
- * The agent `update.on_new_release: pr-agent` starts on a conflicted update pull
- * request, or "" when the repository names none.
+ * The agent `update.on_new_release: pr-agent` starts on the update pull request whose
+ * overwrite replaced paths this repository had written, or "" when the repository names
+ * none.
  *
  * Empty rather than a default, for the reason `AtomatonConfig.agents` gives: a default
- * would be this file naming an agent. `configProblems` reports the pair when the
- * mode is `pr-agent` and this is unset, so the empty answer is a tree that never
- * passed its own check -- and the update then stops for a person, which is what
- * `issue` and `pr` do.
+ * would be this file naming an agent. `configProblems` reports the pair when the mode is
+ * `pr-agent` and this is unset, so the empty answer is a tree that never passed its own
+ * check -- and the follow-up issue then stands for a person, which is what `issue` and
+ * `pr` do.
  */
 export function getUpdateConflictAgent(): string {
   return (loadConfig().agents?.on_update_conflict ?? "").trim();
 }
 
 /**
- * The collision policy, answered instead of thrown.
+ * The follow-up's staffing, answered instead of thrown.
  *
  * Every other reader in this file throws on a config.yaml that exists and will not
  * parse, and that is right for a caller deciding what to do before anything is
- * written. The update used to be the exception: it read this file AFTER applying the
- * plan, so when config.yaml was itself a path both sides changed, what it read
- * carried conflict markers, and a throw there landed between the push and the pull
- * request (#638).
+ * written. This one is read by the validation that files the follow-up issue, after the
+ * overwrite has already happened and the issue is already open: a throw there would take
+ * down a validation over a setting whose worst case is an issue nobody is started on.
+ * `readable: false` is that case, and it is reported rather than swallowed silently.
  *
- * That read is gone with the overlay: a config.yaml this tree changed is a local
- * difference, and the update writes nothing over it. Nothing calls this at present —
- * it stays as the non-throwing read for whatever `pr-agent` becomes, which is decided
- * with the work that preserves the differing paths.
+ * The exception was earned: the update used to read this AFTER applying the plan, so a
+ * config.yaml both sides changed carried conflict markers in it, and a throw landed
+ * between the push and the pull request (#638). That read is gone — the update overwrites
+ * config.yaml like any other path, and the follow-up issue hands the repository's copy
+ * back — but the non-throwing shape stayed, because the reason it was introduced is a
+ * property of when this is read rather than of the reads that no longer happen.
  */
 export function tryGetUpdateConflictPolicy(): { agent: string; readable: boolean } {
   try {

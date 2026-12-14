@@ -4,24 +4,28 @@
  * The release IS a tree: `build-dist.ts` produces the delivery tree and the archive
  * carries it, so taking a release means the tree becomes the target release's files
  * — every path of it, byte for byte — and a path only the release the tree came from
- * shipped is removed. There is nothing to reconcile per path and nothing to merge: a
- * difference worth keeping is a difference the update refuses to overwrite, and
- * everything past that is a copy.
+ * shipped is removed. There is nothing to reconcile per path and nothing to merge:
+ * everything is a copy.
  *
- * ## Why the refusal is here
+ * ## What is reported, and why it is not a refusal
  *
  * The plan (`domain/machinery/update-plan.ts`) already says where the tree differs
- * from its release; this module is the last place before a write where that answer
- * can still stop one. An overwrite cannot tell the adopter's words from the
- * release's, so a tree holding any local difference is left exactly as it stands and
- * `localDifferences` names the paths. That is a stop, not a failure: the caller
- * reports them and the release stays untaken.
+ * from its release, and this module carries that answer out in `localDifferences`
+ * rather than acting on it. It used to stop here instead — an overwrite cannot tell
+ * the adopter's words from the release's, so a difference stopped the whole plan and
+ * the release stayed untaken until a person sat down with it. That is the trade that
+ * made every adopting tree stuck on the update that was meant to fix its update path.
+ *
+ * So the overwrite happens and the paths are named: the pull request says what it
+ * replaced, and the follow-up issue opened once the first-stage check is green says
+ * what stood there and where it still is. Nothing in this module decides that — it
+ * copies, and it reports.
  *
  * ## Every refusal is decided before anything is written
  *
  * A plan that half-applies is worse than one that refuses outright: the tree would
  * then say something no release ever shipped. So everything this module can refuse
- * over — a path escaping the tree, a local difference, a kind change the releases do
+ * over — a path escaping the tree, a kind change the releases do
  * not account for — is decided before the first deletion or write, and a refusal
  * leaves the tree exactly as it found it. The one thing that can still stop it
  * half-way is the filesystem refusing a removal, and the message names that path.
@@ -42,9 +46,9 @@ export interface ApplyResult {
   /** Every path only the base release carried: removed, so the tree is the release's. */
   readonly removed: readonly string[];
   /**
-   * Where the tree differs from the release it came from. Non-empty means NOTHING was
-   * written and nothing removed — the whole plan was refused — so the lists above are
-   * empty in exactly that case.
+   * Where the tree differs from the release it came from — the paths this overwrite
+   * replaced with the release's copy. Reported, never acted on: the pull request and
+   * the follow-up issue are what carry the paths back.
    */
   readonly localDifferences: readonly string[];
 }
@@ -120,13 +124,10 @@ export function applyPlan(
         : [`${prefix}/${entry.name}`],
     );
 
+  // Named, not acted on. Every one of these is a path whose local content this call is
+  // about to replace with the release's, which is the whole of what the caller has to
+  // report — see the module header.
   const localDifferences = plan.localDifferences.map((entry) => entry.path);
-  if (localDifferences.length > 0) {
-    // The safety valve, and the reason the overwrite ships before the work that
-    // preserves them: replacing these paths would delete what the adopter wrote with
-    // no trace that it existed. Nothing is written; the caller reports the paths.
-    return { result: { overwritten: [], removed: [], localDifferences } };
-  }
 
   // A path that changes kind between releases — `x` was a file and the target ships
   // `x/y`, or `x` was a directory and the target ships `x` — is why the order below is
@@ -186,5 +187,5 @@ export function applyPlan(
     writeFileSync(destination, content);
   }
 
-  return { result: { overwritten, removed, localDifferences: [] } };
+  return { result: { overwritten, removed, localDifferences } };
 }

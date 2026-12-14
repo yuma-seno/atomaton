@@ -10,9 +10,10 @@ import { applyPlan } from "./update-apply.ts";
  *
  * The release IS a tree, so taking one is a copy: every path the target carries is
  * written with its content and every path only the old release carried is removed.
- * The one thing the apply decides is the stop — a tree that differs from its own
- * release anywhere is left untouched, because an overwrite cannot tell the adopter's
- * words from the release's.
+ * What the apply does NOT decide is what to do about a path the tree had written
+ * itself: it names it and copies over it, and the pull request and the follow-up issue
+ * carry the paths back. It used to refuse here — see "what the overwrite replaces" for
+ * why that stop cost more than it saved.
  */
 
 function tree(): string {
@@ -121,11 +122,17 @@ describe("the overwrite", () => {
   });
 });
 
-describe("the stop", () => {
+describe("what the overwrite replaces, and names", () => {
   /**
-   * The three kinds of local difference, each on its own tree: an edit, a deletion,
-   * and a file of the adopter's where the new release starts shipping one. Every one
-   * of them is reported and none of them is overwritten.
+   * The three kinds of local difference, each on a tree of its own: an edit, a
+   * deletion, and a file of the adopter's where the new release starts shipping one.
+   *
+   * All three are overwritten here and all three are named. The refusal that used to
+   * stand here — "a local difference stops the whole apply" — is what made a tree that
+   * had ever customised anything unable to take a release at all, including the release
+   * that was meant to fix its update path. What protects the adopter's words instead is
+   * the record: `localDifferences` is what the pull request says it replaced and what
+   * the follow-up issue hands back, path by path, with the old content's own source.
    */
   const cases: { what: string; ours: ReadonlyMap<string, string>; path: string }[] = [
     {
@@ -146,26 +153,42 @@ describe("the stop", () => {
   ];
 
   for (const { what, ours, path } of cases) {
-    test(`${what} stops the whole apply, and nothing is written`, () => {
+    test(`${what} is named, and the overwrite still happens`, () => {
       const dir = treeOf(ours);
       try {
-        const before = [...ours.keys()].map((p) => [p, onDisk(dir, p)] as const);
         const plan = planUpdate("v1", "v2", BASE, TARGET, ours);
         const applied = applyPlan(dir, plan, TARGET);
         if (!("result" in applied)) throw new Error(applied.why);
         expect(applied.result.localDifferences).toContain(path);
-        // The refusal is total: the untouched paths were not written either.
-        expect(applied.result.overwritten).toEqual([]);
-        expect(applied.result.removed).toEqual([]);
-        for (const [p, content] of before) expect(onDisk(dir, p), p).toBe(content);
-        expect(existsSync(join(dir, "atomaton/added.md")), "nothing new appeared").toBe(
-          ours.has("atomaton/added.md"),
-        );
+
+        // Applied: the tree is the release's, path for path and byte for byte.
+        for (const [targetPath, content] of TARGET) expect(onDisk(dir, targetPath), targetPath).toBe(content);
+        expect(existsSync(join(dir, "atomaton/dropped.md")), "the release no longer ships it").toBe(false);
+        expect(applied.result.overwritten).toEqual([...TARGET.keys()].sort());
       } finally {
         cleanup(dir);
       }
     });
   }
+
+  /**
+   * The list is the plan's answer and nothing wider: an untracked file of the
+   * adopter's sits at a path in neither release, and an overwrite never looked at it.
+   * A list that grew to include those would send the follow-up issue after files that
+   * were never replaced.
+   */
+  test("a file of the adopter's outside both releases is neither named nor touched", () => {
+    const dir = treeOf(new Map([...BASE, ["notes/mine.md", "not the release's\n"]]));
+    try {
+      const plan = planUpdate("v1", "v2", BASE, TARGET, BASE);
+      const applied = applyPlan(dir, plan, TARGET);
+      if (!("result" in applied)) throw new Error(applied.why);
+      expect(applied.result.localDifferences).toEqual([]);
+      expect(onDisk(dir, "notes/mine.md")).toBe("not the release's\n");
+    } finally {
+      cleanup(dir);
+    }
+  });
 });
 
 describe("what it refuses", () => {

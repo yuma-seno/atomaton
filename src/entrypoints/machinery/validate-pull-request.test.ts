@@ -379,6 +379,11 @@ describe("notifyCiWaiting, through the whole script", () => {
      * gives it room for the poll it is about.
      */
     timeoutSeconds?: string;
+    /**
+     * Whether the pull request's checkout carries a git history, as `fetch-depth: 0` gives
+     * it. A test about what the update follow-up reads needs the commits, not the files.
+     */
+    headTreeGit?: boolean;
   } = {}): Validation {
     const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
     const thread = options.thread ?? [];
@@ -460,6 +465,20 @@ describe("notifyCiWaiting, through the whole script", () => {
       for (const [path, content] of Object.entries(headTreeFiles)) {
         mkdirSync(dirname(join(headTreeDir, path)), { recursive: true });
         writeFileSync(join(headTreeDir, path), content);
+      }
+      if (options.headTreeGit === true) {
+        const git = (args: readonly string[]) => {
+          const run = Bun.spawnSync({
+            cmd: ["git", "-C", headTreeDir, ...args],
+            stdout: "pipe",
+            stderr: "pipe",
+            env: hermeticEnv(),
+          });
+          if ((run.exitCode ?? 1) !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr?.toString("utf8") ?? ""}`);
+        };
+        git(["init", "-q", "-b", "main"]);
+        git(["add", "-A"]);
+        git(["-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "-m", "the pull request's tree"]);
       }
       const outputFile = join(dir, "out");
       writeFileSync(outputFile, "");
@@ -773,6 +792,28 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(dispatchedCi(v.ghCalls), "CI is asked for, so the exemption is not a stop").toBe(true);
     expect(v.stderr).toContain("the deliverable check does not apply");
     expect(v.comments.join("\n")).not.toContain("could not be checked");
+  }, WAIT);
+
+  /**
+   * The follow-up (#1374): the first-stage exemption is the moment the overwrite commit is
+   * known to be the release's, and it is where the replaced paths are read back.
+   *
+   * What this pins is the wiring rather than the filing — the release download is a
+   * network seam, and `lib/update-follow-up.test.ts` covers the whole path with it
+   * injected. Here the tree is a real checkout whose history carries no overwrite commit,
+   * so the recomputation refuses: no issue reaches `gh`, and the run still ends green,
+   * because a follow-up that could not be established is not a CI verdict.
+   */
+  test("an exempted update reads its own history for the follow-up, and refuses rather than opening one", () => {
+    const v = runValidation({
+      asked: false,
+      update: { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" },
+      headTree: { ".github/workflows/atomaton-check.yml": "name: check\n" },
+      headTreeGit: true,
+    });
+    expect(v.status).toBe(0);
+    expect(v.stderr).toContain("no follow-up issue was opened");
+    expect(v.ghCalls.filter((call) => call[0] === "issue" && call[1] === "create")).toEqual([]);
   }, WAIT);
 
   /**

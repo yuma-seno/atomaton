@@ -95,7 +95,8 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { MACHINERY_CODE_ROOTS, isMachineryCodePath } from "../../domain/machinery/machinery-code.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
-import { readLocalManifest, releaseFiles, type ReleaseFiles } from "./lib/release-files.ts";
+import { OVERWRITE_TRAILER, git, gitOrFail } from "./lib/git-read.ts";
+import { readLocalManifest, releaseFiles, type ReleaseFiles, type ReleaseLookup } from "./lib/release-files.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface VerifyUpdateOverwriteArgs {
@@ -118,11 +119,14 @@ function log(message: string): void {
   console.error(`[verify-update-overwrite] ${message}`);
 }
 
-/** The trailer the overwrite commit carries, naming the release whose tree it wrote. */
-export const OVERWRITE_TRAILER = "Atomaton-Overwrite";
-
-/** A release as this check needs it: its files by tag, or the reason it has none. */
-export type ReleaseLookup = (tag: string) => ReleaseFiles | { why: string };
+/**
+ * The trailer, and the two readers both halves of the update lane use.
+ *
+ * Moved to `lib/git-read.ts` when the local differences came to be recomputed
+ * elsewhere: one wrapper for one command, rather than a second copy that drifts.
+ */
+export { OVERWRITE_TRAILER } from "./lib/git-read.ts";
+export type { ReleaseLookup } from "./lib/release-files.ts";
 
 /**
  * `lib/release-files.ts`'s answer, unwrapped.
@@ -181,26 +185,6 @@ function versionOf(root: string): { version: string } | { why: string } {
     return { why: `${path} carries no release version, so whether this pull request is an update cannot be decided` };
   }
   return { version: version.trim() };
-}
-
-/** One `git` invocation against the pull request's tree. */
-function git(root: string, args: readonly string[]): { code: number; bytes: Buffer; text: string; stderr: string } {
-  const run = Bun.spawnSync({ cmd: ["git", "-C", root, ...args], stdout: "pipe", stderr: "pipe" });
-  return {
-    code: run.exitCode ?? 1,
-    bytes: run.stdout ?? Buffer.alloc(0),
-    text: run.stdout?.toString("utf8") ?? "",
-    stderr: run.stderr?.toString("utf8") ?? "",
-  };
-}
-
-/** `git` failing is a refusal with the commands's own words, not a stack trace. */
-function gitOrFail(root: string, args: readonly string[], what: string): { stdout: string } | { why: string } {
-  const result = git(root, args);
-  if (result.code !== 0) {
-    return { why: `could not ${what}: ${result.stderr.trim() || `git exited ${result.code}`}` };
-  }
-  return { stdout: result.text };
 }
 
 /**
