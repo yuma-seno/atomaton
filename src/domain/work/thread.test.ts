@@ -546,7 +546,12 @@ describe("latestRequest", () => {
 
   // `0` is the node's own body: a run with no ask comment mints its marker at claim time
   // (#636), so there is no comment to name and the body's `/<agent>` line is the request.
-  test("a marker that dispatched the node's body spends the body's request", () => {
+  // Serving it does NOT spend it (#1381): a body is not one request made once, it is the
+  // agent the node asks for. Spending it is what left a pull request's second green
+  // verdict with nobody to start — the reviewer had been dispatched off the body, handed
+  // to the engineer, the engineer pushed, and by then every comment was served and the
+  // body counted as used, so the fix cycle ended with a person.
+  test("a marker that dispatched the node's body leaves the body standing", () => {
     const marker = machineAt("DISPATCH engineer FULFILS 0");
     expect(
       latestRequest(
@@ -554,7 +559,7 @@ describe("latestRequest", () => {
         [marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
         markerReaders,
       ),
-    ).toBeUndefined();
+    ).toEqual({ agent: "engineer", claim: { kind: "body", agent: "engineer" } });
   });
 
   test("the body's link is checked against the body's own agent", () => {

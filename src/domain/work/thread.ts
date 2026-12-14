@@ -934,15 +934,21 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read
  *     hand-off left standing this way is a successor dispatched twice, the second run
  *     redoing work the first had already finished.
  *
- * The link is believed only where the thread bears it out — see `dispatchedBy` — and a
- * marker that carries none (every marker written before the field existed) spends
+ * The link is believed only where the thread bears it out — see `dispatchedComments` —
+ * and a marker that carries none (every marker written before the field existed) spends
  * nothing beyond its own answer. That is the accepted cost of dropping the inference
  * this replaced: the thread says which request a dispatch served, or nobody knows.
  *
  * A CLAIM spends nothing: a claim no ending answers is the dead turn `holdHealed` frees
  * and `claim-turn` retakes, so that request is still what a run must be started for
  * (#1207). The scan falls past what is spent to the next request older — a person's
- * command, a request no run has reached, or the body's line.
+ * command, or a request no run has reached.
+ *
+ * The BODY is never spent, and the asymmetry is deliberate (#1381): a comment is one
+ * request made once, while a body's `/<agent>` line is the node's standing statement of
+ * the agent it asks for — on a pull request, the reviewer the checks conclude towards.
+ * Spending it made the second green verdict on a pull request dispatch nobody, because
+ * by then every comment had been served and the body was counted as used.
  *
  * `undefined` when nothing in the thread asks for an agent.
  */
@@ -962,28 +968,36 @@ export function latestRequest(
     const answer = readers.answeredAsk(entry.body);
     if (answer !== undefined && answer > 0) answered.add(answer);
   }
-  const dispatched = dispatchedBy(body, kept, readers);
+  const dispatched = dispatchedComments(kept, readers);
   for (let index = kept.length - 1; index >= 0; index -= 1) {
     const entry = kept[index]!;
     if (entry.quoted) continue;
     const agent = readers.requestedAgent(entry.body);
     if (agent === "") continue;
-    // A request is spent by the ending that answers it, or by a later marker that records
-    // having dispatched it (#1299). A dispatch marker is a request like any other here,
-    // and that second record is what spends it: a dead claim is settled with a
+    // A COMMENT request is spent by the ending that answers it, or by a later marker that
+    // records having dispatched it (#1299). A dispatch marker is a request like any other
+    // here, and that second record is what spends it: a dead claim is settled with a
     // `wrapped-up` record and never with `answers`, so only the link can say the patrol's
     // pass served it (#986/#1207) — without it the old marker stood again once that
     // pass's run ended, and a parked verdict started its agent a second time for one ask.
-    if (answered.has(entry.id) || dispatched.comments.has(entry.id)) continue;
+    if (answered.has(entry.id) || dispatched.has(entry.id)) continue;
     return { agent, claim: { kind: "comment", id: entry.id } };
   }
+  // The body is never spent, and that is the asymmetry the two carriers need (#1381). A
+  // comment is one request made once, so serving it ends it. A body's `/<agent>` line is
+  // what the node was OPENED asking for, and on a pull request it is the standing
+  // statement of who works next once the checks conclude — the reviewer `create_pr` wrote
+  // in. Spending it on the first dispatch ended the fix cycle with the first review: the
+  // reviewer handed off to the engineer, the engineer pushed, and the green verdict over
+  // that push found every comment served and the body already used up, so it dispatched
+  // nobody and the node fell to a person.
   const agent = readers.requestedAgent(body);
-  if (agent === "" || dispatched.body) return undefined;
+  if (agent === "") return undefined;
   return { agent, claim: { kind: "body", agent } };
 }
 
 /**
- * The requests the thread's dispatch markers record having dispatched, checked against
+ * The comments the thread's dispatch markers record having dispatched, checked against
  * the thread itself (#1299).
  *
  * A marker's `atomaton:dispatches` is the dispatcher's own claim about which request it
@@ -996,23 +1010,20 @@ export function latestRequest(
  *     dispatch — and it names an agent;
  *   - the linked comment is on this thread, OLDER than the marker, and asks for that
  *     same agent — a dispatch serves the request in front of it, for the agent it
- *     starts, never a later one or another agent's;
- *   - for `body`, the node's own body asks for that agent.
+ *     starts, never a later one or another agent's.
  *
- * `self` spends nothing here: the marker's own comment is the request it dispatched,
- * and a marker is spent by the ending that answers it, which the walk already reads.
+ * The other two values spend nothing, and neither is a gap. `self` names the marker's own
+ * comment, which the ending answering it spends and this walk already reads. `body`
+ * records a dispatch of the node's own `/<agent>` line (#636) and spends nothing at all:
+ * that line is not a comment on the thread, and a body is not a request served once —
+ * see `latestRequest`.
  */
-function dispatchedBy(
-  body: string,
-  kept: readonly IdentifiedComment[],
-  readers: TurnReaders,
-): { comments: Set<number>; body: boolean } {
+function dispatchedComments(kept: readonly IdentifiedComment[], readers: TurnReaders): Set<number> {
   const comments = new Set<number>();
   // The requests in front of the marker being read, as id -> agent. Built in the same
   // walk, so "older" is the shaped thread's own order rather than a comparison of ids
   // that a removed comment would break.
   const before = new Map<number, string>();
-  let spentBody = false;
   for (const entry of kept) {
     if (entry.quoted) continue;
     const agent = readers.requestedAgent(entry.body);
@@ -1023,16 +1034,12 @@ function dispatchedBy(
     // dispatch most often serves.
     const link =
       entry.isHuman || !readers.isDispatchMarker(entry.body) ? undefined : readers.dispatches(entry.body);
-    if (link !== undefined && agent !== "") {
-      if (link.kind === "body") {
-        if (readers.requestedAgent(body) === agent) spentBody = true;
-      } else if (link.kind === "comment" && before.get(link.id) === agent) {
-        comments.add(link.id);
-      }
+    if (link !== undefined && link.kind === "comment" && agent !== "" && before.get(link.id) === agent) {
+      comments.add(link.id);
     }
     before.set(entry.id, agent);
   }
-  return { comments, body: spentBody };
+  return comments;
 }
 
 /**

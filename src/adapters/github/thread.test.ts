@@ -296,6 +296,50 @@ describe("latestRequestOn", () => {
     expect(request.hold).toEqual({ kind: "free" });
   });
 
+  /**
+   * #1381: the whole fix cycle, as the wire writes it, and the body's line still
+   * standing at the end of it.
+   *
+   * The pull request was opened with `/reviewer`, so the first review was dispatched off
+   * the body and its marker recorded that (`atomaton:dispatches=0`). That reviewer handed
+   * off to the engineer, the engineer's marker recorded serving the hand-off, and the
+   * engineer's own run then ended `waiting` — the park a validation collects. Every
+   * COMMENT on this thread is served by the time the verdict lands, so the body is the
+   * only request left, and it is the one the pull request asks for.
+   *
+   * This is the shape that recurs in the field (atoma PR #193): the body counted as
+   * spent, the read answered "nothing is standing", and the green verdict dispatched
+   * nobody — the park was written off and a person held the pull request instead.
+   */
+  test("the park a fix cycle leaves routes back to the reviewer the body names", () => {
+    const request = latestRequest("/reviewer\n\nPart of #157", [
+      comment(
+        1,
+        "2026-12-14T04:47:00Z",
+        "<!-- atomaton:dispatch=reviewer -->\n<!-- atomaton:dispatches=0 -->\n<!-- atomaton:took=1 run=11 -->\nAtomaton: `reviewer` starting on this pull request.",
+      ),
+      comment(
+        2,
+        "2026-12-14T04:49:00Z",
+        "One thing to fix.\n\n/engineer\n<!-- atomaton:agent=reviewer -->\n<!-- atomaton:ended=handoff answers=1 run=11 -->",
+      ),
+      comment(
+        3,
+        "2026-12-14T04:50:00Z",
+        "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatches=2 -->\n<!-- atomaton:took=3 run=21 -->\nAtomaton: `engineer` starting on this pull request.",
+      ),
+      comment(
+        4,
+        "2026-12-14T04:54:00Z",
+        "<!-- atomaton:agent=engineer -->\n<!-- atomaton:changed=yes -->\n<!-- atomaton:ended=waiting answers=3 run=21 -->\nFixed the test that was failing.",
+      ),
+    ]) as { newestRequest?: { agent: string; claim?: unknown }; hold?: unknown };
+
+    // The body is the request, and the park is the hold a green verdict collects in.
+    expect(request.newestRequest).toEqual({ agent: "reviewer", claim: { kind: "body", agent: "reviewer" } });
+    expect(request.hold).toEqual({ kind: "parked" });
+  });
+
   // The hold half, from real tags. A run parked the turn on the pull request it
   // opened (the `create_pr` ending), and the validating machinery is the promised
   // collector: the green verdict may start the reviewer the body names.

@@ -31,13 +31,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENT_TAG, CHANGED_TAG, ENDED_TAG } from "../../src/adapters/github/tags.ts";
 import { endingWalkReaders, readers } from "../../src/adapters/github/thread.ts";
-import { decideValidationOutcome } from "../../src/domain/work/pr-validation.ts";
+import { decideValidationOutcome, handsToPerson } from "../../src/domain/work/pr-validation.ts";
 import { endingLeftBy } from "../../src/domain/work/run-report.ts";
 import { addressed } from "../../src/domain/work/testing/addressee.ts";
 import { addresseeName } from "../../src/domain/work/addressee.ts";
 import {
   askStanding,
   askSuperseded,
+  latestRequest,
   shapedThread,
   threadHold,
   type IdentifiedComment,
@@ -225,6 +226,70 @@ describe("the recovery, from the thread the ending left (#937)", () => {
     // The dispatch quotes this run's result comment as its ask, and #282's comparison
     // finds no verdict on the thread answering it: the reviewer delivered none.
     expect(askSuperseded(entries, readers, 600, "reviewer", true)).toBeUndefined();
+  });
+
+  /**
+   * Criterion 3 over a thread the WIRE wrote, with the request read OFF it (#1381).
+   *
+   * The assertion above hands the verdict a request built by hand, and that is the gap
+   * the field fell through: the routing's real input is `latestRequest`, and on a
+   * pull request past its first review every comment has been served. Here the thread is
+   * the whole fix cycle — the body's `/<agent>` line the first review was dispatched off,
+   * that marker recording it (`atomaton:dispatches=0`), the reviewer's hand-off, the
+   * engineer's marker serving it, and the engineer's `waiting` park, which is the ending
+   * that armed this validation. Only the body is left asking, and a green verdict has to
+   * dispatch it: nothing else in that thread will ever name the reviewer again, and the
+   * alternative — `handsToPerson` — writes `waiting-for-person` over work whose reviewer
+   * has not seen the fix.
+   */
+  test("green over a served fix cycle dispatches the reviewer the body names, and hands nobody a person's turn", () => {
+    const cycle: IdentifiedComment[] = [
+      {
+        id: 700,
+        isHuman: false,
+        body: "<!-- atomaton:dispatch=reviewer -->\n<!-- atomaton:dispatches=0 -->\n<!-- atomaton:took=700 run=11 -->\nAtomaton: `reviewer` starting on this pull request.",
+      },
+      {
+        id: 710,
+        isHuman: false,
+        body: `<!-- atomaton:agent=reviewer -->\n<!-- atomaton:ended=handoff answers=700 run=11 -->\n\nOne thing to fix.\n\n/engineer`,
+      },
+      {
+        id: 720,
+        isHuman: false,
+        body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatches=710 -->\n<!-- atomaton:took=720 run=21 -->\nAtomaton: `engineer` starting on this pull request.",
+      },
+      {
+        id: 730,
+        isHuman: false,
+        body: `<!-- atomaton:agent=engineer -->\n<!-- atomaton:changed=yes -->\n<!-- atomaton:ended=waiting answers=720 run=21 -->\n\nFixed the test that was failing.`,
+      },
+    ];
+    const cycleShaped = shapedThread(cycle, readers);
+    const cycleHold = threadHold(cycleShaped.events, cycleShaped.openClaim);
+    expect(cycleHold).toEqual({ kind: "parked" });
+
+    // The request the validation routes by: the pull request's own `/<agent>` line, the
+    // one `create_pr` wrote and every review since has been served under.
+    const standing = latestRequest("/reviewer\n\nPart of #157", cycle, readers);
+    expect(standing).toEqual({ agent: "reviewer", claim: { kind: "body", agent: "reviewer" } });
+
+    const outcome = decideValidationOutcome({
+      conclusion: "success",
+      reviewerRequest: { agent: REVIEWER, claim: standing!.claim },
+      engineerAgent: ENGINEER,
+      hold: cycleHold,
+    });
+    expect(outcome.verdict).toBe("passed");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+    // The label half: a verdict that dispatches somebody is not the hand-over that writes
+    // `waiting-for-person` or writes the park off.
+    expect(handsToPerson(outcome, cycleHold)).toBe(false);
+
+    // And the dispatch would not be refused at its own verification, which quotes the
+    // park's comment as the ask: the judgement the machinery makes before it starts the
+    // run reads this same thread.
+    expect(askSuperseded(cycle, readers, 730, "reviewer", true)).toBeUndefined();
   });
 
   /**
