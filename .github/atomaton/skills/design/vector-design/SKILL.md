@@ -161,8 +161,7 @@ that order.
 ## The check loop
 
 `render` returns the PNG inline, so the loop is short and should be used more
-than once — a project that declares no renderer is one where these are the checks
-written into the handover for whoever can:
+than once:
 
 1. render at the smallest size the brief names (`width: 24`), and look — this is
    the size that decides whether the mark works;
