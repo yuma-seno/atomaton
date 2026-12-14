@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, copyFileSync } from "node:fs";
 
 const dir = "/tmp/atomaton-workspace/design";
-copyFileSync(`${dir}/dashboard-v5.html`, `${dir}/live-test.html`);
+copyFileSync(`${dir}/dashboard-v6.html`, `${dir}/live-test.html`);
 const server = Bun.serve({
   port: 8788,
   async fetch(req) {
@@ -25,7 +25,7 @@ await send("Page.enable");
 await send("Page.navigate", { url: "http://127.0.0.1:8788/live-test.html" });
 await new Promise((r) => setTimeout(r, 1500));
 
-await evalJs(`document.querySelector(".search input").value = "kept-typing"; null`);
+await evalJs(`document.querySelector(".search input").value = "kept-typing"; document.getElementById("collapseall").click(); null`);
 const before = await evalJs(`JSON.stringify({ build: document.body.dataset.build, swaps: window.__atomatonSwaps })`);
 console.log("before  ", before);
 
@@ -39,7 +39,8 @@ writeFileSync(`${dir}/live-test.html`, next);
 await new Promise((r) => setTimeout(r, 12000));
 const after = await evalJs(`JSON.stringify({ build: document.body.dataset.build, swaps: window.__atomatonSwaps,
   marker: !!document.querySelector('[data-fresh="1"]'), typed: document.querySelector(".search input").value,
-  rows: document.querySelectorAll(".row").length, requests304: 0 })`);
+  rows: document.querySelectorAll(".row").length,
+  openTrees: [...document.querySelectorAll("details.node")].filter(d=>d.open).length })`);
 console.log("after   ", after);
 server.stop(true);
 ws.close();

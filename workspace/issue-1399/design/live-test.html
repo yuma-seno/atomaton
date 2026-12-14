@@ -38,8 +38,34 @@
     --done:#5A6472; --done-bg:#F1F2F4; --done-bar:#D5DAE2;
     /* a pull request's own two colours: GitHub's purple for the row, and for merged */
     --pr:#6E40C9; --pr-bg:#F3EEFC; --pr-rail:#D9CCF6;
+    /* edges, tints and rings, so the whole page can turn over */
+    --edge:#B9C0CB; --tint-need:#FFFCFB; --tint-need-hover:#FEF8F7;
+    --tint-pr:#FDFCFF; --tint-pr-hover:#F9F6FE; --menu-on:#F2F6FF;
+    --meter:#E6E9ED; --dot-off:#AEB6C2; --dash:#C3C9D2; --live-ring:#D5E0FA;
+    --muted-2:#9AA2AE; --av-ring:#DCE1E8; --pr-ink-hover:#553093;
+    --shadow:0 14px 30px -12px rgba(16,24,40,.34);
+    --shadow-sm:0 1px 2px rgba(16,24,40,.18);
+    --ring:0 0 0 3px rgba(29,78,216,.08);
     --mono: ui-monospace, "DejaVu Sans Mono", "SF Mono", Menlo, monospace;
     --sans: system-ui, -apple-system, "Segoe UI", "Liberation Sans", Arial, sans-serif;
+  }
+  /* ---------- dark: the same page, turned over ---------- */
+  :root[data-theme="dark"]{
+    color-scheme:dark;
+    --ground:#0D1014; --paper:#15191F; --line:#252B34; --line-soft:#1D222A;
+    --ink:#E4E8EE; --ink2:#A3ADBA; --ink3:#8A94A2; --hover:#1A1F27;
+    --run:#7BA4FF; --run-bg:#1B2740; --run-bar:#3E5C96;
+    --need:#FF958A; --need-bg:#3A1E1C; --need-bar:#7E352E;
+    --open:#5BC994; --open-bg:#132C1F; --open-bar:#2E6344;
+    --done:#95A1B0; --done-bg:#212730; --done-bar:#39424F;
+    --pr:#B591FF; --pr-bg:#231B36; --pr-rail:#43305F;
+    --edge:#39424F; --tint-need:#191315; --tint-need-hover:#1F181A;
+    --tint-pr:#17131E; --tint-pr-hover:#1E1828; --menu-on:#1B2437;
+    --meter:#252B34; --dot-off:#545E6C; --dash:#49525F; --live-ring:#22304C;
+    --muted-2:#6E7987; --av-ring:#252B34; --pr-ink-hover:#CBB2FF;
+    --shadow:0 16px 34px -14px rgba(0,0,0,.72);
+    --shadow-sm:0 1px 2px rgba(0,0,0,.5);
+    --ring:0 0 0 3px rgba(123,164,255,.18);
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--ground);color:var(--ink);font:13px/1.5 var(--sans)}
@@ -59,9 +85,9 @@
   .needpill .pip{width:6px;height:6px;border-radius:50%;background:var(--need)}
   .head-right{display:flex;flex-direction:column;align-items:flex-end;gap:9px}
   .btn-new{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 13px 0 11px;border-radius:7px;
-           background:var(--run);color:#fff;font-size:12.5px;font-weight:600;text-decoration:none;
-           box-shadow:0 1px 2px rgba(16,24,40,.18)}
-  .btn-new:hover{background:#1A45BE}
+           background:var(--run);color:var(--paper);font-size:12.5px;font-weight:600;text-decoration:none;
+           box-shadow:var(--shadow-sm)}
+  .btn-new:hover{filter:brightness(.9)}
   .bar-meta{text-align:right;font-size:11.5px;color:var(--ink3);line-height:1.7}
   .bar-meta b{color:var(--ink2);font-weight:500;font-family:var(--mono)}
   .bar-meta a{color:var(--ink2);text-decoration:none;border-bottom:1px solid var(--line)}
@@ -69,7 +95,7 @@
 
   /* ---------- the filter bar: it stays under the header while the trees scroll ---------- */
   .filters{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--line);
-           box-shadow:0 8px 14px -12px rgba(16,24,40,.5)}
+           box-shadow:0 8px 14px -12px rgba(16,24,40,.35)}
   .filters .wrap{padding:10px 28px 11px}
   .fbar{display:flex;align-items:center;gap:8px}
   .fbar + .fbar{margin-top:9px}
@@ -81,49 +107,55 @@
   .scope > summary{list-style:none;cursor:pointer}
   .scope > summary::-webkit-details-marker{display:none}
   .scope > summary::marker{content:""}
-  .scope[open] > summary{border-color:#B9C0CB;background:var(--hover)}
+  .scope[open] > summary{border-color:var(--edge);background:var(--hover)}
   .scope .menu{position:absolute;top:calc(100% + 6px);left:0;z-index:40;width:236px;padding:6px;
                background:var(--paper);border:1px solid var(--line);border-radius:10px;
-               box-shadow:0 14px 30px -12px rgba(16,24,40,.34)}
+               box-shadow:var(--shadow)}
   .mitem{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;color:var(--ink);
          text-decoration:none;font-size:12.5px}
   .mitem:hover{background:var(--hover)}
   .mitem .mname{flex:1}
   .mitem .n{font:11.5px/1 var(--mono);color:var(--ink3)}
   .mitem .pip{width:7px;height:7px;border-radius:50%;flex:none}
-  .mitem.on{background:#F2F6FF}
+  .mitem.on{background:var(--menu-on)}
   .mitem.on .n{color:var(--ink2)}
   .mrule{height:1px;background:var(--line-soft);margin:6px 4px}
 
   .search{display:flex;align-items:center;gap:8px;height:32px;padding:0 9px 0 10px;border:1px solid var(--line);
           border-radius:8px;background:var(--paper);width:360px;flex:none;color:var(--ink3)}
-  .search:focus-within{border-color:#B9C0CB;box-shadow:0 0 0 3px rgba(29,78,216,.08)}
+  .search:focus-within{border-color:var(--edge);box-shadow:var(--ring)}
   .search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:13px var(--sans);color:var(--ink)}
   .search input::placeholder{color:var(--ink3)}
   .search kbd{font:10.5px/1 var(--mono);border:1px solid var(--line);border-radius:4px;padding:3px 5px;color:var(--ink3)}
   .ctl{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 10px;border:1px solid var(--line);
        border-radius:8px;background:var(--paper);color:var(--ink2);font-size:12px;text-decoration:none;white-space:nowrap}
-  .ctl:hover{border-color:#C9CFD8;background:var(--hover)}
+  .ctl:hover{border-color:var(--edge);background:var(--hover)}
   .ctl .val{color:var(--ink);font-weight:500}
   .ctl .n{font:600 12px/1 var(--mono);color:var(--ink)}
+  button.ctl{font:inherit;cursor:pointer;color:var(--ink2)}
+  button.ctl:hover{color:var(--ink)}
+  button.ctl .ic{font-size:10px;line-height:.4;letter-spacing:-.5px;color:var(--ink3)}
+  button.ctl:hover .ic{color:var(--ink2)}
+  #theme[data-choice="dark"] .ic,#theme[data-choice="auto"] .ic{color:var(--run)}
+  #theme-icon{font-size:13px;line-height:1;letter-spacing:0}
   .caret-d{width:0;height:0;border-left:3.5px solid transparent;border-right:3.5px solid transparent;
            border-top:4px solid var(--ink3);margin-left:1px}
 
   /* the people popover */
   .pop{position:absolute;z-index:30;width:260px;padding:10px;border:1px solid var(--line);border-radius:10px;
-       background:var(--paper);box-shadow:0 14px 30px -12px rgba(16,24,40,.34)}
+       background:var(--paper);box-shadow:var(--shadow)}
   .pop h4{margin:0 0 6px;padding:0 6px;font:10.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
   .pmodes{display:flex;gap:2px;padding:0 4px}
   .pm{display:inline-block;padding:3px 7px;border-radius:6px;font-size:11.5px;color:var(--ink2);text-decoration:none}
-  .pm.on{background:var(--ink);color:#fff}
+  .pm.on{background:var(--ink);color:var(--paper)}
   .pm:hover{background:var(--hover)}
-  .pm.on:hover{background:#000}
+  .pm.on:hover{filter:brightness(.92)}
   .prow{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;text-decoration:none;color:var(--ink)}
   .prow:hover{background:var(--hover)}
   .prow .login{flex:1;font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .prow .c{font:11px/1 var(--mono);color:var(--ink3)}
-  .prow .tick{width:14px;height:14px;border-radius:4px;border:1.5px solid #C9CFD8;flex:none}
-  .prow.on .tick{background:var(--run);border-color:var(--run);box-shadow:inset 0 0 0 2px #fff}
+  .prow .tick{width:14px;height:14px;border-radius:4px;border:1.5px solid var(--edge);flex:none}
+  .prow.on .tick{background:var(--run);border-color:var(--run);box-shadow:inset 0 0 0 2px var(--paper)}
   .pop .rule{height:1px;background:var(--line-soft);margin:8px 0}
   .pop .foot{padding:4px 6px 0;font-size:11.5px;color:var(--ink3)}
 
@@ -143,8 +175,8 @@
   .row{border-top:1px solid var(--line-soft)}
   .tree > details > summary.row{border-top:none}
   .row:hover{background:var(--hover)}
-  .row.needs{background:#FFFCFB}
-  .row.needs:hover{background:#FEF8F7}
+  .row.needs{background:var(--tint-need)}
+  .row.needs:hover{background:var(--tint-need-hover)}
   .row.root{padding-top:10px;padding-bottom:10px}
   .row.root .ttl{font-size:14px;font-weight:600;letter-spacing:-.005em}
 
@@ -169,7 +201,7 @@
   .state.fail{color:var(--need);background:var(--need-bg)}
   .state.green{color:var(--open);background:var(--open-bg)}
   .state.merged{color:var(--pr);background:var(--pr-bg)}
-  .state.draft{color:var(--done);background:var(--done-bg);border:1px dashed #CBD2DC}
+  .state.draft{color:var(--done);background:var(--done-bg);border:1px dashed var(--edge)}
   .state.closed{color:var(--done);background:var(--done-bg)}
 
   .id{display:flex;align-items:center;gap:6px;min-width:0}
@@ -180,18 +212,18 @@
           border-radius:4px;padding:3px 4px;flex:none}
   .issue{display:flex;align-items:baseline;gap:8px;min-width:0}
   .ttl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;text-decoration:underline;
-       text-decoration-color:#CDD4DE;text-decoration-thickness:1px;text-underline-offset:3px}
+       text-decoration-color:var(--edge);text-decoration-thickness:1px;text-underline-offset:3px}
   .ttl:hover{text-decoration-color:currentColor}
   .row.done .ttl{color:var(--ink2)}
-  .row.context .ttl,.row.context .num{color:#9AA2AE}
+  .row.context .ttl,.row.context .num{color:var(--muted-2)}
   .row.context .prog,.row.context .av{opacity:.55}
 
   /* who is on it — the one thing the tree never showed */
   .agent{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:5px;
-         background:#F1F2F4;color:var(--ink2);font:11px/1 var(--mono);white-space:nowrap;width:fit-content;
+         background:var(--done-bg);color:var(--ink2);font:11px/1 var(--mono);white-space:nowrap;width:fit-content;
          max-width:96px;overflow:hidden;text-overflow:ellipsis}
-  .agent .dot{width:5px;height:5px;border-radius:50%;background:#AEB6C2;flex:none}
-  .agent.none{background:transparent;padding:0;color:#C3C9D2}
+  .agent .dot{width:5px;height:5px;border-radius:50%;background:var(--dot-off);flex:none}
+  .agent.none{background:transparent;padding:0;color:var(--dash)}
   /* what the pull request's own checks say, beside whoever is on it */
   .on{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
   .ci{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 6px;border-radius:5px;
@@ -200,17 +232,17 @@
   .ci-run{color:var(--run);background:var(--run-bg)}
   .ci-fail{color:var(--need);background:var(--need-bg)}
   .ci-green{color:var(--open);background:var(--open-bg)}
-  .ci-draft{color:var(--done);background:var(--done-bg);border-color:#CBD2DC;border-style:dashed}
+  .ci-draft{color:var(--done);background:var(--done-bg);border-color:var(--edge);border-style:dashed}
   .ci-merged{color:var(--pr);background:var(--pr-bg)}
   /* the page keeps itself current: a dot that says so */
   .live{display:inline-flex;align-items:center;gap:6px;color:var(--ink3)}
   .live .pulse{width:6px;height:6px;border-radius:50%;background:#0F7A48;box-shadow:0 0 0 3px #E7F4EC}
   .live.swap .pulse{background:#0F7A48;box-shadow:0 0 0 6px #E7F4EC;transition:none}
   .agent.live{background:var(--run-bg);color:var(--run);font-weight:600}
-  .agent.live .dot{background:var(--run);box-shadow:0 0 0 2px #D5E0FA}
+  .agent.live .dot{background:var(--run);box-shadow:0 0 0 2px var(--live-ring)}
 
   .prog{display:flex;align-items:center;gap:7px}
-  .meter{display:flex;width:46px;height:6px;border-radius:3px;overflow:hidden;background:#E6E9ED;flex:none}
+  .meter{display:flex;width:46px;height:6px;border-radius:3px;overflow:hidden;background:var(--meter);flex:none}
   .meter i{display:block;height:100%}
   .prog .t{font:11px/1 var(--mono);color:var(--ink3)}
 
@@ -220,18 +252,18 @@
   .children .children{margin-left:14px}
 
   /* a pull request row: purple rail, purple number, the word PR — three cues, one glance */
-  .prrow{box-shadow:inset 3px 0 0 var(--pr-rail);background:#FDFCFF}
-  .prrow:hover{background:#F9F6FE}
+  .prrow{box-shadow:inset 3px 0 0 var(--pr-rail);background:var(--tint-pr)}
+  .prrow:hover{background:var(--tint-pr-hover)}
   .prrow .id .num{color:var(--pr)}
-  .prrow .id .num:hover{color:#553093}
+  .prrow .id .num:hover{color:var(--pr-ink-hover)}
   .prsum{display:none}
 
   /* who opened it (full size) and who joined the thread (smaller) */
   .who{display:flex;align-items:center;justify-content:flex-end;gap:3px}
   .av{display:inline-flex;align-items:center;justify-content:center;width:21px;height:21px;border-radius:50%;
       color:#fff;font:600 10px/1 var(--sans);text-decoration:none;
-      box-shadow:0 0 0 2px var(--paper),0 0 0 3px #DCE1E8;background:var(--bg,#7A8595);flex:none}
-  .av.sm{width:18px;height:18px;font-size:9px;box-shadow:0 0 0 1px #E3E7ED}
+      box-shadow:0 0 0 2px var(--paper),0 0 0 3px var(--av-ring);background:var(--bg,#7A8595);flex:none}
+  .av.sm{width:18px;height:18px;font-size:9px;box-shadow:0 0 0 2px var(--paper),0 0 0 3px var(--av-ring)}
   .more{font:11px/1 var(--mono);color:var(--ink3);margin-left:2px}
   .age{font:11.5px/1 var(--mono);color:var(--ink3);text-align:right}
 
@@ -250,10 +282,15 @@
   /* ---------- narrow: the pull requests fold, and the row keeps three bands ---------- */
   @media (max-width: 900px){
     .wrap{padding:0 14px}
-    .bar-inner{flex-direction:column;align-items:stretch;gap:10px;padding:13px 14px 12px}
+    .bar-inner{flex-direction:column;align-items:stretch;gap:8px;padding:11px 14px 10px}
     .head-right{flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
     .bar-meta{text-align:left}
-    .filters .wrap{padding:9px 14px 10px}
+    .filters .wrap{padding:8px 14px 9px}
+    button.ctl .lbl{display:none}
+    button.ctl{width:30px;padding:0;justify-content:center;flex:none}
+    .fbar{gap:4px}
+    .result{order:0;width:auto;margin-left:auto}
+    .row > .caret{padding-top:0}
     .fbar{gap:6px;flex-wrap:wrap}
     .result{order:9;width:100%;margin-left:0;text-align:right}
     .search{width:100%;order:-1;height:36px}
@@ -273,7 +310,7 @@
     .children{margin-left:14px}
     .children .row{padding-left:8px}
     .children .children{margin-left:8px}
-    .av{width:19px;height:19px}.av.sm{width:17px;height:17px}
+    .av{width:18px;height:18px}.av.sm{width:16px;height:16px}
     /* the pull requests of an issue fold under one line */
     .prsum{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 10px;font-size:11.5px;color:var(--ink3);
            cursor:pointer;list-style:none;border-top:1px solid var(--line-soft)}
@@ -286,31 +323,36 @@
 
   /* ---------- phone: one row becomes a card, four things wide and no more ---------- */
   @media (max-width: 560px){
-    h1{font-size:19px}
+    h1{font-size:18px}
     .needpill{height:21px;padding:0 8px}
     .bar-meta{font-size:11px}
-    .tree{border-radius:8px;margin-bottom:8px}
-    .row{grid-template-columns:16px auto minmax(0,1fr) auto;
+    .tree{border-radius:8px;margin-bottom:7px}
+    .row{grid-template-columns:14px auto minmax(0,1fr) auto;
          grid-template-areas:"caret state id age" "title title title title" "on on on who";
-         align-items:center;gap:7px 8px;padding:12px 12px 12px 10px}
+         align-items:center;gap:3px 8px;padding:10px 10px 11px 6px}
     .row > .caret{grid-area:caret;align-self:center;padding:0}
     .row > .state{grid-area:state}
     .row > .id{grid-area:id;padding:0}
     .row > .age{grid-area:age;justify-self:end;font-size:11px}
     .row > .issue{grid-area:title}
-    .row > .on{grid-area:on;margin:0}
+    .row > .on{grid-area:on;margin:4px 0 0}
     .row > .who{grid-area:who;justify-self:end;margin:0}
     .row > .prog{display:none}
-    .issue .ttl{white-space:normal;font-size:13.5px;line-height:1.42}
+    .issue .ttl{white-space:normal;font-size:13.5px;line-height:1.34}
     .children .ttl{font-size:13px}
-    .row.root{padding:13px 12px 13px 10px}
+    .row.root{padding:11px 10px 12px 6px}
     .row.root .ttl{font-size:15px}
+    .ctl .pre{display:none}
     .row.root .num{font-size:13px}
-    .children{margin-left:10px}
-    .children .row{padding-left:9px}
-    .children .children{margin-left:6px}
+    .children{margin-left:9px}
+    .children .row{padding-left:7px}
+    .children .children{margin-left:5px}
     .prsum{padding:9px 12px 9px 10px;font-size:12px}
     .agent.none{display:none}
+    /* no agent and no CI: the row does not need its third band */
+    .row:not(:has(.agent:not(.none))) > .on{display:none}
+    .row:not(:has(.agent:not(.none))) > .who{grid-area:1 / 3;justify-self:end;margin:0}
+    .row:not(:has(.agent:not(.none))) > .age{grid-area:1 / 4}
     .row{gap:5px 8px}
     .legend span:has(.prlbl) em{display:none}
     footer .legend{font-size:11px}
@@ -331,7 +373,7 @@
     </div>
     <div class="head-right">
       <a class="btn-new" href="https://github.com/yuma-seno/atomaton/issues/new">
-        <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><path d="M6.5 1v11M1 6.5h11" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><path d="M6.5 1v11M1 6.5h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         New issue
       </a>
       <div class="bar-meta" data-live="meta">
@@ -346,7 +388,7 @@
 <div class="filters">
   <div class="wrap" style="position:relative">
     <div class="fbar">
-      <details class="scope" __SCOPE_OPEN__>
+      <details class="scope">
         <summary class="ctl">Show: <span class="val">Active</span> <span class="n">12</span> <span class="caret-d"></span></summary>
         <div class="menu">
           <a class="mitem on" href="#"><span class="mname">Active</span><span class="n">12</span></a>
@@ -362,15 +404,24 @@
     </div>
     <div class="fbar">
       <label class="search">
-        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.4" fill="none" stroke="#6B7280" stroke-width="1.5"/><path d="M9.4 9.4L13 13" stroke="#6B7280" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.4 9.4L13 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
         <input type="search" placeholder="Search titles and #numbers" aria-label="Search issues by title or number">
         <kbd>/</kbd>
       </label>
       <a class="ctl" style="margin-left:auto" href="#people">
-        <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="4.2" r="2.6" fill="none" stroke="#6B7280" stroke-width="1.4"/><path d="M1.6 12c.5-2.4 2.5-3.8 4.9-3.8s4.4 1.4 4.9 3.8" fill="none" stroke="#6B7280" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="4.2" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1.6 12c.5-2.4 2.5-3.8 4.9-3.8s4.4 1.4 4.9 3.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
         People <span class="caret-d"></span>
       </a>
-      <a class="ctl" href="#sort">Sort: <span class="val">Needs you first</span> <span class="caret-d"></span></a>
+      <a class="ctl" href="#sort"><span class="pre">Sort: </span><span class="val">Needs you first</span> <span class="caret-d"></span></a>
+      <button class="ctl" id="expandall" title="Open every tree and every pull request group">
+        <span class="ic">▾▾</span><span class="lbl">Expand all</span>
+      </button>
+      <button class="ctl" id="collapseall" title="Fold every tree to its roots">
+        <span class="ic">▴▴</span><span class="lbl">Collapse all</span>
+      </button>
+      <button class="ctl" id="theme" title="Theme">
+        <span class="ic" id="theme-icon">◐</span><span class="lbl tlabel">Auto</span>
+      </button>
     </div>
   </div>
 </div>
@@ -662,6 +713,58 @@ function applyState() {
 }
 applyState();
 
+/* Theme: Auto follows the browser until the person picks one. The choice rides
+   along in localStorage, so the next visit opens the way they left it. */
+(() => {
+  const KEY = "atomaton-theme";
+  const mq = matchMedia("(prefers-color-scheme: dark)");
+  const btn = document.getElementById("theme");
+  const icon = document.getElementById("theme-icon");
+  const label = btn && btn.querySelector(".tlabel");
+  const memory = { get: () => "auto", set: () => {} };
+  let store = memory;
+  try {
+    localStorage.setItem("atomaton-theme", localStorage.getItem(KEY) || "auto");
+    store = { get: () => localStorage.getItem(KEY) || "auto", set: (v) => localStorage.setItem(KEY, v) };
+  } catch {
+    // a file:// page has no storage: the theme still switches, it just forgets
+  }
+
+  function draw() {
+    const choice = store.get();
+    const dark = choice === "dark" || (choice === "auto" && mq.matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    if (!btn) return;
+    btn.dataset.choice = choice;
+    btn.setAttribute("aria-label", "Theme: " + choice + (choice === "auto" ? ", follows your browser" : ""));
+    btn.title = btn.getAttribute("aria-label");
+    if (label) label.textContent = choice[0].toUpperCase() + choice.slice(1);
+    if (icon) icon.textContent = choice === "auto" ? "◐" : choice === "dark" ? "☾" : "☀";
+  }
+
+  if (btn) {
+    btn.addEventListener("click", () => {
+      store.set({ auto: "light", light: "dark", dark: "auto" }[store.get()]);
+      draw();
+    });
+  }
+  mq.addEventListener("change", () => {
+    if (store.get() === "auto") draw();
+  });
+  draw();
+})();
+
+/* Fold everything, or open everything. A pull request group a person opened by
+   hand counts as theirs from then on. */
+for (const [id, open] of [["expandall", true], ["collapseall", false]]) {
+  document.getElementById(id)?.addEventListener("click", () => {
+    document.querySelectorAll("details.node, details.prfold").forEach((d) => {
+      d.open = open;
+      if (d.classList.contains("prfold")) d.dataset.seen = "1";
+    });
+  });
+}
+
 /* Keeps the page current without a reload.
    Every 10s, and the moment the tab comes back, fetch this same URL and compare
    the build stamp on <body>. When it moved, replace the regions the generator
@@ -696,10 +799,20 @@ applyState();
     timer = setTimeout(tick, Math.min(POLL * 2 ** fails, MAX));
   }
 
+  // a fold is the person's, not the generator's: it has to survive the swap
+  const keyOf = (d) => {
+    if (d.classList.contains("node")) return "n:" + (d.querySelector(".num")?.textContent ?? "");
+    const pr = d.querySelector(".num")?.textContent ?? "";
+    return "p:" + pr;
+  };
+  const folded = () =>
+    [...document.querySelectorAll("details.node, details.prfold")].filter((d) => !d.open).map(keyOf);
+
   function swap(doc) {
     const input = document.querySelector(".search input");
     const typed = input ? input.value : "";
     const y = window.scrollY;
+    const keep = new Set(folded());
     // a menu open in the old DOM has nowhere to be in the new one
     document.querySelectorAll(".fbar details[open]").forEach((d) => (d.open = false));
     for (const name of REGIONS) {
@@ -708,6 +821,9 @@ applyState();
       if (here && next) here.replaceWith(document.importNode(next, true));
     }
     document.body.dataset.build = stamp(doc);
+    for (const d of document.querySelectorAll("details.node, details.prfold")) {
+      if (keep.has(keyOf(d))) d.open = false;
+    }
     const back = document.querySelector(".search input");
     if (back) back.value = typed;
     applyState();
