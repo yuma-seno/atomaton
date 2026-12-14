@@ -47,6 +47,7 @@ type Step = {
 type Job = {
   if?: string;
   needs?: string[];
+  "timeout-minutes"?: number;
   permissions?: Record<string, string>;
   secrets?: unknown;
   outputs?: Record<string, string>;
@@ -169,6 +170,71 @@ describe("the second stage of an update pull request's validation", () => {
     expect(machinery.outputs?.exempt, "beside the first stage's answer, which gates it").toBe(
       "${{ steps.entry.outputs.exempt }}",
     );
+  });
+
+  /**
+   * Criterion 1's other half, and the one the first draft of this change got wrong: a job
+   * that runs a machinery script runs it from ITS OWN checkout — `WORKTREE_MACHINERY` is `.`
+   * — so a job whose only checkout is the pull request's, under `pr-head/`, has no script at
+   * all and fails with "module not found" before the release's verifier is ever asked.
+   *
+   * Asserted for every job in the workflow rather than for this one, because the same mistake
+   * is available to any job that runs a script, and a green undo is what it produces: the
+   * step fails, the fallback in the shell writes a problem, and the verdict is red for a
+   * reason that reads like a defect in the release.
+   */
+  test("every job that runs a machinery script has the default branch checked out for it", () => {
+    const jobs = Object.entries(load("atomaton-validate-pr.yml").jobs ?? {});
+    const running = jobs.filter(([, job]) =>
+      (job.steps ?? []).some((step) => (step.run ?? "").includes("./.github/atomaton-runtime/scripts/")),
+    );
+    expect(running.map(([name]) => name).length, "some job runs a machinery script").toBeGreaterThan(0);
+    for (const [name, job] of running) {
+      const root = (job.steps ?? []).find(
+        (step) => step.uses?.startsWith("actions/checkout@") && step.with?.path === undefined,
+      );
+      expect(root, `${name} runs a machinery script but checks out no tree to run it from`).toBeDefined();
+    }
+  });
+
+  /**
+   * The commit the first stage proved, published for the stage that has to run its bytes.
+   *
+   * The branch's head is not that commit — the follow-up commits sit on top of it — so a
+   * stage without it can only run the head's copy of the verifier, which is the pull
+   * request's own program judging the pull request.
+   */
+  test("the proved commit is published by the job that resolved it, and reaches the stage", () => {
+    const tighten = job("machinery");
+    expect(tighten.outputs?.overwrite, "resolved by the first stage and published").toBe(
+      "${{ steps.entry.outputs.overwrite }}",
+    );
+    const definitions = stepRunning(job("definitions").steps ?? [], SECOND_STAGE);
+    expect(argument(definitions, "--overwrite"), "and handed to the runner as the commit to run").toBe(
+      "${{ needs.machinery.outputs.overwrite }}",
+    );
+  });
+
+  /**
+   * The runner reads the commit's objects out of the pull request's clone, so that clone needs
+   * its history: the overwrite commit is an ancestor of the head, not the head.
+   */
+  test("the pull request's clone carries the history the extraction reads", () => {
+    const definitions = job("definitions");
+    const head = (definitions.steps ?? []).find(
+      (step) => step.uses?.startsWith("actions/checkout@") && step.with?.path !== undefined,
+    );
+    expect(head?.with?.["fetch-depth"], "the overwrite commit is reachable from the head, not the head").toBe(0);
+  });
+
+  /**
+   * The job's budget covers the steps it actually runs, one of which installs the atoma CLI
+   * and documents a worst case of about twelve minutes. A budget below that turns a network
+   * hiccup into a red update pull request — safe, since the verdict reads a timeout as "did
+   * not complete", but red for a reason nobody in the pull request caused.
+   */
+  test("its budget is sized for its own install step", () => {
+    expect(job("definitions")["timeout-minutes"]).toBeGreaterThanOrEqual(30);
   });
 
   /**

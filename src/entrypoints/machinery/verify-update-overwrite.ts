@@ -110,6 +110,17 @@ export interface VerifyUpdateOverwriteArgs {
   report?: string;
   /** Where to write why the deliverable check does not apply. Written empty when it does. */
   exempt?: string;
+  /**
+   * Where to write the SHA of the commit the exemption rests on. Written empty otherwise.
+   *
+   * The second stage (#1375) runs the release's verifier out of THAT commit's tree rather
+   * than out of the branch's head, because that commit is the tree this comparison proved.
+   * A follow-up commit can rewrite any module under the runtime root, and a stage that ran
+   * the head's copy would be running bytes nobody compared — chosen, in effect, by the pull
+   * request it is judging. So the commit this check resolved is the one thing the stage
+   * below cannot work out for itself.
+   */
+  commit?: string;
 }
 
 export const ref = defineScript<VerifyUpdateOverwriteArgs>(import.meta.url);
@@ -412,6 +423,7 @@ function main(): void {
       base: { type: "string" },
       report: { type: "string" },
       exempt: { type: "string" },
+      commit: { type: "string" },
     },
   });
   const root = values.root?.trim() || ".";
@@ -429,6 +441,7 @@ function main(): void {
   const { problems, exempt } = reportsFor(verdict);
   writeReport(values.report, problems);
   writeReport(values.exempt, exempt);
+  writeReport(values.commit, verdict.kind === "exempted" ? [verdict.commit] : []);
 
   if (verdict.kind === "refused") {
     log(`refused (${verdict.problems.length} problem(s))`);

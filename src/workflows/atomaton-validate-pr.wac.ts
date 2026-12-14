@@ -101,6 +101,14 @@ const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.tx
  */
 const UPDATE_REPORT = "${RUNNER_TEMP}/atomaton-update-overwrite-problems.txt";
 const UPDATE_EXEMPT = "${RUNNER_TEMP}/atomaton-update-exempt.txt";
+/**
+ * The commit the exemption rests on, written by the first stage and published below.
+ *
+ * The second stage runs the release's verifier out of THAT commit's tree, not out of the
+ * branch's head: the head carries follow-up commits, and one of them can rewrite the
+ * verifier. Only the job that resolved the commit can name it.
+ */
+const OVERWRITE_COMMIT = "${RUNNER_TEMP}/atomaton-overwrite-commit.txt";
 
 /**
  * Ask the one question the base's machinery CAN answer about a tree from another
@@ -143,6 +151,7 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyUpdateOverwriteRef, {
     base: machineryRoot(WORKTREE_MACHINERY),
     report: UPDATE_REPORT,
     exempt: UPDATE_EXEMPT,
+    commit: OVERWRITE_COMMIT,
   })} || STATUS=\$?
 if [ "\$STATUS" -ne 0 ] && [ ! -s "${UPDATE_REPORT}" ]; then
   echo "::error::the update overwrite check did not run and gave no reason; see the log above"
@@ -235,6 +244,7 @@ const entryStep = new TypedOutputsStep(
     env: { GH_TOKEN: "${{ github.token }}" },
     run: `NOTE="$(tr '\\n' ' ' < "${UPDATE_EXEMPT}")"
 echo "exempt=\${NOTE}" >> "\$GITHUB_OUTPUT"
+echo "overwrite=\$(cat "${OVERWRITE_COMMIT}")" >> "\$GITHUB_OUTPUT"
 if [ -z "\${NOTE}" ]; then
   echo "entry=" >> "\$GITHUB_OUTPUT"
   exit 0
@@ -246,7 +256,7 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, releaseVerifyEntryRef, {
 echo "entry=\$(cat "${VERIFY_ENTRY}")" >> "\$GITHUB_OUTPUT"
 `,
   },
-  ["exempt", "entry"] as const,
+  ["exempt", "entry", "overwrite"] as const,
 );
 
 /**
@@ -273,7 +283,11 @@ const machineryJob = new DefinedJob(
     // A full clone of the branch plus one release asset. Minutes, not a wait.
     "timeout-minutes": WAIT_MARGIN_MINUTES,
     permissions: { contents: "read" },
-    outputs: { exempt: entryStep.outputs.exempt, entry: entryStep.outputs.entry },
+    outputs: {
+      exempt: entryStep.outputs.exempt,
+      entry: entryStep.outputs.entry,
+      overwrite: entryStep.outputs.overwrite,
+    },
   },
   [
     defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
@@ -311,12 +325,14 @@ const definitionsStep = new TypedOutputsStep(
     name: "Judge this tree's definitions with the release's own verifier",
     id: "definitions",
     shell: "bash",
-    // The entry, and nothing else, is handed to the program. It runs from the tree's own
-    // root, so the release's rules for its own version are the ones compiled into it.
+    // The entry and the commit that was proved, and nothing else. The runner extracts the
+    // entry out of that commit's tree and runs it from there against `pr-head`: what executes
+    // is what the first stage compared, and what it reads is the tree under judgement.
     run: `STATUS=0
 ${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyFollowedDefinitionsRef, {
   root: PR_HEAD_DIR,
   entry: machineryJob.outputs.entry,
+  overwrite: machineryJob.outputs.overwrite,
   report: DEFINITIONS_REPORT,
 })} || STATUS=\$?
 if [ ! -s "${DEFINITIONS_REPORT}" ] && [ "\$STATUS" -ne 0 ]; then
@@ -333,7 +349,12 @@ const definitionsJob = new DefinedJob(
   "definitions",
   {
     "runs-on": "ubuntu-latest",
-    "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+    // Not the five minutes a script job gets: this one installs the atoma CLI as well, and
+    // that step's own retry loop documents a worst case of about twelve minutes on a bad
+    // day. Timing out here is safe — the verdict reads it as "did not complete" and goes red
+    // — but it makes a network hiccup a red update pull request, so the budget is the thirty
+    // minutes every other job that installs the CLI gives itself.
+    "timeout-minutes": 30,
     // Only where the first stage proved the bytes. A job that ran the release's program
     // against a tree nobody had proved is a job running the pull request's code.
     if: JobCondition.isNot(machineryJob.rawOutputs.exempt, ""),
@@ -347,9 +368,16 @@ const definitionsJob = new DefinedJob(
     outputs: { problems: definitionsStep.outputs.problems },
   },
   [
+    // The runner is machinery and runs from the default branch's checkout, like every other
+    // script here; `pr-head` beside it is the tree it judges, and the extraction reads the
+    // git objects under `pr-head`, so that clone carries its history.
+    defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
     dataCheckout("Checkout the pull request's own tree, as data", {
       ref: "${{ inputs.branch }}",
       path: PR_HEAD_DIR,
+      // The overwrite commit is an ancestor of this branch, not its head: a shallow clone
+      // cannot hand it to the extraction.
+      "fetch-depth": 0,
     }),
     new SetupBunAction({ name: "Setup Bun" }),
     installAtomaCliStep(ATOMA_DEFAULT_VERSION),
