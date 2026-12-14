@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1376: 更新PRの最終判定を通常CI＋reviewerに揃え、checks 消失時と governed path の扱いを明記する\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1367\n\n親 #1367。**追随Issueと第二段検証の Issue に依存する。**\n\n## 1. 最終形は通常のCIとreviewerを通す\n\n追随後（完成形）のヘッドで、通常のCIとreviewerを通った結果だけをマージの根拠にする。上書きだけのヘッド（追随前）の緑は最終判定に使わない。ローカル差分ゼロの更新PRは追随がないので、上書きヘッドがそのまま完成形になる。\n\n## 2. config上書きで checks が消えた状態のCI結果を最終判定に使わない\n\n上書きは `config.yaml` も配布物のもので置き換える。`checks` のエントリが消える／減る状態で走ったCIを「緑だから」と最終判定に使わない。\n\n着手時にまず確かめること: `src/entrypoints/machinery/plan-checks.ts:19-26` は**デフォルトブランチ**の config から `checks` を読む。そのため更新PRのCIは adopter の（旧）checks で走っており、上書き後の checks を検証していない。この事実を契約テストで固定し、最終判定がどのCIに基づくのかを verdict と本文に書く。安全でないと分かった場合は、追随後に再実行されるまで最終判定を出さずに止める。\n\n## 3. governed path を含む更新PRのマージ規則\n\n`.github/**` は `merge.governed_paths` で人のマージになっているが、更新PRは machinery が自分で開いたものとして免除されている（`src/adapters/github/merge-execution.ts:178-232` の `machineryMayMerge`、`.github/atomaton/config.yaml:83-104` の `merge` の段落）。\n\n- 免除の境界は「machinery が自分で開いたPR」のままにする（更新PRは開いた本人がマージする）。\n- 追随コミットはエージェントが積むが、`ATOMATON_UPDATE_TOKEN` のPRの上なので境界は変わらない。\n- 第二段が赤のときはこの免除でもマージしない。\n- `.github/atomaton/config.yaml:95` の「A conflicted application stops at its pull request」は上書き方式では起きないので、新しい止まり方（ローカル差分 → 追随Issue → 第二段）に書き換える。\n\n## 受け入れ条件\n\n1. 追随後のヘッドで通常CIとreviewerが通り、その結果でマージされる（自動マージはローカル差分ゼロのときだけ）。\n2. `checks` が空になる上書きを含む更新PRで、上書きだけのヘッドのCI緑を最終判定に使わないことがテストか契約テストで示されている。\n3. `merge` の段落と `machineryMayMerge` の関係が新しい止まり方に合わせて書かれている（`.github/atomaton/config.yaml`、`docs/runtime/tasks/move-to-a-newer-release.md`）。\n4. `docs/runtime/tasks/move-to-a-newer-release.md` が上書き＋追随の手順になっている（三方向マージとコンフリクト解消の記述を落とす）。\n5. `tests/contract/` に更新PRの最終判定の規則を固定するテストがある。\n\n## 範囲外\n\nレイアウト変更そのもの。レイアウトを動かす版は、この一式が採用先に入ってから。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1376",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T04:17:15Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "f33b22deceb9e50af64b981b3e603781327d15b17d6294bdfb328a2d76c27209",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
