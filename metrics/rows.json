@@ -39808,6 +39808,19 @@
     ]
   },
   {
+    "path": "sessions/issue-1394/atoma.json",
+    "agent": "atoma",
+    "messages": 2,
+    "calls": 0,
+    "failed": 0,
+    "refused": 0,
+    "skills": [],
+    "reported": false,
+    "tools": {},
+    "acts": {},
+    "runs": []
+  },
+  {
     "path": "sessions/issue-149/atomaton.json",
     "agent": "atomaton",
     "messages": 100,
