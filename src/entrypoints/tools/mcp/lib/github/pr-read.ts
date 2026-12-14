@@ -283,7 +283,8 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
   // before: a refused one starts nothing, and a hold standing for a run nobody started
   // makes the guard remove every comment a person writes there. This dispatch names no
   // ask, so no run claims the marker; `validate-pull-request.ts` takes it down where a
-  // verdict dispatches nobody.
+  // verdict dispatches nobody — which, since #1402, is the ordinary outcome once the
+  // body's `/<agent>` line has been spent.
   let holdProblem: string | undefined;
   if (dispatched) {
     // The identity this hold carries (#1318): the head it is validating (so a dispatch

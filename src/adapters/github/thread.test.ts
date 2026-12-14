@@ -283,7 +283,8 @@ describe("latestRequestOn", () => {
     expect(request.hold).toEqual({ kind: "free" });
   });
 
-  // The body's own `/<agent>` line is the standing request: a push is part of the
+  // The body's own `/<agent>` line is the request the node was opened with, standing
+  // until the first dispatch that serves it spends it (#1402): a push is part of the
   // work it asked for, and the hold below is the state that lets the verdict act on
   // it -- that is the standing request's whole purpose now.
   test("the body's own line is the standing request", () => {
