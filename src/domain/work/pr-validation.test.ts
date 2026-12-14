@@ -253,6 +253,38 @@ describe("a red verdict meets the same gate as a green one", () => {
     expect(outcome.summary).toContain("/engineer");
   });
 });
+
+/**
+ * The verdict a call that was already served leaves behind (#1402).
+ *
+ * A pull request is opened naming an agent in its body, and the first dispatch serves
+ * that line once. From then on the routing's input is what an ordinary thread leaves: no
+ * standing request, because the run that went last asked for nobody. This is the pair the
+ * decision has to keep agreeing — nobody is started, and the turn is not left hanging: on
+ * green `handsToPerson` is true, which is what writes a park off and moves the label
+ * (#1347), and on red the brief is what carries the name a person can ask.
+ */
+describe("a call the thread has already served", () => {
+  const nobodyAsked = { reviewerRequest: undefined, engineerAgent: addressed("engineer") };
+
+  test("green starts nobody, and hands the turn to a person", () => {
+    for (const hold of [{ kind: "free" as const }, { kind: "parked" as const }]) {
+      const outcome = decideValidationOutcome({ conclusion: "success", ...nobodyAsked, hold });
+      expect(outcome.verdict, hold.kind).toBe("passed");
+      expect(outcome.next, hold.kind).toBeUndefined();
+      expect(handsToPerson(outcome, hold), hold.kind).toBe(true);
+      expect(outcome.summary, hold.kind).toContain("nothing was dispatched");
+    }
+  });
+
+  test("red starts nobody, and the brief names who a person can ask", () => {
+    const outcome = decideValidationOutcome({ conclusion: "failure", ...nobodyAsked, hold: free });
+    expect(outcome.verdict).toBe("failed");
+    expect(outcome.next).toBeUndefined();
+    expect(outcome.handOver?.clause).toContain("/engineer");
+  });
+});
+
 /**
  * An update pull request whose machinery is not the release's (#1373).
  *

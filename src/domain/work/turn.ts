@@ -516,11 +516,18 @@ export function workOpenUnder(
  * It is deliberately NOT suppressed by an earlier dispatch. `check_merge_readiness`
  * starts a validation itself for a required check that has never run
  * (`needsCiDispatch`), and that dispatch carries no ask of its own — so the verdict's
- * dispatch answers whatever the pull request's thread asks for (#1230), which on a
- * reviewed pull request is the reviewer again: a fresh judgement of a head no verdict
- * has been written for. Two runs in `atomaton-validate-<number>` cancel each other on
- * that group, so arming over the earlier one costs a cancelled start and is the only
- * way the wait ends with a dispatch that can actually deliver (#937 review).
+ * dispatch answers whatever the pull request's thread still asks for (#1230). Two runs
+ * in `atomaton-validate-<number>` cancel each other on that group, so arming over the
+ * earlier one costs a cancelled start and is the only way the wait ends with a dispatch
+ * that can actually deliver (#937 review).
+ *
+ * What the arm no longer does is call the parked agent back by itself (#1402). A call is
+ * made once, so the body's `/<agent>` line is spent by the first dispatch that served it,
+ * and the validating verdict starts only what a COMMENT asks for: green ends the wait,
+ * writes the verdict and the mirror, and — where nobody stands in the thread — hands the
+ * pull request to a person, with the park written off (#1347). The recovery is still
+ * worth arming, because that green verdict is the record and the check, and because a
+ * thread that does carry a call routes it.
  */
 export function armsChecksWait(ending: TurnEnding): boolean {
   return ending.ended === "awaiting-checks";

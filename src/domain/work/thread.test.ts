@@ -545,13 +545,13 @@ describe("latestRequest", () => {
   });
 
   // `0` is the node's own body: a run with no ask comment mints its marker at claim time
-  // (#636), so there is no comment to name and the body's `/<agent>` line is the request.
-  // Serving it does NOT spend it (#1381): a body is not one request made once, it is the
-  // agent the node asks for. Spending it is what left a pull request's second green
-  // verdict with nobody to start — the reviewer had been dispatched off the body, handed
-  // to the engineer, the engineer pushed, and by then every comment was served and the
-  // body counted as used, so the fix cycle ended with a person.
-  test("a marker that dispatched the node's body leaves the body standing", () => {
+  // (#636), so there is no comment to name and the body's `/<agent>` line is the request
+  // that dispatch served. Serving it SPENDS it (#1402): a call is made once, so the
+  // second green verdict on a pull request starts nobody unless a comment asks for
+  // someone. The cost is deliberate — a fix cycle that needs another turn needs a run to
+  // hand it on — and it is what stops the body's line dispatching a reviewer over a run
+  // whose own report gave the turn back to a person.
+  test("a marker that dispatched the node's body spends it", () => {
     const marker = machineAt("DISPATCH engineer FULFILS 0");
     expect(
       latestRequest(
@@ -559,7 +559,22 @@ describe("latestRequest", () => {
         [marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`)],
         markerReaders,
       ),
-    ).toEqual({ agent: "engineer", claim: { kind: "body", agent: "engineer" } });
+    ).toBeUndefined();
+  });
+
+  // What replaces the spent body: a comment. The other callers — a person's command, a
+  // hand-off — are untouched by the rule, which is why the fix cycle still continues
+  // whenever the run that pushed actually asked for the next one.
+  test("a command posted after the body was spent names the next agent", () => {
+    const marker = machineAt("DISPATCH reviewer FULFILS 0");
+    const command = humanAt("/engineer");
+    expect(
+      latestRequest(
+        "/reviewer",
+        [marker, machineAt(`CLAIM ${marker.id} RUN 2`), machineAt(`RESULT done ANSWERS ${marker.id}`), command],
+        markerReaders,
+      ),
+    ).toEqual({ agent: "engineer", claim: { kind: "comment", id: command.id } });
   });
 
   test("the body's link is checked against the body's own agent", () => {

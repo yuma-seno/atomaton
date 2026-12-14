@@ -572,10 +572,11 @@ export interface LatestRequest {
  * every reader saw it standing (`latestRequest` inferred "spent" from a newer marker
  * for the same agent, which is what a dedicated field replaces).
  *
- * Three values, and the difference between the last two is the point: `body` and
- * `self` say the dispatch was made for something that is not an older comment, so no
- * older request is consumed. A marker with NO link is an older thread's, and it
- * consumes nothing either — the cost of the rewrite, accepted in #1299.
+ * Three values, and what each spends is where they part: `comment` spends that comment,
+ * `body` spends the node's own `/<agent>` line (#1402), and `self` spends nothing older
+ * than the marker — the caller wrote the directive it also dispatched. A marker with NO
+ * link is an older thread's, and consumes nothing either — the cost of the rewrite,
+ * accepted in #1299.
  */
 export type DispatchedRequest =
   /** A comment on the thread, older than the marker, asking for the marker's agent. */
@@ -944,11 +945,17 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read
  * (#1207). The scan falls past what is spent to the next request older — a person's
  * command, or a request no run has reached.
  *
- * The BODY is never spent, and the asymmetry is deliberate (#1381): a comment is one
- * request made once, while a body's `/<agent>` line is the node's standing statement of
- * the agent it asks for — on a pull request, the reviewer the checks conclude towards.
- * Spending it made the second green verdict on a pull request dispatch nobody, because
- * by then every comment had been served and the body was counted as used.
+ * The BODY is spent by the same record, and the rule is the one that governs every
+ * other call here: a call is made once (#1402). A run started for the body's
+ * `/<agent>` line has no ask comment to claim, so it mints its own marker at claim time
+ * with `atomaton:dispatches=0` (#636) — that marker is the record, and the line is
+ * answered from the first run on.
+ *
+ * The cost is deliberate, and it is what the rule is for: the second green verdict on a
+ * pull request then starts nobody unless a COMMENT asks for someone, so a fix cycle that
+ * needs another turn needs a run to hand the turn on. A body line that could be served
+ * again was that cycle driving itself, and it dispatched a reviewer over a run whose own
+ * report had given the turn back to a person.
  *
  * `undefined` when nothing in the thread asks for an agent.
  */
@@ -968,7 +975,10 @@ export function latestRequest(
     const answer = readers.answeredAsk(entry.body);
     if (answer !== undefined && answer > 0) answered.add(answer);
   }
-  const dispatched = dispatchedComments(kept, readers);
+  // The body's own line, read once: it is what a body-starved dispatch records having
+  // served, and the fallback below when nothing on the thread asks.
+  const bodyAgent = readers.requestedAgent(body);
+  const dispatched = dispatchedComments(kept, readers, bodyAgent);
   for (let index = kept.length - 1; index >= 0; index -= 1) {
     const entry = kept[index]!;
     if (entry.quoted) continue;
@@ -980,20 +990,17 @@ export function latestRequest(
     // `wrapped-up` record and never with `answers`, so only the link can say the patrol's
     // pass served it (#986/#1207) — without it the old marker stood again once that
     // pass's run ended, and a parked verdict started its agent a second time for one ask.
-    if (answered.has(entry.id) || dispatched.has(entry.id)) continue;
+    if (answered.has(entry.id) || dispatched.comments.has(entry.id)) continue;
     return { agent, claim: { kind: "comment", id: entry.id } };
   }
-  // The body is never spent, and that is the asymmetry the two carriers need (#1381). A
-  // comment is one request made once, so serving it ends it. A body's `/<agent>` line is
-  // what the node was OPENED asking for, and on a pull request it is the standing
-  // statement of who works next once the checks conclude — the reviewer `create_pr` wrote
-  // in. Spending it on the first dispatch ended the fix cycle with the first review: the
-  // reviewer handed off to the engineer, the engineer pushed, and the green verdict over
-  // that push found every comment served and the body already used up, so it dispatched
-  // nobody and the node fell to a person.
-  const agent = readers.requestedAgent(body);
-  if (agent === "") return undefined;
-  return { agent, claim: { kind: "body", agent } };
+  // The body is spent by the dispatch that served it (#1402). A run started for the
+  // body's `/<agent>` line has no ask comment to claim, so it mints a marker at claim time
+  // recording exactly that (`atomaton:dispatches=0`, #636) — that marker is the record,
+  // and the line is answered from that run's claim on. The agent is matched for the reason
+  // the comment link is: a line rewritten to name somebody else is a request no run has
+  // served.
+  if (bodyAgent === "" || dispatched.body) return undefined;
+  return { agent: bodyAgent, claim: { kind: "body", agent: bodyAgent } };
 }
 
 /**
@@ -1012,14 +1019,19 @@ export function latestRequest(
  *     same agent — a dispatch serves the request in front of it, for the agent it
  *     starts, never a later one or another agent's.
  *
- * The other two values spend nothing, and neither is a gap. `self` names the marker's own
- * comment, which the ending answering it spends and this walk already reads. `body`
- * records a dispatch of the node's own `/<agent>` line (#636) and spends nothing at all:
- * that line is not a comment on the thread, and a body is not a request served once —
- * see `latestRequest`.
+ * `self` spends nothing, and that is not a gap: it names the marker's own comment, which
+ * the ending answering it spends and this walk already reads. `body` names the node's
+ * `/<agent>` line, which is not a comment and so is answered separately — by the marker
+ * naming the agent that line asks for (#1402), which is the same "for the agent it
+ * starts" check, read off the body because there is no id to compare.
  */
-function dispatchedComments(kept: readonly IdentifiedComment[], readers: TurnReaders): Set<number> {
+function dispatchedComments(
+  kept: readonly IdentifiedComment[],
+  readers: TurnReaders,
+  bodyAgent: string,
+): { comments: Set<number>; body: boolean } {
   const comments = new Set<number>();
+  let body = false;
   // The requests in front of the marker being read, as id -> agent. Built in the same
   // walk, so "older" is the shaped thread's own order rather than a comparison of ids
   // that a removed comment would break.
@@ -1037,9 +1049,10 @@ function dispatchedComments(kept: readonly IdentifiedComment[], readers: TurnRea
     if (link !== undefined && link.kind === "comment" && agent !== "" && before.get(link.id) === agent) {
       comments.add(link.id);
     }
+    if (link !== undefined && link.kind === "body" && agent !== "" && agent === bodyAgent) body = true;
     before.set(entry.id, agent);
   }
-  return comments;
+  return { comments, body };
 }
 
 /**

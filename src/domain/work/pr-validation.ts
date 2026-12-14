@@ -184,9 +184,10 @@ export interface ValidationInput {
   /** GitHub's own conclusion for the dispatched run. Empty means it never reached one. */
   conclusion: string;
   /**
-   * The thread's newest call — the agent, and the request that carries it — from the
-   * body's `/<agent>` line or a comment's. This is who works next, and the ask the run
-   * that starts for it claims (#1230).
+   * The thread's newest call — the agent, and the request that carries it — from a
+   * comment's `/<agent>` line or the pull request's own, which a dispatch serves once and
+   * then leaves spent (#1402). This is who works next, and the ask the run that starts
+   * for it claims (#1230).
    */
   reviewerRequest?: ResolvedRequest;
   /** The agent that opened the pull request, from `atomaton:origin-agent` -- the name the failure comment offers. */

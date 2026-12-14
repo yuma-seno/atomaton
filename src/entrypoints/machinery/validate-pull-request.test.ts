@@ -563,6 +563,34 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.out.hand_to_person).toBe("true");
   });
 
+  /**
+   * The FIRST dispatch after a pull request opens, which #1402 leaves exactly as it was.
+   *
+   * `create_pr` writes the `/<agent>` line into the body and ends `waiting` on the checks
+   * its own pull request needs, so the first green verdict routes to that line — claim and
+   * all — because no dispatch has served it yet. What changed is only what happens to it
+   * afterwards: the run it starts records that it served it (`atomaton:dispatches=0`), and
+   * from then on the line is spent.
+   */
+  test("the first green verdict after the pull request opens routes to the body's line", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      agents: ["reviewer"],
+      thread: [
+        {
+          id: 600,
+          body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=0 run=2 -->\nOpened the pull request.",
+          user: { type: "Bot" },
+        },
+      ],
+      // The body `create_pr` wrote. `readThread` asks for `.body` on the node itself.
+      extraRules: [{ match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: "/reviewer\n\nFixes #7\n" }],
+    });
+    expect(v.out.next_agent).toBe("reviewer");
+    expect(v.out.next_claim_kind).toBe("body");
+    expect(v.out.hand_to_person).toBe("false");
+  });
+
   // Red deliberately does NOT report it. The label write runs the hand-off check
   // (#632), which dispatches a validation for a required check that is failing on the
   // head — on red, every time — and that validation's verdict would land here again.
@@ -1403,6 +1431,79 @@ describe("notifyCiWaiting, through the whole script", () => {
       expect(ENDED_TAG.readProse(record ?? "")).toEqual({ verb: "done", answers: PARK.answers, run: 0 });
       expect(record).toContain("concluded passing");
       // The id is published for the label move, which anchors on it rather than on the park.
+      expect(v.out.park_record).toBe(RECORD_ID);
+    });
+
+    /**
+     * The same verdict over the thread a fix cycle leaves, and the one thing that decides
+     * it (#1402): the pull request's body still says `/reviewer`, and no dispatch serves
+     * that line a second time.
+     *
+     * The first review went out off the body, and its marker recorded serving it
+     * (`atomaton:dispatches=0`) — the run's own claim, minted at claim time because a
+     * body-started run has no ask comment to claim (#636). Every comment since has been
+     * served too, and the engineer's closing comment asked for nobody, so the thread names
+     * no agent at all: green dispatches nobody, the park is written off, and the turn is a
+     * person's. Before #1402 the body's line stood here and the reviewer was dispatched
+     * over a run that had already given the turn back.
+     */
+    test("the body's line a fix cycle already served names nobody, and the park is written off", () => {
+      const servedCycle = (): unknown[] => [
+        {
+          id: 700,
+          body:
+            "<!-- atomaton:dispatch=reviewer -->\n" +
+            "<!-- atomaton:dispatches=0 -->\n" +
+            "<!-- atomaton:took=700 run=11 -->\n" +
+            "Atomaton: `reviewer` starting on this pull request.",
+          user: { type: "Bot" },
+        },
+        {
+          id: 710,
+          body:
+            "<!-- atomaton:agent=reviewer -->\n" +
+            "<!-- atomaton:ended=handoff answers=700 run=11 -->\n\n" +
+            "One thing to fix.\n\n/engineer",
+          user: { type: "Bot" },
+        },
+        {
+          id: 21,
+          body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatches=710 -->\nAtomaton: `engineer` starting.",
+          user: { type: "Bot" },
+        },
+        { id: 22, body: `<!-- atomaton:took=${PARK.answers} run=${PARK.run} -->`, user: { type: "Bot" } },
+        {
+          id: PARK.id,
+          body: [
+            AGENT_TAG.write("engineer"),
+            CHANGED_TAG.write("yes"),
+            ENDED_TAG.write({ verb: "waiting", answers: PARK.answers, run: PARK.run }),
+            "Fixed the test that was failing. The required check has not concluded, so the turn is held for it.",
+          ].join("\n"),
+          user: { type: "Bot" },
+        },
+      ];
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: servedCycle(),
+        // A `/<agent>` line is a request only where a definition exists for it, so the
+        // names on this thread have to be resolvable — otherwise the test proves nothing
+        // about the body's line, only that an undefined agent is skipped.
+        agents: ["reviewer", "engineer"],
+        ask: PARK.id,
+        asked: false,
+        extraRules: [
+          ...recordRules,
+          // The body the pull request was opened with, which `create_pr` wrote and which
+          // `readThread` asks for on the node itself.
+          { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: "/reviewer\n\nPart of #157\n" },
+        ],
+      });
+      expect(v.out.next_agent).toBe("");
+      expect(v.out.hand_to_person).toBe("true");
+      const [record] = records(v.ghCalls);
+      expect(record, "the turn is a person's, and the record says so").toBeDefined();
+      expect(record).toContain("The turn is a person's");
       expect(v.out.park_record).toBe(RECORD_ID);
     });
 
