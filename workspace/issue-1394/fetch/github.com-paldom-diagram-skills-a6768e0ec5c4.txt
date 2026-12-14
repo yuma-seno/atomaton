@@ -1,0 +1,719 @@
+[Skip to content](#start-of-content)
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+-
+-
+-
+-
+-
+-
+
+## Navigation Menu
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2FPaldom%2Fdiagram-skills)
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2FPaldom%2Fdiagram-skills)
+
+[Sign up](/signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E&source=header-repo&source_repo=Paldom%2Fdiagram-skills)Appearance settings
+
+ You signed in with another tab or window. Reload to refresh your session.
+ You signed out in another tab or window. Reload to refresh your session.
+ You switched accounts on another tab or window. Reload to refresh your session.
+
+ Dismiss alert
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+## Repository navigation
+
+-
+
+[image: Paldom]**[diagram-skills](/Paldom/diagram-skills)**
+
+Public
+
+- [Notifications](/login?return_to=%2FPaldom%2Fdiagram-skills)You must be signed in to change notification settings
+
+- [Fork1 (1)](/login?return_to=%2FPaldom%2Fdiagram-skills)
+
+- [Star0 (0)](/login?return_to=%2FPaldom%2Fdiagram-skills)You must be signed in to star a repository
+
+## About
+
+Agent skills for minimalist technical diagrams: a router that picks the right diagram format for an idea, avoids AI-slop visuals, and checks the result is neat and easy to read.
+
+[skills.sh/Paldom/diagram-skills](https://skills.sh/Paldom/diagram-skills)
+
+### Topics
+
+[agent-skills](/topics/agent-skills)[skills](/topics/skills)[skills-sh](/topics/skills-sh)
+
+### Resources
+
+[Readme](#readme-ov-file)
+
+[MIT license](#MIT-1-ov-file)
+
+### Code of conduct
+
+[Code of conduct](/Paldom/diagram-skills#coc-ov-file)
+
+### Contributing
+
+[Contributing](#contributing-ov-file)
+
+### Security policy
+
+[Security policy](#security-ov-file)
+
+[Activity](/Paldom/diagram-skills/activity)
+
+### Stars
+
+**0** stars
+
+### Watchers
+
+**0** watching
+
+### Forks
+
+[1 fork](/Paldom/diagram-skills/forks)
+
+[Report repository](/contact/report-content?content_url=https%3A%2F%2Fgithub.com%2FPaldom%2Fdiagram-skills&report=Paldom+%28user%29)
+
+[Branches](/Paldom/diagram-skills/branches)[Tags](/Paldom/diagram-skills/tags)
+
+Open more actions menu
+
+## Latest commit
+
+## History
+
+[7 Commits](/Paldom/diagram-skills/commits/main/)
+
+7 Commits
+
+## Folders and files
+
+NameNameLast commit message
+
+Last commit date
+
+[.claude-plugin](/Paldom/diagram-skills/tree/main/.claude-plugin)
+
+[.claude-plugin](/Paldom/diagram-skills/tree/main/.claude-plugin)
+
+[.claude](/Paldom/diagram-skills/tree/main/.claude)
+
+[.claude](/Paldom/diagram-skills/tree/main/.claude)
+
+[.github](/Paldom/diagram-skills/tree/main/.github)
+
+[.github](/Paldom/diagram-skills/tree/main/.github)
+
+[.local](/Paldom/diagram-skills/tree/main/.local)
+
+[.local](/Paldom/diagram-skills/tree/main/.local)
+
+[assets](/Paldom/diagram-skills/tree/main/assets)
+
+[assets](/Paldom/diagram-skills/tree/main/assets)
+
+[docs](/Paldom/diagram-skills/tree/main/docs)
+
+[docs](/Paldom/diagram-skills/tree/main/docs)
+
+[icon-design](/Paldom/diagram-skills/tree/main/icon-design)
+
+[icon-design](/Paldom/diagram-skills/tree/main/icon-design)
+
+[scripts](/Paldom/diagram-skills/tree/main/scripts)
+
+[scripts](/Paldom/diagram-skills/tree/main/scripts)
+
+[skills](/Paldom/diagram-skills/tree/main/skills)
+
+[skills](/Paldom/diagram-skills/tree/main/skills)
+
+[.gitattributes](/Paldom/diagram-skills/blob/main/.gitattributes)
+
+[.gitattributes](/Paldom/diagram-skills/blob/main/.gitattributes)
+
+[.gitignore](/Paldom/diagram-skills/blob/main/.gitignore)
+
+[.gitignore](/Paldom/diagram-skills/blob/main/.gitignore)
+
+[.pre-commit-config.yaml](/Paldom/diagram-skills/blob/main/.pre-commit-config.yaml)
+
+[.pre-commit-config.yaml](/Paldom/diagram-skills/blob/main/.pre-commit-config.yaml)
+
+[AGENTS.md](/Paldom/diagram-skills/blob/main/AGENTS.md)
+
+[AGENTS.md](/Paldom/diagram-skills/blob/main/AGENTS.md)
+
+[CHANGELOG.md](/Paldom/diagram-skills/blob/main/CHANGELOG.md)
+
+[CHANGELOG.md](/Paldom/diagram-skills/blob/main/CHANGELOG.md)
+
+[CLAUDE.md](/Paldom/diagram-skills/blob/main/CLAUDE.md)
+
+[CLAUDE.md](/Paldom/diagram-skills/blob/main/CLAUDE.md)
+
+[CODE_OF_CONDUCT.md](/Paldom/diagram-skills/blob/main/CODE_OF_CONDUCT.md)
+
+[CODE_OF_CONDUCT.md](/Paldom/diagram-skills/blob/main/CODE_OF_CONDUCT.md)
+
+[CONTRIBUTING.md](/Paldom/diagram-skills/blob/main/CONTRIBUTING.md)
+
+[CONTRIBUTING.md](/Paldom/diagram-skills/blob/main/CONTRIBUTING.md)
+
+[LICENSE](/Paldom/diagram-skills/blob/main/LICENSE)
+
+[LICENSE](/Paldom/diagram-skills/blob/main/LICENSE)
+
+[Makefile](/Paldom/diagram-skills/blob/main/Makefile)
+
+[Makefile](/Paldom/diagram-skills/blob/main/Makefile)
+
+[README.md](/Paldom/diagram-skills/blob/main/README.md)
+
+[README.md](/Paldom/diagram-skills/blob/main/README.md)
+
+[SECURITY.md](/Paldom/diagram-skills/blob/main/SECURITY.md)
+
+[SECURITY.md](/Paldom/diagram-skills/blob/main/SECURITY.md)
+
+[SUPPORT.md](/Paldom/diagram-skills/blob/main/SUPPORT.md)
+
+[SUPPORT.md](/Paldom/diagram-skills/blob/main/SUPPORT.md)
+
+[requirements-dev.txt](/Paldom/diagram-skills/blob/main/requirements-dev.txt)
+
+[requirements-dev.txt](/Paldom/diagram-skills/blob/main/requirements-dev.txt)
+
+[ruff.toml](/Paldom/diagram-skills/blob/main/ruff.toml)
+
+[ruff.toml](/Paldom/diagram-skills/blob/main/ruff.toml)
+
+[skills.sh.json](/Paldom/diagram-skills/blob/main/skills.sh.json)
+
+[skills.sh.json](/Paldom/diagram-skills/blob/main/skills.sh.json)
+
+## Repository files navigation
+
+# Diagram Skills
+
+Agent skills that turn a title, a few notes, or a hot take into a minimalist technical diagram — the right format for the destination, no AI slop, checked before it reaches you.
+
+## Gallery
+
+Figures are **inline**: no drawn title, so they sit under your article's own
+heading (the takeaway becomes the SVG `<title>` and your alt text). Each image below was compiled from a
+short JSON spec. The theme shown is the one that suits that diagram best; any of the
+[eight themes](#themes) works.
+
+### Architecture
+
+Gateway architecture (studio): Graphviz lays it out, the theme paints it; numbered steps and a legend give the order.
+
+Layered platform with a PowerPoint-style build (coral): `diagram-animate --preset build`.
+
+### Cards
+
+**flow**: steps in order
+
+**compare**: 2-3 options side by side
+
+**tiers**: compare with badges and kickers
+
+**timeline**: solid up to the highlight, dashed after
+
+**grid**: a 2×2 trade-off
+ Also: **stack** (layers), **hub** (center + satellites), **hub-bus**, **matrix** (a ruled table), and variants with chips and a takeaway bar. See [illustration-draw](/Paldom/diagram-skills/blob/main/skills/illustration-draw).
+
+### More diagram types
+
+Chosen by the relation the takeaway states, not by habit: a loop, a change, a
+hand-off, a branch, a hierarchy, a position, a number, a boundary.
+
+**cycle**: the last step feeds the first
+
+**before_after**: old → new, pair by pair
+
+**swimlane**: hand-offs between actors
+
+**decision**: if / otherwise, down to answers
+
+**tree**: breaks down into
+
+**quadrant**: points on two axes
+
+**metrics**: when the numbers are the point
+
+**layers**: runs inside, wraps
+
+`diagram_svg.py` adds fourteen more kinds from the same kind of spec:
+`sequence`, `gantt`, `line`, `venn`, `funnel`, `pyramid`, `spans`, `heatmap`,
+`kanban`, `journey`, `state`, `mindmap`, `bridge` and `delta`.
+
+**sequence**: messages between parties over time
+
+**gantt**: durations on a shared scale
+
+**venn**: what the sets share
+
+**funnel**: counts that shrink stage by stage
+
+**spans**: where the time went
+
+**journey**: an experience across stages
+
+### Isometric
+
+**scene**: objects on a grid, drawn in code (`iso_svg.py`)
+
+**stack**, `style: ink`, names on the slabs
+
+`style: line` with `grid`: a wireframe where the highlight is the one filled object.
+
+Scenes assemble back to front.
+
+A scene from library shapes: team, shop, gateway, database, warehouse, truck.
+
+36 named shapes built from three solids; an object can also bring its own `parts`.
+
+`iso_orbit.py` writes the same scene spec as a self-contained HTML file with a
+real 3D view the reader turns by dragging, with the arrow keys or a slider.
+
+### Infographics
+
+**pictogram**: an exact count, a fixed unit
+
+**proportion**: parts of a whole, labelled directly
+
+**path**: a journey on one rail
+
+**cards**: a numbered concept grid
+
+**versus**: before and after, side by side
+
+**dumbbell**: two values per row on one zero-based scale
+
+`infographic_svg.py` also draws `statrow`, claim `rows`, ranked `bars`, a
+`dumbbell` and a `radar`, `steps`, `explainer` rows, a `versus` split panel,
+and a long-form `poster`. It prints numbers as given and never invents one.
+
+### Explainers and animation
+
+Pipeline explainer (`pipeline_svg.py`): payloads, stages, the result and the timing in one strip.
+
+The same explainer, animated: the camera walks it one stage at a time (studio).
+
+Any compiled SVG reveals in reading order (midnight).
+
+### Diagrams as code
+
+Mermaid, rendered with beautiful-mermaid in the theme
+
+Graphviz DOT, same tokens
+
+### Standard sizes
+
+`--canvas social` 1200×627
+
+`--canvas square` 1080×1080 reflows
+
+Cards compile to `social` 1200×627, `square` 1080×1080 or `wide` 1920×1080 and reflow
+to each size (square turns timelines vertical and comparisons into rows). Without
+`--canvas`, a figure is as tall as its content. Architecture, explainers and Mermaid
+keep their natural size; `--canvas` fits them onto a preset and warns when text would
+drop under 12 px. Animations pad to the same presets (`animate.py --canvas`).
+
+### Beyond these types: diagram-design
+
+Sankey
+
+Swimlane
+
+Types these skills don't draw (Sankey, treemap, fishbone, big swimlanes and org
+charts, charts of real datasets, …) are routed to
+[diagram-design](https://github.com/cathrynlavery/diagram-design), in the same theme:
+`to_diagram_design.py` exports the theme as its profile.
+
+## Quick start
+
+```
+npx skills add Paldom/diagram-skills
+```
+
+Then either give your agent the whole job:
+
+```
+/illustrate LinkedIn visual: gateways should only do auth, rate limiting and routing
+
+```
+
+or ask for one step in plain English and the matching skill activates on its description:
+
+```
+which diagram format fits explaining our event-driven order pipeline?
+add a mermaid flowchart of the deploy pipeline to the README
+make a social card for my article on cache invalidation
+is docs/architecture.svg readable, or too busy?
+
+```
+
+What you need on the machine: Python 3 (the scripts are stdlib-only). Optional, used
+when present: Graphviz `dot` (architecture diagrams, styled DOT), an SVG
+rasterizer (`rsvg-convert`, `resvg`, Chrome, or macOS QuickLook) to look at
+renders, Node ≥ 22.12 + Chrome + ffmpeg for beautiful-mermaid exports and
+GIF/MP4 animation, `mmdc` for GitHub-faithful Mermaid renders, and
+[acpx](https://github.com/openclaw/acpx) with a logged-in Claude Code or Codex
+to draw in a separate model session. npm packages are pinned by lockfile and
+installed only when you pass `--allow-install`; nothing is sent to hosted
+renderers.
+
+### Optional: rendered 3D images
+
+clay, studio light
+
+clay, midnight
+
+`render-scene`: a wide hero image in the theme's palette
+
+With a Gemini key (see below), `gemini_icon.py --kind render` generates a 3D
+object or scene in soft matte clay, lit with `studio`, `rim` or `top`
+lighting, in the theme's colours. It is hero art to
+place beside a diagram; labels and numbers stay in the compiled figure.
+
+### Optional: AI-generated 3D line-art icons
+
+The 35 built-in outline icons are procedural and always match the design
+system. For a subject they do not cover, `illustration-draw` can ask a Gemini
+image model (Nano Banana Pro, `gemini-3-pro-image`) for a 3D line-art icon — or
+a wide hero illustration — in the design system's colours. It needs an API key:
+
+create a key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
+and put it in your shell profile, never in the repo —
+`echo 'export GEMINI_API_KEY="your-key"' >> ~/.zshrc && source ~/.zshrc`.
+Then ask for it ("generate a 3D line icon of a vector database with Gemini",
+"a paper-line hero illustration of our data pipeline");
+the script refuses to call the API without an explicit `--allow-network`, sends
+only the prompt, and the JPEG carries Google's SynthID watermark.
+
+### Other ways to install
+
+```
+npx skills add Paldom/diagram-skills -a codex -a pi # target specific agents
+gh skill install Paldom/diagram-skills # GitHub CLI >= 2.90
+```
+
+```
+/plugin marketplace add Paldom/diagram-skills
+/plugin install diagram-skills@diagram-skills
+
+```
+
+## Skills
+
+Skill
+Ask it when
+Invoke
+
+[illustrate](/Paldom/diagram-skills/blob/main/skills/illustrate)
+You have an idea and want the finished visual: brief → format → drawn in a subagent → reviewed
+`/illustrate <idea>`
+
+[diagram-brief](/Paldom/diagram-skills/blob/main/skills/diagram-brief)
+"which diagram format fits…", "should this be mermaid or an illustration?", "brief a visual for…"
+`/diagram-brief`
+
+[mermaid-draw](/Paldom/diagram-skills/blob/main/skills/mermaid-draw)
+"add a flowchart to the README", "sequence diagram of the login flow", "DOT graph of the dependencies"
+`/mermaid-draw`
+
+[illustration-draw](/Paldom/diagram-skills/blob/main/skills/illustration-draw)
+"social card for my article", "infographic of our adoption numbers", "isometric scene of the platform", "LinkedIn image comparing REST and gRPC"
+`/illustration-draw`
+
+[diagram-review](/Paldom/diagram-skills/blob/main/skills/diagram-review)
+"is this diagram readable?", "critique docs/arch.svg", "does this look like AI slop?"
+`/diagram-review`
+
+[diagram-design-system](/Paldom/diagram-skills/blob/main/skills/diagram-design-system)
+"make our diagrams on-brand", "design system from my moodboard folder", "switch to the coral theme"
+`/diagram-design-system`
+
+[diagram-animate](/Paldom/diagram-skills/blob/main/skills/diagram-animate)
+"animate this diagram as a GIF", "camera pan across the pipeline", "MP4 of the flow step by step"
+`/diagram-animate`
+
+## How they compose
+
+`/illustrate` runs the engines in order; each also works alone.
+
+- **[Required]** `diagram-brief` writes the takeaway, the few entities, and the
+route: Markdown destinations get Mermaid, feeds and slides get a compiled
+SVG, illustration-grade work is handed to Claude Design or FigJam.
+
+- **[Required]** `mermaid-draw` or `illustration-draw` produces the artifact.
+Mermaid gets a pinned config, quoted labels, a node cap, and a
+lint → parser → render loop. Illustrations are compiled from a small JSON
+spec onto a fixed grid, so the model never places a coordinate.
+
+- **[Required]** `diagram-review` lints, renders at delivery and feed size, and
+runs an analyze-then-judge checklist against the brief. It returns PASS,
+FIX with the exact edits, or REDRAW with the split — never a score.
+
+- **[Optional]** A second model reviews through `acpx`, ranking candidates
+rather than scoring them.
+
+- **[Optional]** `diagram-animate` turns the reviewed SVG into an animated SVG,
+GIF, and MP4: reveal in reading order, connectors that draw, badges that
+pop, and a camera pan for wide pipelines.
+
+Underneath all of them sits **one design system**. `design-system.md` holds the
+tokens (palette, fonts, radius, borders, a subtle neumorphic lift, icon style,
+motion) and the prose rules; every renderer, the lint and the animator read
+it. Point at another file and everything restyles on the next render:
+
+```
+/diagram-design-system build our diagram design system from ./moodboard
+draw the architecture of the agent gateway using ./brand/design-system.md
+
+```
+
+Or set it once: `export DIAGRAM_DESIGN_SYSTEM=~/brand/design-system.md`, or drop
+a `design-system.md` into the project root.
+
+For looks this repo does not draw itself, the router hands off to three
+reference skills — **diagram-design** (editorial), **archify** (light,
+interactive) and **drawio-skill** (editable) — and tells each how to take the
+same design system.
+
+## Themes
+
+Eight themes ship; each is one short Markdown file that lists only what it
+changes from Studio.
+
+Theme
+Look
+Highlight
+
+`studio` (default)
+cool grey canvas, white borderless cards, outline icons in tiles, a subtle neumorphic lift
+pale-yellow card behind dark ink
+
+`studio-ink`
+Studio, six lines long — the smallest custom-theme example
+ink card, white text
+
+`paper-line`
+warm paper, hairline borders, curved connectors, isometric line icons, flat
+ink-inverted card (black, paper text)
+
+`coral`
+editorial red-line: white page, flat square cards with a hairline, red step numbers, icons and bullets, plain arrows, mono labels
+navy card, white text
+
+`coral-blocks`
+solid salmon blocks in a peach group, navy connectors, red step badges
+navy card, white text
+
+`midnight`
+near-black canvas, slate cards with hairlines, flat
+periwinkle card, dark text
+
+`wave`
+warm near-white page, soft grey borderless cards, very dark green ink, mono step numbers, flat
+bright green card, dark green text
+
+`wave-light`
+pale periwinkle page, white 20 px cards on a soft indigo shadow, lavender groups, sky-blue pills
+deep indigo card, white text
+
+The v8 diagram types in every theme (cycle, decision, metrics; rows of four:
+studio, studio-ink, paper-line, coral / coral-blocks, midnight, wave, wave-light):
+
+### The newest themes: wave and wave-light
+
+Architecture in `wave`: soft grey cards, one bright green highlight
+
+Metrics in `wave`: mono labels, dark green bars
+
+Cycle in `wave-light`: white cards lifted on periwinkle
+
+Layers in `wave-light`: lavender groups, one indigo band
+
+The reveal animation in `wave-light`.
+
+Pick one by name anywhere a design system is accepted — `--design-system coral`,
+`DIAGRAM_DESIGN_SYSTEM=midnight`, or `"extends": "paper-line"` inside another
+theme.
+
+**Add your own.** Copy the closest theme, keep the `"extends"` line, and change
+only the tokens you need — a brand variant is often six lines:
+
+```
+# Design system: acme
+```design-tokens
+{ "name": "acme", "extends": "studio",
+ "color": { "accent": "#FFD9A8", "ink": "#1D1B2E" },
+ "type": { "sans": "'IBM Plex Sans', Helvetica, Arial, sans-serif" } }
+```
+```
+
+Save it as `themes/acme.md` in your project (or in `~/.config/diagram-skills/themes/`,
+or any folder listed in `$DIAGRAM_THEMES`) and it resolves by name like the
+built-in ones. Or ask for it: `/diagram-design-system make a theme from ./moodboard`
+measures a moodboard folder and writes the file for you. Every theme is checked on
+load — unknown keys and text below WCAG 4.5:1 contrast are errors, not warnings.
+
+A paste-ready `/goal` that runs the pipeline over a batch of ideas is in
+[docs/setup-prompt.md](/Paldom/diagram-skills/blob/main/docs/setup-prompt.md).
+
+## Repository structure
+
+```
+skills/ # distributed skills, one folder per skill (SKILL.md + evals/ + scripts/ + references/)
+docs/ # authoring guide, eval methodology, README standard, deployment, setup prompt
+scripts/ # the gate: validator, eval scorer, self-checks
+skills.sh.json # skills.sh repo-page customization (groupings)
+.claude/ # agentic dev setup: hooks + bundled add-skill / publish-repo skills
+.claude-plugin/ # plugin + marketplace manifests (makes this repo installable)
+.local/ # gitignored working area: sources, research, PROMPT.md
+
+```
+
+## Working on this repo with an agent
+
+This repo is agent-native: canonical agent instructions live in
+[AGENTS.md](/Paldom/diagram-skills/blob/main/AGENTS.md) (CLAUDE.md imports it), hooks validate and lint every write,
+`make check` runs the full gate, and CI enforces the same on every PR. The bundled
+`add-skill` skill walks the eval-first authoring workflow in
+[docs/skill-authoring.md](/Paldom/diagram-skills/blob/main/docs/skill-authoring.md); the README shape is
+[docs/readme-standard.md](/Paldom/diagram-skills/blob/main/docs/readme-standard.md). `make hooks` installs the
+commit-time layer. Maintainers drive sessions with their own gitignored
+`.local/PROMPT.md`.
+
+## Contributing
+
+Contributions welcome — see [CONTRIBUTING.md](/Paldom/diagram-skills/blob/main/CONTRIBUTING.md) for the skill-proposal
+process, the authoring workflow, and the PR checklist. Please note the
+[Code of Conduct](/Paldom/diagram-skills/blob/main/CODE_OF_CONDUCT.md).
+
+## Support
+
+Questions, ideas, or something not working? Start with [SUPPORT.md](/Paldom/diagram-skills/blob/main/SUPPORT.md) —
+bugs and skill proposals have [issue templates](/Paldom/diagram-skills/issues/new/choose), and
+security concerns go through [SECURITY.md](/Paldom/diagram-skills/blob/main/SECURITY.md) (never a public issue).
+
+## License
+
+[MIT](/Paldom/diagram-skills/blob/main/LICENSE) © 2026 Paldom
+
+---
+
+Scaffolded with [skillskit](https://github.com/Paldom/skillskit) — eval-first Agent
+Skills tooling. This line is yours to delete; nothing checks for it.
+
+## About
+
+Agent skills for minimalist technical diagrams: a router that picks the right diagram format for an idea, avoids AI-slop visuals, and checks the result is neat and easy to read.
+
+[skills.sh/Paldom/diagram-skills](https://skills.sh/Paldom/diagram-skills)
+
+### Topics
+
+[agent-skills](/topics/agent-skills)[skills](/topics/skills)[skills-sh](/topics/skills-sh)
+
+### Resources
+
+[Readme](#readme-ov-file)
+
+[MIT license](#MIT-1-ov-file)
+
+### Code of conduct
+
+[Code of conduct](/Paldom/diagram-skills#coc-ov-file)
+
+### Contributing
+
+[Contributing](#contributing-ov-file)
+
+### Security policy
+
+[Security policy](#security-ov-file)
+
+[Activity](/Paldom/diagram-skills/activity)
+
+### Stars
+
+**0** stars
+
+### Watchers
+
+**0** watching
+
+### Forks
+
+[1 fork](/Paldom/diagram-skills/forks)
+
+[Report repository](/contact/report-content?content_url=https%3A%2F%2Fgithub.com%2FPaldom%2Fdiagram-skills&report=Paldom+%28user%29)
+
+## Releases
+
+## Packages
+
+## Contributors
+
+## Languages
+
+ You can’t perform that action at this time.
