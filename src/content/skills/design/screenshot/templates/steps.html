@@ -5,7 +5,13 @@
 <title>steps</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: "Noto Sans JP", ui-sans-serif, sans-serif; background: #f7f7f5; }
+  body {
+    /* 日本語のフォントは環境ごとに別のファミリ名で入る。1 つに絞ると、
+       その名前を持たない環境で全部が豆腐(□)になる。 */
+    font-family: "Noto Sans JP", "Noto Sans CJK JP", "Hiragino Kaku Gothic ProN",
+      "Yu Gothic", Meiryo, ui-sans-serif, sans-serif;
+    background: #f7f7f5;
+  }
   .sheet {
     width: 1200px;
     margin: 0 auto;
@@ -39,7 +45,7 @@
   .step h2 { font-size: 27px; color: #1b1b1f; margin-bottom: 8px; line-height: 1.4; }
   .step p { font-size: 22px; line-height: 1.65; color: #3a3a40; }
   .step code {
-    font-family: ui-monospace, monospace;
+    font-family: ui-monospace, "Noto Sans CJK JP", monospace;
     background: #f4f4f3;
     padding: 2px 8px;
     border-radius: 4px;
@@ -55,7 +61,7 @@
       <div class="num">1</div>
       <div>
         <h2>【手順 1 のタイトル】</h2>
-        <p>【手順 1 の説明。コマンドは <code>【command】</code> のように書く】</p>
+        <p>【手順 1 の説明。コマンドは <code>bun install</code> のように書く】</p>
       </div>
     </div>
     <div class="step">

@@ -49,7 +49,7 @@ function parseArgs(argv) {
             }
             case "-h":
             case "--help":
-                console.log("usage: bun run scripts/shot.ts <input.html> <output.png> [--width N] [--height N] [--full-page] [--wait-ms N]");
+                console.log("usage: bun run scripts/shot.mjs <input.html> <output.png> [--width N] [--height N] [--full-page] [--wait-ms N]");
                 return null;
             default:
                 if (input === null)
@@ -63,7 +63,7 @@ function parseArgs(argv) {
         }
     }
     if (input === null || output === null) {
-        console.log("usage: bun run scripts/shot.ts <input.html> <output.png> [--width N] [--height N] [--full-page] [--wait-ms N]");
+        console.log("usage: bun run scripts/shot.mjs <input.html> <output.png> [--width N] [--height N] [--full-page] [--wait-ms N]");
         return null;
     }
     return { input, output, width, height, fullPage, waitMs };
@@ -79,6 +79,52 @@ function doctor(why) {
     console.error("       - macOS: brew install --cask google-chrome");
     console.error("  3. re-run this script");
     process.exit(1);
+}
+/**
+ * Characters the page draws as an empty box, because no font it can reach
+ * covers them. This runs in the page, so it sees @font-face too.
+ *
+ * Widths cannot decide it: a full-width CJK font measures a missing glyph and a
+ * real one at the same 1em. Comparing rendered pixels against a private-use code
+ * point that nothing covers can -- a glyph that draws identically to that one is
+ * not drawn at all.
+ */
+function findMissingGlyphs() {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext("2d");
+    if (!ctx)
+        return [];
+    const family = getComputedStyle(document.body).fontFamily || "sans-serif";
+    const signature = (ch) => {
+        ctx.clearRect(0, 0, 64, 64);
+        ctx.fillStyle = "#000";
+        ctx.font = `48px ${family}`;
+        ctx.fillText(ch, 4, 50);
+        const data = ctx.getImageData(0, 0, 64, 64).data;
+        let hash = 2166136261;
+        for (let i = 3; i < data.length; i += 4) {
+            if (data[i]) {
+                hash ^= data[i];
+                hash = Math.imul(hash, 16777619);
+            }
+        }
+        return hash >>> 0;
+    };
+    const missingSignature = signature("\uE000");
+    const missing = [];
+    const seen = new Set();
+    for (const ch of (document.body.innerText || "").slice(0, 4000)) {
+        if (seen.has(ch) || !/[\u3040-\u30ff\u3400-\u9fff]/.test(ch))
+            continue;
+        seen.add(ch);
+        if (signature(ch) === missingSignature)
+            missing.push(ch);
+        if (seen.size >= 64)
+            break;
+    }
+    return missing;
 }
 async function main() {
     const args = parseArgs(process.argv.slice(2));
@@ -116,8 +162,20 @@ async function main() {
         await page.waitForLoadState("load");
         if (args.waitMs > 0)
             await new Promise((r) => setTimeout(r, args.waitMs));
+        const missing = await page.evaluate(findMissingGlyphs);
         const png = await page.screenshot({ path: args.output, fullPage: args.fullPage });
         console.log(`wrote ${args.output} (${png.length} bytes)`);
+        // The file is written first, so it can still be looked at; the exit code
+        // is what stops an agent that cannot see the image from shipping boxes.
+        if (missing.length) {
+            console.error("");
+            console.error(`warning: no font draws ${missing.slice(0, 8).join("")} — ${args.output} shows them as empty boxes.`);
+            console.error("Install a font that covers them, or embed one with @font-face in the HTML:");
+            console.error("  Debian/Ubuntu: sudo apt-get install -y fonts-noto-cjk");
+            console.error("  macOS:         brew install --cask font-noto-sans-cjk");
+            console.error("Do not deliver the PNG until those characters render.");
+            process.exitCode = 1;
+        }
     }
     finally {
         await active.close();

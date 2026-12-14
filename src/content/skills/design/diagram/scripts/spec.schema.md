@@ -13,14 +13,16 @@ bun scripts/render.mjs spec.json              # stdout に出す
 | --- | --- | --- | --- |
 | `kind` | string | ○ | `cycle` / `before_after` / `swimlane` / `decision` / `sequence` / `tree` / `metrics` |
 | `title` | string | | 上部に描かれる見出し |
-| `width` / `height` | number | | キャンバスサイズ(既定値は種類ごとに固定) |
+
+キャンバスの大きさは種類ごとに固定で、spec からは変えられない。入りきらない
+ときは文言を短くするか、要素を減らす。
 
 `labels`・`nodes` 等の配列が空のときは「〜 needs at least one …」というエラー
 が出る。エラー文言が spec の該当フィールドを指すので、その通りに直すこと。
 
 ## cycle — 最後のステップが最初に戻る
 
-循環する手順・状態。`steps` は 3〜8 個程度。円環上に配置し、最後から最初へ
+循環する手順・状態。`steps` は 2〜10 個。円環上に配置し、最後から最初へ
 戻る矢印を描く。
 
 ```json
@@ -40,7 +42,8 @@ bun scripts/render.mjs spec.json              # stdout に出す
 
 ## swimlane — 登場人物間の受け渡し
 
-`lanes`(登場人物)× `steps`(`{ lane, text }`)。列に矢印が流れる。
+`lanes`(登場人物)× `steps`(`{ lane, text }`)。`steps` の並びが時系列で、
+連続する 2 つの step の間を矢印がつなぐ。レーンが変わると矢印も斜めに渡る。
 
 ```json
 { "kind": "swimlane", "title": "申請フロー",
@@ -55,6 +58,10 @@ bun scripts/render.mjs spec.json              # stdout に出す
 
 `nodes`(`{ id, text, shape }`,`shape` は `box` / `diamond`)と
 `edges`(`{ from, to, label? }`)。自由なフローチャート。
+
+配置は edges から決まる。入ってくる辺を持たないノードが 1 段目、そこから
+n 本たどった先が n+1 段目で、1 段が 1 行。nodes の並び順は同じ段の中の
+左右の順にだけ効く。辺はノードの輪郭から出て輪郭で終わる。
 
 ```json
 { "kind": "decision", "title": "ビルド判定",
@@ -85,7 +92,8 @@ bun scripts/render.mjs spec.json              # stdout に出す
 
 ## tree — 分解
 
-`root` と `children`(任意でネスト可能)。階層図。
+`root`(文字列)と直下の `children`。`children` の各要素は
+`{ "text", "children"? }` で、任意の深さまでネストできる。階層図。
 
 ```json
 { "kind": "tree", "title": "責務の分解",

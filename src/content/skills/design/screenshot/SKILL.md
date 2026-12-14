@@ -20,11 +20,33 @@ description: Load when a run must deliver a raster image — a summary card, a c
 
    - `--full-page` でページ全体を撮る(指定サイズで切り取りたくないとき)
    - `--wait-ms N` でレンダリング後の待ち時間を足す
+   - 日本語が豆腐(□)になっていれば終了コード 1 で止まる(次の節)
 3. スクリプトは **playwright-core(npm)** と **システム Chrome** を使う
    (`channel: 'chrome'`, `args: ['--no-sandbox']`)。環境に playwright-core
    が無い場合、または Chrome が見つからない場合、スクリプトの doctor
    チェックが `bun add playwright-core` と Chrome のインストールを案内
    する。その案内に従って導入してから再実行する。
+
+## 日本語が豆腐になるとき
+
+画像の中の文字が □ になるのは、その環境のどのフォントにもその字が無い
+ときである。フォントの無い環境では、英数字だけの画像は正しく出て、日本語
+だけが空の箱になる。
+
+`scripts/shot.mjs` はレンダリングのあとにページの日本語を 1 字ずつ描いて、
+どのフォントにも無い字を検出する。見つけたら PNG を書いたうえで警告を出し、
+終了コード 1 で止まる。目視確認の代わりではなく、画像を見られないときや
+見落としたときに箱を納品しないための歯止めである。
+
+直し方は 2 つ。
+
+1. フォントを入れる(権限が要るので、環境の準備として行う)
+   - Debian/Ubuntu: `sudo apt-get install -y fonts-noto-cjk`
+   - macOS: `brew install --cask font-noto-sans-cjk`
+2. HTML に `@font-face` で埋め込む(権限が無いとき)。`file://` の
+   ページから `file://` のフォントは読めないので、フォントは `data:`
+   URL にする。woff2 を base64 にして
+   `src: url("data:font/woff2;base64,...") format("woff2")` と書く。
 
 ## テンプレートの選び方
 

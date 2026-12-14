@@ -40,7 +40,8 @@ description: Load when a run needs an explanatory figure — a loop, a before/af
    spec が壊れている場合は、スクリプトが spec のどのフィールドが
    問題かを指摘するので、その通りに直して再実行する。
 3. PNG が必要な場合(スレッド投稿・OGP・カードなど)は、SVG を
-   screenshot スキルの `shot.mjs` に渡してラスタライズする。
+   screenshot スキルの `shot.mjs` に渡してラスタライズする。日本語が
+   豆腐(□)になっていないかは、そのスクリプトが検出して止まる。
 
 図の内容は spec だけで決まる。レイアウトは固定ジオメトリなので、
 座標をいじるより spec の文言・粒度を整えるほうが常に効く。

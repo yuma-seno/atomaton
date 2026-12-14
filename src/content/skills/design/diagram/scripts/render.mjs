@@ -185,7 +185,8 @@ const renderBeforeAfter = (spec) => {
         fail("before_after needs at least one item in before");
     if (!after.length)
         fail("before_after needs at least one item in after");
-    const width = 860;
+    // Two columns plus the arrow gutter between them: 20 + colW + gap + colW + 20.
+    const width = 900;
     const rowH = 48;
     const top = 90;
     const colW = 380;
@@ -224,6 +225,9 @@ const renderSwimlane = (spec) => {
     const width = laneW + steps.length * colW + 60;
     const height = lanes.length * laneH + 140;
     const parts = [];
+    // One column per step, wherever its lane puts it, so a step is placed by
+    // its position in the sequence rather than by its lane's own counter.
+    const boxes = [];
     lanes.forEach((lane, li) => {
         const y = 80 + li * laneH;
         parts.push(rect(20, y, laneW, laneH - 8, { fill: FILL }));
@@ -232,12 +236,18 @@ const renderSwimlane = (spec) => {
             if (s.lane !== lane)
                 return;
             const x = laneW + 40 + si * colW;
+            boxes[si] = { x, cy: y + 16 + (laneH - 40) / 2, w: colW - 30 };
             parts.push(rect(x, y + 16, colW - 30, laneH - 40, { fill: FILL_ACCENT, stroke: ACCENT }));
             parts.push(multiText(x + (colW - 30) / 2, y + 16 + (laneH - 40) / 2, s.text, { maxChars: 12, size: 13 }));
-            const nx = laneW + 40 + (si + 1) * colW;
-            parts.push(arrow(x + colW - 28, y + 16 + (laneH - 40) / 2, nx, y + 16 + (laneH - 40) / 2));
         });
     });
+    // Arrows join consecutive steps, not consecutive columns: a lane whose next
+    // column is empty used to point its arrow at nothing.
+    for (let i = 0; i + 1 < steps.length; i++) {
+        const from = boxes[i];
+        const to = boxes[i + 1];
+        parts.push(arrow(from.x + from.w, from.cy, to.x, to.cy));
+    }
     return canvas(width, height, withTitle(spec, width, parts.join("\n")));
 };
 const renderDecision = (spec) => {
@@ -260,35 +270,83 @@ const renderDecision = (spec) => {
             fail(`edge references unknown node id "${e.from}"`);
         if (!ids.has(e.to))
             fail(`edge references unknown node id "${e.to}"`);
+        if (e.from === e.to)
+            fail(`edge from "${e.from}" to itself: a self-loop has no direction to draw`);
     }
     const nw = 190;
     const nh = 70;
-    const cols = 2;
-    const width = Math.max(80 + cols * (nw + 90), 640);
-    const rowH = 130;
-    const height = Math.max(100 + nodes.length * rowH, 260);
+    const colGap = 60;
+    // One row per layer, where a node's layer is one below the deepest node
+    // pointing at it. A fixed two-column grid put an arrow's two ends beside
+    // each other with a third node between them, so the line crossed that node
+    // and its label landed on the other edge's label; rows by distance keep a
+    // chain going down the page instead of sideways across it.
+    const layer = new Map(nodes.map((n) => [n.id, 0]));
+    for (let pass = 0; pass < nodes.length; pass++) {
+        let moved = false;
+        for (const e of edges) {
+            const want = (layer.get(e.from) ?? 0) + 1;
+            // `want < nodes.length` bounds a cycle: no node sinks forever.
+            if (want > (layer.get(e.to) ?? 0) && want < nodes.length) {
+                layer.set(e.to, want);
+                moved = true;
+            }
+        }
+        if (!moved)
+            break;
+    }
+    const rows = [];
+    for (const n of nodes)
+        (rows[layer.get(n.id) ?? 0] ??= []).push(n);
+    const rowWidth = (row) => row.length * nw + (row.length - 1) * colGap;
+    const width = Math.max(rowWidth(rows.reduce((a, b) => (rowWidth(b) > rowWidth(a) ? b : a), [])), 640);
+    const rowH = 150;
+    const height = 110 + rows.length * rowH + 20;
     const pos = new Map();
-    nodes.forEach((n, i) => {
-        const c = i % cols;
-        const r = Math.floor(i / cols);
-        pos.set(n.id, [100 + c * (nw + 90), 110 + r * rowH]);
+    rows.forEach((row, li) => {
+        if (!row)
+            return;
+        const left = (width - rowWidth(row)) / 2;
+        row.forEach((n, i) => pos.set(n.id, [left + i * (nw + colGap) + nw / 2, 110 + li * rowH]));
     });
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    // Where the line between two centres leaves a node: at its outline, so an
+    // arrow starts and ends at the edge of a box or a diamond rather than at
+    // its middle.
+    const exit = (n, cx, cy, tx, ty) => {
+        const dx = tx - cx;
+        const dy = ty - cy;
+        const len = Math.hypot(dx, dy) || 1;
+        const t = n.shape === "diamond"
+            ? 1 / (Math.abs(dx) / (nw / 2) + Math.abs(dy) / (nh / 2))
+            : Math.min(Math.abs(dx) > 1e-6 ? nw / 2 / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-6 ? nh / 2 / Math.abs(dy) : Infinity);
+        return [cx + (dx * (t * len + 4)) / len, cy + (dy * (t * len + 4)) / len];
+    };
     const parts = [];
     for (const n of nodes) {
-        const [x, y] = pos.get(n.id);
+        const [cx, cy] = pos.get(n.id);
+        const x = cx - nw / 2;
+        const y = cy - nh / 2;
         if (n.shape === "diamond") {
-            const pts = `${x + nw / 2},${y - nh / 2} ${x + nw},${y} ${x + nw / 2},${y + nh / 2} ${x},${y}`;
+            const pts = `${cx},${cy - nh / 2} ${cx + nw / 2},${cy} ${cx},${cy + nh / 2} ${cx - nw / 2},${cy}`;
             parts.push(`<polygon points="${pts}" fill="${FILL_ACCENT}" stroke="${ACCENT}" stroke-width="${STROKE}"/>`);
         }
         else {
-            parts.push(rect(x, y - nh / 2, nw, nh, { fill: FILL }));
+            parts.push(rect(x, y, nw, nh, { fill: FILL }));
         }
-        parts.push(multiText(x + nw / 2, y, n.text, { maxChars: 12, size: 13 }));
+        parts.push(multiText(cx, cy, n.text, { maxChars: 12, size: 13 }));
     }
     for (const e of edges) {
-        const [fx, fy] = pos.get(e.from);
-        const [tx, ty] = pos.get(e.to);
-        parts.push(arrow(fx + nw, fy, tx, ty, { label: e.label }));
+        const [fcx, fcy] = pos.get(e.from);
+        const [tcx, tcy] = pos.get(e.to);
+        const [sx, sy] = exit(byId.get(e.from), fcx, fcy, tcx, tcy);
+        const [ex, ey] = exit(byId.get(e.to), tcx, tcy, fcx, fcy);
+        parts.push(arrow(sx, sy, ex, ey));
+        if (e.label) {
+            // Two edges leaving one diamond share a midpoint, so the label sits
+            // nearer the source, where they have already diverged.
+            parts.push(text(sx + (ex - sx) * 0.45, sy + (ey - sy) * 0.45 - 6, e.label, { size: 12, fill: MUTED, anchor: "middle" }));
+        }
     }
     return canvas(width, height, withTitle(spec, width, parts.join("\n")));
 };
@@ -339,7 +397,11 @@ function parseNode(v, what) {
     return node;
 }
 const renderTree = (spec) => {
-    const root = parseNode(spec.root, "root");
+    // `root` is a string with `children` beside it, or a nested `{ text, children }`.
+    // The first is what spec.schema.md documents, so it has to render.
+    const root = typeof spec.root === "string"
+        ? parseNode({ text: spec.root, children: spec.children }, "root")
+        : parseNode(spec.root, "root");
     const nodeW = 170;
     const nodeH = 44;
     const levelH = 110;
@@ -443,7 +505,7 @@ function parseArgs(argv) {
             i++;
         }
         else if (a === "-h" || a === "--help") {
-            console.log("usage: bun run scripts/render.ts <spec.json> [-o out.svg]");
+            console.log("usage: bun run scripts/render.mjs <spec.json> [-o out.svg]");
             process.exit(0);
         }
         else if (specPath === null) {
@@ -454,7 +516,7 @@ function parseArgs(argv) {
         }
     }
     if (!specPath)
-        fail("usage: bun run scripts/render.ts <spec.json> [-o out.svg]");
+        fail("usage: bun run scripts/render.mjs <spec.json> [-o out.svg]");
     return { specPath, outPath };
 }
 function main() {
