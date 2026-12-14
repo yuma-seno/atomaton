@@ -30,3 +30,7 @@ nothing there to stop and nothing to close, and a close passes over it.
 The two commands themselves are
 [stop a run and pick it up again](../tasks/stop-a-run-and-pick-it-up-again.md) and
 [close an issue a run is working on](../tasks/close-an-issue-a-run-is-working-on.md).
+
+The whole tree is also one page: [the issue tree on one
+page](the-issue-tree-dashboard.md) is written to the `atomaton-dashboard` branch at
+the start and the end of every run.
