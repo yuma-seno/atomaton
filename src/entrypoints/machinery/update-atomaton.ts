@@ -243,15 +243,29 @@ export function updateBody(report: UpdateReport): string {
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
-/** The comment a settled update leaves, when it was asked for from a thread. */
+/**
+ * The comment a settled update leaves, when it was asked for from a thread.
+ *
+ * Three states, and the one that is not `merging` is not automatically "it can merge":
+ * a pull request whose overwrite replaced paths this repository had written is waiting
+ * for the commits that restore them, and telling a person it merges once the checks pass
+ * is the one piece of advice that would undo the follow-up. The state is read from the
+ * plan rather than passed in, because the plan is the same fact the pull request's body
+ * is rendered from and a second parameter could carry the other answer.
+ */
 export function doneComment(plan: UpdatePlan, prNumber: number, merging: boolean): string {
+  const replaced = plan.localDifferences.length;
   return withLLMContext(
     "exclude",
     [
       `Taking ${plan.target} onto ${plan.base} is applied on #${prNumber}.`,
       merging
         ? "The repository's checks passed there, and the merge is made; the merge's push starts the deploy."
-        : "The repository's checks run on it; once they pass, it can merge.",
+        : replaced > 0
+          ? `It replaced ${replaced} path(s) this repository had written, so it does not merge itself yet: one ` +
+            `follow-up issue names each of them with where its old content still is, the commits that restore ` +
+            `them go on #${prNumber}, and the merge follows those commits.`
+          : "The repository's checks run on it; once they pass, it can merge.",
     ].join("\n"),
   );
 }
@@ -340,6 +354,22 @@ function reportBranchDisagreement(
   }
   const told = commentOnDetailed(repo, thread, said);
   if (!told.ok) log(`WARN could not report the stand-down in #${thread}: ${told.stderr.trim()}`);
+}
+
+/**
+ * Post `said` on `thread`, unless the identical comment is already there.
+ *
+ * `alreadyReported` below is the guard, and it is the same one a stand-down uses: the
+ * body is built from facts a re-dispatch keeps, so an exact match is the same report
+ * arriving twice rather than a second piece of news.
+ */
+function reportOnce(repo: string, thread: number, said: string): void {
+  if (alreadyReported(repo, thread, said)) {
+    log(`#${thread} already carries this report; nothing more was posted`);
+    return;
+  }
+  const told = commentOnDetailed(repo, thread, said);
+  if (!told.ok) log(`WARN could not answer in #${thread}: ${told.stderr.trim()}`);
 }
 
 /**
@@ -848,14 +878,24 @@ function main(): void {
   // Past the poll above: the merge was made, or one of the WARN
   // paths left the pull request standing. Either way the notice closes only on
   // a merge that happened, and the thread that asked hears where things stand.
+  const said = doneComment(plan, prNumber, merging);
   if (merging && notice !== null && notice !== 0) {
     const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
-      `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${doneComment(plan, prNumber, merging)}`);
+      `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`);
     if (closed.code !== 0) log(`WARN could not close the notice #${notice}: ${closed.stderr.trim()}`);
   }
+  // A pull request standing on a replaced path is the one verdict a person has to act
+  // on, and the notice is that person's thread: in `issue` mode the notice re-dispatches
+  // this update hourly, and when the update was asked for from the notice itself
+  // (`!upgrade` on it) the thread below is the same one and would have been skipped.
+  // Posted once per tree, because the hourly re-dispatch is the same news; the restoring
+  // commits move the PR's head and change the count, so a second report is a real one.
+  if (!merging && plan.localDifferences.length > 0 && notice !== null && notice !== 0) {
+    reportOnce(repo, notice, said);
+  }
   if (source > 0 && source !== notice) {
-    const said = commentOnDetailed(repo, source, doneComment(plan, prNumber, merging));
-    if (!said.ok) log(`WARN could not answer in #${source}: ${said.stderr.trim()}`);
+    const told = commentOnDetailed(repo, source, said);
+    if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
   }
   log(`update to ${targetTag} is on #${prNumber}${merging ? ", merged after the repository's checks passed" : ""}`);
 }

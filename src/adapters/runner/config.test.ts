@@ -272,6 +272,25 @@ console.log(JSON.stringify({ first, second, problems: problems ?? null }));
   });
 
   /**
+   * The gate that makes the pair a pair: the name is read only when the mode asks for an
+   * agent. `pr` and `issue` take the release and open their pull request on their own, and
+   * the follow-up issue they file is a person's — a name sitting in `agents` must not
+   * start a run the mode never asked for.
+   */
+  for (const mode of ["pr", "issue"]) {
+    test(`\`${mode}\` with an agent named starts nobody`, () => {
+      const root = tree(`update:\n  on_new_release: ${mode}\nagents:\n  on_update_conflict: engineer\n`);
+      try {
+        const r = inChild(root, "console.log(JSON.stringify(config.tryGetUpdateConflictPolicy()));");
+        expect(r.status, r.stderr).toBe(0);
+        expect(JSON.parse(r.stdout)).toEqual({ agent: "", readable: true });
+      } finally {
+        removeTemp(root);
+      }
+    });
+  }
+
+  /**
    * The third state: a file that is there, parses, and declares nothing.
    *
    * Both halves are one case because they hold each other up. The readers reach their

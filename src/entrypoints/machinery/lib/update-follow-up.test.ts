@@ -94,7 +94,14 @@ const dispatched: Rule = { match: ["workflow", "run"], stdout: "" };
 
 describe("filing the follow-up", () => {
   test("one issue is opened, with the release and the replaced path in it, and nobody is started", () => {
-    const { answer, calls } = run({ headTree: history() }, [openIssueList, created, dispatched]);
+    // The policy is passed rather than read: `fileUpdateFollowUp`'s default reads this
+    // repository's own config.yaml, which ships `pr-agent` and a name, so a run without
+    // it starts somebody and this test would be measuring that instead of `pr`.
+    const { answer, calls } = run({ headTree: history(), policy: { agent: "", readable: true } }, [
+      openIssueList,
+      created,
+      dispatched,
+    ]);
     expect(answer).toEqual({ number: 1502, opened: true, why: "" });
 
     const create = calls.filter((call) => call[0] === "issue" && call[1] === "create");
@@ -108,8 +115,11 @@ describe("filing the follow-up", () => {
     );
     expect(body).toContain("<!-- atomaton:follow-up:atomaton/update-v0.2.0@v0.2.0 -->");
     expect(body, "the branch the restoring commits go on").toContain("atomaton/update-v0.2.0");
-    // `pr` and `issue` name no agent: the issue is for a person.
+    // `pr` and `issue` name no agent: the issue is for a person. Nothing at all is
+    // started — no dispatch, and no directive comment either, which is what would have
+    // been posted before one.
     expect(calls.filter((call) => call[0] === "workflow")).toEqual([]);
+    expect(calls.filter((call) => call[0] === "api" && call.includes("POST"))).toEqual([]);
   });
 
   /**

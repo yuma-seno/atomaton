@@ -721,6 +721,59 @@ describe("an update that replaces content this repository wrote", () => {
   });
 
   /**
+   * The thread that asked hears the state it is actually in.
+   *
+   * `--source` is the thread a `!upgrade` came from, and the note this run leaves there
+   * used to say "once the checks pass, it can merge" for every unmerged pull request.
+   * On this pull request that is the one piece of advice that undoes the change: the
+   * merge waits for the commits the follow-up issue asks for, and a person who merges
+   * first puts the release on the base branch with this repository's own words still
+   * missing.
+   */
+  test("the thread that asked is told the merge waits for the restoring commits", () => {
+    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "check: customised by the adopter\n" }, "v0.1.0");
+    const r = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
+    expect(r.status).toBe(0);
+
+    const writes = commentWrites(r.ghCalls);
+    const asked = writes.find((write) => write.number === "31")?.body ?? "";
+    expect(asked).toContain("does not merge itself yet");
+    expect(asked).toContain("follow-up issue");
+    expect(asked, "the sentence that would undo the follow-up").not.toContain("once they pass, it can merge");
+  });
+
+  /**
+   * And the notice hears it too, which is the half an `!upgrade` on the notice itself
+   * loses: there `--source` IS the notice, so the source thread is skipped as a
+   * duplicate and the replaced paths would otherwise reach nobody. The hourly
+   * re-dispatch re-posts the same body, so the report is deduped by its words.
+   */
+  test("the notice is told once, however often the update is re-dispatched", () => {
+    // Two dispatches of one release are two checkouts of the tree it is applied to, not
+    // one tree run twice: the first run takes the release, and a second run in the same
+    // checkout is an update with nothing to do.
+    const first = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0");
+    const began = run(first.dir, ["--source", "12"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
+    expect(began.status).toBe(0);
+    const said = commentWrites(began.ghCalls).find((write) => write.number === "12")?.body ?? "";
+    expect(said).toContain("does not merge itself yet");
+
+    const again = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0");
+    const second = run(again.dir, ["--source", "12"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, [
+      {
+        match: ["api", "repos/owner/repo/issues/12/comments"],
+        notMatch: ["POST"],
+        stdout: JSON.stringify([{ id: 1, body: said }]),
+      },
+    ]);
+    expect(second.status).toBe(0);
+    expect(
+      commentWrites(second.ghCalls).filter((write) => write.number === "12"),
+      "the notice already says it",
+    ).toEqual([]);
+  });
+
+  /**
    * `update.on_new_release: pr-agent` is read where the follow-up issue is opened, not
    * here: this run has no issue and no pull request the agent could be started on
    * before the overwrite commit exists. What this pins is that the update run itself
