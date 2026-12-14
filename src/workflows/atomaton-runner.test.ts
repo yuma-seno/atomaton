@@ -211,10 +211,22 @@ describe("the agent step's exit, and the flag that says whose failure it was", (
  * puts the global bin where the shell that starts atoma looks.
  */
 describe("the Claude Code CLI the provider starts", () => {
-  test("every agent run installs it and finds it on PATH", () => {
+  test("every agent run installs it and its ACP adapter and finds them on PATH", () => {
     const run = runOf("Install MCP server packages");
-    expect(run, "the provider's binary is installed by the runner").toContain(
-      "npm install -g @anthropic-ai/claude-code",
+    expect(run, "the provider's binaries are installed by the runner").toContain(
+      "npm install -g @anthropic-ai/claude-code @agentclientprotocol/claude-agent-acp",
+    );
+    expect(run, "and the npm global bin is on PATH").toContain(
+      'echo "$NPM_BIN" >> "$GITHUB_PATH"',
+    );
+  });
+});
+
+describe("the Codex ACP adapter the provider starts", () => {
+  test("every agent run installs codex-acp and finds it on PATH", () => {
+    const run = runOf("Install MCP server packages");
+    expect(run, "the Codex ACP adapter is installed by the runner").toContain(
+      "npm install -g @agentclientprotocol/codex-acp",
     );
     expect(run, "and the npm global bin is on PATH").toContain(
       'echo "$NPM_BIN" >> "$GITHUB_PATH"',

@@ -3,11 +3,11 @@
 ## Moving an endpoint is moving a credential
 
 A provider's `*_BASE_URL` variable may not be declared in `tools.secrets`, and
-neither may `ATOMA_PROVIDER` or `ATOMA_CODEX_BIN`. All three are reserved for the
-same reason: the credential is chosen by the provider, the endpoint is where the
-credential is sent, and a CLI path is which program it reaches — so anything that
-can move one of them into a tool's environment can send that provider's key
-somewhere else.
+neither may `ATOMA_PROVIDER` or any `ATOMA_*_BIN` / `ATOMA_ANTIGRAVITY_EFFORT`
+variable. All of them are reserved for the same reason: the credential is chosen
+by the provider, the endpoint is where the credential is sent, and a CLI path is
+which program it reaches — so anything that can move one of them into a tool's
+environment can send that provider's key somewhere else.
 
 ## Why there is no provider-side tool block
 

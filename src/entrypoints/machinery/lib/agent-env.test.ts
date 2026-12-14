@@ -66,19 +66,57 @@ describe("buildAgentEnv", () => {
   });
 
   test("the provider settings are promoted from their _IN spell, and only when set", () => {
-    const both = buildAgentEnv(source({ OPENAI_BASE_URL_IN: "https://base.example", ATOMA_PROVIDER_IN: "openrouter", ATOMA_CODEX_BIN_IN: "/opt/codex" }), { toolCache: "/c", runDir: "/r" });
+    const both = buildAgentEnv(
+      source({
+        OPENAI_BASE_URL_IN: "https://base.example",
+        ATOMA_PROVIDER_IN: "openrouter",
+        ATOMA_CLAUDE_BIN_IN: "/opt/claude",
+        ATOMA_CLAUDE_ACP_BIN_IN: "/opt/claude-agent-acp",
+        ATOMA_ANTIGRAVITY_BIN_IN: "/opt/agy",
+        ATOMA_ANTIGRAVITY_EFFORT_IN: "high",
+        ATOMA_CODEX_BIN_IN: "/opt/codex",
+        ATOMA_CODEX_ACP_BIN_IN: "/opt/codex-acp",
+      }),
+      { toolCache: "/c", runDir: "/r" },
+    );
     expect(both, "a set base URL arrives under the name atoma reads").toContain("OPENAI_BASE_URL=https://base.example");
     expect(both).toContain("ATOMA_PROVIDER=openrouter");
+    expect(both).toContain("ATOMA_CLAUDE_BIN=/opt/claude");
+    expect(both).toContain("ATOMA_CLAUDE_ACP_BIN=/opt/claude-agent-acp");
+    expect(both).toContain("ATOMA_ANTIGRAVITY_BIN=/opt/agy");
+    expect(both).toContain("ATOMA_ANTIGRAVITY_EFFORT=high");
     expect(both, "a CLI path arrives where the provider looks for it").toContain("ATOMA_CODEX_BIN=/opt/codex");
+    expect(both).toContain("ATOMA_CODEX_ACP_BIN=/opt/codex-acp");
     expect(both.some((entry) => entry.startsWith("OPENAI_BASE_URL_IN=")), "the _IN spell never reaches a server").toBe(false);
 
-    const empty = buildAgentEnv(source({ OPENAI_BASE_URL_IN: "", ATOMA_PROVIDER_IN: undefined, ATOMA_CODEX_BIN_IN: "" }), { toolCache: "/c", runDir: "/r" });
+    const empty = buildAgentEnv(
+      source({
+        OPENAI_BASE_URL_IN: "",
+        ATOMA_PROVIDER_IN: undefined,
+        ATOMA_CLAUDE_BIN_IN: "",
+        ATOMA_CLAUDE_ACP_BIN_IN: undefined,
+        ATOMA_ANTIGRAVITY_BIN_IN: "",
+        ATOMA_ANTIGRAVITY_EFFORT_IN: "",
+        ATOMA_CODEX_BIN_IN: "",
+        ATOMA_CODEX_ACP_BIN_IN: undefined,
+      }),
+      { toolCache: "/c", runDir: "/r" },
+    );
     // An empty base URL is not "unset" to atoma — it points every request at
     // "/chat/completions" — and an empty CLI path names no binary, so an empty _IN
     // arrives as no entry at all.
-    expect(empty.some((entry) => entry.startsWith("OPENAI_BASE_URL="))).toBe(false);
-    expect(empty.some((entry) => entry.startsWith("ATOMA_PROVIDER="))).toBe(false);
-    expect(empty.some((entry) => entry.startsWith("ATOMA_CODEX_BIN="))).toBe(false);
+    for (const name of [
+      "OPENAI_BASE_URL",
+      "ATOMA_PROVIDER",
+      "ATOMA_CLAUDE_BIN",
+      "ATOMA_CLAUDE_ACP_BIN",
+      "ATOMA_ANTIGRAVITY_BIN",
+      "ATOMA_ANTIGRAVITY_EFFORT",
+      "ATOMA_CODEX_BIN",
+      "ATOMA_CODEX_ACP_BIN",
+    ]) {
+      expect(empty.some((entry) => entry.startsWith(`${name}=`)), name).toBe(false);
+    }
   });
 });
 
