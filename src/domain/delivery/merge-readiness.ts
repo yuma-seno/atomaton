@@ -108,26 +108,31 @@ export type MergeVerdict =
  * A stacked merge, in the terms the issue tree is written in.
  *
  * Three facts, from three different places, and the exemption below is granted only
- * when all three were read and agree:
+ * when they were read and agree:
  *
  *   - `deliveryIssue` — the issue this pull request delivers, from the
  *     `atomaton:parent-issue` line in its own body. Every pull request `create_pr`
  *     makes carries it, stacked or not, so its absence is not "not stacked" but
  *     "nobody wrote down which issue this is for".
- *   - `parentIssue` — that issue's parent, from GitHub's own sub-issue link. A root
- *     issue has none, and a lookup that could not be answered is not a root.
+ *   - `baseBranchOwner` — an ancestor of that issue in the tree, from GitHub's own
+ *     sub-issue links. A root issue has none, and a lookup that could not be answered
+ *     is not a root.
  *   - `baseRefName` — the branch the pull request merges into, which has to be the
- *     branch that parent owns. This is the fact that used to be the whole test.
+ *     branch that ancestor owns. This is the fact that used to be the whole test.
  *
  * The same three reads decide where a child's work is CUT (`stackedBaseFor` in
- * `adapters/github/branch-placement.ts`): cut from the parent's branch, merged back
- * into it. One rule, read here from the same tree it acts on.
+ * `adapters/github/branch-placement.ts`): cut from the branch the parent's work lives
+ * on, merged back into it. One rule, read here from the same tree it acts on.
  */
 export interface StackedMerge {
   /** The issue this pull request delivers. */
   deliveryIssue: number;
-  /** That issue's parent, whose branch is the base. */
-  parentIssue: number;
+  /**
+   * The ancestor of `deliveryIssue` whose branch is the base — its parent in the
+   * normal case, and a grandparent when the parent's own work has been delivered
+   * upward and its branch merged away.
+   */
+  baseBranchOwner: number;
   /** The base branch, named so a refusal or an answer can quote it. */
   baseRefName: string;
 }
@@ -152,18 +157,18 @@ export interface MergeDeclaration {
   mergePolicy: MergePolicy;
   /**
    * The issue-tree fact that makes this a stacked merge — a sub-issue's pull request
-   * into its parent issue's branch, which is the normal shape of a tree's delivery —
-   * or `null` when the tree does not say so.
+   * into a work branch one of its ancestors owns, which is the normal shape of a
+   * tree's delivery — or `null` when the tree does not say so.
    *
    * Read from the tree, not from the base branch's name. It was
    * `isIssueBranch(baseRefName)`, a prefix test, and that exempted a pull request
-   * aimed at any branch spelled `atomaton/issue-<n>` whether or not a parent owned
+   * aimed at any branch spelled `atomaton/issue-<n>` whether or not an ancestor owned
    * it: a string somebody can type, deciding which of the checks below are asked.
    *
    * Everything from `mergePolicy` down describes ONE merge: the one that carries the
    * work to the base branch, where a change ships, becomes what every later run
    * obeys, and becomes what a person is asked to read before it does. A stacked
-   * merge has reached none of that, and the pull request that carries the parent's
+   * merge has reached none of that, and the pull request that carries that work
    * branch to the base branch is judged on the whole aggregate instead. So on a
    * stacked merge none of them is applied. What stands in their place is what covers
    * every pull request anyway: the required check, the reviewer, and the delivery

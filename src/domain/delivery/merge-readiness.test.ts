@@ -458,7 +458,7 @@ describe("decideMergeReadiness", () => {
         requiredChecks: [],
         checks: [],
         headStarted: false,
-        stackedMerge: { deliveryIssue: 301, parentIssue: 300, baseRefName: "atomaton/issue-300" },
+        stackedMerge: { deliveryIssue: 301, baseBranchOwner: 300, baseRefName: "atomaton/issue-300" },
       }),
     );
     expect(result.ready).toBe(true);
@@ -595,7 +595,7 @@ describe("decideMergeReadiness", () => {
    * first decision was made on something not in effect.
    */
   /** A stacked merge's facts, as `merge-signals.ts` reads them from the tree. */
-  const stackedIntoParent = { deliveryIssue: 301, parentIssue: 300, baseRefName: "atomaton/issue-300" };
+  const stackedIntoParent = { deliveryIssue: 301, baseBranchOwner: 300, baseRefName: "atomaton/issue-300" };
 
   const everythingTheThreeChecksReport: Partial<Signals> = {
     mergePolicy: "manual",

@@ -403,16 +403,17 @@ export function stackedMergeFields(declared: MergeDeclaration): {
 } {
   const stacked = declared.stackedMerge;
   if (!stacked) return { stacked_merge: false };
-  // The tree, named: what this pull request delivers, whose child that is, and the
-  // branch that parent owns. Those three are the whole basis of the exemption, so a
-  // reader can check it against the issues rather than take the word "stacked".
+  // The tree, named: what this pull request delivers, which issue's branch it merges
+  // into, and that branch. Those are the whole basis of the exemption, so a reader can
+  // check it against the issues rather than take the word "stacked".
   return {
     stacked_merge: true,
     stacked_merge_note:
-      `this pull request delivers #${stacked.deliveryIssue}, whose parent is #${stacked.parentIssue}, and it ` +
-      `merges into ${stacked.baseRefName} — the branch that parent owns. That makes this a checkpoint ` +
-      "inside the tree, not the merge that delivers the work: `merge.policy`, `merge.governed_paths` and " +
-      "`merge.gates` describe the delivery merge and were not applied here. The pull request that carries " +
-      `${stacked.baseRefName} to the base branch is judged on that aggregate instead.`,
+      `this pull request delivers #${stacked.deliveryIssue} and merges into ${stacked.baseRefName}, ` +
+      `the branch #${stacked.baseBranchOwner} owns — an ancestor of #${stacked.deliveryIssue} in the ` +
+      "tree. That makes this a checkpoint inside the tree, not the merge that delivers the work: " +
+      "`merge.policy`, `merge.governed_paths` and `merge.gates` describe the delivery merge and were not " +
+      `applied here. The pull request that carries ${stacked.baseRefName} to the base branch is judged on ` +
+      "that aggregate instead.",
   };
 }

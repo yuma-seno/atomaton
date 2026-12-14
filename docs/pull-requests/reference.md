@@ -27,10 +27,11 @@ a spelling Atomaton does not recognise stops the merge for a person rather than
 letting one through.
 
 This is the merge into the base branch. Under `manual`, a pull request whose base
-is its delivery issue's parent's branch still merges without a person: that merge
-delivers nothing, and the parent's own pull request carries the whole tree to the
-base branch, where this policy applies. Otherwise a decomposition of five children
-would need five human merges before the parent could be judged at all.
+is a branch one of its delivery issue's ancestors owns still merges without a
+person: that merge delivers nothing, and the pull request that carries that branch
+to the base branch is where the whole tree is judged, and this policy applies.
+Otherwise a decomposition of five children would need five human merges before the
+parent could be judged at all.
 
 ## `merge.governed_paths`
 
@@ -95,10 +96,11 @@ reviews the pull request, posts the review, and says it is ready for a person.
 The merge is yours.
 
 **What it promises changed when it stopped applying to stacked merges.** A merge
-into a parent issue's branch is not the merge this gate describes, so a change a
-gate names is no longer read by a person as the small diff of the pull request that
-made it. It is read once, on the pull request that carries the parent's branch to the
-base branch, where the gate matches the aggregate of everything under it. Write
+into a work branch of the tree — a parent's or a grandparent's — is not the merge
+this gate describes, so a change a gate names is no longer read by a person as the
+small diff of the pull request that made it. It is read once, on the pull request
+that carries that branch to the base branch, where the gate matches the aggregate of
+everything under it. Write
 `reason` for that reader: it is a pull request that may carry every child's work, not
 one change. If a change must be read while it is still small, gate the pull request
 that makes it in a repository of its own, or keep it out of the tree — there is no
