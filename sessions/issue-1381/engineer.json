@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1381: 検証成功後もreviewerが始まらず人に渡る（#1347修正入りv0.42.1で再発）\n\nv0.42.1（#1347の修正入り）を取り込み済みのatomaで、検証成功後にreviewerが自動で始まらず、機械が人に渡して止まりました。\n\n証拠: atoma PR #193 https://github.com/yuma-seno/atoma/pull/193\n- 2026-12-14 13:54 JST、engineerがended=waitingで終了（run 49215107137、次エージェントの宣言なし）。atoma main head c3571112はv0.42.1取り込みのマージコミットです。\n- 13:56 JST、機械が「The required checks on this commit concluded passing, and no agent was dispatched」と認識しながら、reviewerを起動せずwaiting-for-personにしました。\n- 人が/reviewerとコメントして初めてreviewerが始まりました。\n\n論点は、PR上のwaiting終了でチェック通過後に既定の次手番（reviewer）へ戻らないことです。期待動作は、チェック通過後にreviewerへ引き継ぐことです。\n\n原因を特定して修正し、同じ形をテストで捕まえられるようにしてください。#1347の修正がなぜこの経路を覆えなかったかも含めて確認してください。",
+      "content": "Issue #1381: 検証成功後もreviewerが始まらず人に渡る（#1347修正入りv0.42.1で再発）\n**Labels:** atomaton/waiting-for-person\n\nv0.42.1（#1347の修正入り）を取り込み済みのatomaで、検証成功後にreviewerが自動で始まらず、機械が人に渡して止まりました。\n\n証拠: atoma PR #193 https://github.com/yuma-seno/atoma/pull/193\n- 2026-12-14 13:54 JST、engineerがended=waitingで終了（run 49215107137、次エージェントの宣言なし）。atoma main head c3571112はv0.42.1取り込みのマージコミットです。\n- 13:56 JST、機械が「The required checks on this commit concluded passing, and no agent was dispatched」と認識しながら、reviewerを起動せずwaiting-for-personにしました。\n- 人が/reviewerとコメントして初めてreviewerが始まりました。\n\n論点は、PR上のwaiting終了でチェック通過後に既定の次手番（reviewer）へ戻らないことです。期待動作は、チェック通過後にreviewerへ引き継ぐことです。\n\n原因を特定して修正し、同じ形をテストで捕まえられるようにしてください。#1347の修正がなぜこの経路を覆えなかったかも含めて確認してください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-14T05:03:26Z",
@@ -31,13 +31,17 @@
     {
       "role": "user",
       "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
       "event_count": 2,
-      "snapshot_hash": "91dc5f9705a624244a2296e57e50e35068a0d204665ddbb3ff8cb563561e6609",
+      "snapshot_hash": "153730f65149fc412e73b22ca9e48f9365983fb22c5eda510a672bb0afe62b70",
       "version": 1
     }
   },
@@ -52,6 +56,17 @@
       "seconds": 1,
       "server_calls": {},
       "started": "2026-12-14T05:05:31Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-14T05:08:55Z",
+      "ended_because": "failed",
+      "iterations": 0,
+      "loop_recoveries": 0,
+      "messages": 5,
+      "seconds": 1,
+      "server_calls": {},
+      "started": "2026-12-14T05:08:54Z"
     }
   ]
 }
