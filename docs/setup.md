@@ -89,11 +89,12 @@ deliverable into the tree is the step before these, in [the README](../README.md
    next](work/how-it-works/what-starts-a-run.md#how-to-ask).
 
 10. **Turn on GitHub Pages, if you want the issue tree.** The
-    `atomaton-dashboard` branch does not exist until a run has written it, so this
-    step waits for the first run. Open **Settings > Pages**, set **Source** to
+    `atomaton-dashboard` branch does not exist until Atomaton has written it — at the
+    start or the end of a run, or as an issue closes — so this step waits for the
+    first run. Open **Settings > Pages**, set **Source** to
     **Deploy from a branch**, and choose `atomaton-dashboard` with **`/ (root)`**.
     `index.html` is then served at `https://<owner>.github.io/<repo>/`; without
-    this step the branch is written on every run and nothing serves it. GitHub
+    this step the branch is written and nothing serves it. GitHub
     serves Pages from a public repository on any plan, and from a private one on
     Pro, Team or Enterprise Cloud. [What the page shows, and when it is
     written](work/how-it-works/the-issue-tree-dashboard.md).
