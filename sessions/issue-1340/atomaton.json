@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1340: PRスレッドのモデルを理解する\n**Labels:** atomaton/waiting-for-person\n\nPR #1329 にて、reviewerから指摘を受けて修正をpushしたことを報告するengineerのコメント内に、エージェント呼び出しのスラッシュコマンドも、人間あてのメンションも含まれなかった。\nつまり、CIが実行中ではあるが、次に動くエージェントは決まっていなかったということになる認識です。\nしかし、その報告コメントの直後に自分のレビュワー呼び出しのコメントが消されてしまった。\nこれはどういうこと？atomatonのPRスレッドのモデルをどのように理解すればいいか教えてほしい。実装は触らず、回答だけをお願いします。\nこの質問に対する回答を作成中にバグを見つけたら、修正せずに報告して。",
+      "content": "Issue #1340: PRスレッドのモデルを理解する\n**Labels:** atomaton/in-progress\n\nPR #1329 にて、reviewerから指摘を受けて修正をpushしたことを報告するengineerのコメント内に、エージェント呼び出しのスラッシュコマンドも、人間あてのメンションも含まれなかった。\nつまり、CIが実行中ではあるが、次に動くエージェントは決まっていなかったということになる認識です。\nしかし、その報告コメントの直後に自分のレビュワー呼び出しのコメントが消されてしまった。\nこれはどういうこと？atomatonのPRスレッドのモデルをどのように理解すればいいか教えてほしい。実装は触らず、回答だけをお願いします。\nこの質問に対する回答を作成中にバグを見つけたら、修正せずに報告して。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-13T16:25:40Z",
@@ -678,7 +678,7 @@
       "content": "想定との違いを正確に確認したので、まず現状の挙動を正確に述べます。**結論：あなたの想定にかなり近いところまで実装されています。違うのは一点だけです。**\n\n**現在の実際の挙動（コード確認済み）**\n\nvalidation が判定を出すとき、`src/domain/work/pr-validation.ts` のルールは「**スレッドに待っている呼び出しがあるときだけ、誰かを起動する**」です。そして「呼び出し」として読まれるのは最後のコメントだけではなく、次の 3 つです。\n\n- PR 本文の `/<agent>` 行（`create_pr` が書いた `atomaton:origin-agent` タグ）\n- スレッド上の最新の呼び出しコメント（人の `/reviewer` など）\n- 検証開始時に記録された ask（`#285`、`#1230` の仕組み）\n\nこの上で判定後の分岐は：\n\n- **緑 + 呼び出しあり** → その相手を dispatch。#1329 で reviewer が動いたのは、**PR 本文の `/reviewer` 行が常設の呼び出しとして残っていたから**です。engineer の報告コメントに呼び出しがなくても、これが効きました。\n- **緑 + 呼び出しなし** → 誰も dispatch せず、機構が「The turn is a person's: `/<agent>` asks for the next run…」という記録コメントを投稿します（`validate-pull-request.ts:1167` `checksPassedRecord`）。**これはまさにあなたの想定「ボールが誰のものでもなくなる状態で人間に通知」です。**\n- **赤** → 誰も dispatch せず、failure brief（何が失敗したか＋「`/engineer` をコメントすれば呼べます」という一文、`pr-validation.ts:324` `askFor`）を投稿。これも「人間に通知」です。\n\n**つまり違いは一つ：PR 本文の `/reviewer` 行が「消えない呼び出し」として生き続けること。** あなたの想定では「最後のコメントに呼び出しがなければボールは人へ」でしたが、実際は「本文の行が待ち続けるので reviewer に渡る」でした。\n\n**直せるか／直すべきか**\n\n直すこと自体は可能です：呼び出しの解決で「直近の agent run の締めコメントに呼び出しがない場合、本文の常設 ask を打ち消す」ようにする変更です。対象は `latestRequestOn` まわりの解決処理で、変更の大きさとしては小〜中程度です。\n\nただ、私は**直さないことを勧めます**。理由は次の二つです。\n\n1. **「呼び出しなし」は意図として曖昧です。** engineer が締めコメントで呼び出しを書かなかったのは、(a) 忘れ・ミス、(b) 「PR を開くときに決めた reviewer への受け渡しがそのまま有効」という意図、のどちらもありえます。後者の可能性を「打ち消し」と解釈するルールにすると、ミスをしたとき（呼び出しを書き忘れたとき）に work が静止する方向に振れます。今の設計は「書いたら上書き、書かなければ計画通り」で、静止しない側に倒しています。\n2. **過去の事故と同じ形です。** 「赤は opener の engineer へ自動 dispatch」をやめた理由（`pr-validation.ts:17-21`）は、「呼び出しとして存在しない相手を起動して、書きかけの報告の途中で再実行する」事故でした。「呼び出しなし＝人へ通知」を強制するルールは、緑の場合にこれを緑版で復活させる形になります。\n\nもし変えるなら、方向としては「呼び出しの有無で自動 dispatch を変える」のではなく、「締めコメントに呼び出しがなかったことを機構が検知したら、その run の報告コメントに †注記を付ける／PR スレッドに 1 回だけ注意コメントを置く」という形が安全です。つまり動作は変えずに、呼び出し忘れを人が気づけるようにする改修です。これならミスは可視化され、意図は壊れません。\n\nあなたの判断が必要なのは「ミス側（静止）と意図側（計画通り）のどちらを正とするか」で、現状のコードは後者です。前者に寄せたいなら上記の打ち消しルールを、可視化だけなら注記方式を、どちらでもよければ現状維持を勧めます。なお、この判断を「やる」とされた場合、実装は #822・#1230 の問い合わせ解決の契約に触れる変更になるので、普通の feature issue として切って engineer に渡す形がよいと思います。",
       "atoma_metadata": {
         "agent": "atomaton",
-        "github_comment_id": 7707853020
+        "github_comment_id": 7710623417
       },
       "reasoning_content": "User asks: confirm current behavior differs from their expectation, and ask whether it's fixable and whether it should be fixed. This is a design decision — but I should investigate first, then likely give a recommendation. The user asks \"今はこうなってないんだよね？直せる?直すべきかな？\" — they're asking for judgement + recommendation. Per role, opinions/judgement questions are answered, not acted on. But \"直すべきかな\" invites recommendation. I can answer and recommend; changing routing behavior is a product decision — actually the user is the product owner; they're asking me to assess. I should answer the question with recommendation and leave decision to them.\n\nLet me verify current behavior more precisely: what happens on green when validation was armed by a push with no request? From validate-pull-request: dispatch happens only where a call is waiting. On #1329, reviewer was dispatched — because? engineer's push... Actually the engineer's report comment said \"check_merge_readiness で validation を起動してあります — CI が緑になれば reviewer に戻ります\". Hmm — how did reviewer get dispatched? Via the create_pr flow: create_pr dispatches reviewer once CI passes. So the reviewer dispatch came from create_pr's recorded intent, not from a comment.\n\nSo: green verdict → dispatches the reviewer requested at create_pr time (the `/reviewer` line in the PR body). Red verdict → failure brief posted, dispatches nobody (unless a waiting call exists). If no request at all → verdict dispatches nobody; does it notify the person? There's checksPassedRecord: \"The turn is a person's: `/<agent>` asks for the next run...\" — posted when no agent dispatched. So actually some notification does exist. And failureBrief includes \"Comment /engineer on this pull request to ask for it.\" (askFor).\n\nSo the user's expected behavior: no call in last comment → after CI, ball becomes nobody's → notify person. Current behavior: after green with a reviewer request from PR body → reviewer dispatched. Without any request → checksPassedRecord comments \"the turn is a person's\" — that's close to their expectation! And red → failure brief + askFor telling person to comment /engineer.\n\nWait — in #1329, the PR body had `/reviewer` line (from create_pr with reviewer=reviewer). So reviewer got dispatched per that request, not per engineer's comment. So the routing reads the PR body's `/reviewer` line and the thread's newest ask, not the engineer's last comment. The engineer's comment lacking a call didn't matter because create_pr's request was still the newest standing ask.\n\nSo the answer: current behavior ≈ mostly what user expects, except: (a) the PR body's `/reviewer` line counts as a standing call, so green dispatches reviewer even though the last comment had no call; (b) red never dispatches automatically — notifies with failure brief. Actually that IS \"人間に通知\" for red. And green without any request → checksPassedRecord notifies person. So current model matches user expectation quite well, with one difference: the standing `/reviewer` request from the PR body.\n\nFixable? Yes — routing reads newest ask on thread; could make an agent run's ending with no call supersede the PR-body request. Should it? Trade-off: the `/reviewer` line at create_pr is the machinery's own handoff intent — the agent chose reviewer when opening the PR. If a later report comment drops the call, was that a mistake or intent? Ambiguity: engineer might legitimately say nothing meaning \"keep the plan\". I'd argue the current design is reasonable, but the inconsistency (comment can override/supersede but not cancel) is worth noting. Recommendation: keep current behavior; optionally make the rule explicit that a run's closing comment without a call leaves the standing ask intact — which is exactly what happens. So basically \"今の挙動が想定に近い、違いは PR body の /reviewer 行が常設の呼び出しとして生きている点\" and I'd recommend not changing; if you want, it's a small targeted change in latestRequestOn/turn resolution but it would re-open #822/#1230 class problems.\n\nThis is a judgement answer; no dispatch. End with plain message. Since it's their decision, mention @yuma-seno? The ask is a question answered — end with answer, no call needed; machinery will notify them. Actually they asked \"直すべきかな？\" — decision is theirs; I give recommendation. End without call.",
       "finish_reason": "stop"
@@ -755,14 +755,120 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#1402→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_4a73ba0620194a7981079f38"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1402**\n\n## 判定: #1402 の受け入れ基準は満たされています\n\nPR #1412 は `atomaton/issue-1340` にマージされ、その head で required check の `atomaton-check` が `completed / success` でした。この check は `scan-secrets` → `bun run typecheck` → `bun run synth` → `bun run test` を PR のツリーで実行するものです（`.github/atomaton/config.yaml`）。マージされた差分 14 ファイルにも、要件ごとのテストが入っていることを読みました。\n\n| 受け入れ基準 | 判定 | 固定されている場所 |\n| --- | --- | --- |\n| 要件1: 本文の `/<agent>` 行は最初の dispatch で消費され、以降の判定で呼び出しにならない | 満たす | `src/domain/work/thread.test.ts` の「a marker that dispatched the node's body spends it」、`src/adapters/github/thread.test.ts` の fix cycle 全体、`src/domain/work/pr-validation.test.ts` の緑・赤それぞれ |\n| 要件2: 待っている呼び出しがなければ誰も dispatch せず、機構が「ターンは人のもの」を記録する | 満たす | `src/entrypoints/machinery/validate-pull-request.test.ts` の「the body's line a fix cycle already served …」が `next_agent=''`、`hand_to_person='true'`、記録コメントの文面、park の書き消し（#1347）まで固定 |\n| 要件3: 人のコメント、agent の締めコメントの hand-off、#285 / #1230 の ask は有効なまま | 満たす | `pr-validation.ts` の差分は doc コメントのみ。`dispatch.ts` は通知文と doc のみで、claim / supersede のロジックは変わっていない。`tests/contract/awaiting-checks.test.ts` の #285 / #1230 の契約テストは緑のまま |\n| 全テスト pass と `bun run typecheck` | 満たす | 上記 `atomaton-check`（head で success） |\n| adopters 向けの一言 | 満たす | PR 本文の「For adopters, in one line:」— 最初の dispatch は変わらず、その行が消費されると以降はコメントだけが経路になる |\n\n要件4（通知が頻発するリスク）は issue 自身が範囲外としているので、ここでは判定しません。\n\n<details><summary>測ったこと、測れなかったこと</summary>\n\n- マージ head の check run は `refs/pull/1412/head` に対して `atomaton-check: completed/success`（`https://github.com/yuma-seno/atomaton/runs/151925006547`）。マージ元ブランチ `atomaton/issue-1402` はマージ後に削除済みで、`atomaton/issue-1340` の tip には check run がありません。\n- この run の作業ツリーは `main` で、マージ先の `atomaton/issue-1340` はローカルに ref がなく、fetch は shell では実行できません。そのため**スイートをマージ head で自分では走らせていません**。自分で走らせたのは同一内容の 2 run 前（ルーティング変更の commit で 4419 pass / 0 fail、レビュー対応後の対象ツリーで 2439 pass / 0 fail、どちらも `bun run typecheck` clean）です。\n- マージで生じた merge commit 自体には check が無いので、`atomaton/issue-1340` の集約としての検証は親 #1340 のデリバリで判定されます。\n- マージ後の実環境で「reviewer が呼ばれなくなる」ことを観測したわけではありません。観測したのは、head でテストが pass していることと、差分がそのテストを含むことです。\n\n</details>\n\n**この変更の意味**: 呼び出しは一度だけになりました。本文の行は最初の dispatch で消費され、以後の green 判定はコメントが求めている相手だけを起動します。待っている呼び出しがないときは dispatch せず、park を書き消してラベルを `waiting-for-person` に動かすので、#1329 で起きた「締めコメントに呼び出しがない run の後に reviewer が走る」形は起きません。代わりに、修正サイクルを続けたい run は自分の締めコメントで次の担当を名指しする必要があります。\n\nLinked pull requests:\n- #1412 Spend a pull request body's /&lt;agent&gt; line on the dispatch that serves it (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T19:02:55Z",
+        "event_type": "issue_comment",
+        "id": 7710547884,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1402). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-14T19:02:58Z",
+        "event_type": "issue_comment",
+        "id": 7710549077,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_47e5ca6ef39a417791265cc1",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git log --oneline main..origin/atomaton/issue-1340 2>/dev/null | head; git fetch origin atomaton/issue-1340 --quiet 2>&1 | head -2; git log --oneline origin/main..origin/atomaton/issue-1340 | head\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Child #1402 done, PR #1412 merged into this issue's branch `atomaton/issue-1340`. Parent #1340 was a question/investigation issue — deliverable was the explanation. But now we also have code merged into this issue's branch. Aggregation: create PR for this issue's branch? The issue's original ask was answered (explanation). But the branch now carries the fix work. Per re-entry step 5: deliver accumulated work — create_pr for this issue's branch. The branch has the fix; delivering it upward means opening PR targeting base (main).",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell-guard.ts': Command blocked by shell guard: Raw 'git fetch' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: git log --oneline main..origin/atomaton/issue-1340 2>/dev/null | head; git fetch origin atomaton/issue-1340 --quiet 2>&1)",
+      "tool_call_id": "call_47e5ca6ef39a417791265cc1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_ea1783b18bab470bba936731",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\":1412}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"atomaton/issue-1340\",\"createdAt\":\"2026-12-14T18:10:39Z\",\"headRefName\":\"atomaton/issue-1402\",\"number\":1412,\"state\":\"MERGED\",\"title\":\"Spend a pull request body's /&lt;agent&gt; line on the dispatch that serves it\",\"body\":\"/reviewer\\n\\nPart of #1402\\nA pull request's body `/<agent>` line is now spent by the first dispatch that serves it, so a call is made once: a later green verdict on the same pull request routes to that line no more, and where no comment asks for anyone the verdict dispatches nobody and the turn is a person's.\\n\\n**For adopters, in one line:** the first dispatch after `create_pr` is unchanged — a pull request opened with `/<agent>` in its body still starts that agent when its checks go green — but that line is now used up by it, so any later round is routed only by what a comment asks for.\\n\\n## What changed\\n\\n- `src/domain/work/thread.ts:955` (`latestRequest`) — a dispatch marker whose `atomaton:dispatches=0` names the same agent as the body's line now spends that line, exactly as a marker naming a comment spends that comment. No new tag is written: a run started off the body has no ask comment to claim, so it mints its marker at claim time (#636), and that marker was already on the thread. The agent comparison is the same one the comment link makes, so a body line rewritten to name somebody else is still a request no run has served. `dispatchedComments` returns the comment ids and the body spend together.\\n- Nothing else moves. A person's `/<agent>` comment, an agent's closing-comment hand-off, and the ask a validation was armed with (#285, #1230) are unchanged, because they are comment requests and this rule is about the body. The park, `awaitingChecks`, grace and expiry machinery is untouched: a green verdict with nobody to dispatch is still the state `handsToPerson` writes, so `liftChecksPark` writes the park off (#1347) and the label moves to `waiting-for-person`; red still posts the failure brief.\\n\\n### Where the old rule was still written down\\n\\nFour files described the rule this removes, and each now states the new one where it stood, because each was the spec a later change would read:\\n\\n- `src/adapters/github/tags.ts:443` — `DISPATCHES_TAG`'s doc: the `0` form spends the node's `/<agent>` line, once.\\n- `src/entrypoints/tools/mcp/lib/github/git.ts:310`, `:337` — the warning `commit_and_push` leaves when its push comment could not be posted. It said the ask-less validation answers \\\"the reviewer again\\\" on a reviewed pull request; it now says it answers the request the thread still carries, and that where that is nobody — a served body line, a newest run that named no agent — nobody is dispatched and the pull request waits for a person.\\n- `src/domain/work/turn.ts:518` (`armsChecksWait`) and `src/workflows/runner/loop.ts:262` (the arm step) — the arm still ends the wait, writes the verdict and the mirror, and lets the park be written off; it no longer calls the parked agent back by itself, and says so.\\n- `src/adapters/actions/dispatch.ts:1083`, `:1131` — `verifyBodyClaim`'s `unidentified` notice said the `/<agent>` line \\\"is not on it\\\". With a spend, that arm is also reachable for a line still in the body, so the sentence says spent — served by a dispatch before this one — or gone, and a test builds that shape.\\n\\n## What it costs, deliberately\\n\\nThe previous rule (#1381) existed because spending the body ended a fix cycle with a person: the reviewer handed off to the engineer, the engineer pushed, and the green verdict found every comment served and the body used up. That outcome is now the rule rather than the bug — a call is consumed once, and a cycle that needs another turn needs the run that pushed to hand the turn on in its own closing comment. Where a run's closing comment names nobody, a reviewer is no longer dispatched over it (#1329's shape), and the pull request waits for a person; that is the notification cost the issue accepted.\\n\\n`tests/contract/awaiting-checks.test.ts` held #1381's opposite as a contract, and it is reversed here: the served fix cycle now names nobody, `handsToPerson` is true, and the #937 machinery (the ending, the arm, the expiry, the write-off) is asserted unchanged around it. Nothing in that thread's own record would refuse a run a *call* asked for — the gap is the call.\\n\\n## Verification\\n\\n- `bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks` — 4419 pass, 0 fail on the routing commit (after `bun run synth`, which `pretest` runs); after the review round, the same trees this PR touches — `./src/adapters ./src/domain/work ./src/workflows ./src/entrypoints/tools/mcp ./tests/contract` — 2439 pass, 0 fail.\\n- `bun run typecheck` — clean, before and after the review round.\\n- New tests, each shown to fail with the rule reverted:\\n  - `src/domain/work/thread.test.ts` — a marker that dispatched the body spends it; a command posted afterwards still names an agent; a marker for a different agent leaves the line standing.\\n  - `src/adapters/github/thread.test.ts` — the whole fix cycle as the wire writes it: nothing stands, and the hold is still `parked`.\\n  - `src/entrypoints/machinery/validate-pull-request.test.ts` — through the script: the first green verdict after the pull request opens routes to the body's line (`next_claim_kind=body`, `hand_to_person=false`), and once a dispatch has served that line a green verdict starts nobody (`next_agent=''`, `hand_to_person=true`) with the park written off and the record comment saying the turn is a person's.\\n  - `src/adapters/actions/dispatch.test.ts` — a body line an earlier dispatch already served refuses as `unidentified` and the notice says spent rather than absent.\\n  - `src/domain/work/pr-validation.test.ts`, `tests/contract/awaiting-checks.test.ts` — the decision and the contract on both sides.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/49347884336)_\\n\"}",
+      "tool_call_id": "call_ea1783b18bab470bba936731"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_8df13c64b753448dace19bc7",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"reviewer\":\"reviewer\",\"title\":\"呼び出しは一度だけ有効にする — PR 本文の常設 ask の撤去（#1402 の取り込み）\",\"body\":\"/reviewer\\n\\nPart of #1340\\n\\n## 何を取り込むか\\n\\nサブイシュー #1402 の成果（PR #1412、`atomaton/issue-1340` にマージ済み）を main へ届ける集約 PR です。\\n\\n**呼び出しは一度だけ有効になります。** PR 本文の `/<agent>` 行は、それに応答した最初の dispatch で消費され、以降の判定では呼び出しとして解決されません。締めコメントに呼び出しのない run の後は誰も dispatch されず、ターンは人に戻ります（#1329 で起きた「締めコメントに呼び出しがないのに reviewer が走る」形が起きなくなる）。人のコメント、agent の締めコメントの hand-off、#285 / #1230 の ask 契約は変わりません。\\n\\n## 検証\\n\\n- PR #1412 のマージ head で required check `atomaton-check` が success（typecheck / synth / test を含む）。\\n- 差分には要件ごとのテストが入っており、`validate-pull-request.test.ts` が「最初の緑判定は本文の行で dispatch、消費後の締めコメントなし判定は誰も dispatch せず人へ」という両側を固定しています。\\n\\n## 補足\\n\\nこの issue（#1340）自体は「PR スレッドのモデルを理解する」という質問への回答が主で、この変更は回答の中で判明した挙動を yuma-seno が直すと決めたものです。質問への回答は #1340 のスレッドと図解（`business-docs` ブランチ `1340/pr-thread-model.html`）にあります。\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Sub-issue done, merged into this issue's branch `atomaton/issue-1340`. Now aggregate: create PR for this issue's branch to main? The parent #1340 was a question (\"understand the PR thread model\") — it's a question/investigation issue. The deliverable was the answer plus a follow-up change (#1402) the user asked to implement. Now that child merged, deliver this branch's PR.\n\nPer policy: children done → create_pr for this issue's branch with reviewer. But #1340's ask was an answer; the user asked to fix too, done. Should we create a PR from atomaton/issue-1340 to main? The branch now contains machinery change. The user's request was fulfilled via #1402. Aggregation: open the delivery PR.\n\nCheck merge readiness / create PR with reviewer. Do it.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'create_pr' on MCP server 'github' reported an error: Error: This pull request body has \"/reviewer\" on a line of its own, which Atomaton reads as a command to start an agent. A command is a request from someone entitled to make it, and a body an agent wrote is not one. Pass the agent as the `reviewer` argument instead; the machinery writes the line for you. To mention a command in prose, put it inside a sentence rather than alone on its line.",
+      "tool_call_id": "call_8df13c64b753448dace19bc7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_3898d25e6756429a8f58805f",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\":\"Part of #1340\\n\\n## 何を取り込むか\\n\\nサブイシュー #1402 の成果（PR #1412、`atomaton/issue-1340` にマージ済み）を main へ届ける集約 PR です。\\n\\n**呼び出しは一度だけ有効になります。** PR 本文の `/<agent>` 行は、それに応答した最初の dispatch で消費され、以降の判定では呼び出しとして解決されません。締めコメントに呼び出しのない run の後は誰も dispatch されず、ターンは人に戻ります（#1329 で起きた「締めコメントに呼び出しがないのに reviewer が走る」形が起きなくなる）。人のコメント、agent の締めコメントの hand-off、#285 / #1230 の ask 契約は変わりません。\\n\\n## 検証\\n\\n- PR #1412 のマージ head で required check `atomaton-check` が success（typecheck / synth / test を含む）。\\n- 差分には要件ごとのテストが入っており、`validate-pull-request.test.ts` が「最初の緑判定は本文の行で dispatch、消費後の締めコメントなし判定は誰も dispatch せず人へ」という両側を固定しています。\\n\\n## 補足\\n\\nこの issue（#1340）自体は「PR スレッドのモデルを理解する」という質問への回答が主で、この変更は回答の中で判明した挙動を yuma-seno が直すと決めたものです。質問への回答は #1340 のスレッドと図解（`business-docs` ブランチ `1340/pr-thread-model.html`）にあります。\",\"reviewer\":\"reviewer\",\"title\":\"呼び出しは一度だけ有効にする — PR 本文の常設 ask の撤去（#1402 の取り込み）\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1423,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1423\",\"base\":\"\",\"validation_dispatched\":true}",
+      "tool_call_id": "call_3898d25e6756429a8f58805f"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 7,
+      "event_count": 9,
       "session_number": "1340",
-      "snapshot_hash": "0c5ef0e9f6208ae05c7ffd2773214171f03eb42edb0b38597c266f16ca505359",
+      "snapshot_hash": "bbef7a5481973899fcf35739134a023ff6ab7b420355e4d876411500980821f7",
       "type": "issue",
       "version": 1
     }
@@ -875,6 +981,25 @@
         }
       },
       "started": "2026-12-14T17:26:40Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-14T19:05:42Z",
+      "ended_because": "completed",
+      "iterations": 4,
+      "loop_recoveries": 0,
+      "messages": 91,
+      "seconds": 43,
+      "server_calls": {
+        "github": {
+          "create_pr": 2,
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 1
+        }
+      },
+      "started": "2026-12-14T19:04:59Z"
     }
   ]
 }
