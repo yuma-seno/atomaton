@@ -99,7 +99,15 @@ import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { commentBodies } from "../../adapters/github/thread.ts";
 import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
+import { readConfigText } from "../../adapters/runner/config.ts";
 import { leftoversOf, planUpdate, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
+import {
+  checksVerdict,
+  updateMergeVerdict,
+  type ChecksVerdict,
+  type ReleaseConfig,
+} from "../../domain/machinery/final-verdict.ts";
+import { CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { prOnHead } from "./lib/open-pull-request.ts";
 import { reportDeclinedUpdate } from "./lib/declined-update.ts";
@@ -165,6 +173,8 @@ export interface UpdateReport {
   readonly removed: readonly string[];
   /** Paths the target no longer ships — reported, never acted on. */
   readonly leftovers: readonly string[];
+  /** Which CI the final judgement rests on. See `domain/machinery/final-verdict.ts`. */
+  readonly checks: ChecksVerdict;
 }
 
 /** How many of a list a report renders before it counts the rest. */
@@ -180,6 +190,11 @@ const MAX_LISTED = 15;
  * replaced. The second list is the reason the pull request does not merge itself: the
  * follow-up issue names those paths with the old content's sources, and the restoring
  * commits land on this branch.
+ *
+ * It also says which CI the verdict on this pull request rests on, because that is not a
+ * fact a reader of the checks on the page can recover: they are planned from the default
+ * branch's `checks`, so the list that ran is the one the tree is leaving behind. See
+ * `domain/machinery/final-verdict.ts`.
  */
 export function updateBody(report: UpdateReport): string {
   const { plan } = report;
@@ -237,8 +252,15 @@ export function updateBody(report: UpdateReport): string {
       ? "The repository's checks run on this pull request. When the first-stage check passes, the machinery " +
           "opens the follow-up issue that names the paths above; the restoring commits land here, and the " +
           "merge is left to the ordinary review that follows them."
-      : "The repository's checks run on this pull request; when they pass, the update merges it and closes the notice.",
+      : report.checks.headDecides
+        ? "The repository's checks run on this pull request; when they pass, the update merges it and closes " +
+            "the notice."
+        : "The repository's checks run on this pull request, and the machinery does not merge it on their " +
+            "result: this one is a person's to read and merge.",
     "",
+    "## What the verdict rests on",
+    "",
+    report.checks.basis,
   );
   return `${lines.join("\n").trimEnd()}\n`;
 }
@@ -252,8 +274,17 @@ export function updateBody(report: UpdateReport): string {
  * is the one piece of advice that would undo the follow-up. The state is read from the
  * plan rather than passed in, because the plan is the same fact the pull request's body
  * is rendered from and a second parameter could carry the other answer.
+ *
+ * The last line is `checks.basis` in every state: this comment is the run's verdict, and
+ * which CI that verdict rests on is not something the reader of the checks on the page
+ * can see. `domain/machinery/final-verdict.ts` is why it is not always the head's.
  */
-export function doneComment(plan: UpdatePlan, prNumber: number, merging: boolean): string {
+export function doneComment(
+  plan: UpdatePlan,
+  prNumber: number,
+  merging: boolean,
+  checks: ChecksVerdict,
+): string {
   const replaced = plan.localDifferences.length;
   return withLLMContext(
     "exclude",
@@ -265,7 +296,12 @@ export function doneComment(plan: UpdatePlan, prNumber: number, merging: boolean
           ? `It replaced ${replaced} path(s) this repository had written, so it does not merge itself yet: one ` +
             `follow-up issue names each of them with where its old content still is, the commits that restore ` +
             `them go on #${prNumber}, and the merge follows those commits.`
-          : "The repository's checks run on it; once they pass, it can merge.",
+          : checks.headDecides
+            ? "The repository's checks run on it; once they pass, it can merge."
+            : "The repository's checks run on it, and the machinery does not merge it on what they say — a " +
+              "person reads this one and merges it.",
+      "",
+      checks.basis,
     ].join("\n"),
   );
 }
@@ -580,6 +616,15 @@ function main(): void {
     process.exit(1);
   }
 
+  // Which CI the final judgement will rest on, read from the two releases rather than
+  // from this tree: the `checks` GitHub planned this pull request's jobs from are the
+  // DEFAULT branch's — the ones the release this tree is on declared — and the overwrite
+  // is about to write the target's. See `domain/machinery/final-verdict.ts`.
+  const checks = checksVerdict(
+    configOf(baseRelease.files.files, local.manifest.version),
+    configOf(targetRelease.files.files, targetTag),
+  );
+
   const paths = new Set([...baseRelease.files.files.keys(), ...targetRelease.files.files.keys()]);
   const tree = readTreeFiles(paths);
   const plan = planUpdate(local.manifest.version, targetTag, baseRelease.files.files, targetRelease.files.files, tree);
@@ -726,7 +771,7 @@ function main(): void {
     process.exit(1);
   }
 
-  const report: UpdateReport = { plan, overwritten, removed, leftovers };
+  const report: UpdateReport = { plan, overwritten, removed, leftovers, checks };
   // Asked AGAIN here, and not carried down from the top: that answer was from before the
   // tree was applied, committed and pushed, and two runs for one release is this script's
   // ordinary case (see the push above) -- the other one can have opened this branch's
@@ -803,18 +848,22 @@ function main(): void {
     );
   }
 
-  // The merge is this run's, and only for an update that lost nothing. A tree whose
-  // paths were replaced has restoring commits still to land on this branch — the
-  // follow-up issue is opened by the first-stage check, and an agent or a person
-  // writes them here — so merging now would put the release on the base branch with
-  // this repository's own words still missing. That is the one thing the overwrite must
-  // never do, and it is why the merge waits for a tree the follow-up has finished with.
+  // The merge is this run's, and only for an update the overwrite lost nothing on and
+  // whose green covers the checks this tree will have. A tree whose paths were replaced
+  // has restoring commits still to land on this branch — the follow-up issue is opened by
+  // the first-stage check, and an agent or a person writes them here — so merging now
+  // would put the release on the base branch with this repository's own words still
+  // missing. And a green planned from a `checks` list this release drops is a verdict on
+  // a tree nobody is merging. Both are `domain/machinery/final-verdict.ts`'s answer, and
+  // neither is a failure of the run: the pull request stands, and a person merges it.
+  //
+  // Everything the verdict decides is read from the PLAN and the two releases, so it is
+  // the same answer whether this run is the one that applied the overwrite or a later one
+  // re-dispatched onto the same branch.
+  const decision = updateMergeVerdict({ localDifferences: localDifferences.length, checks });
   let merging = false;
-  if (localDifferences.length > 0) {
-    log(
-      `#${prNumber} stands unmerged: ${localDifferences.length} path(s) this repository had written were ` +
-        "replaced, and the follow-up issue names them — the merge follows the commits that restore them",
-    );
+  if (!decision.merge) {
+    log(`#${prNumber} stands unmerged: ${decision.why}`);
   } else {
     // Not `--auto`. Auto-merge is a repository setting, and depending on it made
     // every clean update on a repository that had not flipped the setting stop
@@ -878,7 +927,7 @@ function main(): void {
   // Past the poll above: the merge was made, or one of the WARN
   // paths left the pull request standing. Either way the notice closes only on
   // a merge that happened, and the thread that asked hears where things stand.
-  const said = doneComment(plan, prNumber, merging);
+  const said = doneComment(plan, prNumber, merging, checks);
   if (merging && notice !== null && notice !== 0) {
     const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
       `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`);
@@ -898,6 +947,22 @@ function main(): void {
     if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
   }
   log(`update to ${targetTag} is on #${prNumber}${merging ? ", merged after the repository's checks passed" : ""}`);
+}
+
+/**
+ * The config.yaml one release ships, read out of that release's own asset.
+ *
+ * Never from this checkout: this tree's config.yaml is the one the overwrite is about to
+ * replace, so asking it would answer about the tree being left behind with the confidence
+ * of one about the tree being made. A release that ships none is `absent` rather than
+ * broken — `checksVerdict` needs the two apart, because the overwrite deletes what only
+ * the older release shipped.
+ */
+function configOf(files: ReadonlyMap<string, string>, release: string): ReleaseConfig {
+  const text = files.get(CONFIG_FILE);
+  if (text === undefined) return { state: "absent" };
+  const read = readConfigText(text, `${release}:${CONFIG_FILE}`);
+  return read.status === "read" ? { state: "read", config: read.config } : { state: "broken" };
 }
 
 /**

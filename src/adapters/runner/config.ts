@@ -79,7 +79,7 @@ function parseConfig(text: string): unknown {
 /**
  * Read one config.yaml, telling a file that is not there from one that will not parse.
  *
- * The one place in the tree that parses a config.yaml. It takes a path rather than
+ * The boundary every reader of a config.yaml goes through. It takes a path rather than
  * resolving one, because three of its callers are handed the file they must read --
  * `read-secret-names.ts` gets the default branch's copy, `write-tools-file.ts` the
  * machinery checkout's, `merge-tool-packages.ts` a path from its own command line --
@@ -95,6 +95,22 @@ export function readConfigFile(path: string): ConfigRead {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { status: "missing", path };
     return { status: "broken", path, reason: (error as Error).message };
   }
+  return readConfigText(text, path);
+}
+
+/**
+ * The same boundary for a caller holding the bytes rather than a path.
+ *
+ * The update is the one caller with a config.yaml that is not a file: it compares the
+ * `checks` the release it is taking declares against the ones the release the tree came
+ * from declared, and both of those are members of a release asset. Writing either to
+ * disk to read it back would put a copy in the tree that no release shipped — which is
+ * the shape of the whole update, and not something a measurement should need.
+ *
+ * `path` names the copy in the answer's `broken` reason, so a release whose config.yaml
+ * will not parse says which release.
+ */
+export function readConfigText(text: string, path: string): ConfigRead {
   try {
     return { status: "read", path, config: parseConfig(text) };
   } catch (error) {

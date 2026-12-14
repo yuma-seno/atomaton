@@ -218,6 +218,10 @@ function rules(
     { match: [`repos/owner/repo`], stdout: options.defaultBranch ?? "main" },
     {
       match: ["pr", "list"],
+      // A body is an argv element like any other, and `match` is a substring test: a
+      // pull request body carrying the word this rule is named by would answer the
+      // `pr create` that posted it. Measured, on a body that said "list" once.
+      notMatch: ["--body"],
       stdout: JSON.stringify(
         options.openPr
           ? [{ number: options.openPr, state: "OPEN", isCrossRepository: false }]
