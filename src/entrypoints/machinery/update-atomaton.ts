@@ -99,7 +99,7 @@ import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { commentBodies } from "../../adapters/github/thread.ts";
 import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
-import { leftoversOf, planUpdate, verdictSentence, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
+import { leftoversOf, planUpdate, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { prOnHead } from "./lib/open-pull-request.ts";
 import { reportDeclinedUpdate } from "./lib/declined-update.ts";
@@ -173,17 +173,25 @@ const MAX_LISTED = 15;
 /**
  * The body of the pull request the run opens.
  *
- * A pull request exists here only for a tree that differs from its release nowhere —
- * the stop before the apply returns otherwise — so this body describes a complete
- * overwrite and nothing anybody has to decide first. The one list it still carries is
- * the paths the release no longer ships, which the overwrite does not touch and which
- * a person would otherwise not see before the merge.
+ * The body describes a complete overwrite, because that is what happened — the apply
+ * has no stop of its own any more. Two lists it carries are what a reviewer cannot
+ * otherwise see: the paths the release no longer ships (reported, never deleted on a
+ * guess), and the paths this repository had written itself, which the overwrite
+ * replaced. The second list is the reason the pull request does not merge itself: the
+ * follow-up issue names those paths with the old content's sources, and the restoring
+ * commits land on this branch.
  */
 export function updateBody(report: UpdateReport): string {
   const { plan } = report;
+  const differences = plan.localDifferences.length;
   const lines: string[] = [
     "<!-- atomaton:update -->",
-    verdictSentence(plan.base, plan.target, plan.localDifferences.length),
+    differences === 0
+      ? `Nothing in this tree differed from ${plan.base}: taking ${plan.target} overwrote the delivery ` +
+          "tree with the release's own files and lost nothing."
+      : `Taking ${plan.target} onto this tree overwrote ${differences} path(s) this repository had written ` +
+          `itself — the tree differs from ${plan.base}, the release it came from, on each of them, and ` +
+          "the release's copy stands there now.",
     "",
     "## The plan",
     "",
@@ -207,95 +215,57 @@ export function updateBody(report: UpdateReport): string {
     );
   }
 
+  if (differences > 0) {
+    lines.push(
+      "## Paths this overwrite replaced",
+      "",
+      "Each of these held something this repository had written, and holds the release's copy now. The " +
+        "restoring commits go on this branch: the machinery opens one follow-up issue once the first-stage " +
+        "check on this pull request is green, naming every path with the old content's own source, and this " +
+        "pull request does not merge itself while that work is outstanding.",
+      "",
+      ...plan.localDifferences.slice(0, MAX_LISTED).map((entry) => `- \`${entry.path}\` (upstream ${entry.upstream})`),
+      ...(differences > MAX_LISTED ? [`- …and ${differences - MAX_LISTED} more`] : []),
+      "",
+    );
+  }
+
   lines.push(
     "## What happens next",
     "",
-    "The repository's checks run on this pull request; when they pass, the update merges it and closes the notice.",
+    differences > 0
+      ? "The repository's checks run on this pull request. When the first-stage check passes, the machinery " +
+          "opens the follow-up issue that names the paths above; the restoring commits land here, and the " +
+          "merge is left to the ordinary review that follows them."
+      : "The repository's checks run on this pull request; when they pass, the update merges it and closes the notice.",
     "",
   );
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
-/** The issue title a stop opens when this run has no thread to answer in. */
-export function stopTitle(plan: UpdatePlan): string {
-  return `Atomaton release ${plan.target} is waiting on this repository: ${plan.localDifferences.length} path(s) differ from ${plan.base}`;
-}
-
 /**
- * Tell a person the update stopped, into whichever place this run has.
+ * The comment a settled update leaves, when it was asked for from a thread.
  *
- * A notice and a `--source` thread are the two threads an update normally reports
- * into. `pr` and `pr-agent` — the modes this template ships — have neither: no notice
- * is written (the update is dispatched instead) and nobody asked. Leaving the paths
- * in the run's log there is a green scheduled run every hour with the one thing the
- * adopter needs in a place nobody opens, so the update opens the notice itself.
- *
- * That issue carries `NOTICE_MARKER`, which is what makes the next hourly run find it
- * instead of opening another, and what lets the merge close it — the same marker, and
- * the same promise, as the notice `notify-new-release.ts` writes.
+ * Three states, and the one that is not `merging` is not automatically "it can merge":
+ * a pull request whose overwrite replaced paths this repository had written is waiting
+ * for the commits that restore them, and telling a person it merges once the checks pass
+ * is the one piece of advice that would undo the follow-up. The state is read from the
+ * plan rather than passed in, because the plan is the same fact the pull request's body
+ * is rendered from and a second parameter could carry the other answer.
  */
-function reportStop(repo: string, plan: UpdatePlan, notice: number | null, source: number): void {
-  const said = stopComment(plan);
-  if (notice !== null && notice > 0) {
-    if (alreadyReported(repo, notice, said)) {
-      log(`${plan.target}: this stop is already reported on the notice #${notice}; nothing more was posted`);
-    } else {
-      const told = commentOnDetailed(repo, notice, said);
-      if (!told.ok) log(`WARN could not report to the notice #${notice}: ${told.stderr.trim()}`);
-    }
-    if (source > 0 && source !== notice) {
-      const told = commentOnDetailed(repo, source, said);
-      if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
-    }
-    return;
-  }
-  if (source > 0) {
-    const told = commentOnDetailed(repo, source, said);
-    if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
-    return;
-  }
-  const created = gh(
-    "issue", "create", "--repo", repo, "--title", stopTitle(plan), "--body", `${NOTICE_MARKER}\n${said}`,
-  );
-  if (created.code !== 0) {
-    log(
-      `WARN could not open an issue for the stop in ${repo}: ` +
-        `${created.stderr.trim() || `gh exited ${created.code}`} — the paths are above, in this log and nowhere else`,
-    );
-    return;
-  }
-  log(`opened ${created.stdout.trim() || "an issue"} for the stop: ${plan.localDifferences.length} path(s)`);
-}
-
-/** The comment a stopped update leaves in the threads that asked for it, or the notice. */
-export function stopComment(plan: UpdatePlan): string {
-  const differences = plan.localDifferences;
-  // Tagged `exclude`: this is addressed to the person (or the agent they will
-  // ask) who owns the paths — the next run reading the thread gains nothing from it.
-  return withLLMContext(
-    "exclude",
-    [
-      `Taking ${plan.target} stopped before anything was written: ${differences.length} path(s) here differ from ${plan.base}.`,
-      "",
-      ...differences.map((entry) => `- \`${entry.path}\` (upstream ${entry.upstream})`),
-      "",
-      `The update overwrites the delivery tree with ${plan.target}'s own files, so applying it over these ` +
-        "would replace what this repository wrote with the release's copy and leave no trace that it was here. " +
-        "Nothing was applied, no branch was pushed and no pull request was opened — this tree is exactly as it " +
-        "was, and these paths are the whole of what stands between it and the release.",
-    ].join("\n"),
-  );
-}
-
-/** The comment a settled update leaves, when it was asked for from a thread. */
 export function doneComment(plan: UpdatePlan, prNumber: number, merging: boolean): string {
+  const replaced = plan.localDifferences.length;
   return withLLMContext(
     "exclude",
     [
       `Taking ${plan.target} onto ${plan.base} is applied on #${prNumber}.`,
       merging
         ? "The repository's checks passed there, and the merge is made; the merge's push starts the deploy."
-        : "The repository's checks run on it; once they pass, it can merge.",
+        : replaced > 0
+          ? `It replaced ${replaced} path(s) this repository had written, so it does not merge itself yet: one ` +
+            `follow-up issue names each of them with where its old content still is, the commits that restore ` +
+            `them go on #${prNumber}, and the merge follows those commits.`
+          : "The repository's checks run on it; once they pass, it can merge.",
     ].join("\n"),
   );
 }
@@ -384,6 +354,22 @@ function reportBranchDisagreement(
   }
   const told = commentOnDetailed(repo, thread, said);
   if (!told.ok) log(`WARN could not report the stand-down in #${thread}: ${told.stderr.trim()}`);
+}
+
+/**
+ * Post `said` on `thread`, unless the identical comment is already there.
+ *
+ * `alreadyReported` below is the guard, and it is the same one a stand-down uses: the
+ * body is built from facts a re-dispatch keeps, so an exact match is the same report
+ * arriving twice rather than a second piece of news.
+ */
+function reportOnce(repo: string, thread: number, said: string): void {
+  if (alreadyReported(repo, thread, said)) {
+    log(`#${thread} already carries this report; nothing more was posted`);
+    return;
+  }
+  const told = commentOnDetailed(repo, thread, said);
+  if (!told.ok) log(`WARN could not answer in #${thread}: ${told.stderr.trim()}`);
 }
 
 /**
@@ -641,18 +627,15 @@ function main(): void {
     process.exit(1);
   }
   const { overwritten, removed, localDifferences } = applied.result;
-  if (localDifferences.length > 0) {
-    // Nothing was written: an overwrite over these paths would replace what this
-    // repository wrote with the release's copy, and there is no trace of the trade to
-    // review afterwards. The stop is the design and the paths are the report.
-    reportStop(repo, plan, notice, source);
-    log(
-      `stopped before applying ${targetTag}: ${localDifferences.length} path(s) differ from ${plan.base}, ` +
-        "and an overwrite would replace them",
-    );
-    return;
-  }
-  log(`applied: ${overwritten.length} overwritten, ${removed.length} removed`);
+  log(
+    `applied: ${overwritten.length} overwritten, ${removed.length} removed` +
+      // Said here rather than acted on: the apply replaces them, the pull request's body
+      // names them, and the follow-up issue hands them back once the first-stage check
+      // is green. Nothing in this run decides what to do about them.
+      (localDifferences.length > 0
+        ? `, ${localDifferences.length} of them replacing content this repository had written`
+        : ""),
+  );
 
   const branched = gitOrFail(["switch", "-C", branch], `create the branch ${branch}`);
   if ("fail" in branched) {
@@ -820,79 +803,99 @@ function main(): void {
     );
   }
 
-  // No gate of its own any more: a pull request exists only for a tree whose local
-  // differences are empty — the stop before the apply returned otherwise — so the
-  // checks are the whole question left before the merge.
+  // The merge is this run's, and only for an update that lost nothing. A tree whose
+  // paths were replaced has restoring commits still to land on this branch — the
+  // follow-up issue is opened by the first-stage check, and an agent or a person
+  // writes them here — so merging now would put the release on the base branch with
+  // this repository's own words still missing. That is the one thing the overwrite must
+  // never do, and it is why the merge waits for a tree the follow-up has finished with.
   let merging = false;
-  // Not `--auto`. Auto-merge is a repository setting, and depending on it made
-  // every clean update on a repository that had not flipped the setting stop
-  // at a WARN with its pull request standing. The wait it stood in for is one
-  // this script can make itself: the pull request was opened as the update
-  // token, so its `pull_request_target` event is real, and the check is coming.
-  // The only wait that matters is for it to EXIST -- the entry workflow starts
-  // validation, validation starts the check workflow, and that one plans its
-  // jobs first, so a merge fired while the visible checks are green races the
-  // dispatch and loses.
-  // The measured failure was a merge the base branch policy refused in
-  // exactly that state, every check on screen green. The wait is
-  // `lib/wait-for-required-check.ts`, the function `release.yml`'s merge calls
-  // through its CLI.
-  const wait = waitForRequiredCheck(repo, prNumber);
-  if (!wait.found) {
+  if (localDifferences.length > 0) {
     log(
-      `WARN the required check never registered on #${prNumber} in fifteen minutes — the pull request stands, ` +
-        "and merges when a person or a run asks again.",
+      `#${prNumber} stands unmerged: ${localDifferences.length} path(s) this repository had written were ` +
+        "replaced, and the follow-up issue names them — the merge follows the commits that restore them",
     );
-  } else if (
-    gh("pr", "checks", String(prNumber), "--repo", repo, "--watch", "--fail-fast", "--interval", "10").code !== 0
-  ) {
-    // A red change is not merged, and the pull request stands with the checks
-    // that said so.
-    log(`WARN the checks on #${prNumber} did not pass — the pull request stands with them.`);
   } else {
-    // Merged as the update token, like the opening above: a merge made with
-    // the workflow's own token fires no `push`, and `deploy.on_merge` is what
-    // a push starts. The token's merge IS the push, so the repository's
-    // ordinary deploy chain runs with no bridge at all -- the same shape as a
-    // person pressing merge.
-    //
-    // Through `executeMerge`, like every other merge in this repository: the same
-    // gate an agent merge is held to, asked as the machinery. `governed_paths` is a
-    // rule about AGENT merges and this path is exempt by design (the `merge`
-    // paragraph in `.github/atomaton/config.yaml` says so); that exemption is the
-    // actor argument now, instead of being the reason this call was written here.
-    // What bounds it is the pull request rather than a path list: the machinery
-    // merges only one it opened itself, and this run opened this one above.
-    let execution: MergeExecution | null = null;
-    try {
-      execution = executeMerge({
-        repo,
-        number: prNumber,
-        actor: "machinery",
-        token,
-        throwOnFailure: (message) => {
-          throw new Error(message);
-        },
-      });
-    } catch (error) {
-      // A read that fails hard is not a merge. The pull request stands, exactly as
-      // it did when this was a bare `gh` call that exited non-zero.
-      log(`WARN the merge on #${prNumber} could not be judged: ${(error as Error).message}`);
+    // Not `--auto`. Auto-merge is a repository setting, and depending on it made
+    // every clean update on a repository that had not flipped the setting stop
+    // at a WARN with its pull request standing. The wait it stood in for is one
+    // this script can make itself: the pull request was opened as the update
+    // token, so its `pull_request_target` event is real, and the check is coming.
+    // The only wait that matters is for it to EXIST -- the entry workflow starts
+    // validation, validation starts the check workflow, and that one plans its
+    // jobs first, so a merge fired while the visible checks are green races the
+    // dispatch and loses.
+    // The measured failure was a merge the base branch policy refused in
+    // exactly that state, every check on screen green. The wait is
+    // `lib/wait-for-required-check.ts`, the function `release.yml`'s merge calls
+    // through its CLI.
+    const wait = waitForRequiredCheck(repo, prNumber);
+    if (!wait.found) {
+      log(
+        `WARN the required check never registered on #${prNumber} in fifteen minutes — the pull request stands, ` +
+          "and merges when a person or a run asks again.",
+      );
+    } else if (
+      gh("pr", "checks", String(prNumber), "--repo", repo, "--watch", "--fail-fast", "--interval", "10").code !== 0
+    ) {
+      // A red change is not merged, and the pull request stands with the checks
+      // that said so.
+      log(`WARN the checks on #${prNumber} did not pass — the pull request stands with them.`);
+    } else {
+      // Merged as the update token, like the opening above: a merge made with
+      // the workflow's own token fires no `push`, and `deploy.on_merge` is what
+      // a push starts. The token's merge IS the push, so the repository's
+      // ordinary deploy chain runs with no bridge at all -- the same shape as a
+      // person pressing merge.
+      //
+      // Through `executeMerge`, like every other merge in this repository: the same
+      // gate an agent merge is held to, asked as the machinery. `governed_paths` is a
+      // rule about AGENT merges and this path is exempt by design (the `merge`
+      // paragraph in `.github/atomaton/config.yaml` says so); that exemption is the
+      // actor argument now, instead of being the reason this call was written here.
+      // What bounds it is the pull request rather than a path list: the machinery
+      // merges only one it opened itself, and this run opened this one above.
+      let execution: MergeExecution | null = null;
+      try {
+        execution = executeMerge({
+          repo,
+          number: prNumber,
+          actor: "machinery",
+          token,
+          throwOnFailure: (message) => {
+            throw new Error(message);
+          },
+        });
+      } catch (error) {
+        // A read that fails hard is not a merge. The pull request stands, exactly as
+        // it did when this was a bare `gh` call that exited non-zero.
+        log(`WARN the merge on #${prNumber} could not be judged: ${(error as Error).message}`);
+      }
+      merging = execution?.stage === "merged";
+      if (execution !== null && !merging) log(`WARN the merge on #${prNumber} was refused: ${execution.detail}`);
     }
-    merging = execution?.stage === "merged";
-    if (execution !== null && !merging) log(`WARN the merge on #${prNumber} was refused: ${execution.detail}`);
   }
   // Past the poll above: the merge was made, or one of the WARN
   // paths left the pull request standing. Either way the notice closes only on
   // a merge that happened, and the thread that asked hears where things stand.
+  const said = doneComment(plan, prNumber, merging);
   if (merging && notice !== null && notice !== 0) {
     const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
-      `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${doneComment(plan, prNumber, merging)}`);
+      `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`);
     if (closed.code !== 0) log(`WARN could not close the notice #${notice}: ${closed.stderr.trim()}`);
   }
+  // A pull request standing on a replaced path is the one verdict a person has to act
+  // on, and the notice is that person's thread: in `issue` mode the notice re-dispatches
+  // this update hourly, and when the update was asked for from the notice itself
+  // (`!upgrade` on it) the thread below is the same one and would have been skipped.
+  // Posted once per tree, because the hourly re-dispatch is the same news; the restoring
+  // commits move the PR's head and change the count, so a second report is a real one.
+  if (!merging && plan.localDifferences.length > 0 && notice !== null && notice !== 0) {
+    reportOnce(repo, notice, said);
+  }
   if (source > 0 && source !== notice) {
-    const said = commentOnDetailed(repo, source, doneComment(plan, prNumber, merging));
-    if (!said.ok) log(`WARN could not answer in #${source}: ${said.stderr.trim()}`);
+    const told = commentOnDetailed(repo, source, said);
+    if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
   }
   log(`update to ${targetTag} is on #${prNumber}${merging ? ", merged after the repository's checks passed" : ""}`);
 }

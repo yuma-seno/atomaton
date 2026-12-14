@@ -171,6 +171,7 @@ import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
+import { fileUpdateFollowUp } from "./lib/update-follow-up.ts";
 import {
   isPassingCheckRun,
   mirrorCheckRuns,
@@ -1640,6 +1641,31 @@ function main(): void {
   // does not get here at all.
   if (outcome.next === undefined && isTrue(values["asked-by-person"]) && Number.isInteger(askId) && askId > 0) {
     closeAsk({ repo, number: values.number ?? "", askId, closing: { kind: "never-run", reason: outcome.summary }, log });
+  }
+
+  // The update's follow-up, and the one thing the first-stage check makes possible
+  // (#1374).
+  //
+  // An update overwrites the delivery tree with the release's own files, so a path this
+  // repository had written itself is replaced by the release's copy. The verdict above
+  // says the machinery a passing update deploys is the release's, byte for byte; what it
+  // cannot say is what the copy replaced. That is recomputed from the overwrite commit's
+  // own parent — never from the pull request's body, which is a claim — and filed as one
+  // issue per branch, so a re-validation finds the issue it would have written rather
+  // than opening another.
+  //
+  // Gated on the first stage's answer and not on the whole verdict: the restoring work is
+  // the same whether CI is green yet, and filing earlier is the safe direction, because
+  // the branch must not merge with the paths still missing. A pull request that is not an
+  // update writes nothing here — `updateExempt` is empty for it, and there would be no
+  // overwrite commit to read.
+  if (updateExempt !== "") {
+    fileUpdateFollowUp({
+      repo,
+      pullRequest: Number(values.number ?? 0),
+      branch,
+      headTree,
+    });
   }
 
   writeStepOutput({

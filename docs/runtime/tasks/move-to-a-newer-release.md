@@ -27,14 +27,13 @@ is the notice alone:
 - `issue` — what this page has described so far, and what an unset key means.
   Nothing is taken until somebody says so.
 - `pr` — no notice is written: the update is started instead, and the pull request
-  it opens is the thread. It merges itself once your checks pass; a tree that
-  differs from its release anywhere stops it before anything is written, and the
-  thread that asked is told which paths.
+  it opens is the thread. It merges itself once your checks pass. Where your tree
+  differs from its release, the release's copy replaces the difference and a
+  follow-up issue names what stood there; the pull request waits for the commits that
+  restore them.
 - `pr-agent` — the same as `pr`, with
   [`agents.on_update_conflict`](../../work/reference.md#agentson_update_conflict)
-  naming who a stopped update would hand the work to. Nothing is started at present:
-  a stop happens before the pull request an agent would work on exists, so a stop is
-  the paths, reported to a person.
+  naming the agent started on that pull request to write the replaced paths back.
 
 The template itself ships `pr-agent`, the agent name included. A repository that
 would rather read the notice first deletes the line, or sets `issue` — which is
@@ -76,10 +75,14 @@ a flag:
   repository's own checks run first, and when they pass it merges itself. The
   notice closes.
 - **Your tree differs somewhere.** An edit, a deletion, or a file of yours standing
-  where the release ships one: the same fact, and the run stops on it before it
-  writes anything. No branch is pushed and no pull request is opened; the paths are
-  reported in the thread that asked and on the notice, so nothing of yours is
-  replaced and the list is what to work through — by hand, or by asking an agent.
+  where the release ships one: the release's copy replaces it, and what was there is
+  named rather than lost. The first-stage check on that pull request reads the paths
+  back out of the branch's own history and opens one follow-up issue listing each of
+  them with its old content and where it still is, and the pull request does not merge
+  itself while that work is outstanding. With `pr-agent` the agent named in
+  `agents.on_update_conflict` is started on the pull request to write the paths back;
+  otherwise the issue is yours to work through, and the restoring commits go on the
+  same branch.
 
 The update cannot run without `ATOMATON_UPDATE_TOKEN`, a repository secret holding
 a token with `repo` and `workflow` scope — or, fine-grained, `Contents` and
@@ -155,9 +158,10 @@ release it came from.
 ## Appendix: by hand
 
 The workflow takes a release by overwriting the delivery tree with the release's own
-files, and stops — writing nothing — over any path where your tree differs from the
-release it came from. The commands below are the other way to do it: a merge you run
-yourself, which reconciles those paths instead of stopping at them. **By hand is not
+files, so over a path where your tree differs from the release it came from the
+release's copy is what stands there afterwards — with the follow-up issue as the record
+of what it replaced. The commands below are the other way to do it: a merge you run
+yourself, which reconciles those paths instead of overwriting them. **By hand is not
 the same route.** `unzip -o` overwrites, and
 an overwrite is not a merge: every path the release ships is replaced by the
 release's own copy, whether or not you changed it, with nothing compared and no

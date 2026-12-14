@@ -53,6 +53,14 @@ export const UPSTREAM_REPOSITORY = "yuma-seno/atomaton";
  */
 export const ASSET_NAME = "atomaton-delivery.zip";
 
+/**
+ * A release as a caller needs it: its files by tag, or the reason it has none.
+ *
+ * The seam a test passes in place of the network. It lives here because the download it
+ * stands in for does.
+ */
+export type ReleaseLookup = (tag: string) => ReleaseFiles | { why: string };
+
 /** The manifest plus every file the release ships, as contents. */
 export interface ReleaseFiles {
   readonly manifest: ReleaseManifest;

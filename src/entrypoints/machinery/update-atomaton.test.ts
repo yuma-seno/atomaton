@@ -641,7 +641,7 @@ describe("a clean update continued", () => {
     const body = (r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [])[
       (r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? []).indexOf("--body") + 1
     ] ?? "";
-    expect(body).toContain("the update applies itself");
+    expect(body, "a tree with no local difference loses nothing").toContain("lost nothing");
     expect(body).toContain(`\`${GONE}\``);
   });
 });
@@ -654,35 +654,55 @@ describe("a clean update continued", () => {
  * them lands, applying over them would delete them with no trace. So the run refuses
  * before it writes anything, and the paths are the report.
  */
-describe("an update this version refuses to apply", () => {
-  test("a local difference stops the run before anything is written, and names the path", () => {
+/**
+ * What an overwrite replaces is reported, not refused (#1374).
+ *
+ * The update overwrites the delivery tree with the release's own files, so a path this
+ * repository had written itself cannot survive the copy. Refusing the whole plan over
+ * one, as this run used to, left an adopting tree unable to take any release at all —
+ * including the release that fixes its update path. So the release is taken, the paths
+ * are named in the pull request, and the follow-up issue the first-stage check opens
+ * hands them back. The half that must still wait is the merge: it is the restoring
+ * commits that finish this pull request, not the run's own check.
+ */
+describe("an update that replaces content this repository wrote", () => {
+  test("the overwrite applies, the pull request names the path, and nothing merges yet", () => {
     const { dir, bare } = fixtureRepo({ ...BASE_FILES, [CHECK]: "check: customised by the adopter\n" }, "v0.1.0");
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
     expect(r.status).toBe(0);
 
-    // The tree is exactly as it was: no write, no markers, nothing.
-    expect(readFileSync(join(dir, CHECK), "utf8")).toBe("check: customised by the adopter\n");
-    // No branch, no pull request, and the notice stays open -- the release was not taken.
-    expect(pushedTip(bare, updateBranchFor("v0.2.0"))).toBeNull();
-    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] !== "list")).toEqual([]);
-    expect(r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "close")).toEqual([]);
+    // The overwrite happened: the release's copy is what the tree holds now, and the
+    // commit is the machinery's on the update branch.
+    expect(readFileSync(join(dir, CHECK), "utf8")).toBe("check: two\n");
+    expect(pushedTip(bare, updateBranchFor("v0.2.0"))).not.toBeNull();
 
-    const comments = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
-    expect(comments).toHaveLength(1);
-    const comment = (comments[0] ?? [])[(comments[0] ?? []).indexOf("--body") + 1] ?? "";
-    expect(comment).toContain(`\`${CHECK}\``);
-    expect(comment, "the kind of difference is part of what a person is told").toContain("upstream modified");
-    expect(comment).toContain("Nothing was applied");
+    const created = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create");
+    expect(created).toHaveLength(1);
+    const create = created[0] ?? [];
+    const body = create[create.indexOf("--body") + 1] ?? "";
+    expect(body).toContain(`\`${CHECK}\``);
+    expect(body, "the kind of difference is part of what is reported").toContain("upstream modified");
+    expect(body).toContain("Paths this overwrite replaced");
+    expect(body).toContain("opens one follow-up issue");
+    expect(body, "the body does not promise a merge this run will not make").toContain("does not merge itself");
+
+    // The merge is the follow-up's, not this run's: nothing is merged, and the notice
+    // stays open because the release is on a branch rather than on the base branch.
+    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "merge")).toEqual([]);
+    expect(r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "close")).toEqual([]);
+    expect(r.stderr, "the log says why it stands").toContain("stands unmerged");
   });
 
   /**
-   * The second kind of difference, and the one that is easiest to get wrong: a
-   * deletion. An overwrite would put the release's copy back, so the run stops over
-   * the path the tree deliberately does not have.
+   * The second kind of difference, and the one easiest to get wrong: a deletion. The
+   * overwrite puts the release's copy back, which is why this path is in the list — the
+   * tree deliberately does not have it, and the follow-up is where that is decided.
    */
-  test("a path this tree deleted is a difference too, even where upstream left it alone", () => {
+  test("a path this tree deleted is replaced too, and named", () => {
+    // The tree deleted `GONE`; both releases still ship it, unchanged, so the release
+    // being taken has nothing to say about the path and the tree alone decided it.
     const keptOnly: Tree = { [CHECK]: "check: one\n" };
-    const target: Tree = { [CHECK]: "check: one\n" };
+    const target: Tree = { [CHECK]: "check: two\n", [GONE]: "gone: one\n" };
     // The tree lacks `GONE`, which its own release shipped, and the target still ships it.
     const { dir, bare } = fixtureRepo(keptOnly, "v0.1.0");
     const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
@@ -691,64 +711,55 @@ describe("an update this version refuses to apply", () => {
       rules: rules("v0.2.0", { base: BASE_FILES, target, notice: 12 }),
     });
     expect(r.status).toBe(0);
-    expect(pushedTip(bare, updateBranchFor("v0.2.0"))).toBeNull();
-    expect(existsSync(join(dir, GONE)), "the overwrite did not resurrect the deletion").toBe(false);
-    const comments = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
-    const comment = (comments[0] ?? [])[(comments[0] ?? []).indexOf("--body") + 1] ?? "";
-    expect(comment).toContain(`\`${GONE}\``);
+    expect(pushedTip(bare, updateBranchFor("v0.2.0"))).not.toBeNull();
+    expect(existsSync(join(dir, GONE)), "the overwrite put the release's copy back").toBe(true);
+
+    const created = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create");
+    const create = created[0] ?? [];
+    const body = create[create.indexOf("--body") + 1] ?? "";
+    expect(body).toContain(`\`${GONE}\``);
   });
 
-  test("a run that came from a thread answers that thread too", () => {
-    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0");
+  /**
+   * The thread that asked hears the state it is actually in.
+   *
+   * `--source` is the thread a `!upgrade` came from, and the note this run leaves there
+   * used to say "once the checks pass, it can merge" for every unmerged pull request.
+   * On this pull request that is the one piece of advice that undoes the change: the
+   * merge waits for the commits the follow-up issue asks for, and a person who merges
+   * first puts the release on the base branch with this repository's own words still
+   * missing.
+   */
+  test("the thread that asked is told the merge waits for the restoring commits", () => {
+    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "check: customised by the adopter\n" }, "v0.1.0");
     const r = run(dir, ["--source", "31"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
     expect(r.status).toBe(0);
-    const comments = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
-    // One to the notice, one to the thread that asked.
-    expect(comments).toHaveLength(2);
-    const toSource = (comments[1] ?? [])[(comments[1] ?? []).indexOf("--body") + 1] ?? "";
-    expect(toSource).toContain("stopped before anything was written");
+
+    const writes = commentWrites(r.ghCalls);
+    const asked = writes.find((write) => write.number === "31")?.body ?? "";
+    expect(asked).toContain("does not merge itself yet");
+    expect(asked).toContain("follow-up issue");
+    expect(asked, "the sentence that would undo the follow-up").not.toContain("once they pass, it can merge");
   });
 
   /**
-   * The modes this template ships write no notice: `pr` and `pr-agent` dispatch the
-   * update instead (`notify-new-release.ts`), so there is no notice to report into and
-   * no `--source` thread either. A stop that only logged would be a green scheduled
-   * run, every hour, with the paths somewhere nobody looks — so the update opens the
-   * issue the release would have had, marked so the next run finds it rather than
-   * opening another.
+   * And the notice hears it too, which is the half an `!upgrade` on the notice itself
+   * loses: there `--source` IS the notice, so the source thread is skipped as a
+   * duplicate and the replaced paths would otherwise reach nobody. The hourly
+   * re-dispatch re-posts the same body, so the report is deduped by its words.
    */
-  test("with no notice and nobody asking, the stop opens an issue rather than passing silently", () => {
-    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0", PR_AGENT);
-    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, {}, [
-      { match: ["issue", "create"], stdout: "https://example.test/issues/21" },
-    ]);
-    expect(r.status).toBe(0);
+  test("the notice is told once, however often the update is re-dispatched", () => {
+    // Two dispatches of one release are two checkouts of the tree it is applied to, not
+    // one tree run twice: the first run takes the release, and a second run in the same
+    // checkout is an update with nothing to do.
+    const first = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0");
+    const began = run(first.dir, ["--source", "12"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
+    expect(began.status).toBe(0);
+    const said = commentWrites(began.ghCalls).find((write) => write.number === "12")?.body ?? "";
+    expect(said).toContain("does not merge itself yet");
 
-    const created = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "create");
-    expect(created).toHaveLength(1);
-    const argv = created[0] ?? [];
-    const title = argv[argv.indexOf("--title") + 1] ?? "";
-    const body = argv[argv.indexOf("--body") + 1] ?? "";
-    // The next run's search is `"Atomaton release" in:title`, so the title carries it.
-    expect(title).toContain("Atomaton release");
-    expect(body, "marked, so the next run edits this one instead of opening another").toContain(NOTICE_MARKER);
-    expect(body).toContain(`\`${CHECK}\``);
-    expect(body).toContain("Nothing was applied");
-  });
-
-  /**
-   * The notice re-dispatches the update hourly for as long as the release is untaken,
-   * so the same stop is a comment that would arrive every hour. The words are the key:
-   * an identical body is the same report, and a different one is a different tree.
-   */
-  test("the same stop is put on the notice once, however often the update is dispatched", () => {
-    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0");
-    const first = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
-    expect(first.status).toBe(0);
-    const said = commentWrites(first.ghCalls)[0]?.body ?? "";
-    expect(said).toContain("stopped before anything was written");
-
-    const second = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, [
+    const again = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0");
+    const second = run(again.dir, ["--source", "12"], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, [
       {
         match: ["api", "repos/owner/repo/issues/12/comments"],
         notMatch: ["POST"],
@@ -756,21 +767,23 @@ describe("an update this version refuses to apply", () => {
       },
     ]);
     expect(second.status).toBe(0);
-    expect(commentWrites(second.ghCalls), "the notice already says it").toEqual([]);
+    expect(
+      commentWrites(second.ghCalls).filter((write) => write.number === "12"),
+      "the notice already says it",
+    ).toEqual([]);
   });
 
   /**
-   * `update.on_new_release: pr-agent` used to start an agent on the pull request a
-   * collision stopped. There is no such pull request any more -- the run stops before
-   * the branch exists -- so the mode has no moment to act in until the follow-up work
-   * that designates an agent for the local differences lands.
+   * `update.on_new_release: pr-agent` is read where the follow-up issue is opened, not
+   * here: this run has no issue and no pull request the agent could be started on
+   * before the overwrite commit exists. What this pins is that the update run itself
+   * starts nobody — a dispatch from here would be a second answer to the same question.
    */
-  test("`pr-agent` starts nobody, because there is no pull request to start one on", () => {
+  test("`pr-agent` starts nobody here; the follow-up issue is where an agent is named", () => {
     const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised by the adopter\n" }, "v0.1.0", PR_AGENT);
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 });
     expect(r.status).toBe(0);
     expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
-    expect(r.ghCalls.filter((call) => call[0] === "api" && call.includes("POST"))).toEqual([]);
   });
 });
 
